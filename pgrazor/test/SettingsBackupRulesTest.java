@@ -14,6 +14,8 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject conceal=valid();conceal.getJSONObject("settings").put("concealUsername","true").put("concealUsernameText","Player42");SettingsBackupRules.validate(conceal);
+        for(String name:new String[]{"","bad name","bad|name","1234567890123456789012345"}){JSONObject invalid=valid();invalid.getJSONObject("settings").put("concealUsernameText",name);rejects(invalid);}
         JSONObject protect=valid();protect.getJSONObject("settings").put("transferProtect","255").put("transferProtectSplit","1");
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");

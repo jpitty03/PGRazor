@@ -38,7 +38,7 @@
 
 ### New features
 
-- **Conceal username:** Hide your trainer name in game UI with `noneofyourbusiness`.
+- **Conceal username:** Hide your trainer name in game UI with the default replacement or a custom alphanumeric name up to 24 characters.
 
 ## v0.3.10
 

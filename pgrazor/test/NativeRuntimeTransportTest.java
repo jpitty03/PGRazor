@@ -148,8 +148,8 @@ public final class NativeRuntimeTransportTest {
         at += 4 + "B1|1|0".length(); // Auto Lucky Egg / Star Piece slot 26.
         require(readString(snap, at).equals("E1|1"));
         at += 4 + "E1|1".length(); // Egg Preview slot 27.
-        require(readString(snap, at).equals("U1|1"));
-        at += 4 + "U1|1".length(); // Conceal username slot 28.
+        require(readString(snap, at).equals("U2|1|Player42"));
+        at += 4 + "U2|1|Player42".length(); // Conceal username slot 28.
         require(at == fake.lastSnapshot.length);
 
         // The new setting must reach native as true, then clear on the following snapshot.
