@@ -34,6 +34,12 @@
 
 - Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
 
+## Unreleased
+
+### New features
+
+- **Conceal username:** Hide your trainer name in game UI with `noneofyourbusiness`.
+
 ## v0.3.10
 
 [Full release notes](docs/releases/v0.3.10.md)
