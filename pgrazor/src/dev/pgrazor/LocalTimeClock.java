@@ -37,4 +37,26 @@ final class LocalTimeClock {
         }
         return text;
     }
+
+    /** Date, time and current UTC offset at {@code now}, e.g. "Fri, Nov 20 · 9:00 PM · UTC+9". */
+    static String dateTime(TimeZone zone, long now, boolean twentyFourHour) {
+        SimpleDateFormat format = new SimpleDateFormat(twentyFourHour ? "EEE, MMM d · HH:mm" : "EEE, MMM d · h:mm a", Locale.US);
+        format.setTimeZone(zone);
+        return format.format(new Date(now)) + " · " + offset(zone.getOffset(now));
+    }
+
+    /** The same label for coordinates, or null when their zone is unknown on this device. */
+    static String dateTime(double latitude, double longitude, long now, boolean twentyFourHour) {
+        final String zone;
+        try { zone = TimeZoneLookup.zoneId(latitude, longitude); }
+        catch (IllegalArgumentException invalid) { return null; }
+        if (!AVAILABLE.contains(zone)) return null;
+        return dateTime(TimeZone.getTimeZone(zone), now, twentyFourHour);
+    }
+
+    static String offset(int ms) {
+        int minutes = Math.abs(ms) / 60000;
+        String label = "UTC" + (ms < 0 ? "-" : "+") + minutes / 60;
+        return minutes % 60 == 0 ? label : label + String.format(Locale.US, ":%02d", minutes % 60);
+    }
 }
