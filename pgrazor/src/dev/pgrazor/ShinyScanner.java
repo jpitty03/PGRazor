@@ -59,9 +59,9 @@ public final class ShinyScanner {
     /** Read by the native transport (string slot 23). */
     public static String config() {
         // Asks other features first, never while holding LOCK.
-        boolean allowed = blocked() == null, count = Control.encounterCounter();
-        int encounters = EncounterCounter.total();
-        synchronized (LOCK) { return prefs.config(session, allowed, encounters, count, catchSeq); }
+        boolean allowed = blocked() == null;
+        int encounters = Math.max(0, EncounterCounter.total());
+        synchronized (LOCK) { return prefs.config(session, allowed, encounters, catchSeq); }
     }
 
     public static void setEnabled(boolean on) {
@@ -105,8 +105,6 @@ public final class ShinyScanner {
         try {
             JSONObject o = new JSONObject(detail);
             String phase = o.optString("phase");
-            // Every encounter the game made counts, and so does a check that was sent but never answered.
-            if ("encounter".equals(phase) || o.optBoolean("sent")) EncounterCounter.count(o.optString("id"));
             synchronized (LOCK) {
                 if (o.optLong("session") != session) return;
                 if ("gone".equals(phase)) { gone = true; return; }
@@ -233,7 +231,7 @@ public final class ShinyScanner {
         synchronized (LOCK) {
             if (!prefs.enabled) return "Off";
             String counts = checked + " checked, " + shinies + (shinies == 1 ? " shiny" : " shinies") + " · "
-                + encounters + (prefs.dailyLimit > 0 ? "/" + prefs.dailyLimit : "") + " in 24 h";
+                + (encounters < 0 ? "–" : String.valueOf(encounters)) + (prefs.dailyLimit > 0 ? "/" + prefs.dailyLimit : "") + " in 24 h";
             if (blocked != null) return blocked + " · " + counts;
             return (nativeStatus.isEmpty() ? "Waiting for the map" : nativeStatus) + " · " + counts;
         }

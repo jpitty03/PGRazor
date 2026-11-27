@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Encounter counter:** The count next to the PGRazor title now uses the game's own encounter total, the same as Seen in Session stats. It used to miss many VGP+ encounters, which could show it below your catch count. It now includes every kind of encounter (raids, research, lures, Rocket battles) and play on other devices. The Shiny Scanner's daily limit uses the same count.
+
 ## v0.3.8
 
 [Full release notes](docs/releases/v0.3.8.md)

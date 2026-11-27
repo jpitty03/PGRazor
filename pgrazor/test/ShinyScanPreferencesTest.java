@@ -20,27 +20,26 @@ public final class ShinyScanPreferencesTest {
         ShinyScanPreferences p = new ShinyScanPreferences();
         eq(false, p.enabled); eq(ShinyScanPreferences.SPEED_NORMAL, p.speed); eq("", p.species); eq(8000, p.dailyLimit);
         p.validate();
-        eq("N3|7|0|700|2|8000|0|1|0|", p.config(7, true, 0, false, 0));   // off stays off
-        eq("N3|7|0|700|2|8000|1|1|0|", p.config(7, true, 0, true, 0));    // the counter can run with the scanner off
+        eq("N3|7|0|700|2|8000|0|1|0|", p.config(7, true, 0, 0));   // off stays off
         p.enabled = true;
-        eq("N3|7|1|700|2|8000|1|1|0|", p.config(7, true, 0, true, 0));
-        eq("N3|7|0|700|2|8000|1|1|0|", p.config(7, false, 0, true, 0));   // another feature is in the way
-        eq("N3|1|1|700|2|8000|0|1|0|", p.config(0, true, 0, false, 0));   // the session is never zero on the wire
+        eq("N3|7|1|700|2|8000|0|1|0|", p.config(7, true, 0, 0));
+        eq("N3|7|0|700|2|8000|0|1|0|", p.config(7, false, 0, 0));   // another feature is in the way
+        eq("N3|1|1|700|2|8000|0|1|0|", p.config(0, true, 0, 0));   // the session is never zero on the wire
 
         // Holding can be switched off, and a catch request travels as a number that changes.
-        p.hold = false; eq("N3|7|1|700|2|8000|0|0|3|", p.config(7, true, 0, false, 3)); p.hold = true;
-        eq("N3|7|1|700|2|8000|0|1|0|", p.config(7, true, 0, false, -5));   // never negative on the wire
+        p.hold = false; eq("N3|7|1|700|2|8000|0|0|3|", p.config(7, true, 0, 3)); p.hold = true;
+        eq("N3|7|1|700|2|8000|0|1|0|", p.config(7, true, 0, -5));   // never negative on the wire
         // Speeds and the species list travel with the command.
-        p.speed = ShinyScanPreferences.SPEED_CAREFUL; eq("N3|7|1|2000|1|8000|0|1|0|", p.config(7, true, 0, false, 0));
+        p.speed = ShinyScanPreferences.SPEED_CAREFUL; eq("N3|7|1|2000|1|8000|0|1|0|", p.config(7, true, 0, 0));
         p.speed = ShinyScanPreferences.SPEED_FAST; p.species = "25,129";
-        eq("N3|7|1|300|3|8000|0|1|0|25,129", p.config(7, true, 0, false, 0));
+        eq("N3|7|1|300|3|8000|0|1|0|25,129", p.config(7, true, 0, 0));
 
         // The limit is measured against the account's encounters in the last 24 hours.
         p.dailyLimit = 2000;
         eq(2000, p.remaining(0)); eq(1, p.remaining(1999)); eq(0, p.remaining(2000)); eq(0, p.remaining(2500));
         eq(2000, p.remaining(-5));                                   // a bad count never adds budget
-        eq("N3|7|1|300|3|0|1|1|0|25,129", p.config(7, true, 2000, true, 0));
-        eq("N3|7|1|300|3|500|1|1|0|25,129", p.config(7, true, 1500, true, 0));
+        eq("N3|7|1|300|3|0|0|1|0|25,129", p.config(7, true, 2000, 0));
+        eq("N3|7|1|300|3|500|0|1|0|25,129", p.config(7, true, 1500, 0));
         p.dailyLimit = 0; eq(1000000, p.remaining(999999));          // no limit
 
         // validate() rejects what the dialog never offers.

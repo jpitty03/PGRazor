@@ -4,8 +4,8 @@ import java.util.Properties;
 
 /**
  * Pure Java Shiny Scanner settings. No Android dependencies. The native scanner reads {@link #config}; the
- * limit is measured against the account's encounters in the last 24 hours (see EncounterCounter), so it
- * leaves room for everything else that encounters Pokemon.
+ * limit is measured against the account's encounters in the last 24 hours (the game's own Pokémon-seen
+ * total, see EncounterCounter), so it leaves room for everything else that encounters Pokemon.
  */
 public final class ShinyScanPreferences {
     /** Limits offered on encounters in a rolling 24 hours; 0 is no limit. */
@@ -45,12 +45,12 @@ public final class ShinyScanPreferences {
 
     /**
      * {@code N3|<session>|<on>|<gap ms>|<max in flight>|<budget>|<count>|<hold>|<catch>|<species,...>} for the
-     * native scanner. {@code count} asks it to report every encounter for the encounter counter, scanner on or
-     * off; {@code catchSeq} changes each time the player asks to catch the found shiny.
+     * native scanner. {@code count} is no longer used and is always 0 (the encounter counter reads the game's
+     * Pokémon-seen total); {@code catchSeq} changes each time the player asks to catch the found shiny.
      */
-    public synchronized String config(long session, boolean allowed, int encounters, boolean count, long catchSeq) {
+    public synchronized String config(long session, boolean allowed, int encounters, long catchSeq) {
         return "N3|" + Math.max(1, session) + "|" + (enabled && allowed ? 1 : 0) + "|" + GAP_MS[speed] + "|" + IN_FLIGHT[speed]
-            + "|" + remaining(encounters) + "|" + (count ? 1 : 0) + "|" + (hold ? 1 : 0) + "|" + Math.max(0, catchSeq) + "|" + species;
+            + "|" + remaining(encounters) + "|0|" + (hold ? 1 : 0) + "|" + Math.max(0, catchSeq) + "|" + species;
     }
 
     public synchronized void validate() {

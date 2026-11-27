@@ -21,7 +21,7 @@ struct Command {
     unsigned gap_ms = 0;          // least time between two requests
     unsigned max_in_flight = 0;   // requests waiting for an answer at once
     unsigned budget = 0;          // requests still allowed in the rolling 24 hours
-    bool count = false;           // report every wild Pokemon the game has an encounter answer for
+    bool count = false;           // unused, always 0 (the encounter counter reads the game's seen total)
     bool hold = false;            // once a shiny is found, send no more checks until it is caught or let go
     uint64_t catch_seq = 0;       // changes (non-zero) each time the player asks to catch the found shiny
     std::vector<int> species;     // sorted Dex ids; empty = every species

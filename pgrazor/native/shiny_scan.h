@@ -8,9 +8,8 @@
 // or opened. A Pokemon the game already has a response for is read without a new request, several requests
 // wait for their answers at once, and each encounter id is asked about only once. Results go out as
 // "shiny-scan" events; "sent" says whether the check cost a request.
-// With <count> set (the scanner itself may be off) every wild Pokemon the game holds an encounter answer for
-// is reported once as an "encounter" event, whoever opened it: the player, VGP+, Shundo Sniper or this
-// scanner. That is what the encounter counter adds up.
+// <count> is no longer used and is always 0: the encounter counter now reads the game's own Pokemon-seen
+// total (session_stats.cpp). <budget> is the checks left under the daily limit, measured against that total.
 // A shiny that was found stays marked: its place on the screen is sent ten times a second (transport
 // action 59) until it leaves the map, so the overlay can draw a symbol above it.
 // The found shiny's encounter stays open. With <hold> set no further checks are sent until it is caught
