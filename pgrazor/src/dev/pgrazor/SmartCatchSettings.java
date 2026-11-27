@@ -22,12 +22,13 @@ public final class SmartCatchSettings {
     private static boolean held;
     private static long checkedAt;
     private static String checkedKey="",heldStatus="";
-    private static final int[] BERRIES={0,701,703,705,706,708};
     // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2).
     private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)"};
     private static final int[] SPEED_VALUES={4,3,0,1,2};
     private static int speedIndex(int speed){for(int i=0;i<SPEED_VALUES.length;i++)if(SPEED_VALUES[i]==speed)return i;return 2;}
-    private static final String[] BERRY_NAMES={"Off","Razz","Nanab","Pinap","Golden Razz","Silver Pinap"};
+    private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry",
+        new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
+        preferences::berries,BerryPriority::validVgpId,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
     public static void init(Context context) {}
     public static void read(Properties p){preferences.read(p);triggers.read(p);}
     public static void write(Properties p){preferences.write(p);triggers.write(p);}
@@ -93,8 +94,10 @@ public final class SmartCatchSettings {
             int[] targets=Control.AUTO_BALL_TARGETS;int next=targets[0];
             for(int i=0;i<targets.length;i++)if(targets[i]==preferences.autoBallTarget()){next=targets[(i+1)%targets.length];break;}
             set("AutoBallTarget",next);autoTarget.setText("VGP+ auto ball target: "+next+"%");});
-        int berryIndex=0;for(int i=0;i<BERRIES.length;i++)if(BERRIES[i]==preferences.berry())berryIndex=i;
-        row(activity,options,"Standard berry",BERRY_NAMES,berryIndex,index->{set("Berry",BERRIES[index]);});
+        TextView berries=button(options,"Standard berry: "+BERRIES.summary());
+        BerryPriorityPicker berryPicker=new BerryPriorityPicker(activity,()->berries.setText("Standard berry: "+BERRIES.summary()),BERRIES);
+        berries.setOnClickListener(v->berryPicker.show());
+        TextView berriesHelp=new TextView(ui);berriesHelp.setText("Choose up to 3 berries in order. VGP+ uses the first one you have in stock.");options.addView(berriesHelp);
         CheckBox special=new CheckBox(ui);special.setText("Shiny: Ultra Ball + Golden Razz");special.setChecked(preferences.premium());options.addView(special);
         special.setOnCheckedChangeListener((v,on)->{set("Premium",on);});
         CheckBox highIv=new CheckBox(ui);highIv.setText("IV ≥90%: Ultra Ball + Golden Razz");highIv.setChecked(preferences.premiumIv());options.addView(highIv);

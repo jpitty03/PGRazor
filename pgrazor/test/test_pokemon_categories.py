@@ -93,7 +93,7 @@ class PokemonCategoriesTests(unittest.TestCase):
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-categories-') as work:
             sources = [ROOT/'src/dev/pgrazor/PokemonCategories.java',
-                       ROOT/'src/dev/pgrazor/SmartCatchPreferences.java', ROOT/'test/PokemonCategoriesTest.java']
+                       ROOT/'src/dev/pgrazor/SmartCatchPreferences.java', ROOT/'src/dev/pgrazor/BerryPriority.java', ROOT/'test/PokemonCategoriesTest.java']
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', work, *map(str, sources)],
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout+result.stderr)

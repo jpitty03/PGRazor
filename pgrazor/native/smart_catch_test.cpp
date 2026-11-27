@@ -123,6 +123,20 @@ void pure_tests(){
   assert(old.enabled&&old.premium==on&&old.premium_iv==on);
  }
  for(const std::string &bad:{"9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;2", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;-1", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;1;"})assert(!parse(bad).enabled);
+ // Version 10: an ordered list of up to three unique standard berries; empty is Off.
+ {auto v=parse("10;1;2;708,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==2&&v.berries[0]==708&&v.berries[1]==701);
+  v=parse("10;1;2;;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
+  v=parse("9;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
+  v=parse("9;1;2;706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==1&&v.berries[0]==706);}
+ for(const std::string &bad:{"10;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;707;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
+   "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
+   "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0"})assert(!parse(bad).enabled);
+ {auto list=parse("10;1;2;706,705,701;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0");
+  int none[3]={0,0,0},second[3]={0,4,9},first[3]={1,0,0};
+  assert(pgr_smart_standard_berry(&list,none)==0&&pgr_smart_standard_berry(&list,second)==705&&pgr_smart_standard_berry(&list,first)==706);
+  assert(pgr_smart_rule_berry(&list,false,0,false,25)==705&&pgr_smart_rule_berry(&list,false,0,false,1)==0);
+  pgr_smart_decide(&list,false,0,false,100,-1,1,&d);assert(d.berry==706);   // the first standard berry before stock
+  pgr_smart_decide(&list,false,0,false,100,-1,25,&d);assert(d.berry==705);} // candy rule beats the list
  pgr_smart_decide(&s,true,0,false,0,-1,25,&d);assert(d.ball==3&&d.berry==706); // premium beats candy
  pgr_smart_decide(&s,false,41,true,0,-1,25,&d);assert(d.ball==3&&d.berry==706);
  pgr_smart_decide(&s,false,40,true,1499,59,25,&d);assert(d.ball==2&&d.berry==705&&d.grade==2&&!d.curve);
@@ -131,7 +145,7 @@ void pure_tests(){
  s.high_cp=0;s.high_level=0;s.premium=0;s.premium_iv=0;pgr_smart_decide(&s,true,45,true,10000,100,25,&d);assert(d.ball==2&&d.berry==705);
  s.enabled=0;pgr_smart_decide(&s,true,45,true,10000,100,25,&d);assert(!d.enabled&&d.ball==0);
  // Version 2: auto ball and its target sit before the species list; version 1 means auto ball off.
- s=parse("2;1;2;701;1;1500;30;3;1;1;85;25");assert(s.enabled&&s.auto_ball==1&&s.auto_target==85&&s.species_count==1&&s.species[0]==25&&s.berry==701);
+ s=parse("2;1;2;701;1;1500;30;3;1;1;85;25");assert(s.enabled&&s.auto_ball==1&&s.auto_target==85&&s.species_count==1&&s.species[0]==25&&s.berry_count==1&&s.berries[0]==701);
  s=parse("1;1;2;0;1;1500;30;3;1;");assert(s.enabled&&!s.auto_ball&&s.auto_target==75);
  for(const std::string &bad:{"2;1;1;0;1;1500;30;3;1;2;75;","2;1;1;0;1;1500;30;3;1;1;0;","2;1;1;0;1;1500;30;3;1;1;100;","1;1;1;0;1;1500;30;3;1;1;75;","2;1;1;0;1;1500;30;3;1;1;75;;","3;1;1;0;1;1500;30;3;1;1;75;"})assert(!parse(bad).enabled);
  // Version 3 appends the catch-only list; empty catches every species.
@@ -257,6 +271,13 @@ int main(){
  config="3;1;3;0;1;1500;30;3;1;0;75;;415";assert(pgr_smart_plan(&wild,&bag,tid,&d)==PGR_SMART_SKIP_SPECIES&&!d.enabled);assert(roots.empty());
  stock[1]=0;stock[2]=0;stock[3]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==PGR_SMART_SKIP_SPECIES);stock[1]=10;stock[2]=10;stock[3]=10;
  config="3;1;3;0;1;1500;30;3;1;0;75;;25,415";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.enabled&&d.ball==3);assert(roots.empty());
+ // Standard berry list: the first in stock, in order; a rule berry never falls back to the list.
+ stock[701]=0;stock[703]=3;stock[706]=0;stock[705]=0;
+ config="10;1;3;706,703,701;0;1500;30;3;1;0;75;;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==703);
+ stock[706]=2;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==706);stock[706]=0;
+ stock[703]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0);
+ stock[703]=3;config="10;1;3;706,703;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0); // candy Pinap out of stock
+ stock[703]=0;stock[706]=5;assert(roots.empty());
  response.value=1;assert(pgr_smart_berry_success(&response,tid)==1);response.value=0;assert(pgr_smart_berry_success(&response,tid)==PGR_SMART_NOT_SUCCESS);assert(pgr_smart_berry_success(&spawn,tid)==PGR_SMART_ERR_IDENTITY);
  // Event preference augments smart catching; it never overrides species filters,
  // accepts absent capability, or indexes the normal stock array with an event ID.
