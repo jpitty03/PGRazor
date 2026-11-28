@@ -149,12 +149,15 @@ constexpr int64_t kVgpFinishMs=15000;  // longest wait at a stop for VGP+ to fin
 // Walk right up to the stop and stand still a moment before tapping.
 constexpr int64_t kArriveCloseM=10,kArriveMaxWaitMs=12000,kArriveSettleMs=1000;
 constexpr int64_t kLateGruntMs=45000;  // a grunt that appears after we gave up on its stop is still battled
+// The game can drop the party screen and go back to the map without a battle (the grunt left, or the
+// battle was refused). After this long back on the map the stop is skipped; this many in a row stops.
+constexpr int64_t kPartyGoneMs=3000;constexpr int kMaxDropsInRow=3;
 
 struct Session {
  bool active=false,stop_requested=false;
  Command command;
  Stage stage=Stage::Idle;
- int64_t stage_ms=0,last_step=0,last_scan=0,last_heartbeat=0,last_tap=0,travel_deadline=0,spinner_ms=0,exit_ms=0;
+ int64_t stage_ms=0,last_step=0,last_scan=0,last_heartbeat=0,last_tap=0,travel_deadline=0,spinner_ms=0,exit_ms=0,party_gone_ms=0;
  uint64_t travel_seq=0;
  bool has_anchor=false,returned_to_anchor=false;double anchor_lat=0,anchor_lon=0;
  // VGP+ catches and spins while walking between stops; closed on arrival once it is idle.
@@ -162,7 +165,7 @@ struct Session {
  Candidate abandoned;int64_t abandoned_ms=0;  // the stop given up on last, in case its grunt shows up late
  Candidate target;int taps=0,submits=0;
  bool won=false,acted=false,encounter_seen=false;int64_t resolve_open_ms=0,summary_ms=0,encounter_closed_ms=0;
- int battles=0,losses_in_row=0;
+ int battles=0,losses_in_row=0,drops_in_row=0;
  std::string phase,message;
 };
 Session session;
@@ -191,7 +194,7 @@ void finish(const char *phase,const std::string &message){
  if(session.command.token){finished_token=std::max(finished_token,session.command.token);status(phase,message);}
  session=Session{};
 }
-void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.taps=0;session.submits=0;session.last_tap=0;session.spinner_ms=session.exit_ms=0;}
+void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.taps=0;session.submits=0;session.last_tap=0;session.spinner_ms=session.exit_ms=session.party_gone_ms=0;}
 // Back to looking for the next stop; the stop session is stopped there if Stop was pressed.
 void next(int64_t now,const std::string &why){
  if(session.command.max_battles>0&&session.battles>=session.command.max_battles){finish("done","Finished "+battles_text(session.battles));return;}
@@ -428,10 +431,23 @@ void step_open(const Permission &p,int64_t now){
  void *args[]={nullptr,nullptr};call(stop.get(),"OnTap",2,args);
  ++session.taps;session.last_tap=now;status("opening","Opening the Rocket stop");
 }
-void step_party(int64_t now){
- if(battle_open()){status("battle","Battling");enter(Stage::Battle,now);return;}
+void step_party(const Permission &p,int64_t now){
+ if(battle_open()){session.drops_in_row=0;status("battle","Battling");enter(Stage::Battle,now);return;}
  if(press_conversations())return;
- if(press_radar_prompt()){session.stage_ms=now;return;}
+ if(press_radar_prompt()){session.stage_ms=now;session.party_gone_ms=0;return;}
+ Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"));
+ // Back on the map with no party screen: this stop's battle is not going to start.
+ if(!w&&p.map_ready&&!screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"),true)){
+  if(!session.party_gone_ms)session.party_gone_ms=now;
+  if(now-session.party_gone_ms<kPartyGoneMs)return;
+  diag("party-closed","the game closed the party screen without a battle after "+std::to_string(session.submits)+" submit(s)");
+  quarantine[session.target.key]=now+kSkipMs;
+  if(++session.drops_in_row>=kMaxDropsInRow){
+   finish("stopped","Stopped: Rocket battles did not start at "+std::to_string(kMaxDropsInRow)+" stops in a row");return;
+  }
+  next(now,"The Rocket battle did not start; trying another");return;
+ }
+ session.party_gone_ms=0;
  if(now-session.stage_ms>kPartyTimeoutMs){
   // A party that cannot start (fainted Pokemon, nothing healed) would fail every stop the same way.
   // The party screen is left open: its own Cancel asks "Exit the Trainer Battle?", which has no
@@ -439,8 +455,7 @@ void step_party(int64_t now){
   quarantine[session.target.key]=now+kSkipMs;
   finish("stopped","Stopped: the battle party could not start. Heal or revive your Pokémon, then start again");return;
  }
- if(session.submits>=3||now-session.last_tap<5000)return;
- Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"));if(!w)return;
+ if(session.submits>=3||now-session.last_tap<5000||!w)return;
  call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;status("party","Using the battle party");
 }
 void step_battle(int64_t now){
@@ -507,7 +522,7 @@ void step(const Permission &p,int64_t now){
   case Stage::Travel:step_travel(p,now);break;
   case Stage::Heal:step_heal(now);break;
   case Stage::Open:step_open(p,now);break;
-  case Stage::Party:step_party(now);break;
+  case Stage::Party:step_party(p,now);break;
   case Stage::Battle:step_battle(now);break;
   case Stage::Resolve:step_resolve(now);break;
   case Stage::Encounter:step_encounter(p,now);break;
