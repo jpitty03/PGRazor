@@ -41,6 +41,7 @@ public final class Control {
         OneShotAutomation.reset();
         AutoRaid.reset();
         AutoRocket.reset();
+        AutoMax.reset();
         GiftBatchSettings.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
@@ -224,8 +225,8 @@ public final class Control {
     public static void setVgpOptions(int value){vgpOptions=value&7;saveSettings();}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
-    /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
-    public static String vgpStatus(){return vgp.status();}
+    /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
+    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus():"";return held.isEmpty()?vgp.status():held;}
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
@@ -241,7 +242,7 @@ public final class Control {
     public static float vgpTargetY(){return vgp.targetY();}
     public static boolean vgpTargetSpin(){return vgp.targetSpin();}
 
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp();}  // Shundo Sniper pauses VGP+; walking Auto Rocket runs it between stops
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!SmartCatchSettings.vgpHeld();}  // Shundo Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
@@ -287,7 +288,7 @@ public final class Control {
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
     public static String shundoConfig(){return ShundoSniper.config();}
@@ -344,7 +345,10 @@ public final class Control {
     private static volatile int battleOptions;
     private static volatile boolean battlesReady;
     private static volatile String battleStatus="Waiting for battle support";
-    public static int battleOptions(){return battleOptions;}
+    /** What the game uses: the Dynamax auto attacks are on while Auto Max runs, else the user's choice. */
+    public static int battleOptions(){return AutoMax.running()?battleOptions|AutoMax.BATTLE_OPTIONS:battleOptions;}
+    /** The user's own battle choices, for the settings screen. */
+    public static int battleOptionsSetting(){return battleOptions;}
     public static String battleStatus(){return battleStatus;}
     public static void setBattleOptions(int value){if(value<0||value>1023)return;battleOptions=value;saveSettings();event("battle-options",String.valueOf(value));}
     public static void setBattlesReady(boolean ready,String status){battlesReady=ready;battleStatus=status;}
@@ -492,9 +496,9 @@ public final class Control {
         setQuickBallEnabled(actual);
         if(changed)event("quick-summary-setting",actual ? (quickSummaryAutoDismiss ? "ON; summary and details auto-dismiss; new-species screens remain" : "ON; shorter post-catch wait; summary stays open") : "OFF");
     }
-    /** Auto Rocket keeps the summary step on: its OK press is the game's own exit back to the map. */
+    /** Auto Rocket and Auto Max keep the summary step on: its OK press is the game's own exit back to the map. */
     public static boolean quickSummaryAllowed() {
-        return (quickSummaryEnabled || AutoRocket.running()) && quickSummaryReady && hostLive();
+        return (quickSummaryEnabled || AutoRocket.running() || AutoMax.running()) && quickSummaryReady && hostLive();
     }
     public static boolean autoTransferEnabled(){return autoTransferEnabled;}
     public static boolean autoTransferReady(){return quickSummaryReady()&&autoTransferReady;}
@@ -676,7 +680,7 @@ public final class Control {
         Application app=hostApplication;
         boolean safari=app!=null&&dev.pgrazor.events.EventSettings.wildAutoBallSafari(app);
         long cooldownMs=Math.max(0,Cooldown.remaining());
-        return "C5|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(autoThrow||AutoRocket.running()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0);
+        return "C5|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(autoThrow||AutoRocket.running()||AutoMax.running()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -1065,6 +1069,9 @@ public final class Control {
     static void autoRocketTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { AutoRocket.travel(session,travel,latitude,longitude); }
     }
+    static void autoMaxTravel(long session,long travel,double latitude,double longitude) {
+        synchronized(stateLock) { AutoMax.travel(session,travel,latitude,longitude); }
+    }
     public static void teleport(double latitude, double longitude) {
         gameRoutes.stop("Destination changed");
         engine.position(latitude, longitude); engine.stop();
@@ -1103,6 +1110,7 @@ public final class Control {
         OneShotAutomation.reset();
         AutoRaid.reset();
         AutoRocket.reset();
+        AutoMax.reset();
         GiftBatchSettings.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
@@ -1196,7 +1204,8 @@ public final class Control {
         OneShotAutomation.tick(joystickHeld);
         AutoRaid.tick(joystickHeld);
         AutoRocket.tick(joystickHeld);
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()
+        AutoMax.tick(joystickHeld);
+        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1213,6 +1222,7 @@ public final class Control {
         OneShotAutomation.reset();
         AutoRaid.reset();
         AutoRocket.reset();
+        AutoMax.reset();
         GiftBatchSettings.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
@@ -1234,6 +1244,7 @@ public final class Control {
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
+            AutoMax.read(new Properties());
             BuddyEmotionSettings.read(new Properties());
             ResearchSettings.read(new Properties());
             ShundoSniper.read(new Properties());
@@ -1244,6 +1255,7 @@ public final class Control {
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
+                AutoMax.read(p);
                 BuddyEmotionSettings.read(p);
                 ResearchSettings.read(p);
                 ShundoSniper.read(p);
@@ -1411,6 +1423,7 @@ public final class Control {
         GymAutomationSettings.write(p);
         AutoRaid.write(p);
         AutoRocket.write(p);
+        AutoMax.write(p);
         BuddyEmotionSettings.write(p);
         ResearchSettings.write(p);
         ShundoSniper.write(p);
@@ -1533,6 +1546,7 @@ public final class Control {
         }
         if("auto-raid".equals(kind))AutoRaid.publish(detail);
         if("auto-rocket".equals(kind))AutoRocket.publish(detail);
+        if("auto-max".equals(kind))AutoMax.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 mapCatchStatus.event(result.optString("phase"),result.optInt("value"),android.os.SystemClock.elapsedRealtime());

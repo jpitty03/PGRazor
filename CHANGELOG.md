@@ -2,10 +2,16 @@
 
 ## Unreleased
 
+### New features
+
+- **VGP+ auto off/on triggers:** At the bottom of the VGP+ settings, choose a count (encounters, catches or PokéStops spun) over the last hour or 24 hours. VGP turns off when the count reaches your off value and back on when it falls below your on value. The counts are the same as Session stats.
+- **Auto Max:** A new Automation task for Max Battles. It walks or teleports to nearby Power Spots with a battle of the tiers you pick (1- to 5-star, Gigantamax, other special battles), optionally only certain bosses, and joins the lobby. Once your minimum number of trainers is in, it readies up with the game's recommended party. The Dynamax auto attacks fight the battle and Auto throw catches the boss. After a win it can add one of your battle Pokémon to the Power Spot when the game offers. It leaves lobbies that close without enough trainers. It stops at your battle limit, after two losses in a row, or when the game refuses the battle (for example, not enough Max Particles or no Dynamax Pokémon able to battle). The coin reward upgrade is never bought.
+
 ### Improvements & fixes
 
-- **Auto Rocket:** When the game closes the battle party screen without starting the battle, Auto Rocket now moves on to the next stop. It used to stop the session with a message asking you to heal your Pokémon. It now stops only if this happens at 3 stops in a row.
+- **Settings backup:** Restoring a backup no longer rejects an Auto Rocket battle limit above 100.
 - **Encounter counter:** The count next to the PGRazor title now uses the game's own encounter total, the same as Seen in Session stats. It used to miss many VGP+ encounters, which could show it below your catch count. It now includes every kind of encounter (raids, research, lures, Rocket battles) and play on other devices. The Shiny Scanner's daily limit uses the same count.
+- **Auto Rocket:** When the game closes the battle party screen without starting the battle, Auto Rocket now moves on to the next stop. It used to stop the session with a message asking you to heal your Pokémon. It now stops only if this happens at 3 stops in a row.
 
 ## v0.3.8
 

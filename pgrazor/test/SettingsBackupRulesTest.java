@@ -26,6 +26,28 @@ public class SettingsBackupRulesTest {
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","false");SettingsBackupRules.validate(autoThrow);
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","yes");rejects(autoThrow);
 
+        JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
+        SettingsBackupRules.validate(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerEnabled","1");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerEnabled","false").put("vgpTriggerMetric","3");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerMetric","0").put("vgpTriggerWindow","2");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerWindow","1").put("vgpTriggerOff","0");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerOff","100001");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerOff","1000").put("vgpTriggerOn","-1");rejects(trigger);
+        JSONObject rocket=valid();rocket.getJSONObject("settings").put("autoRocketMaxBattles","999");SettingsBackupRules.validate(rocket);
+        rocket.getJSONObject("settings").put("autoRocketMaxBattles","1000");rejects(rocket);
+        rocket.getJSONObject("settings").put("autoRocketMaxBattles","0");rejects(rocket);
+        JSONObject max=valid();max.getJSONObject("settings").put("autoMaxTierMask","7").put("autoMaxBosses","6,849").put("autoMaxMaxBattles","999")
+            .put("autoMaxMinPlayers","40").put("autoMaxWalk","true").put("autoMaxMaxDistanceKm","5").put("autoMaxStation","false");
+        SettingsBackupRules.validate(max);
+        max.getJSONObject("settings").put("autoMaxTierMask","0");rejects(max);
+        max.getJSONObject("settings").put("autoMaxTierMask","128");rejects(max);
+        max.getJSONObject("settings").put("autoMaxTierMask","127").put("autoMaxMinPlayers","41");rejects(max);
+        max.getJSONObject("settings").put("autoMaxMinPlayers","1").put("autoMaxMaxDistanceKm","3");rejects(max);
+        max.getJSONObject("settings").put("autoMaxMaxDistanceKm","0").put("autoMaxBosses","6,6");SettingsBackupRules.validate(max);
+        max.getJSONObject("settings").put("autoMaxBosses","2001");rejects(max);
+        max.getJSONObject("settings").put("autoMaxBosses","").put("autoMaxStation","yes");rejects(max);
+
         JSONObject raids=valid();raids.getJSONObject("settings").put("autoRaidTierMask","127").put("autoRaidBosses","150,384")
             .put("autoRaidMaxRaids","5").put("autoRaidMinPlayers","3").put("autoRaidWaitSeconds","60")
             .put("autoRaidFreePass","true").put("autoRaidPremiumPass","false")

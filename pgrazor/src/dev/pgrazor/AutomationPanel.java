@@ -39,6 +39,7 @@ public final class AutomationPanel {
         entry(ui, body, "Shiny Scanner (Experimental)", () -> { if (holder[0] != null) holder[0].dismiss(); ShinyScanner.show(activity); });
         entry(ui, body, "Auto-Raid", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRaidDialog.show(activity); });
         entry(ui, body, "Auto Rocket", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRocketDialog.show(activity); });
+        entry(ui, body, "Auto Max", () -> { if (holder[0] != null) holder[0].dismiss(); AutoMaxDialog.show(activity); });
         entry(ui, body, "Daily Incense Session", () -> { if (holder[0] != null) holder[0].dismiss(); showIncense(activity); });
         entry(ui, body, "Remote Gym Feeding", () -> { if (holder[0] != null) holder[0].dismiss(); showRemoteFeed(activity); });
         entry(ui, body, "Send & Open Gifts", () -> { if (holder[0] != null) holder[0].dismiss(); GiftBatchDialog.show(activity); });

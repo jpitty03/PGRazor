@@ -53,6 +53,7 @@
 #include "gift_batch.h"
 #include "auto_raid.h"
 #include "auto_rocket.h"
+#include "auto_max.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "research.h"
@@ -2548,14 +2549,16 @@ static int api_tick(uint64_t proven_tid) {
   // Auto Rocket owns the map between its battles; healing and boosts still run, and Auto throw
   // catches its shadow Pokemon.
   const bool rocket_block=!raid_block&&pgr_auto_rocket_tick(os_tid,&g_md);
-  const bool bird_block=!raid_block&&!rocket_block&&pgr_incense_guard_tick(os_tid,&g_md);
-  // A walking Auto Rocket session lets VGP+ catch and spin between stops (Java allows it only then).
-  const bool rocket_vgp_block=rocket_block&&!pgr_auto_rocket_vgp_window();
+  // Auto Max likewise owns the map between its battles; Auto throw catches its Max Battle Pokemon.
+  const bool max_block=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
+  const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
+  // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
+  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Publish exclusive ownership before the bird guard can invoke OnTap.
-  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block);
+  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block||max_block);
   tick_map_catch_marker(os_tid, now, rem_lease);
-  if(!raid_block&&!rocket_block)pgr_incense_guard_open(os_tid);
+  if(!raid_block&&!rocket_block&&!max_block)pgr_incense_guard_open(os_tid);
   // 1. Berries tick, resume & event drain
   pump_berry_events_and_resume(os_tid, 0);
 
@@ -2564,7 +2567,7 @@ static int api_tick(uint64_t proven_tid) {
 
   // 3. MapPOI snapshot scan
   tick_map_poi(os_tid, now, rem_lease);
-  if(!raid_block&&!rocket_block){
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_gift_batch_tick(os_tid, &g_md);
     pgr_research_tick(os_tid, &g_md);
     pgr_session_stats_tick(os_tid, &g_md);
@@ -2577,18 +2580,18 @@ static int api_tick(uint64_t proven_tid) {
   pgr_ar_values_tick(os_tid, &g_md);
   pgr_catch_chance_tick(os_tid, &g_md);
   pgr_auto_throw_tick(os_tid, &g_md, raid_block);
-  if(!raid_block&&!rocket_block){
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_remote_gym_tick(os_tid, &g_md);
     pgr_gym_tick(os_tid, &g_md);
     pgr_evolution_tick(os_tid, &g_md);
   }
   // Evolve-first catches queued by Auto Rocket are worked through between its battles.
-  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles()))pgr_evolve_transfer_tick(os_tid, &g_md);
+  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&(!max_block||pgr_auto_max_between_battles()))pgr_evolve_transfer_tick(os_tid, &g_md);
   if(!raid_block){
     pgr_heal_tick(os_tid, &g_md);
     pgr_auto_boost_tick(os_tid, &g_md);
   }
-  if(!raid_block&&!rocket_block){
+  if(!raid_block&&!rocket_block&&!max_block){
     pgr_shundo_tick(os_tid, &g_md);
     pgr_shiny_scan_tick(os_tid, &g_md);
   }
@@ -2614,6 +2617,7 @@ static int api_stop(uint64_t proven_tid) {
   if (tid != 0) {
     pgr_auto_raid_stop(tid);
     pgr_auto_rocket_stop(tid);
+    pgr_auto_max_stop(tid);
     pgr_map_auto_throw_stop();
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);

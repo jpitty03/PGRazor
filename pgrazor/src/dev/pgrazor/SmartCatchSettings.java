@@ -15,15 +15,22 @@ import java.util.Properties;
 public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
+    private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
+    /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
+    private static final Object TRIGGER_LOCK=new Object();
+    private static final long CHECK_MS=2000, FRESH_MS=120_000;
+    private static boolean held;
+    private static long checkedAt;
+    private static String checkedKey="",heldStatus="";
     private static final int[] BERRIES={0,701,703,705,706,708};
     private static final String[] SPEED_NAMES={"Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)"};
     private static final String[] BERRY_NAMES={"Off","Razz","Nanab","Pinap","Golden Razz","Silver Pinap"};
     public static void init(Context context) {}
-    public static void read(Properties p){preferences.read(p);}
-    public static void write(Properties p){preferences.write(p);}
+    public static void read(Properties p){preferences.read(p);triggers.read(p);}
+    public static void write(Properties p){preferences.write(p);triggers.write(p);}
     public static String config(){return preferences.config();}
     /** Gym-disc spinning follows VGP's actual run/cooldown gate, not catch availability. */
-    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled();}
+    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&!vgpHeld();}
     public static String normalizeSpecies(String value){return SmartCatchPreferences.normalizeSpecies(value);}
     static int speed(){return preferences.speed();}
     static boolean shinyOnly(){return preferences.shinyOnly();}
@@ -31,6 +38,39 @@ public final class SmartCatchSettings {
     static void setCandySpecies(String value){set("CandySpecies",value);}
     static String catchSpecies(){return preferences.catchSpecies();}
     static void setCatchSpecies(String value){set("CatchSpecies",value);}
+    /**
+     * Whether the auto off trigger holds VGP off now. Until a recent Session stats reading exists (the
+     * game reports its counters about every 10 s) VGP is held off too, so it never runs on a stale count.
+     */
+    static boolean vgpHeld(){
+        if(!preferences.enabled()||!triggers.enabled()){synchronized(TRIGGER_LOCK){held=false;heldStatus="";checkedKey="";}return false;}
+        long now=android.os.SystemClock.elapsedRealtime();String key=triggers.key();
+        synchronized(TRIGGER_LOCK){if(key.equals(checkedKey)&&checkedAt>0&&now-checkedAt>=0&&now-checkedAt<CHECK_MS)return held;}
+        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
+        long wall=System.currentTimeMillis();
+        boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
+        long count=fresh?Math.round(change.get(triggers.counter())):-1;
+        String logged=null;boolean result;
+        synchronized(TRIGGER_LOCK){
+            boolean previous=held,before=key.equals(checkedKey)&&held;  // new settings start the off/on decision again
+            if(!fresh){held=true;heldStatus="Auto off: waiting for the game's counts";}
+            else{held=triggers.holds(before,count);heldStatus=held?triggers.heldStatus(count):"";}
+            if(fresh&&held!=previous)logged=(held?"OFF: ":"ON: ")+triggers.describe(count)+" (off at "+triggers.off()+", on below "+triggers.on()+")";
+            checkedKey=key;checkedAt=now;result=held;
+        }
+        if(logged!=null)Control.event("vgp-trigger",logged);
+        return result;
+    }
+    /** The VGP status while the trigger holds it off, otherwise empty. */
+    static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return held?heldStatus:"";}}
+    private static String triggerNow(){
+        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
+        if(change==null)return "Now: no Session stats reading yet.";
+        String now="Now: "+triggers.describe(Math.round(change.get(triggers.counter())))+".";
+        if(change.coveredMs+120_000<triggers.windowMs())now+=" PGRazor has readings for only "+Math.max(1,Math.round(change.coveredMs/3600_000.0))+" h of that, so the real figure may be higher.";
+        return now;
+    }
+    private static void setTrigger(String key,Object value){triggers.set(key,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
     private static String count(String ids,String none){return ids.isEmpty()?none:ids.split(",").length+" selected";}
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
@@ -72,10 +112,21 @@ public final class SmartCatchSettings {
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        Runnable refresh=()->{mode.setChecked(preferences.enabled());gymSpin.setChecked(preferences.spinGyms());auto.setChecked(preferences.autoBall());SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());if(Control.vgpOverlay()&&preferences.enabled()){SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);}};
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
+        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Turns VGP off once the count below reaches the off value, and back on once it falls below the on value. The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. An on value of 0 keeps VGP off until you change the trigger. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
+        row(activity,triggerOptions,"Count",VgpTriggerPreferences.METRIC_NAMES,triggers.metric(),index->setTrigger("Metric",index));
+        row(activity,triggerOptions,"Over",VgpTriggerPreferences.WINDOW_NAMES,triggers.window(),index->setTrigger("Window",index));
+        TextView[] limits={null,null};Runnable showLimits=()->{limits[0].setText("Turn off at: "+triggers.off());limits[1].setText("Turn back on below: "+(triggers.on()==0?"0 (stays off)":String.valueOf(triggers.on())));};
+        limits[0]=number(activity,triggerOptions,"Turn off at (1–"+VgpTriggerPreferences.MAX+")",triggers::off,value->setTrigger("Off",value),showLimits);
+        limits[1]=number(activity,triggerOptions,"Turn back on below (0 to the off value)",triggers::on,value->setTrigger("On",value),showLimits);
+        showLimits.run();
+        TextView triggerNow=new TextView(ui);triggerOptions.addView(triggerNow);
+        Runnable refresh=()->{mode.setChecked(preferences.enabled());trigger.setChecked(triggers.enabled());triggerNow.setText(triggerNow());showLimits.run();gymSpin.setChecked(preferences.spinGyms());auto.setChecked(preferences.autoBall());SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());if(Control.vgpOverlay()&&preferences.enabled()){SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);SettingsUi.enabled(triggerOptions,triggers.enabled());}};
         afterVariety[0]=refresh;
         auto.setOnCheckedChangeListener((v,on)->{if(on!=preferences.autoBall())set("AutoBall",on);refresh.run();});
         mode.setOnCheckedChangeListener((v,on)->{if(on!=preferences.enabled())set("Enabled",on);refresh.run();});
+        trigger.setOnCheckedChangeListener((v,on)->{if(on!=triggers.enabled())setTrigger("Enabled",on);refresh.run();});
         refresh.run();return refresh;
     }
     public static void show(Activity activity){
@@ -100,6 +151,20 @@ public final class SmartCatchSettings {
         button.setOnClickListener(v->{
             AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;button.setText(title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->MapTheme.styleButtons(d));d.show();
+        });
+        return button;
+    }
+    /** A number button whose text {@code show} keeps up to date, since one value can change another. */
+    private static TextView number(Activity a,LinearLayout body,String title,java.util.function.IntSupplier get,Value save,Runnable show){
+        TextView button=button(body,"");
+        button.setOnClickListener(v->{
+            Context ui=MapTheme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(String.valueOf(get.getAsInt()));
+            edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+            AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+                try{save.set(edit.getText().toString());show.run();d.dismiss();}
+                catch(IllegalArgumentException e){edit.setError(e.getMessage());}
+            });});d.show();
         });
         return button;
     }

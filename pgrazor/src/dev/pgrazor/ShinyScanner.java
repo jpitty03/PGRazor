@@ -54,6 +54,7 @@ public final class ShinyScanner {
         if (ShundoSniper.active()) return "Paused while Shundo Sniper runs";
         if (AutoRaid.running()) return "Paused while Auto-Raid runs";
         if (AutoRocket.running()) return "Paused while Auto Rocket runs";
+        if (AutoMax.running()) return "Paused while Auto Max runs";
         return null;
     }
     /** Read by the native transport (string slot 23). */
