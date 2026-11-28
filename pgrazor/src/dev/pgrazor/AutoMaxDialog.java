@@ -33,13 +33,6 @@ public final class AutoMaxDialog {
         final AutoMaxPreferences draft = AutoMax.preferences();
         final org.json.JSONObject[] names = {null};
 
-        TextView description = new TextView(ui);
-        description.setText("Goes to the nearest Power Spot the game has loaded with a Max Battle you chose, joins its lobby, "
-            + "readies up with the game's recommended party once enough trainers are in, battles with the Dynamax auto attacks "
-            + "and catches the boss. Stops at the battle limit, when you run out of Max Particles, or after two losses in a row; "
-            + "Stop ends the session after the current battle.");
-        body.addView(description);
-
         TextView status = new TextView(ui); body.addView(status);
 
         final TextView tiers = button(body, "");
@@ -49,19 +42,15 @@ public final class AutoMaxDialog {
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final CheckBox station = new CheckBox(ui);
-        station.setText("Add a Pokémon to the Power Spot after a win"); body.addView(station);
-        TextView note = new TextView(ui);
-        note.setText("When the game offers it after a win, the first eligible Pokémon from your battle party is added to the "
-            + "Power Spot. The game keeps it there until the Power Spot's battle ends, so it is not in your party meanwhile. "
-            + "4-star and harder battles usually need other trainers: raise Minimum trainers for those. Each battle uses the "
-            + "game's Max Particles; the coin reward upgrade is never bought.");
-        body.addView(note);
+        station.setText("Add a Pokémon to the Power Spot"); body.addView(station);
+        final CheckBox collect = new CheckBox(ui);
+        collect.setText("Collect Max Particles"); body.addView(collect);
 
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {tiers, bosses, maxBattles, minPlayers, travel, distance, station};
+        final View[] config = {tiers, bosses, maxBattles, minPlayers, travel, distance, station, collect};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoMax.running();
@@ -69,10 +58,11 @@ public final class AutoMaxDialog {
             tiers.setText("Battles: " + AutoMaxPreferences.tierSummary(draft.tierMask));
             bosses.setText("Bosses: " + bossSummary(draft.bosses, names[0]));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
-            minPlayers.setText("Minimum trainers (including you): " + draft.minPlayers);
+            minPlayers.setText("Minimum trainers: " + draft.minPlayers);
             travel.setText("Travel to Power Spots: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoMaxPreferences.distanceSummary(draft.maxDistanceKm));
             station.setChecked(draft.station);
+            collect.setChecked(draft.collect);
             for (View v : config) SettingsUi.enabled(v, !running);
             start.setEnabled(!running);
             stop.setEnabled(running);
@@ -104,6 +94,7 @@ public final class AutoMaxDialog {
             choose(activity, "Stay within", labels, i -> { draft.maxDistanceKm = choices[i]; apply(activity, draft, update); });
         });
         station.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.station = on; apply(activity, draft, update); } });
+        collect.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.collect = on; apply(activity, draft, update); } });
 
         start.setOnClickListener(v -> {
             try { AutoMax.start(draft); }
@@ -164,8 +155,6 @@ public final class AutoMaxDialog {
     private static void tierPicker(Activity a, AutoMaxPreferences draft, Runnable update) {
         Context ui = MapTheme.wrap(a);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        TextView help = new TextView(ui);
-        help.setText("Select the Max Battles to join. Gigantamax battles are 6-star and need a large group."); body.addView(help);
         final int[] mask = {draft.tierMask};
         for (int i = 0; i < AutoMaxPreferences.TIER_LABELS.length; i++) {
             final int bit = 1 << i;

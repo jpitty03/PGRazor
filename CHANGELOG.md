@@ -5,12 +5,17 @@
 ### New features
 
 - **VGP+ auto off/on triggers:** At the bottom of the VGP+ settings, choose a count (encounters, catches or PokéStops spun) over the last hour or 24 hours. VGP turns off when the count reaches your off value and back on when it falls below your on value. The counts are the same as Session stats.
-- **Auto Max:** A new Automation task for Max Battles. It walks or teleports to nearby Power Spots with a battle of the tiers you pick (1- to 5-star, Gigantamax, other special battles), optionally only certain bosses, and joins the lobby. Once your minimum number of trainers is in, it readies up with the game's recommended party. The Dynamax auto attacks fight the battle and Auto throw catches the boss. After a win it can add one of your battle Pokémon to the Power Spot when the game offers. It leaves lobbies that close without enough trainers. It stops at your battle limit, after two losses in a row, or when the game refuses the battle (for example, not enough Max Particles or no Dynamax Pokémon able to battle). The coin reward upgrade is never bought.
+- **Auto Max:** A new Automation task for Max Battles. It walks or teleports to nearby Power Spots with a battle of the tiers you pick (1- to 5-star, Gigantamax, other special battles), optionally only certain bosses, and joins the lobby. Once your minimum number of trainers is in, it readies up with the game's recommended party. The Dynamax auto attacks fight the battle and Auto throw catches the boss. After a win it can add the lowest-CP Pokémon from your battle party to the Power Spot.
 - **Joystick lock:** Hold the centre of the joystick for 1.5 s until it vibrates, then drag in a direction and let go to keep walking that way. Hold the padlock on the knob for half a second to unlock. A normal drag still stops when you let go.
+- **Lucky Egg on Ultra and Best Friends:** A new option under Skip cutscenes. When you reach Ultra or Best Friends with someone and have a Lucky Egg, one is used on the level-up screen to double that friendship XP, then the screen closes. It never buys one.
 
 ### Improvements & fixes
 
-- **Performance:** PGRazor does less work on every frame. VGP+ with Smart catch no longer checks each nearby Pokémon twice per scan. Event Boxes does nothing per frame while it is off and looks for boxes twice a second instead of every frame. Field Research checks the account every 2 seconds instead of every frame. Catch chance updates four times a second during an encounter, though a picked ball or an escape still shows at once. Settings are parsed and encoded only when they change.
+- **Skip cutscenes:**
+  - Taps through Team GO Rocket dialogue that opens over other screens, such as Giovanni's lines after a Shadow raid.
+  - Closes the friend level-up screen.
+- **Auto-Raid:** Taps through Giovanni's lines after a raid, even with Skip cutscenes off. They used to leave Auto-Raid waiting on the rewards screen until it stopped.
+- **Performance:** PGRazor does less work on every frame and other minor performance enhancements.
 - **Settings backup:** Restoring a backup no longer rejects an Auto Rocket battle limit above 100.
 - **Encounter counter:** The count next to the PGRazor title now uses the game's own encounter total, the same as Seen in Session stats. It used to miss many VGP+ encounters, which could show it below your catch count. It now includes every kind of encounter (raids, research, lures, Rocket battles) and play on other devices. The Shiny Scanner's daily limit uses the same count.
 - **Auto Rocket:** When the game closes the battle party screen without starting the battle, Auto Rocket now moves on to the next stop. It used to stop the session with a message asking you to heal your Pokémon. It now stops only if this happens at 3 stops in a row.

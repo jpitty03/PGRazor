@@ -200,6 +200,10 @@ constexpr int64_t kSettleMs=2500,kHealWaitMs=30000,kSkipMs=600000,kUnderMinSkipM
 constexpr int64_t kBeatenSkipMs=24LL*60*60*1000;  // a battle fought to the end is not fought again
 constexpr int64_t kVgpFinishMs=15000;
 constexpr int64_t kArriveCloseM=10,kArriveMaxWaitMs=12000,kArriveSettleMs=1000;
+constexpr int64_t kStationRetryMs=4000;constexpr int kMaxStationAttempts=3;
+// A Power Spot hands out its Max Particles when its screen opens (LootStation); the screen is closed
+// once that has had time to land. A visited spot is not visited again for kMpVisitSkipMs.
+constexpr int64_t kCollectSettleMs=2500,kMpVisitSkipMs=3600000;
 constexpr int64_t kActionMs=1500,kReadyRetryMs=5000,kReadyGiveUpMs=20000,kGoneMs=4000,kLeaveTimeoutMs=20000;
 constexpr int64_t kSummaryTimeoutMs=60000,kSummaryGraceMs=2000,kDefeatCloseMs=3000,kResolveFallbackMs=30000,kAfterStationMs=15000,kNoEncounterMs=8000,kResolveDescribeMs=5000;
 
@@ -213,7 +217,11 @@ struct Session {
  bool vgp_closed=false;int64_t arrive_ms=0,close_ms=0;
  Candidate target;int taps=0,presses=0;
  bool readied=false,won=false,lost=false,encounter_seen=false,finish_after_leave=false;
- int station_step=0;  // 0 not asked, 1 picked, 2 answered
+ int station_step=0;  // 0 choose, 1 picked, 2 confirmed (watched), 3 done
+ int station_attempts=0;std::vector<uint64_t> station_tried;  // Pokémon ids already offered this battle
+ bool collecting=false;  // the target is a Power Spot visited only to collect its Max Particles
+ bool mp_done=false;     // the daily Max Particle limit or the MP capacity was reached this session
+ std::string last_mp_seen;
  bool resolve_described=false;
  int64_t station_answer_ms=0;
  int64_t resolve_open_ms=0,summary_ms=0,encounter_closed_ms=0,map_back_ms=0;
@@ -223,6 +231,7 @@ struct Session {
 Session session;
 uint64_t finished_token=0;
 std::map<std::string,int64_t> quarantine;  // battle key -> skip until (boot clock); kept across sessions
+std::map<std::string,int64_t> mp_quarantine;  // station id -> no Max Particle visit until (boot clock)
 Levels levels;bool levels_ready=false;
 
 void emit(const std::string &json){
@@ -251,8 +260,8 @@ void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.tap
 void next(int64_t now,const std::string &why){
  if(session.command.max_battles>0&&session.battles>=session.command.max_battles){finish("done","Finished "+battles_text(session.battles));return;}
  if(session.stop_requested){finish("stopped","Stopped after "+battles_text(session.battles));return;}
- session.target=Candidate{};session.readied=session.won=session.lost=session.encounter_seen=false;session.station_step=0;
- session.ready_ms=session.resolve_open_ms=session.summary_ms=session.encounter_closed_ms=session.map_back_ms=0;session.resolve_described=false;session.station_answer_ms=0;
+ session.target=Candidate{};session.readied=session.won=session.lost=session.encounter_seen=session.collecting=false;session.station_step=0;
+ session.ready_ms=session.resolve_open_ms=session.summary_ms=session.encounter_closed_ms=session.map_back_ms=0;session.resolve_described=false;session.station_answer_ms=0;session.station_attempts=0;session.station_tried.clear();
  session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  enter(Stage::Settle,now);if(!why.empty())status("next",why);
 }
@@ -291,8 +300,10 @@ bool read_battle(void *proto,int64_t wall,Candidate &c){
  return !c.station_id.empty();
 }
 // Power Spots with a battle the game has loaded nearby. When `want` is given, returns that one rooted.
-Root scan(std::vector<Candidate> *out,const std::string *want,int *spots=nullptr){
- station_fields();  // a binding that no longer resolves is an error, not "no battles"
+// With `mp`, also lists the Power Spots showing Max Particles (MapStation.MpAvailable); with
+// `want_station`, returns that Power Spot whatever it shows.
+Root scan(std::vector<Candidate> *out,const std::string *want,int *spots=nullptr,std::vector<MpSpot> *mp=nullptr,const std::string *want_station=nullptr){
+ StationFields &sf=station_fields();  // a binding that no longer resolves is an error, not "no battles"
  Root arr=find_active(cls("Niantic.Holoholo.Map","MapStation"));if(!arr)return Root();
  const int64_t wall=wall_ms();const size_t n=array_length(arr.get());
  for(size_t i=0;i<n&&i<400;++i){
@@ -301,6 +312,15 @@ Root scan(std::vector<Candidate> *out,const std::string *want,int *spots=nullptr
   if(spots)++*spots;
   try{
    Root proto(call(station.get(),"get_StationProto"));if(!proto)continue;
+   if(want_station&&text(read<void*>(proto.get(),sf.id))==*want_station)return station;
+   if(mp){  // its own try: a failed Max Particle read must not hide this Power Spot's battle
+    try{
+     if(unbox<bool>(call(station.get(),"get_MpAvailable"))){
+      MpSpot m;m.station_id=text(read<void*>(proto.get(),sf.id));m.lat=read<double>(proto.get(),sf.lat);m.lon=read<double>(proto.get(),sf.lng);
+      if(!m.station_id.empty())mp->push_back(m);
+     }
+    }catch(const Failure &f){static bool told=false;if(!told){told=true;diag("max-particles",std::string("availability unreadable: ")+f.where);}}
+   }
    Candidate c;if(!read_battle(proto.get(),wall,c))continue;
    if(want&&*want==c.key)return station;
    if(out)out->push_back(c);
@@ -368,10 +388,32 @@ void step_scan(const Permission &p,int64_t now){
  if(now-session.last_scan<kScanMs)return;session.last_scan=now;
  if(!p.map_ready){if(session.message!="Waiting for the map")status("waiting","Waiting for the map");return;}
  if(session.stop_requested){finish("stopped","Stopped after "+battles_text(session.battles));return;}
- std::vector<Candidate> found;int spots=0;scan(&found,nullptr,&spots);
+ std::vector<Candidate> found;std::vector<MpSpot> mp;int spots=0;
+ const bool want_mp=session.command.collect&&!session.mp_done;
+ scan(&found,nullptr,&spots,want_mp?&mp:nullptr);
  for(auto it=quarantine.begin();it!=quarantine.end();)if(it->second<=now)it=quarantine.erase(it);else ++it;
+ for(auto it=mp_quarantine.begin();it!=mp_quarantine.end();)if(it->second<=now)it=mp_quarantine.erase(it);else ++it;
  const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall_ms(),
                               session.has_anchor,session.anchor_lat,session.anchor_lon);
+ // Max Particles: a Power Spot showing them is visited first when it is nearer than the next battle,
+ // or when there is no battle to go to.
+ const int mp_pick=want_mp?select_mp_spot(mp,p.lat,p.lon,session.command,mp_quarantine,now,session.has_anchor,session.anchor_lat,session.anchor_lon):-1;
+ if(want_mp){
+  const std::string seen=std::to_string(spots)+" Power Spots, "+std::to_string(mp.size())+" with Max Particles"+(mp_pick<0&&!mp.empty()?" (all visited recently or out of range)":"");
+  if(seen!=session.last_mp_seen){session.last_mp_seen=seen;diag("scan",seen);}
+ }
+ if(mp_pick>=0){
+  const MpSpot &m=mp[size_t(mp_pick)];const double dm=distance_m(p.lat,p.lon,m.lat,m.lon);
+  if(pick<0||dm<distance_m(p.lat,p.lon,found[size_t(pick)].lat,found[size_t(pick)].lon)){
+   session.returned_to_anchor=false;session.target=Candidate{};session.target.key="mp|"+m.station_id;session.target.station_id=m.station_id;
+   session.target.lat=m.lat;session.target.lon=m.lon;session.collecting=true;session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
+   if(dm<=kArriveM){status("arrived","At a Power Spot with Max Particles");session.travel_deadline=now+kLongTravelSlackMs;enter(Stage::Travel,now);return;}
+   ++session.travel_seq;
+   status("travel",std::string(session.command.walk?"Walking to ":"Going to ")+"collect Max Particles ("+std::to_string(int(dm))+" m)",travel_extra(m.lat,m.lon));
+   session.travel_deadline=now+(session.command.walk?int64_t(dm/0.8*1000):0)+kLongTravelSlackMs;
+   enter(Stage::Travel,now);return;
+  }
+ }
  if(pick<0){
   if(session.command.radius_m>0&&session.has_anchor&&!session.returned_to_anchor&&
      distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
@@ -402,14 +444,15 @@ void step_travel(const Permission &p,int64_t now){
  const bool to_anchor=session.target.key.empty();
  const double d=distance_m(p.lat,p.lon,session.target.lat,session.target.lon);
  if(d>kArriveM&&now>session.travel_deadline){
-  if(!to_anchor)quarantine[session.target.key]=now+kSkipMs;
+  if(session.collecting)mp_quarantine[session.target.station_id]=now+kSkipMs;
+  else if(!to_anchor)quarantine[session.target.key]=now+kSkipMs;
   next(now,"Could not reach the Power Spot in time; trying another");return;
  }
  if(!to_anchor&&session.target.end_ms>0&&session.target.end_ms-wall_ms()<kArrivalMarginMs){
   quarantine[session.target.key]=now+kSkipMs;next(now,"That Max Battle ends too soon; trying another");return;
  }
  if(to_anchor){if(d<=kArriveM)enter(Stage::Scan,now);return;}
- if(now-session.last_scan>=3000){
+ if(!session.collecting&&now-session.last_scan>=3000){
   session.last_scan=now;
   if(p.map_ready&&!scan(nullptr,&session.target.key)&&d<=400){quarantine[session.target.key]=now+kSkipMs;next(now,"That Max Battle is gone; looking for another");return;}
  }
@@ -427,7 +470,7 @@ void step_travel(const Permission &p,int64_t now){
  }
  if(session.command.cooldown_ms>0){if(session.message!="Waiting for cooldown")status("cooldown","Waiting for cooldown");return;}
  if(!p.map_ready)return;
- enter(Stage::Heal,now);
+ enter(session.collecting?Stage::Open:Stage::Heal,now);
 }
 void step_heal(int64_t now){
  if(pgr_heal_busy()&&now-session.stage_ms<kHealWaitMs){if(session.message!="Healing before the battle")status("healing","Healing before the battle");return;}
@@ -436,11 +479,23 @@ void step_heal(int64_t now){
 void step_open(const Permission &p,int64_t now){
  if(station_screen()){status("opening","At the Power Spot");enter(Stage::Station,now);return;}
  note_modal();
- if(now-session.stage_ms>kOpenTimeoutMs){quarantine[session.target.key]=now+kSkipMs;next(now,"The Power Spot did not open; trying another");return;}
+ if(now-session.stage_ms>kOpenTimeoutMs){
+  if(session.collecting)mp_quarantine[session.target.station_id]=now+kSkipMs;else quarantine[session.target.key]=now+kSkipMs;
+  next(now,"The Power Spot did not open; trying another");return;
+ }
  if(session.taps>=3||now-session.last_tap<kTapRetryMs||!p.map_ready)return;
+ if(session.collecting){
+  Root spot=scan(nullptr,nullptr,nullptr,nullptr,&session.target.station_id);
+  if(!spot){mp_quarantine[session.target.station_id]=now+kSkipMs;next(now,"");return;}
+  void *args[]={nullptr,nullptr};call(spot.get(),"OnTap",2,args);
+  ++session.taps;session.last_tap=now;status("opening","Collecting Max Particles");return;
+ }
  Root station=scan(nullptr,&session.target.key);
  if(!station){quarantine[session.target.key]=now+kSkipMs;next(now,"That Max Battle is gone; looking for another");return;}
  void *args[]={nullptr,nullptr};call(station.get(),"OnTap",2,args);
+ // Opening a Power Spot collects its Max Particles whatever it is opened for; it keeps showing them
+ // for a while after, so it is not visited again just to collect.
+ mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;
  ++session.taps;session.last_tap=now;status("opening","Opening the Power Spot");
 }
 // Back to the map from whatever Power Spot screen is still open, then on to the next one.
@@ -455,10 +510,30 @@ void step_station(const Permission &p,int64_t now){
  if(!gui){
   if(!p.map_ready)return;  // the lobby is loading
   if(!session.gone_ms)session.gone_ms=now;
-  if(now-session.gone_ms>=kGoneMs){quarantine[session.target.key]=now+kSkipMs;next(now,"The Power Spot closed before the lobby; trying another");}
+  if(now-session.gone_ms>=kGoneMs){
+   if(session.collecting){mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;next(now,"");}
+   else{quarantine[session.target.key]=now+kSkipMs;next(now,"The Power Spot closed before the lobby; trying another");}
+  }
   return;
  }
  session.gone_ms=0;
+ if(session.collecting){
+  // The Max Particles land as the screen opens; give them a moment, note the totals, close.
+  if(now-session.stage_ms<kCollectSettleMs)return;
+  mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;
+  try{
+   static void *mp_f=nullptr;if(!mp_f)mp_f=field_of_type(cls("Niantic.Holoholo.Station","StationInteractionGuiController"),"Niantic.Holoholo.Bread.IBreadMpService");
+   if(void *mp=read<void*>(gui.get(),mp_f)){
+    const int total=unbox<int32_t>(call(mp,"get_TotalMp")),capacity=unbox<int32_t>(call(mp,"get_MpCapacity"));
+    const int today=unbox<int32_t>(call(mp,"get_MpCollectedToday")),limit=unbox<int32_t>(call(mp,"get_MpDailyLimit"));
+    diag("max-particles","collected; have "+std::to_string(total)+" of "+std::to_string(capacity)+", today "+std::to_string(today)+" of "+std::to_string(limit));
+    if((limit>0&&today>=limit)||(capacity>0&&total>=capacity)){
+     session.mp_done=true;status("collecting",limit>0&&today>=limit?"Daily Max Particle limit reached; battling only":"Max Particles full; battling only");
+    }
+   }
+  }catch(const Failure &f){diag("max-particles",std::string("totals unavailable: ")+f.where);}
+  call(gui.get(),"ReturnToMap");begin_leave(now,"Collected Max Particles",false);return;
+ }
  if(now-session.stage_ms>kStationTimeoutMs){
   quarantine[session.target.key]=now+kSkipMs;call(gui.get(),"ReturnToMap");
   begin_leave(now,"The lobby did not open; trying another",false);return;
@@ -621,24 +696,48 @@ void step_resolve(const Permission &p,int64_t now){
   challenge_f=field_info(cls("Niantic.Holoholo.Bread","BreadBattleRewardSummaryController"),"goToChallengeButton");
   clicked_f=field_info(cls("Niantic.Holoholo.UI.Pokemon","PokemonPickerUIController"),"Clicked");
  }
- if(session.station_step<2&&shown(read<void*>(gui.get(),pickers_f))){
-  if(!session.command.station){call(gui.get(),"OnSkipStationingClick");session.station_step=2;session.last_tap=session.station_answer_ms=now;diag("station","skipped");status("won","Won; not stationing a Pokémon");return;}
-  if(session.station_step==1){call(gui.get(),"OnStationContinueClick");session.station_step=2;session.last_tap=session.station_answer_ms=now;status("won","Won; added a Pokémon to the Power Spot");return;}
+ // The picker offers the Pokémon of this battle's party. The lowest CP eligible one is offered, so the
+ // strongest attackers stay in the party. Some cannot be stationed at a given Power Spot (Eternatus was
+ // refused, 2026-11-28 Pixel): the game then keeps the picker up, so after kStationRetryMs the next
+ // lowest is tried, up to kMaxStationAttempts, then stationing is skipped for this battle.
+ if(session.station_step<3&&shown(read<void*>(gui.get(),pickers_f))){
+  if(!session.command.station){call(gui.get(),"OnSkipStationingClick");session.station_step=3;session.last_tap=session.station_answer_ms=now;diag("station","skipped");status("won","Won; not stationing a Pokémon");return;}
+  if(session.station_step==2){
+   if(now-session.station_answer_ms<kStationRetryMs)return;
+   if(session.station_attempts>=kMaxStationAttempts){
+    call(gui.get(),"OnSkipStationingClick");session.station_step=3;session.last_tap=session.station_answer_ms=now;
+    diag("station","not accepted after "+std::to_string(session.station_attempts)+" tries; skipped");status("won","Won; no Pokémon could be added to the Power Spot");return;
+   }
+   diag("station","not accepted; trying the next one");session.station_step=0;
+  }
+  if(session.station_step==1){
+   call(gui.get(),"OnStationContinueClick");session.station_step=2;++session.station_attempts;session.last_tap=session.station_answer_ms=now;
+   status("won","Won; adding a Pokémon to the Power Spot");return;
+  }
   // Each picker sits under its own child of pickerParent. (GetComponentsInChildren has two 2-argument
   // overloads, so it is not called by name; GetComponentInChildren(Type, bool) is the only one.)
   void *parent=read<void*>(gui.get(),parent_f);
   const int n=parent&&alive(parent)?unbox<int32_t>(call(parent,"get_childCount")):0;
+  Root best;int best_cp=0,best_species=0;uint64_t best_id=0;
   for(int32_t i=0;i<n&&i<8;++i){
    void *index[]={&i};Root child(call(parent,"GetChild",1,index));if(!child)continue;
    bool inactive=false;void *args[]={type_object(cls("Niantic.Holoholo.UI.Pokemon","PokemonPickerUIController")),&inactive};
    Root found(call(child.get(),"GetComponentInChildren",2,args));void *picker=found.get();
    if(!picker||!alive(picker))continue;
    if(unbox<bool>(call(picker,"get_Ineligible")))continue;
-   void *clicked=read<void*>(picker,clicked_f);if(!clicked)continue;
-   int species=0;try{if(void *pk=call(picker,"get_DisplayPokemon"))species=unbox<int32_t>(call(pk,"get_PokemonId"));}catch(const Failure&){}
-   call(clicked,"Invoke");session.station_step=1;session.last_tap=now;diag("station","picked #"+std::to_string(species)+" of "+std::to_string(n));return;
+   if(!read<void*>(picker,clicked_f))continue;
+   int cp=0,species=0;uint64_t id=uint64_t(i)+1;
+   try{if(void *pk=call(picker,"get_DisplayPokemon")){species=unbox<int32_t>(call(pk,"get_PokemonId"));cp=unbox<int32_t>(call(pk,"get_Cp"));id=unbox<uint64_t>(call(pk,"get_Id"));}}catch(const Failure&){}
+   bool tried=false;for(uint64_t t:session.station_tried)if(t==id)tried=true;
+   if(tried)continue;
+   if(!best||cp<best_cp){best=std::move(found);best_cp=cp;best_species=species;best_id=id;}
   }
-  call(gui.get(),"OnSkipStationingClick");session.station_step=2;session.last_tap=session.station_answer_ms=now;diag("station","no Pokémon could be stationed; skipped");return;
+  if(best){
+   void *clicked=read<void*>(best.get(),clicked_f);
+   call(clicked,"Invoke");session.station_step=1;session.last_tap=now;session.station_tried.push_back(best_id);
+   diag("station","picked #"+std::to_string(best_species)+" (CP "+std::to_string(best_cp)+") of "+std::to_string(n));return;
+  }
+  call(gui.get(),"OnSkipStationingClick");session.station_step=3;session.last_tap=session.station_answer_ms=now;diag("station","no Pokémon left to try; skipped");return;
  }
  // The result screen's parts, so a screen the flow does not handle shows up in the log.
  auto describe=[&]()->std::string{

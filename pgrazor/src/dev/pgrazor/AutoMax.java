@@ -45,7 +45,7 @@ public final class AutoMax {
         configure(value);
         synchronized(LOCK){session=preferences.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Max Battles";}
         Control.event("auto-max-session","Started; "+AutoMaxPreferences.tierSummary(value.tierMask)+(value.bosses.isEmpty()?"":"; bosses "+value.bosses)
-            +"; min trainers "+value.minPlayers+(value.station?"; stationing":""));
+            +"; min trainers "+value.minPlayers+(value.station?"; stationing":"")+(value.collect?"; collecting Max Particles":""));
     }
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping after the current battle";stopMovement();}}
     private static void stopMovement(){if(route!=0){Control.engine.stopRoute(route);route=0;}}
@@ -64,7 +64,7 @@ public final class AutoMax {
         synchronized(LOCK){
             if((!running&&!stopping)||session==null)return null;
             AutoMaxPreferences p=session;
-            return "X1|"+token+"|"+(running?1:0)+"|"+p.tierMask+"|"+p.maxBattles+"|"+p.minPlayers+"|"+(p.walk?1:0)+"|"+(p.station?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.bosses;
+            return "X2|"+token+"|"+(running?1:0)+"|"+p.tierMask+"|"+p.maxBattles+"|"+p.minPlayers+"|"+(p.walk?1:0)+"|"+(p.station?1:0)+"|"+(p.collect?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.bosses;
         }
     }
     public static void publish(String detail){

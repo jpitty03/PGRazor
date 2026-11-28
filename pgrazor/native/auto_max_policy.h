@@ -21,8 +21,9 @@ enum Tier {
 };
 constexpr int kTierMaskAll = (1 << TIER_COUNT) - 1;
 
-// "X1|token|running|tierMask|maxBattles|minPlayers|walk|station|cooldownMs|radiusM|bosses"
+// "X2|token|running|tierMask|maxBattles|minPlayers|walk|station|collect|cooldownMs|radiusM|bosses"
 //  station: 1 offers a Pokémon to the Power Spot after a win when the game asks, 0 skips that.
+//  collect: 1 also visits nearby Power Spots that show Max Particles, to collect them.
 //  bosses: comma-separated National Dex numbers, empty for any boss.
 struct Command {
     uint64_t token = 0;
@@ -32,6 +33,7 @@ struct Command {
     int min_players = 1;
     bool walk = true;
     bool station = false;
+    bool collect = false;
     int64_t cooldown_ms = 0;
     int64_t radius_m = 0;
     std::set<int> bosses;
@@ -65,18 +67,18 @@ inline bool parse_bosses(const char* s, size_t n, std::set<int>& out) {
 }
 
 inline bool parse_command(const char* data, size_t size, Command& out) {
-    if (!data || size < 22 || size > 1200 || data[0] != 'X' || data[1] != '1' || data[2] != '|') return false;
-    static const uint64_t limits[9] = {
-        static_cast<uint64_t>(INT64_MAX), 1, static_cast<uint64_t>(kTierMaskAll), 999, 40, 1, 1, 7200000, 50000};
-    uint64_t v[9]{};
+    if (!data || size < 24 || size > 1200 || data[0] != 'X' || data[1] != '2' || data[2] != '|') return false;
+    static const uint64_t limits[10] = {
+        static_cast<uint64_t>(INT64_MAX), 1, static_cast<uint64_t>(kTierMaskAll), 999, 40, 1, 1, 1, 7200000, 50000};
+    uint64_t v[10]{};
     size_t field = 0, start = 3;
-    for (size_t i = 3; i < size && field < 9; ++i) {
+    for (size_t i = 3; i < size && field < 10; ++i) {
         if (data[i] != '|') continue;
         if (!parse_u64(data + start, i - start, limits[field], v[field])) return false;
         ++field;
         start = i + 1;
     }
-    if (field != 9 || v[0] == 0 || v[2] == 0 || v[3] == 0 || v[4] == 0) return false;
+    if (field != 10 || v[0] == 0 || v[2] == 0 || v[3] == 0 || v[4] == 0) return false;
     Command c;
     if (!parse_bosses(data + start, size - start, c.bosses)) return false;
     c.token = v[0];
@@ -86,8 +88,9 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     c.min_players = static_cast<int>(v[4]);
     c.walk = v[5] == 1;
     c.station = v[6] == 1;
-    c.cooldown_ms = static_cast<int64_t>(v[7]);
-    c.radius_m = static_cast<int64_t>(v[8]);
+    c.collect = v[7] == 1;
+    c.cooldown_ms = static_cast<int64_t>(v[8]);
+    c.radius_m = static_cast<int64_t>(v[9]);
     out = c;
     return true;
 }
@@ -179,6 +182,31 @@ inline LobbyAction lobby_action(int players, int min_players, bool ready, int64_
     if (players >= min_players) return LobbyAction::Ready;
     if (join_end_ms > 0 && wall_ms > 0 && join_end_ms - wall_ms <= kLeaveBeforeJoinEndMs) return LobbyAction::Leave;
     return LobbyAction::Wait;
+}
+
+// A Power Spot showing Max Particles to collect.
+struct MpSpot {
+    std::string station_id;
+    double lat = 0.0, lon = 0.0;
+};
+// Nearest Power Spot with Max Particles that is not quarantined and (with a radius) within it of the
+// anchor; -1 when none.
+inline int select_mp_spot(const std::vector<MpSpot>& spots, double lat, double lon, const Command& cmd,
+                          const std::map<std::string, int64_t>& quarantine, int64_t now_ms,
+                          bool has_anchor, double anchor_lat, double anchor_lon) {
+    int best = -1;
+    double best_d = 0.0;
+    for (size_t i = 0; i < spots.size(); ++i) {
+        const MpSpot& m = spots[i];
+        if (m.station_id.empty() || !valid_coordinates(m.lat, m.lon)) continue;
+        auto q = quarantine.find(m.station_id);
+        if (q != quarantine.end() && q->second > now_ms) continue;
+        if (cmd.radius_m > 0 && has_anchor && distance_m(anchor_lat, anchor_lon, m.lat, m.lon) > double(cmd.radius_m))
+            continue;
+        const double d = distance_m(lat, lon, m.lat, m.lon);
+        if (best < 0 || d < best_d) { best = static_cast<int>(i); best_d = d; }
+    }
+    return best;
 }
 
 constexpr int kMaxLossesInRow = 2;

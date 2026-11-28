@@ -32,6 +32,8 @@ public final class AutoMaxPreferences {
     public int maxDistanceKm = 2;
     /** After a win, add one of the battle Pokémon to the Power Spot when the game offers it. */
     public boolean station = false;
+    /** Also visit nearby Power Spots showing Max Particles to collect them. */
+    public boolean collect = true;
 
     public static boolean validDistance(int km) {
         for (int choice : DISTANCE_CHOICES_KM) if (choice == km) return true;
@@ -56,6 +58,7 @@ public final class AutoMaxPreferences {
         c.walk = walk;
         c.maxDistanceKm = maxDistanceKm;
         c.station = station;
+        c.collect = collect;
         return c;
     }
 
@@ -92,6 +95,7 @@ public final class AutoMaxPreferences {
         maxDistanceKm = number(p, "MaxDistanceKm", 2, 0, 10);
         if (!validDistance(maxDistanceKm)) maxDistanceKm = 2;
         station = flag(p, "Station", false);
+        collect = flag(p, "Collect", true);
     }
 
     public synchronized void write(Properties p) {
@@ -102,5 +106,6 @@ public final class AutoMaxPreferences {
         p.setProperty("autoMaxWalk", String.valueOf(walk));
         p.setProperty("autoMaxMaxDistanceKm", String.valueOf(maxDistanceKm));
         p.setProperty("autoMaxStation", String.valueOf(station));
+        p.setProperty("autoMaxCollect", String.valueOf(collect));
     }
 }
