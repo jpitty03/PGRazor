@@ -6,6 +6,7 @@
 
 - **VGP+ auto off/on triggers:** At the bottom of the VGP+ settings, choose a count (encounters, catches or PokéStops spun) over the last hour or 24 hours. VGP turns off when the count reaches your off value and back on when it falls below your on value. The counts are the same as Session stats.
 - **Auto Max:** A new Automation task for Max Battles. It walks or teleports to nearby Power Spots with a battle of the tiers you pick (1- to 5-star, Gigantamax, other special battles), optionally only certain bosses, and joins the lobby. Once your minimum number of trainers is in, it readies up with the game's recommended party. The Dynamax auto attacks fight the battle and Auto throw catches the boss. After a win it can add one of your battle Pokémon to the Power Spot when the game offers. It leaves lobbies that close without enough trainers. It stops at your battle limit, after two losses in a row, or when the game refuses the battle (for example, not enough Max Particles or no Dynamax Pokémon able to battle). The coin reward upgrade is never bought.
+- **Joystick lock:** Hold the centre of the joystick for 1.5 s until it vibrates, then drag in a direction and let go to keep walking that way. Hold the padlock on the knob for half a second to unlock. A normal drag still stops when you let go.
 
 ### Improvements & fixes
 
