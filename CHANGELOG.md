@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Favorites:** Each saved place now shows its local date, time and UTC offset, like the Hotspots list. This applies in the Quick Menu and on the World map.
+
 ## v0.3.9
 
 [Full release notes](docs/releases/v0.3.9.md)
