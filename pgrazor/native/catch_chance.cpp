@@ -108,7 +108,8 @@ void install(){
 }
 
 // One open encounter as last seen.
-struct Seen {uint64_t generation=0;bool in_play=false,decided=false,safari_enabled=false;std::string json,safari_log;int selected=0,current=0;};
+constexpr uint64_t kFullReadMs=250;
+struct Seen {uint64_t generation=0,next_full=0;bool in_play=false,decided=false,safari_enabled=false;std::string json,safari_log;int selected=0,current=0;};
 Seen seen;Root item_bag;
 int item_count(int item){
  if(!item_bag)item_bag=resolve("Niantic.Holoholo","IItemBag");if(!item_bag)return -1;
@@ -188,7 +189,20 @@ void step(){
  }
  const uint64_t gen=generation.load();
  if(gen!=seen.generation){seen=Seen{};seen.generation=gen;}
- if(seen.safari_enabled!=c.safari){seen.safari_enabled=c.safari;seen.decided=false;seen.safari_log.clear();}
+ if(seen.safari_enabled!=c.safari){seen.safari_enabled=c.safari;seen.decided=false;seen.safari_log.clear();seen.next_full=0;}
+ // The full read (about 20 game calls: rates, item counts, berry, ball) runs at most every
+ // kFullReadMs. Between those only the ball in play and the selected ball are read, so an escape or a
+ // ball the player picks still updates at once.
+ {
+  const uint64_t now=clock_ms();
+  if(now<seen.next_full){
+   const bool in_play=unbox<bool>(call(state,"get_PokeballInPlay"));
+   int ball_now=0;if(void *ball=call(state,"get_Pokeball"))ball_now=boxed_item(call(ball,"get_BallType"));
+   const bool escaped=seen.in_play&&!in_play,picked=ball_now>0&&ball_now!=seen.current;
+   if(!escaped&&!picked&&!(c.autoball&&!in_play&&!seen.decided)){seen.in_play=in_play;return;}
+  }
+  seen.next_full=now+kFullReadMs;
+ }
  void *probability=call(state,"get_CaptureProbability");if(!probability)return;  // not loaded yet
  void *types=ref_field(probability,"PokeballType"),*values=ref_field(probability,"CaptureProbability");if(!types||!values)return;
  const int n=unbox<int>(call(types,"get_Count"));require(n>=0&&n<=16&&unbox<int>(call(values,"get_Count"))==n,"capture probability count");

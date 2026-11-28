@@ -86,7 +86,11 @@ struct Config {Command command;bool valid=false,active=false,map=false;double la
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};static char s[4200];uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(23,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- if(!parse_command(s,n,c.command))return c;
+ // Read every pulse; the command (with its species list) is parsed again only when its text changes.
+ static std::string last_text;static bool last_ok=false;static decltype(c.command) last_command{};
+ if(last_text.size()!=n||memcmp(last_text.data(),s,n)){last_text.assign(s,n);last_ok=parse_command(s,n,last_command);}
+ if(!last_ok)return c;
+ c.command=last_command;
  int active=0,ready=0,map=0,has_lat=0,has_lon=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(tr->get_double(0,&c.lat,&has_lat)||tr->get_double(1,&c.lon,&has_lon)||!has_lat||!has_lon)c.lat=c.lon=0;
  c.valid=true;c.active=active&&ready;c.map=map!=0;return c;

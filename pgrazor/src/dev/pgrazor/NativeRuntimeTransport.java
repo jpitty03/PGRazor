@@ -101,6 +101,11 @@ public final class NativeRuntimeTransport {
     private final Method snapshotReader, smartCatchReader, gymAutomationReader, buddyEmotionReader, buddyEmotionHistoryReader, batchEvolutionReader, automationReader, researchReader, storageIvReader, catchChanceReader, pvpKeepReader, cutsceneSkipReader, healReader, shundoReader, shinyScanReader, batteryReader, smartBattleReader, evolveTransferReader, routeGiftReader, transferKeepIvReader, autoBoostReader, eventAction;
     private final long[] pulseCounts = new long[PULSE_READERS.length];
     private ByteBuffer snapshotBuffer, eventBuffer;
+    // The settings strings are sent 20 times a second but rarely change: each slot keeps its last text and
+    // encoded bytes, and is encoded again only when the text differs.
+    private final String[] lastStringText = new String[64];
+    private final byte[][] lastStringBytes = new byte[64][];
+    private int stringSlot;
     private long seq;
     private String diagnosticStage="idle", diagnosticMethod="none", diagnosticReason="none";
     private int nativeStatus;
@@ -356,6 +361,7 @@ public final class NativeRuntimeTransport {
             buffer.putLong(OFF_PULSES + i * 8, pulseCounts[i]);
         }
         buffer.position(OFF_STRINGS);
+        stringSlot = 0;
         for (Method method : stringReaders) putString(buffer, readSnapshot(method));
         Object pair = readSnapshot(snapshotReader);
         if (!(pair instanceof String[]) || ((String[]) pair).length != 2) throw invalid();
@@ -393,13 +399,20 @@ public final class NativeRuntimeTransport {
         diagnosticMethod=method.getName();
         return method.invoke(null);
     }
-    private static void putString(ByteBuffer buffer, Object value) throws Exception {
+    private void putString(ByteBuffer buffer, Object value) throws Exception {
         if (!(value instanceof String)) throw invalid();  // no generic Object.toString fallback
         // Strict encode: String.getBytes(UTF_8) silently substitutes U+FFFD for unpaired surrogates / malformed
         // UTF-16, smuggling corrupt bytes across the typed boundary. REPORT instead so a malformed Control
         // string faults the host closed rather than shipping silently mangled data the native strict decoder
         // would then mis-handle.
-        byte[] bytes = encodeStrict((String) value);
+        final String text = (String) value;
+        final int slot = stringSlot++;
+        byte[] bytes;
+        if (slot < lastStringText.length && text.equals(lastStringText[slot])) bytes = lastStringBytes[slot];
+        else {
+            bytes = encodeStrict(text);
+            if (slot < lastStringText.length) { lastStringText[slot] = text; lastStringBytes[slot] = bytes; }
+        }
         if (bytes.length > MAX_BYTES || buffer.position() + 4 + bytes.length > buffer.capacity()) throw invalid();
         buffer.putInt(bytes.length);
         buffer.put(bytes);

@@ -9,6 +9,7 @@
 
 ### Improvements & fixes
 
+- **Performance:** PGRazor does less work on every frame. VGP+ with Smart catch no longer checks each nearby Pokémon twice per scan. Event Boxes does nothing per frame while it is off and looks for boxes twice a second instead of every frame. Field Research checks the account every 2 seconds instead of every frame. Catch chance updates four times a second during an encounter, though a picked ball or an escape still shows at once. Settings are parsed and encoded only when they change.
 - **Settings backup:** Restoring a backup no longer rejects an Auto Rocket battle limit above 100.
 - **Encounter counter:** The count next to the PGRazor title now uses the game's own encounter total, the same as Seen in Session stats. It used to miss many VGP+ encounters, which could show it below your catch count. It now includes every kind of encounter (raids, research, lures, Rocket battles) and play on other devices. The Shiny Scanner's daily limit uses the same count.
 - **Auto Rocket:** When the game closes the battle party screen without starting the battle, Auto Rocket now moves on to the next stop. It used to stop the session with a message asking you to heal your Pokémon. It now stops only if this happens at 3 stops in a row.

@@ -780,7 +780,14 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         if(rc!=PGR_VC_ELIGIBLE||r.key_len>=PGR_VC_KEY_CAPACITY){++discoveryTrace.rejected;if(r.reason<6)++discoveryTrace.reasons[r.reason];continue;}
         std::string key(r.key,r.key_len);auto prior=smartArrival.find(key);
         uint64_t arrival=prior==smartArrival.end()?++smartArrivalSerial:prior->second;
-        if(current.emplace(key,arrival).second)ordered.emplace_back(arrival,i);
+        if(!current.emplace(key,arrival).second)continue;
+        // A spawn caught or tried recently is skipped by the issue pass anyway; leaving it out here saves
+        // that pass a second lookup and inspection of every such spawn (most of them in a dense area).
+        // It keeps its arrival order for when it becomes eligible again.
+        const int was=POL->seen(owner,r.key,r.key_len);
+        if(was<0){cleanup();pauseError(o,was);return;}
+        if(was==PGR_VP_YES){++discoveryTrace.recent;recent++;continue;}
+        ordered.emplace_back(arrival,i);
       }
       smartArrival.swap(current);std::sort(ordered.begin(),ordered.end());
       for(const auto &entry:ordered)indices.push_back(entry.second);

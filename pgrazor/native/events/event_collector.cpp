@@ -175,6 +175,7 @@ struct OwnedEncounter {uintptr_t service=0,controller=0,encounter=0;uint64_t id=
 // Missing animation callbacks must not hold the dispatch slot forever. Keep
 // their exact ownership quarantined separately, with a hard bound on GC roots.
 constexpr unsigned kOwnedEncounterLimit=128;
+constexpr uint64_t kNoBoxRescanMs=500;
 OwnedEncounter owned_encounters[kOwnedEncounterLimit]{};
 PgrEventCollectorState counters{};
 std::mutex state_mutex,location_mutex;
@@ -221,6 +222,9 @@ void update_hook(void *self,const void *mi){
   original(original_update)(self,mi);
   if(!ready.load()||!owner_thread())return;
   owner_updates.fetch_add(1,std::memory_order_relaxed);
+  // This runs every frame. While Event Boxes is off there is nothing to pump here (the owner tick's
+  // pump(false) keeps the bookkeeping), so skip the session reads: each is a mutex plus pipe syscalls.
+  {std::lock_guard<std::mutex> l(state_mutex);if(!counters.enabled){counters.pump_reason=1;return;}}
   if(!exact(self,session_class)){std::lock_guard<std::mutex> l(state_mutex);counters.pump_reason=14;return;}
   uint8_t active=0;bool readable=read_field(self,PGR_GAME_EVENTS_EVENT_COLLECTOR_CPP_ISSESSIONACTIVE_K__BACKINGFIELD_OFFSET,active);
   {std::lock_guard<std::mutex> l(state_mutex);counters.session_active=readable?int(active):-1;}
@@ -449,7 +453,9 @@ void pump(bool enabled,uint64_t n,bool diagnose){
   }
   release(array_pin);
   if(diagnose){std::lock_guard<std::mutex> l(state_mutex);counters.list_count=count;counters.candidate_count=candidates;counters.matched_box_count=matched_boxes;counters.in_range_count=in_range;counters.visible_count=visible_count;counters.expired_count=expired_count;counters.zero_expiry_count=zero_expiry;counters.nearest_meters=nearest_any==1e30?-1.0:nearest_any;}
-  if(!best){reason(10);return;}
+  // No box to open: look again in half a second rather than on every frame (each look reads every
+  // visible tappable through the pipe).
+  if(!best){next_ms=n+kNoBoxRescanMs;reason(10);return;}
   void *candidate=root_get(best);uint64_t id=0;
   // A managed visibility call may reenter settings/session updates. Re-read the
   // short owner lease, fresh location and every mutable candidate action gate.

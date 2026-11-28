@@ -365,9 +365,10 @@ void step(uint64_t tid){
  if(!services())return;
  if(st.enc!=E_IDLE){poll_encounter(tid);return;}
  if(st.promise){poll(tid);return;}
- // A switched account rebuilds every service and forgets its quests.
- if(text(call(st.player.get(),"get_PlayerId"))!=st.account){st=State{};return;}
  const uint64_t now=clock_ms();if(now<st.next_scan)return;st.next_scan=now+kScanMs;
+ // A switched account rebuilds every service and forgets its quests. Checked with each scan (every 2 s),
+ // not every frame: a managed call and a string copy per frame for something that rarely changes.
+ if(text(call(st.player.get(),"get_PlayerId"))!=st.account){st=State{};return;}
  const auto c=config();const auto quests=field_research();
  if(!c.valid||(!c.claim&&!c.remove&&!c.catch_encounters)||now<st.next_action)return;
  if(now-st.window>=kWindowMs){st.window=now;st.actions=0;st.capped=false;}

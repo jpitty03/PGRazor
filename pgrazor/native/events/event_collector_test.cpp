@@ -193,8 +193,10 @@ int main(){
  result_hook(ptr(service),ptr(controller),ptr(response),nullptr);assert(encounters==0);assert(pgr_event_collector_tick(false,uint64_t(gettid()))==0&&live_roots==0);
  reset();assert(pgr_event_collector_tick(false,uint64_t(gettid()))==0);
  auto before_diag=pgr_event_collector_state();update_hook(ptr(session),nullptr);auto diag=pgr_event_collector_state();
- assert(diag.update_calls==before_diag.update_calls+1&&diag.owner_updates==before_diag.owner_updates+1&&diag.last_update_tid==uint64_t(gettid())&&diag.session_active==1&&diag.pump_reason==1);
- assert(pgr_event_collector_tick(true,uint64_t(gettid()))==0);put(controller,0xe8,double(38));pump(true,now_ms(),true);diag=pgr_event_collector_state();
+ assert(diag.update_calls==before_diag.update_calls+1&&diag.owner_updates==before_diag.owner_updates+1&&diag.last_update_tid==uint64_t(gettid())&&diag.session_active==before_diag.session_active&&diag.pump_reason==1);
+ // Once enabled, the per-frame update reads the session again and pumps.
+ assert(pgr_event_collector_tick(true,uint64_t(gettid()))==0);put(controller,0xe8,double(38));update_hook(ptr(session),nullptr);diag=pgr_event_collector_state();
+ assert(diag.session_active==1);
  assert(diag.scan_calls==1&&diag.list_count==1&&diag.candidate_count==1&&diag.matched_box_count==1&&diag.visible_count==1&&diag.nearest_meters>40&&diag.pump_reason==12);
  result_hook(ptr(service),ptr(controller),ptr(response),nullptr);release(session_root);assert(live_roots==0);
  std::puts("event_collector: lifecycle, attribution, manual forwarding, nested/exception scope, late OFF, bounds and dedupe passed");

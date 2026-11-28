@@ -341,7 +341,13 @@ public final class Control {
     public static void selectBerryPriority(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=BerryPriority.select(berryPriority,id);saveSettings();}
     public static void setBerryReady(boolean ready){berryReady=ready;}
     public static boolean berriesAllowed(){return berryReady&&itemAccessAllowed();}
-    public static int berryCount(int id){for(String row:itemCatalog.split("\n")){String[] b=row.split("\\|",-1);try{if(b.length==3&&Integer.parseInt(b[0])==id)return Integer.parseInt(b[2]);}catch(NumberFormatException ignored){}}return 0;}
+    /** Item counts parsed from one catalog string; replaced whole when the catalog changes. */
+    private static final class CatalogCounts {final String catalog;final java.util.Map<Integer,Integer> counts=new java.util.HashMap<>();
+        CatalogCounts(String catalog){this.catalog=catalog;
+            for(String row:catalog.split("\n")){String[] b=row.split("\\|",-1);try{if(b.length==3)counts.putIfAbsent(Integer.parseInt(b[0]),Integer.parseInt(b[2]));}catch(NumberFormatException ignored){}}}}
+    private static volatile CatalogCounts catalogCounts=new CatalogCounts("");
+    // Read by the 50 ms transport through autoBerry(); the catalog is parsed once per change, not per call.
+    public static int berryCount(int id){String c=itemCatalog;CatalogCounts counted=catalogCounts;if(counted.catalog!=c)catalogCounts=counted=new CatalogCounts(c);Integer n=counted.counts.get(id);return n==null?0:n;}
     private static volatile int battleOptions;
     private static volatile boolean battlesReady;
     private static volatile String battleStatus="Waiting for battle support";
