@@ -322,6 +322,11 @@ int main(){
  assert(parse_policy("K2|1|0",6).cutscenes&&parse_policy("K2|1|0",6).inventory);
  assert(parse_policy("K2|1|1",6).cutscenes&&parse_policy("K2|1|1",6).inventory);
  assert(!parse_policy("K2|1|x",6).cutscenes&&!parse_policy("K2|1|1x",7).inventory);
+ assert(!parse_policy("K2|1|1",6).friend_egg);
+ {const auto k=parse_policy("K3|1|0|1",8);assert(k.cutscenes&&k.inventory&&k.friend_egg);}
+ {const auto k=parse_policy("K3|0|0|1",8);assert(!k.cutscenes&&!k.inventory&&k.friend_egg);}
+ {const auto k=parse_policy("K3|0|1|0",8);assert(!k.cutscenes&&k.inventory&&!k.friend_egg);}
+ for(const char *bad:{"K3|1|1","K3|1|1|2","K3|1|1|1|","K3|1|11"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).cutscenes&&!parse_policy(bad,uint32_t(std::strlen(bad))).friend_egg);
  Obj inv,egg,tab,content,page_transform,selected,other,hatch_state,inventory_service;int inventory_type;
  auto wire_inventory=[&](bool automatic=true){
   setup();advance_raid(false);cleared();

@@ -298,6 +298,7 @@ struct ActiveSession {
     // Lobby / battle / resolve / encounter tracking
     int64_t stage_started_ms = 0;
     int64_t last_step_ms = 0;
+    int64_t last_dialogue_tap_ms = 0;
     int64_t last_tap_ms = 0;
     int64_t last_heartbeat_ms = 0;
     int64_t lobby_entered_ms = 0;
@@ -480,6 +481,9 @@ struct RuntimeAdapter {
     Root (*submit_raid_berry)(void* state, void* pokemon, int item) = nullptr;
     int (*poll_berry_promise)(void* promise, uint64_t tid, int& result) = nullptr;
     void (*clear_raid_berry)() = nullptr;
+    // Taps a Team GO Rocket dialogue screen (IncidentInvasionDialogGui) open over the raid screens once;
+    // true when it tapped. Optional: a null entry does nothing.
+    bool (*press_invasion_dialogue)() = nullptr;
 };
 
 RuntimeAdapter* g_test_adapter = nullptr;
@@ -800,6 +804,7 @@ RuntimeAdapter kRealAdapter = {
     real_submit_raid_berry,
     real_poll_berry_promise,
     real_clear_raid_berry,
+    real_press_invasion_dialogue,
 };
 
 RuntimeAdapter& adapter() {
@@ -1314,7 +1319,21 @@ void step_battle(int64_t now_ms) {
     maybe_emit_heartbeat(now_ms);
 }
 
+// Giovanni's lines after a Shadow raid open a dialogue screen over the raid results (MuMu,
+// 2026-11-28), which waits for taps whatever Skip cutscenes says. It is tapped through with its own
+// handler, one tap per kDialogueTapMs, as a player would; the results then carry on as usual.
+constexpr int64_t kDialogueTapMs = 400;
+bool tap_invasion_dialogue(int64_t now_ms) {
+    if (!adapter().press_invasion_dialogue || now_ms - session.last_dialogue_tap_ms < kDialogueTapMs) return false;
+    if (!adapter().press_invasion_dialogue()) return false;
+    // Reported once per dialogue (taps come every kDialogueTapMs while it is open).
+    if (now_ms - session.last_dialogue_tap_ms > 10000) emit_status(session.command.token, "rewards", "Tapping through a Team GO Rocket dialogue", tracker.completed_raids);
+    session.last_dialogue_tap_ms = now_ms;
+    return true;
+}
+
 void step_resolve(int64_t now_ms) {
+    if (tap_invasion_dialogue(now_ms)) return;
     bool shiny = false;
     int default_ball = 5;
     if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
@@ -1359,6 +1378,7 @@ void await_catch_summary(bool shiny,const std::string& message,int64_t now_ms){
 }
 
 void step_catch_summary(const TransportPermission& perm,int64_t now_ms){
+    if(tap_invasion_dialogue(now_ms))return;
     if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
         handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
         return;

@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 struct PgrSharedMetadataOutput;
-// Slot 17: "K2|<skip cutscenes>|<auto incubate>" (legacy K1 is accepted).
+// Slot 17: "K3|<skip cutscenes>|<auto incubate>|<Lucky Egg on Ultra/Best friend level-ups>" (K2 and legacy K1 are accepted).
 // Auto incubate OR Skip cutscenes skips the egg hatch intro, animation and result details,
 // then uses the game's hatch-completion callback without opening the follow-up Eggs inventory.
 // If that callback cannot be resolved, only the inventory created by hatch-result dismissal

@@ -954,3 +954,25 @@ bool real_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
     call_obj(gui, "CancelAreaTapped", 0);
     return true;
 }
+
+// A Team GO Rocket dialogue screen (Giovanni after a Shadow raid) open over the raid screens: one tap
+// through its own ClickedToContinue. FindObjectsOfTypeAll also returns closed instances, so only an
+// open one (GuiController state 2) is tapped. False when there is none.
+bool real_press_invasion_dialogue() {
+    void* k = resolve_class_optional("Niantic.Holoholo.Incident", "IncidentInvasionDialogGui");
+    if (!k) return false;
+    void* f_state = require_map_field(resolve_class("Niantic.Holoholo.NUI", "GuiController"), "currentState", nullptr, 0x70);
+    void* find_all_m = require_method(resolve_class("UnityEngine", "Resources"), "FindObjectsOfTypeAll", 1);
+    Root t_obj = type_object_of(k);
+    void* args[] = {t_obj.get()};
+    Root arr(invoke_method(find_all_m, nullptr, args));
+    if (!arr) return false;
+    const size_t n = std::min<size_t>(fn<size_t (*)(void*)>(exp_sym("array_length"))(arr.get()), 16);
+    for (size_t i = 0; i < n; ++i) {
+        Root gui(reinterpret_cast<void**>(static_cast<char*>(arr.get()) + 32)[i]);
+        if (!gui || !unity_obj_alive(gui.get()) || read_field_val<int32_t>(gui.get(), f_state) != 2) continue;
+        call_obj(gui.get(), "ClickedToContinue", 0);
+        return true;
+    }
+    return false;
+}
