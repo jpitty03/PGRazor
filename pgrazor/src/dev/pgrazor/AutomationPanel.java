@@ -3,13 +3,18 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -25,26 +30,42 @@ import android.widget.Toast;
 public final class AutomationPanel {
     private AutomationPanel() {}
 
-    /** The compact menu listing the automation tasks. */
+    /**
+     * The Automation list: tasks grouped by category, the way the settings home groups its pages. Each row
+     * carries the game's own icon for the task (bundled PokeMiners art, see assets/map-icons/NOTICE.txt),
+     * a line on what it does, and "Running" while it runs.
+     */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = MapTheme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
-        TextView intro = new TextView(ui);
-        intro.setText("Each task runs when you start it.");
-        body.addView(intro);
+        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, MapTheme.dp(ui, 4), pad, pad);
         final AlertDialog[] holder = new AlertDialog[1];
-        entry(ui, body, "Shundo Sniper (Experimental)", () -> { if (holder[0] != null) holder[0].dismiss(); ShundoSniper.show(activity); });
-        entry(ui, body, "Shiny Scanner (Experimental)", () -> { if (holder[0] != null) holder[0].dismiss(); ShinyScanner.show(activity); });
-        entry(ui, body, "Auto-Raid", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRaidDialog.show(activity); });
-        entry(ui, body, "Auto Rocket", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRocketDialog.show(activity); });
-        entry(ui, body, "Auto Max", () -> { if (holder[0] != null) holder[0].dismiss(); AutoMaxDialog.show(activity); });
-        entry(ui, body, "PokéStop Tour", () -> { if (holder[0] != null) holder[0].dismiss(); StampRallyDialog.show(activity); });
-        entry(ui, body, "Daily Incense Session", () -> { if (holder[0] != null) holder[0].dismiss(); showIncense(activity); });
-        entry(ui, body, "Remote Gym Feeding", () -> { if (holder[0] != null) holder[0].dismiss(); showRemoteFeed(activity); });
-        entry(ui, body, "Send & Open Gifts", () -> { if (holder[0] != null) holder[0].dismiss(); GiftBatchDialog.show(activity); });
-        entry(ui, body, "Mass Evolve", () -> { if (holder[0] != null) holder[0].dismiss(); BatchEvolutionSettings.show(activity); });
+        final java.util.List<Runnable> recolor = new java.util.ArrayList<>();
+        category(ui, body, "Catching", recolor);
+        task(ui, body, holder, recolor, "auto-shundo.png", true, "Shundo Sniper", "Experimental · teleports to 100% IV spawns and catches the shiny ones",
+            ShundoSniper.active(), () -> ShundoSniper.show(activity));
+        task(ui, body, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
+            ShinyScanner.enabled(), () -> ShinyScanner.show(activity));
+        category(ui, body, "Battles", recolor);
+        task(ui, body, holder, recolor, "auto-raid.png", false, "Auto-Raid", "Joins nearby raids of the tiers and bosses you pick",
+            AutoRaid.running(), () -> AutoRaidDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-rocket.png", false, "Auto Rocket", "Battles Team GO Rocket at nearby PokéStops",
+            AutoRocket.running(), () -> AutoRocketDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-max.png", false, "Auto Max", "Joins Max Battles at nearby Power Spots",
+            AutoMax.running(), () -> AutoMaxDialog.show(activity));
+        category(ui, body, "Exploring", recolor);
+        task(ui, body, holder, recolor, "auto-tour.png", false, "PokéStop Tour", "Visits a GPX list of PokéStops to stamp or spin them",
+            StampRally.running(), () -> StampRallyDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-incense.png", false, "Daily Incense Session", "Walks a straight line while Daily Adventure Incense is active",
+            OneShotAutomation.incenseRunning(), () -> showIncense(activity));
+        category(ui, body, "Gyms, Friends & Pokémon", recolor);
+        task(ui, body, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
+            OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
+        task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
+            GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
+            BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)
             .setPositiveButton("Close", null).create();
@@ -52,12 +73,53 @@ public final class AutomationPanel {
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
+            for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
         });
         dialog.show();
     }
 
-    /** Daily Adventure Incense geodesic session: a single manual run, stopped by the user. */
+    private static void category(Context ui, LinearLayout body, String label, java.util.List<Runnable> recolor) {
+        TextView t = new TextView(ui); t.setText(label); t.setTextSize(13); t.setTypeface(SettingsUi.medium());
+        t.setPadding(MapTheme.dp(ui, 4), MapTheme.dp(ui, body.getChildCount() == 0 ? 4 : 16), 0, MapTheme.dp(ui, 6));
+        body.addView(t); recolor.add(() -> t.setTextColor(SettingsUi.accent()));
+    }
+
+    /** One task row: icon tile, name, a line about it (or "Running"), chevron; tapping opens its dialog. */
+    private static void task(Context ui, LinearLayout body, AlertDialog[] holder, java.util.List<Runnable> recolor, String icon, boolean tint,
+                             String name, String about, boolean running, Runnable open) {
+        LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(MapTheme.dp(ui, 60)); row.setPadding(MapTheme.dp(ui, 10), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8));
+        row.setClickable(true); row.setFocusable(true); row.setContentDescription(name);
+        LinearLayout tile = new LinearLayout(ui); tile.setGravity(Gravity.CENTER);
+        ImageView image = new ImageView(ui); image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Bitmap bitmap = null;
+        try (java.io.InputStream in = PgAssets.open(ui, "pgrazor/map-icons/" + icon)) { bitmap = BitmapFactory.decodeStream(in); }
+        catch (Exception missing) { }
+        if (bitmap != null) {
+            image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(MapTheme.dp(ui, 28), MapTheme.dp(ui, 28)));
+            if (tint) recolor.add(() -> image.setColorFilter(SettingsUi.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
+        } else {
+            MenuIcon glyph = new MenuIcon(ui, MenuIcon.AUTOMATION); glyph.accent = true;
+            tile.addView(glyph, new LinearLayout.LayoutParams(MapTheme.dp(ui, 20), MapTheme.dp(ui, 20)));
+        }
+        row.addView(tile, new LinearLayout.LayoutParams(MapTheme.dp(ui, 40), MapTheme.dp(ui, 40)));
+        LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(MapTheme.dp(ui, 12), 0, 0, 0);
+        TextView title = new TextView(ui); title.setText(name); title.setTextSize(15); title.setTypeface(SettingsUi.medium()); texts.addView(title);
+        TextView line = new TextView(ui); line.setText(running ? "Running" : about); line.setTextSize(12); line.setMaxLines(2);
+        line.setEllipsize(android.text.TextUtils.TruncateAt.END); texts.addView(line);
+        row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(new SettingsUi.Chevron(ui), new LinearLayout.LayoutParams(MapTheme.dp(ui, 24), MapTheme.dp(ui, 24)));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.bottomMargin = MapTheme.dp(ui, 6); body.addView(row, params);
+        recolor.add(() -> {
+            row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
+            tile.setBackground(SettingsUi.rounded(ui, SettingsUi.accentSoft(), 10));
+            line.setTextColor(running ? SettingsUi.accent() : SettingsUi.muted());
+        });
+        row.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); open.run(); });
+    }
+
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
         if (AutoRaid.running()) AutoRaidDialog.show(activity);
@@ -176,11 +238,6 @@ public final class AutomationPanel {
             handler.post(refresh);
         });
         dialog.show();
-    }
-
-    private static Button entry(Context ui, LinearLayout body, String label, Runnable action) {
-        Button b = new Button(ui); b.setAllCaps(false); b.setText(label); body.addView(b);
-        b.setOnClickListener(v -> action.run()); return b;
     }
 
     private static EditText numberField(Context ui, String initial) {

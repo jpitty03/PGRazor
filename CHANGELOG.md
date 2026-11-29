@@ -12,15 +12,15 @@
 
 ### Improvements & fixes
 
-- **Skip cutscenes:**
-  - Taps through Team GO Rocket dialogue that opens over other screens, such as Giovanni's lines after a Shadow raid.
-  - Closes the friend level-up screen.
+- **Skip cutscenes:** More cutscenes added.
 - **Auto-Raid:** Taps through Giovanni's lines after a raid, even with Skip cutscenes off. They used to leave Auto-Raid waiting on the rewards screen until it stopped.
 - **Performance:** PGRazor does less work on every frame and other minor performance enhancements.
 - **Settings backup:** Restoring a backup no longer rejects an Auto Rocket battle limit above 100.
 - **Encounter counter:** The count next to the PGRazor title now uses the game's own encounter total, the same as Seen in Session stats. It used to miss many VGP+ encounters, which could show it below your catch count. It now includes every kind of encounter (raids, research, lures, Rocket battles) and play on other devices. The Shiny Scanner's daily limit uses the same count.
 - **IV panel:** A Pokémon with a location or special background gets a "Background" badge above its IVs, in encounters and on the Pokémon details screen.
-- **Automation overlay:** Tapping the status overlay of a running automation now opens that automation instead of the Automation list.
+- **Automation:**
+  - The Automation list is grouped into Catching, Battles, Exploring, and Gyms, Friends & Pokémon. Each task has its own icon and a short description, and shows Running while it runs.
+  - Tapping the status overlay of a running automation now opens that automation instead of the Automation list.
 - **Auto Rocket:** When the game closes the battle party screen without starting the battle, Auto Rocket now moves on to the next stop. It used to stop the session with a message asking you to heal your Pokémon. It now stops only if this happens at 3 stops in a row.
 
 ## v0.3.8

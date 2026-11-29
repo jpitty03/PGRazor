@@ -54,7 +54,7 @@ public final class StampRally {
     }
     public static String status() {
         synchronized (LOCK) {
-            return message + (rally == null ? "" : " · " + rally.visited() + "/" + rally.size() + (spinStops ? " · " + spunNow + " spun" : ""));
+            return message + (rally == null ? "" : " · " + rally.visited() + " of " + rally.size() + " visited" + (spinStops ? " · " + spunNow + " spun" : ""));
         }
     }
 
@@ -115,8 +115,8 @@ public final class StampRally {
                 case ARRIVED:
                     if (now - phaseAt < (walk ? WALK_SETTLE_MS : TELEPORT_SETTLE_MS)) break;
                     // The spin needs the cooldown over; the stamp (and a reward catch) waits with it.
-                    if (spinStops && cooldown > 0) { message = "Waiting for cooldown " + clock(cooldown) + " to spin " + label(); break; }
-                    job++; phase = Phase.JOB; phaseAt = lastEvent = now; message = (stampStops && spinStops ? "Stamping and spinning " : spinStops ? "Spinning " : "Stamping ") + label();
+                    if (spinStops && cooldown > 0) { message = "Waiting for cooldown " + clock(cooldown) + " to spin stop " + label(); break; }
+                    job++; phase = Phase.JOB; phaseAt = lastEvent = now; message = (stampStops && spinStops ? "Stamping and spinning stop " : spinStops ? "Spinning stop " : "Stamping stop ") + label();
                     break;
                 case JOB:
                     if (now - lastEvent < JOB_TIMEOUT_MS) break;
@@ -127,7 +127,8 @@ public final class StampRally {
         }
     }
 
-    private static String label() { return (point + 1) + " of " + rally.size(); }
+    /** The point's number in the GPX file (not progress: the tour goes nearest first). */
+    private static String label() { return "#" + (point + 1); }
     private static String clock(long ms) {
         long s = (ms + 999) / 1000;
         return s >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
@@ -193,7 +194,7 @@ public final class StampRally {
                 if ("stopped".equals(phaseName) || "error".equals(phaseName)) { end(event.optString("message", "Stopped")); return; }
                 if (phase != Phase.JOB || event.optLong("job", -1) != job) return;
                 lastEvent = SystemClock.elapsedRealtime();
-                if (!"result".equals(phaseName)) { message = event.optString("message", message) + " (" + label() + ")"; return; }
+                if (!"result".equals(phaseName)) { message = event.optString("message", message) + " (stop " + label() + ")"; return; }
                 String result = event.optString("result", "");
                 boolean spun = "spun".equals(event.optString("spin", ""));
                 timeouts = 0;

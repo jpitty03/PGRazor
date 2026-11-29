@@ -102,16 +102,28 @@ public final class StampRallyDialog {
             try { store.setCatchRewards(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
         spinStops.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
             try { store.setSpinStops(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
-        importButton.setOnClickListener(v -> GpxDocuments.openMultiple(activity, new GpxDocuments.Callback() {
-            public void onPicked(Uri uri) { importGpx(activity, store, uri, update[0]); }
-            public void onCancelled() { }
-        }));
+        // The file picker pauses the game, which closes this dialog; it opens again once the picker returns
+        // (once for a multi-file pick, which reports each file separately).
+        final AlertDialog[] self = {null};
+        importButton.setOnClickListener(v -> {
+            final boolean[] reopened = {false};
+            final Runnable back = () -> {
+                if (reopened[0]) return;
+                reopened[0] = true;
+                MAIN.post(() -> { if (alive(activity) && (self[0] == null || !self[0].isShowing())) show(activity); });
+            };
+            GpxDocuments.openMultiple(activity, new GpxDocuments.Callback() {
+                public void onPicked(Uri uri) { importGpx(activity, store, uri, update[0]); back.run(); }
+                public void onCancelled() { back.run(); }
+            });
+        });
         stop.setOnClickListener(v -> { StampRally.stop(); update[0].run(); });
 
         update[0].run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("PokéStop Tour").setView(scroll)
             .setPositiveButton("Done", null).create();
+        self[0] = dialog;
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update[0].run(); MAIN.postDelayed(this, 1000); } }
         };
@@ -187,7 +199,7 @@ public final class StampRallyDialog {
                         if (seen.add(p[0] + "," + p[1]) && points.size() < GpxCodec.MAX_POINTS) points.add(p);
                 if (points.isEmpty()) throw new IOException("No locations were found in that GPX file.");
                 StampRallyData added = store.add(name, points.toArray(new double[0][]));
-                result = "Imported " + added.name() + " (" + added.size() + " stamps)";
+                result = "Imported " + added.name() + " (" + added.size() + " locations)";
             } catch (IOException | RuntimeException e) {
                 result = e.getMessage() == null ? "Could not read that GPX file." : e.getMessage();
             }
