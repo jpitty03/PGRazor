@@ -144,7 +144,7 @@ void drain_inventory(int32_t berry){
  pgrazor_item_event records[64]{};uint32_t n=0;if(!items()->drain(records,64,&n)&&n<=64)for(uint32_t i=0;i<n;++i){auto &v=records[i];std::string body="\"id\":"+std::to_string(v.id)+",\"amount\":"+std::to_string(v.amount);
   if(v.kind==1)event("item-transfer-requested",body+",\"keep\":"+std::to_string(v.aux));
   else if(v.kind==2){event("item-transfer-confirmed",body);text_action(39,"Transferred "+std::to_string(v.amount)+" items");}
-  else if(v.kind==3){const char *reason=v.aux==1?"Timed out; item paused until app restart":v.aux==2?"Game rejected recycling; item paused until settings change":"native";event(v.aux==4?"item-lookup-error":"item-transfer-error",body+",\"reason\":"+quote(reason));if(v.aux!=4)text_action(39,"Item transfer: "+std::string(reason));}
+  else if(v.kind==3){const char *reason=v.aux==1?"Timed out; item paused for 3 minutes":v.aux==2?"Game rejected recycling; item paused until settings change":"native";event(v.aux==4?"item-lookup-error":"item-transfer-error",body+",\"reason\":"+quote(reason));if(v.aux!=4)text_action(39,"Item transfer: "+std::string(reason));}
  }
  }
  if(caps.load()&PGR_IH_BUDDY){pgrazor_buddy_sample_v1 v{};if(!buddy()->sample(&v)){

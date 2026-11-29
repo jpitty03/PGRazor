@@ -63,6 +63,7 @@ static_assert(sizeof(void *) == 8, "items native ABI requires LP64");
 // Timers, milliseconds (CLOCK_BOOTTIME). Mirror the JS now+3000 / now+15000 / now+1000.
 #define PGRAZOR_ITEMS_POLL_MS      3000u   // catalog re-poll cadence
 #define PGRAZOR_ITEMS_BACKOFF_MS   15000u  // error / timeout / manual-interference back-off
+#define PGRAZOR_ITEMS_TIMEOUT_RETRY_MS 180000u  // a timed-out id is retried after this (count re-read first)
 #define PGRAZOR_ITEMS_CONFIRM_MS   15000u  // recycle confirmation deadline (now+15000)
 #define PGRAZOR_ITEMS_SETTLE_MS    1000u   // next poll after a confirmed/failed result (now+1000)
 #define PGRAZOR_ITEMS_MAX_LEASE_MS 2500u   // per-tick authorization lease cap (residual)
@@ -83,7 +84,7 @@ enum {
 // Error reason codes surfaced in sample.last_error_code (adapter -> exact JS strings).
 enum {
     PGR_ITEMS_REASON_NONE    = 0,
-    PGR_ITEMS_REASON_TIMEOUT = 1,  /* "Timed out; item paused until app restart" */
+    PGR_ITEMS_REASON_TIMEOUT = 1,  /* "Timed out; item paused for 3 minutes" */
     PGR_ITEMS_REASON_REJECTED= 2,  /* "Game rejected recycling; item paused until settings change" */
     PGR_ITEMS_REASON_NATIVE  = 3,  /* generic orchestration fault (reason:native) */
     PGR_ITEMS_REASON_LOOKUP  = 4   /* service/filter lookup failed (item-lookup-error) */

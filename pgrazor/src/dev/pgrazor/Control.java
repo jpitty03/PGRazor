@@ -322,8 +322,10 @@ public final class Control {
     public static void cooldownAction(String action){
         if(!foreground||!backendReady||!connected())return;
         if(action.equals("Ball throw")||action.equals("Ball drop")||action.equals("Berry feeding")){
-            boolean wild=cooldownEncounter.contains("wild"),raid=cooldownEncounter.contains("raid");
-            if(!wild&&!(raid&&!action.equals("Ball throw")))return;
+            // Wild catches, and raid boss and Team GO Rocket (incident) catches, so Auto-Raid and Auto Rocket
+            // wait out the cooldown before the next battle; quest and other encounters are left out.
+            String e=cooldownEncounter;
+            if(!e.contains("wild")&&!e.contains("raid")&&!e.contains("incident"))return;
         }
         Cooldown.record(action);
     }

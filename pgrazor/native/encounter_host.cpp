@@ -1079,7 +1079,7 @@ static const char *vgp_status_string(uint32_t code) {
     "Pokemon storage full","Item bag full","Waiting for Pokemon retry / new targets",
     "Nearby Pokemon outside 40m catch range","Watching nearby Pokemon and PokeStops","Catching nearby Pokemon",
     "Spinning nearby PokeStop","Pokemon caught","Pokemon not caught","PokeStop spun","Spin unsuccessful",
-    "Request rejected","Response timed out; toggle VGP to resume","Paused: native VGP error","Checking auto-transfer",
+    "Request rejected","Response timed out; resuming in 1 minute","Paused: native VGP error","Checking auto-transfer",
     "Transferring caught Pokemon","Transferred","Transfer error","Kept: protected","Caught; transfer inventory update timed out",
     "Cleaning inventory","Waiting for recent targets to expire","Initializing encounter support",
     "Pokemon catching disabled","VGP native actions unavailable",

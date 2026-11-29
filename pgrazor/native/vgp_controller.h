@@ -77,7 +77,7 @@ enum PgrVgpControllerStatusCode {
   PGR_VGC_ST_SPUN               = 13,   // "PokeStop spun"
   PGR_VGC_ST_SPIN_FAIL          = 14,   // "Spin unsuccessful"
   PGR_VGC_ST_REJECTED           = 15,   // "Request rejected"
-  PGR_VGC_ST_TIMEOUT            = 16,   // "Response timed out; toggle VGP to resume"
+  PGR_VGC_ST_TIMEOUT            = 16,   // "Response timed out; resuming in 1 minute"
   PGR_VGC_ST_ERROR              = 17,   // "Paused: ..." (out.error carries the sibling/native code)
   PGR_VGC_ST_CHECK_TRANSFER     = 18,   // "Checking auto-transfer"
   PGR_VGC_ST_TRANSFERRING       = 19,   // "Transferring caught Pokemon"

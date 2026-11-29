@@ -10,12 +10,14 @@ public final class ControlCooldownTest {
         Control.cooldownAction("Ball throw");Control.cooldownAction("Ball drop");Control.cooldownAction("Berry feeding");
         check(Cooldown.recorded.size()==3);
         Control.setCooldownEncounter("Niantic.Holoholo.Map.RaidMapPokemon");
-        Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==3);
-        Control.cooldownAction("Berry feeding");check(Cooldown.recorded.size()==4);
-        Control.setCooldownEncounter("");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==4);
-        Control.setCooldownEncounter("ResearchMapPokemon");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==4);
-        Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==5);
-        foreground.setBoolean(null,false);Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==5);
-        System.out.println("PASS catch cooldown wild actions, raid exclusions, exit/unknown exclusion, spins, foreground gating");
+        Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==4);
+        Control.cooldownAction("Berry feeding");check(Cooldown.recorded.size()==5);
+        Control.setCooldownEncounter("Niantic.Holoholo.Map.IncidentMapPokemon");
+        Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==6);
+        Control.setCooldownEncounter("");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==6);
+        Control.setCooldownEncounter("Niantic.Holoholo.Quests.QuestMapPokemon");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==6);
+        Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==7);
+        foreground.setBoolean(null,false);Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==7);
+        System.out.println("PASS catch cooldown wild, raid and Rocket actions, quest/unknown exclusion, spins, foreground gating");
     }
 }

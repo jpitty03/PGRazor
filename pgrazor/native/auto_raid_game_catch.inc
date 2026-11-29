@@ -147,6 +147,8 @@ Root real_submit_raid_throw(void* state, void* pokemon, int ball) {
     require(ball>0 && (ball==g_premier_ball || ball==g_beast_ball),"Raid ball not authorized");
     require(unbox_val<int32_t>(call_obj(state,"get_RaidBallCount",0))>0,"No bonus balls remain; check encounter");
     Root promise=submit_auto_throw(session.coord_encounter,session.raid_map_pokemon,pgr_raid_throw_value(ball));
+    // A raid boss throw is a cooldown action: Java records it, so the next raid waits for the cooldown.
+    {PgrRuntimeTransportString action{"Ball throw",10};if(auto tr=transport())tr->emit(17,nullptr,0,&action,1);}
     emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+
         ",\"phase\":\"throw\",\"throw\":"+std::to_string(session.throws_made)+
         ",\"ball\":"+std::to_string(ball)+",\"grade\":\"excellent\",\"curve\":true,\"alwaysHit\":true,\"missed\":false,\"reticle\":0.1}");
@@ -228,7 +230,9 @@ Root real_submit_raid_berry(void* state,void* pokemon,int item) {
     void* method=require_map_method(obj_klass(bag.get()),"UseItemForEncounter",2,
         "Niantic.Promises.IPromise<Holoholo.Rpc.UseItemEncounterOutProto>","Holoholo.Rpc.Item","Niantic.Holoholo.Map.IItemEncounterContext");
     void* args[]={&item,pokemon};
-    return Root(invoke_method(method,bag.get(),args));
+    Root promise(invoke_method(method,bag.get(),args));
+    {PgrRuntimeTransportString action{"Berry feeding",13};if(auto tr=transport())tr->emit(17,nullptr,0,&action,1);}
+    return promise;
 }
 
 int real_poll_berry_promise(void* promise,uint64_t tid,int& result) {

@@ -64,6 +64,7 @@ constexpr uint32_t kMaxEvents  = PGRAZOR_ITEMS_MAX_EVENTS;
 constexpr int32_t  kMaxQty     = PGRAZOR_ITEMS_MAX_QTY;
 constexpr uint64_t kPollMs     = PGRAZOR_ITEMS_POLL_MS;
 constexpr uint64_t kBackoffMs  = PGRAZOR_ITEMS_BACKOFF_MS;
+constexpr uint64_t kTimeoutRetryMs = PGRAZOR_ITEMS_TIMEOUT_RETRY_MS;
 constexpr uint64_t kConfirmMs  = PGRAZOR_ITEMS_CONFIRM_MS;
 constexpr uint64_t kSettleMs   = PGRAZOR_ITEMS_SETTLE_MS;
 constexpr uint64_t kMaxLeaseMs = PGRAZOR_ITEMS_MAX_LEASE_MS;
@@ -152,6 +153,7 @@ struct State {
     // UNCERTAIN outcomes (timeout / manual interference / managed exception / clear-with-pending):
     // quarantined for the process lifetime, NEVER cleared by a generation change.
     int32_t  quar[kMaxQuar];
+    uint64_t quar_until[kMaxQuar];               // 0 = for the process; else boottime ms it lifts
     int      quar_count = 0;
     bool     fail_closed = false;                // sticky: a quarantine set overflowed -> no recycle
 } g_st;
@@ -305,10 +307,22 @@ bool quar_contains(int32_t id) {
     for (int i = 0; i < g_st.quar_count; ++i) if (g_st.quar[i] == id) return true;
     return false;
 }
-void quar_add(int32_t id) {
+void quar_add(int32_t id, uint64_t until = 0) {
     if (id <= 0 || quar_contains(id)) return;
     if (g_st.quar_count >= kMaxQuar) { g_st.fail_closed = true; note_fault(); return; }
+    g_st.quar_until[g_st.quar_count] = until;
     g_st.quar[g_st.quar_count++] = id;
+}
+// A timeout's quarantine lifts after kTimeoutRetryMs: by then the game's request has long been
+// answered or dropped, and the next selection re-reads the bag count, so an amount that did go
+// through is not recycled again. Other uncertain outcomes stay quarantined for the process.
+void quar_expire(uint64_t now) {
+    int kept = 0;
+    for (int i = 0; i < g_st.quar_count; ++i) {
+        if (g_st.quar_until[i] && now >= g_st.quar_until[i]) continue;
+        g_st.quar[kept] = g_st.quar[i]; g_st.quar_until[kept] = g_st.quar_until[i]; ++kept;
+    }
+    g_st.quar_count = kept;
 }
 bool item_paused(int32_t id) { return blocked_contains(id) || quar_contains(id); }
 
@@ -779,6 +793,7 @@ fail:
 // --- orchestration pass (Unity thread) --------------------------------------------
 void orchestrate(uint64_t now, uint64_t deadline, uint32_t force_poll) {
     if (now == 0) return;                                  // no clock
+    quar_expire(now);
     if (force_poll & 1u) g_st.next_ms = 0;
     if (force_poll & 8u) release_scan(); // also resets selected probe for the new cleanup ticket
     if (!g_snapshot.enabled) release_probe();
@@ -797,9 +812,12 @@ void orchestrate(uint64_t now, uint64_t deadline, uint32_t force_poll) {
 
     if (g_st.pending.active) {
         if (now > g_st.pending.deadline_ms) {
-            // Timeout is an UNKNOWN outcome: permanently quarantine (not settings-scoped) and drop
-            // attribution (free the bag root) so no late callback and no restart can resubmit it.
+            // Timeout is an UNKNOWN outcome: quarantine the id for kTimeoutRetryMs (not
+            // settings-scoped) and drop attribution (free the bag root) so no late callback can
+            // resubmit it. A stalled game connection times every request out at once; this lets
+            // recycling resume on its own once it is back, instead of only after a restart.
             int32_t id = g_st.pending.id, amount = g_st.pending.amount;
+            quar_add(id, now + kTimeoutRetryMs);
             clear_pending(true);
             emit_error(PGR_ITEMS_REASON_TIMEOUT, id, amount);
             refresh_root_count();                          // JS falls through to enumerate

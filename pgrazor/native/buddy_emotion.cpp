@@ -19,6 +19,8 @@ struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 bool initialized=false,busy=false,paused=false;uint64_t owner=0,next_poll=0,next_action=0,last_stats=0,last_publish=0;
+// A timed-out request (often the game's connection stalling) pauses buddy care for this long only.
+constexpr uint64_t kTimeoutResumeMs=60000;uint64_t resume_at=0;
 std::string account,config,status;History history;int ep=-1,feed_burst=0;bool excited=false;int64_t prevention=0;
 uint64_t clock_ms(clockid_t c=CLOCK_BOOTTIME){timespec t{};clock_gettime(c,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
@@ -181,7 +183,7 @@ void begin(int phase,const Permission &p){
 }
 void poll(const Permission &p){
  if(!p.allowed||p.config!=pending.config||account!=pending.account||history.buddy!=pending.buddy)pending.canceled=true;
- uint64_t now=clock_ms();if(now-pending.since>15000){bool canceled=pending.canceled;paused=!canceled;clear();feed_burst=0;publish(canceled?"Canceled request expired; refreshing buddy":"Paused: request timed out; toggle off to resume",true);return;}
+ uint64_t now=clock_ms();if(now-pending.since>15000){bool canceled=pending.canceled;paused=!canceled;if(paused)resume_at=now+kTimeoutResumeMs;clear();feed_burst=0;publish(canceled?"Canceled request expired; refreshing buddy":"Paused: request timed out; resuming in 1 minute",true);return;}
  auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"promise reader");PgrVgpResultsResult out{};int rc=api->poll(pending.promise.get(),1,owner,&out);if(!rc)return;
  if(rc!=PGR_VR_DONE){bool canceled=pending.canceled;clear();feed_burst=0;paused=!canceled;publish(canceled?"Canceled request ended; refreshing buddy":"Paused: buddy request rejected; toggle off to resume",true);return;}
  Root response;response.h=out.value_handle;if(pending.canceled){clear();feed_burst=0;next_action=now+5000;return;}
@@ -219,7 +221,8 @@ void pgr_buddy_emotion_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&tid!=owner))return;struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
  ResolutionScope resolution;
  try{
-  auto p=permission();if(p.valid&&!p.settings.enabled)paused=false;
+  auto p=permission();if(p.valid&&!p.settings.enabled){paused=false;resume_at=0;}
+  if(paused&&resume_at&&clock_ms()>=resume_at){paused=false;resume_at=0;publish("Resuming after a timed-out request",true);}
   // Permission loss must drain/cancel in-flight work immediately, even while
   // idle evaluation is throttled. Do not discover services while not live.
   if(!p.allowed){
