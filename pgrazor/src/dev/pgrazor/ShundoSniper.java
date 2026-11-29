@@ -231,6 +231,7 @@ public final class ShundoSniper {
         if(on&&AutoRaid.running()){Toast.makeText(context,"Stop Auto-Raid first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoRocket.running()){Toast.makeText(context,"Stop Auto Rocket first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoMax.running()){Toast.makeText(context,"Stop Auto Max first.",Toast.LENGTH_SHORT).show();return;}
+        if(on&&StampRally.running()){Toast.makeText(context,"Stop PokéStop Tour first.",Toast.LENGTH_SHORT).show();return;}
         synchronized (LOCK) {
             if (on == enabled) return;
             enabled = on; dark = false; readinessWait = "";

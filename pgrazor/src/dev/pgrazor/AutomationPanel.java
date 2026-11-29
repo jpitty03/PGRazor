@@ -40,6 +40,7 @@ public final class AutomationPanel {
         entry(ui, body, "Auto-Raid", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRaidDialog.show(activity); });
         entry(ui, body, "Auto Rocket", () -> { if (holder[0] != null) holder[0].dismiss(); AutoRocketDialog.show(activity); });
         entry(ui, body, "Auto Max", () -> { if (holder[0] != null) holder[0].dismiss(); AutoMaxDialog.show(activity); });
+        entry(ui, body, "PokéStop Tour", () -> { if (holder[0] != null) holder[0].dismiss(); StampRallyDialog.show(activity); });
         entry(ui, body, "Daily Incense Session", () -> { if (holder[0] != null) holder[0].dismiss(); showIncense(activity); });
         entry(ui, body, "Remote Gym Feeding", () -> { if (holder[0] != null) holder[0].dismiss(); showRemoteFeed(activity); });
         entry(ui, body, "Send & Open Gifts", () -> { if (holder[0] != null) holder[0].dismiss(); GiftBatchDialog.show(activity); });
@@ -57,6 +58,17 @@ public final class AutomationPanel {
     }
 
     /** Daily Adventure Incense geodesic session: a single manual run, stopped by the user. */
+    /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
+    public static void showRunning(Activity activity) {
+        if (AutoRaid.running()) AutoRaidDialog.show(activity);
+        else if (AutoRocket.running()) AutoRocketDialog.show(activity);
+        else if (AutoMax.running()) AutoMaxDialog.show(activity);
+        else if (StampRally.running()) StampRallyDialog.show(activity);
+        else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
+        else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
+        else show(activity);
+    }
+
     public static void showIncense(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = MapTheme.wrap(activity);

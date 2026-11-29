@@ -38,6 +38,13 @@ public final class GpxDocuments extends Fragment {
         launch(activity, intent, callback);
     }
 
+    /** As {@link #open}, but several documents can be chosen; {@link Callback#onPicked} runs once for each. */
+    public static void openMultiple(Activity activity, Callback callback) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+        launch(activity, intent, callback);
+    }
+
     /** Opens the system picker to create a writable document (export) with a suggested file name. */
     public static void create(Activity activity, String suggestedName, Callback callback) {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT)
@@ -76,6 +83,14 @@ public final class GpxDocuments extends Fragment {
 
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         if (requestCode != REQUEST) { super.onActivityResult(requestCode, resultCode, data); return; }
+        if (resultCode == Activity.RESULT_OK && data != null && data.getClipData() != null && data.getClipData().getItemCount() > 0) {
+            android.content.ClipData clip = data.getClipData();
+            Callback done = callback;
+            callback = null;
+            if (done != null) for (int i = 0; i < clip.getItemCount(); i++) { Uri uri = clip.getItemAt(i).getUri(); if (uri != null) done.onPicked(uri); }
+            detach();
+            return;
+        }
         deliver(resultCode == Activity.RESULT_OK && data != null ? data.getData() : null);
     }
 

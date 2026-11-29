@@ -115,6 +115,7 @@ struct Record {
   int32_t level_half;
   int atk, def, sta;
   PgrPvpBest pvp;  // ranks to show; all 0 = none
+  bool background;  // shows the "Background" badge row
   uint64_t panel_until, panel_next;  // re-place the panel until then (the screen is still laying out)
   bool outline_created;
   bool outline_enabled;  // snapshotted enabled state (restore target)
@@ -799,7 +800,7 @@ void render(Record &r, bool enabled, Ctx &c) {
     if (ph != nullptr && ph->available()) {
       void *obj = refresh_durable(r.text, c, PGR_IV_REASON_RENDER);
       if (obj == nullptr || !check_apply_gate(c)) return;
-      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp)) {
+      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background)) {
         r.applied = true;
         r.panel = true;
         uint64_t t = 0;
@@ -921,10 +922,16 @@ void evict_oldest_owned() {
   drop_record(r);
 }
 
+// The panel's background check on a rooted PokemonProto; false without a panel (fixtures).
+bool has_background(void *pokemon) {
+  const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
+  return ph != nullptr && ph->has_background != nullptr && pokemon != nullptr && ph->has_background(pokemon);
+}
+
 // Snapshot the authentic UI state, build the overlay and apply/restore per the gate. On
 // any error the partial record's roots are freed and the channel faults.
 void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_half, int atk,
-                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp) {
+                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp, bool background) {
   // Use the generation pinned at hook entry, including an explicitly disabled zero value.
   // Only callers without a pinned generation take a fresh snapshot. A zero result
   // means the channel was disabled/expired: the record is still captured, just left un-applied
@@ -976,6 +983,7 @@ void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_ha
   r.def = def;
   r.sta = sta;
   r.pvp = pvp;
+  r.background = background;
   char full[kLabelCap];
   build_labels(!is_catch, original, cp, level_half, atk, def, sta, full, r.label);
 
@@ -1201,7 +1209,7 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
   // The PvP rank is worked out only when this screen's format shows it.
   PgrPvpBest pvp{};
   if (pgr_pvp_best) pgr_pvp_best(pokemon, PGR_PVP_ENCOUNTER, atk, def, sta, tid, &pvp);
-  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp);
+  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(pokemon));
 }
 
 void capture_owned(void *panel, void *proto, uint64_t tid) {
@@ -1245,7 +1253,7 @@ void capture_owned(void *panel, void *proto, uint64_t tid) {
   }
   PgrPvpBest pvp{};
   if (pgr_pvp_best) pgr_pvp_best(proto, PGR_PVP_DETAILS, atk, def, sta, tid, &pvp);
-  capture_overlay(false, text_obj, cp, level_half, atk, def, sta, tid, pvp);
+  capture_overlay(false, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(proto));
 }
 
 // --- hooks -------------------------------------------------------------------------
@@ -1584,7 +1592,7 @@ void relayout(Record &r, uint64_t now) {
   r.panel_next = now + 150;
   const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
   void *obj = r.text ? gc_get()(r.text) : nullptr;
-  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp);
+  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background);
 }
 
 int api_tick(uint64_t proven_tid, int stopping) {

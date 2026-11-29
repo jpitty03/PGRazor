@@ -39,7 +39,7 @@ public final class AutoMax {
     public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxBattles+" battles");}}
     public static void start(AutoMaxPreferences value){
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(AutoRaid.running()||AutoRocket.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
+        if(AutoRaid.running()||AutoRocket.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting Auto Max.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         configure(value);

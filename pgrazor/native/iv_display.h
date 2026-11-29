@@ -342,8 +342,13 @@ const void *pgrazor_iv_display_api(uint32_t version);
 struct PgrIvPanelHooks {
   bool (*available)();  // runtime ready and not faulted; false keeps the rewrite + Outline path
   // pvp: Great, Ultra and Master League ranks to show (pvp_keep.h PgrPvpBest; a 0 rank shows nothing).
-  bool (*show)(bool owned, void *text_obj, int32_t level_half, int atk, int def, int sta, const struct PgrPvpBest *pvp);
+  // background: the Pokemon has a location or natural-art background (a "Background" badge row).
+  bool (*show)(bool owned, void *text_obj, int32_t level_half, int atk, int def, int sta, const struct PgrPvpBest *pvp,
+               bool background);
   void (*hide)(void *text_obj);
+  // Whether a caller-rooted Holoholo.Rpc.PokemonProto has a background (the game's own
+  // PokemonDisplayProto.HasLocationCard / IsNaturalArtPokemon); false when unreadable.
+  bool (*has_background)(void *pokemon);
 };
 void pgr_iv_display_set_panel_hooks(const PgrIvPanelHooks *hooks);
 #endif

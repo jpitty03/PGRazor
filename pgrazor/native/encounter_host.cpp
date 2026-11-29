@@ -54,6 +54,7 @@
 #include "auto_raid.h"
 #include "auto_rocket.h"
 #include "auto_max.h"
+#include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "research.h"
@@ -2557,7 +2558,11 @@ static int api_tick(uint64_t proven_tid) {
   // catches its shadow Pokemon.
   const bool rocket_block=!raid_block&&pgr_auto_rocket_tick(os_tid,&g_md);
   // Auto Max likewise owns the map between its battles; Auto throw catches its Max Battle Pokemon.
-  const bool max_block=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
+  const bool max_only=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
+  // Stamp Rally owns the map only while it stamps a point; between points the map is free (Java keeps
+  // VGP+ off for a teleporting rally).
+  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&pgr_stamp_rally_tick(os_tid,&g_md);
+  const bool max_block=max_only||stamp_block;
   const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
   const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
@@ -2625,6 +2630,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_raid_stop(tid);
     pgr_auto_rocket_stop(tid);
     pgr_auto_max_stop(tid);
+    pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);

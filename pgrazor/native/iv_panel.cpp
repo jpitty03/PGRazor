@@ -3,6 +3,7 @@
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
 #include "pvp_icons.h"
+#include "background_icon.h"
 #include "pvp_keep.h"
 #include <cstdio>
 #include <cstring>
@@ -127,7 +128,8 @@ std::string line(int32_t level_half,int atk,int def,int sta,int fmt){
 const char *const kRankNames[]={"PGRazorPvpRank0","PGRazorPvpRank1","PGRazorPvpRank2"};
 const char *const kIconNames[]={"PGRazorPvpIcon0","PGRazorPvpIcon1","PGRazorPvpIcon2"};
 const char *const kLeagueColor[]={"#2a63c4","#a87405","#6a3fb5"};
-struct Line {void *panel=nullptr,*text=nullptr,*rank[3]={},*icon[3]={};};
+const char *const kBgTextName="PGRazorBgText",*const kBgIconName="PGRazorBgIcon";
+struct Line {void *panel=nullptr,*text=nullptr,*rank[3]={},*icon[3]={},*bg_text=nullptr,*bg_icon=nullptr;};
 void *child_named(void *transform,const char *name){void *args[]={managed_string(name)};return invoke(find_child,transform,args);}
 // On the Pokemon details screen the panel sits just above the Pokemon's name (PokemonInfoPanel.nameText),
 // below the model and clear of the status bar; null when that label cannot be found, and the panel then
@@ -162,20 +164,23 @@ Line find_line(void *anchor,void *cp_text){
   if(void *rank=child_named(found,kRankNames[i]))out.rank[i]=invoke(get_component,rank,component_args);
   if(void *icon=child_named(found,kIconNames[i])){void *image_type[]={class_type("UnityEngine.UI","Image")};out.icon[i]=invoke(get_component,icon,image_type);}
  }
+ if(void *t=child_named(found,kBgTextName))out.bg_text=invoke(get_component,t,component_args);
+ if(void *i=child_named(found,kBgIconName)){void *image_type[]={class_type("UnityEngine.UI","Image")};out.bg_icon=invoke(get_component,i,image_type);}
  out.panel=call(found,"get_gameObject");return out;
 }
 
-// League crest sprites (Great, Ultra, Master), made once from the bundled PNGs and kept for the process.
-uintptr_t sprites[3]={0,0,0};
+// League crest sprites (Great, Ultra, Master) and the background badge icon (3), made once from the
+// bundled PNGs and kept for the process.
+uintptr_t sprites[4]={0,0,0,0};
 void *sprite(int crest){
- require(crest>=0&&crest<3,"PvP crest");
+ require(crest>=0&&crest<4,"PvP crest");
  if(!sprites[crest]){
   void *texture_class=class_of("UnityEngine","Texture2D");
   void *texture=fn<void*(*)(void*)>(boot.runtime.object_new)(texture_class);require(texture,"PvP texture");
   int two=2;void *size[]={&two,&two};invoke(overload("UnityEngine","Texture2D",".ctor","System.Int32","System.Int32"),texture,size);
-  const unsigned length=pgr_pvp_icons::size[crest];
+  const unsigned length=crest==3?pgr_background_icon::size:pgr_pvp_icons::size[crest];
   void *bytes=fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(class_of("System","Byte"),length);require(bytes,"PvP crest bytes");
-  std::memcpy(static_cast<char*>(bytes)+32,pgr_pvp_icons::png[crest],length);
+  std::memcpy(static_cast<char*>(bytes)+32,crest==3?pgr_background_icon::png:pgr_pvp_icons::png[crest],length);
   void *load[]={texture,bytes};
   require(unbox<bool>(invoke(overload("UnityEngine","ImageConversion","LoadImage","UnityEngine.Texture2D","System.Byte[]"),nullptr,load)),"PvP crest decode");
   const float w=float(unbox<int>(call(texture,"get_width"))),h=float(unbox<int>(call(texture,"get_height")));
@@ -205,6 +210,30 @@ void add_pvp_pieces(Line &l,int league){
   set_bool(l.icon[league],"set_raycastTarget",false);set_bool(l.icon[league],"set_preserveAspect",true);
   void *sprite_args[]={sprite(league)};call(l.icon[league],"set_sprite",1,sprite_args);
  }
+}
+// A new child Image named `name` under the panel showing sprite(index).
+void *new_icon(void *panel_transform,const char *name,int index){
+ void *types=fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(class_of("System","Type"),2);require(types,"icon types");
+ void *components[]={class_type("UnityEngine","RectTransform"),class_type("UnityEngine.UI","Image")};
+ for(int i=0;i<2;i++){void **slot=reinterpret_cast<void**>(static_cast<char*>(types)+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types,slot,components[i]);}
+ void *icon=fn<void*(*)(void*)>(boot.runtime.object_new)(class_of("UnityEngine","GameObject"));require(icon,"icon");
+ void *ctor_args[]={managed_string(name),types};invoke(new_game_object,icon,ctor_args);
+ void *icon_transform=call(icon,"get_transform");
+ bool keep_world=false;void *parent_args[]={panel_transform,&keep_world};invoke(set_parent,icon_transform,parent_args);
+ void *image_type[]={class_type("UnityEngine.UI","Image")};void *image=invoke(get_component,icon_transform,image_type);require(image,"icon image");
+ set_bool(image,"set_raycastTarget",false);set_bool(image,"set_preserveAspect",true);
+ void *sprite_args[]={sprite(index)};call(image,"set_sprite",1,sprite_args);
+ return image;
+}
+// Adds the background badge's text and icon to a panel that lacks them.
+void add_background_pieces(Line &l){
+ void *panel_transform=call(l.panel,"get_transform");
+ if(!l.bg_text){
+  void *copy_args[]={l.text,panel_transform};void *t=invoke(instantiate,nullptr,copy_args);require(t&&klass(t)==klass(l.text),"background text copy");
+  void *name[]={managed_string(kBgTextName)};call(call(t,"get_gameObject"),"set_name",1,name);l.bg_text=t;
+  void *text_args[]={managed_string("<b><color=#1f7a5c>Background</color></b>")};call(t,"set_text",1,text_args);
+ }
+ if(!l.bg_icon)l.bg_icon=new_icon(panel_transform,kBgIconName,3);
 }
 void set_active(void *component,bool on){if(component){void *a[]={&on};call(call(component,"get_gameObject"),"SetActive",1,a);}}
 // A new UI GameObject with a RectTransform, an Image and a LayoutElement, not yet parented.
@@ -261,10 +290,11 @@ void put(void *component,float x,float y,float w,float h){
 }
 // shown[league]: that league's crest and rank go on the second row.
 // The font follows the CP label; the position follows the anchor's glyphs.
-void place(void *cp_text,void *anchor,const Line &l,bool owned,const bool shown[3]){
+void place(void *cp_text,void *anchor,const Line &l,bool owned,const bool shown[3],bool background){
  const int label_font=unbox<int>(call(cp_text,"get_fontSize"));
  int font=int(label_font*(owned?0.45f:0.5f));if(font<10)font=10;if(font>40)font=40;
  {void *a[]={&font};call(l.text,"set_fontSize",1,a);}
+ if(background){void *a[]={&font};call(l.bg_text,"set_fontSize",1,a);}
  const bool pvp=shown[0]||shown[1]||shown[2];
  for(int i=0;i<3;i++)if(shown[i]){void *a[]={&font};call(l.rank[i],"set_fontSize",1,a);}
  const float glyph_w=unbox<float>(call(anchor,"get_preferredWidth"));float glyph_h=unbox<float>(call(anchor,"get_preferredHeight"));
@@ -300,10 +330,32 @@ void place(void *cp_text,void *anchor,const Line &l,bool owned,const bool shown[
    put(l.icon[i],at+icon*0.5f,-line_h*0.5f,icon,icon);at+=icon+gap;
    put(l.rank[i],at+rank_w[i]*0.5f,-line_h*0.5f,rank_w[i]+2,line_h);at+=rank_w[i];
   }
+ }else if(background){
+  height=line_h;
+  put(l.text,0,0,text_w+2,line_h);
  }else{
   // The text fills the panel.
   set_vector(text_transform,"set_anchorMin",0,0);set_vector(text_transform,"set_anchorMax",1,1);
   set_vector(text_transform,"set_pivot",0.5f,0.5f);set_vector(text_transform,"set_sizeDelta",0,0);set_vector(text_transform,"set_anchoredPosition",0,0);
+ }
+ if(background){
+  // A badge row on top: [landscape icon] Background. The rows below keep their places relative to
+  // each other; everything moves down half a row.
+  const float icon=font*1.25f,gap=font*0.3f,bg_w=unbox<float>(call(l.bg_text,"get_preferredWidth"));
+  const float row_w=icon+gap+bg_w;if(row_w+font*0.9f>width)width=row_w+font*0.9f;
+  const float shift=-line_h*0.5f;
+  put(l.text,0,(pvp?line_h*0.5f:0.f)+shift,text_w+2,line_h);
+  for(int i=0;i<3;i++)if(shown[i]){
+   void *t=call(l.rank[i],"get_transform");float p[2];
+   void *pos=call(t,"get_anchoredPosition");std::memcpy(p,fn<void*(*)(void*)>(boot.runtime.object_unbox)(pos),sizeof(p));
+   set_vector(t,"set_anchoredPosition",p[0],p[1]+shift);
+   t=call(l.icon[i],"get_transform");pos=call(t,"get_anchoredPosition");std::memcpy(p,fn<void*(*)(void*)>(boot.runtime.object_unbox)(pos),sizeof(p));
+   set_vector(t,"set_anchoredPosition",p[0],p[1]+shift);
+  }
+  const float top=height*0.5f;  // the old rows sit lower by half a row; the badge takes the top row
+  put(l.bg_icon,-row_w*0.5f+icon*0.5f,top,icon,icon);
+  put(l.bg_text,-row_w*0.5f+icon+gap+bg_w*0.5f,top,bg_w+2,line_h);
+  height+=line_h;
  }
  void *panel_transform=call(l.panel,"get_transform");
  set_vector(panel_transform,"set_anchorMin",ax,ay);set_vector(panel_transform,"set_anchorMax",ax,ay);
@@ -349,7 +401,7 @@ void draw_in_front(const Line &l,void *anchor){
  }
 }
 
-bool show(bool owned,void *cp_text,int32_t level_half,int atk,int def,int sta,const PgrPvpBest *pvp){
+bool show(bool owned,void *cp_text,int32_t level_half,int atk,int def,int sta,const PgrPvpBest *pvp,bool background){
  if(faulted||busy||!cp_text)return false;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  try{
@@ -371,7 +423,9 @@ bool show(bool owned,void *cp_text,int32_t level_half,int atk,int def,int sta,co
    set_active(l.rank[i],true);set_active(l.icon[i],true);
   }
   void *args[]={managed_string(line(level_half,atk,def,sta,fmt))};call(l.text,"set_text",1,args);
-  place(cp_text,anchor,l,owned,shown);
+  if(background){add_background_pieces(l);set_active(l.bg_text,true);set_active(l.bg_icon,true);}
+  else{set_active(l.bg_text,false);set_active(l.bg_icon,false);}
+  place(cp_text,anchor,l,owned,shown,background);
   if(owned&&anchor!=cp_text)draw_in_front(l,anchor);
   bool on=true;void *active[]={&on};call(l.panel,"SetActive",1,active);
   if(!announced||(owned&&!announced_owned)){announced=true;if(owned)announced_owned=true;
@@ -400,7 +454,24 @@ bool available(){
  catch(...){faulted=true;status("error","IV panel unavailable: native failure");}
  return false;
 }
-const PgrIvPanelHooks kHooks={&available,&show,&hide};
+// The game's own checks: PokemonDisplayProto.HasLocationCard (location and special backgrounds) and
+// IsNaturalArtPokemon (natural-art backgrounds). Read failures are "no background", never a fault.
+bool has_background(void *pokemon){
+ if(faulted||!pokemon)return false;
+ try{
+  init();
+  static void *display_f=nullptr;
+  if(!display_f){
+   display_f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(class_of("Holoholo.Rpc","PokemonProto"),"pokemonDisplay_");
+   require(display_f,"pokemonDisplay_");
+  }
+  if(klass(pokemon)!=class_of("Holoholo.Rpc","PokemonProto"))return false;
+  void *display=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(pokemon,display_f,&display);
+  if(!display)return false;
+  return unbox<bool>(call(display,"get_HasLocationCard"))||unbox<bool>(call(display,"get_IsNaturalArtPokemon"));
+ }catch(...){return false;}
+}
+const PgrIvPanelHooks kHooks={&available,&show,&hide,&has_background};
 __attribute__((constructor)) void register_panel(){pgr_iv_display_set_panel_hooks(&kHooks);}
 }  // namespace
 
