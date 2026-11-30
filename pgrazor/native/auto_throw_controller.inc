@@ -114,6 +114,7 @@ void poll_manual_throw(uint64_t tid,int64_t now) {
         manual_throw.berry_prepared=true;manual_throw.next_ms=now+500;return;
     }
     throw_event("catch-result","Confirmed capture response",result);
+    if(result==1)live_catch_record(response.get(),manual_throw.pokemon.get(),"encounter");
     // Completing the encounter directly skips the catch summary, which is where Quick catch hands a
     // catch to the transfer rules, so every Auto Throw catch is handed off here (Auto transfer, Keep All
     // and the protections still decide). An Auto Rocket session set to keep every catch keeps them.

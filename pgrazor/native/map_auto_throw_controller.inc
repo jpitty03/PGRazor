@@ -123,6 +123,7 @@ void map_poll(uint64_t tid,int64_t now){
         map_tap.phase=MapTapCapture;return;
     }
     map_event("catch-result","Confirmed capture response",status);
+    if(status==1&&response)live_catch_record(response.get(),map_tap.target.get());
     if(status==1||status==3){
         // The game removes a wild spawn itself. A lure spawn stays standing after a map catch and
         // would look catchable again; a failure here only leaves it visible.

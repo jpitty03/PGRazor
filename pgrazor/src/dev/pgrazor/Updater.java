@@ -45,6 +45,9 @@ import org.json.JSONObject;
  * fetch PGRazor-Root.apk, checks it the same way, and leaves the install to the download notification;
  * the player then opens the installer and taps Install as for a first setup. A patched build made
  * before the install permission was packaged updates the same way with PGRazor.apk.
+ *
+ * If the in-app install is aborted or blocked (some systems end it before any prompt shows), the next
+ * tap takes the Downloads route instead, the same system installer a manual install uses.
  */
 final class Updater {
     private Updater() {}
@@ -65,6 +68,9 @@ final class Updater {
     private static volatile long size, received;
     // Whether this build can install the update itself; set by the first check.
     private static volatile boolean installsHere;
+    // Android showed its install prompt for the current session; and, once it ended an install without
+    // asking, updates go through Downloads for the rest of this run.
+    private static volatile boolean prompted, viaDownloads;
     private static long nextCheck;
     private static boolean busy, receiverRegistered;
     private static volatile Runnable listener;
@@ -89,14 +95,14 @@ final class Updater {
             case DOWNLOADING:
                 return size > 0 ? Math.min(100, received * 100 / size) + "% of " + UpdateRules.megabytes(size) : "Starting";
             case INSTALLING: return note.isEmpty() ? "Waiting for Android to install it" : note;
-            case FAILED: return note + " · tap to try again";
+            case FAILED: return note + (viaDownloads ? " · tap to download it to Downloads and install it from there" : " · tap to try again");
             case DOWNLOADED:
                 // Downloads lists the file under its download title, "PGRazor <tag>".
                 return PgAssets.rooted() ? "Tap to open PGRazor " + tag + " in Downloads: update the installer, open it, tap Install Module, then reboot"
                     : "Tap to open PGRazor " + tag + " in Downloads and install it";
             default:
                 String megabytes = UpdateRules.megabytes(size);
-                String what = PgAssets.rooted() ? "Tap to download the Root installer" : installsHere ? "Tap to download and install" : "Tap to download";
+                String what = PgAssets.rooted() ? "Tap to download the Root installer" : installsHere && !viaDownloads ? "Tap to download and install" : "Tap to download";
                 return megabytes.isEmpty() ? what : what + " (" + megabytes + ")";
         }
     }
@@ -172,7 +178,8 @@ final class Updater {
             return;
         }
         // Android only lets an app install packages after the player allows it once in system settings.
-        if (installsHere && !activity.getPackageManager().canRequestPackageInstalls()) {
+        boolean inApp = installsHere && !viaDownloads;
+        if (inApp && !activity.getPackageManager().canRequestPackageInstalls()) {
             try {
                 activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + activity.getPackageName())));
                 Toast.makeText(activity, "Allow installs from this app, then tap the update again", Toast.LENGTH_LONG).show();
@@ -186,7 +193,7 @@ final class Updater {
         }
         received = 0; note = ""; state = DOWNLOADING; changed();
         new Thread(() -> {
-            try { if (installsHere) downloadAndInstall(app); else downloadWithSystem(app); }
+            try { if (inApp) downloadAndInstall(app); else downloadWithSystem(app); }
             catch (Exception e) { fail(e.getMessage() == null || e.getMessage().isEmpty() ? "Download failed" : e.getMessage()); }
             finally { synchronized (LOCK) { busy = false; } }
         }, "pgrazor-update").start();
@@ -316,6 +323,7 @@ final class Updater {
             }
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             PendingIntent result = PendingIntent.getBroadcast(app, id, new Intent(STATUS_ACTION).setPackage(app.getPackageName()), flags);
+            prompted = false;
             session.commit(result.getIntentSender());
         } catch (Exception e) {
             session.abandon();
@@ -335,6 +343,8 @@ final class Updater {
                 int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
                 if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                     Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                    prompted = true;
+                    Control.event("update", "install prompt requested");
                     note = "Confirm the update in the Android prompt"; changed();
                     try { if (confirm != null) context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
                     catch (Exception e) { fail("Android could not show the install prompt"); }
@@ -343,7 +353,19 @@ final class Updater {
                 // A successful update replaces this process, so success is rarely seen here.
                 if (status == PackageInstaller.STATUS_SUCCESS) { state = NONE; changed(); return; }
                 String reason = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
-                fail(status == PackageInstaller.STATUS_FAILURE_ABORTED ? "Install cancelled"
+                Control.event("update", "install ended status=" + status + " prompted=" + prompted + " message=" + reason);
+                // An aborted or blocked in-app install (often the system refusing it, sometimes before any
+                // prompt shows) would likely fail the same way again: the next tap takes the Downloads route.
+                // The cached copy is freed. Storage, conflict and incompatibility fail either way.
+                boolean refused = status == PackageInstaller.STATUS_FAILURE_ABORTED || status == PackageInstaller.STATUS_FAILURE
+                    || status == PackageInstaller.STATUS_FAILURE_BLOCKED;
+                if (refused) {
+                    viaDownloads = true;
+                    File[] cached = new File(context.getApplicationContext().getCacheDir(), "pgrazor-update").listFiles();
+                    if (cached != null) for (File file : cached) file.delete();
+                }
+                fail(refused && !prompted ? "Android stopped the in-app install" + (reason == null || reason.isEmpty() ? "" : " (" + reason + ")")
+                    : status == PackageInstaller.STATUS_FAILURE_ABORTED ? "Install cancelled"
                     : status == PackageInstaller.STATUS_FAILURE_STORAGE ? "Not enough free space to install"
                     : status == PackageInstaller.STATUS_FAILURE_CONFLICT || status == PackageInstaller.STATUS_FAILURE_INCOMPATIBLE
                         ? "Android refused the update (" + (reason == null ? "incompatible" : reason) + ")"

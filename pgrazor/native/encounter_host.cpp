@@ -738,8 +738,13 @@ static void clear_active_vgp_transfer() {
   memset(&g_vgp_transfer, 0, sizeof(g_vgp_transfer));
 }
 
+// Live map catch record (auto_raid.cpp): takes the caught Pokemon before a transfer can release it.
+extern "C" void pgr_catch_record_pokemon(uint64_t caught_id, void *pokemon) __attribute__((weak));
+
 static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t tid, uint64_t lease_ms, int keep_all = 0, bool honor_keep_all = false) {
   clear_active_vgp_transfer();
+  if (pgr_catch_record_pokemon && g_exp.gchandle_get_target && out.pokemon_handle)
+    pgr_catch_record_pokemon(out.caught_id, g_exp.gchandle_get_target(reinterpret_cast<void *>(static_cast<uintptr_t>(out.pokemon_handle))));
   g_vgp_transfer.response_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.response_handle));
   g_vgp_transfer.bag_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.bag_handle));
   g_vgp_transfer.pokemon_handle = reinterpret_cast<void *>(static_cast<uintptr_t>(out.pokemon_handle));

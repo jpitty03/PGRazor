@@ -83,6 +83,7 @@ int poll_auto_throw(Root& p,uint64_t,Root& value,int& status){assert(p.get()==&p
 const void* pgrazor_vgp_results_api(uint32_t){return nullptr;}
 int rocket_keeps=0,transfers=0,transfer_rc=1;
 int pgr_auto_rocket_keeps_catches(){return rocket_keeps;}
+void live_catch_record(void*,void*,const char* =nullptr){}
 #include "auto_throw_controller.inc"
 int map_real_transfer(void* r,uint64_t){assert(r==&response);++transfers;return transfer_rc;}
 std::string obj_class_name(void* o){return o==&pokemon?pokemon_class:"CatchPokemonOutProto";}

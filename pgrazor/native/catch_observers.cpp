@@ -55,6 +55,7 @@ typedef void *(*BtxuFn)(void *self, void *method);
 typedef void  (*CompletionFn)(void *self, void *response, void *method);
 // auto_raid.cpp (weak: fixture builds without it keep every catch).
 extern "C" void pgr_queue_caught_transfer(void *response) __attribute__((weak));
+extern "C" void pgr_catch_record(void *response, void *target, const char *kind) __attribute__((weak));
 
 // --- lifetime / publication --------------------------------------------------------
 std::mutex        g_install_mutex;
@@ -362,10 +363,12 @@ void *btxu_replacement(void *self, void *method) {
         outcome(resp, status);
         // A Max Battle catch's summary is left to the game, so Quick catch never transfers it: hand it to
         // the transfer rules (Keep Dynamax / Keep Gigantamax decide there), thrown by hand or not.
-        if (status == g_config.status_success && pgr_queue_caught_transfer) {
+        if (status == g_config.status_success && (pgr_queue_caught_transfer || pgr_catch_record)) {
             bool max_ball = read_u8(gc_target(self_h), g_config.field_bread) == 1;
             if (!max_ball) if (auto context = g_max_context.load(std::memory_order_acquire)) max_ball = context(gc_target(self_h)) == 1;
-            if (max_ball) pgr_queue_caught_transfer(gc_target(resp_h));
+            // Live map record; "encounter" lets Java name the kind from the encounter class it was sent.
+            if (pgr_catch_record) pgr_catch_record(gc_target(resp_h), nullptr, max_ball ? "max" : "encounter");
+            if (max_ball && pgr_queue_caught_transfer) pgr_queue_caught_transfer(gc_target(resp_h));
         }
         // Observe-only (Catch preview without Quick catch): report the outcome, leave the animation.
         if (g_enabled.load(std::memory_order_relaxed) != 1) break;

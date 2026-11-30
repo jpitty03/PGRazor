@@ -856,6 +856,9 @@ final class SettingsPanel {
             else activity.startActivity(new Intent(activity,LogActivity.class).putExtra("settingsBackup",true));
         });
         launch(data, "Run log / export", () -> LogActivity.open(activity));
+        LinearLayout live = group(page, "Live map");
+        caption(live, "Shares your spoofed position and catches on the PGRazor live map. On unless you turn it off; nothing is sent while the location override is off.");
+        launch(live, "Live map sharing", () -> LiveShare.show(activity));
 
         // ----- Diagnostics (status plumbing kept out of everyday settings) -----
         LinearLayout diag = section(page, "Diagnostics", false);

@@ -21,6 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 /** Module interface shared by the standalone preview and an instrumented host. */
 public final class Control {
     private static Application hostApplication;
+    static Application application(){return hostApplication;}
+    static boolean routeRunning(){return gameRoutes.running();}
     public static boolean eventBoxesAllowed() {
         Application app=hostApplication;
         return app!=null && hostLive() && active() && !catchScreenVisible()
@@ -320,6 +322,7 @@ public final class Control {
     public static void setEncounterOverlay(boolean value){encounterOverlay=value;saveSettings();}
     public static void setCooldownEncounter(String value){cooldownEncounter=value==null?"":value.toLowerCase(java.util.Locale.US);}
     public static void cooldownAction(String action){
+        if(action.equals("Ball throw"))LiveShare.noteThrow(cooldownEncounter);  // names a hand-thrown catch's encounter
         if(!foreground||!backendReady||!connected())return;
         if(action.equals("Ball throw")||action.equals("Ball drop")||action.equals("Berry feeding")){
             // Wild catches, and raid boss and Team GO Rocket (incident) catches, so Auto-Raid and Auto Rocket
@@ -1223,6 +1226,7 @@ public final class Control {
         AutoRocket.tick(joystickHeld);
         AutoMax.tick(joystickHeld);
         StampRally.tick(joystickHeld);
+        LiveShare.tick();
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
@@ -1551,7 +1555,10 @@ public final class Control {
     }
     private static final MapCatchStatus mapCatchStatus = new MapCatchStatus();
     public static String mapCatchLabel(){return autoThrow && autoThrowOnMap && hostLive() ? mapCatchStatus.label(android.os.SystemClock.elapsedRealtime()) : "";}
+    /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
+    static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
+        if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{

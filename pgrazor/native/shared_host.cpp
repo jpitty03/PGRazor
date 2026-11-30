@@ -30,6 +30,8 @@
 #include <time.h>
 #include <unistd.h>
 
+// Live map catch record (auto_raid.cpp): takes the caught Pokemon before a transfer can release it.
+extern "C" void pgr_catch_record_pokemon(uint64_t caught_id,void *pokemon) __attribute__((weak));
 namespace {
 using namespace pgr_shared_meta;
 template<class T>const T *table(const void *p){return static_cast<const T*>(p);}
@@ -390,6 +392,7 @@ bool transfer(Record &r,bool direct=false){auto g=gate();if(!(capabilities&PGR_S
  Root bag(field<void*>(target(r.state),h(H_TR_BAG)));if(!exact(bag.get(),k(OC_BAG)))return false;
  void *args[]={&r.id};bool ok=false;void *found=invoke(h(H_TR_GET_M),bag.get(),args,&ok);if(!ok||!found)return false;
  Root pokemon(found);if(!exact(pokemon.get(),k(OC_PK))||field<uint64_t>(pokemon.get(),h(H_DET_ID))!=r.id)return false;
+ if(pgr_catch_record_pokemon)pgr_catch_record_pokemon(r.id,pokemon.get());
  const int32_t species=field<int32_t>(pokemon.get(),h(H_TR_SPECIES));
  if(g.flags&PGR_SHH_KEEP_ALL||std::find(g.ids.begin(),g.ids.begin()+g.count,species)!=g.ids.begin()+g.count){emit(7,r.slot,(g.flags&PGR_SHH_KEEP_ALL)?1:4);return false;}
  Root gm(field<void*>(target(r.state),h(H_TR_GM)));if(!gm.value)return false;

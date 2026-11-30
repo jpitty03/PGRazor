@@ -296,6 +296,7 @@ int real_poll_catch_promise(void* promise, uint64_t tid, int& out_catch_status) 
     const int balls=unbox_val<int32_t>(call_obj(session.coord_encounter.get(),"get_RaidBallCount",0));
     emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+",\"phase\":\"catch-result\",\"throw\":"+std::to_string(session.throws_made)+",\"status\":"+std::to_string(out_catch_status)+",\"bonusBallsRemaining\":"+std::to_string(balls)+"}");
     if(out_catch_status==1){
+        live_catch_record(val.get(),nullptr,"raid");
         // Complete the owned encounter with the confirmed game result. CaptureCompleted
         // opens EncounterViewPokemonState (the Pokemon detail page), not the catch summary.
         // Auto-Raid returns to the map through the game's completion/cleanup path instead.

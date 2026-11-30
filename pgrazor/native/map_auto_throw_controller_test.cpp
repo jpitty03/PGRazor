@@ -36,6 +36,7 @@ int boolean(uint32_t slot,int* out){assert(slot==3);*out=foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
+void live_catch_record(void*,void*,const char* =nullptr){}
 #include "map_auto_throw_controller.inc"
 const MapTapAdapter& map_tap_adapter(){
  static const MapTapAdapter a{

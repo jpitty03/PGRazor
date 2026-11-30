@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Live map sharing:** PGRazor shares your spoofed position and the Pokémon you catch (species, form, shiny, IVs, CP, level, kind of encounter, and where it was) on the PGRazor live map. It is on by default: the first time, a short message on the map says sharing is on and where to turn it off, and nothing is sent before that. Research and other reward encounters are not shared. Nothing is sent while the location override is off, and no game account, trainer name or device ID is sent. Under Accounts & Backup → Live map sharing you can set a nickname, turn sharing off, or delete your data at any time.
+
+### Improvements & fixes
+
+- **Updates:** When Android stops an in-app update before it installs, tapping the update again downloads it to Downloads so you can install it from there.
+
 ## v0.3.9
 
 [Full release notes](docs/releases/v0.3.9.md)

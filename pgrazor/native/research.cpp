@@ -22,6 +22,7 @@
 // time. The field research catalog (template, localized task text, reward) is published for the
 // settings list. Caught Pokemon go through the VGP transfer handoff, honoring Keep All.
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
+extern "C" void pgr_catch_record(void*,void*,const char*) __attribute__((weak));  // live map record (auto_raid.cpp)
 namespace {
 using namespace pgr_shared_meta;
 struct Failure {const char *where;};
@@ -355,7 +356,7 @@ void poll_encounter(uint64_t tid){
  }
  require(class_name(result.get())=="CatchPokemonOutProto","Catch response identity");
  const int value=enum_field(result.get(),"Status","Holoholo.Rpc.CatchPokemonOutProto.Types.Status",&k);const std::string name=literal_name(k,value);
- if(name=="CatchSuccess"){st.catch_response=std::move(result);st.enc=E_TRANSFER;st.since=clock_ms();transfer_caught(tid);return;}
+ if(name=="CatchSuccess"){if(pgr_catch_record)pgr_catch_record(result.get(),nullptr,"research");st.catch_response=std::move(result);st.enc=E_TRANSFER;st.since=clock_ms();transfer_caught(tid);return;}
  if((name=="CatchEscape"||name=="CatchMissed")&&st.throws<kMaxThrows){throw_ball();return;}
  enc_done(name=="CatchEscape"||name=="CatchMissed"?"Stopped after "+std::to_string(st.throws)+" throws":"Catch refused: "+name,false);
 }

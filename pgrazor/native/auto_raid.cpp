@@ -771,6 +771,8 @@ Root find_live_unity_object(void* klass) {
 }
 
 void real_validate_catch_bindings();
+// Live map catch record for a confirmed capture (defined below, after the catch controllers).
+void live_catch_record(void* response,void* target,const char* kind=nullptr);
 #include "auto_raid_game_map.inc"
 #include "auto_throw_game.inc"
 #include "auto_raid_game_catch.inc"
@@ -1682,6 +1684,165 @@ void pgr_auto_raid_stop(uint64_t tid) {
     }
 }
 
+// ---- Live map catch records ------------------------------------------------------------------------
+// Each path that confirms a capture (hand throws, Auto throw, map tap, VGP+, Auto-Raid, field research)
+// passes its success response and the encounter kind to pgr_catch_record. Once storage lists the caught
+// Pokemon, its species, form, costume, shiny, IVs, CP and CP multiplier go to Java as one "catch-record"
+// event; LiveShare.java forwards it only while Live map sharing is on. A catch two paths report (Auto throw
+// and the hand-throw observer) goes out once, by caught id. Lookups that fail are dropped, never retried
+// past 15 s, and never affect the catch itself.
+namespace {  // same unnamed namespace as the helpers and the forward declaration above
+// The caught id is read from the response when it is queued. A transfer path that already holds the
+// caught Pokemon (VGP+/research/map-tap transfers in encounter_host, summary transfers in shared_host)
+// hands it over through pgr_catch_record_pokemon before releasing it: with Auto transfer on, a later
+// storage lookup would find it gone. Every waiting entry is tried each tick, so one that storage never
+// lists only holds itself up, for at most 15 s.
+// Where the Pokemon was: the caught MapPokemon's own location (get_Location, a Niantic.LatLng), not the
+// player's. Hand throws are reported from inside the ball hook, where no managed call is made, so their
+// encounter's MapPokemon is looked up on the next tick instead (need_encounter).
+struct CatchRecordPending{Root response;std::string kind;uint64_t id=0;int64_t since=0;bool placed=false,need_encounter=false;double lat=0,lon=0;};
+std::vector<CatchRecordPending> catch_records;
+uint64_t catch_record_sent[64]{};
+int catch_record_next=0;
+
+std::string catch_kind_of_class(const std::string& cls){
+    if(cls.find("Raid")!=std::string::npos)return "raid";
+    if(cls.find("Incident")!=std::string::npos)return "rocket";
+    if(cls.find("Quest")!=std::string::npos)return "research";
+    if(cls.find("Station")!=std::string::npos||cls.find("Bread")!=std::string::npos)return "max";
+    if(cls.find("Incense")!=std::string::npos||cls.find("DailyEncounter")!=std::string::npos)return "incense";
+    if(cls.find("TroyDisk")!=std::string::npos||cls.find("Lure")!=std::string::npos)return "lure";
+    if(cls.find("Wild")!=std::string::npos)return "wild";
+    return "other";
+}
+
+bool catch_record_was_sent(uint64_t id){for(uint64_t sent:catch_record_sent)if(id&&sent==id)return true;return false;}
+
+bool map_pokemon_place(void* target,double& lat,double& lon){
+    if(!target)return false;
+    try{
+        struct LatLng{double lat,lon;};
+        void* boxed=call_obj(target,"get_Location");if(!boxed)return false;
+        const LatLng at=unbox_val<LatLng>(boxed);
+        if(!std::isfinite(at.lat)||!std::isfinite(at.lon)||std::fabs(at.lat)>90||std::fabs(at.lon)>180||(at.lat==0&&at.lon==0))return false;
+        lat=at.lat;lon=at.lon;return true;
+    }catch(...){return false;}
+}
+
+// The MapPokemon of the encounter on screen, if any (the same lookup Auto throw uses).
+Root encounter_map_pokemon(){
+    try{
+        Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));if(!gui)return Root();
+        Root state(call_obj(gui.get(),"buqq"));if(!state)return Root();
+        return Root(call_obj(state.get(),"get_MapPokemon"));
+    }catch(...){return Root();}
+}
+
+uint64_t caught_id_of(void* response){
+    try{return read_field_val<uint64_t>(response,find_field_by_name_checked(obj_klass(response),"CapturedPokemonId","System.UInt64"));}
+    catch(...){return 0;}
+}
+
+void catch_record_queue(void* response,const std::string& kind,void* target=nullptr,bool need_encounter=false){
+    if(!response)return;
+    for(auto& p:catch_records)if(p.response.get()==response)return;
+    const uint64_t id=caught_id_of(response);
+    if(id)for(auto& p:catch_records)if(p.id==id)return;
+    if(catch_record_was_sent(id))return;
+    if(catch_records.size()>=16)catch_records.erase(catch_records.begin());  // oldest gives way
+    CatchRecordPending pending;pending.response=Root(response);pending.kind=kind;pending.id=id;pending.since=clock_ms();
+    pending.placed=map_pokemon_place(target,pending.lat,pending.lon);
+    pending.need_encounter=!target&&need_encounter;
+    catch_records.push_back(std::move(pending));
+}
+
+// Reads the caught Pokemon and emits the record once per caught id.
+void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
+    const std::string& kind=p.kind;
+    if(!pk||!id||catch_record_was_sent(id))return;
+    catch_record_sent[catch_record_next]=id;catch_record_next=(catch_record_next+1)%64;
+    auto i32=[&](const char* getter){return unbox_val<int32_t>(call_obj(pk,getter));};
+    const int dex=i32("get_PokemonId"),cp=i32("get_Cp");
+    const int atk=i32("get_IndividualAttack"),def=i32("get_IndividualDefense"),sta=i32("get_IndividualStamina");
+    const float cpm=unbox_val<float>(call_obj(pk,"get_CpMultiplier"));
+    const float extra=unbox_val<float>(call_obj(pk,"get_AdditionalCpMultiplier"));
+    int form=0,costume=0;bool shiny=false;
+    Root display(call_obj(pk,"get_PokemonDisplay"));
+    if(display){
+        void* dk=obj_klass(display.get());
+        shiny=read_field_val<uint8_t>(display.get(),find_field_by_name_checked(dk,"Shiny","System.Boolean"))!=0;
+        form=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Form"));
+        costume=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Costume"));
+    }
+    char place[80]="";
+    if(p.placed)std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",p.lat,p.lon);
+    char json[400];
+    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s}",
+        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),place);
+    auto tr=transport();if(!tr||!tr->emit)return;
+    PgrRuntimeTransportString strings[]={{"catch-record",12},{json,uint32_t(std::strlen(json))}};
+    tr->emit(19,nullptr,0,strings,2);
+}
+
+void pump_catch_records(uint64_t tid){
+    if(catch_records.empty())return;
+    const int64_t now=clock_ms();
+    catch_records.erase(std::remove_if(catch_records.begin(),catch_records.end(),[&](const CatchRecordPending& p){
+        return now-p.since>15000||catch_record_was_sent(p.id);}),catch_records.end());
+    if(catch_records.empty())return;
+    // Hand throws: name and place the catch from the encounter still on screen.
+    for(auto& p:catch_records)if(p.need_encounter){
+        p.need_encounter=false;
+        Root found=encounter_map_pokemon();if(!found)continue;
+        const std::string from_class=catch_kind_of_class(obj_class_name(found.get()));
+        if(p.kind=="encounter"||from_class=="research")p.kind=from_class;  // a Max ball keeps "max" unless it is a reward
+        p.placed=map_pokemon_place(found.get(),p.lat,p.lon);
+    }
+    Root bag=resolve_di_service("Niantic.Holoholo","IPokemonBag");if(!bag)return;
+    auto aux=static_cast<const PgrVgpAuxApi*>(pgrazor_vgp_aux_api(1));if(!aux||!aux->transfer)return;
+    for(size_t i=0;i<catch_records.size()&&i<4;){
+        PgrVgpAuxTransfer out{};out.version=1;out.size=sizeof(out);
+        const int rc=aux->transfer(catch_records[i].response.get(),bag.get(),tid,2500,&out);
+        if(rc==PGR_VX_OK){++i;continue;}  // storage has not listed it yet (or the lookup was refused): next tick
+        CatchRecordPending pending=std::move(catch_records[i]);
+        catch_records.erase(catch_records.begin()+i);
+        if(rc!=PGR_VX_SUCCESS)continue;
+        Root pokemon,gm;pokemon.h=out.pokemon_handle;gm.h=out.gm_handle;  // adopted: freed at scope end
+        if(out.caught_id&&pokemon)emit_catch_record(pokemon.get(),out.caught_id,pending);
+    }
+}
+
+// A transfer path's caught Pokemon, before it is released: records the waiting entry for that id.
+void catch_record_pokemon(uint64_t id,void* pokemon){
+    if(!id||!pokemon||catch_record_was_sent(id))return;
+    for(size_t i=0;i<catch_records.size();++i)if(catch_records[i].id==id){
+        CatchRecordPending pending=std::move(catch_records[i]);
+        catch_records.erase(catch_records.begin()+i);
+        emit_catch_record(pokemon,id,pending);
+        return;
+    }
+}
+
+void live_catch_record(void* response,void* target,const char* kind){
+    try{
+        const std::string given=kind?kind:"other";
+        if(target)catch_record_queue(response,catch_kind_of_class(obj_class_name(target)),target);
+        else catch_record_queue(response,given,nullptr,given!="research");
+    }
+    catch(...){}
+}
+} // namespace
+// Called by the other catch paths (catch_observers, vgp_controller, research) on the Unity owner thread.
+// `target` is the caught MapPokemon when known (its class gives the kind), else `kind` is used.
+extern "C" void pgr_catch_record(void* response,void* target,const char* kind){
+    if(!boot_ready||!response||owner!=static_cast<uint64_t>(gettid()))return;
+    live_catch_record(response,target,kind);
+}
+// Called by encounter_host and shared_host with the caught Pokemon before a transfer releases it.
+extern "C" void pgr_catch_record_pokemon(uint64_t caught_id,void* pokemon){
+    if(!boot_ready||!pokemon||owner!=static_cast<uint64_t>(gettid()))return;
+    try{catch_record_pokemon(caught_id,pokemon);}catch(...){}
+}
 
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {
     if(busy||!tid||tid!=static_cast<uint64_t>(gettid())||(owner&&owner!=tid))return;
@@ -1694,6 +1855,7 @@ void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bo
             if(!md||!api||api->snapshot(&boot)!=0)return;
             boot_ready=true;
         }
+        try{pump_catch_records(tid);}catch(...){if(!catch_records.empty())catch_records.erase(catch_records.begin());}
         step_manual_throw(tid,raid_owns_game);
     } catch(const Failure& f){throw_block(f.where);}
     catch(...){throw_block("Unexpected native failure; no automatic retry");}
