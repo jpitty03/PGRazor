@@ -8,6 +8,7 @@
 
 ### Improvements & fixes
 
+- **Autowalk:** Opening Settings or a quick-menu window (Autowalk, Teleport, Favorites and others) no longer stops a running Autowalk or walk-to route. Turning on the Shiny Scanner no longer stops it either: the scanner only asks for the notification permission when Android would show the prompt, instead of on every switch-on.
 - **Updates:** When Android stops an in-app update before it installs, tapping the update again downloads it to Downloads so you can install it from there.
 
 ## v0.3.9

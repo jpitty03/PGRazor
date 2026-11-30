@@ -180,8 +180,22 @@ public final class ShinyScanner {
                 .setContentTitle("✨ Shiny found").setContentText(text).setAutoCancel(true).build());
         } catch (RuntimeException error) { Control.event("shiny-scan-notification-error", error.toString()); }
     }
-    private static void askToNotify(Activity activity) {
-        if (!mayNotify(activity)) activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7302);
+    /**
+     * Asks for the notification permission only when Android would show its prompt: never asked yet, or
+     * denied once. Each request briefly takes the game out of the foreground, which ends a walk or Autowalk,
+     * so a permanent "deny" is not asked again on every switch-on; ticking the box explains it instead.
+     */
+    private static void askToNotify(Activity activity, boolean explicit) {
+        if (mayNotify(activity)) return;
+        final String permission = "android.permission.POST_NOTIFICATIONS";
+        android.content.SharedPreferences asked = activity.getSharedPreferences("pgrazor-permissions-v1", Context.MODE_PRIVATE);
+        if (!asked.getBoolean("notifyAsked", false) || activity.shouldShowRequestPermissionRationale(permission)) {
+            asked.edit().putBoolean("notifyAsked", true).apply();
+            activity.requestPermissions(new String[]{permission}, 7302);
+        } else if (explicit) {
+            android.widget.Toast.makeText(activity, "Notifications are off for this app. Allow them in Android settings to get shiny alerts.",
+                android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     static String name(int species) {
@@ -271,11 +285,11 @@ public final class ShinyScanner {
             }
             refreshing[0] = false;
         };
-        on.setOnCheckedChangeListener((v, checked) -> { if (!refreshing[0]) { setEnabled(checked); if (checked && notifyBox.isChecked()) askToNotify(activity); update.run(); } });
+        on.setOnCheckedChangeListener((v, checked) -> { if (!refreshing[0]) { setEnabled(checked); if (checked && notifyBox.isChecked()) askToNotify(activity, false); update.run(); } });
         notifyBox.setOnCheckedChangeListener((v, checked) -> {
             if (refreshing[0]) return;
             synchronized (LOCK) { prefs.notify = checked; }
-            Control.saveSettings(); if (checked) askToNotify(activity); update.run();
+            Control.saveSettings(); if (checked) askToNotify(activity, true); update.run();
         });
         stopBox.setOnCheckedChangeListener((v, checked) -> { if (refreshing[0]) return; synchronized (LOCK) { prefs.stopWalking = checked; } Control.saveSettings(); update.run(); });
         holdBox.setOnCheckedChangeListener((v, checked) -> { if (refreshing[0]) return; synchronized (LOCK) { prefs.hold = checked; } Control.saveSettings(); update.run(); });

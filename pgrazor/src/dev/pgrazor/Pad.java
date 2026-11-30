@@ -596,7 +596,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
-        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(true); Control.suspendForBackground(); handler.removeCallbacks(tick);
+        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}
         if(localTimeDrag!=null){localTimeDrag.detach();localTimeDrag=null;}if(localTime!=null){localTime.close();overlays.removeView(localTime);localTime=null;}
@@ -663,8 +663,12 @@ public final class Pad {
             x = y = 0;
             cameraGesture = -1;
             updateDescription();
-            Control.engine.input(0, 0);
-            if (!preserveWalk || !Control.engine.walking) Control.engine.stop();
+            // A planned route (Autowalk, walk-to, an in-game Route) is kept when walking is preserved, e.g.
+            // while Settings opens: input(0, 0) would clear the route, and the walk with it.
+            if (!(preserveWalk && Control.engine.activeRouteToken() != 0)) {
+                Control.engine.input(0, 0);
+                if (!preserveWalk || !Control.engine.walking) Control.engine.stop();
+            }
             Control.saveState();
             invalidate();
         }
