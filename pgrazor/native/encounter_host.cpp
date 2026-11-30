@@ -46,6 +46,7 @@
 #include "evolve_transfer.h"
 #include "heal.h"
 #include "auto_boost.h"
+#include "egg_preview.h"
 #include "shundo.h"
 #include "shiny_scan.h"
 #include "battery.h"
@@ -2591,6 +2592,7 @@ static int api_tick(uint64_t proven_tid) {
     pgr_route_gift_tick(os_tid, &g_md);
   }
   pgr_storage_iv_tick(os_tid, &g_md);
+  pgr_egg_preview_tick(os_tid, &g_md);
   pgr_cutscene_skip_tick(os_tid, &g_md);
   pgr_rocket_swap_tick(os_tid);
   pgr_smart_battle_tick(os_tid, &g_md);
@@ -2656,7 +2658,7 @@ static int api_stop(uint64_t proven_tid) {
       pgr_gym_stop(tid);
       pgr_evolution_stop(tid);
       pgr_evolve_transfer_stop(tid);
-      pgr_heal_stop(tid);pgr_auto_boost_stop(tid);
+      pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
       pgr_shundo_stop(tid);
       pgr_shiny_scan_stop(tid);
       pgr_battery_stop(tid);

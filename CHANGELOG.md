@@ -5,6 +5,7 @@
 ### New features
 
 - **Live map sharing:** PGRazor shares your spoofed position and the Pokémon you catch (species, form, shiny, IVs, CP, level, kind of encounter, and where it was) on the PGRazor live map. It is on by default: the first time, a short message on the map says sharing is on and where to turn it off, and nothing is sent before that. Research and other reward encounters are not shared. Nothing is sent while the location override is off, and no game account, trainer name or device ID is sent. Under Accounts & Backup → Live map sharing you can set a nickname, turn sharing off, or delete your data at any time.
+- **Egg Preview (experimental):** A new switch under Buddy, Eggs & Friends → Eggs. Each egg in your egg list is shown cracked open with the Pokémon it will hatch into standing inside, labelled with its name, gender and, from trainer level 30, its IVs. It is worked out on your phone from the egg's own data, and nothing is sent. Eggs whose data doesn't fit the expected pattern show nothing. Shiny and CP are not shown. Off by default.
 
 ### Improvements & fixes
 

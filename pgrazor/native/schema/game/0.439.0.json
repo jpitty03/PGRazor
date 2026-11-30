@@ -11136,6 +11136,43 @@
         ],
         "purpose": "Niantic.Holoholo.NpcEncounter.NpcEncounterState.ExitState 0.437.0 first24bytes"
       }
+    },
+    "egg_preview_cpp": {
+      "create_view_rva": {
+        "kind": "rva",
+        "value": "169899048",
+        "purpose": "EggListAdapter.CreateView(Int32, PokemonProto) method address"
+      },
+      "create_view_fingerprint": {
+        "kind": "bytes",
+        "value": [
+          "0xe8",
+          "0x0f",
+          "0x19",
+          "0xfc",
+          "0xfd",
+          "0x7b",
+          "0x01",
+          "0xa9",
+          "0xfc",
+          "0x6f",
+          "0x02",
+          "0xa9",
+          "0xfa",
+          "0x67",
+          "0x03",
+          "0xa9",
+          "0xf8",
+          "0x5f",
+          "0x04",
+          "0xa9",
+          "0xf6",
+          "0x57",
+          "0x05",
+          "0xa9"
+        ],
+        "purpose": "EggListAdapter.CreateView prologue (stack setup only)"
+      }
     }
   },
   "schemas": {
