@@ -29,6 +29,7 @@ public final class EzDailiesDialog {
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while; do it last.",
+        "Battles a Team Leader once for the daily training reward.",
     };
 
     public static void show(Activity activity) {
@@ -45,7 +46,7 @@ public final class EzDailiesDialog {
         CheckBox[] boxes = new CheckBox[steps.length];
         TextView[] lines = new TextView[steps.length];
         int saved = EzDailies.steps();
-        for (EzDailies.Step step : steps) {
+        for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
             TextView line = new TextView(ui); line.setTextSize(12); line.setPadding(MapTheme.dp(ui, 32), 0, 0, MapTheme.dp(ui, 4));

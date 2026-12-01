@@ -156,6 +156,8 @@ struct Session {
  std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
  // STAMP
  std::string quest_template;
+ // LEADER
+ int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0;bool stuck_logged=false;std::string leader,league,seen;
 };
 Session session;
 
@@ -523,6 +525,204 @@ void stamp_result(int state,Root &value){
  else finish("error","Claim refused: "+label);
 }
 
+// ---- LEADER ----------------------------------------------------------------------------------------
+// One Team Leader training battle, through the game's own screens: CombatHubSpawner.SpawnCombatHub
+// opens the Battle hub; a leader's NpcTrainerWidget.OnClick starts NpcCombatState; its
+// NpcTrainerInterstitialGui.PressChallenge, a league panel's button and
+// CombatPokemonPartyWidget.SubmitButtonPressed lead into the vNext battle, fought here with the same
+// calls Auto Rocket uses (CombatVNextGestureHandler fast tap, ChargeAttackDisplayVNext
+// .ChargeAttackButtonTapped); CombatResolveGuiController.CloseButtonPressed ends it, and the hub's own
+// back-button response closes the hub. The daily reward is the game's; any unknown dialog stops here.
+bool alive(void *o){
+ if(!o)return false;void *args[]={o};
+ static void *m=nullptr;if(!m)m=method(cls("UnityEngine","Object"),"op_Implicit",1);
+ return unbox<bool>(invoke(m,nullptr,args));
+}
+bool active_in_hierarchy(void *component){
+ if(!alive(component))return false;Root go(call(component,"get_gameObject"));
+ return go&&unbox<bool>(call(go.get(),"get_activeInHierarchy"));
+}
+Root objects_of(void *k){
+ static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
+ Root type=type_object(k);void *args[]={type.get()};return Root(invoke(find,nullptr,args));
+}
+// The first live, active object of a component class.
+Root live(void *k){
+ Root arr=objects_of(k);const size_t n=array_length(arr.get());
+ for(size_t i=0;i<n&&i<32;++i){void *o=element(arr.get(),i);if(o&&active_in_hierarchy(o))return Root(o);}
+ return Root();
+}
+int32_t gui_state(void *gui){static void *f=nullptr;if(!f)f=find_field(cls("Niantic.Holoholo.NUI","GuiController"),"currentState");int32_t v=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,f,&v);return v;}
+// An open GuiController screen of this class (state 2, or 1 while opening).
+Root screen(void *k,bool opening_too=false){
+ static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
+ Root type=type_object(k);void *args[]={type.get()};Root arr(invoke(find,nullptr,args));
+ const size_t n=array_length(arr.get());
+ for(size_t i=0;i<n&&i<16;++i){void *o=element(arr.get(),i);if(!o||!alive(o))continue;const int32_t s=gui_state(o);if(s==2||(opening_too&&s==1))return Root(o);}
+ return Root();
+}
+std::string component_text(void *component){
+ try{
+  Root go(call(component,"get_gameObject"));if(!go)return {};
+  bool inactive=false;Root type=type_object(cls("UnityEngine.UI","Text"));void *args[]={type.get(),&inactive};
+  Root t(call(go.get(),"GetComponentInChildren",2,args));return t?text(call(t.get(),"get_text")):std::string();
+ }catch(const Failure&){return {};}
+}
+bool press_conversation(){
+ const char *names[][2]={{"NpcDialogueGuiController","ClickedToContinue"},{"ConversationLayoutGui","ConvoTap"}};
+ for(auto &pair:names){
+  try{Root s=screen(cls("Niantic.Holoholo.UI.Conversations",pair[0]));if(s){call(s.get(),pair[1]);return true;}}catch(const Failure&){}
+ }
+ return false;
+}
+// Any open game dialog during training is unknown: closed with Cancel, and the step stops with its title.
+bool blocking_dialog(std::string &heading){
+ static void *modal=nullptr,*clicked=nullptr,*title=nullptr,*pressed=nullptr;static int32_t cancel=0;static bool is_screen=false;
+ if(!modal){
+  void *k=cls("Niantic.Holoholo.UI","ModalDialog");void *base=cls("Niantic.Holoholo.UI","BaseModalDialog");
+  clicked=find_field(base,"buttonClicked");title=find_field(base,"titleText");pressed=method(base,"ButtonPressed",1);
+  cancel=literal(cls("Niantic.Holoholo.UI","ModalEvent"),"Cancel");
+  is_screen=fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(cls("Niantic.Holoholo.NUI","GuiController"),k);
+  modal=k;
+ }
+ Root s=is_screen?screen(modal):live(modal);
+ if(!s)return false;
+ bool done=false;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(s.get(),clicked,&done);if(done)return false;
+ try{void *t=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(s.get(),title,&t);if(t)heading=text(call(t,"get_text"));}catch(const Failure&){}
+ int32_t event=cancel;void *args[]={&event};invoke(pressed,s.get(),args);
+ return true;
+}
+// One fast tap each 0.25 s, and a charged attack whenever one is ready.
+void fight(void *gui,uint64_t now){
+ void *blocked_m=h(H_RK_VN_BLOCKED_M),*fast_m=h(H_RK_VN_FAST_M),*charge_m=h(H_RK_VN_CHARGE_M),*charged_m=h(H_RK_VN_CHARGED_M),*visible_m=h(H_RK_VN_VISIBLE_M);
+ void *gesture_f=h(H_RK_VN_GESTURE),*enabled_f=h(H_RK_VN_ENABLED),*tap_f=h(H_RK_VN_TAP);
+ require(blocked_m&&fast_m&&charge_m&&charged_m&&visible_m&&gesture_f&&enabled_f&&tap_f,"Battle controls unavailable in this game version");
+ if(unbox<bool>(invoke(blocked_m,gui)))return;
+ if(now-session.charge_ms>=1500){
+  Root displays=objects_of(cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"));const size_t n=array_length(displays.get());
+  for(size_t i=0;i<n&&i<8;++i){
+   void *c=element(displays.get(),i);if(!c||!alive(c))continue;
+   if(!unbox<bool>(invoke(charged_m,c))||!unbox<bool>(invoke(visible_m,c)))continue;
+   Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;return;
+  }
+ }
+ if(now-session.fast_ms<250)return;
+ void *gesture=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,gesture_f,&gesture);if(!gesture||!alive(gesture))return;
+ Root g(gesture);bool enabled=false;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(g.get(),enabled_f,&enabled);if(!enabled)return;
+ void *tap=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(g.get(),tap_f,&tap);if(!tap)return;
+ Root t(tap);void *args[]={t.get()};invoke(fast_m,g.get(),args);session.fast_ms=now;++session.taps;
+}
+// The league panel to battle in: Master League when it is offered (no CP cap, so the saved party
+// always fits), else the last panel shown.
+Root league_button(std::string &name){
+ Root panels=objects_of(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeaguePanel"));const size_t n=array_length(panels.get());
+ Root pick;std::string all;
+ for(size_t i=0;i<n&&i<8;++i){
+  void *p=element(panels.get(),i);if(!p||!active_in_hierarchy(p))continue;
+  const std::string label=component_text(p);all+=label+"; ";
+  void *b=field<void*>(p,"leagueBackgroundButton");if(!b||!alive(b))continue;
+  std::string lower=label;for(char &c:lower)c=char(c>='A'&&c<='Z'?c+32:c);
+  const bool master=lower.find("master")!=std::string::npos;
+  pick=Root(b);name=label;
+  if(master)break;
+ }
+ if(session.seen.find("league")==std::string::npos)diag("leagues: "+all);
+ return pick;
+}
+// The open GuiController screens, for a stuck flow's diagnostic.
+std::string open_screens(){
+ static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
+ Root type=type_object(cls("Niantic.Holoholo.NUI","GuiController"));void *args[]={type.get()};Root arr(invoke(find,nullptr,args));
+ std::string out;const size_t n=array_length(arr.get());
+ for(size_t i=0;i<n&&i<400&&out.size()<600;++i){void *o=element(arr.get(),i);if(o&&alive(o)&&gui_state(o)==2)out+=class_name(o)+" ";}
+ return out;
+}
+// Information cards the flow shows on the way (Battle League season, league rules): only an OK, so they
+// are closed with their own back-button response.
+bool close_info_cards(){
+ const char *cards[][2]={{"Niantic.Holoholo.Combat.VsSeeker","GoBattleLeagueTutorialGuiController"},{"Niantic.Holoholo.Combat.PokemonPartyState","LeagueRuleTutorialGuiController"}};
+ for(auto &c:cards){
+  try{Root s=screen(cls(c[0],c[1]));if(s){call(s.get(),"TriggerBackButtonResponse");diag(std::string("closed ")+c[1]);return true;}}catch(const Failure&){}
+ }
+ return false;
+}
+enum LeaderStage {L_HUB=0,L_PICK,L_FLOW,L_BATTLE,L_RESOLVE,L_LEAVE};
+void leader_stage(int stage,uint64_t now){session.lstage=stage;session.lstage_ms=now;session.last_tap=0;}
+void leader_step(){
+ const uint64_t now=clock_ms();
+ if(session.lstage==L_HUB){
+  // A battle or its results already up (a run started mid-battle): carry on from there.
+  if(screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"))){session.leader="the Team Leader";leader_stage(L_BATTLE,now);return;}
+  if(screen(cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true)){session.leader="the Team Leader";leader_stage(L_RESOLVE,now);return;}
+  if(screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"),true)||live(cls("Niantic.Holoholo.Combat.HubState.Training","NpcTrainerWidget"))){leader_stage(L_PICK,now);return;}
+  if(session.last_tap&&now-session.last_tap<8000)return;
+  if(session.hub_tries>=2){finish("error","The Battle screen did not open");return;}
+  Root spawner=resolve("Niantic.Holoholo.Combat.HubState","ICombatHubSpawner");require(bool(spawner),"Battle hub unavailable");
+  check_permission();void *args[]={nullptr};const bool opened=unbox<bool>(call(spawner.get(),"SpawnCombatHub",1,args));
+  ++session.hub_tries;session.last_tap=now;diag("SpawnCombatHub "+std::to_string(opened));status("running","Opening the Battle screen");
+  return;
+ }
+ std::string heading;
+ if(session.lstage!=L_BATTLE&&blocking_dialog(heading)){diag("dialog closed: "+heading);finish("error","Stopped: "+(heading.empty()?std::string("the game showed a dialog"):heading));return;}
+ if(session.lstage==L_PICK){
+  if(now-session.lstage_ms>20000){finish("error","No Team Leaders on the Battle screen");return;}
+  Root widgets=objects_of(cls("Niantic.Holoholo.Combat.HubState.Training","NpcTrainerWidget"));const size_t n=array_length(widgets.get());
+  for(size_t i=0;i<n&&i<8;++i){
+   void *w=element(widgets.get(),i);if(!w||!active_in_hierarchy(w))continue;
+   Root keep(w);session.leader=component_text(w);if(session.leader.empty())session.leader="a Team Leader";
+   check_permission();call(keep.get(),"OnClick");status("running","Challenging "+session.leader);leader_stage(L_FLOW,now);return;
+  }
+  return;
+ }
+ if(session.lstage==L_FLOW){
+  if(screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"))){status("running","Battling "+session.leader);leader_stage(L_BATTLE,now);return;}
+  if(now-session.lstage_ms>90000){diag("stuck; open screens: "+open_screens());finish("error","The training battle did not start ("+session.seen+")");return;}
+  if(!session.stuck_logged&&now-session.lstage_ms>20000){session.stuck_logged=true;diag("still starting ("+session.seen+"); open screens: "+open_screens());}
+  if(press_conversation()){if(session.seen.size()<200)session.seen+="talk ";return;}
+  if(session.last_tap&&now-session.last_tap<2000)return;
+  if(close_info_cards()){session.last_tap=now;if(session.seen.size()<200)session.seen+="info ";return;}
+  if(Root s=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"))){
+   check_permission();call(s.get(),"PressChallenge");session.last_tap=now;session.seen+="challenge ";return;
+  }
+  if(Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"))){
+   if(session.submits>=3){if(now-session.last_tap>15000)finish("error","The battle party could not start; heal or revive your Pokémon");return;}
+   check_permission();call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;session.seen+="party ";return;
+  }
+  if((!session.league_ms||now-session.league_ms>6000)&&live(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeagueWidget"))){
+   std::string name;Root b=league_button(name);
+   if(b){check_permission();call(b.get(),"Press");session.last_tap=session.league_ms=now;if(session.seen.size()<200)session.seen+="league ";if(session.league.empty())session.league=name;return;}
+  }
+  return;
+ }
+ if(session.lstage==L_BATTLE){
+  if(screen(cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true)){
+   diag("battle over: "+std::to_string(session.taps)+" fast taps, "+std::to_string(session.charged)+" charged attacks");
+   status("running","Battle over");leader_stage(L_RESOLVE,now);return;
+  }
+  if(now-session.lstage_ms>420000){finish("error","The training battle took too long");return;}
+  Root gui=screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"));
+  if(gui)fight(gui.get(),now);
+  if(now-session.status_ms>=20000){session.status_ms=now;status("running","Battling "+session.leader);}
+  return;
+ }
+ if(session.lstage==L_RESOLVE){
+  Root r=screen(cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true);
+  if(!r){leader_stage(L_LEAVE,now);return;}
+  if(now-session.lstage_ms<4000||(session.last_tap&&now-session.last_tap<4000))return;
+  if(now-session.lstage_ms>60000){finish("error","The battle results did not close");return;}
+  call(r.get(),"CloseButtonPressed");session.last_tap=now;return;
+ }
+ if(session.lstage==L_LEAVE){
+  if(press_conversation())return;
+  Root hub=screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"));
+  if(!hub||now-session.lstage_ms>30000){
+   finish("done","Trained with "+session.leader+(session.league.empty()?"":" in "+session.league)+(hub?"; close the Battle screen":""));return;
+  }
+  if(session.last_tap&&now-session.last_tap<3000)return;
+  call(hub.get(),"TriggerBackButtonResponse");session.last_tap=now;
+ }
+}
+
 void poll(){
  Root value;int32_t number=0;const int state=promise_state(session.promise.get(),&value,&number);
  if(state==0){if(clock_ms()-session.since>=20000)finish("error","No answer from the game; not retried");return;}
@@ -543,6 +743,7 @@ void advance(){
   case MEGA:mega_step();break;
   case RAID:raid_step();break;
   case STAMP:stamp_step();break;
+  case LEADER:leader_step();break;
   default:finish("skipped","Not available yet");break;
  }
 }
@@ -566,7 +767,7 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!p.valid||!p.allowed||p.command.token!=session.command.token||p.command.step!=session.command.step)session.canceled=true;
   if(session.promise){poll();return;}
   if(session.canceled){finish("stopped","Stopped");return;}
-  if(clock_ms()-session.started>=180000){finish("error","Step took too long; stopped");return;}
+  if(clock_ms()-session.started>=(session.command.step==LEADER?600000u:180000u)){finish("error","Step took too long; stopped");return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}

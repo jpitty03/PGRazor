@@ -21,15 +21,17 @@ public final class EzDailies {
     /** The tasks, in the order they run. native: the dailies.cpp step number, 0 for a Java-side step. */
     public enum Step {
         BOX("Free Shop box", 1), GIFTS("Send & open gifts", 0), BUDDY("Buddy hearts", 2), MEGA("Free Mega Evolution", 3),
-        RAID("Free Raid Pass", 4), STAMP("Research stamp", 5), ROUTE("Daily Route", 0);
+        RAID("Free Raid Pass", 4), STAMP("Research stamp", 5), ROUTE("Daily Route", 0), LEADER("Team Leader training", 6);
         public final String label; final int nativeStep;
         Step(String label, int nativeStep) { this.label = label; this.nativeStep = nativeStep; }
         int bit() { return 1 << ordinal(); }
     }
     public static final int ALL = (1 << Step.values().length) - 1;
+    /** The order the steps run and are listed in (bits stay by declaration, so saved choices keep their meaning). */
+    public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.STAMP, Step.LEADER, Step.ROUTE};
     /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb. */
     private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8;
-    private static final long NATIVE_LIMIT_MS = 200000, ROUTE_LIST_MS = 30000, ROUTE_LIMIT_MS = 3 * 3600000L;
+    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 30000, ROUTE_LIMIT_MS = 3 * 3600000L;
 
     private static final Object LOCK = new Object();
     private static int steps = ALL, doneMask;
@@ -159,17 +161,17 @@ public final class EzDailies {
             if (!running) return;
             if (current < 0) {
                 int next = -1;
-                for (Step s : Step.values()) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }
+                for (Step s : ORDER) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }
                 if (next < 0) { running = false; message = "Done"; Control.saveSettings(); Control.event("ez-dailies-session", "Done"); return; }
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
-                if ((s == Step.GIFTS || s == Step.ROUTE) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
+                if ((s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
             }
             step = Step.values()[current]; begin = !started;
             if (step.nativeStep != 0) {
                 started = true;
-                if (SystemClock.elapsedRealtime() - since > NATIVE_LIMIT_MS) finishStep(step, "Error: no answer from the game", false);
+                if (SystemClock.elapsedRealtime() - since > (step == Step.LEADER ? LEADER_LIMIT_MS : NATIVE_LIMIT_MS)) finishStep(step, "Error: no answer from the game", false);
                 return;
             }
         }
