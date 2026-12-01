@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.10
+
+[Full release notes](docs/releases/v0.3.10.md)
 
 ### New features
 
@@ -11,7 +13,7 @@
 
 - **Autowalk:** Opening Settings or a quick-menu window (Autowalk, Teleport, Favorites and others) no longer stops a running Autowalk or walk-to route.
 - **Updates:** When Android stops an in-app update before it installs, tapping the update again downloads it to Downloads so you can install it from there.
-- **Live feed:** Added infrastrucure to support upcoming live feed.
+- **Live feed:** Added infrastructure to support upcoming live feed.
 
 ## v0.3.9
 
