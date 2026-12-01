@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
+- **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
+- **Quick menu:** the floating menu widens with the screen, scrolls within the safe area, and keeps the walk speed readable at large font sizes.
+- Settings search and every existing setting keep their current behavior and layout contracts.
+
 ## v0.3.7
 
 [Full release notes](docs/releases/v0.3.7.md)

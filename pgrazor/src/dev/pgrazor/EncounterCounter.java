@@ -72,6 +72,7 @@ public final class EncounterCounter {
     }
     /** The settings title: "PGRazor · 1,240 / 24 h". */
     static String title() {
-        return Control.encounterCounter() ? String.format(Locale.US, "PGRazor · %,d / 24 h", total()) : "PGRazor";
+        // Non-breaking spaces keep the cooldown unit together when the title wraps on large font scales.
+        return Control.encounterCounter() ? String.format(Locale.US, "PGRazor · %,d\u00A0/\u00A024\u00A0h", total()) : "PGRazor";
     }
 }

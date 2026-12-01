@@ -541,7 +541,7 @@ public final class Pad {
         });
     }
     /** Opens the existing settings panel full screen; the game runtime is left untouched. */
-    private void openSettings() {
+    void openSettings() {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
         settings.show(); settings.applyInsets(parent.getRootWindowInsets());

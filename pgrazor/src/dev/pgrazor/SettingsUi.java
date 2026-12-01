@@ -13,6 +13,7 @@ import android.text.SpannableStringBuilder;
 import android.text.TextUtils;
 import android.text.style.ForegroundColorSpan;
 import android.text.style.TypefaceSpan;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -38,11 +39,53 @@ final class SettingsUi {
     // ---------------------------------------------------------------- spacing and shape scale
     static final int SPACE_1 = 4, SPACE_2 = 8, SPACE_3 = 12, SPACE_4 = 16, SPACE_5 = 20, SPACE_6 = 24;
     static final int RADIUS_CONTROL = 10, RADIUS_FIELD = 12, RADIUS_CARD = 14, RADIUS_SHEET = 20;
-    /** The widest the settings column grows before it centres on tablets. */
+    /** The widest phone settings column; larger windows move to {@link #contentMaxDp}. */
     static final int CONTENT_MAX_DP = 620;
 
+    // ---------------------------------------------------------------- responsive size classes
+    /** Window width buckets, read from the activity configuration so split-screen gets its own class. */
+    enum Width { COMPACT, REGULAR, MEDIUM, EXPANDED }
+
+    static Width width(Context context) {
+        return widthFor(context.getResources().getConfiguration().screenWidthDp);
+    }
+    static Width widthFor(int widthDp) {
+        if (widthDp < 360) return Width.COMPACT;
+        if (widthDp < 600) return Width.REGULAR;
+        if (widthDp < 840) return Width.MEDIUM;
+        return Width.EXPANDED;
+    }
+    /** Outer screen gutters: small phones need the width, tablets need breathing room. */
+    static int gutter(Context context) {
+        switch (width(context)) {
+            case COMPACT: return 12;
+            case MEDIUM: return 20;
+            case EXPANDED: return 24;
+            default: return 16;
+        }
+    }
+    /** Widest readable settings column. Category pages stay single-column for reading order. */
+    static int contentMaxDp(Context context) {
+        switch (width(context)) {
+            case MEDIUM: return 720;
+            case EXPANDED: return 960;
+            default: return CONTENT_MAX_DP;
+        }
+    }
+    /** Minimum row height; text can still grow the row when the user enlarges fonts. */
+    static int rowMinHeight(Context context) {
+        switch (width(context)) {
+            case COMPACT: return 52;
+            case MEDIUM:
+            case EXPANDED: return 56;
+            default: return 54;
+        }
+    }
+
     // ---------------------------------------------------------------- type scale (sp)
-    static final float TYPE_TITLE = 20, TYPE_SECTION = 14, TYPE_BODY = 14, TYPE_META = 12, TYPE_MICRO = 11;
+    static final float TYPE_TITLE = 22, TYPE_SECTION = 16, TYPE_BODY = 15, TYPE_META = 13, TYPE_MICRO = 12;
+    /** Large monospaced values (telemetry readouts), not running text. */
+    static final float TYPE_READOUT = 20;
 
     // ---------------------------------------------------------------- palette
     static boolean dark() { return Control.darkTheme(); }
@@ -56,7 +99,7 @@ final class SettingsUi {
     static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
     static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
     static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
-    static int faint()   { return dark() ? 0xff71828f : 0xff7e8e9c; }
+    static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
     static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
     /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
     static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
@@ -101,7 +144,11 @@ final class SettingsUi {
 
     static TextView text(Context context, String label, int size, int color) {
         TextView v = new TextView(context);
-        v.setText(label); v.setTextSize(size); v.setTextColor(color); v.setLineSpacing(0, 1.15f);
+        v.setText(label);
+        v.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        v.setTextColor(color);
+        v.setIncludeFontPadding(false);
+        v.setLineSpacing(0, 1.35f);
         return v;
     }
     static TextView title(Context context, String label) {
@@ -195,10 +242,13 @@ final class SettingsUi {
         private boolean flat;
         RowButton(Context context, String label) {
             super(context);
+            int min = dp(context, rowMinHeight(context));
             setAllCaps(false);
-            setTextSize(TYPE_BODY);
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
+            setIncludeFontPadding(false);
+            setLineSpacing(0, 1.2f);
             setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            setMinHeight(dp(context, 52)); setMinimumHeight(dp(context, 52));
+            setMinHeight(min); setMinimumHeight(min);
             setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8));
             setTextColor(textColors());
             setBackground(rowBackground(context));
@@ -254,8 +304,10 @@ final class SettingsUi {
         }
         if (view instanceof Button && !(view instanceof CompoundButton) && !(view instanceof RowButton)) {
             Button button = (Button) view;
-            button.setAllCaps(false); button.setTextSize(TYPE_BODY);
-            button.setMinHeight(dp(context, 48));
+            button.setAllCaps(false); button.setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
+            button.setIncludeFontPadding(false);
+            button.setLineSpacing(0, 1.2f);
+            button.setMinHeight(dp(context, Math.max(48, rowMinHeight(context))));
             button.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
             button.setBackground(rowBackground(context));
         }
@@ -263,6 +315,9 @@ final class SettingsUi {
             CompoundButton choice = (CompoundButton) view;
             choice.setButtonTintList(choiceTint());
             choice.setTextColor(textColors());
+            choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
+            choice.setIncludeFontPadding(false);
+            choice.setLineSpacing(0, 1.25f);
         }
         if (view instanceof SeekBar) {
             SeekBar bar = (SeekBar) view;

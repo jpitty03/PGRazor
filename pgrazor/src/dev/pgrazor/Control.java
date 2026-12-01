@@ -1036,6 +1036,8 @@ public final class Control {
             public void onActivitySaveInstanceState(Activity a, Bundle b) {}
         });
     }
+    /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
+    static void openSettings() { if (pad != null) pad.openSettings(); }
     public static void attach(Activity activity) {
         if (activity instanceof LogActivity || activity instanceof GoogleAuthActivity) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;
