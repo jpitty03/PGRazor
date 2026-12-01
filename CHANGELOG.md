@@ -117,6 +117,10 @@
 
 - Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
 
+## Unreleased
+
+- Add a joystick radius slider under Location & Map > Location & movement. It ranges from 32 to 96 dp and defaults to 56 dp.
+
 ## v0.3.10
 
 [Full release notes](docs/releases/v0.3.10.md)

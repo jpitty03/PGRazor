@@ -17,6 +17,7 @@ export const featureGuides = [
     notes: [
       'Zero speed pauses travel; selecting another speed resumes it.',
       'Show joystick, under Location & movement, toggles the handle; the panel behind it is intentionally transparent.',
+      'Unreleased: set Joystick radius under Location & movement from 32 to 96 dp; it defaults to 56 dp.',
       'Unreleased: long-press the joystick centre for 1.5s and drag in a direction to lock steering with haptic feedback. Long-press the padlock icon to unlock.',
       'Disabling spoofing returns the device to its normal location and stops simulated movement.',
       'Adventure Sync prompts are dismissed automatically only while spoofing is on and the app has no Android location permission.',
