@@ -3,6 +3,8 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.*;
 import android.widget.*;
 import java.util.ArrayList;
@@ -84,7 +86,9 @@ public final class QuickMenu {
     private final LinearLayout card;
     private final ScrollView viewport;
     private TextView walkLabel, walkSpeed;
-    private Toast walkToast;
+    private final Handler toastHandler = new Handler(Looper.getMainLooper());
+    private final TextView walkPill;
+    private final Runnable walkPillHide = this::hideWalkPill;
 
     /** Compact on phones, a little wider on tablets so the same rows keep their single-line shape. */
     private int cardWidth() {
@@ -126,6 +130,21 @@ public final class QuickMenu {
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
         root.addView(viewport,new FrameLayout.LayoutParams(dp(cardWidth()),-2));
+
+        // A transient speed pill in the overlay itself: a system Toast queues behind the previous
+        // one and can render blank when replaced quickly, so rapid taps would lag or flicker.
+        walkPill = SettingsUi.text(activity, "", (int) SettingsUi.TYPE_BODY, SettingsUi.ink());
+        walkPill.setGravity(Gravity.CENTER);
+        walkPill.setTypeface(SettingsUi.medium());
+        walkPill.setPadding(dp(16), dp(9), dp(16), dp(9));
+        walkPill.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
+        walkPill.setElevation(dp(12));
+        walkPill.setVisibility(View.GONE);
+        walkPill.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        FrameLayout.LayoutParams pill = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        pill.bottomMargin = dp(96);
+        root.addView(walkPill, pill);
+
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -202,13 +221,19 @@ public final class QuickMenu {
         updateWalk();
         // With no labels the speed has nowhere to sit, so the cycle reports itself once.
         if (Control.quickMenuIconsOnly()) {
-            String text = speed == 0 ? "Walk paused" : String.format(Locale.US, "Walk %.1f km/h", speed);
-            if (walkToast == null) walkToast = Toast.makeText(activity, text, Toast.LENGTH_SHORT);
-            else walkToast.setText(text);
-            walkToast.show();
+            showWalkPill(speed == 0 ? "Walk paused" : String.format(Locale.US, "Walk %.1f km/h", speed));
         }
         // Keep the menu open so the user can keep cycling the speed quickly.
     }
+    /** Shows the speed at once and replaces it in place on the next tap, with no toast queue. */
+    private void showWalkPill(String text) {
+        toastHandler.removeCallbacks(walkPillHide);
+        walkPill.setText(text);
+        walkPill.setVisibility(View.VISIBLE);
+        walkPill.bringToFront();
+        toastHandler.postDelayed(walkPillHide, 800);
+    }
+    private void hideWalkPill() { walkPill.setVisibility(View.GONE); }
     private void updateWalk() {
         if (walkLabel == null) return;
         String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
@@ -225,11 +250,12 @@ public final class QuickMenu {
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
     public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
     public void toggle() { if (isShowing()) hide(); else show(); }
-    public void hide() { root.setVisibility(View.GONE); }
+    public void hide() { toastHandler.removeCallbacks(walkPillHide); walkPill.setVisibility(View.GONE); root.setVisibility(View.GONE); }
     public void show() {
         applyMode();
         updateVisibility();
         updateWalk();
+        toastHandler.removeCallbacks(walkPillHide); walkPill.setVisibility(View.GONE);
         root.setVisibility(View.VISIBLE); root.bringToFront();
         card.post(this::position);
     }
@@ -253,12 +279,15 @@ public final class QuickMenu {
     }
     public void destroy() {
         hide();
+        toastHandler.removeCallbacks(walkPillHide);
         if (root.getParent() instanceof ViewGroup) ((ViewGroup) root.getParent()).removeView(root);
     }
 
     public void applyTheme() {
         card.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
         card.setDividerDrawable(SettingsUi.hairline(activity));
+        walkPill.setTextColor(SettingsUi.ink());
+        walkPill.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
         for (Row row : rows) {
             row.label.setTextColor(row.enabled ? SettingsUi.ink() : SettingsUi.muted());
             row.icon.invalidate();

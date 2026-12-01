@@ -903,7 +903,7 @@ final class SettingsPanel {
         Switch iconsOnly = switchRow(display, "Icons only");
         iconsOnly.setChecked(Control.quickMenuIconsOnly());
         iconsOnly.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
-        caption(display, "On: the quick menu shows only icons; long-press an icon to see its name. Off: every icon is shown with its name. Changes apply immediately.");
+        caption(display, "On (default): the quick menu shows only icons; long-press an icon to see its name. Off: every icon is shown with its name. Changes apply immediately.");
 
         LinearLayout menu = group(page,"Quick menu entries");
         caption(menu,"Choose which entries appear. This does not turn features on or off. Settings stays visible.");

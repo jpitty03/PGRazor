@@ -165,16 +165,17 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 
 - The quick menu is always a **single vertical column**. It never becomes a horizontal grid, at any
   window size or font scale; a long entry wraps inside its row instead.
-- **Icons + Labels is the default** and is what a fresh install shows: every row is the feature's
-  `MenuIcon` followed by its name (the walk row also carries the live speed in mono).
-- **Quick menu display mode → Icons only** is an opt-in switch on Display & Performance. It hides
-  the labels and the walk readout, centres the same 20 dp glyph in the same row height, and exposes
-  the name as a long-press tooltip. Icons, spacing and hit targets are unchanged.
-- The choice is stored in the settings file (`quickMenuIconsOnly`, default `false`) and applied on
+- **Icons Only is the default** and is what a fresh install shows: every row is the feature's
+  `MenuIcon`, centred in the same row height, with the name available as a long-press tooltip.
+- Turning **Quick menu display mode → Icons only** off on Display & Performance restores
+  **Icons + Labels**: every row shows the glyph followed by its name (the walk row also carries the
+  live speed in mono). Icons, spacing and hit targets are unchanged in both modes.
+- The choice is stored in the settings file (`quickMenuIconsOnly`, default `true`) and applied on
   the next refresh, so toggling it needs no restart. `QuickMenu.applyMode()` switches the existing
   rows in place instead of rebuilding the menu; `Control.setQuickMenuIconsOnly` persists it.
-- With labels hidden, the walk row reports each speed change in a short toast, since the inline
-  readout is not visible.
+- With labels hidden, the walk row reports each speed change in a brief pill at the bottom of the
+  overlay, since the inline readout is not visible. The pill is an overlay view, not a system
+  `Toast`, so each tap replaces the reading at once and it clears after 800 ms instead of queueing.
 
 ## 7. Components
 
@@ -188,7 +189,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. A **Quick menu display mode → Icons only** switch hides the labels (and the walk readout) and centres each 20 dp glyph in its row; long-press an icon to see its name as a tooltip. Icons, row height and spacing are identical in both modes. The card is 200-248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a toast when labels are hidden. |
+| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons only is on by default**: each row centres its 20 dp glyph and exposes the name as a long-press tooltip. Turning **Quick menu display mode → Icons only** off adds the names (and the walk readout). Icons, row height and spacing are identical in both modes. The card is 200-248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a brief overlay pill when labels are hidden. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
