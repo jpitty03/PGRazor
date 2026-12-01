@@ -110,7 +110,8 @@ enum PgrSmartStatus {
 
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
-//   "8;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly"
+//   "9;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv"
+// Version 9 separates high-IV premium catching; versions 1-8 use premium for both conditions.
 // Version 7 omits backgroundOnly (defaults off); version 6 also omits shinyOnly.
 // Version 5 omits speed (defaults to normal); version 4 also omits mightySafari (defaults off).
 // The version-3 form (without throw variety), the version-2 form (without the catch-only list) and the version-1 form (also without
@@ -121,7 +122,7 @@ struct PgrSmartSettings {
   int32_t  enabled;        // 0/1
   int32_t  ball;           // 1..3 (default 1)
   int32_t  berry;          // 0 or {701,703,705,706,708} (default 0 == Off)
-  int32_t  premium;        // 0/1 (shiny or IV>=90% -> Ultra + Golden Razz)
+  int32_t  premium;        // 0/1 (shiny -> Ultra + Golden Razz; also IV>=90% in versions 1-8)
   int32_t  high_cp;        // 0..10000
   int32_t  high_level;     // 0..50
   int32_t  grade;          // 0..3 (throw rating)
@@ -137,6 +138,7 @@ struct PgrSmartSettings {
   int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest
   int32_t  shiny_only;     // version 7: encounter as usual, but only a shiny is thrown at
   int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
+  int32_t  premium_iv;     // version 9: IV>=90% -> Ultra + Golden Razz, independent of shiny
 };
 
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a

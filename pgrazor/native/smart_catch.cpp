@@ -134,8 +134,9 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  *out={};out->ball=1;out->premium=1;out->high_cp=1500;out->high_level=30;out->grade=3;out->curve=1;out->auto_target=75;
  if(!text||len>PGR_SMART_CONFIG_MAX)return 0;
  std::vector<std::string> parts;size_t start=0;
- for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>18)return 0;}
- const bool v8=parts.size()==18&&parts[0]=="8";
+ for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>19)return 0;}
+ const bool v9=parts.size()==19&&parts[0]=="9";
+ const bool v8=v9||(parts.size()==18&&parts[0]=="8");
  const bool v7=v8||(parts.size()==17&&parts[0]=="7");
  const bool v6=v7||(parts.size()==16&&parts[0]=="6");
  const bool v5=v6||(parts.size()==15&&parts[0]=="5");
@@ -156,6 +157,8 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  if(v6&&!number(parts[15],0,2,s.speed))return 0;
  if(v7&&!number(parts[16],0,1,s.shiny_only))return 0;
  if(v8&&!number(parts[17],0,1,s.background_only))return 0;
+ s.premium_iv=s.premium; // Versions 1-8 used one flag for both conditions.
+ if(v9&&!number(parts[18],0,1,s.premium_iv))return 0;
  *out=s;return 0;
 }
 extern "C" int pgr_smart_variety_grade(int variety,uint32_t random){
@@ -175,7 +178,7 @@ extern "C" void pgr_smart_decide(const PgrSmartSettings *s,bool shiny,int iv_sum
  if(!out)return;*out={};if(!s||!s->enabled)return;
  out->enabled=true;out->ball=s->auto_ball?1:s->ball;  // auto ball replaces the standard ball
  out->berry=s->berry;out->grade=s->grade;out->curve=s->curve!=0;
- if(s->premium&&(shiny||(iv_valid&&iv_sum>=41&&iv_sum<=45))){out->ball=3;out->berry=706;return;}
+ if((s->premium&&shiny)||(s->premium_iv&&iv_valid&&iv_sum>=41&&iv_sum<=45)){out->ball=3;out->berry=706;return;}
  if((s->high_cp>0&&cp>=s->high_cp)||(s->high_level>0&&level_half>=2*s->high_level))out->ball=3;
  if(std::binary_search(s->species,s->species+s->species_count,species))out->berry=705;
 }

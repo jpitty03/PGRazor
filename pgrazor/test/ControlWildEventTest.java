@@ -7,7 +7,7 @@ public final class ControlWildEventTest {
         java.lang.reflect.Field host=Control.class.getDeclaredField("hostApplication");host.setAccessible(true);
         dev.pgrazor.events.EventSettings.vgpSafari=true;
         dev.pgrazor.events.EventSettings.autoSafari=true;
-        check(Control.smartCatchConfig().endsWith(";0"));
+        check(Control.smartCatchConfig().split(";",-1)[14].equals("0"));
         check(Control.catchChanceConfig().endsWith("|0|1")); // onMap off, Catch preview on by default
         host.set(null,new android.app.Application());
         for(int mask=0;mask<4;mask++) {
@@ -15,12 +15,26 @@ public final class ControlWildEventTest {
             dev.pgrazor.events.EventSettings.autoSafari=(mask&2)!=0;
             String[] smart=Control.smartCatchConfig().split(";",-1);
             String[] manual=Control.catchChanceConfig().split("\\|",-1);
-            check(smart.length==18&&smart[0].equals("8")&&smart[1].equals("0")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
+            check(smart.length==19&&smart[0].equals("9")&&smart[1].equals("0")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
             check(smart[14].equals((mask&1)!=0?"1":"0"));
+            check(smart[18].equals("1"));
             check(manual.length==10&&manual[0].equals("C5")&&manual[2].equals("0"));
             check(manual[5].equals((mask&2)!=0?"1":"0"));
         }
         check(!Control.autoThrow()&&!Control.autoThrowOnMap());
+        java.util.Properties split=new java.util.Properties();split.setProperty("smartCatchPremium","true");split.setProperty("smartCatchPremiumIv","false");
+        SmartCatchSettings.read(split);
+        String[] independent=Control.smartCatchConfig().split(";",-1);
+        check(independent[4].equals("1")&&independent[18].equals("0"));
+        split.setProperty("smartCatchPremium","false");split.setProperty("smartCatchPremiumIv","true");SmartCatchSettings.read(split);
+        independent=Control.smartCatchConfig().split(";",-1);
+        check(independent[4].equals("0")&&independent[18].equals("1"));
+        SmartCatchSettings.read(new java.util.Properties());
+        Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
+        check(Control.quickMenuHidden()==24577);
+        Control.setQuickMenuVisible(8192,true);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(32768,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(1,true);Control.setQuickMenuVisible(16384,true);check(Control.quickMenuHidden()==0);
         Control.setAutoThrowOnMap(true);
         String[] wire=Control.catchChanceConfig().split("\\|",-1);
         check(wire[6].equals("0")&&wire[8].equals("1")); // The child never enables its parent.

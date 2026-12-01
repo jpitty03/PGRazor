@@ -97,12 +97,27 @@ void pure_tests(){
  std::string ids;for(int i=1;i<=200;i++){if(i>1)ids+=',';ids+=std::to_string(i);}assert(parse("1;1;1;0;1;1500;30;3;1;"+ids).species_count==200);assert(!parse("1;1;1;0;1;1500;30;3;1;"+ids+",201").enabled);
  s=parse("1;1;2;701;1;1500;30;2;0;25,1,25");assert(s.species_count==2&&s.species[0]==1&&s.species[1]==25);
  PgrSmartDecision d{};
+ // Version 9 splits the premium rules, including when one Pokemon matches both.
+ for(int shiny_rule=0;shiny_rule<2;++shiny_rule)for(int iv_rule=0;iv_rule<2;++iv_rule){
+  auto split=parse("9;1;1;0;"+std::to_string(shiny_rule)+";0;0;3;1;0;75;;;0;0;0;0;0;"+std::to_string(iv_rule));
+  assert(split.enabled&&split.premium==shiny_rule&&split.premium_iv==iv_rule);
+  for(bool is_shiny:{false,true})for(int iv:{40,41,45,46})for(bool known:{false,true}){
+   pgr_smart_decide(&split,is_shiny,iv,known,100,20,99,&d);
+   const bool premium=(shiny_rule&&is_shiny)||(iv_rule&&known&&iv>=41&&iv<=45);
+   assert(d.ball==(premium?3:1)&&d.berry==(premium?706:0));
+  }
+ }
+ for(int on=0;on<2;++on){
+  auto old=parse("8;1;1;0;"+std::to_string(on)+";0;0;3;1;0;75;;;0;0;0;0;0");
+  assert(old.enabled&&old.premium==on&&old.premium_iv==on);
+ }
+ for(const std::string &bad:{"9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;2", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;-1", "9;1;1;0;1;0;0;3;1;0;75;;;0;0;0;0;0;1;"})assert(!parse(bad).enabled);
  pgr_smart_decide(&s,true,0,false,0,-1,25,&d);assert(d.ball==3&&d.berry==706); // premium beats candy
  pgr_smart_decide(&s,false,41,true,0,-1,25,&d);assert(d.ball==3&&d.berry==706);
  pgr_smart_decide(&s,false,40,true,1499,59,25,&d);assert(d.ball==2&&d.berry==705&&d.grade==2&&!d.curve);
  pgr_smart_decide(&s,false,45,false,1500,-1,99,&d);assert(d.ball==3&&d.berry==701); // invalid IV never implies premium
  pgr_smart_decide(&s,false,0,true,0,60,99,&d);assert(d.ball==3);
- s.high_cp=0;s.high_level=0;s.premium=0;pgr_smart_decide(&s,true,45,true,10000,100,25,&d);assert(d.ball==2&&d.berry==705);
+ s.high_cp=0;s.high_level=0;s.premium=0;s.premium_iv=0;pgr_smart_decide(&s,true,45,true,10000,100,25,&d);assert(d.ball==2&&d.berry==705);
  s.enabled=0;pgr_smart_decide(&s,true,45,true,10000,100,25,&d);assert(!d.enabled&&d.ball==0);
  // Version 2: auto ball and its target sit before the species list; version 1 means auto ball off.
  s=parse("2;1;2;701;1;1500;30;3;1;1;85;25");assert(s.enabled&&s.auto_ball==1&&s.auto_target==85&&s.species_count==1&&s.species[0]==25&&s.berry==701);

@@ -9,6 +9,22 @@ public final class SmartCatchPreferencesTest {
         String defaults="4;0;1;0;1;1500;30;3;1;0;75;;;0";
         eq(defaults,p.config());
         eq(false,p.spinGyms());
+        eq(true,p.premium());eq(true,p.premiumIv());
+        for(boolean on:new boolean[]{false,true}){
+            Properties old=new Properties();old.setProperty("smartCatchPremium",String.valueOf(on));
+            p.read(old);eq(on,p.premium());eq(on,p.premiumIv());
+            p.set("Premium",String.valueOf(!on));eq(!on,p.premium());eq(on,p.premiumIv());
+            p.read(old);
+            p.set("PremiumIv",String.valueOf(!on));eq(on,p.premium());eq(!on,p.premiumIv());
+            Properties split=new Properties();p.write(split);
+            SmartCatchPreferences copy=new SmartCatchPreferences();copy.read(split);
+            eq(on,copy.premium());eq(!on,copy.premiumIv());
+            p.set("Premium",String.valueOf(!on));eq(!on,p.premiumIv());
+            reject(()->p.set("PremiumIv","yes"));eq(!on,p.premiumIv());
+            // Switching to a legacy account must not inherit the previous account's split flag.
+            p.read(old);eq(on,p.premiumIv());
+        }
+        p.read(new Properties());
         eq(true,SmartCatchPreferences.matchesSpecies(25,"Pikachu","PIKA"));
         eq(true,SmartCatchPreferences.matchesSpecies(25,"Pikachu"," #25 "));
         eq(true,SmartCatchPreferences.matchesSpecies(25,"",""));
@@ -21,7 +37,7 @@ public final class SmartCatchPreferencesTest {
         eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;;0",p.config());
         p.set("CatchSpecies"," 415,415 ");eq("415",p.catchSpecies());eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;415;0",p.config());
         p.set("CatchSpecies","");eq("",p.catchSpecies());p.set("CatchSpecies","415,25");eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;25,415;0",p.config());
-        Properties saved=new Properties();p.write(saved);eq(17,saved.size());eq("false",saved.getProperty("smartCatchBackgroundOnly"));p.set("BackgroundOnly","true");eq(true,p.backgroundOnly());p.set("BackgroundOnly","false");eq("false",saved.getProperty("smartCatchShinyOnly"));p.set("ShinyOnly","true");eq(true,p.shinyOnly());try{p.set("ShinyOnly","yes");throw new AssertionError("shiny-only yes accepted");}catch(IllegalArgumentException expected){}eq(true,p.shinyOnly());p.set("ShinyOnly","false");eq("0",saved.getProperty("smartCatchSpeed"));
+        Properties saved=new Properties();p.write(saved);eq(18,saved.size());eq("false",saved.getProperty("smartCatchBackgroundOnly"));p.set("BackgroundOnly","true");eq(true,p.backgroundOnly());p.set("BackgroundOnly","false");eq("false",saved.getProperty("smartCatchShinyOnly"));p.set("ShinyOnly","true");eq(true,p.shinyOnly());try{p.set("ShinyOnly","yes");throw new AssertionError("shiny-only yes accepted");}catch(IllegalArgumentException expected){}eq(true,p.shinyOnly());p.set("ShinyOnly","false");eq("0",saved.getProperty("smartCatchSpeed"));
         p.set("Speed","2");eq(2,p.speed());try{p.set("Speed","3");throw new AssertionError("speed 3 accepted");}catch(IllegalArgumentException expected){}eq(2,p.speed());p.set("Speed","0");eq("25,415",saved.getProperty("smartCatchCatchSpecies"));
         SmartCatchPreferences restored=new SmartCatchPreferences();restored.read(saved);eq(p.config(),restored.config());eq(true,restored.spinGyms());
         Properties legacy=new Properties();legacy.setProperty("gymAutomationSpin","true");

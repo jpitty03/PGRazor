@@ -48,6 +48,8 @@ public final class QuickLocationDialogs {
         LinearLayout.LayoutParams hereLp = new LinearLayout.LayoutParams(-1, -2); hereLp.bottomMargin = dp(ctx, 8);
         form.addView(here, hereLp);
         EditText coordinates = input(ctx, "Latitude, longitude");
+        coordinates.setText(CoordinateClipboard.coordinates(activity));
+        coordinates.setSelectAllOnFocus(true);
         form.addView(coordinates);
         AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
