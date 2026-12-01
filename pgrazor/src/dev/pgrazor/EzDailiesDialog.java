@@ -39,7 +39,7 @@ public final class EzDailiesDialog {
         int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
-        description.setText("Runs the checked dailies one after another. Ones the game already counts as done are skipped.");
+        description.setText("Runs the checked dailies one after another. Ones already done today are skipped, unless only those are checked.");
         body.addView(description);
 
         EzDailies.Step[] steps = EzDailies.Step.values();

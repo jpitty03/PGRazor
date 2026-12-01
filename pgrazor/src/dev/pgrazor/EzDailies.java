@@ -40,7 +40,8 @@ public final class EzDailies {
     private static long token = System.currentTimeMillis(), since;
     private static int queue, current = -1;
     private static boolean started;  // the current step's work was handed out
-    private static boolean walkingRoute;  // the Route step found a Route and is walking it
+    private static boolean walkingRoute;
+    private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
     private static String message = "Not running";
     private static final String[] results = new String[Step.values().length];
 
@@ -89,6 +90,10 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (running) return;
             steps = mask & ALL; queue = steps; current = -1; started = false; token++; running = true;
+            // Only steps already done today ticked: the user wants them again, so run them anyway.
+            boolean allDone = true;
+            for (Step s : Step.values()) if ((steps & s.bit()) != 0 && !doneToday(s)) allDone = false;
+            again = allDone;
             java.util.Arrays.fill(results, null);
             message = "Starting";
         }
@@ -166,7 +171,7 @@ public final class EzDailies {
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
-                if ((s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
+                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
             }
             step = Step.values()[current]; begin = !started;
             if (step.nativeStep != 0) {

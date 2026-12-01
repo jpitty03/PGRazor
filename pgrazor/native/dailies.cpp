@@ -146,7 +146,7 @@ Permission permission(){
 enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,MEGA_EVOLVE,RAID_PASS,QUEST};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
- Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0;
+ Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0,invalid_ms=0;
  // BOX
  std::vector<std::string> bought;int box_tries=0,coins=-1;std::string box_title;
  // BUDDY
@@ -174,7 +174,7 @@ void status(const char *phase,const std::string &message){emit(head(phase)+",\"m
 void diag(const std::string &detail){emit(head("info")+",\"detail\":"+quote(detail)+"}");}
 void finish(const char *phase,const std::string &message){status(phase,message);finished_token=session.command.token;session=Session{};}
 void check_permission(){
- auto p=permission();
+ auto p=permission();if(!p.valid)p=permission();
  require(p.valid&&p.allowed&&p.command.token==session.command.token&&p.command.step==session.command.step&&!session.canceled,"Stopped before the request");
  require(text(call(session.player.get(),"get_PlayerId"))==session.account,"Account changed; stopped");
 }
@@ -595,18 +595,24 @@ bool blocking_dialog(std::string &heading){
 // One fast tap each 0.25 s, and a charged attack whenever one is ready.
 void fight(void *gui,uint64_t now){
  void *blocked_m=h(H_RK_VN_BLOCKED_M),*fast_m=h(H_RK_VN_FAST_M),*charge_m=h(H_RK_VN_CHARGE_M),*charged_m=h(H_RK_VN_CHARGED_M),*visible_m=h(H_RK_VN_VISIBLE_M);
- void *gesture_f=h(H_RK_VN_GESTURE),*enabled_f=h(H_RK_VN_ENABLED),*tap_f=h(H_RK_VN_TAP);
- require(blocked_m&&fast_m&&charge_m&&charged_m&&visible_m&&gesture_f&&enabled_f&&tap_f,"Battle controls unavailable in this game version");
+ void *gesture_f=h(H_RK_VN_GESTURE),*enabled_f=h(H_RK_VN_ENABLED),*tap_f=h(H_RK_VN_TAP),*button_f=h(H_RK_VN_BUTTON);
+ require(blocked_m&&fast_m&&charge_m&&charged_m&&visible_m&&gesture_f&&enabled_f&&tap_f&&button_f,"Battle controls unavailable in this game version");
  if(unbox<bool>(invoke(blocked_m,gui)))return;
  if(now-session.charge_ms>=1500){
   Root displays=objects_of(cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"));const size_t n=array_length(displays.get());
   for(size_t i=0;i<n&&i<8;++i){
    void *c=element(displays.get(),i);if(!c||!alive(c))continue;
    if(!unbox<bool>(invoke(charged_m,c))||!unbox<bool>(invoke(visible_m,c)))continue;
-   Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;return;
+   // Its button must take taps right now (as Auto Rocket checks), else the press does nothing.
+   void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
+   if(!button||!alive(button)||!unbox<bool>(call(button,"IsInteractable")))continue;
+   Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
+   if(session.charged<=3)diag("charged attack pressed");
+   return;
   }
  }
- if(now-session.fast_ms<250)return;
+ // Leave the charged attack's own minigame alone for a few seconds: fast taps would cut into it.
+ if(now-session.fast_ms<250||(session.charge_ms&&now-session.charge_ms<5000))return;
  void *gesture=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,gesture_f,&gesture);if(!gesture||!alive(gesture))return;
  Root g(gesture);bool enabled=false;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(g.get(),enabled_f,&enabled);if(!enabled)return;
  void *tap=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(g.get(),tap_f,&tap);if(!tap)return;
@@ -764,7 +770,19 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.account=text(call(session.player.get(),"get_PlayerId"));require(!session.account.empty(),"Account identity unavailable");
    status("running","Starting");
   }
-  if(!p.valid||!p.allowed||p.command.token!=session.command.token||p.command.step!=session.command.step)session.canceled=true;
+  // A command that is gone or changed stops the step. An unreadable sample (the transport mid-update)
+  // only does after 3 s, so a long battle is not cut off by one torn read.
+  if(!p.valid){if(!session.invalid_ms)session.invalid_ms=clock_ms();else if(clock_ms()-session.invalid_ms>3000&&!session.canceled){diag("stopping: command unreadable for 3 s");session.canceled=true;}}
+  else{
+   session.invalid_ms=0;
+   // The ready flag (slot 12) follows the gift services, which a long battle can take away; a
+   // training battle already under way only stops when the command itself changes.
+   const bool ready_needed=!(session.command.step==LEADER&&session.lstage>=L_FLOW);
+   if((ready_needed&&!p.allowed)||p.command.token!=session.command.token||p.command.step!=session.command.step){
+    if(!session.canceled)diag(std::string("stopping: ")+(!p.allowed?"not ready":"command changed"));
+    session.canceled=true;
+   }
+  }
   if(session.promise){poll();return;}
   if(session.canceled){finish("stopped","Stopped");return;}
   if(clock_ms()-session.started>=(session.command.step==LEADER?600000u:180000u)){finish("error","Step took too long; stopped");return;}
