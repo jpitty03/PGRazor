@@ -26,10 +26,11 @@ public final class GiftBatchSettings {
     private static boolean running;       // an enabled=1 command is live
     private static boolean stopping;      // stop requested; an enabled=0 command stays live until native acks
     private static boolean fullBag = true;
+    private static boolean pinPostcards;  // pin + delete each received gift's postcard (Vivillon medal)
     private static long deadline;         // SystemClock.elapsedRealtime() cut-off for the running pass
     private static String phase = "idle";
     private static String message = DEFAULT_MESSAGE;
-    private static long sent, opened, skipped;
+    private static long sent, opened, skipped, pinned;
 
     /** True while a command is live — either running (enabled=1) or awaiting a stop acknowledgement. */
     public static boolean running() {
@@ -46,19 +47,25 @@ public final class GiftBatchSettings {
         synchronized (LOCK) { return fullBag; }
     }
 
+    /** The current postcard-pinning choice; the dialog checkbox's initial state (default off). */
+    public static boolean pinPostcardsDefault() {
+        synchronized (LOCK) { return pinPostcards; }
+    }
+
     /** Compact, multi-line status for the dialog. */
     public static String status() {
         synchronized (LOCK) {
             tick();
             String label = phase.isEmpty() ? "" : phase.substring(0, 1).toUpperCase(Locale.US) + phase.substring(1);
             return label + ": " + message
-                + "\nSent " + sent + "   Opened " + opened + "   Skipped " + skipped;
+                + "\nSent " + sent + "   Opened " + opened + "   Skipped " + skipped
+                + (pinPostcards || pinned > 0 ? "   Pinned " + pinned : "");
         }
     }
 
     /**
      * Polled by the transport daemon. Returns {@code null} when there is no pending or active command,
-     * otherwise {@code G1|token|enabled(1/0)|fullBag(1/0)}. The enabled flag is 1 while running and 0
+     * otherwise {@code G1|token|enabled(1/0)|fullBag(1/0)|pinPostcards(1/0)}. The enabled flag is 1 while running and 0
      * once Stop has been requested; the command keeps being emitted at enabled=0 until native
      * acknowledges a terminal phase for the matching token.
      */
@@ -66,7 +73,7 @@ public final class GiftBatchSettings {
         synchronized (LOCK) {
             tick();
             if (!running && !stopping) return null;
-            return "G1|" + token + "|" + (running ? 1 : 0) + "|" + (fullBag ? 1 : 0);
+            return "G1|" + token + "|" + (running ? 1 : 0) + "|" + (fullBag ? 1 : 0) + "|" + (pinPostcards ? 1 : 0);
         }
     }
 
@@ -75,7 +82,10 @@ public final class GiftBatchSettings {
      * available, when another Automation task or batch evolution is active, and is a no-op when a
      * gift pass is already live.
      */
-    public static void start(boolean fullBagValue) {
+    public static void start(boolean fullBagValue) { start(fullBagValue, false); }
+
+    /** As {@link #start(boolean)}; {@code pinValue} pins and then deletes each received gift's postcard. */
+    public static void start(boolean fullBagValue, boolean pinValue) {
         // Do not hold our lock while consulting another automation's synchronized state.
         if (!Control.giftsAllowed())
             throw new IllegalStateException("Wait until the game is ready and gifts are available.");
@@ -84,9 +94,9 @@ public final class GiftBatchSettings {
         synchronized (LOCK) {
             if (running || stopping) return;
             token = freshToken();
-            running = true; stopping = false; fullBag = fullBagValue;
+            running = true; stopping = false; fullBag = fullBagValue; pinPostcards = pinValue;
             phase = "running"; message = "Starting; sending and opening gifts.";
-            sent = opened = skipped = 0;
+            sent = opened = skipped = pinned = 0;
             deadline = SystemClock.elapsedRealtime() + RUN_LIMIT_MS;
         }
     }
@@ -107,8 +117,8 @@ public final class GiftBatchSettings {
     /** Called on logout/account reset. Invalidates the token so late native events are ignored. */
     public static void reset() {
         synchronized (LOCK) {
-            token = 0; running = false; stopping = false; fullBag = true;
-            phase = "idle"; message = DEFAULT_MESSAGE; sent = opened = skipped = 0; deadline = 0;
+            token = 0; running = false; stopping = false; fullBag = true; pinPostcards = false;
+            phase = "idle"; message = DEFAULT_MESSAGE; sent = opened = skipped = pinned = 0; deadline = 0;
         }
     }
 
@@ -132,6 +142,7 @@ public final class GiftBatchSettings {
                 sent = nonNegative(event, "sent", sent);
                 opened = nonNegative(event, "opened", opened);
                 skipped = nonNegative(event, "skipped", skipped);
+                pinned = nonNegative(event, "pinned", pinned);
                 boolean terminal = "done".equals(eventPhase) || "stopped".equals(eventPhase)
                     || "error".equals(eventPhase);
                 if (terminal) {

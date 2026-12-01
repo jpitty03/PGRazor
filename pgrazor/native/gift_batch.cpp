@@ -57,6 +57,17 @@ template<class T>T field(void *o,const char *name,const char *type){T value{};au
 template<class T>void put(void *o,const char *name,const char *type,T value){auto f=field_info(klass(o),name,type);fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(o,f,&value);}
 
 void *method(void *k,const char *name,int count){void *m=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(k,name,count);require(m,name);require(fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==unsigned(count),name);return m;}
+// The one-parameter overload of name whose parameter is the given type (DeletePostcards(String) vs
+// DeletePostcards(List<String>)).
+void *method_with(void *k,const char *name,const char *param){
+ void *iter=nullptr,*found=nullptr;
+ while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(k,&iter)){
+  if(strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),name)||fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)!=1)continue;
+  if(typename_of(fn<void*(*)(void*,unsigned)>(exp("method_get_param"))(m,0))!=param)continue;
+  require(!found,name);found=m;
+ }
+ require(found,name);return found;
+}
 void *invoke(void *m,void *o,void **args=nullptr){void *ex=nullptr;void *v=fn<void*(*)(void*,void*,void**,void**)>(boot.runtime.runtime_invoke)(m,o,args,&ex);require(!ex,"managed call failed");return v;}
 void *call(void *o,const char *name,int n=0,void **args=nullptr){return invoke(method(klass(o),name,n),o,args);}
 template<class T>T boxed(void *o,const char *type){require(o&&typename_of(fn<void*(*)(void*)>(boot.meta.class_get_type)(klass(o)))==type,type);T v{};auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(o);require(p,"boxed value");memcpy(&v,p,sizeof(v));return v;}
@@ -77,10 +88,12 @@ Root item(Root &list,int index){void *args[]={&index};return Root(call(list.get(
 // Pause between confirmed gift requests.
 constexpr uint64_t kGiftPauseMs=300;
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
-struct Command {uint64_t token=0;bool enabled=false,full_bag=false;};
+// G1|token|enabled|fullBag|pin: pin=1 pins each received gift's postcard (Vivillon Collector medal
+// progress) and deletes that postcard again before the gift is opened.
+struct Command {uint64_t token=0;bool enabled=false,full_bag=false,pin=false;};
 bool parse(const char *s,size_t n,Command &out){
- uint64_t v[3]{};if(n<8||memcmp(s,"G1|",3)||!pgr_remote_gym::detail::fields(s+3,n-3,v,3,INT64_MAX)||!v[0]||v[1]>1||v[2]>1)return false;
- out={v[0],v[1]!=0,v[2]!=0};return true;
+ uint64_t v[4]{};if(n<10||memcmp(s,"G1|",3)||!pgr_remote_gym::detail::fields(s+3,n-3,v,4,INT64_MAX)||!v[0]||v[1]>1||v[2]>1||v[3]>1)return false;
+ out={v[0],v[1]!=0,v[2]!=0,v[3]!=0};return true;
 }
 struct Permission {Command command;bool valid=false,allowed=false;};
 Permission permission(){
@@ -93,26 +106,34 @@ Permission permission(){
  p.valid=true;p.allowed=ready==1;return p;
 }
 struct Friend {std::string id,nia;};
-struct Gift {uint64_t id=0;std::string sender,nia;};
-enum Stage {LIST,DISCOVER,SEND_CHECK,SEND,OPEN,DONE};
+// details: the game's own received-gift record, kept only when pinning (CreatePostcard takes it).
+// pinnable=false when the gift already has a pinned postcard or is sponsored. postcard: the
+// postcard this pass created, deleted again before the gift is opened.
+struct Gift {uint64_t id=0;std::string sender,nia;Root details;bool pinnable=false,tried=false;std::string postcard;};
+enum Stage {LIST,DISCOVER,SEND_CHECK,SEND,OPEN,PIN,UNPIN,DONE};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
- Root player,friends,gifting,rpc,promise,enumerator;
+ Root player,friends,gifting,rpc,postcards,promise,enumerator;
  std::vector<Friend> recipients;std::vector<uint64_t> sendable;std::vector<Gift> received;
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
- size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0;
+ size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
  Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false,pending_lookup=true;
+ bool pin_off=false,open_off=false;  // pinning stopped (book full) / opening stopped but pins continue
+ std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
 };
 Session session;bool busy=false;
+bool pinning(){return session.command.pin&&!session.pin_off;}
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 void event(const char *phase,const std::string &message){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
- std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+"}";
+ std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+",\"pinned\":"+std::to_string(session.pinned)+"}";
  PgrRuntimeTransportString strings[]={{"gift-batch",10},{json.c_str(),uint32_t(json.size())}};
  if(tr->emit(19,nullptr,0,strings,2))session.canceled=true;
 }
 void finish(const char *phase,const std::string &message){
- event(phase,message);finished_token=session.command.token;
+ std::string text=message;
+ for(size_t i=0;i<session.regions.size();i++)text+=(i?", ":"; Vivillon: ")+session.regions[i].first+" "+session.regions[i].second;
+ event(phase,text);finished_token=session.command.token;
  if(session.enumerator){try{virtual_call(session.enumerator,h(H_INC_M_DISPOSE));}catch(...){}}
  session=Session{};
 }
@@ -132,6 +153,10 @@ void check_permission(){
 void submit(Stage stage,void *o,const char *name,int n=0,void **args=nullptr){
  check_permission();session.stage=stage;session.since=clock_ms();
  session.promise=Root(call(o,name,n,args));require(bool(session.promise),"Request outcome unknown; not retried");
+}
+void submit(Stage stage,void *o,void *m,void **args){
+ check_permission();session.stage=stage;session.since=clock_ms();
+ session.promise=Root(invoke(m,o,args));require(bool(session.promise),"Request outcome unknown; not retried");
 }
 // Services maintain their normal inventory/friend callbacks; no raw RPC or UI clicks.
 void inventory(){
@@ -156,7 +181,11 @@ void received_from(const Friend &f){
   gift.nia=string(field<void*>(g.get(),"SenderNiaAccountId","System.String"));
   require(gift.sender==f.id,"Gift sender mismatch");
   if(gift.nia.empty())gift.nia=f.nia;
-  if(gift.id&&session.seen_gifts.insert(gift.id).second)session.received.push_back(gift);
+  if(session.command.pin){
+   gift.pinnable=string(field<void*>(g.get(),"PinnedPostcardId","System.String")).empty()&&!field<bool>(g.get(),"IsSponsored","System.Boolean");
+   if(gift.pinnable)gift.details=std::move(g);
+  }
+  if(gift.id&&session.seen_gifts.insert(gift.id).second)session.received.push_back(std::move(gift));
  }virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){try{virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){}throw;}
 }
 
@@ -172,15 +201,16 @@ void discover(){
   if(!next.id.empty()&&next.id!=session.account&&session.seen_friends.insert(next.id).second){session.recipients.push_back(next);received_from(next);}
  }
 }
-std::string result_name(void *o){
- auto f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(klass(o),"Result");require(f,"Result");
+// Name of the enum literal held in o.<name> (Result codes, VivillonRegion).
+std::string enum_name(void *o,const char *name){
+ auto f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(klass(o),name);require(f,name);
  auto k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));
- int value=result_value(o);void *iter=nullptr;
+ int value=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&value);void *iter=nullptr;
  while(auto ef=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
   if((fn<int(*)(void*)>(boot.meta.field_get_flags)(ef)&0x8050)!=0x8050)continue;
   int n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(ef,&n);
   if(n==value)return fn<const char*(*)(void*)>(exp("field_get_name"))(ef);
- }return "Unknown result "+std::to_string(value);
+ }return std::string("Unknown ")+name+" "+std::to_string(value);
 }
 void poll(){
  auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"Promise observer unavailable");
@@ -191,9 +221,39 @@ void poll(){
   if(session.canceled){finish("stopped","Batch stopped");return;}
   session.enumerator=enumerate(result);require(bool(session.enumerator),"Friend enumeration unavailable");session.stage=DISCOVER;return;
  }
- const char *type=session.stage==SEND_CHECK?"CheckSendGiftOutProto":session.stage==SEND?"SendGiftOutProto":"OpenGiftOutProto";
+ const char *type=session.stage==SEND_CHECK?"CheckSendGiftOutProto":session.stage==SEND?"SendGiftOutProto":
+  session.stage==PIN?"CreatePostcardOutProto":session.stage==UNPIN?"DeletePostcardsOutProto":"OpenGiftOutProto";
  require(klass(result.get())==cls("Holoholo.Rpc",type),"Gift response identity mismatch");
- bool ok=success(result.get());std::string reason=ok?"Success":result_name(result.get());
+ bool ok=success(result.get());std::string reason=ok?"Success":enum_name(result.get(),"Result");
+ if(session.stage==PIN||session.stage==UNPIN){
+  auto &g=session.received[session.open_cursor];std::string message;
+  if(session.stage==PIN){
+   if(ok){
+    ++session.pinned;message="Postcard pinned";
+    Root card=reference(result.get(),"Postcard");
+    if(card)g.postcard=string(field<void*>(card.get(),"PostcardId","System.String"));
+    if(g.postcard=="<non-ascii>")g.postcard.clear();
+    Root medal=reference(result.get(),"ButterflyCollectorUpdatedRegion");
+    if(medal){
+     std::string region=enum_name(medal.get(),"Region");
+     std::string progress=std::to_string(field<int32_t>(medal.get(),"Progress","System.Int32"))+"/"+std::to_string(field<int32_t>(medal.get(),"Goal","System.Int32"));
+     bool known=false;for(auto &r:session.regions)if(r.first==region){r.second=progress;known=true;}
+     if(!known)session.regions.emplace_back(region,progress);
+     message+="; Vivillon "+region+" "+progress;
+    }
+   }else{
+    message="Postcard not pinned: "+reason;
+    if(reason=="ErrorPostcardInventoryFull"){session.pin_off=true;message="Postcard Book is full; pinning stopped";}
+   }
+  }else{
+   message=ok?"Pinned postcard deleted":"Pinned postcard kept: "+reason;
+   g.postcard.clear();
+  }
+  session.stage=OPEN;session.next=clock_ms()+kGiftPauseMs;
+  event("running",message);
+  if(session.canceled)finish("stopped","Batch stopped");
+  return;
+ }
  if(session.stage==SEND_CHECK){
   if(ok){session.send_authorized=true;session.stage=SEND;}
   else{++session.skipped;++session.friend_cursor;}
@@ -204,7 +264,13 @@ void poll(){
   if(ok)++session.opened;else ++session.skipped;
   ++session.open_cursor;
   if(reason=="ErrorPlayerLimitReached"||reason=="ErrorPlayerBagFull"){
-   finish("done",reason=="ErrorPlayerLimitReached"?"Daily opening limit reached":"Opening stopped: item bag full");return;
+   const char *why=reason=="ErrorPlayerLimitReached"?"Daily opening limit reached":"Opening stopped: item bag full";
+   if(!pinning()){finish("done",why);return;}
+   // Pinning does not need the gift opened: pin (and delete) the rest without opening them.
+   session.open_off=true;session.next=clock_ms()+kGiftPauseMs;
+   event("running",std::string(why)+"; pinning the remaining postcards");
+   if(session.canceled)finish("stopped","Batch stopped");
+   return;
   }
  }
  session.next=clock_ms()+kGiftPauseMs;
@@ -245,8 +311,26 @@ void advance(){
  }
  if(session.stage==OPEN){
   if(session.open_cursor>=session.received.size()){finish("done","Gift batch complete");return;}
-  if(!session.command.full_bag){Root bag=resolve("Niantic.Holoholo.Services","IItemBagService");require(bool(bag),"Item capacity unavailable");if(boxed<bool>(call(bag.get(),"get_IsFull"),"System.Boolean")){finish("done","Opening stopped: item bag full");return;}}
-  auto &g=session.received[session.open_cursor];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(g.sender.c_str()));
+  auto &g=session.received[session.open_cursor];
+  // Pin first, then delete that postcard (medal progress stays), then open.
+  if(pinning()&&g.pinnable&&!g.tried){
+   g.tried=true;void *args[]={g.details.get(),nullptr,nullptr};
+   submit(PIN,session.postcards.get(),"CreatePostcard",3,args);return;
+  }
+  g.details.reset();
+  if(!g.postcard.empty()){
+   Root card(fn<void*(*)(const char*)>(boot.runtime.string_new)(g.postcard.c_str()));void *args[]={card.get()};
+   submit(UNPIN,session.postcards.get(),method_with(klass(session.postcards.get()),"DeletePostcards","System.String"),args);return;
+  }
+  if(session.open_off){
+   if(!pinning()){finish("done","Opening and pinning stopped");return;}
+   ++session.open_cursor;return;
+  }
+  if(!session.command.full_bag){Root bag=resolve("Niantic.Holoholo.Services","IItemBagService");require(bool(bag),"Item capacity unavailable");if(boxed<bool>(call(bag.get(),"get_IsFull"),"System.Boolean")){
+   if(!pinning()){finish("done","Opening stopped: item bag full");return;}
+   session.open_off=true;event("running","Item bag full; pinning the remaining postcards without opening");return;
+  }}
+  Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(g.sender.c_str()));
   Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((g.nia.empty()?g.sender:g.nia).c_str()));
   void *args[]={&g.id,id.get(),nia.get()};submit(OPEN,session.rpc.get(),"OpenGift",3,args);
  }
@@ -269,6 +353,7 @@ void pgr_gift_batch_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.account=string(call(session.player.get(),"get_PlayerId"));require(!session.account.empty(),"Account identity unavailable");
    session.friends=resolve("Niantic.Holoholo.Social","IFriendsRpcService");session.gifting=resolve("Niantic.Holoholo.Social.Gifting","IGiftingService");session.rpc=resolve("Niantic.Holoholo.Social.Gifting","IGiftingRpcService");
    require(session.friends&&session.gifting&&session.rpc,"Gift services unavailable");
+   if(session.command.pin){session.postcards=resolve("Niantic.Holoholo.Collections","IPostcardCollectionService");require(bool(session.postcards),"Postcard service unavailable");}
    submit(LIST,session.friends.get(),"GetFriendsListWithCacheRefresh");event("running","Loading friends");return;
   }
   if(!p.valid||!p.allowed||!p.command.enabled||p.command.token!=session.command.token||clock_ms()-session.started>=1800000)session.canceled=true;

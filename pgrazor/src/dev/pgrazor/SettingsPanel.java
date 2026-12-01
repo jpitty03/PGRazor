@@ -782,7 +782,7 @@ final class SettingsPanel {
         eggPreviewSwitch.setOnCheckedChangeListener((v, checked) -> {
             if (checked != Control.eggPreview()) Control.setEggPreview(checked);
         });
-        caption(eggsC, "Experimental. Shows on each egg in your egg list the Pokémon it will hatch into and, from trainer level 30, its IVs. Worked out from the egg's own data; shiny and CP are not shown.");
+        caption(eggsC, "Experimental. Shows what each egg will hatch into, with IVs from level 30.");
         eggPreviewStatus = caption(eggsC, "");
 
         LinearLayout giftC = group(page, "Friend gifts"); summaryGated.add((View)giftC.getParent());
@@ -864,7 +864,7 @@ final class SettingsPanel {
         });
         launch(data, "Run log / export", () -> LogActivity.open(activity));
         LinearLayout live = group(page, "Live map");
-        caption(live, "Shares your spoofed position and catches on the PGRazor live map. On unless you turn it off; nothing is sent while the location override is off.");
+        caption(live, "Shares your spoofed position and catches on the PGRazor live map.");
         launch(live, "Live map sharing", () -> LiveShare.show(activity));
 
         // ----- Diagnostics (status plumbing kept out of everyday settings) -----

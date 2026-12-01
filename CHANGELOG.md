@@ -4,13 +4,14 @@
 
 ### New features
 
-- **Live map sharing:** PGRazor shares your spoofed position and the Pokémon you catch (species, form, shiny, IVs, CP, level, kind of encounter, and where it was) on the PGRazor live map. It is on by default: the first time, a short message on the map says sharing is on and where to turn it off, and nothing is sent before that. Research and other reward encounters are not shared. Nothing is sent while the location override is off, and no game account, trainer name or device ID is sent. Under Accounts & Backup → Live map sharing you can set a nickname, turn sharing off, or delete your data at any time.
-- **Egg Preview (experimental):** A new switch under Buddy, Eggs & Friends → Eggs. Each egg in your egg list is shown cracked open with the Pokémon it will hatch into standing inside, labelled with its name, gender and, from trainer level 30, its IVs. It is worked out on your phone from the egg's own data, and nothing is sent. Eggs whose data doesn't fit the expected pattern show nothing. Shiny and CP are not shown. Off by default.
+- **Egg Preview (experimental):** A new switch under Buddy, Eggs & Friends → Eggs. Each egg in your egg list is shown cracked open with the Pokémon it will hatch into, its gender and, from trainer level 30, its IVs. Off by default. Defaults to normal hatch icon if IVs cannot be determined.
+- **Vivillon postcards:** Send & Open Gifts has a new "Pin postcards for Vivillon medal" option. It pins each received gift's postcard, which counts toward the Vivillon Collector medal, then deletes that postcard so your Postcard Book doesn't fill up. Gifts you already pinned are left alone, and after the daily opening limit the remaining gifts are still pinned without being opened.
 
 ### Improvements & fixes
 
-- **Autowalk:** Opening Settings or a quick-menu window (Autowalk, Teleport, Favorites and others) no longer stops a running Autowalk or walk-to route. Turning on the Shiny Scanner no longer stops it either: the scanner only asks for the notification permission when Android would show the prompt, instead of on every switch-on.
+- **Autowalk:** Opening Settings or a quick-menu window (Autowalk, Teleport, Favorites and others) no longer stops a running Autowalk or walk-to route.
 - **Updates:** When Android stops an in-app update before it installs, tapping the update again downloads it to Downloads so you can install it from there.
+- **Live feed:** Added infrastrucure to support upcoming live feed.
 
 ## v0.3.9
 

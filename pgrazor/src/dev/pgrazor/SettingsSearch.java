@@ -283,6 +283,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Smart healing", "heal potion revive");
         put(SYNONYMS, "Auto incubate", "egg incubator hatch");
         put(SYNONYMS, "Egg Preview", "egg hatch species ivs predict what will hatch");
+        put(SYNONYMS, "Send & Open Gifts", "vivillon scatterbug postcard pin unpin medal");
         put(SYNONYMS, "Dark theme", "light mode appearance");
         put(SYNONYMS, "UI scale", "size resize scale overlays");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");

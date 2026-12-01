@@ -29,9 +29,7 @@ public final class GiftBatchDialog {
         int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
-        description.setText("Sends your available gifts to eligible friends, then opens the gifts you have received. "
-            + "Each friend is handled once. The game's own daily limits for sending and opening still apply, so some "
-            + "may be skipped. A single pass runs now — there is no recurring schedule.");
+        description.setText("Sends your gifts to friends, then opens the ones you've received. Daily limits still apply.");
         body.addView(description);
 
         CheckBox fullBag = new CheckBox(ui);
@@ -39,8 +37,16 @@ public final class GiftBatchDialog {
         fullBag.setChecked(GiftBatchSettings.fullBagDefault());
         body.addView(fullBag);
         TextView fullBagCaption = new TextView(ui);
-        fullBagCaption.setText("Uses the game's full-bag reward setting. Full-bag opening may award fewer rewards.");
+        fullBagCaption.setText("May give fewer rewards.");
         body.addView(fullBagCaption);
+
+        CheckBox pin = new CheckBox(ui);
+        pin.setText("Pin postcards for Vivillon medal");
+        pin.setChecked(GiftBatchSettings.pinPostcardsDefault());
+        body.addView(pin);
+        TextView pinCaption = new TextView(ui);
+        pinCaption.setText("Pins each gift's postcard, then deletes it so your book stays free.");
+        body.addView(pinCaption);
 
         TextView status = new TextView(ui); status.setText(GiftBatchSettings.status()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
@@ -53,6 +59,7 @@ public final class GiftBatchDialog {
         Runnable update = () -> {
             boolean busy = GiftBatchSettings.running();
             SettingsUi.enabled(fullBag, !busy);
+            SettingsUi.enabled(pin, !busy);
             start.setEnabled(!busy);
             stop.setEnabled(busy && !GiftBatchSettings.stopPending());
             status.setText(GiftBatchSettings.status());
@@ -61,7 +68,7 @@ public final class GiftBatchDialog {
             public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } }
         };
         start.setOnClickListener(v -> {
-            try { GiftBatchSettings.start(fullBag.isChecked()); }
+            try { GiftBatchSettings.start(fullBag.isChecked(), pin.isChecked()); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });

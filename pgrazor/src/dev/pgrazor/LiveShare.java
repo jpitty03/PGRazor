@@ -93,7 +93,7 @@ final class LiveShare {
      */
     private static void showNotice(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) { noticePosted = false; return; }
-        android.widget.Toast.makeText(activity, "PGRazor live map sharing is on. To turn it off or see what is shared: Settings → Accounts & Backup → Live map sharing.",
+        android.widget.Toast.makeText(activity, "Live feed activated.",
             android.widget.Toast.LENGTH_LONG).show();
         answerNotice(true);
     }
@@ -451,13 +451,11 @@ final class LiveShare {
     // --- Dialog -------------------------------------------------------------------------------------
 
     static final String CONSENT =
-        "While Live map sharing is on and PGRazor's location override is on, PGRazor sends to live.faustusfoundry.com:\n\n"
-        + "• your spoofed position, about every 15 seconds, and what PGRazor is doing (walking, Auto-Raid, a tour, …)\n"
-        + "• each Pokémon you catch, except research and other reward encounters: species, form, shiny, IVs, CP, level, the kind of encounter, and where\n\n"
-        + "Nothing is sent while the location override is off, so your real location is never shared. "
-        + "No game account, trainer name or device ID is sent: you appear as an anonymous trainer unless you set a nickname. "
-        + "The map is private to the PGRazor developer. Catches are kept for 7 days.\n\n"
-        + "You can stop sharing or delete your data here at any time.";
+        "Sent to live.faustusfoundry.com while the location override is on:\n"
+        + "• your spoofed position (every ~15 s) and current activity\n"
+        + "• your catches (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n\n"
+        + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
+        + "set a nickname. Only the PGRazor developer sees the map. Catches are kept 7 days.";
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
@@ -466,11 +464,11 @@ final class LiveShare {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView about = new TextView(ui);
-        about.setText("Shows your spoofed position and catches on the PGRazor live map. On unless you turn it off; nothing is sent while the location override is off.");
+        about.setText("Shows your spoofed position and catches on the PGRazor live map.");
         body.addView(about);
         CheckBox share = new CheckBox(ui); share.setText("Share on the live map"); share.setChecked(enabled); body.addView(share);
         TextView state = new TextView(ui); state.setText(statusLine()); body.addView(state);
-        EditText name = new EditText(ui); name.setHint("Nickname (optional, up to 24 characters)"); name.setSingleLine(true);
+        EditText name = new EditText(ui); name.setHint("Nickname (optional)"); name.setSingleLine(true);
         name.setInputType(InputType.TYPE_CLASS_TEXT);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(24)});
         SharedPreferences p = prefs();
@@ -512,7 +510,7 @@ final class LiveShare {
         });
         delete.setOnClickListener(v -> {
             AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Delete my live map data?")
-                .setMessage("Turns sharing off and deletes your position, catches and nickname from the server.")
+                .setMessage("Turns sharing off and deletes your data from the server.")
                 .setPositiveButton("Delete", (d, w) -> {
                     setEnabled(false); share.setChecked(false);
                     new Thread(() -> {
