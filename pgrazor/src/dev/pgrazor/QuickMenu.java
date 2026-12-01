@@ -53,11 +53,19 @@ public final class QuickMenu {
     private final FrameLayout root;
     private final LinearLayout card;
     private final ScrollView viewport;
-    private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel;
+    private TextView walkLabel, walkSpeed, autoThrowLabel, mapTapLabel, shinyOnlyLabel;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
-    private static final int CARD_WIDTH = 208;
+    /** Compact on phones, a little wider on tablets so the same rows keep their single-line shape. */
+    private int cardWidth() {
+        switch (SettingsUi.width(activity)) {
+            case COMPACT: return 200;
+            case MEDIUM:
+            case EXPANDED: return 248;
+            default: return 220;
+        }
+    }
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -73,7 +81,7 @@ public final class QuickMenu {
         card.setDividerPadding(dp(12));
         // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
         row(MAP, "Map", true, listener::onMap, 1);
-        LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
+        LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = walkSpeed;
         row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
         row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
         row(FEEDS, "Feeds", true, listener::onFeeds, 16);
@@ -103,7 +111,7 @@ public final class QuickMenu {
         arrange();
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(CARD_WIDTH),-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(cardWidth()),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -114,14 +122,29 @@ public final class QuickMenu {
 
     private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
         LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(12), dp(4), dp(14), dp(4));
+        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity))); r.setPadding(dp(12), dp(4), dp(14), dp(4));
         MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
         r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        TextView t = new TextView(activity); t.setText(label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
-        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView t = SettingsUi.text(activity, label, (int)SettingsUi.TYPE_BODY, SettingsUi.ink());
+        t.setLineSpacing(0, 1.2f); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(dp(12), 0, dp(8), 0);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1f);
         if (kind == WALK) {
-            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
+            TextView speed = SettingsUi.text(activity, null, (int)SettingsUi.TYPE_META, SettingsUi.accent());
+            speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL); walkSpeed = speed;
+            // At a large font scale the speed readout would squeeze "Walk" into a single letter;
+            // give it its own line instead of truncating either value.
+            android.content.res.Configuration config = activity.getResources().getConfiguration();
+            if (config.screenWidthDp < 600 && config.fontScale > 1.3f) {
+                LinearLayout column = new LinearLayout(activity); column.setOrientation(LinearLayout.VERTICAL);
+                column.addView(t, new LinearLayout.LayoutParams(-1, -2));
+                column.addView(speed, new LinearLayout.LayoutParams(-1, -2));
+                r.addView(column, labelParams);
+            } else {
+                r.addView(t, labelParams);
+                r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
+            }
+        } else {
+            r.addView(t, labelParams);
         }
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
@@ -192,9 +215,11 @@ public final class QuickMenu {
         android.graphics.Rect safe=UiViewport.bounds(root);
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int width=UiViewportPolicy.menuExtent(dp(CARD_WIDTH),safe.width(),scale);
+        int width=UiViewportPolicy.menuExtent(dp(cardWidth()),safe.width(),scale);
         card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int height=UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale);
+        // Keep some of the game visible and let the viewport scroll the rest; it is a menu, not a sheet.
+        int height=Math.min(UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale),
+            Math.max(1,Math.round(safe.height()*0.82f/scale)));
         ViewGroup.LayoutParams lp=viewport.getLayoutParams();
         if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
         int cw=Math.round(width*scale),ch=Math.round(height*scale),gap=dp(8);

@@ -87,18 +87,22 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 
 | Role | Size | Face | Color |
 | --- | --- | --- | --- |
-| Screen title | 20 sp | medium | `ink` |
-| Section label (page) | 13 sp | medium | `muted` |
-| Group label (home) | 12 sp | medium | `faint` |
-| Row label, button, body | 14 sp | regular | `ink` |
-| Caption, helper, status | 12 sp | regular | `muted` |
-| Micro label, telemetry key | 11 sp | mono | `faint` |
+| Screen title | 22 sp | medium | `ink` |
+| Section label (page), card head | 16 sp | medium | `muted` / `ink` |
+| Row label, button, body | 15 sp | regular | `ink` |
+| Caption, helper, status | 13 sp | regular | `muted` |
+| Micro label, telemetry key, version | 12 sp | mono | `faint` |
 | Telemetry value | 20 sp | mono | `ink` |
 
-- Line spacing is 1.15 for labels and 1.35 for paragraphs.
+- All text is set in **sp** and respects the system font scale; rows and cards grow with it instead
+  of clipping. Font padding is off and labels use 1.15–1.2 line spacing, paragraphs 1.35.
+- The title keeps the cooldown unit together (`0 / 24 h`) so a narrow screen wraps at the separator,
+  not between `24` and `h`.
 - `RowButton` renders `"Label: value"` with the value in `accent` + medium, so a page reads as a
   list of current states without a second view per row.
 - Titles are sentence case, centered only in dialogs. No letter-spacing above 0.01 em anywhere.
+- `faint` clears 4.5:1 on both themes (`#5f7080` light, `#8b9cab` dark), so captions and telemetry
+  keys stay readable outdoors and at small sizes.
 
 ## 5. Spacing, shape and elevation
 
@@ -116,7 +120,8 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 
 ```
 ┌──────────────────────────────────────────────┐
-│  PGRazor · 0 / 24 h     theme  v0.1.8   ×    │  header
+│  PGRazor · 0 / 24 h               theme  ×   │  header
+│  v0.1.8                                      │
 ├──────────────────────────────────────────────┤
 │  ⌕  Search settings                     ×    │  home search field
 ├──────────────────────────────────────────────┤
@@ -143,6 +148,8 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   the category name, so the header stays compact and the page gains vertical room.
 - Home groups the ten category pages into three labeled cards: **Play**, **Automation**, **App**.
   The grouping is presentation only; page indices and the persisted contract are unchanged.
+- Once the home column is at least 560 dp wide, category cards pair into two columns; pairs share
+  a row height, and category pages stay single-column for reading order.
 - Category pages keep their existing sections and rows, restyled. Collapsible sections remain
   collapsible; the only collapsed-by-default section is **Diagnostics** on Accounts & Backup.
 - Dialogs are rounded surface cards on a dimmed backdrop. Full-screen dialogs (accounts, logs,
@@ -152,15 +159,15 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 
 | Component | Behavior |
 | --- | --- |
-| **Header** | PGRazor title with the encounter counter appended when enabled, theme action, version in mono, close. A category page adds a back arrow and replaces the title with the category name. |
+| **Header** | PGRazor title with the encounter counter appended when enabled, theme action, close, and the version in mono on a second line. A category page adds a back arrow and replaces the title with the category name. Short landscape windows drop the version line. |
 | **Search field** | 48 dp tall, raised fill, magnifier glyph, single-line input, clear button that appears only with text. Fixed at the top of the home screen; category pages show back + title instead. |
 | **Telemetry card** | Status dot, one-line state, synthetic coordinate readout in mono. Refreshed on the existing 100 ms tick with change-guarded text setters. |
 | **Group card** | `LinearLayout` with a hairline divider between flat `RowButton`s. Whole card is one surface. |
-| **Row button** | Flat inside a card, raised + bordered outside. Supports `Label: value` accent formatting, 2-line ellipsis, 52 dp minimum. |
+| **Row button** | Flat inside a card, raised + bordered outside. Supports `Label: value` accent formatting, 2-line ellipsis, and a 52–56 dp minimum that grows with the font scale. |
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, 48 dp each, same surfaces and radius as settings. |
+| **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Translucent instrument disc with a center dot and crosshair; 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
@@ -226,15 +233,25 @@ The interface is built for low-end devices and for running over a live game.
 
 ## 10. Responsive rules
 
-- The content column is capped at **620 dp** and centered on tablets and foldables
-  (`updateContentWidth()`); on phones it fills the width minus 24 dp side padding.
-- Rows wrap to two lines with ellipsis rather than truncating mid-value; switches and chevrons keep
-  a fixed trailing position.
+- Four width classes come from the activity configuration, so split-screen and foldables get the
+  right one: **COMPACT** under 360 dp (12 dp gutters), **REGULAR** 360–599 (16 dp), **MEDIUM**
+  600–839 (20 dp), **EXPANDED** 840+ (24 dp).
+- The content column is capped at **620 dp** on phones, **720 dp** at MEDIUM and **960 dp** at
+  EXPANDED, then centered (`updateContentWidth()`). Category pages stay single-column.
+- Home category cards pair into two columns when the content is at least **560 dp** wide; paired
+  cards share a row height.
+- Rows wrap to two lines rather than truncating mid-value; switches and chevrons keep a fixed
+  trailing position. The session-stats summary moves to two lines, and is omitted on a phone at
+  very large font scales where it cannot fit.
+- In a short window (height under 480 dp, typically a phone in landscape) the version line and the
+  Discord footer are hidden so the scrolling body keeps a usable viewport.
+- The quick menu widens with the window class and scrolls inside a viewport capped at 82% of the
+  safe height; the walk speed moves under its label at large font scales.
 - System bar and IME insets are applied to the panel and dialogs, so the search field and buttons
   stay reachable with the keyboard open.
-- Landscape keeps the same vertical order; the capped column prevents cards from stretching into
-  unreadable lines.
 - Dialog bodies scroll; action rows stay pinned at the bottom of the dialog.
+- Verified at 320, 360, 411, 600 and 800 dp, portrait and landscape, in both themes and at font
+  scales 1.0, 1.3 and 2.0.
 
 ## 11. Architecture
 
