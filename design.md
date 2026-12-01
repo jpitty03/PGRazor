@@ -169,7 +169,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   `MenuIcon` followed by its name (the walk row also carries the live speed in mono), with the wider
   card and the shared 52-56 dp row height.
 - **Quick menu display mode → Icons only** is an opt-in switch on Display & Performance. It turns the
-  same rows into a slim sidebar: the card narrows to **48 dp** (a 20 dp glyph plus an even 14 dp
+  same rows into a slim sidebar: the card narrows to **48 dp** (a 24 dp glyph plus an even 12 dp
   gutter), each row drops to **44 dp**, every glyph is centred, and the label space is removed
   entirely. Hairlines run the full width with no inset, and the card loses its top/bottom padding.
 - The name of each icon-only row remains a tooltip (hover on a pointer, long-press on touch) and its
@@ -193,7 +193,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons + Labels is the default**: each row shows the glyph, its name and (for walking) the live speed in a 200-248 dp card with the shared 52-56 dp rows. **Quick menu display mode → Icons only** collapses it to a slim 48 dp sidebar of 44 dp rows: labels are removed rather than left as blank space, each 20 dp glyph is centred, hairlines span the full width with no inset, and the card loses its vertical padding. The name stays available as a hover/long-press tooltip. The card scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a brief overlay pill when labels are hidden. |
+| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons + Labels is the default**: each row shows the glyph, its name and (for walking) the live speed in a 200-248 dp card with the shared 52-56 dp rows. **Quick menu display mode → Icons only** collapses it to a slim 48 dp sidebar of 44 dp rows: labels are removed rather than left as blank space, each 24 dp glyph is centred, hairlines span the full width with no inset, and the card loses its vertical padding. The name stays available as a hover/long-press tooltip. The card scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a brief overlay pill when labels are hidden. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |

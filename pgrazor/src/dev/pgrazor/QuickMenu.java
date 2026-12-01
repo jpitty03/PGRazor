@@ -99,7 +99,9 @@ public final class QuickMenu {
             default: return 220;
         }
     }
-    /** Icons-only sidebar: a 20 dp glyph with an even, slim gutter either side. */
+    /** Shared glyph size in both display modes; labels and icons-only use the same icons. */
+    private static final int ICON_DP = 24;
+    /** Icons-only sidebar: a 24 dp glyph with an even, slim gutter either side. */
     private static final int ICON_BAR_DP = 48;
     /** Icons-only rows stay compact; labels need the taller shared row height for text. */
     private static final int ICON_ROW_DP = 44;
@@ -163,7 +165,7 @@ public final class QuickMenu {
         r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity))); r.setPadding(dp(12), dp(4), dp(14), dp(4));
         r.setContentDescription(label);
         MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
-        r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        r.addView(icon, new LinearLayout.LayoutParams(dp(ICON_DP), dp(ICON_DP)));
         TextView t = SettingsUi.text(activity, label, (int)SettingsUi.TYPE_BODY, enabled ? SettingsUi.ink() : SettingsUi.muted());
         t.setLineSpacing(0, 1.2f); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(dp(12), 0, dp(8), 0);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1f);
