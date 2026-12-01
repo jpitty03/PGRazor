@@ -40,7 +40,8 @@ struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 bool busy=false,initialized=false,hooks_tried=false;
-std::atomic<bool> enabled{false},hooks_ready{false};std::atomic<uint64_t> owner{0};
+// fill_only: Smart battling is off but Auto Rocket runs, so only a short Rocket party is filled.
+std::atomic<bool> enabled{false},fill_only{false},hooks_ready{false};std::atomic<uint64_t> owner{0};
 constexpr uint64_t kStepMs=250,kSettleMs=1200,kOpenMs=350,kPressRetryMs=500,kPressGiveUpMs=4500,kTableRetryMs=5000;
 constexpr int kMaxCandidates=60;
 
@@ -106,11 +107,13 @@ const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTra
 void event(const std::string &json){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{"smart-battle",12},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);}
 void status(const char *phase,const std::string &message){event(std::string("{\"phase\":\"")+phase+"\",\"message\":\""+message+"\"}");}
 
-// "F1|enabled"; anything else (or a stale snapshot) means off.
-bool configured(){
+// "F1|mode": 1 = Smart battling, 2 = only fill short Rocket parties (Auto Rocket with Smart battling
+// off); anything else (or a stale snapshot) means off. Returns the mode, 0 when off.
+int configured(){
  auto tr=transport();PgrRuntimeTransportSample a{};char s[16]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s)-1,&n)||n!=4||std::memcmp(s,"F1|1",4)!=0)return false;
- int active=0,ready=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);return active&&ready;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s)-1,&n)||n!=4||std::memcmp(s,"F1|",3)!=0)return 0;
+ const int mode=s[3]=='1'?1:s[3]=='2'?2:0;
+ int active=0,ready=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);return active&&ready?mode:0;
 }
 pgr_smart_party::HealingPolicy healing_policy(){
  auto tr=transport();PgrRuntimeTransportSample a{};char s[64]{};uint32_t n=0;
@@ -262,18 +265,25 @@ std::vector<void*> storage(Root &hold){
 
 // ---- Before battle ---------------------------------------------------------------------------
 // The party to use instead of original, or null to keep it. filter is the game's own eligibility check.
-void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,bool rocket=false){
+// keep_saved keeps the saved party's healthy members and only fills its empty or fainted slots.
+void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,bool rocket=false,bool keep_saved=false){
  if(foes.empty()||!original)return nullptr;
  void *party_class=klass(original);const size_t team_at=off(party_class,"TeamProtos");
  void *old_team=at<void*>(original,team_at);
  const uint64_t old_length=old_team?at<uint64_t>(old_team,0x18):0;if(old_length>6)return nullptr;
  const int old_size=int(old_length),size=pgr_smart_party::team_size(old_size,rocket);if(!size)return nullptr;
+ std::vector<void*> kept;
+ if(keep_saved){
+  for(int i=0;i<old_size&&int(kept.size())<size;++i){void *p=at<void*>(old_team,0x20+size_t(i)*8);if(p&&klass(p)==pf.k&&at<int32_t>(p,pf.hp)>0)kept.push_back(p);}
+  if(int(kept.size())>=size)return nullptr;
+ }
+ auto is_kept=[&](void *p){const uint64_t id=at<uint64_t>(p,pf.id);for(void *k:kept)if(at<uint64_t>(k,pf.id)==id)return true;return false;};
  Root hold;std::vector<void*> all=storage(hold);
  const auto healing=healing_policy();
  struct Rated {void *p;std::vector<double> scores;double best;};
  std::vector<Rated> rated;rated.reserve(all.size());
  for(void *p:all){
-  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0)continue;
+  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p))continue;
   Fighter f;if(!fighter_of(p,f))continue;
   f.hp=pgr_smart_party::selection_hp(at<int32_t>(p,pf.hp),at<int32_t>(p,pf.max_hp),healing);
   Rated r{p,{},0};for(const Foe &e:foes){const double s=matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}
@@ -288,12 +298,12 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   eligible.push_back(std::move(r));
  }
  std::vector<std::vector<double>> scores;for(const Rated &r:eligible)scores.push_back(r.scores);
- const std::vector<int> picks=pick_team(scores,int(foes.size()),size);
+ const std::vector<int> picks=pick_team(scores,int(foes.size()),size-int(kept.size()));
  if(picks.empty())return nullptr;
  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pf.k,uintptr_t(size)));require(bool(array),"team array");
- std::vector<void*> team;for(int i:picks)team.push_back(eligible[size_t(i)].p);
+ std::vector<void*> team=kept;for(int i:picks)team.push_back(eligible[size_t(i)].p);
  // Slots we could not fill keep the game's own choices.
- for(int i=0;i<old_size&&int(team.size())<size;++i){
+ for(int i=0;!keep_saved&&i<old_size&&int(team.size())<size;++i){
   void *p=at<void*>(old_team,0x20+size_t(i)*8);if(!p)continue;
   const uint64_t id=at<uint64_t>(p,pf.id);bool dup=false;for(void *t:team)dup=dup||at<uint64_t>(t,pf.id)==id;
   if(!dup)team.push_back(p);
@@ -304,7 +314,8 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
  int number=at<int32_t>(original,off(party_class,"<TeamNumber>k__BackingField"));
  void *args[]={&number,at<void*>(original,off(party_class,"<TeamName>k__BackingField")),array.get(),at<void*>(original,off(party_class,"LeagueId"))};
  invoke(method(party_class,".ctor",4),out.get(),args);
- event("{\"phase\":\"team\",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ else event("{\"phase\":\"team\",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  return out.get();
 }
 
@@ -312,7 +323,7 @@ using Construct=void*(*)(void*,void*,int,void*,float,void*,const void*);
 std::atomic<Construct> construct_original{nullptr};
 void *hook_construct(void *self,void *enemies,int number,void *conditions,float multiplier,void *filter,const void *m){
  void *result=construct_original.load(std::memory_order_acquire)(self,enemies,number,conditions,multiplier,filter,m);
- if(!result||!enemies||!gate()||!tables_ready())return result;
+ if(!result||!enemies||!gate()||fill_only.load(std::memory_order_acquire)||!tables_ready())return result;
  try{
   void *enumerable=cls("System.Collections","IEnumerable"),*enumerator=cls("System.Collections","IEnumerator");
   void *virtual_of=exp("object_get_virtual_method");
@@ -353,9 +364,15 @@ void *hook_grunt(void *self,int character,const void *m){
  try{
   auto it=grunt_types.find(character);
   event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"type\":"+std::to_string(it==grunt_types.end()?0:it->second)+",\"saved\":"+(result?"true":"false")+"}");
-  if(it==grunt_types.end()||!result)return result;
-  Foe e;e.type[0]=it->second;
-  if(void *party=counter_party({e},result,nullptr,true))return party;
+  if(!result)return result;
+  if(it!=grunt_types.end()&&!fill_only.load(std::memory_order_acquire)){
+   Foe e;e.type[0]=it->second;
+   if(void *party=counter_party({e},result,nullptr,true))return party;
+  }
+  // A leader, Giovanni or untyped grunt has no type to counter (and with Smart battling off nothing is
+  // countered), but the game won't start a Rocket battle with fewer than three: keep the saved party
+  // and fill its empty or fainted slots with the strongest healthy Pokemon against a neutral foe.
+  if(void *party=counter_party({Foe{}},result,nullptr,true,true))return party;
  }catch(const Failure &f){status("error",std::string("Rocket team pick skipped: ")+f.where);}
  catch(...){status("error","Rocket team pick skipped: native failure");}
  return result;
@@ -575,10 +592,10 @@ void install(){
 }
 }  // namespace
 
-bool pgr_smart_battle_enabled(){return enabled.load(std::memory_order_acquire);}
+bool pgr_smart_battle_enabled(){return enabled.load(std::memory_order_acquire)&&!fill_only.load(std::memory_order_acquire);}
 
 int pgr_smart_battle_pick_prompt(void *const *buttons,int count){
- if(!gate()||!tables_ready()||!pf.k||count<=0||!buttons[0])return -1;
+ if(!gate()||fill_only.load(std::memory_order_acquire)||!tables_ready()||!pf.k||count<=0||!buttons[0])return -1;
  try{
   void *state=battle_state_of(buttons[0]);if(!state)return -1;
   Foe foe;uint64_t foe_id=0;if(!vnext_foe(state,foe,foe_id))return -1;
@@ -600,14 +617,15 @@ void pgr_smart_battle_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata)
  const uint64_t prior=owner.load(std::memory_order_acquire);if(prior&&prior!=tid)return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  owner.store(tid,std::memory_order_release);md=metadata;
- const bool on=configured();enabled.store(on,std::memory_order_release);
+ const int mode=configured();const bool on=mode>0;
+ fill_only.store(mode==2,std::memory_order_release);enabled.store(on,std::memory_order_release);
  if(!on){press=Press{};gym_watch=Watch{};rocket_watch=Watch{};return;}
  try{
   if(!initialized){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");initialized=true;}
   if(!hooks_tried){hooks_tried=true;install();}
   if(!hooks_ready.load(std::memory_order_acquire))return;
   if(!tables_ready()){const uint64_t now=clock_ms();if(now>=next_table_try){next_table_try=now+kTableRetryMs;load_tables();}return;}
-  battle_step();
+  if(mode==1)battle_step();else{press=Press{};gym_watch=Watch{};rocket_watch=Watch{};}
  }catch(const Failure &f){press=Press{};status("error",std::string("Smart battling paused: ")+f.where);}
  catch(...){press=Press{};status("error","Smart battling paused: native failure");}
 }

@@ -87,6 +87,45 @@ class ToggleCapabilityTests(unittest.TestCase):
             self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
             self.assertTrue(live.is_file())
 
+    def test_customize_script_applies_matching_loader_updates_live(self):
+        import os, shutil, subprocess, tempfile
+        bash = shutil.which('bash')
+        if os.name == 'nt':
+            candidate = Path(os.environ.get('ProgramFiles', 'C:/Program Files')) / 'Git/bin/bash.exe'
+            if candidate.exists(): bash = str(candidate)
+        if not bash: self.skipTest('POSIX shell unavailable')
+        script = rooted.CUSTOMIZE_SH.replace('/data/adb/modules/pgrazor/', './live/')
+        prefix = 'MODPATH=./staged; ui_print(){ echo "$1"; }; abort(){ echo "$1"; exit 1; }; '
+        files = ('pgrazor/classes.dex', 'pgrazor/payload.zip', 'module.prop')
+        with tempfile.TemporaryDirectory(prefix='pgrazor-live-update-') as tmp:
+            work = Path(tmp)
+            def write(tree, name, data):
+                path = work / tree / name; path.parent.mkdir(parents=True, exist_ok=True); path.write_bytes(data)
+            for name in files: write('live', name, b'old ' + name.encode()); write('staged', name, b'new ' + name.encode())
+            for abi in ('arm64-v8a', 'x86_64'): write('live', f'zygisk/{abi}.so', b'loader'); write('staged', f'zygisk/{abi}.so', b'loader')
+            applied = work / 'live/pgrazor/live-applied'
+            def run():
+                result = subprocess.run([bash, '-c', prefix + script], cwd=tmp, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                return result.stdout
+            def live(name): return (work / 'live' / name).read_bytes()
+            # A changed loader keeps the live files and owes the reboot.
+            write('staged', 'zygisk/x86_64.so', b'loader v2')
+            self.assertIn('Reboot', run())
+            self.assertFalse(applied.exists())
+            for name in files: self.assertEqual(live(name), b'old ' + name.encode())
+            # The same loader: the new files go live and the marker says no reboot is owed.
+            write('staged', 'zygisk/x86_64.so', b'loader')
+            self.assertIn('no reboot', run())
+            self.assertTrue(applied.is_file())
+            for name in files: self.assertEqual(live(name), b'new ' + name.encode())
+            self.assertEqual(sorted(p.name for p in (work / 'live/pgrazor').iterdir()), ['classes.dex', 'live-applied', 'payload.zip'])
+            # A later install that can't go live clears the earlier marker; so does a disabled module.
+            write('staged', 'zygisk/arm64-v8a.so', b'loader v2')
+            run(); self.assertFalse(applied.exists())
+            write('staged', 'zygisk/arm64-v8a.so', b'loader'); (work / 'live/disable').touch()
+            run(); self.assertFalse(applied.exists())
+
     def test_loader_checks_injection_off_before_reading_the_dex(self):
         source = (rooted.ROOT / 'zygisk/loader.cpp').read_text(encoding='utf-8')
         check = source.find('faccessat(dir, "pgrazor/injection-off", F_OK, 0) == 0')

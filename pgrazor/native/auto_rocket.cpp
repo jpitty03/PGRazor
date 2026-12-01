@@ -76,7 +76,16 @@ int enum_literal(void *k,const char *name){void *f=fn<void*(*)(void*,const char*
 std::string text(void *s){
  if(!s)return {};const int n=fn<int(*)(void*)>(exp("string_length"))(s);if(n<=0||n>256)return {};
  const uint16_t *p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(s);std::string out;
- for(int i=0;i<n;++i)out+=p[i]<128?char(p[i]):'?';return out;
+ for(int i=0;i<n;++i){  // UTF-16 to UTF-8
+  uint32_t c=p[i];
+  if(c>=0xD800&&c<0xDC00&&i+1<n&&p[i+1]>=0xDC00&&p[i+1]<0xE000)c=0x10000+((c-0xD800)<<10)+(p[++i]-0xDC00);
+  else if(c>=0xD800&&c<0xE000)c='?';
+  if(c<0x80)out+=char(c);
+  else if(c<0x800){out+=char(0xC0|c>>6);out+=char(0x80|(c&0x3F));}
+  else if(c<0x10000){out+=char(0xE0|c>>12);out+=char(0x80|(c>>6&0x3F));out+=char(0x80|(c&0x3F));}
+  else{out+=char(0xF0|c>>18);out+=char(0x80|(c>>12&0x3F));out+=char(0x80|(c>>6&0x3F));out+=char(0x80|(c&0x3F));}
+ }
+ return out;
 }
 bool alive(void *o){
  if(!o)return false;void *args[]={o};
@@ -281,27 +290,34 @@ bool vgp_busy(){
  PgrVgpControllerSample sample{};sample.version=1;sample.size=sizeof(sample);
  return api->sample(&sample)==0&&sample.phase!=PGR_VGC_PH_NONE;
 }
-// A leader battle uses a Rocket Radar, and the game asks first in its generic modal ("Use" / "Cancel",
-// ModalButton.UseCancelButtons = OK, Cancel). Only on a leader stop, once per dialog: its own
-// ButtonPressed(OK) is what tapping "Use" does.
-bool press_radar_prompt(){
- if(session.target.kind!=KIND_LEADER)return false;
- static void *modal=nullptr,*base=nullptr,*clicked=nullptr,*title=nullptr,*pressed=nullptr;static bool is_screen=false;static int32_t ok=0;
+// The game's generic modal while a stop opens (ModalButton.UseCancelButtons = OK, Cancel). A leader
+// battle uses a Rocket Radar and asks first ("Use your Rocket Radar?"); its ButtonPressed(OK) is what
+// tapping "Use" does. Any other modal here blocks the battle (for example "Your Pokemon storage is
+// full", whose OK opens the shop), so it is closed with Cancel and the session stops with its title.
+// Once per dialog (buttonClicked).
+enum class Prompt {None,Radar,Blocked};
+Prompt press_prompt(std::string &heading){
+ static void *modal=nullptr,*base=nullptr,*clicked=nullptr,*title=nullptr,*pressed=nullptr;static bool is_screen=false;static int32_t ok=0,cancel=0;
  if(!modal){
   void *k=cls("Niantic.Holoholo.UI","ModalDialog");base=cls("Niantic.Holoholo.UI","BaseModalDialog");
   clicked=field_info(base,"buttonClicked");title=field_info(base,"titleText");pressed=method(base,"ButtonPressed",1);
-  ok=enum_literal(cls("Niantic.Holoholo.UI","ModalEvent"),"OK");
+  void *events=cls("Niantic.Holoholo.UI","ModalEvent");ok=enum_literal(events,"OK");cancel=enum_literal(events,"Cancel");
   is_screen=fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(cls("Niantic.Holoholo.NUI","GuiController"),k);
   modal=k;
  }
  Root s=is_screen?screen(modal):live(modal);
- if(!s||read<bool>(s.get(),clicked))return false;
- std::string heading;
+ if(!s||read<bool>(s.get(),clicked))return Prompt::None;
  try{if(void *t=read<void*>(s.get(),title))heading=text(call(t,"get_text"));}catch(const Failure&){}
- int32_t event=ok;void *args[]={&event};invoke(pressed,s.get(),args);
+ const bool radar=session.target.kind==KIND_LEADER&&radar_title(heading);
+ int32_t event=radar?ok:cancel;void *args[]={&event};invoke(pressed,s.get(),args);
+ if(!radar){diag("blocking-prompt","pressed Cancel: "+heading);return Prompt::Blocked;}
  diag("radar-prompt",heading.empty()?"pressed Use":"pressed Use: "+heading);
  status("radar","Using a Rocket Radar for the leader");
- return true;
+ return Prompt::Radar;
+}
+void stop_blocked(const std::string &heading){
+ quarantine[session.target.key]=clock_ms()+kSkipMs;
+ finish("stopped",heading.empty()?"Stopped: the game blocked the Rocket battle":"Stopped: "+heading);
 }
 Root resolve_screen(){return screen(cls("Niantic.Holoholo.Incident","IncidentCombatResolveGuiController"),true);}
 
@@ -394,7 +410,9 @@ void step_heal(int64_t now){
 }
 void step_open(const Permission &p,int64_t now){
  if(press_conversations()){session.stage_ms=now;return;}
- if(press_radar_prompt()){session.stage_ms=now;session.spinner_ms=0;return;}
+ {std::string heading;const Prompt prompt=press_prompt(heading);
+  if(prompt==Prompt::Blocked){stop_blocked(heading);return;}
+  if(prompt==Prompt::Radar){session.stage_ms=now;session.spinner_ms=0;return;}}
  if(Root s=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"))){
   call(s.get(),"PressChallenge");status("challenge","Starting the Rocket battle");enter(Stage::Party,now);return;
  }
@@ -434,7 +452,9 @@ void step_open(const Permission &p,int64_t now){
 void step_party(const Permission &p,int64_t now){
  if(battle_open()){session.drops_in_row=0;status("battle","Battling");enter(Stage::Battle,now);return;}
  if(press_conversations())return;
- if(press_radar_prompt()){session.stage_ms=now;session.party_gone_ms=0;return;}
+ {std::string heading;const Prompt prompt=press_prompt(heading);
+  if(prompt==Prompt::Blocked){stop_blocked(heading);return;}
+  if(prompt==Prompt::Radar){session.stage_ms=now;session.party_gone_ms=0;return;}}
  Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"));
  // Back on the map with no party screen: this stop's battle is not going to start.
  if(!w&&p.map_ready&&!screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"),true)){

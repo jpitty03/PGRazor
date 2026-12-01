@@ -774,8 +774,9 @@ public final class Control {
     public static boolean smartBattle(){return smartBattle;}
     public static void setSmartBattle(boolean on){smartBattle=on;if(!on)smartBattleStatus="";saveSettings();event("smart-battle",on?"ON":"OFF");}
     public static String smartBattleStatus(){return smartBattle?smartBattleStatus:"";}
-    /** "F1|enabled" for native Smart battling (transport slot 21). */
-    public static String smartBattleConfig(){return "F1|"+(smartBattle?1:0);}
+    /** "F1|mode" for native Smart battling (transport slot 21): 0 off, 1 on, 2 Smart battling off
+     *  but Auto Rocket running, so only a short Rocket party is filled to three. */
+    public static String smartBattleConfig(){return "F1|"+(smartBattle?1:AutoRocket.running()?2:0);}
     /** "H2|enabled|when|threshold|revive|full" for the native healer (transport slot 18). */
     public static String healConfig(){return "H2|"+(healEnabled?1:0)+"|"+healWhen+"|"+healThreshold+"|"+(healRevive?1:0)+"|"+(healFull?1:0);}
     public static void configureQuickBall(boolean configured) {
@@ -1613,6 +1614,7 @@ public final class Control {
                 if("error".equals(phase))smartBattleStatus=o.optString("message","");
                 else if("ready".equals(phase))smartBattleStatus="";
                 else if("team".equals(phase))smartBattleStatus="Team set to counter "+o.optInt("foes")+(o.optInt("foes")==1?" opponent":" opponents");
+                else if("filled".equals(phase))smartBattleStatus="Filled the empty party slots";
                 else if("swapped".equals(phase))smartBattleStatus="Swapped to your best counter";
                 else if("swap-refused".equals(phase))smartBattleStatus="The game refused a swap; staying in";
             }catch(Exception ignored){}

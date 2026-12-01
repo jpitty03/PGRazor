@@ -158,6 +158,9 @@ final class RootStatus {
     /** Install may begin only with root and a supported manager; everything else is advisory. */
     boolean canInstall() { return rooted && managerSupported; }
 
+    /** A PGRazor module is already installed, so Install module is an update. */
+    boolean moduleInstalled() { return module != null && module.installed; }
+
     /**
      * May the live module be switched on/off right now? Requires root, a live install carrying the
      * {@code toggle-v1} marker, and no root-manager disable or removal line. Reflects this snapshot;
@@ -196,13 +199,13 @@ final class RootStatus {
             "Could not read the current on/off choice; module install was not started.\n" + choice.output);
         boolean wasOff = RootToggleCommand.injectionOffFromProbe(choice.output);
 
-        RootShell.Result installed = runInstall(zip);
+        RootShell.Result installed = liveApply(runInstall(zip));
         if (!installed.ok() || !wasOff) return installed;
 
         RootShell.Result preserved = RootShell.run(RootToggleCommand.preserveOffCommand(), TOGGLE_TIMEOUT);
         String note;
         if (preserved.ok() && RootToggleCommand.hasLine(preserved.output,RootToggleCommand.OK_PREFIX + "=preserved_off")) {
-            note = "PGRazor was Off; the update keeps it Off (reboot to apply).";
+            note = "PGRazor was Off; the update keeps it Off.";
         } else if (preserved.timedOut) {
             note = "WARNING: PGRazor was Off, but keeping it Off in the update could not be confirmed. "
                 + "After rebooting, turn PGRazor Off again if it came back On.";
@@ -215,6 +218,22 @@ final class RootStatus {
             + "\n" + note;
         return new RootShell.Result(installed.started, installed.timedOut, installed.code, combined);
     }
+
+    /**
+     * After a successful install, closes the game when the update was also applied to the live module
+     * (the install script's live-applied marker), so its next start runs the new version. Appends
+     * {@link #LIVE_APPLIED} to the output when it did; anything else leaves the reboot owed.
+     */
+    private static RootShell.Result liveApply(RootShell.Result installed) {
+        if (!installed.ok()) return installed;
+        RootShell.Result live = RootShell.run("[ -f /data/adb/modules/pgrazor/pgrazor/live-applied ] && "
+            + "am force-stop com.nianticlabs.pokemongo && echo " + LIVE_APPLIED, 15000);
+        if (!RootToggleCommand.hasLine(live.output, LIVE_APPLIED)) return installed;
+        return new RootShell.Result(installed.started, installed.timedOut, installed.code,
+            installed.output + "\n" + LIVE_APPLIED);
+    }
+
+    static final String LIVE_APPLIED = "PGRAZOR_LIVE_APPLIED=1";
 
     /** Runs the manager's module-install command on the copied zip. Off-main-thread; bounded. */
     private RootShell.Result runInstall(File zip) {

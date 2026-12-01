@@ -82,6 +82,35 @@ if [ -e "${LIVE_FLAG}" ]; then
 else
   rm -f "${STAGED_FLAG}" || abort "! Cannot preserve the PGRazor On switch."
 fi
+
+# Live update: the loader reads classes.dex and payload.zip at every game launch, so when this
+# update's loader is byte-identical to the installed one, the new files are copied into the live
+# module too and work the next time Pokemon GO starts. A new loader or a fresh install still needs
+# the reboot. LIVE_APPLIED tells the installer no reboot is owed; every install clears it first.
+LIVE="/data/adb/modules/pgrazor/"
+LIVE_APPLIED="${LIVE}''' + 'pgrazor/live-applied' + '''"
+LIVE_FILES="pgrazor/classes.dex pgrazor/payload.zip module.prop"
+pgr_copy_new() {  # $1 staged file, $2 live file: writes $2.new carrying $2's SELinux label
+  cp -f "$1" "$2.new" && chmod 0644 "$2.new" || return 1
+  ctx=$(ls -Zd "$2" 2>/dev/null); ctx=${ctx%% *}
+  case "$ctx" in *:*) chcon "$ctx" "$2.new" || return 1;; esac
+}
+pgr_live_apply() {
+  [ -f "${LIVE}module.prop" ] && [ ! -e "${LIVE}disable" ] && [ ! -e "${LIVE}remove" ] || return 1
+  for so in "${MODPATH}"/zygisk/*.so; do
+    [ -f "$so" ] && cmp -s "$so" "${LIVE}zygisk/${so##*/}" || return 1
+  done
+  for f in $LIVE_FILES; do [ -f "${LIVE}$f" ] && pgr_copy_new "${MODPATH}/$f" "${LIVE}$f" || return 1; done
+  for f in $LIVE_FILES; do mv -f "${LIVE}$f.new" "${LIVE}$f" || return 1; done
+  : > "${LIVE_APPLIED}"
+}
+rm -f "${LIVE_APPLIED}"
+if pgr_live_apply; then
+  ui_print "- Applied to the installed module: reopen Pokemon GO to use it, no reboot needed."
+else
+  for f in $LIVE_FILES; do rm -f "${LIVE}$f.new"; done
+  ui_print "- Reboot to finish installing."
+fi
 '''
 
 

@@ -98,7 +98,7 @@ final class Updater {
             case FAILED: return note + (viaDownloads ? " · tap to download it to Downloads and install it from there" : " · tap to try again");
             case DOWNLOADED:
                 // Downloads lists the file under its download title, "PGRazor <tag>".
-                return PgAssets.rooted() ? "Tap to open PGRazor " + tag + " in Downloads: update the installer, open it, tap Install Module, then reboot"
+                return PgAssets.rooted() ? "Tap to open PGRazor " + tag + " in Downloads: update the installer, open it and tap Install module"
                     : "Tap to open PGRazor " + tag + " in Downloads and install it";
             default:
                 String megabytes = UpdateRules.megabytes(size);
