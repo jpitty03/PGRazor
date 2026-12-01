@@ -152,8 +152,10 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   a row height, and category pages stay single-column for reading order.
 - Category pages keep their existing sections and rows, restyled. Collapsible sections remain
   collapsible; the only collapsed-by-default section is **Diagnostics** on Accounts & Backup.
-- Dialogs are rounded surface cards on a dimmed backdrop. Full-screen dialogs (accounts, logs,
-  backups) reuse the same header, title and card treatment as the settings pages.
+- Dialogs are rounded surface cards on a dimmed backdrop. Their window is prepared before `show()`
+  (`MapTheme.prepare`): the surface background replaces the platform default and a short fade
+  replaces the scale-in, so opening a feature neither flashes nor jumps. Full-screen dialogs
+  (accounts, logs, backups) reuse the same header, title and card treatment as the settings pages.
 
 ## 7. Components
 
@@ -169,7 +171,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
 | **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
-| **Joystick** | Translucent instrument disc with a center dot and crosshair; 78% opacity idle, full opacity while held. |
+| **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
 | **Empty / no-results** | Card with a short explanation and a hint about what to try; never a bare blank page. |
 | **Toast / inline error** | Plain text in `danger` under the relevant field; no colored banners. |
@@ -224,8 +226,9 @@ The interface is built for low-end devices and for running over a live game.
 - **No per-tick allocation.** Drawables, colors and formatted strings that depend only on theme or
   state are created when the theme changes, not on each tick. Overlay status pills set their
   background only in `applyTheme()`.
-- **No animation.** The only time-based visual is the search jump flash (a `setForeground` change
-  and a delayed clear), which costs one drawable.
+- **No decorative animation.** Dialogs use the platform fade (`Animation_Toast`) instead of the
+  scale-in, so a feature opens calmly; the only other time-based visual is the search jump flash
+  (a `setForeground` change and a delayed clear), which costs one drawable.
 - **Cheap dividers.** Group cards use `LinearLayout` divider drawables rather than per-row spacer
   views.
 - **Monospace and system sans** are platform faces; there is no font parsing at startup.

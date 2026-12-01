@@ -33,6 +33,19 @@ final class MapTheme {
         return SettingsUi.dialogContext(activity);
     }
 
+    /**
+     * Prepares a dialog window before it is shown. The themed surface replaces the platform
+     * background, so the first frame is never the wrong colour, and a short fade replaces the
+     * platform scale-in, so opening a feature no longer flashes or jumps into place. Idempotent.
+     */
+    static void prepare(android.app.Dialog dialog) {
+        if (dialog == null) return;
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setBackgroundDrawable(new ColorDrawable(surface()));
+        w.setWindowAnimations(android.R.style.Animation_Toast);
+    }
+
     static int dp(Context c, float value) { return SettingsUi.dp(c, value); }
 
     /**

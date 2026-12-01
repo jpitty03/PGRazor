@@ -7,6 +7,8 @@
 - **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
 - **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
 - **Quick menu:** the floating menu widens with the screen, scrolls within the safe area, and keeps the walk speed readable at large font sizes.
+- **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
+- **Calmer openings:** category pages no longer jump when they open, and feature dialogs fade in on the themed surface instead of the platform scale-in, so they no longer flash or shake.
 - Settings search and every existing setting keep their current behavior and layout contracts.
 
 ## v0.3.7
