@@ -202,10 +202,14 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  Root map(target),bag(itemBag);if(!map.h||!bag.h)return PGR_SMART_ERR_GCHANDLE;
  const PgrVgpIncense *incense=pgr_vgp_kind(klass(map.get()));
  if((!incense&&!exact(map.get(),b.class_wildmap))||!exact(bag.get(),b.class_item_bag))return PGR_SMART_ERR_IDENTITY;
- // Incense spawns keep the encountered Pokemon on their stored IncenseEncounterOutProto.
- Root response(incense?field<void*>(map.get(),incense->f_response):nullptr);
- if(incense&&(!response.h||!exact(response.get(),incense->class_response)))return PGR_SMART_ERR_IDENTITY;
- Root pokemon(incense?field<void*>(response.get(),incense->f_pokemon):field<void*>(map.get(),b.f_map_pokemon));
+ // Read the confirmed response on every plan, including retries. The map's cached PokemonProto
+ // can still contain preview data even after SendEncounterRequest has completed.
+ Root response(field<void*>(map.get(),incense?incense->f_response:b.f_map_response));
+ if(!response.h||!exact(response.get(),incense?incense->class_response:b.class_encounter))return PGR_SMART_ERR_IDENTITY;
+ if(field<int>(response.get(),incense?incense->f_result:b.f_encounter_status)!=(incense?incense->success:b.encounter_success))return PGR_SMART_ERR_SHAPE;
+ Root wild(incense?nullptr:field<void*>(response.get(),b.f_encounter_pokemon));
+ if(!incense&&(!wild.h||!exact(wild.get(),b.class_wild_proto)))return PGR_SMART_ERR_IDENTITY;
+ Root pokemon(incense?field<void*>(response.get(),incense->f_pokemon):field<void*>(wild.get(),b.f_wild_pokemon));
  if(!pokemon.h)return PGR_SMART_ERR_GCHANDLE;
  if(!exact(pokemon.get(),b.class_pokemon_proto))return PGR_SMART_ERR_IDENTITY;
  const int atk=field<int>(pokemon.get(),b.f_proto_atk),def=field<int>(pokemon.get(),b.f_proto_def),sta=field<int>(pokemon.get(),b.f_proto_sta);

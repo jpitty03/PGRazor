@@ -62,7 +62,7 @@ extern "C" {
 static_assert(sizeof(void *) == 8, "SmartCatch native ABI requires LP64");
 
 enum PgrSmartInfo {
-  PGR_SMART_BINDING_VERSION = 1,
+  PGR_SMART_BINDING_VERSION = 2,
   PGR_SMART_MAX_SPECIES     = 200,   // candy-species cap (mirrors SmartCatchSettings.java)
   PGR_SMART_CONFIG_MAX      = 4096,  // transport index-7 byte ceiling (fail closed above)
   PGR_SMART_MAX_LEASE_MS    = 2500,  // residual foreground lease ceiling (matches VGP siblings)
@@ -221,7 +221,7 @@ struct PgrSmartBinding {
   void *class_string;         // System.String (WildMapPokemon.get_SpawnPointId)
 
   // --- validated FieldInfo* (15) ----------------------------------------------------
-  void *f_map_pokemon;    // WildMapPokemon.eluq -> PokemonProto (read ONLY after encounter success)
+  void *f_map_response;   // WildMapPokemon -> confirmed EncounterOutProto, not its cached PokemonProto
   void *f_proto_id;       // PokemonProto.pokemonId_ (int, species / National Dex id)
   void *f_proto_cp;       // PokemonProto.cp_ (int)
   void *f_proto_atk;      // PokemonProto.individualAttack_ (int)
@@ -243,6 +243,13 @@ struct PgrSmartBinding {
   void *m_item_count;       // IItemBag.GetItemCount(Item) -> int (boxed)
   void *m_req_ctor;         // UseItemEncounterProto .ctor()
 
+  // Confirmed wild encounter data. Map previews/caches may lack IVs or shiny state.
+  void *class_encounter;
+  void *class_wild_proto;
+  void *f_encounter_status;
+  void *f_encounter_pokemon; // EncounterOutProto.Pokemon -> WildPokemonProto
+  void *f_wild_pokemon;      // WildPokemonProto.Pokemon -> PokemonProto
+
   // --- OPTIONAL GameMaster level group (5; all-null disables level) -----------------
   void *class_gm;           // GameMaster data class (f_bag_gm field class)
   void *class_single;       // System.Single (boxed cp-multiplier)
@@ -253,6 +260,7 @@ struct PgrSmartBinding {
   // --- validated literals -----------------------------------------------------------
   int32_t rpc_id;           // the UseItemEncounter RPC method id passed to SendRpc
   int32_t status_success;   // UseItemEncounterOutProto.Status value meaning Success
+  int32_t encounter_success;// EncounterOutProto.Status value meaning EncounterSuccess
 };
 
 // ----- PURE helpers (no runtime; safe off-thread, used directly by the fixture) -----
