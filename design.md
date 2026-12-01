@@ -165,14 +165,18 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 
 - The quick menu is always a **single vertical column**. It never becomes a horizontal grid, at any
   window size or font scale; a long entry wraps inside its row instead.
-- **Icons Only is the default** and is what a fresh install shows: every row is the feature's
-  `MenuIcon`, centred in the same row height, with the name available as a long-press tooltip.
-- Turning **Quick menu display mode → Icons only** off on Display & Performance restores
-  **Icons + Labels**: every row shows the glyph followed by its name (the walk row also carries the
-  live speed in mono). Icons, spacing and hit targets are unchanged in both modes.
-- The choice is stored in the settings file (`quickMenuIconsOnly`, default `true`) and applied on
-  the next refresh, so toggling it needs no restart. `QuickMenu.applyMode()` switches the existing
-  rows in place instead of rebuilding the menu; `Control.setQuickMenuIconsOnly` persists it.
+- **Icons + Labels is the default** and is what a fresh install shows: every row is the feature's
+  `MenuIcon` followed by its name (the walk row also carries the live speed in mono), with the wider
+  card and the shared 52-56 dp row height.
+- **Quick menu display mode → Icons only** is an opt-in switch on Display & Performance. It turns the
+  same rows into a slim sidebar: the card narrows to **48 dp** (a 20 dp glyph plus an even 14 dp
+  gutter), each row drops to **44 dp**, every glyph is centred, and the label space is removed
+  entirely. Hairlines run the full width with no inset, and the card loses its top/bottom padding.
+- The name of each icon-only row remains a tooltip (hover on a pointer, long-press on touch) and its
+  `contentDescription`, so the glyphs stay identifiable without labels.
+- The choice is stored in the settings file (`quickMenuIconsOnly`, default `false`) and applied on
+  the next refresh, so toggling it needs no restart. `QuickMenu.applyMode()` resizes the existing
+  rows and card in place instead of rebuilding the menu; `Control.setQuickMenuIconsOnly` persists it.
 - With labels hidden, the walk row reports each speed change in a brief pill at the bottom of the
   overlay, since the inline readout is not visible. The pill is an overlay view, not a system
   `Toast`, so each tap replaces the reading at once and it clears after 800 ms instead of queueing.
@@ -189,7 +193,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons only is on by default**: each row centres its 20 dp glyph and exposes the name as a long-press tooltip. Turning **Quick menu display mode → Icons only** off adds the names (and the walk readout). Icons, row height and spacing are identical in both modes. The card is 200-248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a brief overlay pill when labels are hidden. |
+| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons + Labels is the default**: each row shows the glyph, its name and (for walking) the live speed in a 200-248 dp card with the shared 52-56 dp rows. **Quick menu display mode → Icons only** collapses it to a slim 48 dp sidebar of 44 dp rows: labels are removed rather than left as blank space, each 20 dp glyph is centred, hairlines span the full width with no inset, and the card loses its vertical padding. The name stays available as a hover/long-press tooltip. The card scrolls inside a viewport capped at 82% of the safe height, and the walk row keeps the menu open and reports the new speed in a brief overlay pill when labels are hidden. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
@@ -269,9 +273,10 @@ The interface is built for low-end devices and for running over a live game.
   very large font scales where it cannot fit.
 - In a short window (height under 480 dp, typically a phone in landscape) the version line and the
   Discord footer are hidden so the scrolling body keeps a usable viewport.
-- The quick menu widens with the window class and scrolls inside a viewport capped at 82% of the
-  safe height. It stays a single vertical column in both display modes, so a long entry wraps to a
-  second line instead of the card turning into a grid.
+- The labelled quick menu widens with the window class; Icons Only stays a fixed 48 dp sidebar at
+  every window class. Both scroll inside a viewport capped at 82% of the safe height and stay a
+  single vertical column, so a long entry wraps to a second line instead of the card turning into a
+  grid.
 - System bar and IME insets are applied to the panel and dialogs, so the search field and buttons
   stay reachable with the keyboard open.
 - Dialog bodies scroll; action rows stay pinned at the bottom of the dialog.

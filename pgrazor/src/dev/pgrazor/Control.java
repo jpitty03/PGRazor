@@ -1185,8 +1185,8 @@ public final class Control {
         saveSettings();
     }
     // Display only: the quick menu stays a vertical list either way; this hides the labels.
-    // Default true (icons only) so the menu stays a compact icon column; turning it off shows names.
-    private static volatile boolean quickMenuIconsOnly=true;
+    // Default false (icons + labels) so a fresh install shows every entry by name.
+    private static volatile boolean quickMenuIconsOnly;
     public static boolean quickMenuIconsOnly(){return quickMenuIconsOnly;}
     public static void setQuickMenuIconsOnly(boolean value){quickMenuIconsOnly=value;saveSettings();}
     private static volatile int uiScalePercent=100;
@@ -1236,7 +1236,7 @@ public final class Control {
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;
-            quickMenuIconsOnly=true;
+            quickMenuIconsOnly=false;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
             GymAutomationSettings.read(new Properties());
@@ -1259,7 +1259,7 @@ public final class Control {
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",8191);
-                quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","true"));
+                quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));

@@ -13,11 +13,11 @@ import java.util.Locale;
 
 /**
  * Compact vertical quick menu toggled by the R launcher (PGSharp-style). The menu is always a
- * single vertical column; the only display choice is whether each row shows its name beside the
- * icon ({@link Control#quickMenuIconsOnly()}). Icons are the shared {@link MenuIcon} glyphs, also
- * used by the settings home screen. Theme and the walking-speed caption follow {@link Control};
- * map/autowalk/location actions are delegated to the host through {@link Listener} so map handling
- * is never duplicated here.
+ * single vertical column: labels are the default, and icons-only narrows the same card to a slim
+ * centred glyph bar ({@link Control#quickMenuIconsOnly()}). Icons are the shared {@link MenuIcon}
+ * glyphs, also used by the settings home screen. Theme and the walking-speed caption follow
+ * {@link Control}; map/autowalk/location actions are delegated to the host through {@link Listener}
+ * so map handling is never duplicated here.
  */
 public final class QuickMenu {
     public interface Listener {
@@ -99,6 +99,11 @@ public final class QuickMenu {
             default: return 220;
         }
     }
+    /** Icons-only sidebar: a 20 dp glyph with an even, slim gutter either side. */
+    private static final int ICON_BAR_DP = 48;
+    /** Icons-only rows stay compact; labels need the taller shared row height for text. */
+    private static final int ICON_ROW_DP = 44;
+    private int menuWidthDp() { return Control.quickMenuIconsOnly() ? ICON_BAR_DP : cardWidth(); }
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -129,7 +134,7 @@ public final class QuickMenu {
         card.addView(row(SETTINGS, "Settings", true, listener::onSettings, 0));
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(cardWidth()),-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(menuWidthDp()),-2));
 
         // A transient speed pill in the overlay itself: a system Toast queues behind the previous
         // one and can render blank when replaced quickly, so rapid taps would lag or flicker.
@@ -192,20 +197,25 @@ public final class QuickMenu {
     }
 
     /**
-     * Applies the persisted display mode. Both modes keep the same vertical rows, row height and
-     * 20 dp icons; icons-only just hides the name (and walk readout) and centres the glyph, with the
-     * name exposed as a tooltip so a long press still identifies the entry.
+     * Applies the persisted display mode. Labels keep the wide rows; icons-only turns the same rows
+     * into a slim centred icon column: label space is removed, rows shorten, the card narrows to the
+     * glyph plus its gutter, and the hairlines span the full width. The name stays as a tooltip.
      */
     private void applyMode() {
         boolean iconsOnly = Control.quickMenuIconsOnly();
         if (modeApplied && iconsOnly == appliedIconsOnly) return;
         modeApplied = true; appliedIconsOnly = iconsOnly;
+        int rowHeight = iconsOnly ? ICON_ROW_DP : SettingsUi.rowMinHeight(activity);
+        card.setPadding(0, iconsOnly ? 0 : dp(6), 0, iconsOnly ? 0 : dp(6));
+        card.setDividerPadding(iconsOnly ? 0 : dp(12));
+        viewport.setVerticalScrollBarEnabled(!iconsOnly);
         for (Row row : rows) {
             row.labelContainer.setVisibility(iconsOnly ? View.GONE : View.VISIBLE);
             if (row.speed != null) row.speed.setVisibility(iconsOnly ? View.GONE : View.VISIBLE);
+            row.view.setMinimumHeight(dp(rowHeight));
             if (iconsOnly) {
                 row.view.setGravity(Gravity.CENTER);
-                row.view.setPadding(0, dp(4), 0, dp(4));
+                row.view.setPadding(0, 0, 0, 0);
                 row.view.setTooltipText(row.name);
             } else {
                 row.view.setGravity(Gravity.CENTER_VERTICAL);
@@ -264,7 +274,7 @@ public final class QuickMenu {
         android.graphics.Rect safe=UiViewport.bounds(root);
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int width=UiViewportPolicy.menuExtent(dp(cardWidth()),safe.width(),scale);
+        int width=UiViewportPolicy.menuExtent(dp(menuWidthDp()),safe.width(),scale);
         card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         // Keep some of the game visible and let the viewport scroll the rest; it is a menu, not a sheet.
         int height=Math.min(UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale),
