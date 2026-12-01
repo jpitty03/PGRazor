@@ -5,7 +5,7 @@ import java.util.TreeSet;
 
 /** Pure Java account configuration and native wire serialization. */
 public final class SmartCatchPreferences {
-    private boolean enabled, premium=true, curve=true, spinGyms, autoBall, shinyOnly;
+    private boolean enabled, premium=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
     private int ball=1, berry, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
     private String candySpecies="",catchSpecies="";
     private static final int[] BERRIES={0,701,703,705,706,708};
@@ -39,7 +39,7 @@ public final class SmartCatchPreferences {
         berry=number(p,"Berry",0,0,708);if(!validBerry(berry))berry=0;
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         highLevel=number(p,"HighLevel",30,0,50);grade=number(p,"Grade",3,0,3);curve=flag(p,"Curve",true);
-        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,2);shinyOnly=flag(p,"ShinyOnly",false);
+        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,2);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
         String spin=p.getProperty("smartCatchSpinGyms");
         if(spin==null)spin=p.getProperty("gymAutomationSpin");
         spinGyms="true".equals(spin);
@@ -54,6 +54,7 @@ public final class SmartCatchPreferences {
         p.setProperty("smartCatchAutoBall",String.valueOf(autoBall));p.setProperty("smartCatchAutoBallTarget",String.valueOf(autoBallTarget));
         p.setProperty("smartCatchSpinGyms",String.valueOf(spinGyms));p.remove("gymAutomationSpin");
         p.setProperty("smartCatchShinyOnly",String.valueOf(shinyOnly));
+        p.setProperty("smartCatchBackgroundOnly",String.valueOf(backgroundOnly));
         p.setProperty("smartCatchCandySpecies",candySpecies);
         p.setProperty("smartCatchCatchSpecies",catchSpecies);
     }
@@ -82,6 +83,8 @@ public final class SmartCatchPreferences {
     public synchronized int speed(){return speed;}
     /** Catch only shinies: everything is still encountered, but only a shiny is thrown at. Sent to native by Control.smartCatchConfig (version 7). */
     public synchronized boolean shinyOnly(){return shinyOnly;}
+    /** Catch only Pokemon with a background (location, special or natural-art). Sent by Control.smartCatchConfig (version 8). */
+    public synchronized boolean backgroundOnly(){return backgroundOnly;}
     /** Throw variety: 0 off, 1 Excellent & Great, 2 Excellent, Great & Nice, 3 all (with a plain throw). */
     public synchronized int variety(){return variety;}
     public synchronized String candySpecies(){return candySpecies;}

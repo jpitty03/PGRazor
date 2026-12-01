@@ -195,6 +195,7 @@ public final class SmartCatchSettings {
  public static String config(){return prefs.config();}
  static int speed(){return prefs.speed();}
  static boolean shinyOnly(){return prefs.shinyOnly();}
+ static boolean backgroundOnly(){return prefs.backgroundOnly();}
  static boolean vgpHeld(){return false;}
  static String vgpHeldStatus(){return "";}
  public static void read(java.util.Properties p){prefs.read(p);}

@@ -127,6 +127,14 @@ void pure_tests(){
  assert(!s.shiny_only);
  s=parse("7;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;2;1");assert(s.enabled&&s.shiny_only&&s.speed==2&&s.mighty_safari&&s.catch_count==1);
  assert(!parse("7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0").shiny_only&&parse("7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0").enabled);
+ // Version 8: catch only backgrounds appended; version 7 means off.
+ assert(!s.background_only);
+ s=parse("8;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;2;0;1");assert(s.enabled&&s.background_only&&!s.shiny_only&&s.speed==2&&s.catch_count==1);
+ for(const std::string &bad:{"8;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0","8;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;2","8;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;1;","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;1"})assert(!parse(bad).enabled);
+ {PgrSmartSettings r{};assert(pgr_smart_rarity_wanted(&r,false,false));
+  r.shiny_only=1;assert(pgr_smart_rarity_wanted(&r,true,false)&&!pgr_smart_rarity_wanted(&r,false,true));
+  r.background_only=1;assert(pgr_smart_rarity_wanted(&r,false,true)&&pgr_smart_rarity_wanted(&r,true,false)&&!pgr_smart_rarity_wanted(&r,false,false));
+  r.shiny_only=0;assert(pgr_smart_rarity_wanted(&r,false,true)&&!pgr_smart_rarity_wanted(&r,true,false));}
  for(const std::string &bad:{"7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;2","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;-1","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1;","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"6;1;2;0;1;1500;30;3;1;0;75;;;0;0","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;3","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;-1","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;1;","5;1;2;0;1;1500;30;3;1;0;75;;;0;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"5;1;2;0;1;1500;30;3;1;0;75;;;0", "5;1;2;0;1;1500;30;3;1;0;75;;;0;2", "5;1;2;0;1;1500;30;3;1;0;75;;;0;-1", "5;1;2;0;1;1500;30;3;1;0;75;;;0;1;", "4;1;2;0;1;1500;30;3;1;0;75;;;0;1"})assert(!parse(bad).enabled);

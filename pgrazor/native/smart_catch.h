@@ -110,8 +110,8 @@ enum PgrSmartStatus {
 
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
-//   "7;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly"
-// Version 6 omits shinyOnly (defaults off).
+//   "8;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly"
+// Version 7 omits backgroundOnly (defaults off); version 6 also omits shinyOnly.
 // Version 5 omits speed (defaults to normal); version 4 also omits mightySafari (defaults off).
 // The version-3 form (without throw variety), the version-2 form (without the catch-only list) and the version-1 form (also without
 // autoBall/autoTarget) are still accepted, catching every species with auto ball off for version 1.
@@ -136,6 +136,7 @@ struct PgrSmartSettings {
   int32_t  mighty_safari;  // version 5: prefer owned, offered Safari Balls for Mighty Pokemon only
   int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest
   int32_t  shiny_only;     // version 7: encounter as usual, but only a shiny is thrown at
+  int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
 };
 
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
@@ -143,6 +144,13 @@ struct PgrSmartSettings {
 static inline uint64_t pgr_smart_throw_base_ms(int speed) { return speed == 2 ? 500 : speed == 1 ? 800 : 1200; }
 static inline uint64_t pgr_smart_throw_jitter_ms(int speed) { return speed == 2 ? 201 : speed == 1 ? 401 : 601; }
 static inline uint64_t pgr_smart_rescan_ms(int speed) { return speed == 2 ? 1000 : speed == 1 ? 1500 : 2500; }
+
+// "Catch only shinies" / "Catch only backgrounds": with neither on everything is wanted; with one or
+// both on, a Pokemon is wanted when it matches any switched-on one.
+static inline bool pgr_smart_rarity_wanted(const PgrSmartSettings *s, bool shiny, bool background) {
+  if (!s || (!s->shiny_only && !s->background_only)) return true;
+  return (s->shiny_only && shiny) || (s->background_only && background);
+}
 
 // Catch-only list: an empty list catches every species.
 static inline bool pgr_smart_catch_wanted(const PgrSmartSettings *s, int species) {
