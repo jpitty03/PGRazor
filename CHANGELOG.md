@@ -34,6 +34,12 @@
 
 - Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
 
+## Unreleased
+
+### New features
+
+- **Export owned Pokemon:** Add an Export owned Pokemon button under Settings > Pokémon & Transfer > Tools that writes your storage to `pokemon-dump.json` and `pokemon-pvpoke.csv` in `Download/PGRazor/` on Android 10+ (app-specific storage on older Android).
+
 ## v0.3.10
 
 [Full release notes](docs/releases/v0.3.10.md)
