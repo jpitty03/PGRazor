@@ -1,0 +1,577 @@
+#include "dailies.h"
+#include "dailies_policy.h"
+#include "game_bindings.h"
+#include "shared_metadata.h"
+#include "runtime_bootstrap.h"
+#include "runtime_metadata.h"
+#include "runtime_transport.h"
+#include <android/log.h>
+#include <dlfcn.h>
+#include <unistd.h>
+#include <time.h>
+#include <cstring>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+// EZ Button Dailies. Java runs the list and sends one step at a time; this controller does that step
+// through the game's own services and reports back:
+//   BOX    IIapService: buys only an item that is free in every currency, has no store (real money)
+//          listing and still has a daily purchase left (dailies_policy.h free_claimable). Coins are
+//          compared before and after.
+//   BUDDY  IBuddyRpcService Pet / Feed and the snapshot session (CheckPhotobomb, then
+//          CompleteSnapshotSession), each only while today's hearts for it are open
+//          (BuddyObservedData.TodayStatsShownHearts). A photobomb offered by CheckPhotobomb is
+//          confirmed so the Smeargle appears on the map.
+//   MEGA   IPokemonBag.MegaEvolvePokemon for the Pokemon rested longest whose Mega costs no energy now
+//          (IMegaEvoCostService.CalculateMegaEnergyCost == 0). Nothing happens while a Mega is active.
+//   RAID   IRaidRpcService.AwardFreeRaidTicket for the nearest gym with a raid, as the raid screen does
+//          when opened; skipped while the bag already holds a free Raid Pass.
+//   STAMP  IQuestService.CompleteQuest for one completed field research task, only while today's stamp
+//          is still open; other completed tasks stay banked.
+// Everything is resolved by name with reflection; no hooks and no UI presses.
+namespace {
+using namespace pgr_shared_meta;
+using namespace pgr_dailies;
+
+struct Failure {std::string where;};
+void require(bool ok,const char *where){if(!ok)throw Failure{where};}
+template<class F>F fn(void *p){require(p!=nullptr,"missing runtime export");return reinterpret_cast<F>(p);}
+PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
+uint64_t owner=0,finished_token=0;bool busy=false;
+uint64_t clock_ms(clockid_t c=CLOCK_BOOTTIME){timespec t{};clock_gettime(c,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
+void *exp(const char *name){std::string n="il2cpp_";n+=name;void *p=dlsym(boot.handle,n.c_str());require(p,name);return p;}
+struct Root {
+ uintptr_t h=0;
+ Root()=default;explicit Root(void *v){if(v){h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(v,0);require(h,"GC root");}}
+ Root(const Root&)=delete;Root& operator=(const Root&)=delete;
+ Root(Root &&r) noexcept:h(r.h){r.h=0;}
+ Root& operator=(Root &&r) noexcept {if(this!=&r){reset();h=r.h;r.h=0;}return *this;}
+ ~Root(){reset();}void reset(){if(h){fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(h);h=0;}}
+ void *get()const{return h?fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(h):nullptr;}
+ explicit operator bool()const{return get()!=nullptr;}
+};
+void *klass(void *o){require(o,"null object");return fn<void*(*)(void*)>(boot.runtime.object_get_class)(o);}
+void *cls(const char *ns,const char *name){
+ static std::map<std::string,void*> cache;std::string key=std::string(ns)+"."+name;auto it=cache.find(key);if(it!=cache.end())return it->second;
+ const auto *api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));require(api,"metadata API");
+ PgrMetaClassQuery q{};q.version=1;q.size=sizeof(q);q.name_space=ns;q.name=name;q.canonical_match=PGR_MD_MATCH_EXACT;
+ PgrMetaClassResult out{};require(api->resolve_class(&q,&out)==0,name);return cache[key]=const_cast<void*>(out.klass);
+}
+std::string class_name(void *o){return fn<const char*(*)(void*)>(exp("class_get_name"))(klass(o));}
+void *find_field(void *k,const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);require(f,name);require(!(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10),name);return f;}
+void *field_class(void *f){void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));require(k,"field class");return k;}
+template<class T>T field(void *o,const char *name){T v{};fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,find_field(klass(o),name),&v);return v;}
+template<class T>void put(void *o,const char *name,T value){fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(o,find_field(klass(o),name),&value);}
+void *method(void *k,const char *name,int count){void *m=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(k,name,count);require(m,name);return m;}
+void *invoke(void *m,void *o,void **args=nullptr){void *ex=nullptr;void *v=fn<void*(*)(void*,void*,void**,void**)>(boot.runtime.runtime_invoke)(m,o,args,&ex);require(!ex,"managed call failed");return v;}
+void *call(void *o,const char *name,int n=0,void **args=nullptr){return invoke(method(klass(o),name,n),o,args);}
+template<class T>T unbox(void *o){require(o,"boxed value");T v{};auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(o);require(p,"boxed value");std::memcpy(&v,p,sizeof(v));return v;}
+template<class T>T get(void *o,const char *getter){return unbox<T>(call(o,getter));}
+// A managed string as UTF-8.
+std::string text(void *s){
+ if(!s)return {};const int n=fn<int(*)(void*)>(exp("string_length"))(s);if(n<=0||n>256)return {};
+ const uint16_t *p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(s);std::string out;
+ for(int i=0;i<n;++i){
+  uint32_t c=p[i];
+  if(c>=0xD800&&c<0xDC00&&i+1<n&&p[i+1]>=0xDC00&&p[i+1]<0xE000){c=0x10000+((c-0xD800)<<10)+(p[i+1]-0xDC00);++i;}
+  else if(c>=0xD800&&c<0xE000)c='?';
+  if(c<0x80)out+=char(c);
+  else if(c<0x800){out+=char(0xC0|(c>>6));out+=char(0x80|(c&0x3F));}
+  else if(c<0x10000){out+=char(0xE0|(c>>12));out+=char(0x80|((c>>6)&0x3F));out+=char(0x80|(c&0x3F));}
+  else{out+=char(0xF0|(c>>18));out+=char(0x80|((c>>12)&0x3F));out+=char(0x80|((c>>6)&0x3F));out+=char(0x80|(c&0x3F));}
+ }
+ return out;
+}
+Root managed_string(const std::string &s){return Root(fn<void*(*)(const char*)>(boot.runtime.string_new)(s.c_str()));}
+void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
+Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
+Root resolve(void *contract){
+ Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
+ Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
+}
+Root resolve(const char *ns,const char *name){return resolve(cls(ns,name));}
+int literal(void *k,const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);require(f,name);require((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)==0x8050,name);int n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&n);return n;}
+// The name of an enum value, for messages ("Success", "ErrorDailyTicketAlreadyAwarded").
+std::string literal_name(void *k,int value){
+ void *iter=nullptr;
+ while(auto f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
+  if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;
+  int n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&n);
+  if(n==value)return fn<const char*(*)(void*)>(exp("field_get_name"))(f);
+ }
+ return "value "+std::to_string(value);
+}
+// An enum field of a response: its value and literal name.
+int enum_field(void *o,const char *name,std::string *label=nullptr){
+ void *f=find_field(klass(o),name);int v=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&v);
+ if(label)*label=literal_name(field_class(f),v);return v;
+}
+size_t array_length(void *a){return a?fn<size_t(*)(void*)>(exp("array_length"))(a):0;}
+void *element(void *a,size_t i){return reinterpret_cast<void**>(static_cast<char*>(a)+32)[i];}
+int list_count(void *list){return get<int32_t>(list,"get_Count");}
+Root list_item(void *list,int i){void *args[]={&i};return Root(call(list,"get_Item",1,args));}
+int64_t server_now(){return unbox<int64_t>(invoke(method(cls("Niantic.Holoholo","TimeUtil"),"ServerNowMs",0),nullptr));}
+// Promise state read by name: 0 waiting, 1 failed, 2 done. ref: a reference result; number: a
+// value-type result (an enum such as PurchaseResult).
+int promise_state(void *p,Root *ref,int32_t *number){
+ void *k=klass(p);
+ void *fc=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,"completeCalled");
+ void *fe=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,"errorCalled");
+ require(fc&&fe,"promise shape");
+ bool done=false,error=false;
+ fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(p,fc,&done);fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(p,fe,&error);
+ if(error)return 1;if(!done)return 0;
+ void *fv=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,"completedValue");
+ if(!fv)return 2;
+ void *vk=field_class(fv);
+ if(fn<bool(*)(void*)>(boot.meta.class_is_valuetype)(vk)){int64_t raw=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(p,fv,&raw);if(number)*number=int32_t(raw);}
+ else{void *v=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(p,fv,&v);if(ref)*ref=Root(v);if(!v)return 1;}
+ return 2;
+}
+
+struct Permission {Command command;bool valid=false,allowed=false;};
+Permission permission(){
+ Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
+ PgrRuntimeTransportSample a{},z{};if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
+ char s[128]{};uint32_t n=0;int ready=0;
+ if(tr->get_string(12,s,sizeof(s),&n)||n>=sizeof(s)||!parse(s,n,p.command))return p;
+ tr->get_bool(12,&ready);
+ if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
+ p.valid=true;p.allowed=ready==1;return p;
+}
+
+enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,MEGA_EVOLVE,RAID_PASS,QUEST};
+struct Session {
+ Command command;bool active=false,canceled=false;std::string account;
+ Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0;
+ // BOX
+ std::vector<std::string> bought;int box_tries=0,coins=-1;std::string box_title;
+ // BUDDY
+ uint64_t buddy=0;bool stats_fresh=false,final_stats=false,petted=false,snapped=false,feed_noted=false;int fed=0,feed_hearts_before=-1;
+ int64_t snapshot_started=0;uint64_t photobomb=0;std::vector<std::string> notes;
+ // MEGA
+ std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
+ // STAMP
+ std::string quest_template;
+};
+Session session;
+
+std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
+void emit(const std::string &json){
+ __android_log_print(ANDROID_LOG_INFO,"PGRazor","[ez-dailies] %s",json.c_str());
+ auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
+ PgrRuntimeTransportString strings[]={{"ez-dailies",10},{json.c_str(),uint32_t(json.size())}};
+ if(tr->emit(19,nullptr,0,strings,2))session.canceled=true;
+}
+std::string head(const char *phase){return "{\"token\":"+quote(std::to_string(session.command.token))+",\"step\":"+std::to_string(session.command.step)+",\"phase\":"+quote(phase);}
+void status(const char *phase,const std::string &message){emit(head(phase)+",\"message\":"+quote(message)+"}");}
+// Diagnostics only go to the log.
+void diag(const std::string &detail){emit(head("info")+",\"detail\":"+quote(detail)+"}");}
+void finish(const char *phase,const std::string &message){status(phase,message);finished_token=session.command.token;session=Session{};}
+void check_permission(){
+ auto p=permission();
+ require(p.valid&&p.allowed&&p.command.token==session.command.token&&p.command.step==session.command.step&&!session.canceled,"Stopped before the request");
+ require(text(call(session.player.get(),"get_PlayerId"))==session.account,"Account changed; stopped");
+}
+void submit(Wait wait,Root promise){require(bool(promise),"The game did not take the request");session.promise=std::move(promise);session.wait=wait;session.since=clock_ms();}
+
+// ---- BOX -------------------------------------------------------------------------------------------
+int iap_coins(void *iap){return get<int32_t>(iap,"get_Coins");}
+ShopItem shop_item(void *item){
+ ShopItem s;
+ Root data(call(item,"get_OriginalData"));require(bool(data),"Shop item data");
+ s.vendor=get<bool>(item,"get_IsVendorItem")||call(data.get(),"get_VendorInfo")!=nullptr;
+ s.can_buy=get<bool>(item,"get_CanBePurchased");s.expired=get<bool>(item,"get_HasExpired");
+ s.web_sku=get<bool>(item,"get_HasWebSku");s.gift=get<bool>(item,"get_IsGift");
+ {const std::string category=literal_name(cls("Holoholo.Rpc","HoloIapItemCategory"),get<int32_t>(item,"get_Category"));
+  s.box=category=="IapCategoryFree"||category=="IapCategoryBundle"||category=="IapCategoryItems";
+  if(get<int32_t>(item,"get_CoinCost")==0)s.category=category;}
+ s.coin_cost=get<int32_t>(item,"get_CoinCost");s.limit=get<int32_t>(item,"get_PurchaseLimit");s.purchased=get<int32_t>(item,"get_PurchaseCount");
+ // Every listed virtual currency price, unknown currencies included: the dictionary's own Values copied
+ // into an int[] (enumerating a struct enumerator through reflection does not advance).
+ if(void *prices=call(data.get(),"get_VirtualCurrencyPrice")){
+  Root dict(prices);const int count=get<int32_t>(dict.get(),"get_Count");require(count>=0&&count<=16,"price count");
+  if(count>0){
+   Root values(call(dict.get(),"get_Values"));require(bool(values),"price values");
+   Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(cls("System","Int32"),uintptr_t(count)));require(bool(array),"price copy");
+   int zero=0;void *args[]={array.get(),&zero};call(values.get(),"CopyTo",2,args);
+   for(int i=0;i<count;++i){int32_t v=0;std::memcpy(&v,static_cast<char*>(array.get())+32+size_t(i)*4,sizeof(v));s.prices.push_back(v);}
+  }
+ }
+ return s;
+}
+void box_step(){
+ Root iap=resolve("Niantic.Holoholo.Storefront","IIapService");require(bool(iap),"Shop service unavailable");
+ if(!get<bool>(iap.get(),"get_HasLoadedCatalog")){
+  if(clock_ms()-session.started>20000){finish("skipped","The Shop has not loaded; open it once, then try again");return;}
+  session.next=clock_ms()+1000;return;
+ }
+ Root items(call(iap.get(),"get_IapItems"));require(bool(items),"Shop items unavailable");
+ const int n=list_count(items.get());require(n>=0&&n<=2000,"Shop item count");
+ int claimed=0,unreadable=0;Root pick;std::string title;std::string catalog;
+ for(int i=0;i<n;++i){
+  Root item=list_item(items.get(),i);if(!item)continue;
+  ShopItem s;try{s=shop_item(item.get());}catch(const Failure &e){++unreadable;if(unreadable==1)diag("shop item unreadable: "+e.where);continue;}
+  const std::string sku=text(call(item.get(),"get_Sku")),name=text(call(item.get(),"get_Title"));
+  if(s.coin_cost==0&&catalog.size()<1500){
+   std::string prices;for(int v:s.prices)prices+=(prices.empty()?"":"+")+std::to_string(v);
+   catalog+=sku+"="+std::to_string(s.coin_cost)+(s.vendor?"v":"")+(s.can_buy?"":"x")+"["+prices+"]"+std::to_string(s.purchased)+"/"+std::to_string(s.limit)+(s.category.empty()?"":" "+s.category)+(name.empty()?"":"'"+name+"'")+" ";
+  }
+  bool done_before=false;for(auto &b:session.bought)done_before=done_before||b==sku;
+  if(free_claimed(s)||done_before){++claimed;continue;}
+  if(!pick&&free_claimable(s)){pick=std::move(item);title=name.empty()?sku:name;}
+ }
+ if(session.box_tries==0)diag("shop "+std::to_string(n)+" items, "+std::to_string(unreadable)+" unreadable (free ones: sku=coins v:store x:not buyable [prices] bought/limit category): "+catalog);
+ if(!pick){
+  if(!session.bought.empty())finish("done","Claimed "+session.box_title);
+  else if(claimed)finish("done","Already claimed today");
+  else finish("skipped","No free box in the Shop: already claimed today, or none offered");
+  return;
+ }
+ require(session.box_tries<3,"Free box not confirmed after 3 tries");
+ ++session.box_tries;check_permission();
+ session.coins=iap_coins(iap.get());session.box_title=title;
+ session.bought.push_back(text(call(pick.get(),"get_Sku")));
+ diag("buying free item '"+title+"', coins "+std::to_string(session.coins));
+ void *args[]={pick.get()};submit(BUY,Root(call(iap.get(),"Buy",1,args)));
+ status("running","Claiming "+title);
+}
+void box_result(int state,int32_t result){
+ Root iap=resolve("Niantic.Holoholo.Storefront","IIapService");require(bool(iap),"Shop service unavailable");
+ const int coins=iap_coins(iap.get());
+ if(session.coins>=0&&coins<session.coins){finish("error","Coins went down from "+std::to_string(session.coins)+" to "+std::to_string(coins)+"; stopped");return;}
+ const std::string name=state==2?literal_name(cls("Niantic.Platform.InAppPurchases","PurchaseResult"),result):"no answer";
+ diag("free item result "+name);
+ if(state!=2||name!="Success"){finish("error","The Shop refused the free box: "+name);return;}
+ session.next=clock_ms()+1500;  // the catalog refreshes its purchase counts
+}
+
+// ---- BUDDY -----------------------------------------------------------------------------------------
+Root buddy_stats(){Root s=resolve("Niantic.Holoholo.Buddy","IBuddyStatsService");return s?Root(call(s.get(),"get_BuddyStats")):Root{};}
+uint64_t current_buddy(){
+ Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(bool(svc),"Buddy service unavailable");
+ if(!get<bool>(svc.get(),"get_HasBuddy"))return 0;
+ Root b(call(svc.get(),"get_BuddyPokemon"));return b?field<uint64_t>(b.get(),"BuddyPokemonId"):0;
+}
+// Today's hearts for one category, and how many are earned.
+Hearts category_hearts(void *stats,const char *category,int *earned=nullptr){
+ if(earned)*earned=0;
+ Root today(field<void*>(stats,"TodayStatsShownHearts"));if(!today)return UNKNOWN;
+ Root map(field<void*>(today.get(),"BuddyShownHeartsPerCategory"));if(!map)return UNKNOWN;
+ int key=literal(cls("Holoholo.Rpc","BuddyActivityCategory"),category);void *args[]={&key};
+ if(!unbox<bool>(call(map.get(),"ContainsKey",1,args)))return UNKNOWN;
+ Root list(call(map.get(),"get_Item",1,args));if(!list)return UNKNOWN;
+ Root types(field<void*>(list.get(),"BuddyShownHeartTypes"));if(!types)return UNKNOWN;
+ const int n=list_count(types.get());require(n>=0&&n<=16,"heart count");
+ std::vector<int> values;
+ for(int i=0;i<n;++i){void *a[]={&i};int v=unbox<int32_t>(call(types.get(),"get_Item",1,a));values.push_back(v);if(earned&&v!=0)++*earned;}
+ return hearts(values,0);  // BuddyHeartUnset
+}
+bool hungry(void *s){void *args[]={s};if(unbox<bool>(invoke(h(H_BD_M_COOLDOWN),nullptr,args)))return false;
+ float remain=unbox<float>(invoke(h(H_BD_M_REMAINING),nullptr,args)),full=unbox<float>(invoke(h(H_BD_M_FULLNESS),nullptr,args));
+ return std::isfinite(remain)&&std::isfinite(full)&&remain<=0&&full<1;
+}
+// The plainest berry the bag holds: Nanab, Razz, Pinap, Wepar, Bluk. Golden and silver berries are kept.
+int treat(){
+ Root bag=resolve("Niantic.Holoholo","IItemBag");require(bool(bag),"Item bag unavailable");
+ for(const char *name:{"NanabBerry","RazzBerry","PinapBerry","WeparBerry","BlukBerry"}){
+  int id=literal(cls("Holoholo.Rpc","Item"),name);void *args[]={&id};
+  if(unbox<int32_t>(call(bag.get(),"GetItemCount",1,args))>0)return id;
+ }
+ return 0;
+}
+Root snapshot_request(){
+ Root service=resolve("Niantic.Holoholo.ARPhoto","IARPhotoRpcService");require(bool(service),"Snapshot service unavailable");
+ Root rpc(field<void*>(service.get(),PGR_GAME_BUDDY_EMOTION_CPP_EJBD_NAME));require(bool(rpc),"Snapshot RPC");
+ Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","CompleteSnapshotSessionProto")));call(req.get(),".ctor");
+ put<uint64_t>(req.get(),"PhotoPokemonId",session.buddy);put<int32_t>(req.get(),"NumPhotosTaken",1);put<int64_t>(req.get(),"SnapshotSessionStartTime",session.snapshot_started);
+ void *open=method(klass(rpc.get()),"SendRpc",5);require(fn<bool(*)(void*)>(boot.meta.method_is_generic)(open),"generic snapshot RPC");
+ Root reflected(fn<void*(*)(void*,void*)>(exp("method_get_object"))(open,klass(rpc.get())));Root types(fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(cls("System","Type"),2));
+ void *ks[]={klass(req.get()),cls("Holoholo.Rpc","CompleteSnapshotSessionOutProto")};
+ for(int i=0;i<2;i++){Root t=type_object(ks[i]);void **slot=reinterpret_cast<void**>(static_cast<char*>(types.get())+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types.get(),slot,t.get());}
+ void *args[]={types.get()};session.reflection=Root(call(reflected.get(),"MakeGenericMethod",1,args));void *closed=fn<void*(*)(void*)>(exp("method_get_from_reflection"))(session.reflection.get());
+ require(closed&&fn<bool(*)(void*)>(boot.meta.method_is_inflated)(closed),"closed snapshot RPC");
+ int id=literal(cls("Holoholo.Rpc","Method"),"CompleteSnapshotSession"),zero=0,timeout=10000;void *send[]={&id,req.get(),&zero,&timeout,&zero};
+ return Root(invoke(closed,rpc.get(),send));
+}
+std::string buddy_summary(void *stats){
+ int a=0,b=0,c=0;
+ const Hearts feed=category_hearts(stats,"BuddyCategoryFeed",&a),care=category_hearts(stats,"BuddyCategoryCare",&b),snap=category_hearts(stats,"BuddyCategorySnapshot",&c);
+ auto mark=[](Hearts h){return h==FULL?"done":h==OPEN?"open":"?";};
+ return std::string("Treat ")+mark(feed)+", Play "+mark(care)+", Snapshot "+mark(snap);
+}
+void buddy_step(){
+ const unsigned o=session.command.options;
+ if(!session.buddy){
+  session.buddy=current_buddy();if(!session.buddy){finish("skipped","No buddy");return;}
+ }else require(current_buddy()==session.buddy,"Buddy changed; stopped");
+ Root rpc=resolve("Niantic.Holoholo.Buddy","IBuddyRpcService");require(bool(rpc),"Buddy service unavailable");
+ if(!session.stats_fresh){check_permission();submit(STATS,Root(call(rpc.get(),"RequestBuddyStats")));return;}
+ Root s=buddy_stats();require(s&&class_name(s.get())=="BuddyObservedData","Buddy data unavailable");
+ if(session.final_stats){
+  std::string text=buddy_summary(s.get());
+  if(session.fed>0&&session.fed<99)session.notes.insert(session.notes.begin(),"gave "+std::to_string(session.fed)+(session.fed==1?" treat":" treats"));
+  for(auto &n:session.notes)text+="; "+n;
+  finish("done",text);return;
+ }
+ if((o&PLAY)&&!session.petted&&category_hearts(s.get(),"BuddyCategoryCare")!=FULL){
+  session.petted=true;check_permission();submit(PET,Root(call(rpc.get(),"Pet")));status("running","Playing with your buddy");return;
+ }
+ int earned=0;const Hearts feed=category_hearts(s.get(),"BuddyCategoryFeed",&earned);
+ if(session.feed_hearts_before<0)session.feed_hearts_before=earned;
+ if((o&FEED)&&feed!=FULL&&session.fed<12&&hungry(s.get())){
+  const int berry=treat();
+  if(berry){
+   ++session.fed;check_permission();int one=1;int item=berry;void *args[]={&item,&one};
+   submit(FEED,Root(call(rpc.get(),"Feed",2,args)));status("running","Giving your buddy a treat");return;
+  }
+  session.notes.push_back("no plain berries for treats");
+ }else if((o&FEED)&&feed!=FULL&&!session.feed_noted&&session.fed<12){
+  session.feed_noted=true;session.notes.push_back(session.fed?"buddy is full now":"treat not given: buddy isn't hungry yet");
+ }
+ if((o&SNAPSHOT)&&!session.snapped&&category_hearts(s.get(),"BuddyCategorySnapshot")!=FULL){
+  session.snapped=true;check_permission();
+  session.snapshot_started=server_now();require(session.snapshot_started>0,"Server clock unavailable");
+  Root service=resolve("Niantic.Holoholo.ARPhoto","IARPhotoRpcService");require(bool(service),"Snapshot service unavailable");
+  int context=literal(cls("Holoholo.Rpc","ArContext"),"SingleplayerBuddy");uint64_t buddy=session.buddy;void *args[]={&buddy,&context};
+  submit(CHECK_PHOTO,Root(call(service.get(),"CheckPhotobomb",2,args)));status("running","Taking a buddy snapshot");return;
+ }
+ // Everything asked for is done or not possible: read today's hearts once more.
+ session.final_stats=true;session.stats_fresh=false;session.next=clock_ms()+1000;
+}
+void buddy_result(int state,Root &value){
+ const Wait wait=session.wait;
+ if(wait==STATS){require(state==2,"Buddy stats did not load");session.stats_fresh=true;return;}
+ if(wait==PHOTOBOMB){
+  std::string label;if(state==2&&value)enum_field(value.get(),"Status",&label);
+  session.notes.push_back(label=="Success"?"Smeargle photobomb: look for it on the map":"Smeargle photobomb not confirmed ("+(label.empty()?std::string("no answer"):label)+")");
+  session.stats_fresh=false;return;
+ }
+ require(state==2&&value,"The game did not answer");
+ if(wait==CHECK_PHOTO){
+  std::string label;enum_field(value.get(),"Status",&label);
+  if(label!="Success"){session.notes.push_back("snapshot refused: "+label);return;}
+  session.photobomb=field<uint64_t>(value.get(),"EncounterId");
+  diag("snapshot session started, photobomb encounter "+std::to_string(session.photobomb));
+  check_permission();submit(SNAPSHOT,snapshot_request());return;
+ }
+ if(wait==SNAPSHOT){
+  std::string label;enum_field(value.get(),"Status",&label);
+  if(label!="Success")session.notes.push_back("snapshot refused: "+label);
+  if(label=="Success"&&session.photobomb&&(session.command.options&PHOTOBOMB)){
+   Root service=resolve("Niantic.Holoholo.ARPhoto","IARPhotoRpcService");require(bool(service),"Snapshot service unavailable");
+   uint64_t encounter=session.photobomb;void *args[]={&encounter};check_permission();
+   submit(PHOTOBOMB,Root(call(service.get(),"ConfirmPhotobomb",1,args)));return;
+  }
+  if(label=="Success")session.notes.push_back("snapshot taken");
+  if(label=="Success"&&!session.photobomb)session.notes.push_back("no photobomb today");
+  session.stats_fresh=false;return;
+ }
+ std::string label;enum_field(value.get(),"Result",&label);
+ if(label!="Success"){session.notes.push_back(std::string(wait==PET?"play":"treat")+" refused: "+label);if(wait==FEED)session.fed=99;}
+ else if(wait==PET)session.notes.push_back("played");
+ session.stats_fresh=false;
+}
+
+// ---- MEGA ------------------------------------------------------------------------------------------
+std::string species_name(int species){
+ try{Root i18n=resolve("Niantic.Holoholo.Internationalization","II18n");if(i18n){void *args[]={&species};return text(call(i18n.get(),"PokemonName",1,args));}}catch(const Failure&){}
+ return "#"+std::to_string(species);
+}
+void mega_step(){
+ Root bag=resolve("Niantic.Holoholo","IPokemonBag");Root gm=resolve("","IGameMasterData");Root costs=resolve("Niantic.Holoholo.Services","IMegaEvoCostService");
+ require(bag&&gm&&costs,"Mega services unavailable");
+ void *pokemon_class=cls("Holoholo.Rpc","PokemonProto");
+ Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
+ const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
+ Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
+ int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
+ std::vector<Mega> megas;std::vector<int> forms;std::string active;
+ void *cost_m=method(klass(costs.get()),"CalculateMegaEnergyCost",2);
+ void *cooldown_m=nullptr;{void *iter=nullptr;while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(klass(costs.get()),&iter)){
+  if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),"IsTempEvoOnCooldown")==0&&fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==2){cooldown_m=m;break;}}}
+ require(cooldown_m,"Mega cooldown check");
+ for(int i=0;i<n;++i){
+  void *p=element(array.get(),size_t(i));if(!p||klass(p)!=pokemon_class)continue;
+  if(get<bool>(p,"get_IsMegaEvolved")){active=species_name(get<int32_t>(p,"get_PokemonId"));continue;}
+  if(!get<bool>(p,"get_HasMegaEvolvedBefore"))continue;
+  void *ga[]={gm.get()};Root branches(call(p,"GetAllMegaEvoBranches",1,ga));if(!branches)continue;
+  const size_t nb=array_length(branches.get());
+  for(size_t b=0;b<nb&&b<8;++b){
+   void *branch=element(branches.get(),b);if(!branch)continue;
+   int form=field<int32_t>(branch,"TemporaryEvolution");if(!form)continue;
+   Mega m;m.id=get<uint64_t>(p,"get_Id");m.species=get<int32_t>(p,"get_PokemonId");m.form=form;m.before=true;
+   m.deployed=get<bool>(p,"get_IsDeployed");m.active=false;
+   m.rested_ms=get<int64_t>(p,"get_MsSinceLastMegaEvo");
+   void *ca[]={p,branch};void *boxed=invoke(cost_m,costs.get(),ca);m.cost=boxed?unbox<int32_t>(boxed):-1;
+   void *oa[]={p,&form};m.cooldown=unbox<bool>(invoke(cooldown_m,costs.get(),oa));
+   bool tried=false;for(uint64_t t:session.mega_tried)tried=tried||t==m.id;
+   if(!tried)megas.push_back(m);
+  }
+ }
+ if(!session.mega_scanned){
+  std::string list;for(auto &c:megas)if(list.size()<1200)list+=species_name(c.species)+" form "+std::to_string(c.form)+" cost "+std::to_string(c.cost)+(c.cooldown?" cooldown":"")+(c.deployed?" deployed":"")+" rested "+std::to_string(c.rested_ms/3600000)+"h; ";
+  diag("mega candidates: "+list+(active.empty()?"":"active: "+active));
+  session.mega_scanned=true;session.replaced=active;
+ }
+ // Every free rested Mega, one at a time (rested longest first). Only one Mega can be active, so each
+ // ends the one before it and the last one stays Mega Evolved.
+ const int pick=session.mega_tried.size()<20?pick_mega(megas):-1;
+ if(pick<0){
+  if(session.mega_done.empty()&&session.mega_failed.empty()){finish("skipped",megas.empty()&&session.mega_tried.empty()?"No Pokémon has Mega Evolved before":active.empty()?"No rested Mega is free yet":active+" is Mega Evolved and no other rested Mega is free");return;}
+  std::string text;
+  for(auto &d:session.mega_done)text+=(text.empty()?"Mega Evolved ":", ")+d;
+  if(!session.mega_done.empty()&&!session.replaced.empty())text+=" ("+session.replaced+"'s Mega ended)";
+  for(auto &f:session.mega_failed)text+=(text.empty()?"":"; ")+f;
+  finish(session.mega_done.empty()?"error":"done",text);return;
+ }
+ const Mega &m=megas[size_t(pick)];
+ Root target;
+ for(int i=0;i<n&&!target;++i){void *p=element(array.get(),size_t(i));if(p&&klass(p)==pokemon_class&&get<uint64_t>(p,"get_Id")==m.id)target=Root(p);}
+ require(bool(target),"Mega Pokémon not found");
+ Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","MegaEvolvePokemonProto")));call(req.get(),".ctor");
+ put<uint64_t>(req.get(),"PokemonId",m.id);put<int32_t>(req.get(),"TempEvoId",m.form);put<bool>(req.get(),"Preview",false);
+ {void *f=find_field(klass(req.get()),"ClientContext");int ctx=literal(field_class(f),"PokemonDetails");fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(req.get(),f,&ctx);}
+ session.mega_name=species_name(m.species);session.mega_id=m.id;session.mega_tried.push_back(m.id);
+ diag("mega evolving "+session.mega_name+" form "+std::to_string(m.form)+" rested "+std::to_string(m.rested_ms/3600000)+" h");
+ check_permission();void *args[]={target.get(),req.get()};
+ submit(MEGA_EVOLVE,Root(call(bag.get(),"MegaEvolvePokemon",2,args)));status("running","Mega Evolving "+session.mega_name);
+}
+void mega_result(int state,Root &value){
+ std::string label="no answer";if(state==2&&value)enum_field(value.get(),"Result",&label);
+ if(label=="Success")session.mega_done.push_back(session.mega_name);
+ else session.mega_failed.push_back(session.mega_name+" refused: "+label);
+ session.next=clock_ms()+1500;  // let the bag update before the next one
+}
+
+// ---- RAID ------------------------------------------------------------------------------------------
+void raid_step(){
+ Root bag=resolve("Niantic.Holoholo","IItemBag");require(bool(bag),"Item bag unavailable");
+ int pass=literal(cls("Holoholo.Rpc","Item"),"FreeRaidTicket");void *pa[]={&pass};
+ if(unbox<int32_t>(call(bag.get(),"GetItemCount",1,pa))>0){finish("done","You already have a free Raid Pass");return;}
+ void *gym_class=cls("Niantic.Holoholo.Gym","MapGym");
+ static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
+ Root type=type_object(gym_class);void *fa[]={type.get()};Root gyms(invoke(find,nullptr,fa));
+ const int64_t now=server_now();std::string best;double best_m=1e18;
+ const size_t n=array_length(gyms.get());
+ for(size_t i=0;i<n&&i<400;++i){
+  void *g=element(gyms.get(),i);if(!g)continue;
+  try{
+   Root fort(call(g,"get_FortData"));if(!fort)continue;
+   Root raid(field<void*>(fort.get(),"RaidInfo"));if(!raid)continue;
+   if(field<int64_t>(raid.get(),"RaidEndMs")<=now+60000)continue;
+   const double m=distance_m(session.command.latitude,session.command.longitude,field<double>(fort.get(),"Latitude"),field<double>(fort.get(),"Longitude"));
+   if(m<best_m){best_m=m;best=text(field<void*>(fort.get(),"FortId"));}
+  }catch(const Failure&){continue;}
+ }
+ if(best.empty()){finish("skipped","No raid nearby; try again near a raid");return;}
+ Root rpc=resolve("Niantic.Holoholo.Raid","IRaidRpcService");require(bool(rpc),"Raid service unavailable");
+ diag("free raid pass from gym "+best+" at "+std::to_string(int(best_m))+" m");
+ check_permission();Root id=managed_string(best);void *args[]={id.get()};
+ submit(RAID_PASS,Root(call(rpc.get(),"AwardFreeRaidTicket",1,args)));status("running","Collecting the free Raid Pass ("+std::to_string(int(best_m))+" m away)");
+ session.notes.push_back(std::to_string(int(best_m)));
+}
+void raid_result(int state,Root &value){
+ require(state==2&&value,"The game did not answer");
+ std::string label;enum_field(value.get(),"Result",&label);
+ if(label=="Success")finish("done","Collected today's free Raid Pass");
+ else if(label=="ErrorDailyTicketAlreadyAwarded")finish("done","Already collected today");
+ else if(label=="ErrorPlayerOutOfRange")finish("skipped","The nearest raid is too far ("+(session.notes.empty()?std::string("?"):session.notes.back())+" m); go closer and try again");
+ else finish("error","Raid Pass refused: "+label);
+}
+
+// ---- STAMP -----------------------------------------------------------------------------------------
+void stamp_step(){
+ Root quests=resolve("Niantic.Holoholo.Quests","IQuestService");require(bool(quests),"Research service unavailable");
+ require(class_name(quests.get())=="QuestService","Research service identity");
+ Root qp(call(quests.get(),"get_QuestsProto"));require(bool(qp),"Research list unavailable");
+ Root card(field<void*>(qp.get(),"StampCard"));
+ if(card){
+  const int remaining=field<int32_t>(card.get(),"RemainingDailyStamps");
+  std::string stamps;
+  if(void *list=field<void*>(card.get(),"Stamp")){Root keep(list);const int count=list_count(list);
+   for(int i=0;i<count&&i<10;++i){Root st=list_item(list,i);if(st)stamps+=std::to_string(field<uint64_t>(st.get(),"TimestampMs"))+" ";}}
+  diag("stamp card remaining today "+std::to_string(remaining)+", target "+std::to_string(field<int32_t>(card.get(),"Target"))+", stamps at "+stamps+"; now "+std::to_string(server_now()));
+  if(remaining<=0){finish("done","Today's stamp is already earned");return;}
+ }
+ try{Root stamps=resolve("Niantic.Holoholo.Quests","IQuestStampCardService");
+  if(stamps&&get<bool>(stamps.get(),"get_IsStampCardFull")){finish("skipped","Stamp card is full; claim the Research Breakthrough first");return;}}
+ catch(const Failure&){}
+ Root list(field<void*>(qp.get(),"Quest"));require(bool(list),"Research list unavailable");
+ const int n=list_count(list.get());require(n>=0&&n<=200,"Research count");
+ for(int i=0;i<n;++i){
+  Root q=list_item(list.get(),i);if(!q)continue;
+  void *ck=nullptr;{void *f=find_field(klass(q.get()),"QuestContext");ck=field_class(f);}
+  void *sk=nullptr;{void *f=find_field(klass(q.get()),"Status");sk=field_class(f);}
+  if(enum_field(q.get(),"QuestContext")!=literal(ck,"ChallengeQuest")||enum_field(q.get(),"Status")!=literal(sk,"Active"))continue;
+  int target=0;if(void *goal=field<void*>(q.get(),"Goal")){Root g(goal);target=field<int32_t>(g.get(),"Target");}
+  if(target<=0||field<int32_t>(q.get(),"Progress")<target)continue;
+  session.quest_template=text(field<void*>(q.get(),"TemplateId"));
+  Root id(field<void*>(q.get(),"QuestId"));Root sub=managed_string("");bool exclusive=false,bypass=false;
+  struct {uint8_t has;int32_t value;} choice{0,0};uint64_t pokemon=0;void *args[]={id.get(),sub.get(),&exclusive,&choice,&bypass,&pokemon};
+  check_permission();submit(QUEST,Root(call(quests.get(),"CompleteQuest",6,args)));status("running","Claiming a completed field research task");return;
+ }
+ finish("skipped","No completed field research task to claim");
+}
+void stamp_result(int state,Root &value){
+ require(state==2&&value,"The game did not answer");
+ std::string label;enum_field(value.get(),"Status",&label);
+ if(label=="Success")finish("done","Claimed "+session.quest_template+"; today's stamp earned");
+ else finish("error","Claim refused: "+label);
+}
+
+void poll(){
+ Root value;int32_t number=0;const int state=promise_state(session.promise.get(),&value,&number);
+ if(state==0){if(clock_ms()-session.since>=20000)finish("error","No answer from the game; not retried");return;}
+ session.promise.reset();session.reflection.reset();const Wait wait=session.wait;session.wait=NONE;
+ switch(wait){
+  case BUY:box_result(state,number);break;
+  case STATS:case PET:case FEED:case CHECK_PHOTO:case SNAPSHOT:case PHOTOBOMB:session.wait=wait;buddy_result(state,value);if(session.active&&!session.promise)session.wait=NONE;break;
+  case MEGA_EVOLVE:mega_result(state,value);break;
+  case RAID_PASS:raid_result(state,value);break;
+  case QUEST:stamp_result(state,value);break;
+  default:break;
+ }
+}
+void advance(){
+ switch(session.command.step){
+  case BOX:box_step();break;
+  case BUDDY:buddy_step();break;
+  case MEGA:mega_step();break;
+  case RAID:raid_step();break;
+  case STAMP:stamp_step();break;
+  default:finish("skipped","Not available yet");break;
+ }
+}
+}  // namespace
+
+void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
+ if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
+ struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ try{
+  auto p=permission();
+  if(!session.active){
+   if(!p.valid||p.command.token==finished_token)return;
+   if(!p.allowed)return;
+   owner=tid;md=metadata;require(md,"Shared metadata unavailable");
+   auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");
+   session.command=p.command;session.active=true;session.started=clock_ms();
+   session.player=resolve("Niantic.Holoholo","IPlayerService");require(bool(session.player),"Player service unavailable");
+   session.account=text(call(session.player.get(),"get_PlayerId"));require(!session.account.empty(),"Account identity unavailable");
+   status("running","Starting");
+  }
+  if(!p.valid||!p.allowed||p.command.token!=session.command.token||p.command.step!=session.command.step)session.canceled=true;
+  if(session.promise){poll();return;}
+  if(session.canceled){finish("stopped","Stopped");return;}
+  if(clock_ms()-session.started>=180000){finish("error","Step took too long; stopped");return;}
+  if(clock_ms()<session.next)return;
+  advance();
+ }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}
+}
+void pgr_dailies_stop(){
+ if(owner&&owner!=uint64_t(gettid()))return;
+ session.canceled=true;if(!busy&&session.active)finish("stopped","Stopped");
+}
