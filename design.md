@@ -152,10 +152,14 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   a row height, and category pages stay single-column for reading order.
 - Category pages keep their existing sections and rows, restyled. Collapsible sections remain
   collapsible; the only collapsed-by-default section is **Diagnostics** on Accounts & Backup.
-- Dialogs are rounded surface cards on a dimmed backdrop. Their window is prepared before `show()`
-  (`MapTheme.prepare`): the surface background replaces the platform default and a short fade
-  replaces the scale-in, so opening a feature neither flashes nor jumps. Full-screen dialogs
-  (accounts, logs, backups) reuse the same header, title and card treatment as the settings pages.
+- Dialogs are rounded surface cards on a dimmed backdrop. Every dialog is built on the shared
+  themed context (`SettingsUi.dialogContext`, a `DialogWindow`), which does two things for the whole
+  app at once: it holds the stock first frame back until the `OnShowListener` has restyled the
+  dialog, and it swaps the platform scale-in for the short `Animation_Toast` fade on the window
+  before its first layout. `MapTheme.prepare` remains for dialogs that are shown outside that
+  context. Opening a feature therefore neither flashes nor jumps, wherever it is opened from.
+  Full-screen dialogs (accounts, logs, backups) reuse the same header, title and card treatment as
+  the settings pages.
 
 ## 7. Components
 
@@ -169,7 +173,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
+| **Quick menu** | Icon-only card: a four-column grid of square tiles, same surfaces and radius as settings. Each tile is one `MenuIcon` glyph with a `contentDescription` and a ripple; the "Quick menu entries" list in settings shows the same glyph beside each label so the tiles stay recognisable. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and the walk tile keeps the menu open and reports the new speed in a toast. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
@@ -226,8 +230,9 @@ The interface is built for low-end devices and for running over a live game.
 - **No per-tick allocation.** Drawables, colors and formatted strings that depend only on theme or
   state are created when the theme changes, not on each tick. Overlay status pills set their
   background only in `applyTheme()`.
-- **No decorative animation.** Dialogs use the platform fade (`Animation_Toast`) instead of the
-  scale-in, so a feature opens calmly; the only other time-based visual is the search jump flash
+- **No decorative animation.** Every dialog is gated and faded by the shared `DialogWindow`
+  context: one held frame and `Animation_Toast` instead of the scale-in, so a feature opens calmly
+  everywhere without per-call-site work. The only other time-based visual is the search jump flash
   (a `setForeground` change and a delayed clear), which costs one drawable.
 - **Cheap dividers.** Group cards use `LinearLayout` divider drawables rather than per-row spacer
   views.
@@ -249,7 +254,8 @@ The interface is built for low-end devices and for running over a live game.
 - In a short window (height under 480 dp, typically a phone in landscape) the version line and the
   Discord footer are hidden so the scrolling body keeps a usable viewport.
 - The quick menu widens with the window class and scrolls inside a viewport capped at 82% of the
-  safe height; the walk speed moves under its label at large font scales.
+  safe height. It stays a fixed four-column icon grid, so a partial last row keeps the same tile
+  width instead of stretching its glyphs.
 - System bar and IME insets are applied to the panel and dialogs, so the search field and buttons
   stay reachable with the keyboard open.
 - Dialog bodies scroll; action rows stay pinned at the bottom of the dialog.

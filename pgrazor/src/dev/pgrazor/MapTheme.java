@@ -9,6 +9,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.view.WindowInsets;
+import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.CompoundButton;
 import android.widget.TextView;
@@ -42,7 +43,12 @@ final class MapTheme {
         if (dialog == null) return;
         Window w = dialog.getWindow();
         if (w == null) return;
-        w.setBackgroundDrawable(new ColorDrawable(surface()));
+        WindowManager.LayoutParams params = w.getAttributes();
+        // Full-screen dialogs paint their own page background; only floating dialogs need the card
+        // colour before the show listener styles them.
+        if (params == null || params.width != ViewGroup.LayoutParams.MATCH_PARENT || params.height != ViewGroup.LayoutParams.MATCH_PARENT) {
+            w.setBackgroundDrawable(new ColorDrawable(surface()));
+        }
         w.setWindowAnimations(android.R.style.Animation_Toast);
     }
 

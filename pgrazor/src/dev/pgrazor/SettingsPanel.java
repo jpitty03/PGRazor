@@ -101,6 +101,7 @@ final class SettingsPanel {
     private final Button[] pvpRank=new Button[3];
     private final CheckBox[] giftChoices=new CheckBox[3];
     private final CheckBox[] quickMenuChoices=new CheckBox[QuickMenu.CUSTOMIZABLE.length];
+    private final java.util.List<MenuIcon> menuIcons=new java.util.ArrayList<>();
     private final CheckBox[] rocketChoices=new CheckBox[3];
     private final CheckBox[] battleChoices=new CheckBox[10];
     private Runnable buddyRefresh=()->{},smartRefresh=()->{};
@@ -899,12 +900,23 @@ final class SettingsPanel {
         caption(battery, "Turns off shadows, fog, water reflections, grass in encounters, HDR and anti-aliasing, and shows less far detail.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear. This does not turn features on or off. Settings stays visible.");
+        caption(menu,"Choose which entries appear. The quick menu itself shows only the icons. This does not turn features on or off. Settings stays visible.");
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
             final int bit=1<<i;
-            CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);
-            box.setChecked(Control.quickMenuVisible(bit));quickMenuChoices[i]=box;menu.addView(box);
-            box.setOnClickListener(v->{Control.setQuickMenuVisible(bit,box.isChecked());host.refresh();});
+            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));row.setPadding(dp(10),dp(2),dp(6),dp(2));
+            MenuIcon icon=new MenuIcon(activity,QuickMenu.iconFor(i));icon.accent=true;menuIcons.add(icon);
+            row.addView(icon,new LinearLayout.LayoutParams(dp(20),dp(20)));
+            TextView label=text(QuickMenu.CUSTOMIZABLE[i],(int)SettingsUi.TYPE_BODY,ink());label.setLineSpacing(0,1.2f);label.setPadding(dp(12),0,dp(8),0);
+            row.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+            CheckBox box=new CheckBox(activity);box.setChecked(Control.quickMenuVisible(bit));box.setContentDescription(QuickMenu.CUSTOMIZABLE[i]);quickMenuChoices[i]=box;
+            row.addView(box,new LinearLayout.LayoutParams(-2,-2));
+            box.setOnCheckedChangeListener((v,checked)->{if(checked!=Control.quickMenuVisible(bit)){Control.setQuickMenuVisible(bit,checked);host.refresh();}});
+            // The whole row is the hit target, so the entry is easy to toggle on a phone.
+            row.setClickable(true);row.setFocusable(true);row.setBackground(SettingsUi.pressable(activity));
+            row.setOnClickListener(v->box.toggle());
+            row.setTag(SettingsUi.TAG_SEARCH_ROW,QuickMenu.CUSTOMIZABLE[i]);
+            menu.addView(row);
         }
     }
 
@@ -1194,6 +1206,7 @@ final class SettingsPanel {
         if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         for(MenuIcon icon:homeIcons)icon.invalidate();
+        for(MenuIcon icon:menuIcons)icon.invalidate();
         if(backIcon!=null)backIcon.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
         if(themeIcon!=null){themeIcon.setContentDescription(Control.darkTheme()?"Switch to light theme":"Switch to dark theme");themeIcon.invalidate();}
