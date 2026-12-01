@@ -899,8 +899,14 @@ final class SettingsPanel {
         batteryQualitySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryLowQuality())Control.setBatteryLowQuality(checked); });
         caption(battery, "Turns off shadows, fog, water reflections, grass in encounters, HDR and anti-aliasing, and shows less far detail.");
 
+        LinearLayout display = group(page, "Quick menu display mode");
+        Switch iconsOnly = switchRow(display, "Icons only");
+        iconsOnly.setChecked(Control.quickMenuIconsOnly());
+        iconsOnly.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
+        caption(display, "On: the quick menu shows only icons; long-press an icon to see its name. Off: every icon is shown with its name. Changes apply immediately.");
+
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear. The quick menu itself shows only the icons. This does not turn features on or off. Settings stays visible.");
+        caption(menu,"Choose which entries appear. This does not turn features on or off. Settings stays visible.");
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
             final int bit=1<<i;
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);

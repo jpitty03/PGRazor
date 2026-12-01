@@ -6,7 +6,7 @@
 
 - **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
 - **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
-- **Quick menu:** the floating menu is now an icon-only four-column grid. The "Quick menu entries" list in settings shows the matching icon beside each label, and the walk tile keeps the menu open and reports the new speed in a toast.
+- **Quick menu display mode:** the quick menu stays a vertical list and now offers two appearances. **Icons + Labels** is the default, showing each feature's icon and name; **Icons only** hides the labels, centres the icons and shows the name as a long-press tooltip. Switch it under Display & Performance → Quick menu display mode. The choice applies immediately and is remembered across restarts.
 - **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
 - **Calmer openings:** category pages no longer jump when they open, and every feature dialog now fades in on the themed surface instead of the platform scale-in, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically.
 - Settings search and every existing setting keep their current behavior and layout contracts.

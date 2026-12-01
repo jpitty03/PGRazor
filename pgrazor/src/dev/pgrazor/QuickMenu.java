@@ -10,16 +10,17 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Compact icon-only quick menu toggled by the R launcher (PGSharp-style). Icons are the shared
- * {@link MenuIcon} glyphs, also used by the settings home screen; the "Quick menu entries" list
- * shows the same glyph beside each entry, so an icon-only tile is still recognisable. Theme and the
- * walking speed follow {@link Control}; map/autowalk/location actions are delegated to the host
- * through {@link Listener} so map handling is never duplicated here.
+ * Compact vertical quick menu toggled by the R launcher (PGSharp-style). The menu is always a
+ * single vertical column; the only display choice is whether each row shows its name beside the
+ * icon ({@link Control#quickMenuIconsOnly()}). Icons are the shared {@link MenuIcon} glyphs, also
+ * used by the settings home screen. Theme and the walking-speed caption follow {@link Control};
+ * map/autowalk/location actions are delegated to the host through {@link Listener} so map handling
+ * is never duplicated here.
  */
 public final class QuickMenu {
     public interface Listener {
         void onMap();
-        /** Cycles the walk speed and returns the new value (km/h). */
+        /** Cycles the walk speed and returns the new value (km/h); the caption refreshes from it. */
         double onCycleWalkSpeed();
         void onAutoWalk();
         void onGameRoutes();
@@ -59,33 +60,33 @@ public final class QuickMenu {
         }
     }
 
-    /** Tiles per row: four keeps every entry on screen without a text label. */
-    private static final int COLUMNS = 4;
-
-    private static final class Entry {
-        final int kind, bit;
-        final String label;
+    /** One row of the vertical menu, kept so the display mode can be switched without rebuilding. */
+    private static final class Row {
+        final LinearLayout view;
+        final View labelContainer;
+        final TextView label, speed;
+        final MenuIcon icon;
+        final String name;
         final boolean enabled;
-        final Runnable action;
-        Entry(int kind, String label, boolean enabled, Runnable action, int bit) {
-            this.kind = kind; this.label = label; this.enabled = enabled; this.action = action; this.bit = bit;
+        Row(LinearLayout view, View labelContainer, TextView label, TextView speed, MenuIcon icon, String name, boolean enabled) {
+            this.view = view; this.labelContainer = labelContainer; this.label = label; this.speed = speed; this.icon = icon; this.name = name; this.enabled = enabled;
         }
     }
 
-    private final List<Entry> entries = new ArrayList<>();
-    private final List<View> tiles = new ArrayList<>();
+    private final List<Row> rows = new ArrayList<>();
+    private final List<Integer> visibilityBits = new ArrayList<>();
+    private int appliedHidden = -1;
+    private boolean modeApplied, appliedIconsOnly;
     private final Activity activity;
     private final Listener listener;
     private final View anchor;
     private final FrameLayout root;
     private final LinearLayout card;
-    private final LinearLayout grid;
     private final ScrollView viewport;
-    private View walkTile;
+    private TextView walkLabel, walkSpeed;
     private Toast walkToast;
-    private int appliedHidden = -1;
 
-    /** Compact on phones, a little wider on tablets so the same tiles keep their size. */
+    /** Compact on phones, a little wider on tablets so the same rows keep their single-line shape. */
     private int cardWidth() {
         switch (SettingsUi.width(activity)) {
             case COMPACT: return 200;
@@ -94,7 +95,6 @@ public final class QuickMenu {
             default: return 220;
         }
     }
-    private int tileSize() { return Math.max(48, (cardWidth() - 12) / COLUMNS); }
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -104,28 +104,28 @@ public final class QuickMenu {
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(6), dp(6), dp(6), dp(6)); card.setElevation(dp(12));
-        grid = new LinearLayout(activity); grid.setOrientation(LinearLayout.VERTICAL);
-        card.addView(grid, new LinearLayout.LayoutParams(-1, -2));
-
-        entries.add(new Entry(MAP, "Map", true, listener::onMap, 1));
-        entries.add(new Entry(WALK, "Walking speed", true, this::onWalk, 2));
-        entries.add(new Entry(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4));
-        entries.add(new Entry(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8));
-        entries.add(new Entry(FEEDS, "Feeds", true, listener::onFeeds, 16));
-        entries.add(new Entry(FAVORITES, "Favorites", true, listener::onFavorites, 32));
-        entries.add(new Entry(MAP, "Hotspots", true, listener::onHotspots, 64));
-        entries.add(new Entry(TELEPORT, "Teleport", true, listener::onTeleport, 128));
-        entries.add(new Entry(ACCOUNTS, "Switch account", true, listener::onAccounts, 256));
-        entries.add(new Entry(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512));
-        entries.add(new Entry(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024));
-        entries.add(new Entry(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048));
-        entries.add(new Entry(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096));
-        entries.add(new Entry(SETTINGS, "Settings", true, listener::onSettings, 0));
-
-        viewport = new ScrollView(activity); viewport.setFillViewport(false);
-        viewport.addView(card, new ScrollView.LayoutParams(-1, -2));
-        root.addView(viewport, new FrameLayout.LayoutParams(dp(cardWidth()), -2));
+        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
+        card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
+        card.setDividerDrawable(SettingsUi.hairline(activity));
+        card.setDividerPadding(dp(12));
+        card.addView(row(MAP, "Map", true, listener::onMap, 1));
+        LinearLayout walkRow = (LinearLayout) row(WALK, "Walking speed", true, this::onWalk, 2); walkLabel = walkSpeed;
+        card.addView(walkRow);
+        card.addView(row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4));
+        card.addView(row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8));
+        card.addView(row(FEEDS, "Feeds", true, listener::onFeeds, 16));
+        card.addView(row(FAVORITES, "Favorites", true, listener::onFavorites, 32));
+        card.addView(row(MAP, "Hotspots", true, listener::onHotspots, 64));
+        card.addView(row(TELEPORT, "Teleport", true, listener::onTeleport, 128));
+        card.addView(row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256));
+        card.addView(row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512));
+        card.addView(row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024));
+        card.addView(row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048));
+        card.addView(row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096));
+        card.addView(row(SETTINGS, "Settings", true, listener::onSettings, 0));
+        viewport=new ScrollView(activity);viewport.setFillViewport(false);
+        viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(cardWidth()),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -134,77 +134,100 @@ public final class QuickMenu {
         applyTheme();
     }
 
-    private View tile(final Entry entry) {
-        FrameLayout tile = new FrameLayout(activity);
-        tile.setContentDescription(entry.label);
-        tile.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 10)));
-        MenuIcon icon = new MenuIcon(activity, entry.kind); icon.disabled = !entry.enabled;
-        tile.addView(icon, new FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER));
-        if (entry.enabled && entry.action != null) {
-            tile.setClickable(true); tile.setFocusable(true);
-            tile.setOnClickListener(v -> { if (entry.kind != WALK) hide(); entry.action.run(); });
+    private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
+        LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity))); r.setPadding(dp(12), dp(4), dp(14), dp(4));
+        r.setContentDescription(label);
+        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
+        r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        TextView t = SettingsUi.text(activity, label, (int)SettingsUi.TYPE_BODY, enabled ? SettingsUi.ink() : SettingsUi.muted());
+        t.setLineSpacing(0, 1.2f); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(dp(12), 0, dp(8), 0);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        TextView speed = null; View labelContainer = t;
+        if (kind == WALK) {
+            speed = SettingsUi.text(activity, null, (int)SettingsUi.TYPE_META, SettingsUi.accent());
+            speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL); walkSpeed = speed;
+            // At a large font scale the speed readout would squeeze the label into a single letter;
+            // give it its own line instead of truncating either value.
+            android.content.res.Configuration config = activity.getResources().getConfiguration();
+            if (config.screenWidthDp < 600 && config.fontScale > 1.3f) {
+                LinearLayout column = new LinearLayout(activity); column.setOrientation(LinearLayout.VERTICAL);
+                column.addView(t, new LinearLayout.LayoutParams(-1, -2));
+                column.addView(speed, new LinearLayout.LayoutParams(-1, -2));
+                r.addView(column, labelParams); labelContainer = column;
+            } else {
+                r.addView(t, labelParams);
+                r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
+            }
+        } else {
+            r.addView(t, labelParams);
         }
-        if (entry.kind == WALK) walkTile = tile;
-        return tile;
+        if (enabled && action != null) {
+            r.setClickable(true); r.setFocusable(true);
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
+            r.setOnClickListener(v -> {if(kind!=WALK)hide();action.run();});
+        }
+        rows.add(new Row(r, labelContainer, t, speed, icon, label, enabled));
+        visibilityBits.add(visibilityBit);
+        return r;
     }
 
-    /** Builds the grid from the entries that are currently visible, in four columns. */
-    private void rebuild() {
-        int hidden = Control.quickMenuHidden();
-        appliedHidden = hidden;
-        grid.removeAllViews();
-        tiles.clear();
-        walkTile = null;
-        List<Entry> visible = new ArrayList<>();
-        for (Entry entry : entries) if ((hidden & entry.bit) == 0) visible.add(entry);
-        for (int i = 0; i < visible.size(); i += COLUMNS) {
-            LinearLayout row = new LinearLayout(activity);
-            row.setOrientation(LinearLayout.HORIZONTAL); row.setBaselineAligned(false);
-            grid.addView(row, new LinearLayout.LayoutParams(-1, -2));
-            int count = Math.min(COLUMNS, visible.size() - i);
-            for (int j = 0; j < count; j++) {
-                View tile = tile(visible.get(i + j));
-                row.addView(tile, new LinearLayout.LayoutParams(0, dp(tileSize()), 1f));
-                tiles.add(tile);
-            }
-            if (count < COLUMNS) {
-                // A partial last row keeps the same tile width instead of stretching its icons.
-                View filler = new View(activity);
-                row.addView(filler, new LinearLayout.LayoutParams(0, 1, COLUMNS - count));
+    /**
+     * Applies the persisted display mode. Both modes keep the same vertical rows, row height and
+     * 20 dp icons; icons-only just hides the name (and walk readout) and centres the glyph, with the
+     * name exposed as a tooltip so a long press still identifies the entry.
+     */
+    private void applyMode() {
+        boolean iconsOnly = Control.quickMenuIconsOnly();
+        if (modeApplied && iconsOnly == appliedIconsOnly) return;
+        modeApplied = true; appliedIconsOnly = iconsOnly;
+        for (Row row : rows) {
+            row.labelContainer.setVisibility(iconsOnly ? View.GONE : View.VISIBLE);
+            if (row.speed != null) row.speed.setVisibility(iconsOnly ? View.GONE : View.VISIBLE);
+            if (iconsOnly) {
+                row.view.setGravity(Gravity.CENTER);
+                row.view.setPadding(0, dp(4), 0, dp(4));
+                row.view.setTooltipText(row.name);
+            } else {
+                row.view.setGravity(Gravity.CENTER_VERTICAL);
+                row.view.setPadding(dp(12), dp(4), dp(14), dp(4));
+                row.view.setTooltipText(null);
             }
         }
-        updateWalk();
+        if (isShowing()) card.post(this::position);
     }
 
     private void onWalk() {
         double speed = listener.onCycleWalkSpeed();
         updateWalk();
-        String text = speed == 0 ? "Walk paused" : String.format(Locale.US, "Walk %.1f km/h", speed);
-        if (walkToast == null) walkToast = Toast.makeText(activity, text, Toast.LENGTH_SHORT);
-        else walkToast.setText(text);
-        walkToast.show();
+        // With no labels the speed has nowhere to sit, so the cycle reports itself once.
+        if (Control.quickMenuIconsOnly()) {
+            String text = speed == 0 ? "Walk paused" : String.format(Locale.US, "Walk %.1f km/h", speed);
+            if (walkToast == null) walkToast = Toast.makeText(activity, text, Toast.LENGTH_SHORT);
+            else walkToast.setText(text);
+            walkToast.show();
+        }
         // Keep the menu open so the user can keep cycling the speed quickly.
     }
     private void updateWalk() {
-        if (walkTile == null) return;
+        if (walkLabel == null) return;
         String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
-        String description = "Walking speed " + text + ". Tap to change.";
-        CharSequence current = walkTile.getContentDescription();
-        if (current == null || !current.toString().contentEquals(description)) walkTile.setContentDescription(description);
+        if (!text.contentEquals(walkLabel.getText())) walkLabel.setText(text);
     }
 
     private void updateVisibility() {
-        int hidden = Control.quickMenuHidden();
-        if (hidden == appliedHidden && !tiles.isEmpty()) return;
-        rebuild();
-        if (isShowing()) card.post(this::position);
+        int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
+        appliedHidden=hidden;
+        for(int i=0;i<rows.size();i++)rows.get(i).view.setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
+        if(isShowing())card.post(this::position);
     }
-    public void onRefresh() { if (isShowing()) { updateVisibility(); updateWalk(); } }
+    public void onRefresh() { applyMode(); if (isShowing()) {updateVisibility();updateWalk();} }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
     public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
     public void toggle() { if (isShowing()) hide(); else show(); }
     public void hide() { root.setVisibility(View.GONE); }
     public void show() {
+        applyMode();
         updateVisibility();
         updateWalk();
         root.setVisibility(View.VISIBLE); root.bringToFront();
@@ -235,7 +258,12 @@ public final class QuickMenu {
 
     public void applyTheme() {
         card.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
-        rebuild();
+        card.setDividerDrawable(SettingsUi.hairline(activity));
+        for (Row row : rows) {
+            row.label.setTextColor(row.enabled ? SettingsUi.ink() : SettingsUi.muted());
+            row.icon.invalidate();
+        }
+        if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }
