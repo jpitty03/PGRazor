@@ -23,6 +23,7 @@
 
 - **World map routes:** A GPX route started from the map or Auto-walk now stays on the map after you close and reopen it, with stops already passed shown in gray, the next stop in green, and the number of stops done and the distance left. Start route on the map offers to walk from the closest stop, walk from the beginning, or teleport to the beginning.
 - **Teleport:** Quick menu → Teleport fills in coordinates you've copied to the clipboard.
+- **Favorites:** Each saved place now shows its local date, time and UTC offset, like the Hotspots list. This applies in the Quick Menu and on the World map.
 - **VGP+ catching rules:** "Shiny: Ultra Ball + Golden Razz" and "IV ≥90%: Ultra Ball + Golden Razz" are now separate options. The rules now use the Pokémon's confirmed encounter data, not the map's cached preview.
 - **Auto Rocket:** Leaders whose saved battle party has empty or fainted slots get those slots filled, so the battle can start. Only a "Use your Rocket Radar?" prompt is answered with Use; any other game dialog, such as Pokémon storage full, is cancelled and Auto Rocket stops with the dialog's message.
 - **Root module updates:** Most module updates no longer need a reboot. Pokémon GO closes and uses the update when you reopen it; the installer asks for a reboot when one is still needed.

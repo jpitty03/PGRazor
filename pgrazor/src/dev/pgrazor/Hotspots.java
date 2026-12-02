@@ -1,11 +1,8 @@
 package dev.pgrazor;
 
-import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
-import java.util.Locale;
 import java.util.TimeZone;
 
 /** Curated locations supplied by the user, each with its time zone for the local date and time. */
@@ -20,22 +17,13 @@ public final class Hotspots {
             this.latitude=latitude;this.longitude=longitude;
         }
         /** The spot's date, time and current UTC offset at {@code nowMs}, e.g. "Fri, Nov 20 · 9:00 PM · UTC+9". */
-        public String local(long nowMs,boolean hours24) {
-            SimpleDateFormat format=new SimpleDateFormat(hours24?"EEE, MMM d · HH:mm":"EEE, MMM d · h:mm a",Locale.US);
-            format.setTimeZone(zone);
-            return format.format(new Date(nowMs))+" · "+offset(zone.getOffset(nowMs));
-        }
+        public String local(long nowMs,boolean hours24) { return LocalTimeClock.dateTime(zone,nowMs,hours24); }
     }
     // Older Android time zone data only knows Nuuk by its former name.
     private static TimeZone timeZone(String id) {
         TimeZone zone=TimeZone.getTimeZone(id);
         if(zone.getID().equals("GMT")&&id.equals("America/Nuuk"))zone=TimeZone.getTimeZone("America/Godthab");
         return zone;
-    }
-    static String offset(int ms) {
-        int minutes=Math.abs(ms)/60000;
-        String label="UTC"+(ms<0?"-":"+")+minutes/60;
-        return minutes%60==0?label:label+String.format(Locale.US,":%02d",minutes%60);
     }
     public static final List<Spot> ALL=Collections.unmodifiableList(Arrays.asList(
         new Spot("Pacific/Honolulu","Hawaii","Honolulu","Moana Mall",21.291100,-157.843600),
