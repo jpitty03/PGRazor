@@ -663,11 +663,12 @@ public final class Pad {
             x = y = 0;
             cameraGesture = -1;
             updateDescription();
-            // A planned route (Autowalk, walk-to, an in-game Route) is kept when walking is preserved, e.g.
-            // while Settings opens: input(0, 0) would clear the route, and the walk with it.
-            if (!(preserveWalk && Control.engine.activeRouteToken() != 0)) {
+            // A destination walk (a map-tap or Favorites walk-to, Autowalk, an in-game Route) and idle walking are
+            // kept when walking is preserved, e.g. while Settings opens: input(0, 0) would clear the route and
+            // restart idle walking. Joystick movement is neither (walking stays false), so it still stops.
+            if (!(preserveWalk && (Control.engine.walking || Control.engine.idleWalkingActive()))) {
                 Control.engine.input(0, 0);
-                if (!preserveWalk || !Control.engine.walking) Control.engine.stop();
+                Control.engine.stop();
             }
             Control.saveState();
             invalidate();
