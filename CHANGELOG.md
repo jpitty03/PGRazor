@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Campfire:** The non-root APK can now be installed alongside Niantic's Campfire app.
+- **Idle walking:** Opening Settings or a quick-menu window no longer stops idle walking.
+
 ## v0.3.11
 
 [Full release notes](docs/releases/v0.3.11.md)
