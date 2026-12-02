@@ -47,6 +47,25 @@ public final class WorldMapDialog {
      */
     static volatile GpxRoute pendingRoute;
 
+    /**
+     * How the walking route's stops are numbered on the map: a GPX route started part-way keeps its own
+     * stop numbers. Valid only for the engine route generation it was noted for.
+     */
+    private static volatile long numberedGeneration;
+    private static volatile int numberedFirst, numberedTotal;
+    /** Called right after a route is handed to the engine: its first stop is stop {@code first+1} of {@code total}. */
+    static void noteRouteStart(int first, int total) {
+        numberedFirst=first; numberedTotal=total; numberedGeneration=Control.engine.routeGeneration();
+    }
+    /** The 1-based stop number shown for the engine route's index {@code i}. */
+    static int shownStop(MotionEngine.RouteSnapshot route, int i) {
+        if(route.generation!=numberedGeneration||numberedTotal<=0)return i+1;
+        return (numberedFirst+i)%numberedTotal+1;
+    }
+    static int shownTotal(MotionEngine.RouteSnapshot route) {
+        return route.generation==numberedGeneration&&numberedTotal>0?numberedTotal:route.points.length;
+    }
+
     public interface DestinationListener {
         /** Return true after applying the destination, or false to keep the picker open. */
         boolean onDestination(double latitude, double longitude);
@@ -160,7 +179,7 @@ public final class WorldMapDialog {
         layout.addView(actions);
         layout.addView(status);
         RouteUi routes = route == null ? null : new RouteUi(activity,ui,map,routeMode,hint,globe,center,retry,gpx,clearRoute,loop,route,walk != null);
-        if(routes!=null)routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);
+        if(routes!=null){routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);routes.teleport=listener;}
         AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("World map").setView(layout)
             .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
         if (walk != null) builder.setNeutralButton("Walk here", null);
@@ -223,7 +242,12 @@ public final class WorldMapDialog {
         boolean imported;
         String routeName="Route";
         Runnable reopen;
+        /** The map's own teleport, used by "Teleport to the beginning". */
+        DestinationListener teleport;
         boolean closed;
+        /** Redraws the route being walked (progress) while the map is open outside the builder. */
+        private final android.os.Handler ticker=new android.os.Handler(android.os.Looper.getMainLooper());
+        private final Runnable progress=new Runnable(){public void run(){if(closed)return;if(!editing)refresh();ticker.postDelayed(this,2000);}};
         RouteUi(Activity activity,Context ui,MapView map,Button mode,TextView hint,Button add,Button undo,Button stops,Button gpx,Button clearRoute,CheckBox loop,RouteListener listener,boolean hasWalk) {
             this.activity=activity;this.ui=ui;this.map=map;this.mode=mode;this.hint=hint;this.loop=loop;
             this.add=add;this.undo=undo;this.stops=stops;this.gpx=gpx;this.clearRoute=clearRoute;this.listener=listener;this.hasWalk=hasWalk;
@@ -234,13 +258,21 @@ public final class WorldMapDialog {
             stops.setOnClickListener(v -> {if(editing)showStops();else map.retry();});
             gpx.setOnClickListener(v -> {if(editing)GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen);});
         }
-        void attach(AlertDialog parent) {this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();}
+        void attach(AlertDialog parent) {
+            this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
+            ticker.postDelayed(progress,2000);
+            // A route being walked is brought into view when the map opens on it.
+            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
+            if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}
+        }
         void refresh() {
             if(draft.isEmpty())imported=false;
             boolean big=draft.size()>LIMIT;
             mode.setText(editing ? "Map" : "Route");
             mode.setContentDescription(editing ? "Leave route builder without starting" : "Open route builder");
-            hint.setText(!editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
+            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
+            hint.setText(walked!=null ? walkedText(walked)
+                : !editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
                 : big ? "GPX route: "+draft.size()+" stops. Tap Start to walk it in order."
                 : "Route: "+draft.size()+"/"+LIMIT+" stops. Tap map, then Add stop.");
             add.setText(editing ? "Add stop" : "World"); add.setContentDescription(editing ? "Add selected destination as next route stop" : "Show world map");
@@ -259,7 +291,15 @@ public final class WorldMapDialog {
                 Button walk=parent.getButton(AlertDialog.BUTTON_NEUTRAL);
                 if(walk!=null && hasWalk)walk.setVisibility(editing ? View.GONE : View.VISIBLE);
             }
-            map.setRoute(draft);
+            if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(draft);
+        }
+        /** "Route: 12 of 140 stops done · next stop 13 · 2.3 km left" for the route being walked. */
+        private String walkedText(MotionEngine.RouteSnapshot walked) {
+            int total=shownTotal(walked),done=walked.visited,first=shownStop(walked,0)-1;
+            int doneShown=walked.looping?done:Math.min(total,first+done);
+            String next=walked.visited<walked.points.length?" · next stop "+shownStop(walked,walked.visited):"";
+            return "Walking a route: "+doneShown+" of "+total+" stops done"+next+" · "
+                +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left. Gray stops are done.";
         }
         void addStop() {
             if(draft.size()>=LIMIT)return;
@@ -320,11 +360,44 @@ public final class WorldMapDialog {
             for(int i=0;i<points.length;i++) {points[i][0]=draft.get(i)[0];points[i][1]=draft.get(i)[1];}
             return points;
         }
+        /**
+         * Starts the draft. Away from its first stop it asks first, as Auto-walk does: walk from the closest
+         * stop, walk from the beginning, or teleport to the beginning and walk the whole route.
+         */
         void start() {
             if(draft.size()<(imported?1:2) || draft.size()>MAX)return;
-            if(listener.onRoute(toArray(),loop.isChecked())){WorldMapDialog.pendingRoute=null;parent.dismiss();}
+            final double[][] points=toArray();final boolean looping=loop.isChecked();
+            final double lat=Control.engine.latitude,lon=Control.engine.longitude;
+            final double toStart=RouteStart.meters(lat,lon,points[0][0],points[0][1]);
+            if(toStart<=40){walk(points,looping,0,points.length);return;}
+            final int nearest=RouteStart.closest(points,lat,lon);
+            final double toNearest=RouteStart.meters(lat,lon,points[nearest][0],points[nearest][1]);
+            List<String> labels=new ArrayList<>();List<Runnable> actions=new ArrayList<>();
+            if(nearest>0&&toNearest<toStart){
+                labels.add("Walk from the closest point\nStop "+(nearest+1)+" of "+points.length+", "+RouteStart.distance(toNearest)+" away");
+                actions.add(()->walk(RouteStart.from(points,nearest,looping),looping,nearest,points.length));
+            }
+            labels.add("Walk from the beginning\n"+RouteStart.distance(toStart)+" away");
+            actions.add(()->walk(points,looping,0,points.length));
+            if(teleport!=null){
+                labels.add("Teleport to the beginning\nThen walk the whole route");
+                actions.add(()->{AlertDialog confirm=TeleportDialog.confirm(activity,points[0][0],points[0][1],(tlat,tlon)->{
+                    if(closed||!teleport.onDestination(tlat,tlon))return false;
+                    walk(points,looping,0,points.length);return true;
+                });if(confirm!=null)dialogs.add(confirm);});
+            }
+            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
+                .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
+            dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
+            choose.setOnShowListener(d->MapTheme.styleButtons(choose));
+            choose.show();
         }
-        void close() {closed=true;for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
+        /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
+        private void walk(double[][] points,boolean looping,int first,int total) {
+            if(closed)return;
+            if(listener.onRoute(points,looping)){noteRouteStart(first,total);WorldMapDialog.pendingRoute=null;parent.dismiss();}
+        }
+        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
     }
 
     /** Favorites on the World map: the same options as the quick menu's, plus Show on map. */
@@ -450,6 +523,9 @@ public final class WorldMapDialog {
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
         private List<double[]> route = Collections.emptyList();
+        /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
+        private int routeVisited = -1;
+        private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
         private int zoom = 14;
@@ -529,7 +605,13 @@ public final class WorldMapDialog {
         void setRoute(List<double[]> points) {
             List<double[]> copy=new ArrayList<>(points.size());
             for(double[] point:points)copy.add(new double[]{point[0],point[1]});
-            route=copy;invalidate();
+            route=copy;routeVisited=-1;routeLabels=null;invalidate();
+        }
+        /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */
+        void setWalkedRoute(MotionEngine.RouteSnapshot walked) {
+            List<double[]> copy=new ArrayList<>(walked.points.length);int[] labels=new int[walked.points.length];
+            for(int i=0;i<walked.points.length;i++){copy.add(walked.points[i]);labels[i]=shownStop(walked,i);}
+            route=copy;routeVisited=walked.visited;routeLabels=labels;invalidate();
         }
         protected void onSizeChanged(int w, int h, int oldw, int oldh) { viewportChanged(); }
 
@@ -621,7 +703,7 @@ public final class WorldMapDialog {
                     double end=start+MapProjection.deltaX(pointX,previousX)*pixels;
                     double startY=getHeight()/2.0+(MapProjection.y(previous[0])-centerY)*pixels;
                     int first=(int)Math.ceil(-Math.max(start,end)/pixels),last=(int)Math.floor((getWidth()-Math.min(start,end))/pixels);
-                    paint.setColor(Color.rgb(25,103,190));
+                    paint.setColor(routeVisited>=0&&i<=routeVisited?Color.rgb(154,160,166):Color.rgb(25,103,190));
                     for(int repeat=first;repeat<=last && repeat<first+32;repeat++)canvas.drawLine((float)(start+repeat*pixels),(float)startY,(float)(end+repeat*pixels),(float)y,paint);
                 }
                 if(markers) {
@@ -630,9 +712,11 @@ public final class WorldMapDialog {
                         float shownX=(float)(x+repeat*pixels),shownY=(float)y;
                         if(shownY < -radius || shownY > getHeight()+radius)continue;
                         paint.setColor(Color.WHITE);canvas.drawCircle(shownX,shownY,radius+2,paint);
-                        paint.setColor(Color.rgb(25,103,190));canvas.drawCircle(shownX,shownY,radius,paint);
+                        paint.setColor(routeVisited<0?Color.rgb(25,103,190):i<routeVisited?Color.rgb(154,160,166):i==routeVisited?Color.rgb(30,142,62):Color.rgb(25,103,190));
+                        canvas.drawCircle(shownX,shownY,radius,paint);
                         paint.setTextSize(radius*1.1f);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
-                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(i+1),shownX,shownY-(font.ascent+font.descent)/2,paint);
+                        int label=routeLabels!=null&&i<routeLabels.length?routeLabels[i]:i+1;
+                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(label),shownX,shownY-(font.ascent+font.descent)/2,paint);
                     }
                 }
             }
