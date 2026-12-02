@@ -6,6 +6,7 @@
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
 #include "shared_metadata.h"
+#include "vgp_results.h"
 #include <atomic>
 #include <cstring>
 #include <dlfcn.h>
@@ -21,11 +22,14 @@
 // ExitState tell us which encounter is running; only one whose steps include a gift exchange and no
 // Pokemon trade is helped, so Team GO Rocket and other characters that share these screens are never
 // pressed. Each press is the screen's own button handler, made on the Unity owner thread.
+// With "Pin postcards for Vivillon medal" on, Mateo's postcard is pinned before his gift is opened (the
+// CreatePostcard request the game's own pin toggle makes on Open) and then deleted again, as Send & Open
+// Gifts does for friends' gifts: medal progress stays and the Postcard Book stays free.
 namespace {
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
-PgrBootBinding boot{};
+PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 uint64_t owner=0;bool busy=false,ready=false,installed=false;
 std::atomic<bool> faulted{false};
 uint64_t clock_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
@@ -67,11 +71,14 @@ int enum_literal(void *k,const char *name){void *f=fn<void*(*)(void*,const char*
 const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));}
 void event(const std::string &json){auto tr=transport();if(!tr||!tr->emit)return;PgrRuntimeTransportString s[]={{"route-gift",10},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);}
 void status(const char *phase,const std::string &message){event(std::string("{\"phase\":\"")+phase+"\",\"message\":\""+message+"\"}");}
+bool pin_wanted=false;  // the config's pin flag, read with the enabled flag
 bool configured(){
+ pin_wanted=false;
  auto tr=transport();if(!tr||!tr->sample||!tr->get_string)return false;PgrRuntimeTransportSample a{};
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return false;
- char s[16];uint32_t n=0;bool on=false;
- return tr->get_string(24,s,sizeof(s),&n)==0&&n<sizeof(s)&&pgr_route_gift::parse_config(s,n,on)&&on;
+ char s[16];uint32_t n=0;bool on=false,pin=false;
+ if(tr->get_string(24,s,sizeof(s),&n)!=0||n>=sizeof(s)||!pgr_route_gift::parse_config(s,n,on,pin)||!on)return false;
+ pin_wanted=pin;return true;
 }
 
 // --- Hooks: which NPC encounter is running ----------------------------------------------
@@ -105,6 +112,104 @@ void install(){
  installed=true;
 }
 
+// --- Pinning Mateo's postcard -------------------------------------------------------------
+std::string text(void *s);
+std::string quote(const std::string &s){std::string o="\"";for(char c:s){if(c=='"'||c=='\\')o+='\\';o+=(c>=32&&c<127)?c:'?';}return o+"\"";}
+void *handle_of(unsigned id){require(md&&md->opt_handles[id],"shared metadata");return const_cast<void*>(md->opt_handles[id]);}
+void *type_object(void *k){return fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k));}
+// A game service from the app's dependency container (the lookup Send & Open Gifts uses). Rooted; 0 if absent.
+uintptr_t service(const char *ns,const char *name){
+ using namespace pgr_shared_meta;
+ Root type(type_object(handle_of(H_IL_MAP)));void *a[]={type.get()};Root map(invoke(handle_of(H_IL_FIND_M),nullptr,a));if(!map)return 0;
+ Root container(invoke(handle_of(H_IL_CONTAINER_M),map.get()));if(!container)return 0;
+ Root wanted(type_object(cls(ns,name)));void *b[]={wanted.get()};return root(invoke(handle_of(H_IL_RESOLVE_M),container.get(),b));
+}
+// The one-parameter overload of name whose parameter is the given type (DeletePostcards(String) vs List).
+void *method_with(void *k,const char *name,const char *param){
+ void *iter=nullptr,*found=nullptr;
+ while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(k,&iter)){
+  if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),name)||fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)!=1)continue;
+  if(typename_of(fn<void*(*)(void*,unsigned)>(exp("method_get_param"))(m,0))!=param)continue;
+  require(!found,name);found=m;
+ }
+ require(found,name);return found;
+}
+// Name of the enum literal held in o.<name> (Result codes, VivillonRegion).
+std::string enum_name(void *o,const char *name){
+ void *f=field_info(klass(o),name);void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));
+ const int value=read<int>(o,f);void *iter=nullptr;
+ while(void *ef=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
+  if((fn<int(*)(void*)>(boot.meta.field_get_flags)(ef)&0x8050)!=0x8050)continue;
+  int n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(ef,&n);
+  if(n==value)return fn<const char*(*)(void*)>(exp("field_get_name"))(ef);
+ }
+ return "Unknown "+std::to_string(value);
+}
+enum PinStage{PIN_IDLE,PIN_CREATE,PIN_DELETE,PIN_DONE};
+PinStage pin_stage=PIN_IDLE;uintptr_t pin_promise=0;uint64_t pin_since=0;
+std::string pin_card;       // the postcard this exchange pinned, deleted again before the gift is opened
+std::string encounter_id;   // Mateo's encounter, from his encounter proto
+void pin_reset(){unroot(pin_promise);pin_stage=PIN_IDLE;pin_card.clear();}
+void pin_event(const char *phase,const std::string &message){event(std::string("{\"phase\":\"")+phase+"\",\"message\":"+quote(message)+"}");}
+void pin_request(void *svc,void *m,void **args,PinStage stage,uint64_t now){
+ pin_promise=root(invoke(m,svc,args));require(pin_promise!=0,"postcard request");pin_stage=stage;pin_since=now;
+}
+// Starts the next postcard request while his gift is on screen. True when one was started.
+bool pin_start(void *screen,uint64_t now){
+ if(pin_stage==PIN_DONE)return false;
+ Root svc;svc.h=service("Niantic.Holoholo.Collections","IPostcardCollectionService");
+ if(pin_stage==PIN_DELETE){
+  pin_stage=PIN_DONE;if(!svc||pin_card.empty())return false;
+  Root card(fn<void*(*)(const char*)>(boot.runtime.string_new)(pin_card.c_str()));void *args[]={card.get()};
+  pin_request(svc.get(),method_with(klass(svc.get()),"DeletePostcards","System.String"),args,PIN_DELETE,now);return true;
+ }
+ pin_stage=PIN_DONE;
+ void *details=read<void*>(screen,field_of_type(klass(screen),"Holoholo.Rpc.GiftBoxDetailsProto"));
+ if(!details){pin_event("pin-skipped","Mateo's gift has no postcard to pin");return false;}
+ Root keep(details);
+ if(!read<uint64_t>(details,field_info(klass(details),"GiftboxId"))){pin_event("pin-skipped","Mateo's gift has no postcard to pin");return false;}
+ if(!text(read<void*>(details,field_info(klass(details),"PinnedPostcardId"))).empty()){pin_event("pin-skipped","Mateo's postcard is already pinned");return false;}
+ if(read<bool>(details,field_info(klass(details),"IsSponsored")))return false;
+ if(!svc){pin_event("pin-failed","Postcard service unavailable");return false;}
+ // The game sends the gift NPC service's encounter id with this pin request; fall back to the proto's.
+ std::string id;
+ {Root npc;npc.h=service("Niantic.Holoholo.NpcEncounter","IGiftNpcService");if(npc)id=text(call(npc.get(),"get_EncounterId"));}
+ if(id.empty())id=encounter_id;
+ Root id_string(id.empty()?nullptr:fn<void*(*)(const char*)>(boot.runtime.string_new)(id.c_str()));
+ void *args[]={details,id_string.get(),nullptr};
+ pin_request(svc.get(),method(klass(svc.get()),"CreatePostcard",3),args,PIN_CREATE,now);
+ return true;
+}
+// Reads the outstanding postcard reply. True while it is still pending.
+bool pin_poll(uint64_t now){
+ auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api&&api->poll,"Promise observer unavailable");
+ PgrVgpResultsResult out{};const int rc=api->poll(target(pin_promise),1,owner,&out);
+ if(rc==PGR_VR_PENDING){
+  if(now-pin_since<20000)return true;
+  unroot(pin_promise);pin_stage=PIN_DONE;pin_event("pin-failed","No reply to the postcard request; not retried");return false;
+ }
+ unroot(pin_promise);Root result;result.h=rc==PGR_VR_DONE?out.value_handle:0;
+ const PinStage stage=pin_stage;pin_stage=PIN_DONE;
+ if(!result){pin_event("pin-failed","Postcard request rejected");return false;}
+ const char *type=stage==PIN_CREATE?"CreatePostcardOutProto":"DeletePostcardsOutProto";
+ require(klass(result.get())==cls("Holoholo.Rpc",type),"postcard reply identity");
+ const std::string reason=enum_name(result.get(),"Result");
+ if(stage==PIN_DELETE){pin_event("unpinned",reason=="Success"?"Pinned postcard deleted":"Pinned postcard kept: "+reason);pin_card.clear();return false;}
+ if(reason!="Success"){
+  pin_event("pin-failed",reason=="ErrorPostcardInventoryFull"?"Postcard Book is full; Mateo's postcard not pinned":"Mateo's postcard not pinned: "+reason);
+  return false;
+ }
+ std::string message="Mateo's postcard pinned";
+ void *card=read<void*>(result.get(),field_info(klass(result.get()),"Postcard"));
+ if(card){pin_card=text(read<void*>(card,field_info(klass(card),"PostcardId")));if(pin_card.find('?')!=std::string::npos)pin_card.clear();}
+ void *medal=read<void*>(result.get(),field_info(klass(result.get()),"ButterflyCollectorUpdatedRegion"));
+ if(medal)message+="; Vivillon "+enum_name(medal,"Region")+" "+std::to_string(read<int32_t>(medal,field_info(klass(medal),"Progress")))
+  +"/"+std::to_string(read<int32_t>(medal,field_info(klass(medal),"Goal")));
+ pin_event("pinned",message);
+ if(!pin_card.empty())pin_stage=PIN_DELETE;
+ return false;
+}
+
 // --- Encounter and screens ---------------------------------------------------------------
 pgr_route_gift::State st;
 uint64_t seen_serial=0;     // the encounter last classified
@@ -113,9 +218,11 @@ bool reported_give_up=false;
 
 // Event values of the encounter's steps, read from the game's own proto (no guessed numbers).
 pgr_route_gift::EncounterKind classify_proto(void *proto,std::string &steps);
-pgr_route_gift::EncounterKind classify(void *state,std::string &steps){
+pgr_route_gift::EncounterKind classify(void *state,std::string &steps,std::string &id){
  void *proto=read<void*>(state,field_of_type(klass(state),"Holoholo.Rpc.NpcEncounterProto"));
  if(!proto)return pgr_route_gift::ENC_OTHER;
+ Root keep(proto);
+ id=text(read<void*>(proto,field_info(klass(proto),"EncounterId")));
  return classify_proto(proto,steps);
 }
 pgr_route_gift::EncounterKind classify_proto(void *proto,std::string &steps){
@@ -228,11 +335,16 @@ void step(uint64_t now){
   status("finished",st.presses[SC_SEND]?"Gift exchange with Mateo finished":"Mateo's encounter ended");
   st.end();reported_give_up=false;
  }
+ // A postcard reply is read even when it arrives after the encounter ends.
+ if(pin_promise){
+  try{if(pin_poll(now))return;}
+  catch(const Failure &f){unroot(pin_promise);pin_stage=PIN_DONE;pin_event("pin-failed",std::string("Postcard request failed: ")+f.where);}
+ }
  if(state&&!state_exited&&seen_serial!=state_serial){
-  seen_serial=state_serial;std::string steps;
-  const EncounterKind kind=classify(state,steps);
+  seen_serial=state_serial;std::string steps,id;
+  const EncounterKind kind=classify(state,steps,id);
   event(std::string("{\"phase\":\"encounter\",\"gift\":")+(kind==ENC_GIFT?"true":"false")+",\"steps\":["+steps+"]}");
-  if(kind==ENC_GIFT){st.begin(int64_t(now));status("exchanging","Exchanging gifts with Mateo");}
+  if(kind==ENC_GIFT){st.begin(int64_t(now));pin_reset();encounter_id=id;status("exchanging","Exchanging gifts with Mateo");}
  }
  if(!st.active){if(!state||state_exited)try_start(now);return;}
  if(now-last_scan<250)return;last_scan=now;
@@ -244,6 +356,13 @@ void step(uint64_t now){
  static const char *const buttons[SC_COUNT]={"ClickedToContinue","PressChallenge","OnSendClick","OnOpenClick"};
  uintptr_t screens[SC_COUNT]={};bool open[SC_COUNT]={};
  for(int s=0;s<SC_COUNT;++s){screens[s]=open_screen(cls(names[s][0],names[s][1]));open[s]=screens[s]!=0;}
+ // His gift waits on screen while its postcard is pinned and deleted again.
+ if(pin_wanted&&pin_stage!=PIN_DONE&&!st.gave_up&&(open[SC_OPEN]||pin_stage==PIN_DELETE)){
+  bool started=false;
+  try{void *screen=open[SC_OPEN]?target(screens[SC_OPEN]):nullptr;if(pin_stage==PIN_DELETE||(screen&&alive(screen)))started=pin_start(screen,now);}
+  catch(const Failure &f){unroot(pin_promise);pin_stage=PIN_DONE;pin_event("pin-failed",std::string("Postcard request failed: ")+f.where);}
+  if(started){for(auto &h:screens)unroot(h);return;}
+ }
  const Action act=decide(st,true,open,int64_t(now));
  if(act!=ACT_NONE){
   void *screen=target(screens[act]);
@@ -255,13 +374,13 @@ void step(uint64_t now){
 }
 }  // namespace
 
-void pgr_route_gift_tick(uint64_t tid,const PgrSharedMetadataOutput *){
+void pgr_route_gift_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||faulted.load(std::memory_order_acquire))return;
  if(owner&&owner!=tid)return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
- owner=tid;
+ owner=tid;md=metadata;
  const bool on=configured();
- if(!on){if(st.active){st.end();status("off","Mateo gift exchange turned off");}return;}
+ if(!on){if(st.active){st.end();pin_reset();status("off","Mateo gift exchange turned off");}return;}
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
   if(!installed){install();status("ready","Mateo gift exchange ready");}

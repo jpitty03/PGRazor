@@ -739,7 +739,8 @@ public final class Control {
     public static boolean routeGiftExchange(){return routeGiftExchange;}
     public static void setRouteGiftExchange(boolean on){routeGiftExchange=on;saveSettings();event("route-gift-setting",on?"ON":"OFF");}
     /** Raw setting for transport string slot 24 (native route_gift). */
-    public static String routeGiftConfig(){return "M1|"+(routeGiftExchange?1:0);}
+    // The pin flag follows Send & Open Gifts' "Pin postcards for Vivillon medal" choice.
+    public static String routeGiftConfig(){return "M1|"+(routeGiftExchange?1:0)+"|"+(GiftBatchSettings.pinPostcardsDefault()?1:0);}
     // Battery usage (each off by default): the native module draws the 3D view at a lower resolution, caps
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.

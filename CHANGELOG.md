@@ -7,6 +7,7 @@
 - **Campfire:** The non-root APK can now be installed alongside Niantic's Campfire app.
 - **Idle walking:** Opening Settings or a quick-menu window no longer stops idle walking.
 - **Send & Open Gifts:** "Pin postcards for Vivillon medal" and "Open even when item bag is full" are remembered as soon as you tick them, including after a restart.
+- **Mateo:** With "Pin postcards for Vivillon medal" on, the postcard in Mateo's gift is pinned for the Vivillon medal and then deleted, like friends' gifts.
 
 ## v0.3.11
 
