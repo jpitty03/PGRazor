@@ -1,8 +1,10 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
@@ -11,6 +13,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
@@ -19,8 +22,9 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 /**
- * Monitors {@link Sensor#TYPE_PROXIMITY} when enabled and {@link Pad} is active, blacking out the
- * display and minimizing brightness after a short cover debounce while keeping the game awake.
+ * Monitors {@link Sensor#TYPE_PROXIMITY} when enabled and {@link Pad} is active, showing a
+ * dedicated full-bleed black {@link Dialog} window (hiding status/navigation bars and minimizing
+ * brightness) after a short cover debounce while keeping the underlying game activity resumed.
  */
 final class ProximityPocketMode implements SensorEventListener {
     private static final long COVER_DELAY_MS = 500L;
@@ -30,24 +34,18 @@ final class ProximityPocketMode implements SensorEventListener {
     private final SensorManager sensorManager;
     private final Sensor proximitySensor;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private View blackoutView;
+    private Dialog blackoutDialog;
     private boolean registered;
     private boolean coverPending;
     private boolean covered;
     private boolean closed;
-    private float savedBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
-    private boolean hadKeepScreenOn;
-    private boolean hadFullscreen;
-    private int savedCutoutMode;
-    private int savedSystemUiVisibility;
     private final Runnable applyCover = () -> {
         coverPending = false;
         if (!closed && registered) setCovered(true);
     };
     private final ViewTreeObserver.OnWindowFocusChangeListener focusListener = hasFocus -> {
-        if (!hasFocus) {
+        if (!hasFocus && !covered) {
             cancelPendingCover();
-            setCovered(false);
         }
     };
 
@@ -57,18 +55,6 @@ final class ProximityPocketMode implements SensorEventListener {
         SensorManager sm = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
         this.sensorManager = sm;
         this.proximitySensor = sm != null ? sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) : null;
-
-        blackoutView = new View(activity);
-        blackoutView.setBackgroundColor(Color.BLACK);
-        blackoutView.setClickable(true);
-        blackoutView.setFocusable(true);
-        blackoutView.setContentDescription("Pocket mode active; uncover proximity sensor or tap to restore screen.");
-        blackoutView.setOnClickListener(v -> {
-            cancelPendingCover();
-            setCovered(false);
-        });
-        blackoutView.setVisibility(View.GONE);
-        parent.addView(blackoutView, new FrameLayout.LayoutParams(-1, -1));
         parent.getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);
     }
 
@@ -123,70 +109,88 @@ final class ProximityPocketMode implements SensorEventListener {
         covered = near;
         Control.setPocketBlackout(near);
         if (near) {
-            if (blackoutView != null) {
-                blackoutView.bringToFront();
-                blackoutView.setVisibility(View.VISIBLE);
-            }
-            applyDisplayPowerSaving(true);
+            showBlackoutDialog();
         } else {
-            if (blackoutView != null) {
-                blackoutView.setVisibility(View.GONE);
-            }
-            applyDisplayPowerSaving(false);
+            dismissBlackoutDialog();
         }
     }
 
-    private void applyDisplayPowerSaving(boolean dim) {
-        Window window = activity.getWindow();
-        if (window == null) return;
-        WindowManager.LayoutParams lp = window.getAttributes();
-        if (dim) {
-            savedBrightness = lp.screenBrightness;
-            hadKeepScreenOn = (lp.flags & WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0;
-            hadFullscreen = (lp.flags & WindowManager.LayoutParams.FLAG_FULLSCREEN) != 0;
-            savedCutoutMode = lp.layoutInDisplayCutoutMode;
-            savedSystemUiVisibility = window.getDecorView().getSystemUiVisibility();
+    private void showBlackoutDialog() {
+        if (closed || activity.isFinishing() || activity.isDestroyed()) return;
+        dismissBlackoutDialog();
 
+        Dialog dialog = new Dialog(activity, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+
+        View root = new View(activity);
+        root.setBackgroundColor(Color.BLACK);
+        root.setClickable(true);
+        root.setFocusable(true);
+        root.setContentDescription("Pocket mode active; uncover proximity sensor or tap to restore screen.");
+        root.setOnClickListener(v -> {
+            cancelPendingCover();
+            setCovered(false);
+        });
+        dialog.setContentView(root, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            WindowManager.LayoutParams lp = window.getAttributes();
+            lp.width = WindowManager.LayoutParams.MATCH_PARENT;
+            lp.height = WindowManager.LayoutParams.MATCH_PARENT;
             lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF;
             lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
                     ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                     : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
             window.setAttributes(lp);
-            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON | WindowManager.LayoutParams.FLAG_FULLSCREEN);
-
+            window.clearFlags(WindowManager.LayoutParams.FLAG_FORCE_NOT_FULLSCREEN);
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    | WindowManager.LayoutParams.FLAG_FULLSCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                    | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
             if (Build.VERSION.SDK_INT >= 30) {
-                WindowInsetsController controller = window.getInsetsController();
-                if (controller != null) {
-                    controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                    controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                }
-            } else {
-                window.getDecorView().setSystemUiVisibility(
-                        View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                                | View.SYSTEM_UI_FLAG_FULLSCREEN
-                                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-                                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+                window.setDecorFitsSystemWindows(false);
+            }
+            dialog.setOnShowListener(d -> hideSystemBars(window));
+        }
+
+        blackoutDialog = dialog;
+        dialog.show();
+        if (window != null) {
+            hideSystemBars(window);
+        }
+    }
+
+    private static void hideSystemBars(Window window) {
+        if (Build.VERSION.SDK_INT >= 30) {
+            WindowInsetsController controller = window.getDecorView().getWindowInsetsController();
+            if (controller != null) {
+                controller.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
             }
         } else {
-            lp.screenBrightness = savedBrightness;
-            lp.layoutInDisplayCutoutMode = savedCutoutMode;
-            window.setAttributes(lp);
-            if (!hadKeepScreenOn) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            }
-            if (!hadFullscreen) {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
-            }
+            window.getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                            | View.SYSTEM_UI_FLAG_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                            | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
+    }
 
-            if (Build.VERSION.SDK_INT >= 30) {
-                WindowInsetsController controller = window.getInsetsController();
-                if (controller != null) {
-                    controller.show(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
-                }
-            } else {
-                window.getDecorView().setSystemUiVisibility(savedSystemUiVisibility);
+    private void dismissBlackoutDialog() {
+        Dialog dialog = blackoutDialog;
+        blackoutDialog = null;
+        if (dialog != null && dialog.isShowing()) {
+            try {
+                dialog.dismiss();
+            } catch (RuntimeException ignored) {
             }
         }
     }
@@ -204,13 +208,9 @@ final class ProximityPocketMode implements SensorEventListener {
         cancelPendingCover();
         unregister();
         setCovered(false);
+        dismissBlackoutDialog();
         if (parent != null) {
             parent.getViewTreeObserver().removeOnWindowFocusChangeListener(focusListener);
-        }
-        if (blackoutView != null) {
-            blackoutView.setOnClickListener(null);
-            parent.removeView(blackoutView);
-            blackoutView = null;
         }
     }
 }
