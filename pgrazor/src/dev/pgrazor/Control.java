@@ -375,7 +375,9 @@ public final class Control {
     private static volatile boolean rocketReady;
     private static volatile String rocketStatus="Waiting for battle support";
     /** What the game uses: every Rocket attack while Auto Rocket runs, else the user's choice. */
-    public static int rocketOptions(){return AutoRocket.running()?7:rocketOptions;}
+    // Auto Rocket turns every Rocket battle option on; a Team Leader training step (EZ Button Dailies)
+    // turns on the charged-attack minigame help (bit 2) for its battle.
+    public static int rocketOptions(){return AutoRocket.running()?7:EzDailies.trainingRunning()?rocketOptions|2:rocketOptions;}
     /** The user's own Team Rocket choices, for the settings screen. */
     public static int rocketOptionsSetting(){return rocketOptions;}
     public static String rocketStatus(){return rocketStatus;}

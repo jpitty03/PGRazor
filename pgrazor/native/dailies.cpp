@@ -11,6 +11,7 @@
 #include <time.h>
 #include <cstring>
 #include <cmath>
+#include <atomic>
 #include <map>
 #include <string>
 #include <vector>
@@ -157,7 +158,8 @@ struct Session {
  // STAMP
  std::string quest_template;
  // LEADER
- int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0;bool stuck_logged=false;std::string leader,league,seen;
+ int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0;bool stuck_logged=false,charge_check=false;
+ Root charge_display;void *shield_modal_seen=nullptr;int shields=0;std::string leader,league,seen;
 };
 Session session;
 
@@ -172,7 +174,8 @@ std::string head(const char *phase){return "{\"token\":"+quote(std::to_string(se
 void status(const char *phase,const std::string &message){emit(head(phase)+",\"message\":"+quote(message)+"}");}
 // Diagnostics only go to the log.
 void diag(const std::string &detail){emit(head("info")+",\"detail\":"+quote(detail)+"}");}
-void finish(const char *phase,const std::string &message){status(phase,message);finished_token=session.command.token;session=Session{};}
+std::atomic<bool> training_battle{false};  // read from other threads by pgr_dailies_training_battle
+void finish(const char *phase,const std::string &message){status(phase,message);finished_token=session.command.token;session=Session{};training_battle.store(false,std::memory_order_release);}
 void check_permission(){
  auto p=permission();if(!p.valid)p=permission();
  require(p.valid&&p.allowed&&p.command.token==session.command.token&&p.command.step==session.command.step&&!session.canceled,"Stopped before the request");
@@ -597,7 +600,30 @@ void fight(void *gui,uint64_t now){
  void *blocked_m=h(H_RK_VN_BLOCKED_M),*fast_m=h(H_RK_VN_FAST_M),*charge_m=h(H_RK_VN_CHARGE_M),*charged_m=h(H_RK_VN_CHARGED_M),*visible_m=h(H_RK_VN_VISIBLE_M);
  void *gesture_f=h(H_RK_VN_GESTURE),*enabled_f=h(H_RK_VN_ENABLED),*tap_f=h(H_RK_VN_TAP),*button_f=h(H_RK_VN_BUTTON);
  require(blocked_m&&fast_m&&charge_m&&charged_m&&visible_m&&gesture_f&&enabled_f&&tap_f&&button_f,"Battle controls unavailable in this game version");
- if(unbox<bool>(invoke(blocked_m,gui)))return;
+ const bool blocked=unbox<bool>(invoke(blocked_m,gui));
+ // 1.5 s after a press: did it take (the energy is spent, the minigame holds the input)?
+ if(session.charge_check&&now-session.charge_ms>=1500){
+  session.charge_check=false;
+  if(void *c=session.charge_display.get()){
+   const bool still=alive(c)&&unbox<bool>(invoke(charged_m,c));
+   if(session.charged<=4)diag(std::string("after the press: ")+(still?"still charged":"energy spent")+(blocked?", input held":""));
+   // Not taken (often the opponent's own charged attack was playing): back to fast attacks, and the
+   // charged attack is tried again as soon as the game takes it.
+   if(still)session.charge_ms=now>5000?now-5000:0;
+  }
+  session.charge_display.reset();
+ }
+ // The game asks "Use a Protect Shield?" before the opponent's charged attack lands: use one.
+ if(void *shield_m=h(H_RK_SHIELD_M)){
+  Root modal=screen(cls("Niantic.Holoholo.Combat.InputChallenge","ShieldModalGuiController"));
+  if(!modal)session.shield_modal_seen=nullptr;  // the same screen object comes back for the next prompt
+  else if(modal.get()!=session.shield_modal_seen){
+   session.shield_modal_seen=modal.get();
+   int32_t left=1;if(void *f=h(H_RK_SHIELDS))fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(modal.get(),f,&left);
+   if(left>0){invoke(shield_m,modal.get());++session.shields;diag("shield used ("+std::to_string(left)+" left before)");}
+  }
+ }
+ if(blocked)return;
  if(now-session.charge_ms>=1500){
   Root displays=objects_of(cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"));const size_t n=array_length(displays.get());
   for(size_t i=0;i<n&&i<8;++i){
@@ -607,6 +633,7 @@ void fight(void *gui,uint64_t now){
    void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
    if(!button||!alive(button)||!unbox<bool>(call(button,"IsInteractable")))continue;
    Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
+   session.charge_display=std::move(keep);session.charge_check=true;
    if(session.charged<=3)diag("charged attack pressed");
    return;
   }
@@ -653,7 +680,7 @@ bool close_info_cards(){
  return false;
 }
 enum LeaderStage {L_HUB=0,L_PICK,L_FLOW,L_BATTLE,L_RESOLVE,L_LEAVE};
-void leader_stage(int stage,uint64_t now){session.lstage=stage;session.lstage_ms=now;session.last_tap=0;}
+void leader_stage(int stage,uint64_t now){session.lstage=stage;session.lstage_ms=now;session.last_tap=0;training_battle.store(stage==L_BATTLE,std::memory_order_release);}
 void leader_step(){
  const uint64_t now=clock_ms();
  if(session.lstage==L_HUB){
@@ -702,7 +729,7 @@ void leader_step(){
  }
  if(session.lstage==L_BATTLE){
   if(screen(cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true)){
-   diag("battle over: "+std::to_string(session.taps)+" fast taps, "+std::to_string(session.charged)+" charged attacks");
+   diag("battle over: "+std::to_string(session.taps)+" fast taps, "+std::to_string(session.charged)+" charged attacks, "+std::to_string(session.shields)+" shields");
    status("running","Battle over");leader_stage(L_RESOLVE,now);return;
   }
   if(now-session.lstage_ms>420000){finish("error","The training battle took too long");return;}
@@ -790,6 +817,7 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}
 }
+bool pgr_dailies_training_battle(){return training_battle.load(std::memory_order_acquire);}
 void pgr_dailies_stop(){
  if(owner&&owner!=uint64_t(gettid()))return;
  session.canceled=true;if(!busy&&session.active)finish("stopped","Stopped");
