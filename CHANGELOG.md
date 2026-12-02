@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.11
+
+[Full release notes](docs/releases/v0.3.11.md)
 
 ### New features
 
