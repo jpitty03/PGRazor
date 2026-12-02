@@ -451,6 +451,68 @@ def add_install_permissions(data):
     return result
 
 
+SHARED_LOGIN_PERMISSION = 'com.nianticlabs.platform.permission.LOGIN_PROVIDER'
+
+
+def shared_login_permission(package):
+    """The PGRazor-only name that replaces SHARED_LOGIN_PERMISSION in a re-signed base APK."""
+    return package+'.pgrazor.permission.LOGIN_PROVIDER'
+
+
+def rename_shared_login_permission(data):
+    """Give the game's shared-login permission a name no Niantic app declares.
+
+    Pokemon GO and Niantic's other apps (Campfire) each declare the signature permission
+    SHARED_LOGIN_PERMISSION for their login providers. Android refuses to install an app that
+    redeclares a permission owned by an app with a different signing certificate
+    (INSTALL_FAILED_DUPLICATE_PERMISSION), so a re-signed game and Campfire could not both be
+    installed. A re-signed game can never hold Niantic's permission anyway. Every attribute
+    value naming the old permission (the <permission> declaration and the login provider's
+    android:permission) is pointed at the new name; the old string stays unused in the pool.
+    Returned unchanged when the old name is absent. Rejects split manifests.
+    """
+    info = inspect_manifest(data)
+    if info['split']: raise ValueError('A base APK is required; split manifest supplied')
+    header_size, chunks, pool, maps, resources = _parse(data)
+    old = {i for i, value in enumerate(pool.strings) if value == SHARED_LOGIN_PERMISSION}
+    if not old: return data
+    if any(i < len(resources) and resources[i] for i in old):
+        raise ValueError('Shared login permission string is a resource-mapped attribute name')
+    new = pool.add(shared_login_permission(info['package']))
+    renamed = 0
+    output = []
+    for i, (kind, raw) in enumerate(chunks):
+        if i == 0:
+            output.append(pool.build()); continue
+        if kind != 0x102:
+            output.append(raw); continue
+        header = _u16(raw, 2)
+        start, size, count = struct.unpack_from('<HHH', raw, header+8)
+        element = bytearray(raw)
+        for p in range(header+start, header+start+size*count, size):
+            raw_value = _u32(element, p+8)
+            typ, value = element[p+15], _u32(element, p+16)
+            if raw_value in old:
+                struct.pack_into('<I', element, p+8, new); renamed += 1
+            if typ == 3 and value in old:
+                struct.pack_into('<I', element, p+16, new); renamed += 1
+        output.append(bytes(element))
+    if not renamed: return data
+    outer = bytearray(data[:header_size])
+    body = b''.join(output)
+    struct.pack_into('<I', outer, 4, len(outer)+len(body))
+    result = bytes(outer)+body
+    verified = inspect_manifest(result)
+    if (verified['package'], verified['versionCode'], verified['applications'], len(verified['providers'])) != (
+            info['package'], info['versionCode'], info['applications'], len(info['providers'])):
+        raise ValueError('Shared login permission verification failed')
+    _, check_chunks, check_pool, _, _ = _parse(result)
+    for _, event, _, attrs, _ in _walk(check_chunks, check_pool):
+        if event == 'start' and SHARED_LOGIN_PERMISSION in attrs.values():
+            raise ValueError('Shared login permission verification failed')
+    return result
+
+
 def add_account_restart_activity(data):
     """Append an unexported AccountRestartActivity on a private :pgrazor_restart process.
 

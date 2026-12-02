@@ -131,6 +131,9 @@ def rewrite_apk(source,destination,*,base=False,dex=None,assets=None,preview=Fal
                 manifest=axml.add_account_restart_activity(manifest)
                 # The in-app updater installs a downloaded PGRazor APK through the system installer.
                 manifest=axml.add_install_permissions(manifest)
+                # Niantic's other apps (Campfire) declare the same signature permission; a re-signed
+                # game redeclaring it cannot be installed next to them.
+                manifest=axml.rename_shared_login_permission(manifest)
                 output.writestr(copy.copy(item),manifest); continue
             with original.open(item) as reader,output.open(copy.copy(item),'w') as writer: shutil.copyfileobj(reader,writer)
         if base:
