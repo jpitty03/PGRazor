@@ -130,4 +130,16 @@ inline int select_target(const std::vector<Candidate>& candidates, double lat, d
 
 constexpr int kMaxLossesInRow = 2;
 
+// Is a modal titled this the leader's "Use your Rocket Radar?" prompt? (UTF-8 title.) Anything else seen
+// while a stop opens, such as "Your Pokemon storage is full", must not be answered with OK.
+inline bool radar_title(const std::string &heading) {
+    std::string lower;
+    for (char c : heading) lower += char(c >= 'A' && c <= 'Z' ? c + 32 : c);
+    for (const char *word : {"radar", "\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x80\xE3\x83\xBC" /* レーダー */,
+                             "\xEB\xA0\x88\xEC\x9D\xB4\xEB\x8D\x94" /* 레이더 */, "\xE9\x9B\xB7\xE8\xBE\xBE" /* 雷达 */,
+                             "\xE9\x9B\xB7\xE9\x81\x94" /* 雷達 */})
+        if (lower.find(word) != std::string::npos) return true;
+    return false;
+}
+
 }  // namespace pgr_auto_rocket

@@ -62,7 +62,7 @@ extern "C" {
 static_assert(sizeof(void *) == 8, "SmartCatch native ABI requires LP64");
 
 enum PgrSmartInfo {
-  PGR_SMART_BINDING_VERSION = 1,
+  PGR_SMART_BINDING_VERSION = 2,
   PGR_SMART_MAX_SPECIES     = 200,   // candy-species cap (mirrors SmartCatchSettings.java)
   PGR_SMART_CONFIG_MAX      = 4096,  // transport index-7 byte ceiling (fail closed above)
   PGR_SMART_MAX_LEASE_MS    = 2500,  // residual foreground lease ceiling (matches VGP siblings)
@@ -110,8 +110,9 @@ enum PgrSmartStatus {
 
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
-//   "7;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly"
-// Version 6 omits shinyOnly (defaults off).
+//   "9;enabled;ball;berry;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv"
+// Version 9 separates high-IV premium catching; versions 1-8 use premium for both conditions.
+// Version 7 omits backgroundOnly (defaults off); version 6 also omits shinyOnly.
 // Version 5 omits speed (defaults to normal); version 4 also omits mightySafari (defaults off).
 // The version-3 form (without throw variety), the version-2 form (without the catch-only list) and the version-1 form (also without
 // autoBall/autoTarget) are still accepted, catching every species with auto ball off for version 1.
@@ -121,7 +122,7 @@ struct PgrSmartSettings {
   int32_t  enabled;        // 0/1
   int32_t  ball;           // 1..3 (default 1)
   int32_t  berry;          // 0 or {701,703,705,706,708} (default 0 == Off)
-  int32_t  premium;        // 0/1 (shiny or IV>=90% -> Ultra + Golden Razz)
+  int32_t  premium;        // 0/1 (shiny -> Ultra + Golden Razz; also IV>=90% in versions 1-8)
   int32_t  high_cp;        // 0..10000
   int32_t  high_level;     // 0..50
   int32_t  grade;          // 0..3 (throw rating)
@@ -136,6 +137,8 @@ struct PgrSmartSettings {
   int32_t  mighty_safari;  // version 5: prefer owned, offered Safari Balls for Mighty Pokemon only
   int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest
   int32_t  shiny_only;     // version 7: encounter as usual, but only a shiny is thrown at
+  int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
+  int32_t  premium_iv;     // version 9: IV>=90% -> Ultra + Golden Razz, independent of shiny
 };
 
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
@@ -143,6 +146,13 @@ struct PgrSmartSettings {
 static inline uint64_t pgr_smart_throw_base_ms(int speed) { return speed == 2 ? 500 : speed == 1 ? 800 : 1200; }
 static inline uint64_t pgr_smart_throw_jitter_ms(int speed) { return speed == 2 ? 201 : speed == 1 ? 401 : 601; }
 static inline uint64_t pgr_smart_rescan_ms(int speed) { return speed == 2 ? 1000 : speed == 1 ? 1500 : 2500; }
+
+// "Catch only shinies" / "Catch only backgrounds": with neither on everything is wanted; with one or
+// both on, a Pokemon is wanted when it matches any switched-on one.
+static inline bool pgr_smart_rarity_wanted(const PgrSmartSettings *s, bool shiny, bool background) {
+  if (!s || (!s->shiny_only && !s->background_only)) return true;
+  return (s->shiny_only && shiny) || (s->background_only && background);
+}
 
 // Catch-only list: an empty list catches every species.
 static inline bool pgr_smart_catch_wanted(const PgrSmartSettings *s, int species) {
@@ -211,7 +221,7 @@ struct PgrSmartBinding {
   void *class_string;         // System.String (WildMapPokemon.get_SpawnPointId)
 
   // --- validated FieldInfo* (15) ----------------------------------------------------
-  void *f_map_pokemon;    // WildMapPokemon.eluq -> PokemonProto (read ONLY after encounter success)
+  void *f_map_response;   // WildMapPokemon -> confirmed EncounterOutProto, not its cached PokemonProto
   void *f_proto_id;       // PokemonProto.pokemonId_ (int, species / National Dex id)
   void *f_proto_cp;       // PokemonProto.cp_ (int)
   void *f_proto_atk;      // PokemonProto.individualAttack_ (int)
@@ -233,6 +243,13 @@ struct PgrSmartBinding {
   void *m_item_count;       // IItemBag.GetItemCount(Item) -> int (boxed)
   void *m_req_ctor;         // UseItemEncounterProto .ctor()
 
+  // Confirmed wild encounter data. Map previews/caches may lack IVs or shiny state.
+  void *class_encounter;
+  void *class_wild_proto;
+  void *f_encounter_status;
+  void *f_encounter_pokemon; // EncounterOutProto.Pokemon -> WildPokemonProto
+  void *f_wild_pokemon;      // WildPokemonProto.Pokemon -> PokemonProto
+
   // --- OPTIONAL GameMaster level group (5; all-null disables level) -----------------
   void *class_gm;           // GameMaster data class (f_bag_gm field class)
   void *class_single;       // System.Single (boxed cp-multiplier)
@@ -243,6 +260,7 @@ struct PgrSmartBinding {
   // --- validated literals -----------------------------------------------------------
   int32_t rpc_id;           // the UseItemEncounter RPC method id passed to SendRpc
   int32_t status_success;   // UseItemEncounterOutProto.Status value meaning Success
+  int32_t encounter_success;// EncounterOutProto.Status value meaning EncounterSuccess
 };
 
 // ----- PURE helpers (no runtime; safe off-thread, used directly by the fixture) -----

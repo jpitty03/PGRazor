@@ -28,7 +28,7 @@ public class HotspotsTest {
         eq("Wed, Jul 1 · 5:00 AM · UTC-7",sf.local(july,false));
         eq("Sat, Nov 21 · 01:00 · UTC+13",Hotspots.ALL.get(13).local(november,true));
         eq("Fri, Nov 20 · 12:00 · UTC+0",Hotspots.ALL.get(7).local(november,true));
-        eq("UTC+5:30",Hotspots.offset(19800000));eq("UTC-3:30",Hotspots.offset(-12600000));
+        eq("UTC+5:30",LocalTimeClock.offset(19800000));eq("UTC-3:30",LocalTimeClock.offset(-12600000));
         System.out.println("PASS: 14 exact supplied hotspot coordinates, immutable catalog, destination cooldown uses elapsed action history, local times by zone");
     }
 }

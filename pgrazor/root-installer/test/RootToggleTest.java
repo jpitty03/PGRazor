@@ -26,8 +26,13 @@ public final class RootToggleTest {
         values.put("MODTOGGLE","1");
         check(RootModuleState.parse(values,true).canToggle());
         check(!RootModuleState.parse(values,false).canToggle());
+        values.put("MODLIVE","1");  // the pending update already runs from the live module
+        check(!RootModuleState.parse(values,true).rebootNeeded);
+        check(!RootModuleState.parse(values,true).label.contains("reboot"));
         values.remove("MODPENDING");
         check(!RootModuleState.parse(values,true).rebootNeeded);
+        check(!RootModuleState.parse(values,true).liveApplied);  // stale marker without a staged update
+        values.remove("MODLIVE");
         values.put("MODOFF","1");
         check(RootModuleState.parse(values,true).injectionOff);
         check(RootModuleState.parse(values,true).label.contains("off (module stays installed)"));

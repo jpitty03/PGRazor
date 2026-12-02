@@ -53,5 +53,8 @@ int main() {
     assert(select_target(ending, lat, lon, 0, {}, 0, wall, false, false, 0, 0, 0) == 0);
     assert(select_target({}, lat, lon, 0, {}, 0, wall, true, false, 0, 0, 0) == -1);
     assert(distance_m(lat, lon, lat + 0.001, lon) > 110 && distance_m(lat, lon, lat + 0.001, lon) < 112);
-    std::puts("PASS Auto Rocket policy: command parse, foreign/malformed rejection, kinds, targets, quarantine, radius, expiry");
+    assert(radar_title("Use your Rocket Radar?") && radar_title("\xC2\xBFUsar el Radar Rocket?"));
+    assert(radar_title("\xE3\x83\xAD\xE3\x82\xB1\xE3\x83\x83\xE3\x83\x88\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x80\xE3\x83\xBC"));
+    assert(!radar_title("Your Pok\xC3\xA9mon storage is full.") && !radar_title(""));
+    std::puts("PASS Auto Rocket policy: command parse, foreign/malformed rejection, kinds, targets, quarantine, radius, expiry, radar prompt");
 }

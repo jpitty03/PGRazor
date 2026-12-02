@@ -153,8 +153,11 @@ public final class InstallerActivity extends Activity {
         if (busy || status == null || !status.canInstall()) return;
         new AlertDialog.Builder(this)
             .setTitle("Install PGRazor Root module?")
-            .setMessage("This installs the Zygisk module with " + status.managerLabel
-                + ". The module only loads into the official Pokémon GO and takes effect after a reboot.")
+            .setMessage(status.moduleInstalled()
+                ? "Updates the module with " + status.managerLabel + ". Pokémon GO will close; most updates "
+                    + "work when you reopen it, otherwise you'll be asked to reboot."
+                : "Installs the Zygisk module with " + status.managerLabel
+                    + ". It loads only into the official Pokémon GO and needs a reboot to start.")
             .setPositiveButton("Install", (dialog, which) -> install())
             .setNegativeButton("Cancel", null)
             .show();
@@ -181,7 +184,9 @@ public final class InstallerActivity extends Activity {
             final RootShell.Result outcome = result;
             handler.post(() -> {
                 if (!outcome.output.isEmpty()) log(outcome.output);
-                if (outcome.ok()) {
+                if (outcome.ok() && RootToggleCommand.hasLine(outcome.output, RootStatus.LIVE_APPLIED)) {
+                    log("Updated. Open Pokémon GO to use it, no reboot needed.");
+                } else if (outcome.ok()) {
                     log("Module installed. Tap Reboot to activate it.");
                 } else if (outcome.timedOut) {
                     log("Install result is unknown. The root manager may still be working; check it before attempting another install.");

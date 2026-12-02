@@ -11,7 +11,9 @@ import java.util.Map;
  * the live {@code injection-off} flag; it is available only when the live module advertises the
  * {@code toggle-v1} marker and the root manager has not disabled or removal-marked the module. The
  * module stays installed either way — Off only pauses injection into the game, it does not uninstall.
- * A staged update under {@code modules_update} needs one reboot to apply ({@link #rebootNeeded}).
+ * A staged update under {@code modules_update} needs one reboot to apply ({@link #rebootNeeded}),
+ * unless the install also copied it into the live module ({@code live-applied}): the loader reads the
+ * PGRazor files at every game launch, so only a changed loader needs the reboot.
  */
 final class RootModuleState {
     static final String PROBE = String.join("\n",
@@ -22,6 +24,7 @@ final class RootModuleState {
         "[ -f \"$M/disable\" ] && echo MODDISABLED=1",
         "[ -f \"$M/remove\" ] && echo MODREMOVE=1",
         "[ -d /data/adb/modules_update/pgrazor ] && echo MODPENDING=1",
+        "[ -f \"$M/pgrazor/live-applied\" ] && echo MODLIVE=1",
         "true");
     final boolean rooted;
     final boolean installed;        // live module.prop present
@@ -31,12 +34,13 @@ final class RootModuleState {
     final boolean disabled;         // live disable flag present (root manager disabled the module)
     final boolean removalPending;   // live remove flag present (module marked for removal)
     final boolean updatePending;    // a staged update waits under modules_update
+    final boolean liveApplied;      // that update is already running from the live module
     final boolean rebootNeeded;     // a pending update needs one reboot to apply
     final String label;             // honest, user-facing one-line status
 
     private RootModuleState(boolean rooted, boolean installed, String version, boolean toggleSupported,
                             boolean injectionOff, boolean disabled, boolean removalPending,
-                            boolean updatePending) {
+                            boolean updatePending, boolean liveApplied) {
         this.rooted = rooted;
         this.installed = installed;
         this.version = version;
@@ -45,9 +49,10 @@ final class RootModuleState {
         this.disabled = disabled;
         this.removalPending = removalPending;
         this.updatePending = updatePending;
-        this.rebootNeeded = updatePending || removalPending;
+        this.liveApplied = updatePending && liveApplied;
+        this.rebootNeeded = (updatePending && !this.liveApplied) || removalPending;
         this.label = label(rooted, installed, version, toggleSupported, injectionOff, disabled,
-            removalPending, updatePending);
+            removalPending, updatePending && !this.liveApplied);
     }
 
     /** Reads the module half of a parsed probe (keys set by {@code RootStatus.MODULE_PROBE}). */
@@ -60,7 +65,8 @@ final class RootModuleState {
             "1".equals(values.get("MODOFF")),
             "1".equals(values.get("MODDISABLED")),
             "1".equals(values.get("MODREMOVE")),
-            "1".equals(values.get("MODPENDING")));
+            "1".equals(values.get("MODPENDING")),
+            "1".equals(values.get("MODLIVE")));
     }
 
     /**

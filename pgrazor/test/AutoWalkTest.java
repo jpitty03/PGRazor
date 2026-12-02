@@ -40,6 +40,13 @@ public class AutoWalkTest {
         near(loop.longitude, 0.1 * DEG, DEG * 1e-3, "Wrap keeps only the frame's unused distance, no extra budget");
         near(meters(0, 0.3 * DEG, loop.latitude, loop.longitude), 0.2, 1e-4, "Exactly the leftover 0.2 m is spent after the wrap");
         check(loop.routeProgress().total == 2 && loop.routeProgress().active, "Loop keeps its two-stop route active");
+        MotionEngine.RouteSnapshot snap = loop.routeSnapshot();
+        check(snap != null && snap.points.length == 2 && snap.looping && snap.visited == loop.routeProgress().visited,
+            "Route snapshot copies the walked route and its progress");
+        snap.points[0][0] = 45;
+        check(loop.routeSnapshot().points[0][0] != 45, "Route snapshot is a copy");
+        MotionEngine single = at(0, 0); single.walkTo(0, 1);
+        check(single.routeSnapshot() == null, "A plain walk is not a planned route");
 
         // Long-run: it never stops on its own and stays bounded within the route span.
         MotionEngine run = at(0, 0); run.walkRoute(new double[][]{{0, 2 * DEG}, {0, 4 * DEG}}, true);

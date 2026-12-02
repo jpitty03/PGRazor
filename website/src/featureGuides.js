@@ -58,6 +58,7 @@ export const featureGuides = [
     steps: [
       'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
       'Open Favorites or the hotspot list from the Quick Menu.',
+      'Quick Menu > Teleport prefills valid coordinates copied to your clipboard. Check the destination, then choose Walk or Teleport.',
       'From the Quick Menu, pick Walk or Teleport. On the map, choosing a hotspot selects a waypoint instead.',
       'Confirm the destination cooldown estimate shown before a hotspot or favorite teleport.',
     ],
@@ -252,7 +253,7 @@ export const featureGuides = [
     steps: [
       'With the VGP overlay enabled, turn on VGP+ in the Virtual Go Plus group of Go Plus, Stops & Items.',
       'Pick a Standard ball (Poké Ball, Great Ball, or Ultra Ball) and a Standard berry (Off, Razz, Nanab, Pinap, Golden Razz, or Silver Pinap).',
-      'Optionally turn on “Shiny or IV ≥90%: Ultra Ball + Golden Razz”, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
+      'Choose “Shiny: Ultra Ball + Golden Razz” and “IV ≥90%: Ultra Ball + Golden Razz” independently, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
       'Choose a Throw rating (Default/Nice/Great/Excellent) and optional Curveball.',
       'Open Candy species (Pinap) to select species that should get a Pinap for candy, and optionally set a catch-only list so VGP+ catches just the species you choose.',
       'Optionally turn on Auto ball to pick the cheapest Poké, Great, or Ultra Ball that reaches your target chance for each throw; the shiny, IV, and CP/level Ultra Ball rules still apply.',
@@ -717,7 +718,8 @@ export const featureGuides = [
     steps: [
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
-      'Under Display & Performance > Quick menu entries, show or hide any of the 13 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
+      'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
+      'Auto throw in the quick menu switches encounter throws on or off. Map tap cycles Off, Walk, Teleport, and Walk / double tap teleport. Both show the current setting and keep the menu open.',
       'Drag the cooldown timer, local time clock, VGP icon, and Keep All toggle to reposition them.',
       'Use Settings > Accounts & Backup > Export / import settings to save a JSON file and restore it on another phone or after reinstalling.',
     ],

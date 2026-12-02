@@ -48,6 +48,8 @@ public final class QuickLocationDialogs {
         LinearLayout.LayoutParams hereLp = new LinearLayout.LayoutParams(-1, -2); hereLp.bottomMargin = dp(ctx, 8);
         form.addView(here, hereLp);
         EditText coordinates = input(ctx, "Latitude, longitude");
+        coordinates.setText(CoordinateClipboard.coordinates(activity));
+        coordinates.setSelectAllOnFocus(true);
         form.addView(coordinates);
         AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
@@ -95,19 +97,22 @@ public final class QuickLocationDialogs {
                     b.setMessage(snap.damaged ? "Favorites could not be read." : "No favorites yet. Add places from the World map or the Teleport dialog.");
                     show(activity,b.create()); return;
                 }
-                show(activity,ChoiceList.attach(b.create(),favoriteLabels(snap),
+                show(activity,ChoiceList.attach(b.create(),favoriteLabels(activity,snap),
                     which -> favoriteActions(activity,snap.entries.get(which),target,walk,null,() -> listFavorites(activity,target,walk))));
                 if (snap.damaged) Toast.makeText(activity, "Some favorites could not be read. Valid entries are shown.", Toast.LENGTH_LONG).show();
             });
         }, "pgrazor-favorites-read").start();
     }
 
-    /** The list rows shared by the quick menu and the World map: name, then coordinates. */
-    static String[] favoriteLabels(SavedPlaces.Snapshot snap) {
+    /** The list rows shared by the quick menu and the World map: name, coordinates, then local date and time. */
+    static String[] favoriteLabels(Context context, SavedPlaces.Snapshot snap) {
+        long now = System.currentTimeMillis();
+        boolean hours24 = android.text.format.DateFormat.is24HourFormat(context);
         String[] names = new String[snap.entries.size()];
         for (int i = 0; i < names.length; i++) {
             SavedPlaces.Entry e = snap.entries.get(i);
-            names[i] = String.format(Locale.US, "%s\n%.6f, %.6f", e.name, e.latitude, e.longitude);
+            String local = LocalTimeClock.dateTime(e.latitude, e.longitude, now, hours24);
+            names[i] = String.format(Locale.US, "%s\n%.6f, %.6f", e.name, e.latitude, e.longitude) + (local == null ? "" : "\n" + local);
         }
         return names;
     }

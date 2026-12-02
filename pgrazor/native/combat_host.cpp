@@ -8,6 +8,7 @@
 #include "rocket_actions.h"
 #include "rocket_combat.h"
 #include "rocket_minigame.h"
+#include "dailies.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
@@ -553,6 +554,8 @@ void sync_minigame_policy(uint64_t now) {
         }
     }
 
+    // A Team Leader training battle (EZ Button Dailies) gets the same charged-attack help.
+    if (pgr_dailies_training_battle()) scope_active = true;
     const bool mini_allowed = active_ok && !combat_failed && scope_active &&
                               ((rocket_mask & 2u) != 0) && (rem_ms > 0);
     g_rocket_mini->update(mini_allowed ? 1 : 0,
@@ -1436,7 +1439,8 @@ void refresh_leaf_gates(){
  if((caps&PGR_CBH_CAP_ROCKET_COMBAT)&&g_rocket_combat){g_rocket_combat->update(g_opts.rocket_mask,rocket,owner);pgr_rocket_combat_sample_v1 sample{};
   if(g_rocket_combat->sample(&sample)==0){rocket_active=sample.scope_active!=0;rocket_failed=sample.failed!=0;}else rocket_failed=true;}
  if((caps&PGR_CBH_CAP_BATTLES)&&g_battles)g_battles->update(g_opts.battle_mask,battle,rocket_active?1:0,owner);
- if((caps&PGR_CBH_CAP_ROCKET_MINIGAME)&&g_rocket_mini){bool on=active&&rocket&&!rocket_failed&&rocket_active&&(g_opts.rocket_mask&2);g_rocket_mini->update(on?1:0,on?int64_t(rocket):0);g_mini_active.store(on?1:0);}
+ // The charged-attack minigame collector also helps in a Team Leader training battle (EZ Button Dailies).
+ if((caps&PGR_CBH_CAP_ROCKET_MINIGAME)&&g_rocket_mini){bool on=active&&rocket&&!rocket_failed&&(rocket_active||pgr_dailies_training_battle())&&(g_opts.rocket_mask&2);g_rocket_mini->update(on?1:0,on?int64_t(rocket):0);g_mini_active.store(on?1:0);}
 }
 int api_revoke();
 int api_update(const PgrCombatHostOptions *opts) {

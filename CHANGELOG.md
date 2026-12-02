@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.3.11
+
+[Full release notes](docs/releases/v0.3.11.md)
+
+### New features
+
+- **EZ Button Dailies:** A new Automation task under Daily. Tick the dailies you want and tap Start to run them in turn:
+  - **Free Shop box:** claimed only when it costs nothing in any currency and has no real-money listing.
+  - **Gifts:** Send & Open Gifts.
+  - **Buddy hearts:** play, a treat while your buddy is hungry, and a snapshot. A Smeargle photobomb is taken if offered.
+  - **Mega:** Mega Evolves every rested Mega that's free right now; the last one stays active.
+  - **Raid Pass:** collects the daily pass from the nearest raid without spinning the gym.
+  - **Research stamp:** claims one completed field research task for the day's stamp; the rest stay banked.
+  - **Team Leader training:** fights a Master League battle with your recommended party, using charged attacks, the charged-attack minigame help and shields.
+  - **Daily Route.**
+
+  Dailies already done today are skipped, unless only those are ticked.
+- **Catch only backgrounds:** A new VGP+ option that throws only at Pokémon with a location or special background. With Catch only shinies also on, it catches both.
+- **Quick menu controls:** Auto throw and Game map tap can be added to the quick menu. They show the current setting and change it without closing the menu.
+- **Quick menu order:** Drag the handle next to each entry in Display & Performance → Quick menu entries to put the quick menu in your own order. Reset order brings back the default; Settings stays at the bottom.
+
+### Improvements & fixes
+
+- **World map routes:** A GPX route started from the map or Auto-walk now stays on the map after you close and reopen it, with stops already passed shown in gray, the next stop in green, and the number of stops done and the distance left. Start route on the map offers to walk from the closest stop, walk from the beginning, or teleport to the beginning.
+- **Teleport:** Quick menu → Teleport fills in coordinates you've copied to the clipboard.
+- **Favorites:** Each saved place now shows its local date, time and UTC offset, like the Hotspots list. This applies in the Quick Menu and on the World map.
+- **VGP+ catching rules:** "Shiny: Ultra Ball + Golden Razz" and "IV ≥90%: Ultra Ball + Golden Razz" are now separate options. The rules now use the Pokémon's confirmed encounter data, not the map's cached preview.
+- **Auto Rocket:** Leaders whose saved battle party has empty or fainted slots get those slots filled, so the battle can start. Only a "Use your Rocket Radar?" prompt is answered with Use; any other game dialog, such as Pokémon storage full, is cancelled and Auto Rocket stops with the dialog's message.
+- **Root module updates:** Most module updates no longer need a reboot. Pokémon GO closes and uses the update when you reopen it; the installer asks for a reboot when one is still needed.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
+
 ## v0.3.10
 
 [Full release notes](docs/releases/v0.3.10.md)

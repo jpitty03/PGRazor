@@ -52,6 +52,7 @@
 #include "battery.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
+#include "dailies.h"
 #include "auto_raid.h"
 #include "auto_rocket.h"
 #include "auto_max.h"
@@ -2587,6 +2588,7 @@ static int api_tick(uint64_t proven_tid) {
   tick_map_poi(os_tid, now, rem_lease);
   if(!raid_block&&!rocket_block&&!max_block){
     pgr_gift_batch_tick(os_tid, &g_md);
+    pgr_dailies_tick(os_tid, &g_md);
     pgr_research_tick(os_tid, &g_md);
     pgr_session_stats_tick(os_tid, &g_md);
     pgr_route_gift_tick(os_tid, &g_md);
@@ -2645,6 +2647,7 @@ static int api_stop(uint64_t proven_tid) {
     }
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       pgr_gift_batch_stop();
+      pgr_dailies_stop();
       pgr_research_stop();
       pgr_route_gift_stop();
       pgr_storage_iv_stop();

@@ -77,6 +77,23 @@ public final class MotionEngine {
         stop();return true;
     }
 
+    /** The active planned route's stops and how many are behind, or null when no planned route is walking. */
+    public static final class RouteSnapshot {
+        public final double[][] points;
+        public final int visited;
+        public final boolean looping;
+        public final long generation;
+        RouteSnapshot(double[][] points, int visited, boolean looping, long generation) {
+            this.points=points; this.visited=visited; this.looping=looping; this.generation=generation;
+        }
+    }
+    public synchronized RouteSnapshot routeSnapshot() {
+        if(!walking||!plannedRoute||route.length==0)return null;
+        double[][] copy=new double[route.length][];
+        for(int i=0;i<route.length;i++)copy[i]=route[i].clone();
+        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration);
+    }
+
     /** One coherent progress snapshot, without exposing the mutable route. */
     public static final class RouteProgress {
         public final int total, visited;

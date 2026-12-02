@@ -288,8 +288,7 @@ int pgr_smart_ensure_bound(uint64_t owner) {
 
   // --- fields (offsets confirmed from catch-evolution-metadata.txt unless noted) ---
   void *status_enum_class = nullptr;
-  if (validate_field(md, b.class_wildmap, PGR_GAME_SMART_CATCH_BINDING_CPP_EMBT_NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_EMBT_OFFSET, PGR_MD_FIELD_REF, 0, "Holoholo.Rpc.PokemonProto", &b.f_map_pokemon, nullptr) ||
-      validate_field(md, b.class_pokemon_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMONID__NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMONID__OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &b.f_proto_id, nullptr) ||
+  if (validate_field(md, b.class_pokemon_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMONID__NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMONID__OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &b.f_proto_id, nullptr) ||
       validate_field(md, b.class_pokemon_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_CP__NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_CP__OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &b.f_proto_cp, nullptr) ||
       validate_field(md, b.class_pokemon_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_INDIVIDUALATTACK__NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_INDIVIDUALATTACK__OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &b.f_proto_atk, nullptr) ||
       validate_field(md, b.class_pokemon_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_INDIVIDUALDEFENSE__NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_INDIVIDUALDEFENSE__OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &b.f_proto_def, nullptr) ||
@@ -350,14 +349,10 @@ int pgr_smart_ensure_bound(uint64_t owner) {
       validate_field(md, class_wild_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_LASTMODIFIEDMS_NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_LASTMODIFIEDMS_OFFSET, PGR_MD_FIELD_VALUE, 8, "System.Int64", &f_last, nullptr) ||
       validate_field(md, class_wild_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_TIMETILLHIDDENMS_NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_TIMETILLHIDDENMS_OFFSET, PGR_MD_FIELD_VALUE, 4, "System.Int32", &f_hidden, nullptr))
     return PGR_SMARTBIND_ERR_FIELD;
-  // Map species for the catch-only list. Optional: without it every spawn is encountered and the list is
-  // applied to the encounter's Pokemon instead.
+  // Shared by map species filtering and the confirmed encounter Pokemon chain.
   void *f_wild_pokemon = nullptr;
   if (validate_field(md, class_wild_proto, PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMON_NAME, PGR_GAME_SMART_CATCH_BINDING_CPP_WILD_POKEMON_OFFSET, PGR_MD_FIELD_REF, 0, "Holoholo.Rpc.PokemonProto", &f_wild_pokemon, nullptr))
     f_wild_pokemon = nullptr;
-
-  int rc=pgr_smart_bind(&b);
-  if(rc!=PGR_SMART_OK)return PGR_SMARTBIND_ERR_BIND;
 
   void *unity_object=nullptr,*find_loaded=nullptr;
   if(resolve_class(md,"UnityEngine","Object",&unity_object)||
@@ -371,6 +366,14 @@ int pgr_smart_ensure_bound(uint64_t owner) {
      validate_field(md,encounter_class,PGR_GAME_SMART_CATCH_BINDING_CPP_STATUS_NAME,PGR_GAME_SMART_CATCH_BINDING_CPP_STATUS_OFFSET_2,PGR_MD_FIELD_ENUM_I32,4,nullptr,&encounter_status,&encounter_enum)||
      validate_field(md,encounter_class,PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMON_NAME,PGR_GAME_SMART_CATCH_BINDING_CPP_POKEMON_OFFSET,PGR_MD_FIELD_REF,0,"Holoholo.Rpc.WildPokemonProto",&encounter_pokemon,nullptr)||
      !read_enum_literal(ex,rt,encounter_enum,"EncounterSuccess",&encounter_success))return PGR_SMARTBIND_ERR_FIELD;
+
+  if(!f_wild_pokemon)return PGR_SMARTBIND_ERR_FIELD;
+  b.f_map_response=map_encounter;
+  b.class_encounter=encounter_class;b.class_wild_proto=class_wild_proto;
+  b.f_encounter_status=encounter_status;b.f_encounter_pokemon=encounter_pokemon;
+  b.f_wild_pokemon=f_wild_pokemon;b.encounter_success=encounter_success;
+  int rc=pgr_smart_bind(&b);
+  if(rc!=PGR_SMART_OK)return PGR_SMARTBIND_ERR_BIND;
 
   g_fresh.owner = owner;
   g_fresh.class_wildmap = b.class_wildmap;
