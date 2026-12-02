@@ -28,6 +28,10 @@
 - **Auto Rocket:** Leaders whose saved battle party has empty or fainted slots get those slots filled, so the battle can start. Only a "Use your Rocket Radar?" prompt is answered with Use; any other game dialog, such as Pokémon storage full, is cancelled and Auto Rocket stops with the dialog's message.
 - **Root module updates:** Most module updates no longer need a reboot. Pokémon GO closes and uses the update when you reopen it; the installer asks for a reboot when one is still needed.
 
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
+
 ## v0.3.10
 
 [Full release notes](docs/releases/v0.3.10.md)
