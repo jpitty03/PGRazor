@@ -25,6 +25,9 @@ public class SettingsBackupRulesTest {
         SettingsBackupRules.validate(autoThrow);
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","false");SettingsBackupRules.validate(autoThrow);
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","yes");rejects(autoThrow);
+        JSONObject gifts=valid();gifts.getJSONObject("settings").put("giftBatchFullBag","false").put("giftBatchPinPostcards","true");
+        SettingsBackupRules.validate(gifts);
+        gifts.getJSONObject("settings").put("giftBatchPinPostcards","1");rejects(gifts);
 
         JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
         SettingsBackupRules.validate(trigger);

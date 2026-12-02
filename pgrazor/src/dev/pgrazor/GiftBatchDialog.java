@@ -64,6 +64,8 @@ public final class GiftBatchDialog {
             stop.setEnabled(busy && !GiftBatchSettings.stopPending());
             status.setText(GiftBatchSettings.status());
         };
+        fullBag.setOnCheckedChangeListener((b, checked) -> GiftBatchSettings.setChoices(checked, pin.isChecked()));
+        pin.setOnCheckedChangeListener((b, checked) -> GiftBatchSettings.setChoices(fullBag.isChecked(), checked));
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } }
         };
