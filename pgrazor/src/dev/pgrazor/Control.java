@@ -1225,6 +1225,30 @@ public final class Control {
         quickMenuHidden=visible?quickMenuHidden&~bit:quickMenuHidden|bit;
         saveSettings();
     }
+    // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
+    public static final int QUICK_MENU_ENTRIES=15;
+    private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
+    public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
+    public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
+    /** Parses a saved order. Unknown or repeated IDs are dropped; missing ones (new entries) follow in default order. */
+    static int[] parseQuickMenuOrder(String saved){
+        int[] parsed=new int[QUICK_MENU_ENTRIES];int n=0;
+        if(saved!=null&&!saved.isEmpty())for(String part:saved.split(",",-1)){
+            if(n==parsed.length)break;
+            try{parsed[n]=Integer.parseInt(part.trim());n++;}catch(NumberFormatException skip){}
+        }
+        return normalQuickMenuOrder(java.util.Arrays.copyOf(parsed,n));
+    }
+    private static int[] normalQuickMenuOrder(int[] order){
+        int[] out=new int[QUICK_MENU_ENTRIES];boolean[] seen=new boolean[QUICK_MENU_ENTRIES];int n=0;
+        if(order!=null)for(int id:order)if(id>=0&&id<QUICK_MENU_ENTRIES&&!seen[id]){seen[id]=true;out[n++]=id;}
+        for(int id=0;id<QUICK_MENU_ENTRIES;id++)if(!seen[id])out[n++]=id;
+        return out;
+    }
+    private static String quickMenuOrderText(){
+        StringBuilder s=new StringBuilder();for(int id:quickMenuOrder){if(s.length()>0)s.append(',');s.append(id);}
+        return s.toString();
+    }
     private static volatile int uiScalePercent=100;
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
@@ -1278,7 +1302,7 @@ public final class Control {
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
-            quickMenuHidden=0;
+            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
             GymAutomationSettings.read(new Properties());
@@ -1305,6 +1329,7 @@ public final class Control {
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",32767);
+                quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
@@ -1476,6 +1501,7 @@ public final class Control {
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
+        p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));

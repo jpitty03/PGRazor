@@ -43,6 +43,7 @@ public final class QuickMenu {
     private final List<View> rows = new ArrayList<>();
     private final List<Integer> visibilityBits = new ArrayList<>();
     private int appliedHidden = -1;
+    private int[] appliedOrder;
     private final Activity activity;
     private final Listener listener;
     private final View anchor;
@@ -67,29 +68,30 @@ public final class QuickMenu {
         card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         card.setDividerPadding(dp(12));
-        card.addView(row(MAP, "Map", true, listener::onMap, 1));
+        // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
+        row(MAP, "Map", true, listener::onMap, 1);
         LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
-        card.addView(walkRow);
-        card.addView(row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4));
-        card.addView(row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8));
-        card.addView(row(FEEDS, "Feeds", true, listener::onFeeds, 16));
-        card.addView(row(FAVORITES, "Favorites", true, listener::onFavorites, 32));
-        card.addView(row(MAP, "Hotspots", true, listener::onHotspots, 64));
-        card.addView(row(TELEPORT, "Teleport", true, listener::onTeleport, 128));
-        card.addView(row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256));
-        card.addView(row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512));
-        card.addView(row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024));
-        card.addView(row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048));
-        card.addView(row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096));
+        row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
+        row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
+        row(FEEDS, "Feeds", true, listener::onFeeds, 16);
+        row(FAVORITES, "Favorites", true, listener::onFavorites, 32);
+        row(MAP, "Hotspots", true, listener::onHotspots, 64);
+        row(TELEPORT, "Teleport", true, listener::onTeleport, 128);
+        row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256);
+        row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
+        row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
+        row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
+        row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096);
         LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
         }, AUTO_THROW_BIT);
-        autoThrowLabel = (TextView) throwRow.getChildAt(1); card.addView(throwRow);
+        autoThrowLabel = (TextView) throwRow.getChildAt(1);
         LinearLayout tapRow = (LinearLayout) row(MAP, "Game map tap", true, () -> {
             Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
         }, MAP_TAP_BIT);
-        mapTapLabel = (TextView) tapRow.getChildAt(1); card.addView(tapRow);
-        card.addView(row(SETTINGS, "Settings", true, listener::onSettings, 0));
+        mapTapLabel = (TextView) tapRow.getChildAt(1);
+        row(SETTINGS, "Settings", true, listener::onSettings, 0);
+        arrange();
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
         root.addView(viewport,new FrameLayout.LayoutParams(dp(CARD_WIDTH),-2));
@@ -142,7 +144,19 @@ public final class QuickMenu {
         if(changed && isShowing())card.post(this::position);
     }
 
+    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
+    private boolean arrange() {
+        int[] order=Control.quickMenuOrder();
+        if(java.util.Arrays.equals(order,appliedOrder))return false;
+        appliedOrder=order;
+        card.removeAllViews();
+        for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
+        card.addView(rows.get(CUSTOMIZABLE.length));
+        return true;
+    }
+
     private void updateVisibility() {
+        if(arrange()&&isShowing())card.post(this::position);
         int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
         appliedHidden=hidden;
         for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
