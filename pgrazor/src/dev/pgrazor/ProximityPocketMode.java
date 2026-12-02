@@ -7,28 +7,43 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
-import android.os.PowerManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
+import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 
 /**
  * Monitors {@link Sensor#TYPE_PROXIMITY} when enabled and {@link Pad} is active, blacking out the
- * display and minimizing brightness while keeping the CPU, game, and background automation awake.
+ * display and minimizing brightness after a short cover debounce while keeping the game awake.
  */
 final class ProximityPocketMode implements SensorEventListener {
+    private static final long COVER_DELAY_MS = 500L;
+
     private final Activity activity;
     private final FrameLayout parent;
     private final SensorManager sensorManager;
     private final Sensor proximitySensor;
-    private final PowerManager.WakeLock wakeLock;
+    private final Handler handler = new Handler(Looper.getMainLooper());
     private View blackoutView;
     private boolean registered;
+    private boolean coverPending;
     private boolean covered;
     private boolean closed;
     private float savedBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
     private boolean hadKeepScreenOn;
+    private final Runnable applyCover = () -> {
+        coverPending = false;
+        if (!closed && registered) setCovered(true);
+    };
+    private final ViewTreeObserver.OnWindowFocusChangeListener focusListener = hasFocus -> {
+        if (!hasFocus) {
+            cancelPendingCover();
+            setCovered(false);
+        }
+    };
 
     ProximityPocketMode(Activity activity, FrameLayout parent) {
         this.activity = activity;
@@ -36,30 +51,25 @@ final class ProximityPocketMode implements SensorEventListener {
         SensorManager sm = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
         this.sensorManager = sm;
         this.proximitySensor = sm != null ? sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) : null;
-        PowerManager pm = (PowerManager) activity.getSystemService(Context.POWER_SERVICE);
-        PowerManager.WakeLock lock = null;
-        if (pm != null) {
-            try {
-                lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "pgrazor:PocketMode");
-                lock.setReferenceCounted(false);
-            } catch (RuntimeException ignored) {
-                lock = null;
-            }
-        }
-        this.wakeLock = lock;
 
         blackoutView = new View(activity);
         blackoutView.setBackgroundColor(Color.BLACK);
         blackoutView.setClickable(true);
         blackoutView.setFocusable(true);
-        blackoutView.setContentDescription("Pocket mode active; uncover proximity sensor to restore screen.");
+        blackoutView.setContentDescription("Pocket mode active; uncover proximity sensor or tap to restore screen.");
+        blackoutView.setOnClickListener(v -> {
+            cancelPendingCover();
+            setCovered(false);
+        });
         blackoutView.setVisibility(View.GONE);
         parent.addView(blackoutView, new FrameLayout.LayoutParams(-1, -1));
+        parent.getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);
     }
 
     /** Registers or unregisters the proximity listener to match the user's current toggle state. */
     void sync(boolean enabled) {
         if (closed || !enabled) {
+            cancelPendingCover();
             unregister();
             setCovered(false);
             return;
@@ -79,12 +89,27 @@ final class ProximityPocketMode implements SensorEventListener {
         }
         float distance = event.values[0];
         boolean near = distance < proximitySensor.getMaximumRange();
-        setCovered(near);
+        if (near) {
+            if (!covered && !coverPending) {
+                coverPending = true;
+                handler.postDelayed(applyCover, COVER_DELAY_MS);
+            }
+        } else {
+            cancelPendingCover();
+            setCovered(false);
+        }
     }
 
     @Override
     public void onAccuracyChanged(Sensor sensor, int accuracy) {
         // No action required for proximity sensor accuracy changes.
+    }
+
+    private void cancelPendingCover() {
+        if (coverPending) {
+            coverPending = false;
+            handler.removeCallbacks(applyCover);
+        }
     }
 
     private void setCovered(boolean near) {
@@ -97,13 +122,11 @@ final class ProximityPocketMode implements SensorEventListener {
                 blackoutView.setVisibility(View.VISIBLE);
             }
             applyDisplayPowerSaving(true);
-            acquireWakeLock();
         } else {
             if (blackoutView != null) {
                 blackoutView.setVisibility(View.GONE);
             }
             applyDisplayPowerSaving(false);
-            releaseWakeLock();
         }
     }
 
@@ -126,22 +149,6 @@ final class ProximityPocketMode implements SensorEventListener {
         }
     }
 
-    private void acquireWakeLock() {
-        if (wakeLock == null) return;
-        try {
-            if (!wakeLock.isHeld()) wakeLock.acquire();
-        } catch (RuntimeException ignored) {
-        }
-    }
-
-    private void releaseWakeLock() {
-        if (wakeLock == null) return;
-        try {
-            if (wakeLock.isHeld()) wakeLock.release();
-        } catch (RuntimeException ignored) {
-        }
-    }
-
     private void unregister() {
         if (registered && sensorManager != null) {
             sensorManager.unregisterListener(this);
@@ -152,9 +159,14 @@ final class ProximityPocketMode implements SensorEventListener {
     void close() {
         if (closed) return;
         closed = true;
+        cancelPendingCover();
         unregister();
         setCovered(false);
+        if (parent != null) {
+            parent.getViewTreeObserver().removeOnWindowFocusChangeListener(focusListener);
+        }
         if (blackoutView != null) {
+            blackoutView.setOnClickListener(null);
             parent.removeView(blackoutView);
             blackoutView = null;
         }

@@ -26,6 +26,10 @@ public class SettingsBackupRulesTest {
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","false");SettingsBackupRules.validate(autoThrow);
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","yes");rejects(autoThrow);
 
+        JSONObject pocket=valid();pocket.getJSONObject("settings").put("proximityPocketMode","true");SettingsBackupRules.validate(pocket);
+        pocket.getJSONObject("settings").put("proximityPocketMode","false");SettingsBackupRules.validate(pocket);
+        pocket.getJSONObject("settings").put("proximityPocketMode","yes");rejects(pocket);
+
         JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
         SettingsBackupRules.validate(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerEnabled","1");rejects(trigger);
