@@ -130,7 +130,7 @@ Config configured() {
   char s[64]{};
   uint32_t n = 0;
   if (!tr || tr->sample(&a) || !a.snapshot_fresh || a.fault ||
-      tr->get_string(27, s, sizeof(s) - 1, &n) || n >= sizeof(s)) {
+      tr->get_string(28, s, sizeof(s) - 1, &n) || n >= sizeof(s)) {
     return {};
   }
   s[n] = 0;
