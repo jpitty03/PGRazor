@@ -27,6 +27,7 @@ public final class ControlSettingsTest {
             Control.setQuickBallEnabled(true); Control.setQuickSummaryEnabled(true);
             Control.setIvCatchEnabled(false); Control.setIvOwnedEnabled(true); Control.setStorageIvMode(3); Control.setStorageIvFormat(2); Control.setStorageIvEnabled(false); Control.setIvOwnedMode(3); Control.setIvCatchMode(1); Control.setIvCatchMode(0); Control.setCatchChanceShown(false); if(!Control.catchPreview())throw new AssertionError("Catch preview must default on"); Control.setCatchPreview(false); if(Control.autoLuckyEgg()||Control.autoStarPiece()||!Control.autoBoostConfig().equals("B1|0|0"))throw new AssertionError("Auto boosts must default off"); Control.setAutoLuckyEgg(true); Control.setAutoBall(true); Control.setAutoThrow(true); Control.setAutoThrowOnMap(true); Control.setAutoBallTarget(85); Control.setPvpKeep(0,false); Control.setPvpKeep(2,true); Control.setPvpRank(1,25);
             Control.setThrowGrade(3); Control.setThrowCurve(true); Control.setMapTapMode(2);
+            Control.setHideTrainerName(true); Control.setCustomTrainerName(" Misty\nRocket ");
             Control.setQuickBallReady(false,"Loading"); Control.setQuickSummaryReady(false,"Loading");
         }
         if(!Control.itemTransferEnabled()||!Control.itemRules().equals("1:100;101:0;")||!Control.itemLimits().equals("1:100;101:0;2:250;")||!Control.itemCatalog().contains("Poke Ball"))throw new AssertionError("Item limits not persisted");
@@ -53,13 +54,15 @@ public final class ControlSettingsTest {
         if(!Control.autoLuckyEgg()||Control.autoStarPiece()||!Control.autoBoostConfig().equals("B1|1|0"))throw new AssertionError("Auto boost settings lost across process restart");
         if(!Control.autoThrow()||!Control.autoThrowOnMap()||Control.catchChanceShown()||Control.catchPreview()||!Control.autoBall()||Control.autoBallTarget()!=85||!Control.catchChanceConfig().startsWith("C5|0|1|85|")&&!Control.catchChanceConfig().endsWith("|1"))throw new AssertionError("Catch chance settings lost across process restart");
         if(Control.pvpKeep(0)||!Control.pvpKeep(1)||Control.pvpRank(0)!=50||Control.pvpRank(1)!=25||!Control.pvpKeepConfig().equals("P2|0|25|10|150"))throw new AssertionError("PvP keep settings lost across process restart");
+        if(!Control.hideTrainerName()||!Control.customTrainerName().equals("Misty Rocket")||!Control.trainerNameConfig().equals("N1\n1\nMisty Rocket\n"))
+            throw new AssertionError("Trainer-name display settings lost across process restart");
         // Pending off-thread writes must reach disk before this process exits, or the restart cannot see them.
         Control.flushSettings(5000);
         if(args[0].equals("save")) {
             // Read the file directly: this proves the daemon writer drained the newest coalesced snapshot.
             java.util.Properties saved=new java.util.Properties();
             try(java.io.FileInputStream in=new java.io.FileInputStream(new java.io.File(args[1],"pgrazor-settings-v1.properties"))){saved.load(in);}
-            if(!"981".equals(saved.getProperty("battleOptions"))||!"705".equals(saved.getProperty("berryPriority"))||!"5".equals(saved.getProperty("rocketOptions"))||!"true".equals(saved.getProperty("gymRepeatEnabled")))
+            if(!"981".equals(saved.getProperty("battleOptions"))||!"705".equals(saved.getProperty("berryPriority"))||!"5".equals(saved.getProperty("rocketOptions"))||!"true".equals(saved.getProperty("gymRepeatEnabled"))||!"true".equals(saved.getProperty("hideTrainerName"))||!"Misty Rocket".equals(saved.getProperty("customTrainerName")))
                 throw new AssertionError("Queued settings were not flushed to disk before exit");
         }
         System.out.println("PASS: settings "+args[0]);

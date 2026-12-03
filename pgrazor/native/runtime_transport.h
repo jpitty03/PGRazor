@@ -42,16 +42,16 @@ enum PgrRuntimeTransportInfo {
   PGR_TRANSPORT_API_VERSION     = 1,
   PGR_TRANSPORT_CONFIG_VERSION  = 1,
   PGR_TRANSPORT_SAMPLE_VERSION  = 1,
-  PGR_TRANSPORT_FRAME_VERSION   = 24,
+  PGR_TRANSPORT_FRAME_VERSION   = 25,
 
   // Version 9 appends one-shot automation commands at string slot 12; version 10 appends the
   // field research config at string slot 13; version 11 appends the storage IV config at slot 14; version 12 the catch chance config at slot 15;
-  // version 13 the PvP keep config at slot 16; version 14 the skip cutscenes config at slot 17; version 15 the smart healing config at slot 18; version 16 the Shundo Sniper target at slot 19; version 17 the battery usage config at slot 20; version 18 the Smart battling config at slot 21; version 19 the evolve/transfer config at slot 22; version 20 appends the gym-repeat flag at boolean slot 40; version 21 the Shiny Scanner config at slot 23 and action 59 (setShinyTarget); version 22 the Mateo gift exchange config at slot 24; version 23 the transfer keep-IV cutoff at slot 25; version 24 the auto Lucky Egg / Star Piece config at slot 26.
+  // version 13 the PvP keep config at slot 16; version 14 the skip cutscenes config at slot 17; version 15 the smart healing config at slot 18; version 16 the Shundo Sniper target at slot 19; version 17 the battery usage config at slot 20; version 18 the Smart battling config at slot 21; version 19 the evolve/transfer config at slot 22; version 20 appends the gym-repeat flag at boolean slot 40; version 21 the Shiny Scanner config at slot 23 and action 59 (setShinyTarget); version 22 the Mateo gift exchange config at slot 24; version 23 the transfer keep-IV cutoff at slot 25; version 24 the auto Lucky Egg / Star Piece config at slot 26; version 25 the trainer-name display config at slot 27.
   // 41+10+2+6 scalar readers plus accountCommandSnapshot; 3 pulses; 60 actions.
   PGR_TRANSPORT_BOOLS           = 41,
   PGR_TRANSPORT_INTS            = 10,
   PGR_TRANSPORT_DOUBLES         = 2,
-  PGR_TRANSPORT_STRINGS         = 27,   // 5 strings + account command/token pair + smart catch config
+  PGR_TRANSPORT_STRINGS         = 28,   // 5 strings + account command/token pair + 21 config strings
   PGR_TRANSPORT_PULSES          = 3,
   PGR_TRANSPORT_ACTIONS         = 60,
 
@@ -89,7 +89,7 @@ enum PgrRuntimeTransportLayout {
   PGR_TRANSPORT_OFF_INTS       = 80,   // i32[10]
   PGR_TRANSPORT_OFF_DOUBLES    = 120,  // f64[2]  (lat, lon; NaN == "null" coord)
   PGR_TRANSPORT_OFF_PULSES     = 136,  // u64[3]  monotonic pulse counts
-  PGR_TRANSPORT_OFF_STRINGS    = 160,  // string heap: 7 * (u32 len + len UTF-8 bytes), in reader order
+  PGR_TRANSPORT_OFF_STRINGS    = 160,  // string heap: 28 * (u32 len + len UTF-8 bytes), in reader order
   PGR_TRANSPORT_SNAPSHOT_FIXED = 160,
   // Event frame header is also 32 bytes: magic,version,frame_size,count,base_seq(u64),generation(u64).
   PGR_TRANSPORT_EVENT_HEADER   = 32

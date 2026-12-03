@@ -86,6 +86,8 @@ final class SettingsPanel {
     private SeekBar transferKeepIvSlider;
     private EditText transferKeepIvField;
     private boolean transferKeepIvDragging;
+    private Switch hideTrainerNameSwitch;
+    private EditText customTrainerNameField;
     private BerryPriorityPicker berryPicker;
     private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
@@ -888,6 +890,33 @@ final class SettingsPanel {
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
 
+        LinearLayout trainer = group(page, "Trainer name");
+        hideTrainerNameSwitch = switchRow(trainer, "Hide trainer name");
+        hideTrainerNameSwitch.setChecked(Control.hideTrainerName());
+        hideTrainerNameSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.hideTrainerName()){Control.setHideTrainerName(checked);host.refresh();} });
+        LinearLayout trainerNameRow = new LinearLayout(activity);
+        trainerNameRow.setOrientation(LinearLayout.HORIZONTAL);trainerNameRow.setGravity(Gravity.CENTER_VERTICAL);
+        trainerNameRow.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));trainerNameRow.setPadding(dp(10),dp(2),dp(6),dp(2));
+        TextView trainerNameLabel = text("Custom trainer name",(int)SettingsUi.TYPE_BODY,ink());
+        trainerNameLabel.setLineSpacing(0,1.2f);trainerNameRow.addView(trainerNameLabel,new LinearLayout.LayoutParams(0,-2,1f));
+        customTrainerNameField = new EditText(activity);
+        customTrainerNameField.setSingleLine(true);customTrainerNameField.setHint("Use your real name");
+        customTrainerNameField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,SettingsUi.TYPE_BODY);
+        customTrainerNameField.setIncludeFontPadding(false);
+        customTrainerNameField.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(64)});
+        customTrainerNameField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        customTrainerNameField.setContentDescription("Custom trainer name");
+        customTrainerNameField.setText(Control.customTrainerName());
+        customTrainerNameField.addTextChangedListener(new android.text.TextWatcher(){
+            public void beforeTextChanged(CharSequence text,int start,int count,int after){}
+            public void onTextChanged(CharSequence text,int start,int before,int count){}
+            public void afterTextChanged(android.text.Editable text){Control.setCustomTrainerName(text.toString());}
+        });
+        trainerNameRow.addView(customTrainerNameField,new LinearLayout.LayoutParams(dp(160),dp(44)));
+        trainerNameRow.setTag(SettingsUi.TAG_SEARCH_ROW,"Custom trainer name");
+        trainer.addView(trainerNameRow);
+        caption(trainer, "Hide takes priority over the custom name. An empty custom name shows your real name. This changes only what the game shows on this device; the account name is never modified.");
+
         LinearLayout battery = group(page, "Battery usage");
         caption(battery, "Lower graphics to save battery and keep the phone cooler. Each turns back to the game's own setting when switched off.");
         batteryResSwitch = switchRow(battery, "Lower resolution"); batteryResSwitch.setChecked(Control.batteryLowRes());
@@ -1270,6 +1299,8 @@ final class SettingsPanel {
         refreshThrows();
         skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         routeGiftSwitch.setChecked(Control.routeGiftExchange());
+        hideTrainerNameSwitch.setChecked(Control.hideTrainerName());
+        if(customTrainerNameField!=null&&!customTrainerNameField.hasFocus())set(customTrainerNameField,Control.customTrainerName());
         batteryResSwitch.setChecked(Control.batteryLowRes());batteryFpsSwitch.setChecked(Control.batteryFps20());batteryQualitySwitch.setChecked(Control.batteryLowQuality());
         status(cutsceneStatus,Control.cutsceneSkipStatus());
         refreshHealing();

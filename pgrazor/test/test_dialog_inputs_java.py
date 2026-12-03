@@ -27,6 +27,9 @@ class DialogInputTests(unittest.TestCase):
                 public boolean showing=true;public interface Listener{void dismiss(Dialog d);}private Listener listener;
                 public boolean isShowing(){return showing;}public void setOnDismissListener(Listener l){listener=l;}
                 public void dismiss(){if(showing){showing=false;listener.dismiss(this);}}}''',
+            # DialogLifecycle themes its window through MapTheme; the real one needs the whole Android
+            # widget stack, so the fixture supplies the inert seam it calls.
+            'dev/pgrazor/MapTheme.java': 'package dev.pgrazor; final class MapTheme { static void prepare(android.app.Dialog d){} }',
             'dev/pgrazor/DialogInputsTest.java': '''package dev.pgrazor;
                 import android.app.*;
                 public class DialogInputsTest {

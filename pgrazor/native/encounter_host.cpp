@@ -32,6 +32,7 @@
 #include "transfer_facts.h"
 #include "transfer_observers.h"
 #include "transfer_policy.h"
+#include "trainer_name.h"
 #include "vgp_actions.h"
 #include "vgp_aux.h"
 #include "vgp_candidates.h"
@@ -2543,6 +2544,7 @@ static int api_tick(uint64_t proven_tid) {
   // Observe before automatic gameplay work; revoke before opening the manual encounter.
   pgr_profile_scroll_install();
   pgr_menu_visibility_tick(now);
+  pgr_trainer_name_tick(os_tid);
   const bool map_block=pgr_map_auto_throw_active();
   const bool raid_block=map_block||pgr_auto_raid_tick(os_tid,&g_md);
   // Auto Rocket owns the map between its battles; healing and boosts still run, and Auto throw
@@ -2613,6 +2615,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_raid_stop(tid);
     pgr_auto_rocket_stop(tid);
     pgr_map_auto_throw_stop();
+    pgr_trainer_name_stop(tid);
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);
       pump_berry_events_and_resume(tid, 1);

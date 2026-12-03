@@ -42,6 +42,7 @@ def control_shell():
     specs.append(('routeGiftConfig', '', 'String'))
     specs.append(('transferKeepIvConfig', '', 'String'))
     specs.append(('autoBoostConfig', '', 'String'))
+    specs.append(('trainerNameConfig', '', 'String'))
     methods = []
     for name, params, expected_result in specs:
         actual = re.search(r'public static\s+(?:synchronized\s+)?([\w\[\]]+)\s+' + name + r'\(([^)]*)\)', source)
@@ -75,6 +76,8 @@ def control_shell():
             body = 'reads++;return "K1|85";'
         elif name == 'autoBoostConfig':
             body = 'reads++;return "B1|1|0";'
+        elif name == 'trainerNameConfig':
+            body = 'reads++;return "N1\\n0\\n\\n";'
         elif name == 'routeGiftConfig':
             body = 'reads++;return "M1|1";'
         elif name == 'evolveTransferConfig':

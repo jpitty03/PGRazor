@@ -29,7 +29,12 @@ public final class Control {
     public static String accountCommand(){return AccountProfiles.command();}
     public static String[] accountCommandSnapshot(){return AccountProfiles.commandSnapshot();}
     public static boolean accountManagementAllowed(){return foreground && backendReady && connected();}
-    public static void accountIdentity(String id,String name){AccountProfiles.identity(id,name);}
+    public static void accountIdentity(String id,String name){
+        // The real name is kept in memory only so the native display override can recognise it. It is never
+        // written to the settings file, a backup, or the account profile store.
+        if(name!=null&&!name.isEmpty()&&name.length()<=PGR_TRAINER_NAME_MAX)observedTrainerName=name;
+        AccountProfiles.identity(id,name);
+    }
     public static void setAccountsReady(boolean ready){AccountProfiles.support(ready);}
     public static void accountSessionEnded(){AccountProfiles.sessionEnded();}
     public static void accountLogoutComplete(){AccountProfiles.logoutComplete();}
@@ -1189,6 +1194,39 @@ public final class Control {
     private static volatile boolean quickMenuIconsOnly;
     public static boolean quickMenuIconsOnly(){return quickMenuIconsOnly;}
     public static void setQuickMenuIconsOnly(boolean value){quickMenuIconsOnly=value;saveSettings();}
+    // Trainer-name display override: display only. The account's real name is never changed, persisted or
+    // exported; observedTrainerName is the name the game reported this session and stays in memory.
+    private static final int PGR_TRAINER_NAME_MAX=64;
+    private static volatile boolean hideTrainerName;
+    private static volatile String customTrainerName="";
+    private static volatile String observedTrainerName="";
+    public static boolean hideTrainerName(){return hideTrainerName;}
+    public static String customTrainerName(){return customTrainerName;}
+    public static void setHideTrainerName(boolean value){if(hideTrainerName==value)return;hideTrainerName=value;saveSettings();}
+    public static void setCustomTrainerName(String value){
+        String clean=sanitizeTrainerName(value,true);
+        if(clean.equals(customTrainerName))return;
+        customTrainerName=clean;saveSettings();
+    }
+    /** Drops control characters and caps the length; the transport carries names line-separated. */
+    static String sanitizeTrainerName(String value,boolean trim){
+        if(value==null)return "";
+        String source=trim?value.trim():value;
+        StringBuilder out=new StringBuilder(Math.min(source.length(),PGR_TRAINER_NAME_MAX));
+        for(int i=0;i<source.length()&&out.length()<PGR_TRAINER_NAME_MAX;){
+            int cp=source.codePointAt(i);i+=Character.charCount(cp);
+            if(cp=='\r'||cp=='\n'||cp==0x2028||cp==0x2029)cp=' ';
+            if(cp>=0xD800&&cp<=0xDFFF)cp=0xFFFD;  // a lone surrogate cannot reach the UTF-8 transport
+            if(Character.isISOControl(cp))continue;
+            out.appendCodePoint(cp);
+        }
+        return out.toString();
+    }
+    /** Native slot 27: "N1\n<hide>\n<custom>\n<real>" (the real name is memory-only). */
+    public static String trainerNameConfig(){
+        return "N1\n"+(hideTrainerName?"1":"0")+"\n"+customTrainerName
+            +"\n"+sanitizeTrainerName(observedTrainerName,false);
+    }
     private static volatile int uiScalePercent=100;
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
@@ -1237,6 +1275,7 @@ public final class Control {
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;
             quickMenuIconsOnly=false;
+            hideTrainerName=false;customTrainerName="";
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
             GymAutomationSettings.read(new Properties());
@@ -1260,6 +1299,8 @@ public final class Control {
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",8191);
                 quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
+                hideTrainerName=Boolean.parseBoolean(p.getProperty("hideTrainerName","false"));
+                customTrainerName=sanitizeTrainerName(p.getProperty("customTrainerName",""),true);
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
@@ -1429,6 +1470,8 @@ public final class Control {
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuIconsOnly",String.valueOf(quickMenuIconsOnly));
+        p.setProperty("hideTrainerName",String.valueOf(hideTrainerName));
+        p.setProperty("customTrainerName",customTrainerName);
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));

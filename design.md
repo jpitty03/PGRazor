@@ -181,6 +181,34 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   overlay, since the inline readout is not visible. The pill is an overlay view, not a system
   `Toast`, so each tap replaces the reading at once and it clears after 800 ms instead of queueing.
 
+### Trainer name display
+
+- **Display & Performance → Trainer name** is a display-only override of the name the game draws on
+  this device. It never edits the account, the profile store, the settings file's real name, or any
+  request payload.
+- **Hide trainer name** wins over everything. When on, every label whose whole value equals the real
+  account name is set to an empty string: no placeholder, no ellipsis, and no substitute text. When
+  the game later reuses that label for unrelated copy, the override leaves it alone.
+- **Custom trainer name** is a single-line field applied live while typing. With Hide off and a
+  non-empty value, the real name is replaced by exactly what was typed. With Hide off and an empty
+  value, the game's own name is shown (the hook forwards the call untouched).
+- The custom name is trimmed, capped at **64 UTF-16 units**, has CR/LF and other control characters
+  removed, and is persisted as `customTrainerName`. `hideTrainerName` is a boolean and defaults off.
+  Both are in `SettingsBackupRules`, so they survive an export/import like any other setting; the
+  real account name is **memory-only** and is never written to the settings file or a backup.
+- The choice is applied immediately on the existing labels as well as on new ones. The Java side
+  sends `N1\n<hide>\n<custom>\n<real>` in transport string slot 27 (frame version 25); the native
+  module parses it every tick, hooks `UnityEngine.UI.Text.set_text` once, and rewrites only an exact
+  UTF-16 match of the real name. Live edits are re-applied to the bounded set of labels it has
+  already seen showing that name, guarded so a label reused for other text is not clobbered.
+- Two consequences are intentional and visible in the interface as a short caption: the account name
+  is matched by value, so another label that happens to carry the same string on this device is also
+  affected; and blanking a label does not reflow the game's own layout, so an area the game reserved
+  for the name keeps its space. The game's UI decides that space, not the mod.
+- If the game presents the name through a path other than `UnityEngine.UI.Text` (for example a TextMesh
+  Pro component in a future build), that label is outside the override; the settings page still saves
+  and restores the choice.
+
 ## 7. Components
 
 | Component | Behavior |
