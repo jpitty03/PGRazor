@@ -30,14 +30,13 @@ public class SettingsBackupRulesTest {
         pocket.getJSONObject("settings").put("proximityPocketMode","false");SettingsBackupRules.validate(pocket);
         pocket.getJSONObject("settings").put("proximityPocketMode","yes");rejects(pocket);
 
-        JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerEncountersEnabled","true").put("vgpTriggerEncountersWindow","0").put("vgpTriggerEncountersOff","100000")
-            .put("vgpTriggerCatchesEnabled","true").put("vgpTriggerCatchesWindow","1").put("vgpTriggerCatchesOff","500")
-            .put("vgpTriggerStopsEnabled","false").put("vgpTriggerStopsWindow","0").put("vgpTriggerStopsOff","200");
+        JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerEncountersEnabled","true").put("vgpTriggerEncountersOff","100000")
+            .put("vgpTriggerCatchesEnabled","true").put("vgpTriggerCatchesOff","500")
+            .put("vgpTriggerStopsEnabled","false").put("vgpTriggerStopsOff","200");
         SettingsBackupRules.validate(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerEnabled","1");rejects(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerEnabled","false").put("vgpTriggerCatchesEnabled","yes");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerCatchesEnabled","true").put("vgpTriggerEncountersWindow","2");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerEncountersWindow","1").put("vgpTriggerStopsOff","0");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerCatchesEnabled","true").put("vgpTriggerStopsOff","0");rejects(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerStopsOff","100001");rejects(trigger);
         JSONObject rocket=valid();rocket.getJSONObject("settings").put("autoRocketMaxBattles","999");SettingsBackupRules.validate(rocket);
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","1000");rejects(rocket);

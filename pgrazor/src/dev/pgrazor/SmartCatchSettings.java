@@ -48,25 +48,26 @@ public final class SmartCatchSettings {
         if(!preferences.enabled()||!triggers.active()){synchronized(TRIGGER_LOCK){held=false;heldStatus="";checkedKey="";}return false;}
         long now=android.os.SystemClock.elapsedRealtime();String key=triggers.key();
         synchronized(TRIGGER_LOCK){if(key.equals(checkedKey)&&checkedAt>0&&now-checkedAt>=0&&now-checkedAt<CHECK_MS)return held;}
+        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
         long wall=System.currentTimeMillis();
-        boolean anyStale=false;int triggeredMetric=-1;long triggeredCount=-1;
-        for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
-            if(!triggers.metricEnabled(m))continue;
-            SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs(m));
-            boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
-            if(!fresh){anyStale=true;continue;}
-            long count=Math.round(change.get(triggers.counter(m)));
-            if(triggers.holds(m,count)&&triggeredMetric<0){triggeredMetric=m;triggeredCount=count;}
+        boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
+        int triggeredMetric=-1;long triggeredCount=-1;
+        if(fresh){
+            for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
+                if(!triggers.metricEnabled(m))continue;
+                long count=Math.round(change.get(triggers.counter(m)));
+                if(triggers.holds(m,count)){triggeredMetric=m;triggeredCount=count;break;}
+            }
         }
         String logged=null;boolean result;
         synchronized(TRIGGER_LOCK){
             boolean previous=held;
             if(triggeredMetric>=0){held=true;heldStatus=triggers.heldStatus(triggeredMetric,triggeredCount);}
-            else if(anyStale){held=true;heldStatus="Auto off: waiting for the game's counts";}
+            else if(!fresh){held=true;heldStatus="Auto off: waiting for the game's counts";}
             else{held=false;heldStatus="";}
             if(held!=previous){
                 if(triggeredMetric>=0)logged="OFF: "+triggers.describe(triggeredMetric,triggeredCount)+" (off at "+triggers.off(triggeredMetric)+")";
-                else if(!held&&!anyStale)logged="ON: all enabled counts below max";
+                else if(!held&&fresh)logged="ON: all enabled counts below max";
             }
             checkedKey=key;checkedAt=now;result=held;
         }
@@ -77,14 +78,14 @@ public final class SmartCatchSettings {
     static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return held?heldStatus:"";}}
     private static String triggerNow(){
         if(!triggers.anyMetricEnabled())return "Now: no limits enabled.";
-        StringBuilder sb=new StringBuilder("Now:");
+        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
+        if(change==null)return "Now: no Session stats reading yet.";
+        StringBuilder sb=new StringBuilder("Now (last 24 h):");
         for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
             if(!triggers.metricEnabled(m))continue;
-            SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs(m));
-            if(change==null){sb.append(" ").append(VgpTriggerPreferences.METRIC_NAMES[m]).append(": no Session stats reading yet.");continue;}
             sb.append(" ").append(triggers.describe(m,Math.round(change.get(triggers.counter(m))))).append(".");
-            if(change.coveredMs+120_000<triggers.windowMs(m))sb.append(" (readings for ").append(Math.max(1,Math.round(change.coveredMs/3600_000.0))).append(" h)");
         }
+        if(change.coveredMs+120_000<triggers.windowMs())sb.append(" PGRazor has readings for only ").append(Math.max(1,Math.round(change.coveredMs/3600_000.0))).append(" h of that, so the real figure may be higher.");
         return sb.toString();
     }
     private static void setTrigger(String key,Object value){triggers.set(key,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
@@ -147,8 +148,7 @@ public final class SmartCatchSettings {
             final int metric=i;
             metricChecks[i]=new CheckBox(ui);metricChecks[i].setText(VgpTriggerPreferences.METRIC_NAMES[i]);metricChecks[i].setChecked(triggers.metricEnabled(i));triggerOptions.addView(metricChecks[i]);
             metricOptions[i]=new LinearLayout(ui);metricOptions[i].setOrientation(LinearLayout.VERTICAL);triggerOptions.addView(metricOptions[i]);
-            row(activity,metricOptions[i],"Over",VgpTriggerPreferences.WINDOW_NAMES,triggers.window(i),index->{setTrigger(metric,"Window",index);triggerNow.setText(triggerNow());});
-            limits[i]=number(activity,metricOptions[i],VgpTriggerPreferences.METRIC_NAMES[i]+" max (1–"+VgpTriggerPreferences.MAX+")",()->triggers.off(metric),value->setTrigger(metric,"Off",value),showLimits);
+            limits[i]=number(activity,metricOptions[i],VgpTriggerPreferences.METRIC_NAMES[i]+" 24 h max (1–"+VgpTriggerPreferences.MAX+")",()->triggers.off(metric),value->setTrigger(metric,"Off",value),showLimits);
         }
         showLimits.run();
         triggerOptions.addView(triggerNow);
