@@ -84,7 +84,7 @@ public final class Control {
     static boolean nearbyLive(){return hostLive();}
     public static final MotionEngine engine = new MotionEngine();
     private static final GameRoutesController gameRoutes = new GameRoutesController(
-        engine, SystemClock::elapsedRealtime, System::currentTimeMillis);
+        engine, SystemClock::elapsedRealtime, System::currentTimeMillis, Control::mateoEnabled);
     private static volatile boolean gameRoutesPlanning;
     private static String gameRoutesLastStatus="";
     private static volatile String gameRoutesReadiness="Waiting for Route support";
@@ -752,9 +752,11 @@ public final class Control {
     private static volatile boolean routeGiftExchange;
     public static boolean routeGiftExchange(){return routeGiftExchange;}
     public static void setRouteGiftExchange(boolean on){routeGiftExchange=on;saveSettings();event("route-gift-setting",on?"ON":"OFF");}
+    /** True when Mateo gift exchange is active (explicit setting or EZ Button Dailies Daily Route). */
+    static boolean mateoEnabled(){return routeGiftExchange||EzDailies.routeRunning();}
     /** Raw setting for transport string slot 24 (native route_gift). */
     // The pin flag follows Send & Open Gifts' "Pin postcards for Vivillon medal" choice.
-    public static String routeGiftConfig(){return "M1|"+(routeGiftExchange?1:0)+"|"+(GiftBatchSettings.pinPostcardsDefault()?1:0);}
+    public static String routeGiftConfig(){return "M1|"+(mateoEnabled()?1:0)+"|"+(GiftBatchSettings.pinPostcardsDefault()?1:0);}
     // Battery usage (each off by default): the native module draws the 3D view at a lower resolution, caps
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.
@@ -1640,6 +1642,7 @@ public final class Control {
         if("auto-rocket".equals(kind))AutoRocket.publish(detail);
         if("auto-max".equals(kind))AutoMax.publish(detail);
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
+        if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);

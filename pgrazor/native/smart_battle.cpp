@@ -1,4 +1,5 @@
 #include "smart_battle.h"
+#include "scene_cache.h"
 #include "battle_counter.h"
 #include "smart_battle_party.h"
 #include "combat_host.h"
@@ -98,7 +99,7 @@ size_t typed(void *k,const char *text){
 }
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }

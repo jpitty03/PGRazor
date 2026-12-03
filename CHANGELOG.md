@@ -11,8 +11,10 @@
 - **Campfire:** The non-root APK can now be installed alongside Niantic's Campfire app.
 - **Idle walking:** Opening Settings or a quick-menu window no longer stops idle walking.
 - **Send & Open Gifts:** "Pin postcards for Vivillon medal" and "Open even when item bag is full" are remembered as soon as you tick them, including after a restart.
-- **Mateo:** With "Pin postcards for Vivillon medal" on, the postcard in Mateo's gift is pinned for the Vivillon medal and then deleted, like friends' gifts.
+- **Mateo:** With "Pin postcards for Vivillon medal" on, the postcard in Mateo's gift is pinned for the Vivillon medal and then deleted, like friends' gifts. Mateo gift exchanges also run at Gym-ending Routes and during EZ Button Dailies' Daily Route without opening the Gym or PokéStop afterward, Route completion waits for Mateo's exchange and postcard pin/unpin to finish, and Auto-open incoming gifts no longer opens Mateo's gift before his postcard can be pinned.
+- **EZ Button Dailies:** Team Leader training automatically falls back to the next available league (Master → Ultra → Great) when a higher league is locked, and Shiny Scanner pauses while EZ Button Dailies runs so it does not interrupt the Daily Route.
 - **Joystick:** Quest and reward banners no longer hide the joystick, so it stays on the map while VGP catches and spins in the background.
+- **Performance:** PGRazor does much less work on each frame. Features share one lookup of the map instead of each searching the whole scene, VGP+ reuses its list of nearby PokéStops between scans, Auto-Raid and dailies poll less aggressively while waiting, and the Map, Nearby, gym and Mateo scans no longer land in the same frame.
 - **Run log:** Saving a log now saves the run you were viewing, even if Android restarts the game while the file picker is open.
 
 ## v0.3.11

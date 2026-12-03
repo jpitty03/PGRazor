@@ -148,6 +148,7 @@ add_library(pgrazor_core SHARED
   auto_raid.cpp
   research.cpp
   session_stats.cpp
+  scene_cache.cpp
   route_gift.cpp
   storage_iv.cpp
   iv_panel.cpp
@@ -202,6 +203,7 @@ target_link_options(pgrazor_core PRIVATE
   "-Wl,--version-script=${PGRAZOR_VERSION_SCRIPT}" # export only JNI_OnLoad + pgrazor_native_api
   "-Wl,--exclude-libs,ALL"                         # keep Dobby's static symbols unexported
   "-Wl,-z,defs"                                    # no undefined symbols at link time
+  "-Wl,-z,max-page-size=16384"                     # loadable on 16 KB page devices (NDK r27 defaults to 4 KB)
   "-Wl,--gc-sections")
 set_target_properties(pgrazor_core PROPERTIES LINK_DEPENDS "${PGRAZOR_VERSION_SCRIPT}")
 

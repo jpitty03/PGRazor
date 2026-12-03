@@ -1,4 +1,5 @@
 #include "auto_boost.h"
+#include "scene_cache.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -51,7 +52,7 @@ template<class T>T at(void *o,size_t off){T v{};memcpy(&v,static_cast<char*>(o)+
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }

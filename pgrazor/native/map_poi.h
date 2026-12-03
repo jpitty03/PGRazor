@@ -214,6 +214,11 @@ struct PgrMapPoiOutput {
 static_assert(sizeof(PgrMapPoiOutput) == 294928, "PgrMapPoiOutput must remain 294928 bytes on LP64");
 
 // Fixed LP64 table: 8-byte header + 2 function pointers = 24 bytes.
+// Optional: the nearest class both configured POI classes derive from. When set, a scan runs one scene
+// search for it instead of one per class (the search is the costly part); nullptr restores one per class.
+//   extern "C" void pgr_map_poi_shared_base(void *klass);
+// (declared by its caller, weakly, so a host fixture that does not link this module still links).
+
 struct PgrMapPoiApi {
   uint32_t version;  // == PGR_MP_API_VERSION
   uint32_t size;     // == sizeof(PgrMapPoiApi)

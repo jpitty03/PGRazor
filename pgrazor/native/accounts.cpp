@@ -1,4 +1,5 @@
 #include "accounts.h"
+#include "scene_cache.h"
 #include "hook_engine.h"
 #include "runtime_transport.h"
 #include <cstdio>
@@ -370,24 +371,33 @@ bool can_mutate_now(uint64_t expected_epoch) noexcept {
   return true;
 }
 
-bool resolve_service_owner(Il2CppClass* contract_class,
-                           Il2CppClass* expected_impl_class,
-                           ScopedGcRoot* out_service_root) noexcept {
-  if (!contract_class || !expected_impl_class || !out_service_root) return false;
+// The map scene's DI container, found once per tick (the scene walk is the expensive part) and
+// shared by every service resolved in that tick. Owner thread only; never kept across ticks.
+ScopedGcRoot* g_tick_container = nullptr;
 
-  const Il2CppType* map_type = g_state.cfg.class_get_type(g_state.cfg.map_scene_context_class);
-  if (!map_type) return false;
-  Il2CppObject* map_type_obj = g_state.cfg.type_get_object(map_type);
-  if (!map_type_obj) return false;
-  ScopedGcRoot map_type_root(map_type_obj);
-  if (!map_type_root.handle) return false;
-
-  Il2CppObject* map_type_target = map_type_root.target();
-  if (!map_type_target) return false;
-  void* find_args[1] = {map_type_target};
+bool resolve_container_owner(ScopedGcRoot* out_container_root) noexcept {
+  if (!out_container_root) return false;
+  // The shared scene cache finds the map context once and only checks that it is still alive after that.
+  // Where it is not available (a fixture driving this module with its own runtime) the search runs here.
   Il2CppObject* map_ctx = nullptr;
-  if (!invoke_checked(g_state.cfg.find_object_of_type_method, nullptr, find_args, &map_ctx) ||
-      !map_ctx || !is_exact_class(map_ctx, g_state.cfg.map_scene_context_class)) {
+  void* cached = nullptr;
+  if (pgr_scene_map_cached(g_state.cfg.map_scene_context_class,
+                           const_cast<void*>(static_cast<const void*>(g_state.cfg.find_object_of_type_method)),
+                           &cached)) {
+    map_ctx = static_cast<Il2CppObject*>(cached);
+  } else {
+    const Il2CppType* map_type = g_state.cfg.class_get_type(g_state.cfg.map_scene_context_class);
+    if (!map_type) return false;
+    Il2CppObject* map_type_obj = g_state.cfg.type_get_object(map_type);
+    if (!map_type_obj) return false;
+    ScopedGcRoot map_type_root(map_type_obj);
+    if (!map_type_root.handle) return false;
+    Il2CppObject* map_type_target = map_type_root.target();
+    if (!map_type_target) return false;
+    void* find_args[1] = {map_type_target};
+    if (!invoke_checked(g_state.cfg.find_object_of_type_method, nullptr, find_args, &map_ctx)) return false;
+  }
+  if (!map_ctx || !is_exact_class(map_ctx, g_state.cfg.map_scene_context_class)) {
     return false;
   }
   ScopedGcRoot map_root(map_ctx);
@@ -400,8 +410,17 @@ bool resolve_service_owner(Il2CppClass* contract_class,
       !container || !is_exact_class(container, g_state.cfg.di_container_class)) {
     return false;
   }
-  ScopedGcRoot container_root(container);
-  if (!container_root.handle) return false;
+  out_container_root->reset(container);
+  return out_container_root->handle != 0;
+}
+
+bool resolve_service_owner(Il2CppClass* contract_class,
+                           Il2CppClass* expected_impl_class,
+                           ScopedGcRoot* out_service_root) noexcept {
+  if (!contract_class || !expected_impl_class || !out_service_root) return false;
+  ScopedGcRoot own_container;
+  ScopedGcRoot &container_root = g_tick_container ? *g_tick_container : own_container;
+  if (!container_root.handle && !resolve_container_owner(&container_root)) return false;
 
   const Il2CppType* contract_type = g_state.cfg.class_get_type(contract_class);
   if (!contract_type) return false;
@@ -788,10 +807,14 @@ void api_tick_impl(uint64_t /*caller_now_ms*/, int32_t caller_tid) noexcept {
   uint32_t cmd_kind = PGR_ACC_CMD_NONE;
   uint64_t cmd_token = 0;
   uint64_t epoch = 0;
+  bool has_identity = false;
+  uint64_t last_identity_ms = 0;
   {
     std::lock_guard<std::mutex> lock(g_state.policy_mu);
     lease_until = g_state.lease_until_ms;
     epoch = g_state.mutation_epoch;
+    has_identity = g_state.snap_has_identity;
+    last_identity_ms = g_state.snap_last_identity_ms;
     if (now_bt < lease_until && !g_state.uncertain_op_tainted &&
         !g_state.deferred_clear_requested &&
         g_state.pending_cmd_kind != PGR_ACC_CMD_NONE &&
@@ -820,6 +843,20 @@ void api_tick_impl(uint64_t /*caller_now_ms*/, int32_t caller_tid) noexcept {
     execute_reset_login_owner(epoch);
     return;
   }
+
+  // A known identity is only re-read when its heartbeat is due (measured from the last one published, so
+  // the heartbeat keeps its interval); a pending command is never delayed, and until an identity is known
+  // (startup, after a logout) every tick still looks for one.
+  if (cmd_kind == PGR_ACC_CMD_NONE && has_identity && now_bt >= last_identity_ms &&
+      now_bt - last_identity_ms < PGR_ACCOUNTS_IDENTITY_HEARTBEAT_MS) {
+    return;
+  }
+
+  ScopedGcRoot tick_container;
+  struct ShareContainer {
+    explicit ShareContainer(ScopedGcRoot* root) noexcept { g_tick_container = root; }
+    ~ShareContainer() noexcept { g_tick_container = nullptr; }
+  } share_container(&tick_container);
 
   ScopedGcRoot auth_root;
   if (!resolve_service_owner(g_state.cfg.auth_contract_class,

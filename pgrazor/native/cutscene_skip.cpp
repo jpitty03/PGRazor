@@ -186,6 +186,13 @@ void *friend_level=nullptr,*friend_bag=nullptr;int32_t friend_ultra=-1;
 uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false;
 constexpr uint64_t kFriendSettleMs=1200,kFriendWatchMs=20000,kFriendEggWaitMs=5000;
 constexpr int32_t kLuckyEgg=301;
+// The XP award screen shown after large XP grants (e.g., raids, Max Battles, friendship XP), which may
+// offer a "Use a Lucky Egg" prompt before finishing the XP bar animation (XpAwardGuiControllerV2).
+// Uses only its own skip/tap handlers (LuckyBonusSkipButtonClicked, OnSkipTapped) once open (state 2);
+// never hides the screen or calls Close early, so a stall falls back to normal user taps.
+void *xp_award_class=nullptr,*xp_award_skip=nullptr,*xp_award_tap=nullptr,*xp_award_egg=nullptr,*xp_award_egg_visible=nullptr;
+uintptr_t pending_xp_award=0;uint64_t pending_xp_since=0,pending_xp_next=0;int pending_xp_taps=0,pending_xp_egg_skips=0;
+constexpr uint64_t kXpAwardStepMs=300,kXpAwardWatchMs=15000;constexpr int kXpAwardMaxSteps=24;
 void *gui_dismiss=nullptr;
 // Only the inventory created by the hatch-result dismiss callback is eligible. Manual Eggs
 // access never arms this policy. Inventory stays interactive while opening. Use the same
@@ -567,6 +574,12 @@ void hook_gui_open(void *self,const void *m){
  if((active()||friend_egg_active())&&self&&gui_state&&friend_class&&friend_end&&!pending_friend){
   try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;}}catch(...){}
  }
+ if(active()&&self&&gui_state&&xp_award_class&&xp_award_skip&&xp_award_tap&&!pending_xp_award){
+  try{if(klass(self)==xp_award_class){
+   pending_xp_award=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
+   pending_xp_since=clock_ms();pending_xp_next=pending_xp_since+kXpAwardStepMs;pending_xp_taps=pending_xp_egg_skips=0;
+  }}catch(...){}
+ }
  if(active()&&self&&gui_state&&pending_tap_count<kPendingTaps){
   try{
    void *k=klass(self);
@@ -787,6 +800,30 @@ void advance_friend(){
   invoke(friend_end,gui);pending_friend_ended=true;pending_friend_since=now;
  }catch(const Failure &f){status("warning",std::string("friend level-up left for taps: ")+f.where);release_friend();}
  catch(...){status("warning","friend level-up left for taps");release_friend();}
+}
+void release_xp_award(){if(pending_xp_award)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_xp_award);pending_xp_award=0;}
+void advance_xp_award(){
+ void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_xp_award);
+ const uint64_t now=clock_ms(),waited=now-pending_xp_since;
+ try{
+  const int32_t state=gui?int_field(gui,gui_state):0;
+  if(!gui||state==0||state==3){
+   if(pending_xp_taps>0||pending_xp_egg_skips>0)
+    event(std::string("{\"phase\":\"skipped\",\"kind\":\"xp-award\",\"ms\":")+std::to_string(waited)+",\"eggSkips\":"+std::to_string(pending_xp_egg_skips)+",\"taps\":"+std::to_string(pending_xp_taps)+"}");
+   release_xp_award();return;
+  }
+  if(waited>kXpAwardWatchMs||pending_xp_taps+pending_xp_egg_skips>=kXpAwardMaxSteps){status("warning","xp-award left for taps");release_xp_award();return;}
+  if(state!=2||now<pending_xp_next)return;
+  bool egg_prompt=false;
+  if(xp_award_egg&&xp_award_egg_visible){
+   void *vc=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,xp_award_egg,&vc);
+   if(vc)egg_prompt=unboxed_bool(invoke(xp_award_egg_visible,vc));
+  }
+  if(egg_prompt){invoke(xp_award_skip,gui);++pending_xp_egg_skips;}
+  else{invoke(xp_award_tap,gui);++pending_xp_taps;}
+  pending_xp_next=now+kXpAwardStepMs;
+ }catch(const Failure &f){status("warning",std::string("xp-award left for taps: ")+f.where);release_xp_award();}
+ catch(...){status("warning","xp-award left for taps");release_xp_award();}
 }
 void release_taps(){
  for(int i=0;i<pending_tap_count;++i)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_taps[i].handle);
@@ -1239,6 +1276,14 @@ void install(){
    void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(milestone,"FriendshipLevel3");require(f,"FriendshipLevel3");
    int32_t v=-1;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&v);require(v>0,"FriendshipLevel3 value");friend_ultra=v;}
  }catch(const Failure &f){friend_class=friend_end=nullptr;missing+=std::string(missing.empty()?"":", ")+"friend-level-up ("+f.where+")";}
+ // The XP award screen (post-raid / Max Battle / friendship XP with optional Lucky Egg offer). Optional.
+ try{
+  xp_award_class=class_of(api,"Niantic.Holoholo.UI","XpAwardGuiControllerV2");
+  xp_award_skip=method(xp_award_class,"LuckyBonusSkipButtonClicked",0);
+  xp_award_tap=method(xp_award_class,"OnSkipTapped",0);
+  xp_award_egg=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(xp_award_class,"luckyBonusUiVisibilityController");require(xp_award_egg,"luckyBonusUiVisibilityController");
+  xp_award_egg_visible=method(class_of(api,"Niantic.Holoholo.UI","VisibilityController"),"get_IsVisible",0);
+ }catch(const Failure &f){xp_award_class=xp_award_skip=xp_award_tap=xp_award_egg=xp_award_egg_visible=nullptr;missing+=std::string(missing.empty()?"":", ")+"xp-award ("+f.where+")";}
  // The speed warning, level-up screen and medal pop-ups: dismissed through GuiController.Dismiss once
  // open (no hooks of their own). Each class is optional.
  try{
@@ -1400,6 +1445,7 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(pending_popup_count)advance_popups();
  if(pending_tap_count){if(on)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}
+ if(pending_xp_award){if(on)advance_xp_award();else release_xp_award();}
  if(pending_inventory)advance_inventory();
  if(on&&ready&&!faulted.load(std::memory_order_acquire))mark_safety_seen();
  if((!on&&!policy.inventory&&!policy.friend_egg)||tried||faulted.load(std::memory_order_acquire))return;
@@ -1420,6 +1466,7 @@ void pgr_cutscene_skip_stop(uint64_t tid){
   if(pending_popup_count)release_popups();
   if(pending_tap_count)release_taps();
   if(pending_friend)release_friend();
+  if(pending_xp_award)release_xp_award();
   if(pending_inventory)release_inventory();
   if(pending_raid){
    // Keep roots on restoration failure; the next valid tick retries without advancing the sequence.

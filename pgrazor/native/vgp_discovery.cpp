@@ -1,4 +1,5 @@
 #include "vgp_discovery.h"
+#include "pulse_perf.h"
 #include "vgp_incense.h"
 
 #include <atomic>
@@ -19,7 +20,11 @@ PgrVgpDiscoveryConfig cfg{};
 std::mutex installMutex;
 std::atomic<bool> installed{false};
 std::atomic<bool> busy{false};
-std::atomic<void*> find_loaded{nullptr};
+std::atomic<void*> find_loaded{nullptr},find_unsorted{nullptr};
+typedef int (*MapSource)(void *map_class, void *find_method, void **out);  // 0 = not available: search here
+std::atomic<MapSource> map_source{nullptr};
+typedef void (*SearchMark)();
+std::atomic<SearchMark> search_mark{nullptr};
 
 using New      = uintptr_t (*)(void *, int);
 using Get      = void *(*)(uintptr_t);
@@ -172,10 +177,18 @@ int snapshot(void *svc, uint64_t owner, uint64_t lease_ms, PgrVgpDiscoverySnapsh
 
   // FindObjectOfType(typeof MapSceneContext) -> map context (static call).
   out->reserved = 2;
-  Root mapType;
-  if (!typeObject(cfg.class_map, mapType, err)) return err;
   Root mapObj;
-  {
+  void *found = nullptr;
+  const MapSource source = map_source.load();
+  if (source && source(cfg.class_map, cfg.m_find, &found)) {
+    // The host's shared lookup: the map context found once and checked alive, not searched for per scan.
+    // (When it reports itself unavailable, the search below runs as it always did.)
+    if (!found) return PGR_VD_SKIP;  // no map yet: not ready
+    if (!mapObj.set(found)) return PGR_VD_ERR_GCHANDLE;
+    if (!compatible(mapObj.get(), cfg.class_map)) return PGR_VD_ERR_METADATA;
+  } else {
+    Root mapType;
+    if (!typeObject(cfg.class_map, mapType, err)) return err;
     void *self = mapType.get();
     if (!self) return PGR_VD_ERR_GCHANDLE;
     void *args[] = {self};
@@ -295,6 +308,8 @@ int enumerate(uint32_t kind, uint64_t owner, uint64_t lease_ms, PgrVgpDiscoveryE
   BusyGuard bg;
   if (!bg.held) return PGR_VD_ERR_BUSY;
 
+  pgr_perf::Lap find_lap;
+  struct FindLap{pgr_perf::Lap &lap;bool spin;~FindLap(){if(spin)PGR_LAP(lap,"vgp_find_spin");else PGR_LAP(lap,"vgp_find_catch");}} find_done{find_lap,kind==PGR_VD_KIND_SPIN};
   int err = 0;
   // With incense support bound, query MapPokemon so wild and incense spawns arrive together; the
   // candidate check keeps only those two exact classes.
@@ -310,7 +325,12 @@ int enumerate(uint32_t kind, uint64_t owner, uint64_t lease_ms, PgrVgpDiscoveryE
     if (!t) return PGR_VD_ERR_GCHANDLE;
     uint8_t include_inactive=1;void *args[] = {t,&include_inactive};
     void *finder=kind==PGR_VD_KIND_CATCH_LOADED?find_loaded.load():cfg.m_find_all;
+    // The visible-map searches take the unsorted FindObjectsByType(Type, FindObjectsSortMode.None) when
+    // the host found it: the same active objects in unspecified order, without the sort.
+    int32_t unsorted=0;
+    if(kind!=PGR_VD_KIND_CATCH_LOADED){if(void *fast=find_unsorted.load()){finder=fast;args[1]=&unsorted;}}
     if(!finder)return PGR_VD_ERR_METADATA;
+    if (SearchMark mark = search_mark.load(std::memory_order_relaxed)) mark();
     switch (call(finder, nullptr, args, arrayObj, /*allowNull=*/true)) {
       case CALL_THROW:    return PGR_VD_ERR_MANAGED;
       case CALL_GCHANDLE: return PGR_VD_ERR_GCHANDLE;
@@ -382,3 +402,9 @@ extern "C" const void *pgrazor_vgp_discovery_api(uint32_t version) {
 
 // Set only after exact static method signature validation on the Unity owner.
 extern "C" void pgr_vgp_discovery_loaded_method(void *method){find_loaded.store(method);}
+// Optional, from the host: UnityEngine.Object.FindObjectsByType(Type, FindObjectsSortMode); nullptr keeps cfg.m_find_all.
+extern "C" void pgr_vgp_discovery_unsorted_method(void *method){find_unsorted.store(method);}
+// Optional, from the host: returns the live MapSceneContext (or nullptr) without a scene search per call.
+extern "C" void pgr_vgp_discovery_map_source(int (*source)(void *map_class, void *find_method, void **out)){map_source.store(source);}
+// Optional, from the host: called whenever enumerate() actually invokes Unity's scene search.
+extern "C" void pgr_vgp_discovery_search_mark(void (*mark)()){search_mark.store(mark);}

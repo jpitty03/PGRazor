@@ -1,4 +1,5 @@
 #include "dailies.h"
+#include "scene_cache.h"
 #include "dailies_policy.h"
 #include "game_bindings.h"
 #include "shared_metadata.h"
@@ -89,7 +90,7 @@ Root managed_string(const std::string &s){return Root(fn<void*(*)(const char*)>(
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -158,8 +159,8 @@ struct Session {
  // STAMP
  std::string quest_template;
  // LEADER
- int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0;bool stuck_logged=false,charge_check=false;
- Root charge_display;void *shield_modal_seen=nullptr;int shields=0;std::string leader,league,seen;
+ int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0;bool stuck_logged=false,charge_check=false;
+ Root charge_display;void *shield_modal_seen=nullptr;int shields=0;std::string leader,league,last_league,seen;std::vector<std::string> tried_leagues;
 };
 Session session;
 
@@ -645,21 +646,40 @@ void fight(void *gui,uint64_t now){
  void *tap=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(g.get(),tap_f,&tap);if(!tap)return;
  Root t(tap);void *args[]={t.get()};invoke(fast_m,g.get(),args);session.fast_ms=now;++session.taps;
 }
-// The league panel to battle in: Master League when it is offered (no CP cap, so the saved party
-// always fits), else the last panel shown.
-Root league_button(std::string &name){
+bool is_obj_active(void *o){
+ if(!alive(o))return false;
+ if(fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(cls("UnityEngine","GameObject"),klass(o)))
+  return unbox<bool>(call(o,"get_activeInHierarchy"));
+ return active_in_hierarchy(o);
+}
+// The highest available league panel to battle in: Master -> Ultra -> Great -> any other unlocked
+// league. Skips panels whose lock icon is active, whose button is not interactable, or that were
+// already pressed without advancing to the party screen.
+Root league_button(std::string &name,int &visible_panels){
+ visible_panels=0;
  Root panels=objects_of(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeaguePanel"));const size_t n=array_length(panels.get());
- Root pick;std::string all;
+ Root pick;int best_rank=-1;std::string all;
  for(size_t i=0;i<n&&i<8;++i){
   void *p=element(panels.get(),i);if(!p||!active_in_hierarchy(p))continue;
-  const std::string label=component_text(p);all+=label+"; ";
   void *b=field<void*>(p,"leagueBackgroundButton");if(!b||!alive(b))continue;
+  ++visible_panels;
+  const std::string label=component_text(p);
+  bool locked=false;
+  try{void *lock=field<void*>(p,"leagueLockIcon");if(lock&&is_obj_active(lock))locked=true;}catch(const Failure&){}
+  bool interactable=true;
+  try{interactable=unbox<bool>(call(b,"IsInteractable"));}catch(const Failure&){}
+  bool tried=false;
+  for(const auto &t:session.tried_leagues)if(t==label){tried=true;break;}
+  all+=label+(locked?"[locked]":"")+(interactable?"":"[disabled]")+(tried?"[tried]":"")+"; ";
+  if(locked||!interactable||tried)continue;
   std::string lower=label;for(char &c:lower)c=char(c>='A'&&c<='Z'?c+32:c);
-  const bool master=lower.find("master")!=std::string::npos;
-  pick=Root(b);name=label;
-  if(master)break;
+  int rank=0;
+  if(lower.find("master")!=std::string::npos)rank=3;
+  else if(lower.find("ultra")!=std::string::npos)rank=2;
+  else if(lower.find("great")!=std::string::npos)rank=1;
+  if(rank>best_rank){best_rank=rank;pick=Root(b);name=label;}
  }
- if(session.seen.find("league")==std::string::npos)diag("leagues: "+all);
+ if(session.tried_leagues.empty()&&session.seen.find("league")==std::string::npos)diag("leagues: "+all);
  return pick;
 }
 // The open GuiController screens, for a stuck flow's diagnostic.
@@ -695,6 +715,10 @@ void leader_step(){
   ++session.hub_tries;session.last_tap=now;diag("SpawnCombatHub "+std::to_string(opened));status("running","Opening the Battle screen");
   return;
  }
+ if(session.lstage==L_FLOW){
+  if(session.flow_ms&&now-session.flow_ms<250)return;
+  session.flow_ms=now;
+ }
  std::string heading;
  if(session.lstage!=L_BATTLE&&blocking_dialog(heading)){diag("dialog closed: "+heading);finish("error","Stopped: "+(heading.empty()?std::string("the game showed a dialog"):heading));return;}
  if(session.lstage==L_PICK){
@@ -721,9 +745,17 @@ void leader_step(){
    if(session.submits>=3){if(now-session.last_tap>15000)finish("error","The battle party could not start; heal or revive your Pokémon");return;}
    check_permission();call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;session.seen+="party ";return;
   }
-  if((!session.league_ms||now-session.league_ms>6000)&&live(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeagueWidget"))){
-   std::string name;Root b=league_button(name);
-   if(b){check_permission();call(b.get(),"Press");session.last_tap=session.league_ms=now;if(session.seen.size()<200)session.seen+="league ";if(session.league.empty())session.league=name;return;}
+  if((!session.league_ms||now-session.league_ms>3500)&&live(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeagueWidget"))){
+   if(session.league_ms&&!session.last_league.empty())session.tried_leagues.push_back(session.last_league);
+   std::string name;int visible_panels=0;Root b=league_button(name,visible_panels);
+   if(b){
+    check_permission();call(b.get(),"Press");
+    session.last_tap=session.league_ms=now;session.last_league=name;session.league=name;
+    if(session.seen.size()<200)session.seen+="league ";
+    diag("trying league: "+name);
+    return;
+   }
+   if(visible_panels>0){finish("error","No eligible training league available");return;}
   }
   return;
  }

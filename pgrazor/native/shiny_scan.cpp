@@ -1,4 +1,5 @@
 #include "shiny_scan.h"
+#include "scene_cache.h"
 #include "shiny_scan_policy.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -213,7 +214,7 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
 // ---- Catching the held shiny (the same calls Shundo Sniper makes) ----
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }

@@ -18,9 +18,26 @@ STUBS = {
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax { public static final int BATTLE_OPTIONS=112; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
-    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies { public static void reset(){} public static void accountChanged(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean trainingRunning(){return false;} public static void publish(String s){} }",
+    "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies { public static boolean routeActive; public static void reset(){} public static void accountChanged(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean trainingRunning(){return false;} public static boolean routeRunning(){return routeActive;} public static void publish(String s){} }",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static String config(){return null;} public static void tick(boolean manual){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static boolean catchesRewards(){return false;} public static boolean runsFromRewards(){return false;} public static void publish(String detail){} }",
-    "dev/pgrazor/GiftBatchSettings.java": "package dev.pgrazor; public class GiftBatchSettings {public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static boolean pinPostcardsDefault(){return false;} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
+    "dev/pgrazor/GiftBatchSettings.java": "package dev.pgrazor; public class GiftBatchSettings {public static boolean pinDefault; public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static boolean pinPostcardsDefault(){return pinDefault;} public static String config(){return null;} public static void publish(String s){} public static boolean running(){return false;}}",
+    "dev/pgrazor/ControlMateoConfigTest.java": """package dev.pgrazor;
+public final class ControlMateoConfigTest {
+ public static void main(String[] args) {
+  Control.setRouteGiftExchange(false);
+  EzDailies.routeActive = false; GiftBatchSettings.pinDefault = false;
+  if (!"M1|0|0".equals(Control.routeGiftConfig())) throw new AssertionError("default off: " + Control.routeGiftConfig());
+  EzDailies.routeActive = true;
+  if (!"M1|1|0".equals(Control.routeGiftConfig())) throw new AssertionError("ez dailies route enables Mateo: " + Control.routeGiftConfig());
+  GiftBatchSettings.pinDefault = true;
+  if (!"M1|1|1".equals(Control.routeGiftConfig())) throw new AssertionError("ez dailies route respects pin flag: " + Control.routeGiftConfig());
+  EzDailies.routeActive = false;
+  if (!"M1|0|1".equals(Control.routeGiftConfig())) throw new AssertionError("off after ez route: " + Control.routeGiftConfig());
+  Control.setRouteGiftExchange(true);
+  if (!"M1|1|1".equals(Control.routeGiftConfig())) throw new AssertionError("manual setting on: " + Control.routeGiftConfig());
+  System.out.println("PASS: real Control Mateo config");
+ }
+}""",
     'dev/pgrazor/events/EventSettings.java': 'package dev.pgrazor.events; public final class EventSettings {public static boolean vgpSafari, autoSafari; public static boolean wildVgpSafari(android.app.Application app){return vgpSafari;} public static boolean wildAutoBallSafari(android.app.Application app){return autoSafari;} public static boolean boxCollectorEnabled(android.app.Application app){return false;} public static void publishBoxCollectorCapability(boolean value){}}',
     'android/content/Context.java': 'package android.content; public class Context {public static final String NOTIFICATION_SERVICE="notification";}',
     'android/app/Activity.java': '''package android.app;
@@ -281,6 +298,9 @@ class ControlJavaTests(unittest.TestCase):
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
             wild = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlWildEventTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(wild.returncode, 0, wild.stdout + wild.stderr)
+            mateo = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMateoConfigTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(mateo.returncode, 0, mateo.stdout + mateo.stderr)
+            self.assertIn('PASS: real Control Mateo config', mateo.stdout)
             egg = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlEggInventoryTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(egg.returncode, 0, egg.stdout + egg.stderr)
             adventure = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlAdventureSyncTest'], capture_output=True, text=True, timeout=15)

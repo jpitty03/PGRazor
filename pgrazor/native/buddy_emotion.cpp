@@ -1,4 +1,5 @@
 #include "game_bindings.h"
+#include "scene_cache.h"
 #include "buddy_emotion_policy.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
@@ -59,7 +60,7 @@ std::string string(void *o){if(!o)return {};require(klass(o)==cls("System","Stri
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root scene_container(){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  return Root(invoke(h(H_IL_CONTAINER_M),map.get()));
 }
 // Never retain a scene service across ticks. Reuse only the container found

@@ -1,4 +1,7 @@
 #include "map_poi.h"
+#if defined(__ANDROID__)
+#include "pulse_perf.h"
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -77,6 +80,8 @@ bool g_has_incident = false;
 
 // Permanent Unity owner, latched once from a genuine on-thread call.
 std::atomic<uint64_t> g_owner_tid{0};
+// The stop and gym classes' common base (set by the host when it finds one), searched once for both.
+std::atomic<void *> g_shared_base{nullptr};
 bool g_busy = false;  // a scan, INCLUDING root cleanup, is in flight (guarded by g_state_mutex)
 
 uint64_t current_tid() { return static_cast<uint64_t>(static_cast<pid_t>(gettid())); }
@@ -340,29 +345,44 @@ int read_optional_gym(const Root &obj, const Root &fort, PgrMapPoiPoint *pt, uin
 
 // Walk one POI class, appending accepted points to out->points starting at *count. Returns a scan status:
 // PGR_MP_OK keeps walking, PGR_MP_SKIP is a benign expiry (abort empty), negative is a fault (abort empty).
+// One scene search for `klass`, its result rooted in `arrayObj` (left empty when the game returns no array).
+// The search walks the whole scene, so it is the costly part of a scan whatever the class is.
+int find_objects(void *klass, uint64_t deadline, Root &arrayObj) {
+  int err = PGR_MP_OK;
+  if (!within_window(deadline, &err)) return err;
+  // Root the System.Type BEFORE the search (it is the method's reference argument), then invoke and root
+  // the returned array.
+  Root klassType;
+  if (!type_object(klass, klassType, &err)) return err;
+  if (!within_window(deadline, &err)) return err;
+  void *type = klassType.get();
+  if (!type) return PGR_MP_ERR_GCHANDLE;
+  // m_find is FindObjectsOfType(Type), or the unsorted FindObjectsByType(Type, sort mode) when the host
+  // found it; only the latter reads the second argument (FindObjectsSortMode.None).
+  int32_t unsorted = 0;
+  void *args[] = {type, &unsorted};
+  switch (call(g_cfg.m_find, nullptr, args, arrayObj, /*allowNull=*/true)) {
+    case CALL_THROW:    return PGR_MP_ERR_MANAGED;
+    case CALL_GCHANDLE: return PGR_MP_ERR_GCHANDLE;
+    case CALL_DEAD:     return PGR_MP_ERR_GCHANDLE;
+    case CALL_OK:       break;
+  }
+  return PGR_MP_OK;
+}
+
+// `shared` is an already rooted search result that holds this class's objects among others (the search
+// for the stop and gym classes' common base), or nullptr to search for this class here.
 int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint64_t deadline,
-               PgrMapPoiOutput *out, uint32_t *count) {
+               PgrMapPoiOutput *out, uint32_t *count, const Root *shared) {
   int err = PGR_MP_OK;
   if (!within_window(deadline, &err)) return err;
 
-  // Root the System.Type BEFORE FindObjectsOfType (it is the method's reference argument), then invoke and
-  // root the returned array. Both roots live for this class's inner loop only.
-  Root klassType;
-  if (!type_object(klass, klassType, &err)) return err;
-
-  if (!within_window(deadline, &err)) return err;
-  Root arrayObj;
-  {
-    void *type = klassType.get();
-    if (!type) return PGR_MP_ERR_GCHANDLE;
-    void *args[] = {type};
-    switch (call(g_cfg.m_find, nullptr, args, arrayObj, /*allowNull=*/true)) {
-      case CALL_THROW:    return PGR_MP_ERR_MANAGED;
-      case CALL_GCHANDLE: return PGR_MP_ERR_GCHANDLE;
-      case CALL_DEAD:     return PGR_MP_ERR_GCHANDLE;
-      case CALL_OK:       break;
-    }
+  Root own;
+  if (!shared) {
+    err = find_objects(klass, deadline, own);
+    if (err != PGR_MP_OK) return err;
   }
+  const Root &arrayObj = shared ? *shared : own;
   if (!arrayObj.get()) return PGR_MP_OK;  // no array yet for this class: nothing to add
   if (!within_window(deadline, &err)) return err;
 
@@ -587,8 +607,18 @@ int api_scan(const PgrMapPoiRequest *request, PgrMapPoiOutput *out) {
   {
     const void *classes[2] = {g_cfg.class_stop, g_cfg.class_gym};
     const uint32_t kinds[2] = {PGR_MP_KIND_STOP, PGR_MP_KIND_GYM};
+    // Stops and gyms share a base class in the game: one search for it serves both walks (each walk keeps
+    // only its exact class). Anything unexpected about that search falls back to one search per class.
+    Root shared;
+    bool use_shared = false;
+    if (void *base = g_shared_base.load(std::memory_order_acquire)) {
+      if (find_objects(base, deadline, shared) == PGR_MP_OK && shared.get() &&
+          reinterpret_cast<ArrayLen>(g_cfg.array_length)(shared.get()) <= static_cast<uintptr_t>(PGR_MP_MAX_ARRAY))
+        use_shared = true;
+    }
     for (int k = 0; k < 2 && status == PGR_MP_OK; ++k)
-      status = scan_class(const_cast<void *>(classes[k]), kinds[k], request, deadline, staged.get(), &count);
+      status = scan_class(const_cast<void *>(classes[k]), kinds[k], request, deadline, staged.get(), &count,
+                          use_shared ? &shared : nullptr);
   }
   init_output(out);
   if (status != PGR_MP_OK) { out->status = status; return status; }  // fault / expiry: publish nothing
@@ -608,6 +638,8 @@ const PgrMapPoiApi kApiTable = {
 };
 
 }  // namespace
+
+extern "C" void pgr_map_poi_shared_base(void *klass) { g_shared_base.store(klass, std::memory_order_release); }
 
 extern "C" const void *pgrazor_map_poi_api(uint32_t version) {
   if (version != PGR_MP_API_VERSION) return nullptr;

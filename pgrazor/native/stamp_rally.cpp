@@ -1,4 +1,5 @@
 #include "stamp_rally.h"
+#include "scene_cache.h"
 #include "stamp_rally_policy.h"
 #include "game_bindings.h"
 #include "quick_spin.h"
@@ -168,7 +169,7 @@ Root service(void *contract){
  using namespace pgr_shared_meta;
  void *map_cls=handle(H_IL_MAP),*find=handle(H_IL_FIND_M),*get=handle(H_IL_CONTAINER_M),*res=handle(H_IL_RESOLVE_M);
  if(!map_cls||!find||!get||!res)return Root();
- void *args[]={type_object(map_cls)};Root map(invoke(find,nullptr,args));if(!map)return Root();
+ Root map(pgr_scene_map(map_cls,find));if(!map)return Root();
  Root container(invoke(get,map.get()));if(!container)return Root();
  void *rargs[]={type_object(contract)};return Root(invoke(res,container.get(),rargs));
 }

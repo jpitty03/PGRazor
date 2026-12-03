@@ -41,7 +41,10 @@ public final class GameRoutesTest {
         lostHostLeaseStops();
         refusesOverActiveRoute();
         asyncTimeoutStops();
-        System.out.println("PASS: game-routes lifecycle, reversal, cooldown, malformed, takeover, host, active, timeout");
+        mateoDiscoveryTimeoutAndExchangeLifecycle();
+        mateoEarlyEligibilityWaitsForEndpointAndMultiRouteReset();
+        mateoFailureAndInterruptConditions();
+        System.out.println("PASS: game-routes lifecycle, reversal, cooldown, malformed, takeover, host, active, timeout, mateo");
     }
 
     /** Full lifecycle with a reversed selection, one bounded completion and no double counting. */
@@ -189,5 +192,175 @@ public final class GameRoutesTest {
         c.tick(true);
         check(!c.running(), "Stops after the start request times out");
         check(lastCommand(c) == null, "No blind retry command after timeout");
+    }
+
+    /** Mateo discovery timeout, active exchange + pin/unpin hold, sticky terminal, and pre-arrival finish. */
+    private static void mateoDiscoveryTimeoutAndExchangeLifecycle() throws Exception {
+        // 1. No Mateo spawns: waits MATEO_DISCOVER_WAIT_MS, then completes once.
+        long[] clock = {1_000, 1_000};
+        MotionEngine engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(lastCommand(c) == null && c.status().contains("Mateo"), "Holds completion to check for Mateo");
+        clock[0] += GameRoutesController.MATEO_DISCOVER_WAIT_MS - 1;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(lastCommand(c) == null, "Still waiting before Mateo discovery deadline");
+        clock[0] += 1;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        JSONObject cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")), "Completes once after Mateo discovery wait expires");
+        c.acceptSnapshot(snap(REWARD)); c.tick(true);
+        check(!c.running() && c.status().contains("Done"), "Finishes after reward");
+
+        // 2. Active exchange + pin/unpin holds past discovery wait, fixed deadline, sticky terminal.
+        clock[0] = 1_000;
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true); // enters AWAIT_MATEO
+        c.acceptRouteGiftEvent("{\"phase\":\"starting\",\"seq\":1,\"encounter\":\"enc-1\",\"message\":\"Starting\"}");
+        clock[0] += GameRoutesController.MATEO_DISCOVER_WAIT_MS + 5_000;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(lastCommand(c) == null && c.status().contains("Exchanging"), "Holds completion while Mateo exchange is active");
+        c.acceptRouteGiftEvent("{\"phase\":\"pinned\",\"seq\":2,\"encounter\":\"enc-1\",\"message\":\"Pinned\"}");
+        c.acceptRouteGiftEvent("{\"phase\":\"unpinned\",\"seq\":3,\"encounter\":\"enc-1\",\"message\":\"Unpinned\"}");
+        clock[0] += 5_000;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(lastCommand(c) == null, "Still holds after pin/unpin until finished");
+        c.acceptRouteGiftEvent("{\"phase\":\"finished\",\"seq\":4,\"encounter\":\"enc-1\",\"message\":\"Done\"}");
+        // Late postcard event after finished must not reopen exchange.
+        c.acceptRouteGiftEvent("{\"phase\":\"pinned\",\"seq\":5,\"encounter\":\"enc-1\",\"message\":\"Late\"}");
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")), "Completes immediately once Mateo finishes");
+        c.acceptSnapshot(snap(REWARD)); c.tick(true);
+        check(!c.running(), "Completed cleanly");
+
+        // 3. Exchange completes during TRAVERSE before arrival -> completes immediately on arrival.
+        clock[0] = 1_000;
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        c.acceptRouteGiftEvent("{\"phase\":\"starting\",\"seq\":10,\"encounter\":\"enc-pre\"}");
+        c.acceptRouteGiftEvent("{\"phase\":\"finished\",\"seq\":11,\"encounter\":\"enc-pre\"}");
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")), "Skips extra wait when Mateo already finished");
+
+        // 4. Mateo active during AWAIT_ELIGIBLE does not time out eligibility while Mateo runs.
+        clock[0] = 1_000;
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        c.acceptRouteGiftEvent("{\"phase\":\"starting\",\"seq\":12,\"encounter\":\"enc-elig\"}");
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true); // ARRIVED, not yet eligible -> AWAIT_ELIGIBLE
+        clock[0] += GameRoutesController.REQUEST_TIMEOUT_MS + 10_000;
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        check(c.running() && lastCommand(c) == null && c.status().contains("Mateo"),
+            "AWAIT_ELIGIBLE holds past request timeout while Mateo is active");
+        c.acceptRouteGiftEvent("{\"phase\":\"finished\",\"seq\":13,\"encounter\":\"enc-elig\"}");
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")),
+            "Completes immediately once Mateo finishes and route is eligible");
+
+        // 5. Stuck Mateo exchange expires cleanly at MATEO_EXCHANGE_LIMIT_MS and completes route.
+        clock[0] = 1_000;
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        c.acceptRouteGiftEvent("{\"phase\":\"starting\",\"seq\":14,\"encounter\":\"enc-stuck\"}");
+        clock[0] += GameRoutesController.MATEO_EXCHANGE_LIMIT_MS - 1;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(lastCommand(c) == null, "Still holds just before MATEO_EXCHANGE_LIMIT_MS");
+        clock[0] += 1;
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")),
+            "Completes deterministically when MATEO_EXCHANGE_LIMIT_MS expires");
+    }
+
+    /** Early eligibility during TRAVERSE finishes walking to endpoint for Gym NPC range; Route 2 ignores Route 1 stale events. */
+    private static void mateoEarlyEligibilityWaitsForEndpointAndMultiRouteReset() throws Exception {
+        long[] clock = {1_000, 1_000};
+        MotionEngine engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(2); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true);
+        // Eligible mid-walk: with Mateo wait enabled, keep walking to the endpoint anchor first.
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        check(engine.walking && lastCommand(c) == null, "Walks to endpoint before Mateo discovery window");
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true); // ARRIVED -> AWAIT_MATEO
+        c.acceptRouteGiftEvent("{\"phase\":\"starting\",\"seq\":20,\"encounter\":\"enc-r1\"}");
+        c.acceptRouteGiftEvent("{\"phase\":\"finished\",\"seq\":21,\"encounter\":\"enc-r1\"}");
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        JSONObject cmd = lastCommand(c);
+        check(cmd != null && "complete".equals(cmd.optString("action")), "Route 1 completes after Mateo");
+        c.acceptSnapshot(snap(REWARD)); c.tick(true);
+        check(c.running(), "Proceeds to Route 2");
+        stepUntilIdle(engine);
+        c.tick(true); lastCommand(c); // start Route B
+        String bStarted = "\"current\":{\"id\":\"B\",\"started\":true}";
+        String bEligible = "\"current\":{\"id\":\"B\",\"started\":true,\"completedWalk\":true,\"inRangeOfEnd\":true}";
+        c.acceptSnapshot(snap(bStarted)); c.tick(true);
+        stepUntilIdle(engine);
+        c.acceptSnapshot(snap(bEligible)); c.tick(true); // Route 2 enters AWAIT_MATEO
+        // Stale finished event from Route 1's encounter must be ignored on Route 2.
+        c.acceptRouteGiftEvent("{\"phase\":\"finished\",\"seq\":22,\"encounter\":\"enc-r1\"}");
+        c.acceptSnapshot(snap(bEligible)); c.tick(true);
+        check(lastCommand(c) == null, "Route 2 ignores stale encounter event from Route 1");
+    }
+
+    /** Manual takeover, pause, disappearance, host loss, and external completion during AWAIT_MATEO. */
+    private static void mateoFailureAndInterruptConditions() throws Exception {
+        // Manual takeover during AWAIT_MATEO cancels cleanly.
+        long[] clock = {1_000, 1_000};
+        MotionEngine engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true); stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        engine.input(1, 0); c.tick(true);
+        check(!c.running(), "Manual takeover cancels during AWAIT_MATEO");
+
+        // Route pause during AWAIT_MATEO halts.
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true); stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        c.acceptSnapshot(snap("\"current\":{\"id\":\"A\",\"started\":true,\"paused\":true,\"completedWalk\":true,\"inRangeOfEnd\":true}"));
+        c.tick(true);
+        check(!c.running() && c.status().contains("paused"), "Paused route halts during AWAIT_MATEO");
+
+        // External completion (acquiredReward) during AWAIT_MATEO counts without issuing duplicate complete.
+        engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        c = new GameRoutesController(engine, () -> clock[0], () -> clock[1], () -> true);
+        c.setReady(true); c.acceptSnapshot(snap(null));
+        c.start(1); c.tick(true); lastCommand(c);
+        c.acceptSnapshot(snap(STARTED)); c.tick(true); stepUntilIdle(engine);
+        c.acceptSnapshot(snap(ELIGIBLE)); c.tick(true);
+        c.acceptSnapshot(snap(REWARD)); c.tick(true);
+        check(!c.running() && lastCommand(c) == null && c.status().contains("Done"), "External completion handled without duplicate command");
     }
 }

@@ -1,4 +1,5 @@
 #include "inventory_host.h"
+#include "scene_cache.h"
 #include "shared_host.h"
 #include "hook_engine.h"
 #include "catch_canvas.h"
@@ -28,6 +29,10 @@ bool permission_seen=false;
 PgrInventoryHostOptions policy{};std::string rule_text;uint64_t deadline=0,revision=0,rule_generation=0,rule_epoch=0;
 pgrazor_items_rules_v1 rules{};std::string event_queue[64];uint32_t event_head=0,event_count=0;uint64_t event_seq=0;
 pgrazor_items_sample_v1 old_items{};pgrazor_buddy_sample_v1 old_buddy{};pgrazor_incubation_sample_v1 old_inc{};
+extern "C" void pgr_items_map_source(int (*source)(void *map_class, void *find_method, void **out));
+extern "C" void pgr_incubation_map_source(int (*source)(void *map_class, void *find_method, void **out));
+extern "C" void pgr_buddy_feeding_map_source(int (*source)(void *map_class, void *find_method, void **out));
+extern "C" int pgr_route_gift_active() __attribute__((weak));
 const pgrazor_items_api_v1 *items(){return static_cast<const pgrazor_items_api_v1*>(pgrazor_items_api(1));}
 const pgrazor_buddy_api_v1 *buddy(){return static_cast<const pgrazor_buddy_api_v1*>(pgrazor_buddy_feeding_api(1));}
 const pgrazor_incubation_api_v1 *inc(){return static_cast<const pgrazor_incubation_api_v1*>(pgrazor_incubation_api(1));}
@@ -68,6 +73,8 @@ void install_inventory(){
    h(H_IT_INIT_CODE),h(H_IT_LIST_CODE),h(H_IT_RECYCLE_CODE),h(H_IT_RESULT_CODE),h(H_IT_ERROR_CODE),c(OC_ISERVICE),c(OC_IBAG),h(H_IT_DK),h(H_IT_CB),c(OC_IRESPONSE),c(OC_INT),
    h(H_IT_BAG),h(H_IT_ID),h(H_IT_COUNT_F),h(H_IT_RECYCLABLE),h(H_IT_CB_BAG),h(H_IT_PREDICTION),h(H_IT_PROTO_ID),h(H_IT_STATUS)};
   static_assert(sizeof(p)==33*8,"items core");memcpy(&cfg.runtime_invoke,p,sizeof(p));
+  // Items, buddy feeding and incubation each looked the map scene up with their own scene search.
+  pgr_items_map_source(pgr_scene_cache_map);pgr_incubation_map_source(pgr_scene_cache_map);pgr_buddy_feeding_map_source(pgr_scene_cache_map);  // null when the cache is not linked
   if(cfg.has_lookup){void *q[]={rt.class_get_type,rt.type_get_object,r.field_static_get_value,rt.runtime_class_init,rt.method_get_object,
    h(H_IL_FIND_M),h(H_IL_CONTAINER_M),h(H_IL_RESOLVE_M),h(H_IL_CREATE_DEL_M),h(H_IL_USABLE_M),h(H_IL_SHOW_M),h(H_IL_MAP),h(H_IL_CONTRACT),h(H_IL_GUI_CONTRACT),h(H_IL_GUI),h(H_IL_SINGLETON),h(H_IL_INSTANCE),h(H_IL_FUNC_TYPE)};
    static_assert(sizeof(q)==18*8,"items lookup");memcpy(reinterpret_cast<char*>(&cfg)+280,q,sizeof(q));}
@@ -271,7 +278,10 @@ void social_tick(uint64_t time,uint64_t tid,uint64_t lease,const PgrInventoryHos
  gift_mask=enabled?p.gift_mask:0;gift_deadline=time+(enabled&&p.gift_allowed?lease:0);
  if(guest_open){void *gui=target(guest_open);if(stopping.load()||!alive(gui)||(guest_fired&&read_int(target(guest_open),const_cast<void*>(md.fields[1]))!=2)){drop(guest_open);guest_fired=false;}
   else if(!guest_fired&&read_int(target(guest_open),const_cast<void*>(md.fields[1]))==2){guest_fired=true;incoming_ready(target(guest_open));}}
- if(caps.load()&PGR_IH_INCOMING){incoming()->update(gift_mask,enabled&&p.gift_allowed?lease:0);incoming()->tick(tid,stopping.load()?1:0);}
+ // Hold auto-open on incoming gifts while Mateo's encounter owns OpenGiftGuiController so
+ // route_gift can pin and delete Mateo's postcard before opening his gift (keep animation skip).
+ const uint32_t incoming_mask=(pgr_route_gift_active&&pgr_route_gift_active())?(gift_mask&~1u):gift_mask;
+ if(caps.load()&PGR_IH_INCOMING){incoming()->update(incoming_mask,enabled&&p.gift_allowed?lease:0);incoming()->tick(tid,stopping.load()?1:0);}
  if(caps.load()&PGR_IH_OUTGOING){outgoing()->update(gift_mask,enabled&&p.gift_allowed?lease:0,tid);outgoing()->tick(tid,stopping.load()?1:0);}
  drain_social();if(stopping.load()){drop(guest_open);reset_profile();return;}
  if(!enabled||!profile||!lease||!p.gift_allowed||!(gift_mask&3)||profile_failed||time<profile_next)return;profile_next=time+150;

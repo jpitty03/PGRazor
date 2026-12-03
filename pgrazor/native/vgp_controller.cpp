@@ -1,4 +1,5 @@
 #include "vgp_controller.h"
+#include "pulse_perf.h"
 
 #include "vgp_policy.h"
 #include "vgp_actions.h"
@@ -19,6 +20,7 @@
 #include <string>
 #include <cstdio>
 #include <android/log.h>
+#include <cmath>
 #include <vector>
 
 // Live map catch record (auto_raid.cpp); weak so harnesses without it still link.
@@ -257,8 +259,85 @@ void clearTransfer(PgrVgpControllerOut *o, bool cancel) {
   }
   xfer = Transfer{};
 }
+// ---- stop sweep cache ------------------------------------------------------------------------------
+// Looking for a stop to spin used to cost a full scene search plus three managed calls per loaded stop
+// (several hundred in a city) on every scan. Stops do not move and the loaded set only changes as the
+// player travels, so with a locator from the host the controller keeps the last search's array for a
+// while, reads each stop's position when it takes that array, and until the next search only inspects the
+// stops within reach. Every search reads the positions again, so nothing learned about an object outlives
+// its array. Without a locator (host fixtures) every scan searches and inspects everything, as before.
+//
+// The skip trusts the tick's lat/lon to be where the game has the player (the catch range check already
+// does). It is not applied when that location is missing or not near any loaded stop, and it checks
+// itself: every scan still inspects a rotating slice of the "far" stops, so the whole array is covered
+// every few scans. If the game says one of them is spinnable, the location is not the player's, and
+// nothing is skipped by distance again until VGP is turned off and on.
+typedef int (*SpinLocator)(void *stop, double *lat, double *lon);  // 1 = position read, 0 = not readable
+std::atomic<SpinLocator> spinLocator{nullptr};
+std::atomic<bool> spinForget{false};  // the host saw the map scene change: drop the kept array (owner thread does it)
+constexpr double kSpinReachM = 150.0;        // well past any spin radius; the game's own range check decides
+constexpr double kSweepMoveM = 60.0;         // travelled since the search: search again
+constexpr double kSweepSaneM = 1000.0;       // no loaded stop this close: the location is not the player's
+constexpr uint64_t kSweepKeepMs = 15000, kSweepSettlingMs = 3000;
+constexpr uint32_t kSweepVerifyPerScan = 48;  // far stops inspected anyway on each scan
+bool spinDistrust = false;                    // the game had a stop in range that our distance called far
+uint32_t spinVerifyCursor = 0;
+struct SpinSweep {
+  uint64_t arr = 0;       // OWNED root: the stop array of the last search
+  uint64_t at = 0;        // when that search ran
+  double lat = 0, lon = 0;  // where the player was
+  bool settling = false;  // the loaded set just changed (travel, first search): search again soon
+  bool located = false;   // every element's position has been tried
+  uint32_t count = 0, lastCount = 0;
+  std::vector<double> plat, plon;
+  std::vector<uint8_t> known;
+} spinSweep;
+// Metres between two points; NaN when either is not a finite coordinate (so no comparison passes).
+double metersBetween(double lat1, double lon1, double lat2, double lon2) {
+  if (!std::isfinite(lat1) || !std::isfinite(lon1) || !std::isfinite(lat2) || !std::isfinite(lon2)) return std::nan("");
+  const double rad = 0.017453292519943295, dlat = (lat2 - lat1) * rad, dlon = (lon2 - lon1) * rad;
+  const double a = std::sin(dlat / 2) * std::sin(dlat / 2) +
+                   std::cos(lat1 * rad) * std::cos(lat2 * rad) * std::sin(dlon / 2) * std::sin(dlon / 2);
+  return 12742000.0 * std::asin(std::sqrt(a < 1.0 ? a : 1.0));
+}
+bool usableLocation(double lat, double lon) {
+  return std::isfinite(lat) && std::isfinite(lon) && std::fabs(lat) <= 90.0 && std::fabs(lon) <= 180.0 && (lat != 0.0 || lon != 0.0);
+}
+void spinSweepDrop() {
+  const uint32_t last = spinSweep.arr ? spinSweep.count : spinSweep.lastCount;
+  rootFree(spinSweep.arr);
+  spinSweep = SpinSweep{};
+  spinSweep.lastCount = last;
+}
+bool spinSweepFresh(uint64_t now, double lat, double lon) {
+  const SpinSweep &s = spinSweep;
+  if (!s.arr || !rootGet(s.arr) || now < s.at) return false;
+  if (now - s.at >= (s.settling ? kSweepSettlingMs : kSweepKeepMs)) return false;
+  return metersBetween(lat, lon, s.lat, s.lon) < kSweepMoveM;  // false for an unusable location
+}
+// Takes a new search result: the controller keeps its own root on it and starts with no positions.
+void spinSweepAdopt(void *array, uint32_t count, uint64_t now, double lat, double lon, bool travelled, uint32_t before) {
+  rootFree(spinSweep.arr);
+  SpinSweep next;
+  next.arr = rootNew(array);
+  if (!next.arr) { spinSweep = SpinSweep{}; return; }
+  next.at = now; next.lat = lat; next.lon = lon;
+  next.settling = travelled || before != count;
+  next.count = count; next.lastCount = count;
+  next.plat.assign(count, 0); next.plon.assign(count, 0); next.known.assign(count, 0);
+  spinSweep = std::move(next);
+}
+// True when some located stop is within kSweepSaneM of the player: the location matches the loaded map.
+bool spinSweepPlausible(double lat, double lon) {
+  if (!usableLocation(lat, lon)) return false;
+  for (uint32_t i = 0; i < spinSweep.count; i++)
+    if (spinSweep.known[i] && metersBetween(lat, lon, spinSweep.plat[i], spinSweep.plon[i]) <= kSweepSaneM) return true;
+  return false;
+}
+
 void freeAllRoots(PgrVgpControllerOut *o) {
   smartArrival.clear();
+  spinSweepDrop();
   dropPending(o);
   clearTransfer(o, true);
   {
@@ -269,6 +348,7 @@ void freeAllRoots(PgrVgpControllerOut *o) {
 void setStatus(PgrVgpControllerOut *o, uint32_t s) { o->status = s; }
 int pauseError(PgrVgpControllerOut *o, int32_t code) {
   POL->block(ownerTid.load());
+  spinSweepDrop();
   dropPending(o);
   clearTransfer(o, true);
   setStatus(o, PGR_VGC_ST_ERROR);
@@ -681,6 +761,8 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   const uint64_t owner = in->owner;
   const bool allowed = in->mask && remaining(in->lease_ms) > 0;
 
+  // The kept stop array is only held while spinning can happen.
+  if (!(in->mask & 2) || !allowed || stale) { spinSweepDrop(); spinDistrust = false; }
   if (in->mask == 0) { POL->clear_block(owner); timeoutAt = 0; setStatus(o, PGR_VGC_ST_OFF); return; }
   if (timeoutAt && now - timeoutAt >= kTimeoutResumeMs) { POL->clear_block(owner); timeoutAt = 0; }
   if (!allowed) { setStatus(o, PGR_VGC_ST_WAIT_READY); return; }
@@ -707,13 +789,17 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   // replace this deadline with their existing, longer backoff.
   const int armed = POL->arm(owner, smartEnabled(smartConfig())?1000:2500);
   if (armed < 0) { pauseError(o, armed); return; }
+  PGR_SCOPE("vgp_scan");
+  pgr_perf::Lap scanLap;
 
   uint64_t svcRoot = reinterpret_cast<uint64_t>(ITM->service_acquire());  // OWNED gc handle
   if (!svcRoot) { setStatus(o, PGR_VGC_ST_WAIT_INV); return; }
   rootCount.fetch_add(1);
 
+  PGR_LAP(scanLap, "vgp_pre");
   PgrVgpDiscoverySnapshot snap{};
   int sr = DSC->snapshot(rootGet(svcRoot), owner, remaining(in->lease_ms), &snap);
+  PGR_LAP(scanLap, "vgp_snapshot");
   if (sr < 0) { rootFree(svcRoot); pauseError(o, sr); return; }
   if (sr == 0) { rootFree(svcRoot); setStatus(o, PGR_VGC_ST_WAIT_INV); return; }
 
@@ -762,14 +848,37 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
     const uint32_t kind = isCatch ? (smart&&hidden?PGR_VD_KIND_CATCH_LOADED:PGR_VD_KIND_CATCH) : PGR_VD_KIND_SPIN;
     if(smart){discoveryEvent(now);++discoveryTrace.scans;if(hidden)++discoveryTrace.hiddenScans;}
 
+    PGR_LAP(scanLap, "vgp_between");
     PgrVgpDiscoveryEnumeration en{};
-    int er = DSC->enumerate(kind, owner, remaining(in->lease_ms), &en);
-    if(smart&&er>0)discoveryTrace.loaded+=en.count;
-    if (er < 0) { cleanup(); pauseError(o, er); return; }
-    if (er == 0) continue;
-    arrHandle = en.array_handle;  // OWNED
-    rootCount.fetch_add(1);
+    const SpinLocator locate = isCatch ? nullptr : spinLocator.load(std::memory_order_acquire);
+    bool sweep = false;  // this pass walks the kept stop array
+    if (!isCatch && spinForget.exchange(false)) spinSweepDrop();
+    if (locate && spinSweepFresh(now, in->lat, in->lon)) {
+      arrHandle = rootNew(rootGet(spinSweep.arr));  // OWNED (a second root on the kept array)
+      if (!arrHandle) { cleanup(); pauseError(o, -20); return; }
+      en.count = spinSweep.count;
+      sweep = true;
+    } else {
+      int er = DSC->enumerate(kind, owner, remaining(in->lease_ms), &en);
+      if(smart&&er>0)discoveryTrace.loaded+=en.count;
+      if (er < 0) { cleanup(); pauseError(o, er); return; }
+      if (er == 0) continue;
+      arrHandle = en.array_handle;  // OWNED
+      rootCount.fetch_add(1);
+      if (!isCatch) {
+        // Whatever was kept is older than this search.
+        const bool had = spinSweep.arr != 0 || spinSweep.lastCount != 0;
+        const bool travelled = !had || !(metersBetween(in->lat, in->lon, spinSweep.lat, spinSweep.lon) < kSweepMoveM);
+        const uint32_t before = spinSweep.arr ? spinSweep.count : spinSweep.lastCount;
+        spinSweepDrop();
+        if (locate && usableLocation(in->lat, in->lon)) {
+          spinSweepAdopt(rootGet(arrHandle), en.count, now, in->lat, in->lon, travelled, before);
+          sweep = spinSweep.arr != 0;
+        }
+      }
+    }
 
+    PGR_LAP(scanLap, "vgp_enumerate");
     std::vector<uint32_t> indices;
     PgrSmartSettings catchList{};
     if(smart){const std::string text=smartConfig();pgr_smart_parse_settings(text.data(),text.size(),&catchList);}
@@ -802,7 +911,36 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       smartArrival.swap(current);std::sort(ordered.begin(),ordered.end());
       for(const auto &entry:ordered)indices.push_back(entry.second);
     }else{for(uint32_t i=0;i<en.count;++i)indices.push_back(i);}
+    PGR_LAP(scanLap, "vgp_order");
+    struct PassLap{pgr_perf::Lap &lap;bool isCatch;~PassLap(){if(isCatch)PGR_LAP(lap,"vgp_pass_catch");else PGR_LAP(lap,"vgp_pass_spin");}} passLap{scanLap,isCatch};
+    // A new stop array: read every stop's position first (one pass, no inspection), then decide whether
+    // the player's location fits the loaded map before anything is skipped by distance.
+    if (sweep && !spinSweep.located) {
+      for (uint32_t i = 0; i < spinSweep.count; i++) {
+        uintptr_t h = 0;
+        int ar = DSC->at(rootGet(arrHandle), i, owner, remaining(in->lease_ms), &h);
+        if (ar < 0) { cleanup(); pauseError(o, ar); return; }
+        if (ar == 0 || !h) continue;
+        rootCount.fetch_add(1);
+        uint64_t stop = h;
+        double slat = 0, slon = 0;
+        if (locate(rootGet(stop), &slat, &slon) == 1 && usableLocation(slat, slon)) {
+          spinSweep.plat[i] = slat; spinSweep.plon[i] = slon; spinSweep.known[i] = 1;
+        }
+        rootFree(stop);
+      }
+      spinSweep.located = true;
+    }
+    const bool skipFar = sweep && spinSweep.located && indices.size() <= spinSweep.count &&
+                         !spinDistrust && spinSweepPlausible(in->lat, in->lon);
+    const uint32_t verifyFrom = skipFar && spinSweep.count ? spinVerifyCursor % spinSweep.count : 0;
+    if (skipFar && spinSweep.count) spinVerifyCursor = (verifyFrom + kSweepVerifyPerScan) % spinSweep.count;
     for (uint32_t i : indices) {
+      // A stop already known to be out of reach costs nothing: no element read, no managed call
+      // (except for this scan's slice, which is inspected to check the distances against the game).
+      const bool far = skipFar && spinSweep.known[i] &&
+                       metersBetween(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i]) > kSpinReachM;
+      if (far && (i + spinSweep.count - verifyFrom) % spinSweep.count >= kSweepVerifyPerScan) continue;
       uintptr_t candH = 0;
       int ar = DSC->at(rootGet(arrHandle), i, owner, remaining(in->lease_ms), &candH);
       if (ar < 0) { cleanup(); pauseError(o, ar); return; }  // at() leaves *out_handle 0 on failure
@@ -841,6 +979,7 @@ void tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (ir < 0) { rootFree(cand); cleanup(); pauseError(o, ir); return; }
       uint64_t fort = cres.fort_handle;  // OWNED on an eligible spin
       if (fort) rootCount.fetch_add(1);
+      if (far && ir == PGR_VC_ELIGIBLE) spinDistrust = true;  // in the game's range: our location is wrong
       if (ir != PGR_VC_ELIGIBLE) {
         if (isCatch && cres.reason == PGR_VC_REASON_OUT_OF_RANGE) outRange++;
         if (fort) rootFree(fort);
@@ -1122,6 +1261,14 @@ const PgrVgpControllerApi api = {PGR_VGC_API_VERSION, sizeof(PgrVgpControllerApi
                                  revoke, stop, sample, generation};
 
 }  // namespace
+
+// Optional: how to read a stop's position (see the stop sweep cache). nullptr turns the cache off.
+extern "C" void pgr_vgp_controller_spin_locator(int (*locator)(void *stop, double *lat, double *lon)) {
+  spinLocator.store(locator, std::memory_order_release);
+}
+
+// The map scene was reloaded: the kept stop array belongs to the old one.
+extern "C" void pgr_vgp_controller_spin_forget(void) { spinForget.store(true, std::memory_order_release); }
 
 extern "C" const void *pgrazor_vgp_controller_api(uint32_t version) {
   return version == PGR_VGC_API_VERSION ? &api : nullptr;

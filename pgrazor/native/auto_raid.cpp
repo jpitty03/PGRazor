@@ -1,4 +1,6 @@
 #include "auto_raid.h"
+#include "pulse_perf.h"
+#include "scene_cache.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "vgp_controller.h"
@@ -71,6 +73,7 @@ bool boot_ready = false;
 
 constexpr int64_t kHeartbeatIntervalMs    = 4500;  // <= 5000ms so Java never expires 45s silence
 constexpr int64_t kDiscoveryScanMs        = 1500;
+constexpr int64_t kVerifyPassStepMs       = 100;
 constexpr int64_t kActionStepMs           = 500;
 constexpr int64_t kTravelTimeoutMs        = 7200000;
 constexpr int64_t kApproachTimeoutMs      = 25000;
@@ -298,6 +301,7 @@ struct ActiveSession {
     // Lobby / battle / resolve / encounter tracking
     int64_t stage_started_ms = 0;
     int64_t last_step_ms = 0;
+    int64_t last_dialogue_check_ms = 0;
     int64_t last_dialogue_tap_ms = 0;
     int64_t last_tap_ms = 0;
     int64_t last_heartbeat_ms = 0;
@@ -349,6 +353,8 @@ struct ActiveSession {
         join_invoked = false;
         stage_started_ms = 0;
         last_step_ms = 0;
+        last_dialogue_check_ms = 0;
+        last_dialogue_tap_ms = 0;
         last_tap_ms = 0;
         last_heartbeat_ms = 0;
         lobby_entered_ms = 0;
@@ -733,9 +739,7 @@ Root resolve_di_service(const char* ns, const char* name) {
     void* res_m   = const_cast<void*>(md->opt_handles[H_IL_RESOLVE_M]);
     require(map_k && find_m && cont_m && res_m, "DI container lookup handles missing");
 
-    Root map_type = type_object_of(map_k);
-    void* find_args[] = {map_type.get()};
-    Root map_ctx(invoke_method(find_m, nullptr, find_args));
+    Root map_ctx(pgr_scene_map(map_k, find_m));
     if (!map_ctx || !unity_obj_alive(map_ctx.get())) return {};
 
     Root container(invoke_method(cont_m, map_ctx.get()));
@@ -766,6 +770,26 @@ Root find_live_unity_object(void* klass) {
         if (candidate && unity_obj_alive(candidate.get())) {
             return candidate;
         }
+    }
+    return {};
+}
+
+// Single-tick EncounterGuiController lookup cache (always cleared by BusyGuard at tick exit).
+// Eliminates redundant FindObjectsOfType scene walks within one encounter action frame while
+// preserving live-object and exact EncounterState ownership checks before every operation.
+Root tick_encounter_gui;
+
+Root find_tick_encounter_gui() {
+    if (tick_encounter_gui && unity_obj_alive(tick_encounter_gui.get())) {
+        return Root(tick_encounter_gui.get());
+    }
+    tick_encounter_gui.reset();
+    if (void* gui_k = resolve_class_optional("Niantic.Holoholo.Encounter", "EncounterGuiController")) {
+        tick_encounter_gui = find_live_unity_object(gui_k);
+        if (tick_encounter_gui && unity_obj_alive(tick_encounter_gui.get())) {
+            return Root(tick_encounter_gui.get());
+        }
+        tick_encounter_gui.reset();
     }
     return {};
 }
@@ -820,6 +844,7 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
     session.stage = next_stage;
     session.stage_started_ms = now_ms;
     session.last_step_ms = 0;
+    session.last_dialogue_check_ms = 0;
     if (phase) {
         emit_status(session.command.token, phase, msg, tracker.completed_raids);
     }
@@ -917,6 +942,12 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
         finish_session("stopped", "Auto-Raid stopped by user");
         return;
     }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kDiscoveryScanMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_scan");
     if (!perm.item_access || !perm.has_coords || !adapter().map_ready()) {
         if(now_ms-session.stage_started_ms>=kApproachTimeoutMs){
             finish_session("error","Game did not return to map readiness after the raid action; check the game");
@@ -925,11 +956,6 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
-    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kDiscoveryScanMs) {
-        maybe_emit_heartbeat(now_ms);
-        return;
-    }
-    session.last_step_ms = now_ms;
     if (!session.has_anchor) {
         session.has_anchor = true;
         session.anchor_lat = perm.latitude;
@@ -1100,6 +1126,11 @@ void step_verify_pass(int64_t now_ms) {
         quarantine_and_rescan("Timed out waiting for RaidApproachUIController readiness", now_ms);
         return;
     }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kVerifyPassStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
 
     bool ticket_used = false;
     bool remote_used = false;
@@ -1174,17 +1205,6 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
-    // Check if free entry bypassed the ticket modal and went straight to lobby.
-    bool battle_started = false;
-    int players = 0;
-    bool has_cd = false;
-    int64_t cd_ms = 0;
-    if (adapter().poll_lobby_state(session.lobby_ui, battle_started, players, has_cd, cd_ms)) {
-        session.lobby_entered_ms = now_ms;
-        transition_stage(RaidStage::Lobby, now_ms, "lobby", "Entered raid lobby");
-        return;
-    }
-
     if (now_ms - session.stage_started_ms >= kPassConfirmTimeoutMs) {
         adapter().dismiss_modal_ticket(session.ticket_modal.get());
         finish_session("error", "Raid entry did not reach a confirmed lobby; check the game before restarting");
@@ -1195,6 +1215,17 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
     session.last_step_ms = now_ms;
+
+    // Check if free entry bypassed the ticket modal and went straight to lobby.
+    bool battle_started = false;
+    int players = 0;
+    bool has_cd = false;
+    int64_t cd_ms = 0;
+    if (adapter().poll_lobby_state(session.lobby_ui, battle_started, players, has_cd, cd_ms)) {
+        session.lobby_entered_ms = now_ms;
+        transition_stage(RaidStage::Lobby, now_ms, "lobby", "Entered raid lobby");
+        return;
+    }
 
     pgr_auto_raid::EntryCostOption modal_cost{};
     bool coin_flag = false;
@@ -1229,6 +1260,11 @@ void step_confirm_modal_pass(int64_t now_ms) {
 }
 
 void step_lobby(int64_t now_ms) {
+    if (!session.stop_requested && session.last_step_ms != 0 && now_ms - session.last_step_ms < kActionStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
     if (adapter().is_battle_active()) {
         session.uncertain_action = false;
         transition_stage(RaidStage::Battle, now_ms, "battle", "Raid battle in progress");
@@ -1298,6 +1334,17 @@ void step_lobby(int64_t now_ms) {
 void step_resolve(int64_t now_ms);
 
 void step_battle(int64_t now_ms) {
+    if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
+        finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
+        return;
+    }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kActionStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_battle");
+
     int battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
     bool advanced = false;
     if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
@@ -1314,10 +1361,6 @@ void step_battle(int64_t now_ms) {
         return;
     }
 
-    if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
-        finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
-        return;
-    }
     maybe_emit_heartbeat(now_ms);
 }
 
@@ -1326,7 +1369,11 @@ void step_battle(int64_t now_ms) {
 // handler, one tap per kDialogueTapMs, as a player would; the results then carry on as usual.
 constexpr int64_t kDialogueTapMs = 400;
 bool tap_invasion_dialogue(int64_t now_ms) {
-    if (!adapter().press_invasion_dialogue || now_ms - session.last_dialogue_tap_ms < kDialogueTapMs) return false;
+    if (!adapter().press_invasion_dialogue ||
+        (session.last_dialogue_check_ms != 0 && now_ms - session.last_dialogue_check_ms < kDialogueTapMs)) {
+        return false;
+    }
+    session.last_dialogue_check_ms = now_ms;
     if (!adapter().press_invasion_dialogue()) return false;
     // Reported once per dialogue (taps come every kDialogueTapMs while it is open).
     if (now_ms - session.last_dialogue_tap_ms > 10000) emit_status(session.command.token, "rewards", "Tapping through a Team GO Rocket dialogue", tracker.completed_raids);
@@ -1336,15 +1383,6 @@ bool tap_invasion_dialogue(int64_t now_ms) {
 
 void step_resolve(int64_t now_ms) {
     if (tap_invasion_dialogue(now_ms)) return;
-    bool shiny = false;
-    int default_ball = 5;
-    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
-        session.boss_shiny = shiny;
-        transition_stage(RaidStage::Encounter, now_ms, "catching",
-                         shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
-        return;
-    }
-
     if (now_ms - session.stage_started_ms >= kResolveTimeoutMs) {
         finish_session("error", "Raid rewards did not finish; check the game before restarting");
         return;
@@ -1354,6 +1392,16 @@ void step_resolve(int64_t now_ms) {
         return;
     }
     session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_resolve");
+
+    bool shiny = false;
+    int default_ball = 5;
+    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
+        session.boss_shiny = shiny;
+        transition_stage(RaidStage::Encounter, now_ms, "catching",
+                         shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
+        return;
+    }
 
     int battle_status = pgr_auto_raid::BATTLE_STATUS_UNSET;
     bool advanced = false;
@@ -1381,18 +1429,20 @@ void await_catch_summary(bool shiny,const std::string& message,int64_t now_ms){
 
 void step_catch_summary(const TransportPermission& perm,int64_t now_ms){
     if(tap_invasion_dialogue(now_ms))return;
-    if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
-        handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
-        return;
-    }
     if(now_ms-session.stage_started_ms>=kResolveTimeoutMs){
         finish_session("error","Catch result received, but the game did not return to the map; check the result screen");
         return;
     }
-    if(!session.last_step_ms||now_ms-session.last_step_ms>=kActionStepMs){
-        session.last_step_ms=now_ms;
-        adapter().close_encounter_summary();
+    if(session.last_step_ms!=0 && now_ms-session.last_step_ms<kActionStepMs){
+        maybe_emit_heartbeat(now_ms);
+        return;
     }
+    session.last_step_ms=now_ms;
+    if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
+        handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
+        return;
+    }
+    adapter().close_encounter_summary();
     maybe_emit_heartbeat(now_ms);
 }
 
@@ -1477,6 +1527,7 @@ void step_encounter(uint64_t tid, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
+    PGR_SCOPE("raid_enc_act");
 
     bool shiny = false;
     int default_ball = 5;
@@ -1640,7 +1691,10 @@ bool pgr_auto_raid_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata) {
     }
     struct BusyGuard {
         BusyGuard() { busy = true; }
-        ~BusyGuard() { busy = false; }
+        ~BusyGuard() {
+            tick_encounter_gui.reset();
+            busy = false;
+        }
     } guard;
 
     owner = tid;

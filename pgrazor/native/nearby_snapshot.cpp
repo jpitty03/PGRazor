@@ -1,4 +1,5 @@
 #include "nearby_snapshot.h"
+#include "scene_cache.h"
 #include "nearby_policy.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -92,7 +93,7 @@ bool configured(Command &c){
 
 struct State {
  uint64_t session=0,seq=0,next=0,stopped_session=0;std::string last_error;
- void *wild_class=nullptr,*finder=nullptr,*get_id=nullptr,*get_destroyed=nullptr,*int64_class=nullptr;size_t proto_offset=0,response_offset=0;
+ bool finder_unsorted=false;void *wild_class=nullptr,*finder=nullptr,*get_id=nullptr,*get_destroyed=nullptr,*int64_class=nullptr;size_t proto_offset=0,response_offset=0;
 } st;
 
 void emit(const char *kind,const std::string &json){
@@ -111,7 +112,9 @@ void report(const std::string &message){
 void resolve(){
  if(st.wild_class)return;
  void *wild=cls("Niantic.Holoholo.Map","WildMapPokemon");
- st.finder=method(cls("UnityEngine","Object"),"FindObjectsOfType",2);
+ // The unsorted search when the game has it (same active objects, cheaper); else FindObjectsOfType(Type, false).
+ st.finder=pgr_scene_find_all_method();st.finder_unsorted=st.finder!=nullptr;
+ if(!st.finder)st.finder=method(cls("UnityEngine","Object"),"FindObjectsOfType",2);
  st.get_id=method(wild,"get_EncounterId",0);st.get_destroyed=method(wild,"get_Destroyed",0);
  st.proto_offset=offset_by_type(wild,"Holoholo.Rpc.WildPokemonProto");
  st.response_offset=offset_by_type(wild,"Holoholo.Rpc.EncounterOutProto");
@@ -175,7 +178,8 @@ void snapshot(uint64_t now){
  resolve();
  std::vector<Row> rows;bool complete=true;
  {
-  Root type=type_object(st.wild_class);bool inactive=false;void *args[]={type.get(),&inactive};
+  Root type=type_object(st.wild_class);bool inactive=false;int32_t unsorted=0;
+  void *args[]={type.get(),st.finder_unsorted?static_cast<void*>(&unsorted):static_cast<void*>(&inactive)};
   Root list(invoke(st.finder,nullptr,args));require(bool(list),"map Pokemon list");
   const uintptr_t n=at<uintptr_t>(list.get(),0x18);require(n<=kMaxObjects,"map Pokemon count");
   for(uintptr_t i=0;i<n;++i){
@@ -200,6 +204,7 @@ void pgr_nearby_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  const uint64_t now=clock_ms();
  if(c.session!=st.session){st.session=c.session;st.seq=0;st.next=0;st.last_error.clear();}
  if(c.session==st.stopped_session||now<st.next)return;
+ if(!pgr_scene_claim())return;  // another scene search already ran this frame: next frame
  st.next=now+kIntervalMs;
  try{
   if(!initialized){
