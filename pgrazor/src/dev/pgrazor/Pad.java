@@ -39,6 +39,7 @@ public final class Pad {
     private OverlayDrag buddyEmotionDrag;
     private GymFeedOverlay gymFeedOverlay;
     private ShundoOverlay shundoOverlay;
+    private NearbyOverlay nearbyOverlay;
     // Shiny Scanner: the latest shiny found, shown on the map until it expires or is tapped away; drag to move it.
     private TextView shinyBadge,shinyMark;private OverlayDrag shinyDrag;private AlertDialog shinyPopup;
     // Encounter counter badge (optional): this account's encounters in the last 24 hours; drag to move it.
@@ -48,7 +49,7 @@ public final class Pad {
     private TextView gymAutomationStatus;
     private TextView automationStatus;
     private OverlayDrag automationDrag;
-    private OverlayDrag gymFeedDrag, shundoDrag;
+    private OverlayDrag gymFeedDrag, shundoDrag, nearbyDrag;
     private VgpMarker vgpMarker;
     private MapCatchBadge mapCatchBadge;
     // Draggable, position-persisting handles for the cooldown and VGP overlays.
@@ -193,6 +194,9 @@ public final class Pad {
         // Shundo Sniper card: status, counts and Start/Stop; drag to move it.
         shundoOverlay=new ShundoOverlay(activity);FrameLayout.LayoutParams shundoLayout=new FrameLayout.LayoutParams(dp(290),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);shundoLayout.topMargin=dp(96);
         overlays.addView(shundoOverlay,shundoLayout);shundoOverlay.setVisibility(View.GONE);shundoDrag=OverlayDrag.attach(overlays,shundoOverlay,"shundo");
+        // Nearby overlay (Feeds > Nearby > Overlay): the nearest few filtered items; drag to move, ⚙ opens Nearby.
+        nearbyOverlay=new NearbyOverlay(activity);FrameLayout.LayoutParams nearbyLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);  // anchored top-left so a resize never moves it; NearbyOverlay places it top-right until dragged
+        overlays.addView(nearbyOverlay,nearbyLayout);nearbyOverlay.setVisibility(View.GONE);nearbyDrag=OverlayDrag.attach(overlays,nearbyOverlay,"nearby");
         EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
@@ -309,7 +313,7 @@ public final class Pad {
         Rect previousSafe=appliedWindowBounds.isEmpty()?safe:new Rect(appliedWindowBounds);
         appliedWindowBounds.set(safe);appliedWindowWidth=parent.getWidth();appliedWindowHeight=parent.getHeight();
         appliedUiScale=percent;float scale=percent/100f;
-        for(View view:new View[]{launcher,joystickOverlay,cooldownTimer,localTime,vgpToggle,vgpActivity,vgpMarker,mapCatchBadge,transferToggle,gameRoutesOverlay,gymFeedOverlay,gymAutomationStatus,shundoOverlay,shinyBadge,shinyMark,encounterBadge}){
+        for(View view:new View[]{launcher,joystickOverlay,cooldownTimer,localTime,vgpToggle,vgpActivity,vgpMarker,mapCatchBadge,transferToggle,gameRoutesOverlay,gymFeedOverlay,gymAutomationStatus,shundoOverlay,nearbyOverlay,shinyBadge,shinyMark,encounterBadge}){
             if(view==null)continue;
             float x=view.getX(),y=view.getY();
             int oldWidth=OverlayDrag.visualWidth(view),oldHeight=OverlayDrag.visualHeight(view);
@@ -364,6 +368,7 @@ public final class Pad {
             shinyBadge.setVisibility(found.isEmpty()?View.GONE:View.VISIBLE);
             if(!found.isEmpty()){setTextIfChanged(shinyBadge,found);shinyBadge.setContentDescription(found+". Tap for options.");if(shinyDrag!=null)shinyDrag.refreshBounds();}}
         if(shundoOverlay!=null){shundoOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(shundoDrag!=null)shundoDrag.refreshBounds();}
+        if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(nearbyDrag!=null)nearbyDrag.refreshBounds();}
         if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());gymFeedDrag.refreshBounds();}
         if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Virtual Go Plus "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus());
             int look=(Control.vgpEnabled()?1:0)|(SettingsUi.dark()?2:0);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.invalidate();}}
@@ -609,6 +614,7 @@ public final class Pad {
         if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}
         if(shinyDrag!=null){shinyDrag.detach();shinyDrag=null;}if(shinyBadge!=null){overlays.removeView(shinyBadge);shinyBadge=null;}
         if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}
+        if(nearbyDrag!=null){nearbyDrag.detach();nearbyDrag=null;}if(nearbyOverlay!=null){nearbyOverlay.close();overlays.removeView(nearbyOverlay);nearbyOverlay=null;}
         if(gymAutomationStatus!=null){overlays.removeView(gymAutomationStatus);gymAutomationStatus=null;}
         if(gymFeedOverlay!=null){gymFeedOverlay.close();overlays.removeView(gymFeedOverlay);gymFeedOverlay=null;}
         settings.close();if(hideOverlaysDialog!=null)hideOverlaysDialog.dismiss();

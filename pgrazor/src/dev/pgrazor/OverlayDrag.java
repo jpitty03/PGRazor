@@ -113,6 +113,12 @@ public final class OverlayDrag implements View.OnTouchListener {
         android.graphics.Rect safe=UiViewport.bounds(parent);
         return UiViewportPolicy.clamp(y,safe.top,safe.bottom,visualHeight(view));
     }
+    /** A resize is in progress: keep the view where it is (saved positions are not re-applied) until release(). */
+    /** True once the user has dragged this view somewhere (a saved spot exists). */
+    boolean hasSaved(){return prefs.contains(key+".fx");}
+    void hold(){dragging=true;view.setPressed(false);}
+    /** The resize ended: remember the spot it ends at, relative to the new size. */
+    void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
     static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
     static int visualHeight(View view){return Math.round(view.getHeight()*view.getScaleY());}
     void refreshBounds(){applySaved();view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));positionFollower();}

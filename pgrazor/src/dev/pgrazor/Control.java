@@ -63,11 +63,25 @@ public final class Control {
     private static volatile boolean mapPoiOpen,autoWalkPlanning;
     private static volatile String mapPoiSnapshot="";
     private static volatile long mapPoiAt;
-    public static void setMapPoiOpen(boolean open){mapPoiOpen=open;if(!open&&!autoWalkPlanning){mapPoiSnapshot="";mapPoiAt=0;}}
-    public static void setAutoWalkPlanning(boolean open){autoWalkPlanning=open;if(!open&&!mapPoiOpen){mapPoiSnapshot="";mapPoiAt=0;}}
-    public static boolean mapPoiAllowed(){return (mapPoiOpen||autoWalkPlanning)&&hostLive();}
-    public static void setMapPoiSnapshot(String value){if((mapPoiOpen||autoWalkPlanning)&&value!=null&&value.length()<160000){mapPoiSnapshot=value;mapPoiAt=SystemClock.elapsedRealtime();}}
+    // Nearby (its list or overlay) leases the game's nearby places; the lease lapses 4 s after the last renewal.
+    private static volatile long mapPoiLeaseAt;
+    private static boolean mapPoiLeased(){long at=mapPoiLeaseAt;return at!=0&&SystemClock.elapsedRealtime()-at<4000;}
+    public static void leaseMapPoi(){mapPoiLeaseAt=SystemClock.elapsedRealtime();}
+    public static void setMapPoiOpen(boolean open){mapPoiOpen=open;if(!open&&!autoWalkPlanning&&!mapPoiLeased()){mapPoiSnapshot="";mapPoiAt=0;}}
+    public static void setAutoWalkPlanning(boolean open){autoWalkPlanning=open;if(!open&&!mapPoiOpen&&!mapPoiLeased()){mapPoiSnapshot="";mapPoiAt=0;}}
+    public static boolean mapPoiAllowed(){return (mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&hostLive();}
+    public static void setMapPoiSnapshot(String value){if((mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&value!=null&&value.length()<160000){mapPoiSnapshot=value;mapPoiAt=SystemClock.elapsedRealtime();}}
     public static String mapPoiSnapshot(){return SystemClock.elapsedRealtime()-mapPoiAt<10000?mapPoiSnapshot:"";}
+    // Nearby Pokemon: a read-only list of the wild Pokemon the game has loaded, read natively only while the
+    // Nearby view is open and the game is live. Slot 28, "Y1|<session>|<on>"; snapshots come back as
+    // "nearby" events, which are not logged.
+    static final NearbyController nearby = new NearbyController(new NearbyController.Clock(){
+        public long monotonicMs(){return SystemClock.elapsedRealtime();}
+        public long unixMs(){return System.currentTimeMillis();}
+    });
+    public static String nearbyConfig(){return nearby.config(hostLive());}
+    /** True while the game is up and usable; the Nearby overlay shows (and keeps feeds running) only then. */
+    static boolean nearbyLive(){return hostLive();}
     public static final MotionEngine engine = new MotionEngine();
     private static final GameRoutesController gameRoutes = new GameRoutesController(
         engine, SystemClock::elapsedRealtime, System::currentTimeMillis);
@@ -1148,7 +1162,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();
         EzDailies.reset();
-        foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
+        foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
         engine.pause(); saveState();
@@ -1609,6 +1623,7 @@ public final class Control {
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
         if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
+        if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{

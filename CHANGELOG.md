@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Nearby:** A new entry under Feeds that combines the game's own map with the iFlowGo and LivePokeMap feeds in one list, nearest first: wild Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops, with filters for each kind and a minimum IV. Feed sightings are marked unverified and "not loaded yet" until the game shows them; feeds send your map location while Nearby is in use, and LivePokeMap is used only while you are signed in to it. An optional slim overlay shows the nearest items as icons with their IV or timer: drag it anywhere, drag its bottom-right corner to reshape it from a narrow column to a wide strip (icons grow with it, and it fits as many items as the space allows), set its background opacity (50% by default), and switch whether tapping an item walks or teleports there (a long press shows its details); its ⚙ button reopens Nearby. Gyms list their current raid along with team and open spots. Nothing starts an encounter, a catch or movement by itself: you move only when you tap an overlay item or choose Walk or Teleport in an item's details.
+
 ### Improvements & fixes
 
 - **Campfire:** The non-root APK can now be installed alongside Niantic's Campfire app.

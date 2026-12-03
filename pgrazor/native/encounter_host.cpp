@@ -49,6 +49,7 @@
 #include "egg_preview.h"
 #include "shundo.h"
 #include "shiny_scan.h"
+#include "nearby_snapshot.h"
 #include "battery.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
@@ -2617,6 +2618,8 @@ static int api_tick(uint64_t proven_tid) {
     pgr_shiny_scan_tick(os_tid, &g_md);
   }
   pgr_battery_tick(os_tid, &g_md);
+  // Read-only list of the loaded wild Pokemon while the Nearby view is open; never blocked by automation.
+  pgr_nearby_tick(os_tid, &g_md);
   if(!raid_block)pgr_buddy_emotion_tick(os_tid, &g_md);
 
 
@@ -2664,6 +2667,7 @@ static int api_stop(uint64_t proven_tid) {
       pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
       pgr_shundo_stop(tid);
       pgr_shiny_scan_stop(tid);
+      pgr_nearby_stop(tid);
       pgr_battery_stop(tid);
       pgr_buddy_emotion_stop(tid);
       g_vgc->stop(tid);
