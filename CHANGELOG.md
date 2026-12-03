@@ -12,6 +12,8 @@
 - **Idle walking:** Opening Settings or a quick-menu window no longer stops idle walking.
 - **Send & Open Gifts:** "Pin postcards for Vivillon medal" and "Open even when item bag is full" are remembered as soon as you tick them, including after a restart.
 - **Mateo:** With "Pin postcards for Vivillon medal" on, the postcard in Mateo's gift is pinned for the Vivillon medal and then deleted, like friends' gifts.
+- **Joystick:** Quest and reward banners no longer hide the joystick, so it stays on the map while VGP catches and spins in the background.
+- **Run log:** Saving a log now saves the run you were viewing, even if Android restarts the game while the file picker is open.
 
 ## v0.3.11
 

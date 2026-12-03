@@ -30,6 +30,16 @@ public final class LogExportTest {
             }
             if(zip.getNextEntry()!=null)throw new AssertionError("Unexpected entry");
         }
-        System.out.println("PASS compact JSON escaping and ZIP log/settings byte-exact round trip");
+        // The game can restart while the file picker is open: the save keeps the log picked before it.
+        File dir=java.nio.file.Files.createTempDirectory("pgrazor-logs").toFile(),other=java.nio.file.Files.createTempDirectory("pgrazor-other").toFile();
+        File picked=new File(dir,"20260101-000000-000.txt"),current=new File(dir,"20260101-000100-000.txt"),stray=new File(other,"20260101-000000-000.txt");
+        for(File f:new File[]{picked,current,stray})try(FileOutputStream out=new FileOutputStream(f)){out.write(1);}
+        if(!picked.equals(LogExport.pending(picked,current)))throw new AssertionError("Picked log kept after a restart");
+        if(!current.equals(LogExport.pending(null,current)))throw new AssertionError("No pick uses the current log");
+        if(!current.equals(LogExport.pending(new File(dir,"pruned.txt"),current)))throw new AssertionError("Pruned pick falls back");
+        if(!current.equals(LogExport.pending(stray,current)))throw new AssertionError("Only this run's log folder");
+        if(!current.equals(LogExport.pending(new File(dir,"."),current)))throw new AssertionError("Only log files");
+        for(File f:new File[]{picked,current,stray,dir,other})f.delete();
+        System.out.println("PASS compact JSON escaping, ZIP log/settings byte-exact round trip and picked log kept across a restart");
     }
 }
