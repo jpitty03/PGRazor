@@ -41,23 +41,33 @@ public final class SmartCatchSettings {
     static String catchSpecies(){return preferences.catchSpecies();}
     static void setCatchSpecies(String value){set("CatchSpecies",value);}
     /**
-     * Whether the auto off trigger holds VGP off now. Until a recent Session stats reading exists (the
+     * Whether any auto off trigger holds VGP off now. Until a recent Session stats reading exists (the
      * game reports its counters about every 10 s) VGP is held off too, so it never runs on a stale count.
      */
     static boolean vgpHeld(){
-        if(!preferences.enabled()||!triggers.enabled()){synchronized(TRIGGER_LOCK){held=false;heldStatus="";checkedKey="";}return false;}
+        if(!preferences.enabled()||!triggers.active()){synchronized(TRIGGER_LOCK){held=false;heldStatus="";checkedKey="";}return false;}
         long now=android.os.SystemClock.elapsedRealtime();String key=triggers.key();
         synchronized(TRIGGER_LOCK){if(key.equals(checkedKey)&&checkedAt>0&&now-checkedAt>=0&&now-checkedAt<CHECK_MS)return held;}
-        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
         long wall=System.currentTimeMillis();
-        boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
-        long count=fresh?Math.round(change.get(triggers.counter())):-1;
+        boolean anyStale=false;int triggeredMetric=-1;long triggeredCount=-1;
+        for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
+            if(!triggers.metricEnabled(m))continue;
+            SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs(m));
+            boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
+            if(!fresh){anyStale=true;continue;}
+            long count=Math.round(change.get(triggers.counter(m)));
+            if(triggers.holds(m,count)&&triggeredMetric<0){triggeredMetric=m;triggeredCount=count;}
+        }
         String logged=null;boolean result;
         synchronized(TRIGGER_LOCK){
-            boolean previous=held,before=key.equals(checkedKey)&&held;  // new settings start the off/on decision again
-            if(!fresh){held=true;heldStatus="Auto off: waiting for the game's counts";}
-            else{held=triggers.holds(before,count);heldStatus=held?triggers.heldStatus(count):"";}
-            if(fresh&&held!=previous)logged=(held?"OFF: ":"ON: ")+triggers.describe(count)+" (off at "+triggers.off()+", on below "+triggers.on()+")";
+            boolean previous=held;
+            if(triggeredMetric>=0){held=true;heldStatus=triggers.heldStatus(triggeredMetric,triggeredCount);}
+            else if(anyStale){held=true;heldStatus="Auto off: waiting for the game's counts";}
+            else{held=false;heldStatus="";}
+            if(held!=previous){
+                if(triggeredMetric>=0)logged="OFF: "+triggers.describe(triggeredMetric,triggeredCount)+" (off at "+triggers.off(triggeredMetric)+")";
+                else if(!held&&!anyStale)logged="ON: all enabled counts below max";
+            }
             checkedKey=key;checkedAt=now;result=held;
         }
         if(logged!=null)Control.event("vgp-trigger",logged);
@@ -66,13 +76,19 @@ public final class SmartCatchSettings {
     /** The VGP status while the trigger holds it off, otherwise empty. */
     static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return held?heldStatus:"";}}
     private static String triggerNow(){
-        SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs());
-        if(change==null)return "Now: no Session stats reading yet.";
-        String now="Now: "+triggers.describe(Math.round(change.get(triggers.counter())))+".";
-        if(change.coveredMs+120_000<triggers.windowMs())now+=" PGRazor has readings for only "+Math.max(1,Math.round(change.coveredMs/3600_000.0))+" h of that, so the real figure may be higher.";
-        return now;
+        if(!triggers.anyMetricEnabled())return "Now: no limits enabled.";
+        StringBuilder sb=new StringBuilder("Now:");
+        for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
+            if(!triggers.metricEnabled(m))continue;
+            SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs(m));
+            if(change==null){sb.append(" ").append(VgpTriggerPreferences.METRIC_NAMES[m]).append(": no Session stats reading yet.");continue;}
+            sb.append(" ").append(triggers.describe(m,Math.round(change.get(triggers.counter(m))))).append(".");
+            if(change.coveredMs+120_000<triggers.windowMs(m))sb.append(" (readings for ").append(Math.max(1,Math.round(change.coveredMs/3600_000.0))).append(" h)");
+        }
+        return sb.toString();
     }
     private static void setTrigger(String key,Object value){triggers.set(key,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
+    private static void setTrigger(int metric,String field,Object value){triggers.set(metric,field,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
     private static String count(String ids,String none){return ids.isEmpty()?none:ids.split(",").length+" selected";}
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
@@ -119,21 +135,29 @@ public final class SmartCatchSettings {
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
-        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Turns VGP off once the count below reaches the off value, and back on once it falls below the on value. The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. An on value of 0 keeps VGP off until you change the trigger. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
-        row(activity,triggerOptions,"Count",VgpTriggerPreferences.METRIC_NAMES,triggers.metric(),index->setTrigger("Metric",index));
-        row(activity,triggerOptions,"Over",VgpTriggerPreferences.WINDOW_NAMES,triggers.window(),index->setTrigger("Window",index));
-        TextView[] limits={null,null};Runnable showLimits=()->{limits[0].setText("Turn off at: "+triggers.off());limits[1].setText("Turn back on below: "+(triggers.on()==0?"0 (stays off)":String.valueOf(triggers.on())));};
-        limits[0]=number(activity,triggerOptions,"Turn off at (1–"+VgpTriggerPreferences.MAX+")",triggers::off,value->setTrigger("Off",value),showLimits);
-        limits[1]=number(activity,triggerOptions,"Turn back on below (0 to the off value)",triggers::on,value->setTrigger("On",value),showLimits);
+        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Turns VGP off once any enabled count below reaches its max value, and back on once it drops below that value. The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the max value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
+        CheckBox[] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS];
+        LinearLayout[] metricOptions=new LinearLayout[VgpTriggerPreferences.METRICS];
+        TextView[] limits=new TextView[VgpTriggerPreferences.METRICS];
+        Runnable showLimits=()->{for(int i=0;i<VgpTriggerPreferences.METRICS;i++)limits[i].setText("Turn off at: "+triggers.off(i));};
+        TextView triggerNow=new TextView(ui);
+        for(int i=0;i<VgpTriggerPreferences.METRICS;i++){
+            final int metric=i;
+            metricChecks[i]=new CheckBox(ui);metricChecks[i].setText(VgpTriggerPreferences.METRIC_NAMES[i]);metricChecks[i].setChecked(triggers.metricEnabled(i));triggerOptions.addView(metricChecks[i]);
+            metricOptions[i]=new LinearLayout(ui);metricOptions[i].setOrientation(LinearLayout.VERTICAL);triggerOptions.addView(metricOptions[i]);
+            row(activity,metricOptions[i],"Over",VgpTriggerPreferences.WINDOW_NAMES,triggers.window(i),index->{setTrigger(metric,"Window",index);triggerNow.setText(triggerNow());});
+            limits[i]=number(activity,metricOptions[i],VgpTriggerPreferences.METRIC_NAMES[i]+" max (1–"+VgpTriggerPreferences.MAX+")",()->triggers.off(metric),value->setTrigger(metric,"Off",value),showLimits);
+        }
         showLimits.run();
-        TextView triggerNow=new TextView(ui);triggerOptions.addView(triggerNow);
-        Runnable refresh=()->{mode.setChecked(preferences.enabled());trigger.setChecked(triggers.enabled());triggerNow.setText(triggerNow());showLimits.run();gymSpin.setChecked(preferences.spinGyms());auto.setChecked(preferences.autoBall());SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());if(Control.vgpOverlay()&&preferences.enabled()){SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);SettingsUi.enabled(triggerOptions,triggers.enabled());}};
+        triggerOptions.addView(triggerNow);
+        Runnable refresh=()->{mode.setChecked(preferences.enabled());trigger.setChecked(triggers.enabled());triggerNow.setText(triggerNow());showLimits.run();gymSpin.setChecked(preferences.spinGyms());auto.setChecked(preferences.autoBall());for(int i=0;i<VgpTriggerPreferences.METRICS;i++)metricChecks[i].setChecked(triggers.metricEnabled(i));SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());if(Control.vgpOverlay()&&preferences.enabled()){SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);SettingsUi.enabled(triggerOptions,triggers.enabled());if(triggers.enabled())for(int i=0;i<VgpTriggerPreferences.METRICS;i++)SettingsUi.enabled(metricOptions[i],triggers.metricEnabled(i));}};
         afterVariety[0]=refresh;
         auto.setOnCheckedChangeListener((v,on)->{if(on!=preferences.autoBall())set("AutoBall",on);refresh.run();});
         mode.setOnCheckedChangeListener((v,on)->{if(on!=preferences.enabled())set("Enabled",on);refresh.run();});
         trigger.setOnCheckedChangeListener((v,on)->{if(on!=triggers.enabled())setTrigger("Enabled",on);refresh.run();});
+        for(int i=0;i<VgpTriggerPreferences.METRICS;i++){final int metric=i;metricChecks[i].setOnCheckedChangeListener((v,on)->{if(on!=triggers.metricEnabled(metric))setTrigger(metric,"Enabled",on);refresh.run();});}
         refresh.run();return refresh;
     }
     public static void show(Activity activity){

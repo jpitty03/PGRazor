@@ -4,20 +4,23 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * VGP+ auto off/on triggers. Pure Java. VGP+ is held off once a rolling count (encounters, catches or
- * PokéStops spun over the last hour or 24 hours, from Session stats) reaches the off value, and runs again
- * once the count falls below the on value. An on value of 0 keeps it off until the trigger is changed.
+ * VGP+ auto off triggers. Pure Java. VGP+ is held off once any enabled rolling count (encounters,
+ * catches or PokéStops spun over the last hour or 24 hours, from Session stats) reaches its max
+ * value, and runs again once all enabled counts drop below their max values.
  */
 public final class VgpTriggerPreferences {
-    public static final int ENCOUNTERS = 0, CATCHES = 1, STOPS = 2;
+    public static final int ENCOUNTERS = 0, CATCHES = 1, STOPS = 2, METRICS = 3;
     public static final int HOUR = 0, DAY = 1;
     public static final int MAX = 100000;
     static final String[] METRIC_NAMES = {"Encounters", "Catches", "PokéStops spun"};
+    static final String[] METRIC_KEYS = {"Encounters", "Catches", "Stops"};
     static final String[] WINDOW_NAMES = {"Last hour", "Last 24 hours"};
     private static final String[] NOUNS = {"encounters", "catches", "PokéStops spun"}, NOUN = {"encounter", "catch", "PokéStop spun"};
     private static final String[] SPANS = {"the last hour", "the last 24 h"}, SHORT_SPANS = {"1 h", "24 h"};
     private boolean enabled;
-    private int metric = ENCOUNTERS, window = DAY, off = 1000, on = 900;
+    private final boolean[] metricEnabled = new boolean[METRICS];
+    private final int[] window = {DAY, DAY, DAY};
+    private final int[] off = {1000, 1000, 1000};
 
     private static int number(Properties p, String key, int fallback, int min, int max) {
         try { int n = Integer.parseInt(p.getProperty("vgpTrigger" + key, "")); return n >= min && n <= max ? n : fallback; }
@@ -25,56 +28,64 @@ public final class VgpTriggerPreferences {
     }
     public synchronized void read(Properties p) {
         enabled = "true".equals(p.getProperty("vgpTriggerEnabled"));
-        metric = number(p, "Metric", ENCOUNTERS, 0, 2);
-        window = number(p, "Window", DAY, 0, 1);
-        off = number(p, "Off", 1000, 1, MAX);
-        on = Math.min(number(p, "On", Math.min(900, off), 0, MAX), off);
+        for (int i = 0; i < METRICS; i++) {
+            metricEnabled[i] = "true".equals(p.getProperty("vgpTrigger" + METRIC_KEYS[i] + "Enabled"));
+            window[i] = number(p, METRIC_KEYS[i] + "Window", DAY, 0, 1);
+            off[i] = number(p, METRIC_KEYS[i] + "Off", 1000, 1, MAX);
+        }
     }
     public synchronized void write(Properties p) {
         p.setProperty("vgpTriggerEnabled", String.valueOf(enabled));
-        p.setProperty("vgpTriggerMetric", String.valueOf(metric));
-        p.setProperty("vgpTriggerWindow", String.valueOf(window));
-        p.setProperty("vgpTriggerOff", String.valueOf(off));
-        p.setProperty("vgpTriggerOn", String.valueOf(on));
+        for (int i = 0; i < METRICS; i++) {
+            p.setProperty("vgpTrigger" + METRIC_KEYS[i] + "Enabled", String.valueOf(metricEnabled[i]));
+            p.setProperty("vgpTrigger" + METRIC_KEYS[i] + "Window", String.valueOf(window[i]));
+            p.setProperty("vgpTrigger" + METRIC_KEYS[i] + "Off", String.valueOf(off[i]));
+        }
     }
-    /** Sets one value. Lowering the off value below the on value lowers the on value with it; an on value
-     *  above the off value is refused. */
+    /** Sets one value (e.g. "Enabled", "EncountersEnabled", "CatchesWindow", "StopsOff"). */
     public synchronized void set(String suffix, String value) {
         if (suffix == null || value == null) throw new IllegalArgumentException("Setting key and value are required.");
         Properties p = new Properties(); write(p);
         if (!p.containsKey("vgpTrigger" + suffix)) throw new IllegalArgumentException("Unknown trigger setting " + suffix);
         String v = value.trim();
-        if ("On".equals(suffix)) {
-            try { if (Integer.parseInt(v) > off) throw new IllegalArgumentException("Enter a number no higher than the off value (" + off + ")."); }
-            catch (NumberFormatException ignored) {}
-        }
         p.setProperty("vgpTrigger" + suffix, v);
         VgpTriggerPreferences candidate = new VgpTriggerPreferences(); candidate.read(p);
         Properties normalized = new Properties(); candidate.write(normalized);
         if (!v.equals(normalized.getProperty("vgpTrigger" + suffix))) {
-            if ("Off".equals(suffix)) throw new IllegalArgumentException("Enter a whole number from 1 to " + MAX + ".");
-            if ("On".equals(suffix)) throw new IllegalArgumentException("Enter a whole number from 0 to " + off + ".");
+            if (suffix.endsWith("Off")) throw new IllegalArgumentException("Enter a whole number from 1 to " + MAX + ".");
             throw new IllegalArgumentException("Invalid trigger " + suffix);
         }
         read(normalized);
     }
+    public synchronized void set(int metric, String field, String value) {
+        if (metric < 0 || metric >= METRICS || field == null) throw new IllegalArgumentException("Unknown trigger metric");
+        set(METRIC_KEYS[metric] + field, value);
+    }
     public synchronized boolean enabled() { return enabled; }
-    public synchronized int metric() { return metric; }
-    public synchronized int window() { return window; }
-    public synchronized int off() { return off; }
-    public synchronized int on() { return on; }
-    /** The Session stats counter this trigger watches. */
-    public synchronized int counter() { return metric == CATCHES ? SessionStatsHistory.CAUGHT : metric == STOPS ? SessionStatsHistory.STOPS : SessionStatsHistory.SEEN; }
-    public synchronized long windowMs() { return window == HOUR ? SessionStatsHistory.HOUR_MS : SessionStatsHistory.DAY_MS; }
-    /** Identifies the settings, so a change starts the off/on decision again. */
-    public synchronized String key() { return enabled + "|" + metric + "|" + window + "|" + off + "|" + on; }
-    /** Whether VGP+ is held off at {@code count}, given whether it was held off already. */
-    public synchronized boolean holds(boolean held, long count) { return count >= (held ? on : off); }
-    private String counted(long count) { return String.format(Locale.US, "%,d %s", count, (count == 1 ? NOUN : NOUNS)[metric]); }
+    public synchronized boolean anyMetricEnabled() {
+        for (int i = 0; i < METRICS; i++) if (metricEnabled[i]) return true;
+        return false;
+    }
+    public synchronized boolean active() { return enabled && anyMetricEnabled(); }
+    public synchronized boolean metricEnabled(int metric) { return metric >= 0 && metric < METRICS && metricEnabled[metric]; }
+    public synchronized int window(int metric) { return window[metric]; }
+    public synchronized int off(int metric) { return off[metric]; }
+    /** The Session stats counter this metric watches. */
+    public synchronized int counter(int metric) { return metric == CATCHES ? SessionStatsHistory.CAUGHT : metric == STOPS ? SessionStatsHistory.STOPS : SessionStatsHistory.SEEN; }
+    public synchronized long windowMs(int metric) { return window[metric] == HOUR ? SessionStatsHistory.HOUR_MS : SessionStatsHistory.DAY_MS; }
+    /** Identifies the settings, so a change starts the decision again. */
+    public synchronized String key() {
+        StringBuilder sb = new StringBuilder().append(enabled);
+        for (int i = 0; i < METRICS; i++) sb.append('|').append(metricEnabled[i]).append(':').append(window[i]).append(':').append(off[i]);
+        return sb.toString();
+    }
+    /** Whether VGP+ is held off for {@code metric} at {@code count}. */
+    public synchronized boolean holds(int metric, long count) { return metricEnabled(metric) && count >= off[metric]; }
+    private String counted(int metric, long count) { return String.format(Locale.US, "%,d %s", count, (count == 1 ? NOUN : NOUNS)[metric]); }
     /** "1,000 encounters in the last 24 h". */
-    public synchronized String describe(long count) { return counted(count) + " in " + SPANS[window]; }
-    /** The VGP status while held off, short enough for the overlay: "Auto off: 1,000 encounters in 24 h, on below 900". */
-    public synchronized String heldStatus(long count) {
-        return "Auto off: " + counted(count) + " in " + SHORT_SPANS[window] + (on > 0 ? String.format(Locale.US, ", on below %,d", on) : ", stays off");
+    public synchronized String describe(int metric, long count) { return counted(metric, count) + " in " + SPANS[window[metric]]; }
+    /** The VGP status while held off, short enough for the overlay: "Auto off: 1,000 encounters in 24 h". */
+    public synchronized String heldStatus(int metric, long count) {
+        return "Auto off: " + counted(metric, count) + " in " + SHORT_SPANS[window[metric]];
     }
 }
