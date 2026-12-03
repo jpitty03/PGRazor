@@ -41,7 +41,7 @@ final class LiveShare {
 
     static final String SERVER = "https://live.faustusfoundry.com";
     private static final String PREFS = "pgrazor-live-v1";
-    private static final int QUEUE_MAX = 200, BATCH_MAX = 100;
+    private static final int QUEUE_MAX = 400, BATCH_MAX = 200;
     private static final long IDLE_POS_MS = 60_000;      // an unchanged position is re-sent this often
     private static final double MOVED_M = 5, TELEPORT_M = 1_000;
 
@@ -163,45 +163,59 @@ final class LiveShare {
         return SystemClock.elapsedRealtime() - throwAt < 30_000 ? throwClass : "";
     }
 
-    /** The native "catch-record" event: {dex, form, costume, shiny, iv:[a,d,s], cp, cpm, kind}. */
-    static void recordCatchJson(String json) {
+    /** The native "catch-record" event: {dex, form, costume, shiny, iv:[a,d,s], cp, cpm, kind, eid?, lat?, lon?}. */
+    static void recordCatchJson(String json) { recordPokemonJson(json, true); }
+
+    /** The native "encounter-record" event for wild/scanned encounters: same fields as catch-record. */
+    static void recordEncounterJson(String json) { recordPokemonJson(json, false); }
+
+    private static void recordPokemonJson(String json, boolean caught) {
         if (!enabled || !noticed || stoppedByServer) return;
         try {
             JSONObject o = new JSONObject(json);
             JSONArray iv = o.getJSONArray("iv");
-            String kind = o.optString("kind", "other");
-            // Hand throws ("encounter", or "max" from the ball's Max flag) are named from the encounter's class,
-            // which also tells a reward encounter apart: research rewards are QuestMapPokemon, and the game
-            // flags some of them (Dynamax rewards) as Max encounters.
-            if ("encounter".equals(kind) || "max".equals(kind)) {
-                String fromClass = kindOfClass(catchClass());
-                if ("encounter".equals(kind) || "research".equals(fromClass)) kind = fromClass;
-            }
-            // Reward encounters (research, Go Battle League, collection rewards) can be caught anywhere, so
-            // the place they were caught says nothing about where the Pokemon is: they are not shared.
-            if ("research".equals(kind) || "gbl".equals(kind)) {
-                Control.event("live-map", "reward encounter not shared (dex=" + o.optInt("dex") + ")");
+            String kind = o.optString("kind", caught ? "other" : "wild");
+            if (caught) {
+                // Hand throws ("encounter", or "max" from the ball's Max flag) are named from the encounter's class,
+                // which also tells a reward encounter apart: research rewards are QuestMapPokemon, and the game
+                // flags some of them (Dynamax rewards) as Max encounters.
+                if ("encounter".equals(kind) || "max".equals(kind)) {
+                    String fromClass = kindOfClass(catchClass());
+                    if ("encounter".equals(kind) || "research".equals(fromClass)) kind = fromClass;
+                }
+                // Reward encounters (research, Go Battle League, collection rewards) can be caught anywhere, so
+                // the place they were caught says nothing about where the Pokemon is: they are not shared.
+                if ("research".equals(kind) || "gbl".equals(kind)) {
+                    Control.event("live-map", "reward encounter not shared (dex=" + o.optInt("dex") + ")");
+                    return;
+                }
+            } else if (!"wild".equals(kind) && !"incense".equals(kind) && !"lure".equals(kind)) {
                 return;
             }
             boolean known = false;
             for (String k : KINDS) if (k.equals(kind)) known = true;
-            recordCatch(o.getInt("dex"), o.optInt("form", 0), o.optInt("costume", 0), o.optBoolean("shiny", false),
+            recordPokemon(caught, o.getInt("dex"), o.optInt("form", 0), o.optInt("costume", 0), o.optBoolean("shiny", false),
                 iv.getInt(0), iv.getInt(1), iv.getInt(2), o.getInt("cp"), levelOf(o.optDouble("cpm", 0)), known ? kind : "other",
-                o.optDouble("lat", Double.NaN), o.optDouble("lon", Double.NaN));
+                o.optDouble("lat", Double.NaN), o.optDouble("lon", Double.NaN), o.optString("eid", ""));
         } catch (Exception ignored) {}
     }
 
     /**
-     * A confirmed catch, from the native catch record. Queued only while sharing. {@code lat}/{@code lon} are
+     * A confirmed catch or wild/scanned encounter. Queued only while sharing. {@code lat}/{@code lon} are
      * where the Pokemon was (its map spawn); without them, or if they are implausibly far from the player
      * (over 5 km), the player's spoofed position is used.
      */
     static void recordCatch(int dex, int form, int costume, boolean shiny, int atk, int def, int sta, int cp, double level, String kind,
                             double lat, double lon) {
+        recordPokemon(true, dex, form, costume, shiny, atk, def, sta, cp, level, kind, lat, lon, "");
+    }
+
+    private static void recordPokemon(boolean caught, int dex, int form, int costume, boolean shiny, int atk, int def, int sta, int cp,
+                                      double level, String kind, double lat, double lon, String encounterId) {
         if (!enabled || !noticed || stoppedByServer || !spoofing()) return;
         if (dex < 1 || dex > 1025 || atk < 0 || atk > 15 || def < 0 || def > 15 || sta < 0 || sta > 15) return;
         try {
-            JSONObject e = event("catch");
+            JSONObject e = event(caught ? "catch" : "encounter");
             double playerLat = Control.engine.latitude, playerLon = Control.engine.longitude;
             boolean own = Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
                 && !(lat == 0 && lon == 0) && meters(lat, lon, playerLat, playerLon) <= 5_000;
@@ -211,8 +225,11 @@ final class LiveShare {
             e.put("cp", Math.max(10, Math.min(10000, cp)));
             e.put("level", Math.max(1.0, Math.min(55.0, Math.round(level * 2) / 2.0)));
             e.put("kind", kind == null ? "other" : kind);
+            if (encounterId != null && !encounterId.isEmpty() && encounterId.length() <= 32) {
+                e.put("encounter_id", encounterId);
+            }
             enqueue(e);
-            Control.event("live-map", "catch queued dex=" + dex + " form=" + form + " costume=" + costume + " shiny=" + shiny
+            Control.event("live-map", (caught ? "catch" : "encounter") + " queued dex=" + dex + " form=" + form + " costume=" + costume + " shiny=" + shiny
                 + " iv=" + atk + "/" + def + "/" + sta + " cp=" + e.getInt("cp") + " level=" + e.getDouble("level") + " kind=" + e.getString("kind")
                 + (own ? " at spawn " + Math.round(meters(lat, lon, playerLat, playerLon)) + " m away" : " at player"));
         } catch (Exception ignored) {}
@@ -280,6 +297,7 @@ final class LiveShare {
         if (ShundoSniper.active()) return "snipe";
         if (Control.routeRunning()) return "route";
         if (AutoMax.running() || OneShotAutomation.incenseRunning()) return "other";
+        if (ShinyScanner.enabled() && !Control.vgpEnabled() && !EzDailies.running()) return "shiny-scan";
         if (jumped) return "teleport";
         return Control.engine.walking ? "walk" : "idle";
     }
@@ -453,7 +471,7 @@ final class LiveShare {
     static final String CONSENT =
         "Sent to live.faustusfoundry.com while the location override is on:\n"
         + "• your spoofed position (every ~15 s) and current activity\n"
-        + "• your catches (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n\n"
+        + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n\n"
         + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
         + "set a nickname. Only the PGRazor developer sees the map. Catches are kept 7 days.";
 

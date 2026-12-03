@@ -1625,6 +1625,7 @@ public final class Control {
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
         if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
+        if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;

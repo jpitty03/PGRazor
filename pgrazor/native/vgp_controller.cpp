@@ -23,8 +23,9 @@
 #include <cmath>
 #include <vector>
 
-// Live map catch record (auto_raid.cpp); weak so harnesses without it still link.
+// Live map catch and encounter records (auto_raid.cpp); weak so harnesses without them still link.
 extern "C" void pgr_catch_record(void *response, void *target, const char *kind) __attribute__((weak));
+extern "C" void pgr_encounter_record_map(void *target, void *pokemon) __attribute__((weak));
 #include <map>
 #include <algorithm>
 #include <time.h>
@@ -623,9 +624,11 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
       if(value)rootFree(value);
       if(accepted<0){pauseError(o,accepted);return;}
       if(!accepted){retrySeen(owner,60000);dropPending(o);setStatus(o,PGR_VGC_ST_REJECTED);return;}
+      if(pgr_encounter_record_map)pgr_encounter_record_map(rootGet(pend.target),nullptr);
       if(!smartMayAct(in,stale)){onRefused(o,owner,now);return;}
       smartWait(now);setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
     }
+    if (pgr_encounter_record_map) pgr_encounter_record_map(rootGet(pend.target), nullptr);
     uint64_t svcRoot = reinterpret_cast<uint64_t>(ITM->service_acquire());  // OWNED gc handle
     if (!svcRoot) {
       retrySeen(owner, 5000);

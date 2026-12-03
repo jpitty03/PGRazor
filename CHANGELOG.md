@@ -4,17 +4,18 @@
 
 ### New features
 
-- **Nearby:** A new entry under Feeds that combines the game's own map with the iFlowGo and LivePokeMap feeds in one list, nearest first: wild Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops, with filters for each kind and a minimum IV. Feed sightings are marked unverified and "not loaded yet" until the game shows them; feeds send your map location while Nearby is in use, and LivePokeMap is used only while you are signed in to it. An optional slim overlay shows the nearest items as icons with their IV or timer: drag it anywhere, drag its bottom-right corner to reshape it from a narrow column to a wide strip (icons grow with it, and it fits as many items as the space allows), set its background opacity (50% by default), and switch whether tapping an item walks or teleports there (a long press shows its details); its ⚙ button reopens Nearby. Gyms list their current raid along with team and open spots. Nothing starts an encounter, a catch or movement by itself: you move only when you tap an overlay item or choose Walk or Teleport in an item's details.
+- **Nearby:** A new entry under Feeds that combines the game's own map with other external feeds in one list, nearest first: wild Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops, with filters for each kind and a minimum IV.
 
 ### Improvements & fixes
 
 - **Campfire:** The non-root APK can now be installed alongside Niantic's Campfire app.
 - **Idle walking:** Opening Settings or a quick-menu window no longer stops idle walking.
-- **Send & Open Gifts:** "Pin postcards for Vivillon medal" and "Open even when item bag is full" are remembered as soon as you tick them, including after a restart.
+- **Send & Open Gifts:** "Pin postcards for Vivillon medal" and "Open even when item bag is full" are remembered as soon as you tick them, including after a restart. The Vivillon postcard checkbox is also available under Buddy, Eggs & Friends → Friend gifts.
 - **Mateo:** With "Pin postcards for Vivillon medal" on, the postcard in Mateo's gift is pinned for the Vivillon medal and then deleted, like friends' gifts. Mateo gift exchanges also run at Gym-ending Routes and during EZ Button Dailies' Daily Route without opening the Gym or PokéStop afterward, Route completion waits for Mateo's exchange and postcard pin/unpin to finish, and Auto-open incoming gifts no longer opens Mateo's gift before his postcard can be pinned.
 - **EZ Button Dailies:** Team Leader training automatically falls back to the next available league (Master → Ultra → Great) when a higher league is locked, and Shiny Scanner pauses while EZ Button Dailies runs so it does not interrupt the Daily Route.
 - **Joystick:** Quest and reward banners no longer hide the joystick, so it stays on the map while VGP catches and spins in the background.
-- **Performance:** PGRazor does much less work on each frame. Features share one lookup of the map instead of each searching the whole scene, VGP+ reuses its list of nearby PokéStops between scans, Auto-Raid and dailies poll less aggressively while waiting, and the Map, Nearby, gym and Mateo scans no longer land in the same frame.
+- **Performance:** PGRazor does much less work on each frame and more performance enhancements.
+- **Live map sharing:** Now also reports encountered wild, incense, and lure Pokémon (including Shiny Scanner, VGP+, and Shundo Sniper checks) in addition to catches, and updates the entry when caught.
 - **Run log:** Saving a log now saves the run you were viewing, even if Android restarts the game while the file picker is open.
 
 ## v0.3.11
