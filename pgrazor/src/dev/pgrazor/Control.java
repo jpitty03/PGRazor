@@ -313,6 +313,7 @@ public final class Control {
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
     public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
+    public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
     public static String shundoConfig(){return ShundoSniper.config();}
     public static String shinyScanConfig(){return ShinyScanner.config();}
@@ -1336,6 +1337,7 @@ public final class Control {
             ResearchSettings.read(new Properties());
             ShundoSniper.read(new Properties());
             ShinyScanner.read(new Properties());
+            PokemonDumpSettings.reset();
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
@@ -1729,6 +1731,7 @@ public final class Control {
                 if("error".equals(phase))eggPreviewStatus=o.optString("message","");else if("ready".equals(phase))eggPreviewStatus="";}
             catch(Exception ignored){}
         }
+        if("pokemon-dump".equals(kind))PokemonDumpSettings.publish(detail);
         if("storage-iv".equals(kind)){
             try{org.json.JSONObject o=new org.json.JSONObject(detail);storageIvStatus="error".equals(o.optString("phase"))?o.optString("message",""):"";}
             catch(Exception ignored){}

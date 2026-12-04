@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class NativeRuntimeTransportTest {
     // Wire constants mirror runtime_transport.h / NativeRuntimeTransport.
-    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 26;
+    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 27;
     private static final int OFF_BOOLS = 32, OFF_INTS = 80, OFF_DOUBLES = 120, OFF_PULSES = 136, OFF_STRINGS = 160;
     private static final int EVENT_HEADER = 32;
 
@@ -150,6 +150,8 @@ public final class NativeRuntimeTransportTest {
         at += 4 + "E1|1".length(); // Egg Preview slot 27.
         require(readString(snap, at).equals("Y1|9|1"));
         at += 4 + "Y1|9|1".length(); // Nearby Pokemon slot 28.
+        require(readString(snap, at).equals("D|42"));
+        at += 4 + "D|42".length(); // Owned-Pokemon export slot 29.
         require(at == fake.lastSnapshot.length);
 
         // The new setting must reach native as true, then clear on the following snapshot.

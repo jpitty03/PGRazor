@@ -5,6 +5,7 @@
 ### New features
 
 - **Nearby:** A new entry under Feeds that combines the game's own map with other external feeds in one list, nearest first: wild Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops, with filters for each kind and a minimum IV.
+- **Export owned Pokémon:** A new button under Settings > Pokémon & Transfer > Tools saves your Pokémon storage to `pokemon-dump.json` and a PvPoke import file, `pokemon-pvpoke.csv`, in `Download/PGRazor/` on Android 10 and later (the app's own storage folder on older Android).
 
 ### Improvements & fixes
 

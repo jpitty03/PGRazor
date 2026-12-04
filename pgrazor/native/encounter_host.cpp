@@ -49,6 +49,7 @@
 #include "heal.h"
 #include "auto_boost.h"
 #include "egg_preview.h"
+#include "pokemon_dump.h"
 #include "shundo.h"
 #include "shiny_scan.h"
 #include "nearby_snapshot.h"
@@ -2723,6 +2724,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"storage_iv");
   pgr_egg_preview_tick(os_tid, &g_md);
   PGR_LAP(lap,"egg_preview");
+  pgr_pokemon_dump_tick(os_tid, &g_md);
+  PGR_LAP(lap,"pokemon_dump");
   pgr_cutscene_skip_tick(os_tid, &g_md);
   PGR_LAP(lap,"cutscene_skip");
   pgr_rocket_swap_tick(os_tid);
