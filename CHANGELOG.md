@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's ID, shiny, lucky, purified, form, costume, gender, size, catch and trade time, favorite, and whether it defends a gym. If the game does not provide one of these details, it is written as `null` and the export message names it. The PvPoke CSV is unchanged.
+
 ## v0.3.12
 
 [Full release notes](docs/releases/v0.3.12.md)

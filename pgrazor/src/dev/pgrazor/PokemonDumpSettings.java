@@ -18,7 +18,6 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** One-shot owned-Pokemon export. The native tick reads the bag once per armed token and sends the rows back. */
@@ -86,7 +85,7 @@ public final class PokemonDumpSettings {
             }
             if (app == null) return;
             int index = event.optInt("index", 0), count = event.optInt("count", 1);
-            List<PokemonDump.Entry> part = entries(event.getJSONArray("pokemon"), PokemonSpeciesDialog.readNames(app));
+            List<PokemonDump.Entry> part = PokemonDump.entries(event.getJSONArray("pokemon"), PokemonSpeciesDialog.readNames(app));
             List<PokemonDump.Entry> finished = null;
             boolean finalNamed = true;
             synchronized (LOCK) {
@@ -111,7 +110,7 @@ public final class PokemonDumpSettings {
             save(app, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;
-            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed));
+            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed, PokemonDump.missingCounts(finished)));
         } catch (Exception e) {
             synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
             if (app != null) toast(app, "Export failed: " + e.getMessage());
@@ -122,23 +121,6 @@ public final class PokemonDumpSettings {
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
         accumulated.clear();
         context = null;
-    }
-
-    private static List<PokemonDump.Entry> entries(JSONArray rows, JSONObject names) {
-        List<PokemonDump.Entry> out = new ArrayList<>();
-        for (int i = 0; i < rows.length(); i++) {
-            JSONObject r = rows.optJSONObject(i);
-            if (r == null) continue;
-            int dex = r.optInt("dex");
-            JSONArray charged = r.optJSONArray("charged");
-            String fallback = "#" + dex;
-            String name = names == null ? fallback : names.optString(String.valueOf(dex), fallback);
-            out.add(new PokemonDump.Entry(dex, name, r.optBoolean("shadow"), r.optInt("cp"), r.optInt("levelHalf", -1),
-                r.optInt("atk"), r.optInt("def"), r.optInt("hp"), r.optString("fast"),
-                charged == null ? "" : charged.optString(0), charged == null ? "" : charged.optString(1),
-                r.optString("nickname")));
-        }
-        return out;
     }
 
     /** Android 10+ writes to Downloads/PGRazor through MediaStore, which needs no storage permission for our own rows. */
