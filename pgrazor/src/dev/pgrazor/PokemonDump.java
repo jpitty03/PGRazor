@@ -41,9 +41,12 @@ public final class PokemonDump {
             + "," + levelText(e.levelHalf) + "," + e.atk + "," + e.def + "," + e.hp;
     }
 
-    /** CSV rows sorted by CP ascending, no header. Rows without a known level cannot be imported and are left out. */
+    /** The CSV header. PvPoke's import skips a line whose first field is not a species id, so the file still imports. */
+    static final String CSV_HEADER = "pokemon,fast,charged1,charged2,level,atk,def,hp";
+
+    /** The header, then rows sorted by CP ascending. Rows without a known level cannot be imported and are left out. */
     static String csv(List<Entry> rows) {
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(CSV_HEADER).append('\n');
         for (Entry e : byCp(rows)) if (e.levelHalf >= 0) out.append(pvpokeRow(e)).append('\n');
         return out.toString();
     }

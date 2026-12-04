@@ -221,7 +221,7 @@ export const featureGuides = [
       'Evolve before transferring covers new catches only and needs Transfer on. It spends candy on ordinary evolutions, never items, and keep rules still apply; if a Pokémon cannot evolve it is transferred as usual.',
       'Species pickers can be browsed by category, such as Legendary, Mega-capable, or second- and third-stage evolutions.',
       'The custom list and the overlay state are saved across restarts and included in settings backups.',
-      'Unreleased: under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and CP-sorted PvPoke CSV rows in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',
+      'Unreleased: under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and a CP-sorted PvPoke CSV with a header row in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',
     ],
   },
   {

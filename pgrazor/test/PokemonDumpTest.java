@@ -26,9 +26,10 @@ public final class PokemonDumpTest {
             "THUNDER_SHOCK", "WILD_CHARGE", "THUNDERBOLT", "");
         PokemonDump.Entry unknown = new PokemonDump.Entry(1, "Bulbasaur", false, 100, -1, 1, 1, 1,
             "VINE_WHIP", "", "", "");
-        expect(("pikachu,THUNDER_SHOCK,WILD_CHARGE,THUNDERBOLT,10,14,15,13\n"
+        expect(("pokemon,fast,charged1,charged2,level,atk,def,hp\n"
+            + "pikachu,THUNDER_SHOCK,WILD_CHARGE,THUNDERBOLT,10,14,15,13\n"
             + "charizard,FIRE_SPIN,BLAST_BURN,FIRE_BLAST,30,10,10,10\n").equals(PokemonDump.csv(Arrays.asList(high, unknown, low))),
-            "CSV rows sort by CP ascending and leave out unknown levels");
+            "CSV has a header, rows sort by CP ascending and leave out unknown levels");
 
         String json = PokemonDump.json(Arrays.asList(high, unknown));
         expect(json.startsWith("[{\"dex\":6,\"name\":\"Charizard\",\"shadow\":false,\"cp\":2000,\"level\":30,\"atk\":10,"
