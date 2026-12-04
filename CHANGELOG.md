@@ -6,6 +6,7 @@
 
 - **Nearby:** A new entry under Feeds that combines the game's own map with other external feeds in one list, nearest first: wild Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops, with filters for each kind and a minimum IV.
 - **Export owned Pokémon:** A new button under Settings > Pokémon & Transfer > Tools saves your Pokémon storage to `pokemon-dump.json` and a PvPoke import file, `pokemon-pvpoke.csv`, in `Download/PGRazor/` on Android 10 and later (the app's own storage folder on older Android).
+- **Conceal username:** A new switch under Settings > Display & Performance > Interface replaces your trainer name on game screens with "PGRazor" or a name you choose (letters and digits, up to 24). It only changes what is shown; your account is untouched.
 
 ### Improvements & fixes
 
@@ -22,7 +23,7 @@
 
 ### Contributors
 
-- Thanks to [@7sarus](https://github.com/7sarus) for the owned Pokémon export ([#34](https://github.com/jpitty03/PGRazor/pull/34)).
+- Thanks to [@7sarus](https://github.com/7sarus) for the owned Pokémon export ([#34](https://github.com/jpitty03/PGRazor/pull/34)) and Conceal username ([#33](https://github.com/jpitty03/PGRazor/pull/33)).
 
 ## v0.3.11
 

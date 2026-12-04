@@ -725,6 +725,7 @@ export const featureGuides = [
       'Use Settings > Accounts & Backup > Export / import settings to save a JSON file and restore it on another phone or after reinstalling.',
     ],
     notes: [
+      'Unreleased: under Display & Performance > Interface, Conceal username replaces your trainer name in game UI with the default or a custom alphanumeric name up to 24 characters.',
       'When a parent control is off, its dependent settings are grayed out but keep their saved choices (for example VGP+ under the VGP overlay, and the lowest-CP fallback under Auto-deploy).',
       'The backup includes feature preferences, speed, favorites, map layers, Feed filters/presets, and overlay positions.',
       'Login tokens, current location, cooldown history, and active routes are excluded, and import leaves VGP off.',
