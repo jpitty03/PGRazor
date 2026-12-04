@@ -205,6 +205,27 @@ void *replacement_string() {
   return s;
 }
 
+// Returns str with every bounded `from` swapped for `to`, or str itself when nothing matched.
+void *rewrite(void *str, const uint16_t *from, int32_t from_len, const std::u16string &to, bool pinned) {
+  const int32_t len = il2cpp_string_length(str);
+  if (len <= 0 || len < from_len) return str;
+  const auto *chars = static_cast<const uint16_t*>(fn<void*(*)(void*)>(boot.runtime.string_chars)(str));
+  if (!chars) return str;
+  std::u16string out;
+  bool exact = false;
+  if (!replace_username_utf16(chars, len, from, from_len, to.data(), to.size(), out, exact)) return str;
+  if (exact) {
+    if (pinned) {
+      void *rep = replacement_string();
+      return rep ? rep : str;
+    }
+    out = to;
+  }
+  std::string utf8 = utf16_to_utf8(out.data(), out.size());
+  void *built = fn<void*(*)(const char*)>(boot.runtime.string_new)(utf8.c_str());
+  return built ? built : str;
+}
+
 void *maybe_mask(void *str) {
   if (!active.load(std::memory_order_acquire) || !str) return str;
   if (uint64_t(gettid()) != owner.load(std::memory_order_relaxed)) return str;
@@ -215,24 +236,7 @@ void *maybe_mask(void *str) {
   if (in_mask) return str;
   struct Reentry { bool &flag; Reentry(bool &f) : flag(f) { flag = true; } ~Reentry() { flag = false; } } guard(in_mask);
 
-  const int32_t len = il2cpp_string_length(str);
-  if (len <= 0 || len < int32_t(real_name.size())) return str;
-  const auto *chars = static_cast<const uint16_t*>(fn<void*(*)(void*)>(boot.runtime.string_chars)(str));
-  if (!chars) return str;
-
-  std::u16string out;
-  bool exact = false;
-  if (!replace_username_utf16(chars, len, real_name.data(), int32_t(real_name.size()),
-                              active_rep_utf16.data(), active_rep_utf16.size(), out, exact)) {
-    return str;
-  }
-  if (exact) {
-    void *rep = replacement_string();
-    return rep ? rep : str;
-  }
-  std::string utf8 = utf16_to_utf8(out.data(), out.size());
-  void *built = fn<void*(*)(const char*)>(boot.runtime.string_new)(utf8.c_str());
-  return built ? built : str;
+  return rewrite(str, real_name.data(), int32_t(real_name.size()), active_rep_utf16, true);
 }
 
 constexpr size_t kMaxText1Hooks = 8;
@@ -389,8 +393,8 @@ bool refresh_player_name(bool &changed) {
   return true;
 }
 
-void mask_live_texts() {
-  if (!active.load(std::memory_order_acquire) || real_name.size() < 2) return;
+// Runs `transform` over the text of every live label and writes back the ones it changed.
+template<class F> void sweep_live_texts(F &&transform) {
   const void *obj_cls = opt_cls("UnityEngine", "Object");
   if (!obj_cls) return;
   void *find_m = fn<void*(*)(const void*, const char*, int)>(boot.meta.class_get_method_from_name)(obj_cls, "FindObjectsOfType", 1);
@@ -422,7 +426,7 @@ void mask_live_texts() {
       ex = nullptr;
       void *cur = fn<void*(*)(void*, void*, void**, void**)>(boot.runtime.runtime_invoke)(get_m, item, nullptr, &ex);
       if (ex || !cur) continue;
-      void *masked = maybe_mask(cur);
+      void *masked = transform(cur);
       if (masked != cur) {
         void *s_args[] = {masked};
         ex = nullptr;
@@ -433,6 +437,23 @@ void mask_live_texts() {
 
   sweep_type("TMPro", "TMP_Text");
   sweep_type("UnityEngine.UI", "Text");
+}
+
+void mask_live_texts() {
+  if (!active.load(std::memory_order_acquire) || real_name.size() < 2) return;
+  sweep_live_texts([](void *text) { return maybe_mask(text); });
+}
+
+// Puts the real name back on labels that are showing the replacement. Call with `active` false, so
+// the text setter hooks let the real name through.
+void unmask_live_texts() {
+  if (!initialized || real_name.size() < 2 || active_rep_utf16.size() < 2 || !string_class) return;
+  const std::u16string real(real_name.begin(), real_name.end());
+  const std::u16string shown = active_rep_utf16;
+  sweep_live_texts([&](void *text) -> void* {
+    if (fn<void*(*)(void*)>(boot.runtime.object_get_class)(text) != string_class) return text;
+    return rewrite(text, reinterpret_cast<const uint16_t*>(shown.data()), int32_t(shown.size()), real, false);
+  });
 }
 
 uint64_t clock_ms() {
@@ -471,6 +492,7 @@ void pgr_conceal_username_tick(uint64_t tid, const PgrSharedMetadataOutput *meta
   if (!c.enabled) {
     if (was_active) {
       active.store(false, std::memory_order_release);
+      try { unmask_live_texts(); } catch (...) {}
       event("Conceal username OFF");
     }
     return;
@@ -500,6 +522,10 @@ void pgr_conceal_username_tick(uint64_t tid, const PgrSharedMetadataOutput *meta
 
     const bool rep_changed = (active_rep != c.replacement);
     if (rep_changed) {
+      if (was_active) {  // labels still show the old replacement: put the real name back first
+        active.store(false, std::memory_order_release);
+        unmask_live_texts();
+      }
       free_replacement_handle();
       active_rep = c.replacement;
       active_rep_utf16 = c.replacement_utf16;
