@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **EZ Button Dailies:** The Team Leader training battle no longer slows the game to a crawl while it fights.
+
 ## v0.3.12
 
 [Full release notes](docs/releases/v0.3.12.md)

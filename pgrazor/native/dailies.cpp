@@ -145,6 +145,8 @@ Permission permission(){
  p.valid=true;p.allowed=ready==1;return p;
 }
 
+// A kept result of a Unity scene search (see found_list).
+struct Found {Root list;uint64_t ms=0;};
 enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,MEGA_EVOLVE,RAID_PASS,QUEST};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
@@ -160,6 +162,7 @@ struct Session {
  std::string quest_template;
  // LEADER
  int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0;bool stuck_logged=false,charge_check=false;
+ Found found_gui,found_resolve,found_shield,found_displays;bool searched=false;
  Root charge_display;void *shield_modal_seen=nullptr;int shields=0;std::string leader,league,last_league,seen;std::vector<std::string> tried_leagues;
 };
 Session session;
@@ -565,6 +568,33 @@ Root screen(void *k,bool opening_too=false){
  for(size_t i=0;i<n&&i<16;++i){void *o=element(arr.get(),i);if(!o||!alive(o))continue;const int32_t s=gui_state(o);if(s==2||(opening_too&&s==1))return Root(o);}
  return Root();
 }
+// The battle runs this step every frame and one scene search costs about 10 ms, which held the battle
+// near 11 fps when four ran per frame. The found list is kept instead: its objects are re-read every
+// frame (cheap), and the scene is searched again only after held_ms, or empty_ms while the list holds
+// nothing live, and never more than once per frame.
+void *found_list(Found &f,void *k,bool inactive_too,uint64_t now,uint64_t empty_ms,uint64_t held_ms){
+ void *list=f.list.get();bool any=false;const size_t n=list?array_length(list):0;
+ for(size_t i=0;i<n&&i<16&&!any;++i){void *o=element(list,i);any=o&&alive(o);}
+ if(session.searched||(list&&now-f.ms<(any?held_ms:empty_ms)))return list;
+ session.searched=true;f.ms=now;
+ Root type=type_object(k);
+ if(inactive_too){
+  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
+  void *args[]={type.get()};f.list=Root(invoke(find,nullptr,args));
+ }else if(void *fast=pgr_scene_find_all_method()){
+  int32_t unsorted=0;void *args[]={type.get(),&unsorted};f.list=Root(invoke(fast,nullptr,args));
+ }else{
+  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
+  void *args[]={type.get()};f.list=Root(invoke(find,nullptr,args));
+ }
+ return f.list.get();
+}
+// screen(), from a kept list.
+Root found_screen(Found &f,void *k,bool opening_too,uint64_t now,uint64_t empty_ms,uint64_t held_ms){
+ void *list=found_list(f,k,true,now,empty_ms,held_ms);const size_t n=list?array_length(list):0;
+ for(size_t i=0;i<n&&i<16;++i){void *o=element(list,i);if(!o||!alive(o))continue;const int32_t s=gui_state(o);if(s==2||(opening_too&&s==1))return Root(o);}
+ return Root();
+}
 std::string component_text(void *component){
  try{
   Root go(call(component,"get_gameObject"));if(!go)return {};
@@ -616,7 +646,7 @@ void fight(void *gui,uint64_t now){
  }
  // The game asks "Use a Protect Shield?" before the opponent's charged attack lands: use one.
  if(void *shield_m=h(H_RK_SHIELD_M)){
-  Root modal=screen(cls("Niantic.Holoholo.Combat.InputChallenge","ShieldModalGuiController"));
+  Root modal=found_screen(session.found_shield,cls("Niantic.Holoholo.Combat.InputChallenge","ShieldModalGuiController"),false,now,500,1500);
   if(!modal)session.shield_modal_seen=nullptr;  // the same screen object comes back for the next prompt
   else if(modal.get()!=session.shield_modal_seen){
    session.shield_modal_seen=modal.get();
@@ -626,9 +656,10 @@ void fight(void *gui,uint64_t now){
  }
  if(blocked)return;
  if(now-session.charge_ms>=1500){
-  Root displays=objects_of(cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"));const size_t n=array_length(displays.get());
+  void *displays=found_list(session.found_displays,cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"),false,now,500,1000);
+  const size_t n=displays?array_length(displays):0;
   for(size_t i=0;i<n&&i<8;++i){
-   void *c=element(displays.get(),i);if(!c||!alive(c))continue;
+   void *c=element(displays,i);if(!c||!alive(c)||!active_in_hierarchy(c))continue;
    if(!unbox<bool>(invoke(charged_m,c))||!unbox<bool>(invoke(visible_m,c)))continue;
    // Its button must take taps right now (as Auto Rocket checks), else the press does nothing.
    void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
@@ -760,12 +791,13 @@ void leader_step(){
   return;
  }
  if(session.lstage==L_BATTLE){
-  if(screen(cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true)){
+  session.searched=false;
+  if(found_screen(session.found_resolve,cls("Niantic.Holoholo.Combat.Resolution","CombatResolveGuiController"),true,now,1000,1000)){
    diag("battle over: "+std::to_string(session.taps)+" fast taps, "+std::to_string(session.charged)+" charged attacks, "+std::to_string(session.shields)+" shields");
    status("running","Battle over");leader_stage(L_RESOLVE,now);return;
   }
   if(now-session.lstage_ms>420000){finish("error","The training battle took too long");return;}
-  Root gui=screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"));
+  Root gui=found_screen(session.found_gui,cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"),false,now,250,3000);
   if(gui)fight(gui.get(),now);
   if(now-session.status_ms>=20000){session.status_ms=now;status("running","Battling "+session.leader);}
   return;
