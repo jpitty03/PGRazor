@@ -2,6 +2,7 @@ package dev.pgrazor;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -295,9 +296,18 @@ public final class NearbyTest {
 
         // The filter.
         NearbyItem raidItem = NearbyItem.place(r, now), gymItem = NearbyItem.place(g, now), mon = NearbyItem.loaded(rows.get(0));
+        NearbyItem.Fort eggGym = raidAt(NearbyItem.GAME, other, now + 60_000, now + 600_000, 0);
+        eggGym.team = "Valor"; eggGym.slots = 2;
+        NearbyItem eggItem = NearbyItem.place(eggGym, now);
         int show = NearbyItem.SHOW_DEFAULT;
         check(NearbyItem.shown(raidItem, show, 0, now) && !NearbyItem.shown(gymItem, show, 0, now) && NearbyItem.shown(gymItem, show | NearbyItem.SHOW_GYMS, 0, now), "Kind bits");
-        check(NearbyItem.shown(raidItem, NearbyItem.SHOW_GYMS, 0, now) && !NearbyItem.shown(raidItem, NearbyItem.SHOW_POKEMON, 0, now), "A gym's raid shows under Gyms too");
+        check(!NearbyItem.shown(raidItem, NearbyItem.SHOW_GYMS, 0, now) && !NearbyItem.shown(raidItem, NearbyItem.SHOW_POKEMON, 0, now), "Hatched raid hidden when only Gyms is selected");
+        check(NearbyItem.shown(eggItem, NearbyItem.SHOW_GYMS, 0, now) && !NearbyItem.shown(eggItem, NearbyItem.SHOW_POKEMON, 0, now), "Gym with egg still shows under Gyms");
+        NearbyItem eggAsGym = NearbyItem.filter(eggItem, NearbyItem.SHOW_GYMS, 0, now);
+        check(eggAsGym != null && eggAsGym.kind == NearbyItem.Kind.GYM && eggAsGym.fort.team.equals("Valor") && eggAsGym.fort.slots == 2,
+            "Egg gym displays as a Gym (team + open slots) when only Gyms is selected");
+        NearbyItem eggAsRaid = NearbyItem.filter(eggItem, NearbyItem.SHOW_RAIDS | NearbyItem.SHOW_GYMS, 0, now);
+        check(eggAsRaid != null && eggAsRaid.kind == NearbyItem.Kind.RAID, "Egg gym stays a Raid when Raids is also selected");
         check(NearbyItem.shown(mon, show, 100, now) && !NearbyItem.shown(slak, show, 50, now) && NearbyItem.shown(slak, show, 13, now), "Minimum IV");
         NearbyItem unknownIv = NearbyItem.loaded(NearbyMerger.merge(loaded, null, now).get(0));
         check(NearbyItem.shown(unknownIv, show, 0, now) && !NearbyItem.shown(unknownIv, show, 1, now), "Unknown IV hidden once a minimum is set");
@@ -306,10 +316,16 @@ public final class NearbyTest {
         // The game's map snapshot.
         String game = "{\"points\":[{\"kind\":\"gym\",\"id\":\"g1\",\"lat\":" + LAT + ",\"lon\":" + LON + ",\"team\":\"Team Valor\",\"slots\":3,\"tier\":\"_5\",\"egg\":true,"
             + "\"raidStart\":" + (now + 60_000) + ",\"raidEnd\":" + (now + 2_000_000) + "},{\"kind\":\"stop\",\"lat\":1,\"lon\":2,\"incident\":3,\"incidentEnd\":" + (now + 5000) + "},"
+            + "{\"kind\":\"station\",\"id\":\"st1\",\"name\":\"Ferry Spot\",\"lat\":3,\"lon\":4,\"level\":3,\"boss\":9,\"stationEnd\":" + (now + 600_000) + "},"
             + "{\"kind\":\"gym\",\"lat\":91,\"lon\":0},{\"kind\":\"route\",\"lat\":1,\"lon\":1}]}";
         List<NearbyItem.Fort> parsed = NearbyItem.parseGame(game);
-        check(parsed.size() == 2 && parsed.get(0).team.equals("Valor") && parsed.get(0).egg(now) && parsed.get(0).tierLabel().equals("Tier 5")
-            && "Giovanni".equals(parsed.get(1).rocket(now)), "Game snapshot parsed; bad points skipped");
+        check(parsed.size() == 3 && parsed.get(0).team.equals("Valor") && parsed.get(0).egg(now) && parsed.get(0).tierLabel().equals("Tier 5")
+            && "Giovanni".equals(parsed.get(1).rocket(now))
+            && parsed.get(2).kind(now) == NearbyItem.Kind.MAX_BATTLE && parsed.get(2).battleLevel == 3 && parsed.get(2).stationBoss == 9
+            && parsed.get(2).name.equals("Ferry Spot") && parsed.get(2).sources.equals(Arrays.asList("Game")),
+            "Game snapshot parsed including Max Battle stations; bad points skipped");
+        NearbyItem.Fort endedGameStation = new NearbyItem.Fort(NearbyItem.Fort.Type.STATION, LAT, LON, NearbyItem.GAME); endedGameStation.stationEnd = now - 1;
+        check(NearbyCombiner.places(Arrays.asList(endedGameStation), Collections.<NearbyData.ProviderSnapshot>emptyList(), now).isEmpty(), "Ended game Max Battle dropped");
         check(NearbyItem.parseGame("").isEmpty() && NearbyItem.parseGame("{\"error\":\"x\"}").isEmpty() && NearbyItem.parseGame("nope").isEmpty(), "Unusable game snapshots");
 
         // LivePokeMap conversion.

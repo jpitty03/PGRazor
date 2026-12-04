@@ -118,9 +118,11 @@ final class MapPoiLayer {
 
     /** Shared layer/time gate so only on-screen, currently drawn markers can be tapped. */
     private boolean poiVisible(JSONObject point, long now) {
-        boolean stop = "stop".equals(point.optString("kind"));
+        String kind = point.optString("kind");
+        if ("stop".equals(kind)) return (layers & 1) != 0;
+        if (!"gym".equals(kind)) return false;
         boolean showRaid = point.optLong("raidEnd") > now && (layers & 4) != 0;
-        return stop ? (layers & 1) != 0 : ((layers & 2) != 0 || showRaid);
+        return (layers & 2) != 0 || showRaid;
     }
 
     private void drawMarker(Canvas canvas, JSONObject point, float x, float y, float radius, long now) {

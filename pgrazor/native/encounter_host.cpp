@@ -1302,6 +1302,31 @@ static size_t utf16_to_escaped_json(const uint16_t *src, uint32_t len, char *dst
   return pos;
 }
 
+static size_t utf8_to_escaped_json(const char *src, char *dst, size_t cap) {
+  if (!dst || cap == 0) return 0;
+  size_t pos = 0;
+  if (!src) { dst[0] = '\0'; return 0; }
+  for (const unsigned char *p = reinterpret_cast<const unsigned char *>(src); *p && pos + 7 < cap; ++p) {
+    unsigned char c = *p;
+    if (c == '"' || c == '\\') {
+      dst[pos++] = '\\';
+      dst[pos++] = static_cast<char>(c);
+    } else if (c == '\n') {
+      dst[pos++] = '\\'; dst[pos++] = 'n';
+    } else if (c == '\r') {
+      dst[pos++] = '\\'; dst[pos++] = 'r';
+    } else if (c == '\t') {
+      dst[pos++] = '\\'; dst[pos++] = 't';
+    } else if (c < 0x20) {
+      pos += static_cast<size_t>(snprintf(dst + pos, cap - pos, "\\u%04x", static_cast<unsigned>(c)));
+    } else {
+      dst[pos++] = static_cast<char>(c);
+    }
+  }
+  dst[pos] = '\0';
+  return pos;
+}
+
 static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
   if (!g_map_poi || !(g_active_caps & PGR_EH_CAP_MAP_POI) || !g_map_poi_out) return;
   if (!g_opts.map_poi_allowed || lease_ms == 0) return;
@@ -1386,6 +1411,38 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
       pos += static_cast<size_t>(snprintf(
           s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"incident\":%u,\"incidentEnd\":%.0f",
           pt.incident, pt.raid_end));
+    }
+    s_poi_json[pos++] = '}';
+  }
+  static PgrNearbyStation s_stations[128];
+  const size_t station_count = pgr_auto_max_nearby_stations(tid, s_stations, 128);
+  for (size_t i = 0; i < station_count && pos + 1024 < sizeof(s_poi_json); ++i) {
+    const PgrNearbyStation &st = s_stations[i];
+    if (pos > 1) s_poi_json[pos++] = ',';
+    char id_buf[320];
+    utf8_to_escaped_json(st.id, id_buf, sizeof(id_buf));
+    pos += static_cast<size_t>(snprintf(
+        s_poi_json + pos, sizeof(s_poi_json) - pos,
+        "{\"id\":\"%s\",\"kind\":\"station\",\"lat\":%.6f,\"lon\":%.6f",
+        id_buf, st.lat, st.lon));
+    if (st.name[0] != '\0') {
+      char name_buf[256];
+      utf8_to_escaped_json(st.name, name_buf, sizeof(name_buf));
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"name\":\"%s\"", name_buf));
+    }
+    if (st.level > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"level\":%d", st.level));
+    }
+    if (st.species > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"boss\":%d", st.species));
+    }
+    if (st.end_ms > 0) {
+      pos += static_cast<size_t>(snprintf(
+          s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"stationEnd\":%lld",
+          static_cast<long long>(st.end_ms)));
     }
     s_poi_json[pos++] = '}';
   }

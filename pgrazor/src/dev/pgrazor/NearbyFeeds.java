@@ -208,7 +208,10 @@ final class NearbyFeeds {
         int show = show(), minIv = minIv();
         long now = System.currentTimeMillis();
         List<NearbyItem> out = new ArrayList<>();
-        for (NearbyItem item : v.items) if (NearbyItem.shown(item, show, minIv, now)) out.add(item);
+        for (NearbyItem item : v.items) {
+            NearbyItem kept = NearbyItem.filter(item, show, minIv, now);
+            if (kept != null) out.add(kept);
+        }
         return out;
     }
 
@@ -225,16 +228,18 @@ final class NearbyFeeds {
         }
     }
 
-    /** ", 12 gyms (3 raids), 40 stops" from the game's own places; empty when it has none. */
+    /** ", 12 gyms (3 raids), 40 stops, 2 Max Battles" from the game's own places; empty when it has none. */
     private String gamePlacesSummary(String lead) {
-        int gyms = 0, raids = 0, stops = 0;
+        int gyms = 0, raids = 0, stops = 0, stations = 0;
         long now = System.currentTimeMillis();
         for (NearbyItem.Fort f : gamePlaces) {
             if (f.type == NearbyItem.Fort.Type.GYM) { gyms++; if (f.raidActive(now)) raids++; }
             else if (f.type == NearbyItem.Fort.Type.STOP) stops++;
+            else if (f.type == NearbyItem.Fort.Type.STATION && !f.stationEnded(now)) stations++;
         }
-        if (gyms == 0 && stops == 0) return "";
-        return lead + gyms + (gyms == 1 ? " gym" : " gyms") + " (" + raids + (raids == 1 ? " raid)" : " raids)") + ", " + stops + (stops == 1 ? " stop" : " stops");
+        if (gyms == 0 && stops == 0 && stations == 0) return "";
+        String base = lead + gyms + (gyms == 1 ? " gym" : " gyms") + " (" + raids + (raids == 1 ? " raid)" : " raids)") + ", " + stops + (stops == 1 ? " stop" : " stops");
+        return stations > 0 ? base + ", " + stations + (stations == 1 ? " Max Battle" : " Max Battles") : base;
     }
 
     /** One line per feed: its age, or why it has nothing. */
@@ -393,7 +398,7 @@ final class NearbyFeeds {
             case GYM:
                 sb.append(f.team.isEmpty() ? "Team unknown" : f.team);
                 if (f.slots >= 0 && f.slots <= 6) sb.append(" · ").append(f.slots).append(f.slots == 1 ? " spot open" : " spots open");
-                if (item.inGame()) sb.append(" · no raid");  // the game's map knows every raid at the gyms it loaded
+                if (item.inGame() && !f.raidActive(now)) sb.append(" · no raid");  // the game's map knows every raid at the gyms it loaded
                 break;
             default: sb.append("PokéStop"); break;
         }

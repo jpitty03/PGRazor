@@ -81,7 +81,11 @@ final class NearbyCombiner {
     /** The game's places plus every feed's, merged by type and position. Inputs are never modified. */
     static List<NearbyItem.Fort> places(List<NearbyItem.Fort> game, List<NearbyData.ProviderSnapshot> feeds, long now) {
         List<NearbyItem.Fort> out = new ArrayList<>();
-        if (game != null) for (NearbyItem.Fort f : game) if (f != null) out.add(f.copy());
+        if (game != null) for (NearbyItem.Fort f : game) {
+            if (f == null) continue;
+            if (f.type == NearbyItem.Fort.Type.STATION && f.stationEnded(now)) continue;
+            out.add(f.copy());
+        }
         for (NearbyData.ProviderSnapshot feed : feeds) {
             for (NearbyItem.Fort f : feed.forts) {
                 if (f == null || !NearbyData.validPosition(f.lat, f.lon)) continue;

@@ -152,8 +152,11 @@ final class NearbyItem {
                 if (minIv <= 0) return true;
                 Double p = item.ivPercent();
                 return p != null && p + 1e-9 >= minIv;
-            // A gym's raid is part of the gym: it shows under Raids, and under Gyms too.
-            case RAID: return (show & SHOW_RAIDS) != 0 || (item.fort != null && item.fort.type == Fort.Type.GYM && (show & SHOW_GYMS) != 0);
+            // Under Raids: both eggs and hatched bosses. Under Gyms alone: only unhatched eggs (you can still
+            // place defenders or battle a gym while an egg is on it, not once the raid boss has hatched).
+            case RAID:
+                if ((show & SHOW_RAIDS) != 0) return true;
+                return (show & SHOW_GYMS) != 0 && item.fort != null && item.fort.type == Fort.Type.GYM && item.fort.egg(now);
             case ROCKET: return (show & SHOW_ROCKET) != 0;
             case MAX_BATTLE: return (show & SHOW_MAX) != 0;
             case GYM: return (show & SHOW_GYMS) != 0;
@@ -161,13 +164,27 @@ final class NearbyItem {
         }
     }
 
+    /**
+     * Applies {@link #shown} and, when Gyms is selected without Raids, presents a gym with an unhatched egg as a
+     * plain {@link Kind#GYM} so the list and overlay show its team and open defender slots rather than the egg.
+     */
+    static NearbyItem filter(NearbyItem item, int show, int minIv, long now) {
+        if (!shown(item, show, minIv, now)) return null;
+        if (item.kind == Kind.RAID && (show & SHOW_RAIDS) == 0 && (show & SHOW_GYMS) != 0
+            && item.fort != null && item.fort.type == Fort.Type.GYM && item.fort.egg(now)) {
+            return new NearbyItem(Kind.GYM, item.lat, item.lon, null, null, null, item.fort);
+        }
+        return item;
+    }
+
     static String teamName(int team) {
         switch (team) { case 0: return "Uncontested"; case 1: return "Mystic"; case 2: return "Valor"; case 3: return "Instinct"; default: return ""; }
     }
 
     /**
-     * The game's own nearby places (the map POI snapshot: {"points":[{kind:"stop"|"gym", id, lat, lon, team,
-     * slots, tier, egg, boss, raidStart, raidEnd, incident, incidentEnd}]}). Malformed points are skipped.
+     * The game's own nearby places (the map POI snapshot: {"points":[{kind:"stop"|"gym"|"station", id, lat, lon,
+     * team, slots, tier, egg, boss, raidStart, raidEnd, incident, incidentEnd, level, stationEnd, name}]}).
+     * Malformed points are skipped.
      */
     static List<Fort> parseGame(String json) {
         List<Fort> out = new ArrayList<>();
@@ -179,21 +196,31 @@ final class NearbyItem {
             JSONObject p = points.optJSONObject(i);
             if (p == null) continue;
             String kind = p.optString("kind", "");
-            if (!kind.equals("stop") && !kind.equals("gym")) continue;
+            if (!kind.equals("stop") && !kind.equals("gym") && !kind.equals("station")) continue;
             double lat = p.optDouble("lat", Double.NaN), lon = p.optDouble("lon", Double.NaN);
             if (!NearbyData.validPosition(lat, lon)) continue;
-            Fort f = new Fort(kind.equals("stop") ? Fort.Type.STOP : Fort.Type.GYM, lat, lon, GAME);
+            Fort.Type type = kind.equals("stop") ? Fort.Type.STOP : kind.equals("gym") ? Fort.Type.GYM : Fort.Type.STATION;
+            Fort f = new Fort(type, lat, lon, GAME);
             f.id = p.optString("id", "");
-            String team = p.optString("team", "");
-            f.team = normalizeTeam(team);
-            f.slots = p.optInt("slots", -1);
-            f.raidTier = p.optString("tier", "");
-            f.raidEggFlag = p.optBoolean("egg", false);
-            f.raidBoss = Math.max(0, p.optInt("boss", 0));
-            f.raidStart = Math.max(0, p.optLong("raidStart", 0));
-            f.raidEnd = Math.max(0, p.optLong("raidEnd", 0));
-            f.incident = p.optInt("incident", 0);
-            f.incidentEnd = Math.max(0, p.optLong("incidentEnd", 0));
+            String name = p.optString("name", "");
+            f.name = name.length() > 80 ? name.substring(0, 80) : name;
+            if (type == Fort.Type.STATION) {
+                f.battleLevel = Math.max(0, p.optInt("level", 0));
+                int boss = p.optInt("boss", 0);
+                f.stationBoss = boss >= 1 && boss <= NearbyData.MAX_SPECIES ? boss : 0;
+                f.stationEnd = Math.max(0, p.optLong("stationEnd", 0));
+            } else {
+                String team = p.optString("team", "");
+                f.team = normalizeTeam(team);
+                f.slots = p.optInt("slots", -1);
+                f.raidTier = p.optString("tier", "");
+                f.raidEggFlag = p.optBoolean("egg", false);
+                f.raidBoss = Math.max(0, p.optInt("boss", 0));
+                f.raidStart = Math.max(0, p.optLong("raidStart", 0));
+                f.raidEnd = Math.max(0, p.optLong("raidEnd", 0));
+                f.incident = p.optInt("incident", 0);
+                f.incidentEnd = Math.max(0, p.optLong("incidentEnd", 0));
+            }
             out.add(f);
         }
         return out;

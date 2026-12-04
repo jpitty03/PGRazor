@@ -373,7 +373,7 @@ public final class AutoWalkDialog {
             List<double[]> points = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
                 JSONObject point = array.optJSONObject(i);
-                if (point == null) continue;
+                if (point == null || "station".equals(point.optString("kind"))) continue;
                 points.add(new double[]{point.optDouble("lat", Double.NaN), point.optDouble("lon", Double.NaN)});
             }
             return points.toArray(new double[points.size()][]);
