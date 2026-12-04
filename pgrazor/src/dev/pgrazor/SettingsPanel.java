@@ -87,7 +87,7 @@ final class SettingsPanel {
     private EditText transferKeepIvField;
     private boolean transferKeepIvDragging;
     private BerryPriorityPicker berryPicker;
-    private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, concealUsernameHint, healStatus, smartBattleStatus;
+    private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[3];
@@ -790,6 +790,8 @@ final class SettingsPanel {
         });
         caption(eggsC, "Experimental. Shows what each egg will hatch into, with IVs from level 30.");
         eggPreviewStatus = caption(eggsC, "");
+        friendEggSwitch = switchRow(eggsC, "Lucky Egg on Ultra and Best Friends"); friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());
+        friendEggSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.friendLevelUpLuckyEgg())return; Control.setFriendLevelUpLuckyEgg(checked); });
 
         LinearLayout giftC = group(page, "Friend gifts"); summaryGated.add((View)giftC.getParent());
         String[] giftLabels={"Auto open gifts","Auto send gifts","Add an owned sticker"};
@@ -841,14 +843,12 @@ final class SettingsPanel {
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
-        friendEggSwitch = switchRow(look, "Lucky Egg on Ultra and Best Friends"); friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());
-        friendEggSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.friendLevelUpLuckyEgg())return; Control.setFriendLevelUpLuckyEgg(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
         concealUsernameSwitch = switchRow(look, "Conceal username"); concealUsernameSwitch.setChecked(Control.concealUsername());
         concealUsernameSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.concealUsername())return; Control.setConcealUsername(checked); host.refresh(); });
         concealUsernameValue = button("Replacement name: " + Control.concealUsernameText()); look.addView(concealUsernameValue);
         concealUsernameValue.setOnClickListener(v -> editConcealUsernameText());
-        concealUsernameHint = caption(look, "Replaces your trainer name on game screens with " + Control.concealUsernameText() + ".");
+        concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
 
         LinearLayout battery = group(page, "Battery usage");
         caption(battery, "Lower graphics to save battery and keep the phone cooler. Each turns back to the game's own setting when switched off.");
@@ -1256,8 +1256,7 @@ final class SettingsPanel {
         refreshLocationOptions();
         refreshThrows();
         skipCutscenesSwitch.setChecked(Control.skipCutscenes());friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());concealUsernameSwitch.setChecked(Control.concealUsername());
-        if(concealUsernameValue!=null)set(concealUsernameValue,"Replacement name: "+Control.concealUsernameText());
-        if(concealUsernameHint!=null)set(concealUsernameHint,"Replaces your trainer name on game screens with "+Control.concealUsernameText()+".");
+        if(concealUsernameValue!=null)set(concealUsernameValue,"Replacement name: "+Control.concealUsernameText());if(concealUsernameValue!=null)concealUsernameValue.setEnabled(Control.concealUsername());
         routeGiftSwitch.setChecked(Control.routeGiftExchange());
         batteryResSwitch.setChecked(Control.batteryLowRes());batteryFpsSwitch.setChecked(Control.batteryFps20());batteryQualitySwitch.setChecked(Control.batteryLowQuality());
         status(cutsceneStatus,Control.cutsceneSkipStatus());
