@@ -18,8 +18,11 @@
 - **Performance:** PGRazor does much less work on each frame and more performance enhancements.
 - **Live map sharing:** Now also reports encountered wild, incense, and lure Pokémon (including Shiny Scanner, VGP+, and Shundo Sniper checks) in addition to catches, and updates the entry when caught.
 - **Accounts:** Added a **Sync location across accounts** checkbox under Global settings so every account you switch to shares the main account's spoofed location while keeping each account's own saved location for when it's turned off.
-- **Nearby:** Max Battles loaded on the game's own map now appear directly without needing an external feed. When filtering to **Gyms** alone, gyms with unhatched raid eggs show their team and open defender slots while gyms with active hatched raids are hidden.
 - **Run log:** Saving a log now saves the run you were viewing, even if Android restarts the game while the file picker is open.
+
+### Contributors
+
+- Thanks to [@7sarus](https://github.com/7sarus) for the owned Pokémon export ([#34](https://github.com/jpitty03/PGRazor/pull/34)).
 
 ## v0.3.11
 
