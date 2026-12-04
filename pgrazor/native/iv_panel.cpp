@@ -366,7 +366,7 @@ void place(void *cp_text,void *anchor,const Line &l,bool owned,const bool shown[
 
 // The details screen shows the 3D Pokemon as a RawImage (a render texture) later in the same canvas
 // as the card, so it covers anything on the card above the name. A nested canvas with override
-// sorting one above the screen's canvas draws the panel after it. Added once per panel.
+// sorting one above the screen's canvas draws the panel after it.
 void draw_in_front(const Line &l,void *anchor){
  void *canvas_type[]={class_type("UnityEngine","Canvas")};
  void *panel_transform=call(l.panel,"get_transform");
@@ -379,15 +379,24 @@ void draw_in_front(const Line &l,void *anchor){
   const int children=unbox<int>(call(panel_transform,"get_childCount"));
   for(int i=0;i<children&&i<16;i++){void *index[]={&i};void *child=call(call(panel_transform,"GetChild",1,index),"get_gameObject");call(child,"set_layer",1,layer_args);}
  }
- if(!invoke(get_component,panel_transform,canvas_type)){
+ {
+  // The screen's order is higher when the details screen opens over another screen (from the
+  // Pokedex, say), and the panel is reused: so its order is set on every show, and only the canvas
+  // itself is added once. The screen canvas is looked up from the panel's parent, because a lookup
+  // from the panel would return its own nested canvas.
   static void *in_parent=nullptr,*add=nullptr;
   if(!in_parent)in_parent=overload("UnityEngine","Component","GetComponentInParent","System.Type");
   if(!add)add=overload("UnityEngine","GameObject","AddComponent","System.Type");
-  void *screen=invoke(in_parent,anchor,canvas_type);if(!screen)return;
+  void *canvas=invoke(get_component,panel_transform,canvas_type);
+  void *parent=call(panel_transform,"get_parent");
+  void *screen=invoke(in_parent,parent?parent:anchor,canvas_type);if(!screen)return;
   const int order=unbox<int>(call(screen,"get_sortingOrder"));
-  void *canvas=invoke(add,l.panel,canvas_type);require(canvas,"IV panel canvas");
-  bool on=true;void *override_args[]={&on};call(canvas,"set_overrideSorting",1,override_args);
-  int above=order+1;void *order_args[]={&above};call(canvas,"set_sortingOrder",1,order_args);
+  if(!canvas){
+   canvas=invoke(add,l.panel,canvas_type);require(canvas,"IV panel canvas");
+   bool on=true;void *override_args[]={&on};call(canvas,"set_overrideSorting",1,override_args);
+  }
+  int above=order+1;
+  if(unbox<int>(call(canvas,"get_sortingOrder"))!=above){void *order_args[]={&above};call(canvas,"set_sortingOrder",1,order_args);}
  }
  // The scroll view's RectMask2D cannot clip into a nested canvas and culls it instead, so the panel's
  // graphics opt out of masking (they stay on the card, above the name).

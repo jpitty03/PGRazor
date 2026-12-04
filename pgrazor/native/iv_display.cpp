@@ -1270,6 +1270,105 @@ void capture_owned(void *panel, void *proto, uint64_t tid) {
   capture_overlay(false, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(proto));
 }
 
+// --- power-up watch ----------------------------------------------------------------
+// A power-up changes the displayed Pokemon's CP and level in place, without another
+// PokemonInfoPanel.DoUpdate, so the hook never captures the new values. Every panel the hook
+// captured is kept (one handle each, owner thread only, and only while an owned record is live;
+// the details screen builds the neighbouring pages too, so the visible panel is not always the
+// last one captured). A few times a second each panel's displayed Pokemon is compared with the
+// CP and CP multipliers noted for it; a change captures that panel again, exactly as the hook would.
+struct Watch {
+  uintptr_t panel = 0;
+  int32_t cp = 0;
+  float cpmul = 0.0f, addcpmul = 0.0f;
+};
+Watch g_watch[PGR_IV_MAX_OWNED];
+uint32_t g_watch_count = 0;
+uint64_t g_watch_next = 0;
+
+void watch_remove(uint32_t i) {
+  const uintptr_t h = g_watch[i].panel;
+  for (uint32_t j = i; j + 1 < g_watch_count; ++j) g_watch[j] = g_watch[j + 1];
+  g_watch[--g_watch_count] = Watch{};
+  if (h != 0) free_durable(h);  // counted with the record roots, so the root count never under-reports
+}
+
+void watch_clear() {
+  while (g_watch_count > 0) watch_remove(g_watch_count - 1);
+}
+
+void watch_note(void *panel, void *proto) {
+  if (panel == nullptr || proto == nullptr) return;
+  uint32_t i = 0;
+  while (i < g_watch_count && gc_get()(g_watch[i].panel) != panel) ++i;
+  if (i == g_watch_count) {
+    if (g_watch_count >= PGR_IV_MAX_OWNED) watch_remove(0);  // oldest first, like the records
+    const uintptr_t h = hold_durable(panel);
+    if (h == 0) return;
+    i = g_watch_count++;
+    g_watch[i].panel = h;
+  }
+  g_watch[i].cp = field_i32(proto, g_cfg.f_cp);
+  g_watch[i].cpmul = field_f32(proto, g_cfg.f_cpmul);
+  g_watch[i].addcpmul = field_f32(proto, g_cfg.f_addcpmul);
+}
+
+// Called from the tick with active_depth already held.
+void watch_tick(uint64_t now, bool clock_ok, uint64_t tid, bool stop) {
+  if (stop || g_owned_count == 0) {
+    watch_clear();
+    return;
+  }
+  if (!clock_ok || g_watch_count == 0 || now < g_watch_next) return;
+  g_watch_next = now + 250;
+  const uint64_t stop_serial = g_stop_serial.load(std::memory_order_acquire);
+  for (uint32_t i = 0; i < g_watch_count;) {
+    Ctx c;
+    void *panel = gc_get()(g_watch[i].panel);
+    const bool alive = panel != nullptr && is_alive(panel, c) && c.ok;
+    // The liveness check is a managed call: a stop may have run inside it, and the panel is read again.
+    if (stop_serial != g_stop_serial.load(std::memory_order_acquire)) return;
+    panel = alive && i < g_watch_count ? gc_get()(g_watch[i].panel) : nullptr;
+    if (panel == nullptr) {
+      if (i < g_watch_count) watch_remove(i);
+      continue;
+    }
+    Watch &w = g_watch[i++];
+    void *proto = field_ptr(panel, g_cfg.f_panel_displayed);
+    if (proto == nullptr || !is_exact(proto, g_cfg.class_pokemon)) continue;
+    const int32_t cp = field_i32(proto, g_cfg.f_cp);
+    const float cpmul = field_f32(proto, g_cfg.f_cpmul);
+    const float addcpmul = field_f32(proto, g_cfg.f_addcpmul);
+    // Compared as bits, so a multiplier that is not a number does not look changed every time.
+    if (cp == w.cp && std::memcmp(&cpmul, &w.cpmul, sizeof(cpmul)) == 0 &&
+        std::memcmp(&addcpmul, &w.addcpmul, sizeof(addcpmul)) == 0)
+      continue;
+    {
+      std::lock_guard<std::mutex> lock(g_state_mutex);
+      if (g_owned_fault != 0) return;
+    }
+    ScopedRoot panel_root, proto_root;
+    panel_root.acquire(panel);
+    proto_root.acquire(proto);
+    if (!panel_root.ok() || !proto_root.ok()) continue;  // values not noted: tried again next time
+    w.cp = cp;
+    w.cpmul = cpmul;
+    w.addcpmul = addcpmul;
+    // Like the hook: the overlay on this panel's label goes before the new one is made.
+    void *existing = field_ptr(panel_root.target(), g_cfg.f_panel_cptext);
+    if (existing != nullptr) drop_owned_matching(existing);
+    if (stop_serial != g_stop_serial.load(std::memory_order_acquire) ||
+        g_owner_tid.load(std::memory_order_acquire) != tid)
+      return;
+    g_pending_apply_gen = snapshot_apply_gen(false);
+    g_pending_apply_valid = true;
+    capture_owned(panel_root.target(), proto_root.target(), tid);
+    g_pending_apply_gen = 0;
+    g_pending_apply_valid = false;
+    return;  // one capture a tick
+  }
+}
+
 // --- hooks -------------------------------------------------------------------------
 bool owner_ready(uint64_t tid) {
   uint64_t owner = g_owner_tid.load(std::memory_order_acquire);
@@ -1434,6 +1533,7 @@ void hook_owned(void *self, void *proto, const void *method) {
         capture_owned(panel_root.target(), proto_root.target(), tid);
         g_pending_apply_gen = 0;
         g_pending_apply_valid = false;
+        watch_note(panel_root.target(), proto_root.target());
       }
     }
     proto_root.reset();
@@ -1676,6 +1776,8 @@ int api_tick(uint64_t proven_tid, int stopping) {
     }
     ++i;
   }
+
+  watch_tick(now, clock_ok, tid, stop);
 
   g_active_depth.fetch_sub(1, std::memory_order_relaxed);
   return PGR_IV_OK;
