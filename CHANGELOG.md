@@ -20,7 +20,7 @@
 - **Live map sharing:** Now also reports encountered wild, incense, and lure Pokémon (including Shiny Scanner, VGP+, and Shundo Sniper checks) in addition to catches, and updates the entry when caught.
 - **Accounts:** Added a **Sync location across accounts** checkbox under Global settings so every account you switch to shares the main account's spoofed location while keeping each account's own saved location for when it's turned off.
 - **Run log:** Saving a log now saves the run you were viewing, even if Android restarts the game while the file picker is open.
-- **LivePokeMap refresh pacing:** Shundo Sniper has a new **LivePokeMap refresh** setting (30 seconds to 10 minutes, 5 minutes by default, with slight timing variation). The LivePokeMap feed no longer refreshes by itself while the **Global** radius is selected; tap Refresh instead.
+- **LivePokeMap refresh pacing:** Shundo Sniper has a new **LivePokeMap refresh** setting (30 seconds to 10 minutes, 5 minutes by default, with slight timing variation). The LivePokeMap screen under Feeds no longer refreshes by itself while its **Global** radius is selected; tap Refresh instead. Shundo Sniper is not affected.
 - **Settings backup:** Exporting settings no longer fails with "Invalid radius" when the LivePokeMap feed is set to **Global**.
 
 ### Contributors
