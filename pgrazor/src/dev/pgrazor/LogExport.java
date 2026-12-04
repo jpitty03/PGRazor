@@ -56,6 +56,15 @@ public final class LogExport {
             return groups;
         } catch(JSONException error) { throw new IOException("Cannot capture preferences",error); }
     }
+    /**
+     * The log to save once the file picker returns: the one picked before it opened, while it is
+     * still a log in this run's folder, otherwise the current one.
+     */
+    static File pending(File picked,File current){
+        if(picked==null||!picked.isFile()||!picked.getName().endsWith(".txt"))return current;
+        if(current!=null&&!current.getAbsoluteFile().getParentFile().equals(picked.getAbsoluteFile().getParentFile()))return current;
+        return picked;
+    }
     static void bundle(InputStream log,String logName,byte[] settings,OutputStream destination) throws IOException {
         // The caller owns the provider stream; close the compressor without closing that stream.
         try(ZipOutputStream zip=new ZipOutputStream(new FilterOutputStream(destination) {

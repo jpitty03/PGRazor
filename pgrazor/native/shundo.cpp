@@ -1,10 +1,13 @@
 #include "shundo.h"
+#include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
 #include "vgp_results.h"
+// Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
+extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
 #include <cstdio>
 #include <cmath>
 #include <atomic>
@@ -73,7 +76,7 @@ std::string literal_name(void *k,int value){void *iter=nullptr;
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -250,6 +253,11 @@ void read_encounter(){
  if(name!="EncounterSuccess"){finish("failed","Encounter refused: "+name);return;}
  Root wild(field<void*>(response.get(),"Pokemon","Holoholo.Rpc.WildPokemonProto"));require(bool(wild),"encounter Pokemon");
  Root pokemon(field<void*>(wild.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));require(bool(pokemon),"encounter Pokemon");
+ try{
+  const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
+  const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+ }catch(const Failure&){}
  Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
  const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
  st.species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId"));

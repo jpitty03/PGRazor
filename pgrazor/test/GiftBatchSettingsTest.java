@@ -26,6 +26,19 @@ public final class GiftBatchSettingsTest {
         BatchEvolutionSettings.active=true;
         try {GiftBatchSettings.start(true); throw new AssertionError();} catch(IllegalStateException expected) {}
         BatchEvolutionSettings.active=false;
-        System.out.println("PASS GiftBatchSettings: stale events, cancel drain, readiness loss, timeout, task exclusion");
+
+        // The dialog choices are saved settings: kept across reset, saved on change, ignored while a pass is live.
+        java.util.Properties saved=new java.util.Properties();
+        GiftBatchSettings.read(saved); check(GiftBatchSettings.fullBagDefault() && !GiftBatchSettings.pinPostcardsDefault());
+        int saves=Control.settingsSaves;
+        GiftBatchSettings.setChoices(false,true); check(Control.settingsSaves==saves+1);
+        GiftBatchSettings.setChoices(false,true); check(Control.settingsSaves==saves+1);
+        GiftBatchSettings.reset(); check(!GiftBatchSettings.fullBagDefault() && GiftBatchSettings.pinPostcardsDefault());
+        GiftBatchSettings.write(saved); GiftBatchSettings.read(new java.util.Properties()); GiftBatchSettings.read(saved);
+        check(!GiftBatchSettings.fullBagDefault() && GiftBatchSettings.pinPostcardsDefault());
+        GiftBatchSettings.start(false,true); GiftBatchSettings.setChoices(true,false);
+        check(!GiftBatchSettings.fullBagDefault() && GiftBatchSettings.pinPostcardsDefault());
+        GiftBatchSettings.reset();
+        System.out.println("PASS GiftBatchSettings: stale events, cancel drain, readiness loss, timeout, task exclusion, saved choices");
     }
 }

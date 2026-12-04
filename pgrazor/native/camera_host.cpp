@@ -1,4 +1,5 @@
 #include "camera_host.h"
+#include "pulse_perf.h"
 
 #include <dlfcn.h>
 #include <math.h>
@@ -1690,8 +1691,20 @@ uint64_t idle_getter_generation(uint64_t tid) {
 void *hook_get_main_camera(void *rig,const void *method_info) {
   MainCameraGetterFn original=g_state.orig_getter.load(std::memory_order_acquire);
   if(!original)__builtin_trap();
+  // Opt-in timing of this hook's own work (the game's getter is included; it is a field read).
+  struct GetterPerf{uint64_t t=pgr_perf::enabled()?pgr_perf::now_ns():0;~GetterPerf(){if(t){const uint64_t e=pgr_perf::now_ns();if(e>=t)pgr_perf::getter(e-t);}}} getter_perf;
   StateGuard state_guard;
   if(!state_guard.entered)return original(rig,method_info);
+  // Nothing to sample: no one holds the camera lease (the per-frame pulse keeps it current from the
+  // transport), or a sample was taken within the interval. The game calls this getter several times a
+  // frame, so leave before the thread, scheduler and GC-handle work below.
+  if(g_state.continuous){
+    const double idle_now=fallback_now_ms();
+    if(g_state.lease_until_ms<=idle_now||
+       (g_state.has_sampled&&idle_now>=g_state.last_sample_at_ms&&
+        idle_now-g_state.last_sample_at_ms<static_cast<double>(PGR_CH_CONTINUOUS_INTERVAL_MS)))
+      return original(rig,method_info);
+  }
   const uint64_t tid=current_tid(), generation=idle_getter_generation(tid);
   const bool eligible=g_state.active&&g_state.ready&&g_state.continuous&&!revoked()&&
     !g_state.sampling.load()&&!g_state.sample_error[0]&&!g_state.overflow&&!tls_getter_depth&&

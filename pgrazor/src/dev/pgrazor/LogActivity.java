@@ -12,6 +12,16 @@ public final class LogActivity extends Activity {
     private TextView text;
     private SettingsBackup settingsBackup;
     /**
+     * The log picked for export. Android may end the game while the file picker is open; the new
+     * process then writes a new log, and the save must still use the one the user was looking at.
+     */
+    private File exportFile;
+    private File pendingExport(){return LogExport.pending(exportFile,Control.currentLog());}
+    @Override protected void onSaveInstanceState(Bundle state){
+        super.onSaveInstanceState(state);
+        if(exportFile!=null)state.putString("exportFile",exportFile.getAbsolutePath());
+    }
+    /**
      * Opens the run log. The patched APK starts this private activity; PGRazor Root has no manifest
      * entry for it in the untouched game APK, so it shows the same content as an in-game dialog.
      */
@@ -26,6 +36,8 @@ public final class LogActivity extends Activity {
     }
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        String saved=state==null?null:state.getString("exportFile");
+        if(saved!=null)exportFile=new File(saved);
         if(getIntent().getBooleanExtra("settingsBackup",false)){
             settingsBackup=new SettingsBackup(this);settingsBackup.show();return;
         }
@@ -37,12 +49,14 @@ public final class LogActivity extends Activity {
         Button bundle=new Button(this);bundle.setText("Save log + settings (.zip)");layout.addView(bundle);
         bundle.setOnClickListener(v -> {
             File file=Control.currentLog();if(file==null)return;
+            exportFile=file;
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/zip");
             intent.putExtra(Intent.EXTRA_TITLE,file.getName().replaceFirst("\\.txt$","")+".zip");startActivityForResult(intent,41);
         });
         Button export = new Button(this); export.setText("Save .txt file"); layout.addView(export);
         export.setOnClickListener(v -> {
             File file = Control.currentLog(); if(file == null) return;
+            exportFile=file;
             Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("text/plain");
             intent.putExtra(Intent.EXTRA_TITLE,file.getName()); startActivityForResult(intent,40);
         });
@@ -61,9 +75,11 @@ public final class LogActivity extends Activity {
     protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
         if(settingsBackup!=null){settingsBackup.result(request,result,data);return;}
-        if((request!=40&&request!=41) || result!=RESULT_OK || data==null || data.getData()==null || Control.currentLog()==null) return;
+        if(request!=40&&request!=41)return;
+        File file=pendingExport();exportFile=null;
+        if(result!=RESULT_OK || data==null || data.getData()==null || file==null) return;
         try {
-            LogExport.save(this,data.getData(),Control.currentLog(),request==41);
+            LogExport.save(this,data.getData(),file,request==41);
             Toast.makeText(this,request==41?"Log and settings saved":"Log saved",Toast.LENGTH_SHORT).show();
         } catch(IOException error) { Toast.makeText(this,"Save failed: "+error.getMessage(),Toast.LENGTH_LONG).show(); }
     }

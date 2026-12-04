@@ -17,6 +17,7 @@
 #include "encounter_host.h"
 #include "runtime_diag.h"
 #include "hook_engine_diag.h"
+#include "pulse_perf.h"
 #include <cstdio>
 #include <cmath>
 #include <atomic>
@@ -184,7 +185,11 @@ void pulse(void*,const PgrUnityPulse *p){
  if(pulse_busy.test_and_set(std::memory_order_acquire))return;
  struct Clear{~Clear(){pulse_busy.clear(std::memory_order_release);}} clear;
  ++pulses;const uint64_t time=clock_ms();if(!time){fault=-8;stopping=true;}
+ pgr_perf::frame(time);
+ struct PerfFlush{~PerfFlush(){pgr_perf::flush();}} perf_flush;  // declared first: runs after the whole-pulse probe
+ pgr_perf::Probe perf_pulse(&pgr_perf::g_window.pulse);
  {
+  pgr_perf::Probe perf_collector(&pgr_perf::g_window.bucket[pgr_perf::kCollector]);
   const auto tr=as<PgrRuntimeTransportApi>(pgrazor_runtime_transport_api(1));
   PgrRuntimeTransportSample before{},after{};int enabled=0,has_lat=0,has_lng=0;
   double lat=NAN,lng=NAN;
@@ -234,7 +239,10 @@ void pulse(void*,const PgrUnityPulse *p){
   if(cleanup)stop_host(i);
   // Routes stop is currently a drain/revoke, not a terminal latch. Calling its
   // ordinary tick after stop would poll52 and reacquire a gameplay lease.
+  {pgr_perf::Probe perf_host(&pgr_perf::g_window.bucket[i]);
   switch(i){case 0:if(!cleanup)routes->on_unity_pulse(nullptr,p);break;case 1:shared->on_unity_pulse(nullptr,p);break;case 2:quick->on_unity_pulse(nullptr,p);break;case 3:encounter->tick(owner.load());break;case 4:if(cleanup)camera->tick(owner.load());else{camera->on_unity_begin(nullptr,p);if(scheduler->valid(p->generation)==1)camera->on_unity_end(nullptr,p);}break;case 5:inventory->on_unity_pulse(nullptr,p);break;case 6:combat->on_unity_pulse(nullptr,p);break;case 7:spin->on_unity_pulse(nullptr,p);break;case 8:account->on_unity_pulse(nullptr,p);break;case 9:interaction->on_unity_pulse(nullptr,p);break;case 10:wait_tick(cleanup);break;case 11:spawn->on_unity_pulse(nullptr,p);break;}
+  }
+  pgr_perf::Probe perf_report(&pgr_perf::g_window.bucket[pgr_perf::kReport]);
   observe(i);
   report_host(i);
  }

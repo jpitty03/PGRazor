@@ -2,13 +2,15 @@ package dev.pgrazor;
 
 import android.os.SystemClock;
 import java.util.Locale;
+import java.util.Properties;
 import org.json.JSONObject;
 
 /**
  * Session-only state for the one-shot "Send &amp; Open Gifts" automation. The native coordinator
  * processes each eligible friend once — sending an available gift before opening a received one —
  * and reports running counts back through {@link #publish(String)}. There is no recurring schedule
- * and no persisted enabled flag: a pass runs only while the user keeps it started.
+ * and no persisted enabled flag: a pass runs only while the user keeps it started. The two dialog
+ * choices (full bag, pin postcards) are saved settings.
  *
  * <p>The coordinator polls {@link #config()} on its transport loop and routes native events to
  * {@link #publish(String)}; both the dialog ({@link GiftBatchDialog}) and the coordinator read state
@@ -52,6 +54,29 @@ public final class GiftBatchSettings {
         synchronized (LOCK) { return pinPostcards; }
     }
 
+    /** Saves the dialog's choices as soon as they change, without starting a pass. Ignored while one is live. */
+    public static void setChoices(boolean fullBagValue, boolean pinValue) {
+        synchronized (LOCK) {
+            if (running || stopping || (fullBag == fullBagValue && pinPostcards == pinValue)) return;
+            fullBag = fullBagValue; pinPostcards = pinValue;
+        }
+        Control.saveSettings();
+    }
+
+    public static void read(Properties p) {
+        synchronized (LOCK) {
+            fullBag = Boolean.parseBoolean(p.getProperty("giftBatchFullBag", "true"));
+            pinPostcards = Boolean.parseBoolean(p.getProperty("giftBatchPinPostcards", "false"));
+        }
+    }
+
+    public static void write(Properties p) {
+        synchronized (LOCK) {
+            p.setProperty("giftBatchFullBag", String.valueOf(fullBag));
+            p.setProperty("giftBatchPinPostcards", String.valueOf(pinPostcards));
+        }
+    }
+
     /** Compact, multi-line status for the dialog. */
     public static String status() {
         synchronized (LOCK) {
@@ -91,14 +116,17 @@ public final class GiftBatchSettings {
             throw new IllegalStateException("Wait until the game is ready and gifts are available.");
         if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running() || OneShotAutomation.enabled() || BatchEvolutionSettings.enabled())
             throw new IllegalStateException("Finish or stop the current Automation task first.");
+        boolean changed;
         synchronized (LOCK) {
             if (running || stopping) return;
+            changed = fullBag != fullBagValue || pinPostcards != pinValue;
             token = freshToken();
             running = true; stopping = false; fullBag = fullBagValue; pinPostcards = pinValue;
             phase = "running"; message = "Starting; sending and opening gifts.";
             sent = opened = skipped = pinned = 0;
             deadline = SystemClock.elapsedRealtime() + RUN_LIMIT_MS;
         }
+        if (changed) Control.saveSettings();
     }
 
     /**
@@ -114,10 +142,13 @@ public final class GiftBatchSettings {
         }
     }
 
-    /** Called on logout/account reset. Invalidates the token so late native events are ignored. */
+    /**
+     * Called on logout/account reset. Invalidates the token so late native events are ignored. The saved
+     * choices are kept.
+     */
     public static void reset() {
         synchronized (LOCK) {
-            token = 0; running = false; stopping = false; fullBag = true; pinPostcards = false;
+            token = 0; running = false; stopping = false;
             phase = "idle"; message = DEFAULT_MESSAGE; sent = opened = skipped = pinned = 0; deadline = 0;
         }
     }

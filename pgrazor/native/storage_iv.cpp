@@ -1,4 +1,5 @@
 #include "storage_iv.h"
+#include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "runtime_bootstrap.h"
@@ -116,8 +117,7 @@ void *class_type_object(void *k){return fn<void*(*)(void*)>(exp("type_get_object
 // IGameMasterData from the game's service container, as ar_values.cpp resolves it.
 void *game_master(){
  using namespace pgr_shared_meta;
- Root type(class_type_object(handle(H_IL_MAP)));void *args[]={type.get()};
- Root map(invoke(handle(H_IL_FIND_M),nullptr,args));if(!map.get())return nullptr;
+ Root map(pgr_scene_map(handle(H_IL_MAP),handle(H_IL_FIND_M)));if(!map.get())return nullptr;
  Root container(invoke(handle(H_IL_CONTAINER_M),map.get()));if(!container.get())return nullptr;
  Root target(class_type_object(class_of("","IGameMasterData")));void *resolve_args[]={target.get()};
  return invoke(handle(H_IL_RESOLVE_M),container.get(),resolve_args);

@@ -39,26 +39,35 @@ public final class AccountProfileStoreTest {
         filesDir.mkdirs();
         AccountProfileStore store = new AccountProfileStore(filesDir);
         Profile alt = store.add("Alt");
-        check(!store.globalSettings() && store.mainId().equals(AccountProfileStore.DEFAULT_ID), "global settings default off, main is the default profile");
+        check(!store.globalSettings() && !store.globalLocation() && store.mainId().equals(AccountProfileStore.DEFAULT_ID), "global settings and location default off, main is the default profile");
         check(store.settingsOwner(alt.id).equals(alt.id), "off: each account owns its settings");
+        check(store.locationOwner(alt.id).equals(alt.id), "off: each account owns its location");
         store.setGlobalSettings(true, alt.id);
         check(store.settingsOwner(AccountProfileStore.DEFAULT_ID).equals(alt.id) && store.settingsOwner(alt.id).equals(alt.id), "on: every account uses the main's settings");
+        check(!store.globalLocation() && store.locationOwner(AccountProfileStore.DEFAULT_ID).equals(AccountProfileStore.DEFAULT_ID), "global settings alone leaves location per-account");
+        store.setGlobalSettings(true, true, alt.id);
+        check(store.globalLocation() && store.locationOwner(AccountProfileStore.DEFAULT_ID).equals(alt.id) && store.locationOwner(alt.id).equals(alt.id), "sync location on: every account uses the main's location");
         AccountProfileStore reopened = new AccountProfileStore(filesDir);
-        check(reopened.globalSettings() && reopened.mainId().equals(alt.id), "global settings survive a restart");
+        check(reopened.globalSettings() && reopened.globalLocation() && reopened.mainId().equals(alt.id), "global settings and sync location survive a restart");
         boolean rejected = false;
-        try { reopened.setGlobalSettings(true, "00000000-0000-0000-0000-000000000000"); } catch (IllegalArgumentException expected) { rejected = true; }
+        try { reopened.setGlobalSettings(true, true, "00000000-0000-0000-0000-000000000000"); } catch (IllegalArgumentException expected) { rejected = true; }
         check(rejected && reopened.mainId().equals(alt.id), "an unknown main is refused and nothing changes");
-        // Deleting the main hands its role to the current account; global settings stay on.
+        // Deleting the main hands its role to the current account; global settings and sync location stay on.
         reopened.remove(alt.id);
-        check(reopened.globalSettings() && reopened.mainId().equals(AccountProfileStore.DEFAULT_ID), "the current account becomes main when the main is deleted");
-        reopened.setGlobalSettings(false, AccountProfileStore.DEFAULT_ID);
-        check(!new AccountProfileStore(filesDir).globalSettings(), "turning it off persists");
-        // An index written before these keys existed loads with global settings off.
+        check(reopened.globalSettings() && reopened.globalLocation() && reopened.mainId().equals(AccountProfileStore.DEFAULT_ID), "the current account becomes main when the main is deleted");
+        // Sync location can stay on independently even if global settings are turned off.
+        reopened.setGlobalSettings(false, true, AccountProfileStore.DEFAULT_ID);
+        AccountProfileStore locOnly = new AccountProfileStore(filesDir);
+        check(!locOnly.globalSettings() && locOnly.globalLocation(), "sync location persists independently of global settings");
+        locOnly.setGlobalSettings(false, false, AccountProfileStore.DEFAULT_ID);
+        AccountProfileStore bothOff = new AccountProfileStore(filesDir);
+        check(!bothOff.globalSettings() && !bothOff.globalLocation(), "turning both off persists");
+        // An index written before these keys existed loads with global settings and sync location off.
         File index = new File(new File(filesDir, "pgrazor-accounts-v1"), "index.properties");
-        String text = new String(Files.readAllBytes(index.toPath()), StandardCharsets.ISO_8859_1).replaceAll("(?m)^(globalSettings|main)=.*\\R", "");
+        String text = new String(Files.readAllBytes(index.toPath()), StandardCharsets.ISO_8859_1).replaceAll("(?m)^(globalSettings|globalLocation|main)=.*\\R", "");
         Files.write(index.toPath(), text.getBytes(StandardCharsets.ISO_8859_1));
         AccountProfileStore legacy = new AccountProfileStore(filesDir);
-        check(!legacy.globalSettings() && legacy.mainId().equals(AccountProfileStore.DEFAULT_ID), "older index: off, default main");
+        check(!legacy.globalSettings() && !legacy.globalLocation() && legacy.mainId().equals(AccountProfileStore.DEFAULT_ID), "older index: both off, default main");
     }
 
     private static void legacyDefaultPreserved(File filesDir) throws Exception {

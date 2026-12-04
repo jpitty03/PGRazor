@@ -21,6 +21,10 @@
 #include "hook_engine.h"
 
 #include <atomic>
+// Optional host hook: the live map scene context (or nullptr) without a scene search per lookup.
+// 1 = answered (*out, nullptr when no map is loaded); 0 = not available here: search with m_find.
+static std::atomic<int (*)(void *map_class, void *find_method, void **out)> g_map_source{nullptr};
+extern "C" void pgr_buddy_feeding_map_source(int (*source)(void *map_class, void *find_method, void **out)) { g_map_source.store(source); }
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -380,7 +384,9 @@ void orchestrate(int32_t berry, uint64_t now, uint64_t deadline) {
         map_type_h.set(map_type, &err); if (err) goto fail;
         void *mp[1] = { map_type_h.target() };
         if (!mp[0]) { err = true; goto fail; }
-        void *map = invoke(g_cfg.m_find, nullptr, mp, &err);
+        int (*const map_source)(void *, void *, void **) = g_map_source.load();
+        void *map = nullptr;
+        if (!map_source || !map_source(g_cfg.class_map, g_cfg.m_find, &map)) map = invoke(g_cfg.m_find, nullptr, mp, &err);
         if (err) goto fail;
         if (map == nullptr) return;                       // no map yet (soft, not an error)
         map_h.set(map, &err); if (err) goto fail;

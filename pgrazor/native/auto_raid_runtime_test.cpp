@@ -174,6 +174,8 @@ struct FakeWorld {
     int active_berry = 0, razz = 5, golden = 5;
     int berry_rc = PGR_VR_DONE, berry_result = BerryAccepted;
     unsigned berry_polls = 0, berry_clears = 0;
+    unsigned map_ready_calls = 0, scan_calls = 0, resolve_polls = 0, encounter_polls = 0, dialogue_calls = 0;
+    bool dialogue_open = false;
     std::vector<int> berries;
 };
 
@@ -185,6 +187,7 @@ int64_t fake_read_game_time_ms() { return world.game_time_ms; }
 
 void fake_scan_gyms(std::vector<pgr_auto_raid::RaidCandidate>& out_candidates,
                     std::vector<Root>& out_roots) {
+    ++world.scan_calls;
     out_candidates = world.gyms;
     out_roots.clear();
     for (size_t i = 0; i < world.gyms.size(); ++i) {
@@ -265,6 +268,7 @@ void fake_leave_lobby(void*, void*) {
 bool fake_is_battle_active() { return world.battle_active; }
 
 bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool& out_advanced) {
+    ++world.resolve_polls;
     if (!world.resolve_open) return false;
     out_resolve_ui = Root(&dummy_resolve_ui_obj);
     out_battle_status = world.resolve_status;
@@ -277,6 +281,7 @@ bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
 }
 
 bool fake_poll_raid_encounter(Root& io_coord, Root& io_pk, bool& out_shiny, int& out_ball) {
+    ++world.encounter_polls;
     if (!world.encounter_open) return false;
     io_coord = Root(&dummy_coord_enc_obj);
     io_pk = Root(&dummy_raid_pokemon_obj);
@@ -303,7 +308,8 @@ void fake_close_encounter_summary() {
     ++world.summary_closed;
     world.encounter_open = false;
 }
-bool fake_map_ready(){return world.map_ready;}
+bool fake_map_ready(){++world.map_ready_calls;return world.map_ready;}
+bool fake_press_dialogue(){++world.dialogue_calls;return world.dialogue_open;}
 bool fake_ensure_berry_ready(){return world.berry_bindings;}
 bool fake_inspect_berry(void*,void*,RaidBerrySnapshot& out){
     out={world.active_berry,world.razz,world.golden,world.berry_feedable};return world.berry_ready;
@@ -348,6 +354,7 @@ RuntimeAdapter g_fake_adapter = {
     fake_submit_berry,
     fake_poll_berry,
     fake_clear_berry,
+    fake_press_dialogue,
 };
 
 pgr_auto_raid::RaidCandidate make_active_raid(const std::string& fort_id,
@@ -962,6 +969,42 @@ int main() {
     t_command="R2|1000|1|0|3|1|45|0|1|0|0||0|706";
     assert(!tick() && world.gym_clicks==0 && world.join_presses==0 && world.modal_confirms==0);
     assert(t_events.back().find("berry bindings unavailable")!=std::string::npos && test_roots.empty());
+    // Scan throttles map_ready() and gym discovery on both ready and unready ticks while preserving
+    // immediate Stop/account revocation and unready timeout.
+    reset_fixture();g_test_adapter=&g_fake_adapter;
+    t_command="R1|1100|1|0|3|1|45|0|1|0|0||0";
+    assert(tick() && session.stage==RaidStage::Scan && world.map_ready_calls==1 && world.scan_calls==1);
+    test_clock_override_ms+=16;
+    assert(tick() && world.map_ready_calls==1 && world.scan_calls==1);
+    test_clock_override_ms+=kDiscoveryScanMs-16;
+    assert(tick() && world.map_ready_calls==2 && world.scan_calls==2);
+    t_command="R1|1100|0|0|3|1|45|0|1|0|0||0";
+    assert(!tick() && !session.active && world.map_ready_calls==2); // Stop is immediate between scan ticks.
+    reset_fixture();g_test_adapter=&g_fake_adapter;world.map_ready=false;
+    t_command="R1|1101|1|0|3|1|45|0|1|0|0||0";
+    assert(tick() && session.stage==RaidStage::Scan && world.map_ready_calls==1 && world.scan_calls==0);
+    test_clock_override_ms+=100;
+    assert(tick() && world.map_ready_calls==1);
+    test_clock_override_ms+=kApproachTimeoutMs;
+    assert(!tick() && !session.active && world.map_ready_calls==2);
+    assert(t_events.back().find("map readiness")!=std::string::npos && test_roots.empty());
+    // Battle, Resolve and negative dialogue checks throttle scene probes between action intervals.
+    reset_fixture();g_test_adapter=&g_fake_adapter;
+    t_command="R1|1102|1|0|3|1|45|0|1|0|0||0";
+    assert(tick());
+    transition_stage(RaidStage::Battle,test_clock_override_ms);
+    assert(tick() && world.resolve_polls==1 && world.encounter_polls==1);
+    test_clock_override_ms+=16;
+    assert(tick() && world.resolve_polls==1 && world.encounter_polls==1);
+    test_clock_override_ms+=kActionStepMs;
+    assert(tick() && world.resolve_polls==2 && world.encounter_polls==2);
+    transition_stage(RaidStage::Resolve,test_clock_override_ms);
+    assert(tick() && world.dialogue_calls==1 && world.encounter_polls==3 && world.resolve_polls==3);
+    test_clock_override_ms+=16;
+    assert(tick() && world.dialogue_calls==1 && world.encounter_polls==3 && world.resolve_polls==3);
+    test_clock_override_ms+=kDialogueTapMs;
+    assert(tick() && world.dialogue_calls==2 && world.encounter_polls==3);
+    pgr_auto_raid_stop(tid);assert(test_roots.empty() && root_allocations==root_frees);
     std::puts("PASS auto_raid runtime: lifecycle, immutable policy, catch flow, berry fallback/acknowledgement/exhaustion/revocation and excellent curve Always Hit values");
     return 0;
 }

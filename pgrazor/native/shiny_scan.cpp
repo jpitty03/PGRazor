@@ -1,4 +1,5 @@
 #include "shiny_scan.h"
+#include "scene_cache.h"
 #include "shiny_scan_policy.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -14,6 +15,8 @@
 #include <time.h>
 #include <unistd.h>
 #include <vector>
+// Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
+extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
 // Shiny Scanner (see shiny_scan.h). Every call goes through the game's own objects on the Unity thread:
 // WildMapPokemon.SendEncounterRequest for the check and the encounter response the game keeps on the map
 // Pokemon for the answer. Only while the game is active and the map is showing.
@@ -195,7 +198,9 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
  const int species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId")),cp=unbox<int32_t>(call(pokemon.get(),"get_Cp"));
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  require(species>0&&cp>0,"encounter Pokemon not filled in");
- char place[96]{};std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",field<double>(proto.get(),"Latitude","System.Double"),field<double>(proto.get(),"Longitude","System.Double"));
+ const double lat=field<double>(proto.get(),"Latitude","System.Double"),lon=field<double>(proto.get(),"Longitude","System.Double");
+ if(pgr_encounter_record)pgr_encounter_record(id,pokemon.get(),"wild",1,lat,lon);
+ char place[96]{};std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
  event("\"phase\":\"checked\",\"id\":\""+std::to_string(id)+"\""+sent_text(sent)+",\"shiny\":"+(shiny?"true":"false")+",\"species\":"+std::to_string(species)+
   ",\"cp\":"+std::to_string(cp)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]"+place+",\"ms\":"+std::to_string(took_ms));
  if(shiny&&st.step==C_NONE){
@@ -213,7 +218,7 @@ bool read_answer(void *wild,uint64_t id,bool sent,uint64_t took_ms){
 // ---- Catching the held shiny (the same calls Shundo Sniper makes) ----
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }

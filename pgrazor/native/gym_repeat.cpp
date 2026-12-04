@@ -1,4 +1,5 @@
 #include "game_bindings.h"
+#include "scene_cache.h"
 #include "gym_repeat.h"
 #include "gym_repeat_policy.h"
 
@@ -205,7 +206,7 @@ Root type_object(void *k) { return Root(fn<void *(*)(void *)>(exp("type_get_obje
 Root resolve(const char *ns, const char *name) {
     void *mh = h(H_IL_MAP), *fm = h(H_IL_FIND_M), *cm = h(H_IL_CONTAINER_M), *rm = h(H_IL_RESOLVE_M);
     if (!mh || !fm || !cm || !rm) return {};
-    Root type = type_object(mh); void *a[] = {type.get()}; Root mapo(invoke(fm, nullptr, a)); if (!mapo) return {};
+    Root mapo(pgr_scene_map(mh, fm)); if (!mapo) return {};
     Root container(invoke(cm, mapo.get())); if (!container) return {};
     Root target = type_object(cls(ns, name)); void *ra[] = {target.get()}; return Root(invoke(rm, container.get(), ra));
 }

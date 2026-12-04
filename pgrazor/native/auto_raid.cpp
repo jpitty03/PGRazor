@@ -1,4 +1,6 @@
 #include "auto_raid.h"
+#include "pulse_perf.h"
+#include "scene_cache.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
 #include "vgp_controller.h"
@@ -71,6 +73,7 @@ bool boot_ready = false;
 
 constexpr int64_t kHeartbeatIntervalMs    = 4500;  // <= 5000ms so Java never expires 45s silence
 constexpr int64_t kDiscoveryScanMs        = 1500;
+constexpr int64_t kVerifyPassStepMs       = 100;
 constexpr int64_t kActionStepMs           = 500;
 constexpr int64_t kTravelTimeoutMs        = 7200000;
 constexpr int64_t kApproachTimeoutMs      = 25000;
@@ -298,6 +301,7 @@ struct ActiveSession {
     // Lobby / battle / resolve / encounter tracking
     int64_t stage_started_ms = 0;
     int64_t last_step_ms = 0;
+    int64_t last_dialogue_check_ms = 0;
     int64_t last_dialogue_tap_ms = 0;
     int64_t last_tap_ms = 0;
     int64_t last_heartbeat_ms = 0;
@@ -349,6 +353,8 @@ struct ActiveSession {
         join_invoked = false;
         stage_started_ms = 0;
         last_step_ms = 0;
+        last_dialogue_check_ms = 0;
+        last_dialogue_tap_ms = 0;
         last_tap_ms = 0;
         last_heartbeat_ms = 0;
         lobby_entered_ms = 0;
@@ -733,9 +739,7 @@ Root resolve_di_service(const char* ns, const char* name) {
     void* res_m   = const_cast<void*>(md->opt_handles[H_IL_RESOLVE_M]);
     require(map_k && find_m && cont_m && res_m, "DI container lookup handles missing");
 
-    Root map_type = type_object_of(map_k);
-    void* find_args[] = {map_type.get()};
-    Root map_ctx(invoke_method(find_m, nullptr, find_args));
+    Root map_ctx(pgr_scene_map(map_k, find_m));
     if (!map_ctx || !unity_obj_alive(map_ctx.get())) return {};
 
     Root container(invoke_method(cont_m, map_ctx.get()));
@@ -766,6 +770,26 @@ Root find_live_unity_object(void* klass) {
         if (candidate && unity_obj_alive(candidate.get())) {
             return candidate;
         }
+    }
+    return {};
+}
+
+// Single-tick EncounterGuiController lookup cache (always cleared by BusyGuard at tick exit).
+// Eliminates redundant FindObjectsOfType scene walks within one encounter action frame while
+// preserving live-object and exact EncounterState ownership checks before every operation.
+Root tick_encounter_gui;
+
+Root find_tick_encounter_gui() {
+    if (tick_encounter_gui && unity_obj_alive(tick_encounter_gui.get())) {
+        return Root(tick_encounter_gui.get());
+    }
+    tick_encounter_gui.reset();
+    if (void* gui_k = resolve_class_optional("Niantic.Holoholo.Encounter", "EncounterGuiController")) {
+        tick_encounter_gui = find_live_unity_object(gui_k);
+        if (tick_encounter_gui && unity_obj_alive(tick_encounter_gui.get())) {
+            return Root(tick_encounter_gui.get());
+        }
+        tick_encounter_gui.reset();
     }
     return {};
 }
@@ -820,6 +844,7 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
     session.stage = next_stage;
     session.stage_started_ms = now_ms;
     session.last_step_ms = 0;
+    session.last_dialogue_check_ms = 0;
     if (phase) {
         emit_status(session.command.token, phase, msg, tracker.completed_raids);
     }
@@ -917,6 +942,12 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
         finish_session("stopped", "Auto-Raid stopped by user");
         return;
     }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kDiscoveryScanMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_scan");
     if (!perm.item_access || !perm.has_coords || !adapter().map_ready()) {
         if(now_ms-session.stage_started_ms>=kApproachTimeoutMs){
             finish_session("error","Game did not return to map readiness after the raid action; check the game");
@@ -925,11 +956,6 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
-    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kDiscoveryScanMs) {
-        maybe_emit_heartbeat(now_ms);
-        return;
-    }
-    session.last_step_ms = now_ms;
     if (!session.has_anchor) {
         session.has_anchor = true;
         session.anchor_lat = perm.latitude;
@@ -1100,6 +1126,11 @@ void step_verify_pass(int64_t now_ms) {
         quarantine_and_rescan("Timed out waiting for RaidApproachUIController readiness", now_ms);
         return;
     }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kVerifyPassStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
 
     bool ticket_used = false;
     bool remote_used = false;
@@ -1174,17 +1205,6 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
-    // Check if free entry bypassed the ticket modal and went straight to lobby.
-    bool battle_started = false;
-    int players = 0;
-    bool has_cd = false;
-    int64_t cd_ms = 0;
-    if (adapter().poll_lobby_state(session.lobby_ui, battle_started, players, has_cd, cd_ms)) {
-        session.lobby_entered_ms = now_ms;
-        transition_stage(RaidStage::Lobby, now_ms, "lobby", "Entered raid lobby");
-        return;
-    }
-
     if (now_ms - session.stage_started_ms >= kPassConfirmTimeoutMs) {
         adapter().dismiss_modal_ticket(session.ticket_modal.get());
         finish_session("error", "Raid entry did not reach a confirmed lobby; check the game before restarting");
@@ -1195,6 +1215,17 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
     session.last_step_ms = now_ms;
+
+    // Check if free entry bypassed the ticket modal and went straight to lobby.
+    bool battle_started = false;
+    int players = 0;
+    bool has_cd = false;
+    int64_t cd_ms = 0;
+    if (adapter().poll_lobby_state(session.lobby_ui, battle_started, players, has_cd, cd_ms)) {
+        session.lobby_entered_ms = now_ms;
+        transition_stage(RaidStage::Lobby, now_ms, "lobby", "Entered raid lobby");
+        return;
+    }
 
     pgr_auto_raid::EntryCostOption modal_cost{};
     bool coin_flag = false;
@@ -1229,6 +1260,11 @@ void step_confirm_modal_pass(int64_t now_ms) {
 }
 
 void step_lobby(int64_t now_ms) {
+    if (!session.stop_requested && session.last_step_ms != 0 && now_ms - session.last_step_ms < kActionStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
     if (adapter().is_battle_active()) {
         session.uncertain_action = false;
         transition_stage(RaidStage::Battle, now_ms, "battle", "Raid battle in progress");
@@ -1298,6 +1334,17 @@ void step_lobby(int64_t now_ms) {
 void step_resolve(int64_t now_ms);
 
 void step_battle(int64_t now_ms) {
+    if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
+        finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
+        return;
+    }
+    if (session.last_step_ms != 0 && now_ms - session.last_step_ms < kActionStepMs) {
+        maybe_emit_heartbeat(now_ms);
+        return;
+    }
+    session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_battle");
+
     int battle_status = pgr_auto_raid::BATTLE_STATUS_ACTIVE;
     bool advanced = false;
     if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
@@ -1314,10 +1361,6 @@ void step_battle(int64_t now_ms) {
         return;
     }
 
-    if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
-        finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
-        return;
-    }
     maybe_emit_heartbeat(now_ms);
 }
 
@@ -1326,7 +1369,11 @@ void step_battle(int64_t now_ms) {
 // handler, one tap per kDialogueTapMs, as a player would; the results then carry on as usual.
 constexpr int64_t kDialogueTapMs = 400;
 bool tap_invasion_dialogue(int64_t now_ms) {
-    if (!adapter().press_invasion_dialogue || now_ms - session.last_dialogue_tap_ms < kDialogueTapMs) return false;
+    if (!adapter().press_invasion_dialogue ||
+        (session.last_dialogue_check_ms != 0 && now_ms - session.last_dialogue_check_ms < kDialogueTapMs)) {
+        return false;
+    }
+    session.last_dialogue_check_ms = now_ms;
     if (!adapter().press_invasion_dialogue()) return false;
     // Reported once per dialogue (taps come every kDialogueTapMs while it is open).
     if (now_ms - session.last_dialogue_tap_ms > 10000) emit_status(session.command.token, "rewards", "Tapping through a Team GO Rocket dialogue", tracker.completed_raids);
@@ -1336,15 +1383,6 @@ bool tap_invasion_dialogue(int64_t now_ms) {
 
 void step_resolve(int64_t now_ms) {
     if (tap_invasion_dialogue(now_ms)) return;
-    bool shiny = false;
-    int default_ball = 5;
-    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
-        session.boss_shiny = shiny;
-        transition_stage(RaidStage::Encounter, now_ms, "catching",
-                         shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
-        return;
-    }
-
     if (now_ms - session.stage_started_ms >= kResolveTimeoutMs) {
         finish_session("error", "Raid rewards did not finish; check the game before restarting");
         return;
@@ -1354,6 +1392,16 @@ void step_resolve(int64_t now_ms) {
         return;
     }
     session.last_step_ms = now_ms;
+    PGR_SCOPE("raid_resolve");
+
+    bool shiny = false;
+    int default_ball = 5;
+    if (adapter().poll_raid_encounter(session.coord_encounter, session.raid_map_pokemon, shiny, default_ball)) {
+        session.boss_shiny = shiny;
+        transition_stage(RaidStage::Encounter, now_ms, "catching",
+                         shiny ? "Shiny raid boss encountered!" : "Catching raid boss");
+        return;
+    }
 
     int battle_status = pgr_auto_raid::BATTLE_STATUS_UNSET;
     bool advanced = false;
@@ -1381,18 +1429,20 @@ void await_catch_summary(bool shiny,const std::string& message,int64_t now_ms){
 
 void step_catch_summary(const TransportPermission& perm,int64_t now_ms){
     if(tap_invasion_dialogue(now_ms))return;
-    if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
-        handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
-        return;
-    }
     if(now_ms-session.stage_started_ms>=kResolveTimeoutMs){
         finish_session("error","Catch result received, but the game did not return to the map; check the result screen");
         return;
     }
-    if(!session.last_step_ms||now_ms-session.last_step_ms>=kActionStepMs){
-        session.last_step_ms=now_ms;
-        adapter().close_encounter_summary();
+    if(session.last_step_ms!=0 && now_ms-session.last_step_ms<kActionStepMs){
+        maybe_emit_heartbeat(now_ms);
+        return;
     }
+    session.last_step_ms=now_ms;
+    if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
+        handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
+        return;
+    }
+    adapter().close_encounter_summary();
     maybe_emit_heartbeat(now_ms);
 }
 
@@ -1477,6 +1527,7 @@ void step_encounter(uint64_t tid, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
+    PGR_SCOPE("raid_enc_act");
 
     bool shiny = false;
     int default_ball = 5;
@@ -1640,7 +1691,10 @@ bool pgr_auto_raid_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata) {
     }
     struct BusyGuard {
         BusyGuard() { busy = true; }
-        ~BusyGuard() { busy = false; }
+        ~BusyGuard() {
+            tick_encounter_gui.reset();
+            busy = false;
+        }
     } guard;
 
     owner = tid;
@@ -1700,10 +1754,12 @@ namespace {  // same unnamed namespace as the helpers and the forward declaratio
 // Where the Pokemon was: the caught MapPokemon's own location (get_Location, a Niantic.LatLng), not the
 // player's. Hand throws are reported from inside the ball hook, where no managed call is made, so their
 // encounter's MapPokemon is looked up on the next tick instead (need_encounter).
-struct CatchRecordPending{Root response;std::string kind;uint64_t id=0;int64_t since=0;bool placed=false,need_encounter=false;double lat=0,lon=0;};
+struct CatchRecordPending{Root response;std::string kind;uint64_t id=0,encounter_id=0;int64_t since=0;bool placed=false,need_encounter=false;double lat=0,lon=0;};
 std::vector<CatchRecordPending> catch_records;
 uint64_t catch_record_sent[64]{};
 int catch_record_next=0;
+uint64_t encounter_record_sent[256]{};
+int encounter_record_next=0;
 
 std::string catch_kind_of_class(const std::string& cls){
     if(cls.find("Raid")!=std::string::npos)return "raid";
@@ -1716,7 +1772,18 @@ std::string catch_kind_of_class(const std::string& cls){
     return "other";
 }
 
+bool is_wild_encounter_kind(const std::string& kind){
+    return kind=="wild"||kind=="incense"||kind=="lure";
+}
+
 bool catch_record_was_sent(uint64_t id){for(uint64_t sent:catch_record_sent)if(id&&sent==id)return true;return false;}
+bool encounter_record_was_sent(uint64_t id){for(uint64_t sent:encounter_record_sent)if(id&&sent==id)return true;return false;}
+
+uint64_t map_pokemon_encounter_id(void* target){
+    if(!target)return 0;
+    try{return unbox_val<uint64_t>(call_obj(target,"get_EncounterId"));}
+    catch(...){return 0;}
+}
 
 bool map_pokemon_place(void* target,double& lat,double& lon){
     if(!target)return false;
@@ -1751,19 +1818,18 @@ void catch_record_queue(void* response,const std::string& kind,void* target=null
     if(catch_record_was_sent(id))return;
     if(catch_records.size()>=16)catch_records.erase(catch_records.begin());  // oldest gives way
     CatchRecordPending pending;pending.response=Root(response);pending.kind=kind;pending.id=id;pending.since=clock_ms();
+    pending.encounter_id=map_pokemon_encounter_id(target);
     pending.placed=map_pokemon_place(target,pending.lat,pending.lon);
     pending.need_encounter=!target&&need_encounter;
     catch_records.push_back(std::move(pending));
 }
 
-// Reads the caught Pokemon and emits the record once per caught id.
-void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
-    const std::string& kind=p.kind;
-    if(!pk||!id||catch_record_was_sent(id))return;
-    catch_record_sent[catch_record_next]=id;catch_record_next=(catch_record_next+1)%64;
+bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind,uint64_t encounter_id,bool placed,double lat,double lon){
+    if(!pk)return false;
     auto i32=[&](const char* getter){return unbox_val<int32_t>(call_obj(pk,getter));};
     const int dex=i32("get_PokemonId"),cp=i32("get_Cp");
     const int atk=i32("get_IndividualAttack"),def=i32("get_IndividualDefense"),sta=i32("get_IndividualStamina");
+    if(dex<1||dex>1025||cp<10||atk<0||atk>15||def<0||def>15||sta<0||sta>15)return false;
     const float cpm=unbox_val<float>(call_obj(pk,"get_CpMultiplier"));
     const float extra=unbox_val<float>(call_obj(pk,"get_AdditionalCpMultiplier"));
     int form=0,costume=0;bool shiny=false;
@@ -1774,14 +1840,67 @@ void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
         form=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Form"));
         costume=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Costume"));
     }
+    char eid_part[48]="";
+    if(encounter_id)std::snprintf(eid_part,sizeof(eid_part),",\"eid\":\"%llu\"",static_cast<unsigned long long>(encounter_id));
     char place[80]="";
-    if(p.placed)std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",p.lat,p.lon);
-    char json[400];
-    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s}",
-        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),place);
-    auto tr=transport();if(!tr||!tr->emit)return;
-    PgrRuntimeTransportString strings[]={{"catch-record",12},{json,uint32_t(std::strlen(json))}};
+    if(placed&&std::isfinite(lat)&&std::isfinite(lon)&&std::fabs(lat)<=90&&std::fabs(lon)<=180&&!(lat==0&&lon==0))
+        std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
+    char json[480];
+    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s%s}",
+        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),eid_part,place);
+    auto tr=transport();if(!tr||!tr->emit)return false;
+    PgrRuntimeTransportString strings[]={{event_kind,uint32_t(std::strlen(event_kind))},{json,uint32_t(std::strlen(json))}};
     tr->emit(19,nullptr,0,strings,2);
+    return true;
+}
+
+// Reads the caught Pokemon and emits the record once per caught id.
+void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
+    if(!pk||!id||catch_record_was_sent(id))return;
+    catch_record_sent[catch_record_next]=id;catch_record_next=(catch_record_next+1)%64;
+    emit_pokemon_record("catch-record",pk,p.kind,p.encounter_id,p.placed,p.lat,p.lon);
+}
+
+// Extracts the confirmed PokemonProto from a map Pokemon's stored *EncounterOutProto (never preview data).
+Root extract_confirmed_encounter(void* target,bool& placed,double& lat,double& lon){
+    void* k=obj_klass(target);
+    void* iter=nullptr;
+    while(void* f=fn<void*(*)(void*,void**)>(exp_sym("class_get_fields"))(k,&iter)){
+        if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
+        const std::string tname=type_name_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));
+        if(tname!="Holoholo.Rpc.EncounterOutProto"&&tname!="Holoholo.Rpc.IncenseEncounterOutProto"&&tname!="Holoholo.Rpc.DiskEncounterOutProto")continue;
+        void* resp=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(target,f,&resp);
+        if(!resp)continue;
+        Root r(resp);
+        void* rk=obj_klass(r.get());
+        if(tname=="Holoholo.Rpc.EncounterOutProto"){
+            void* sf=find_field_by_name_checked(rk,"Status");
+            void* sk=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(sf));
+            if(read_field_val<int32_t>(r.get(),sf)!=read_enum_literal(sk,"EncounterSuccess"))continue;
+            Root wild(read_field_val<void*>(r.get(),find_field_by_name_checked(rk,"Pokemon","Holoholo.Rpc.WildPokemonProto")));
+            if(!wild)continue;
+            void* wk=obj_klass(wild.get());
+            const double wlat=read_field_val<double>(wild.get(),find_field_by_name_checked(wk,"Latitude","System.Double"));
+            const double wlon=read_field_val<double>(wild.get(),find_field_by_name_checked(wk,"Longitude","System.Double"));
+            if(std::isfinite(wlat)&&std::isfinite(wlon)&&std::fabs(wlat)<=90&&std::fabs(wlon)<=180&&!(wlat==0&&wlon==0)){lat=wlat;lon=wlon;placed=true;}
+            return Root(read_field_val<void*>(wild.get(),find_field_by_name_checked(wk,"Pokemon","Holoholo.Rpc.PokemonProto")));
+        }
+        void* rf=find_field_by_name_checked(rk,"Result");
+        void* ek=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(rf));
+        const char* ok_name=(tname=="Holoholo.Rpc.IncenseEncounterOutProto")?"IncenseEncounterSuccess":"Success";
+        if(read_field_val<int32_t>(r.get(),rf)!=read_enum_literal(ek,ok_name))continue;
+        if(!placed)placed=map_pokemon_place(target,lat,lon);
+        return Root(read_field_val<void*>(r.get(),find_field_by_name_checked(rk,"Pokemon","Holoholo.Rpc.PokemonProto")));
+    }
+    return Root();
+}
+
+void emit_encounter_record(uint64_t encounter_id,void* pk,const std::string& kind,bool placed,double lat,double lon){
+    if(!pk||!encounter_id||!is_wild_encounter_kind(kind)||encounter_record_was_sent(encounter_id))return;
+    if(emit_pokemon_record("encounter-record",pk,kind,encounter_id,placed,lat,lon)){
+        encounter_record_sent[encounter_record_next]=encounter_id;
+        encounter_record_next=(encounter_record_next+1)%256;
+    }
 }
 
 void pump_catch_records(uint64_t tid){
@@ -1796,6 +1915,7 @@ void pump_catch_records(uint64_t tid){
         Root found=encounter_map_pokemon();if(!found)continue;
         const std::string from_class=catch_kind_of_class(obj_class_name(found.get()));
         if(p.kind=="encounter"||from_class=="research")p.kind=from_class;  // a Max ball keeps "max" unless it is a reward
+        if(!p.encounter_id)p.encounter_id=map_pokemon_encounter_id(found.get());
         p.placed=map_pokemon_place(found.get(),p.lat,p.lon);
     }
     Root bag=resolve_di_service("Niantic.Holoholo","IPokemonBag");if(!bag)return;
@@ -1842,6 +1962,28 @@ extern "C" void pgr_catch_record(void* response,void* target,const char* kind){
 extern "C" void pgr_catch_record_pokemon(uint64_t caught_id,void* pokemon){
     if(!boot_ready||!pokemon||owner!=static_cast<uint64_t>(gettid()))return;
     try{catch_record_pokemon(caught_id,pokemon);}catch(...){}
+}
+// Called by wild/scanned encounter paths (shiny_scan, shundo, iv_display) on the Unity owner thread.
+extern "C" void pgr_encounter_record(uint64_t encounter_id,void* pokemon,const char* kind,int placed,double lat,double lon){
+    if(!boot_ready||!pokemon||!encounter_id||owner!=static_cast<uint64_t>(gettid()))return;
+    try{emit_encounter_record(encounter_id,pokemon,kind?kind:"wild",placed!=0,lat,lon);}catch(...){}
+}
+// Called by VGP+ and non-wild map encounter paths with a MapPokemon target (and optional confirmed PokemonProto).
+extern "C" void pgr_encounter_record_map(void* target,void* pokemon){
+    if(!boot_ready||!target||owner!=static_cast<uint64_t>(gettid()))return;
+    try{
+        const std::string kind=catch_kind_of_class(obj_class_name(target));
+        if(!is_wild_encounter_kind(kind))return;
+        const uint64_t eid=map_pokemon_encounter_id(target);
+        if(!eid||encounter_record_was_sent(eid))return;
+        double lat=0,lon=0;bool placed=false;
+        Root extracted;
+        void* pk=pokemon;
+        if(!pk){extracted=extract_confirmed_encounter(target,placed,lat,lon);pk=extracted.get();}
+        if(!pk)return;
+        if(!placed)placed=map_pokemon_place(target,lat,lon);
+        emit_encounter_record(eid,pk,kind,placed,lat,lon);
+    }catch(...){}
 }
 
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {

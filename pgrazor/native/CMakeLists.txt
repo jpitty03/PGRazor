@@ -148,6 +148,7 @@ add_library(pgrazor_core SHARED
   auto_raid.cpp
   research.cpp
   session_stats.cpp
+  scene_cache.cpp
   route_gift.cpp
   storage_iv.cpp
   iv_panel.cpp
@@ -160,25 +161,28 @@ add_library(pgrazor_core SHARED
   heal.cpp
   auto_boost.cpp
   egg_preview.cpp
+  nearby_snapshot.cpp
   auto_rocket.cpp
   auto_max.cpp
   stamp_rally.cpp
   shundo.cpp
   shiny_scan.cpp
   battery.cpp
+  conceal_username.cpp
   pvp_rank.cpp
   pvp_keep.cpp
   remote_gym.cpp
   incense_guard.cpp
   batch_evolution.cpp
   evolve_transfer.cpp
+  pokemon_dump.cpp
   gym_runtime.cpp
   gym_repeat.cpp
   jni_core.cpp)
 
 target_sources(pgrazor_core PRIVATE events/event_collector.cpp)
 set_source_files_properties(events/event_collector.cpp evolve_transfer.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
-set_source_files_properties(auto_raid.cpp gift_batch.cpp dailies.cpp research.cpp session_stats.cpp route_gift.cpp storage_iv.cpp iv_panel.cpp ar_values.cpp catch_chance.cpp cutscene_skip.cpp rocket_swap.cpp smart_battle.cpp max_orbs.cpp heal.cpp auto_boost.cpp egg_preview.cpp auto_rocket.cpp auto_max.cpp stamp_rally.cpp shundo.cpp shiny_scan.cpp battery.cpp remote_gym.cpp incense_guard.cpp batch_evolution.cpp gym_runtime.cpp gym_repeat.cpp buddy_emotion.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+set_source_files_properties(auto_raid.cpp gift_batch.cpp dailies.cpp research.cpp session_stats.cpp route_gift.cpp storage_iv.cpp iv_panel.cpp ar_values.cpp catch_chance.cpp cutscene_skip.cpp rocket_swap.cpp smart_battle.cpp max_orbs.cpp heal.cpp auto_boost.cpp egg_preview.cpp nearby_snapshot.cpp auto_rocket.cpp auto_max.cpp stamp_rally.cpp shundo.cpp shiny_scan.cpp battery.cpp remote_gym.cpp incense_guard.cpp batch_evolution.cpp conceal_username.cpp pokemon_dump.cpp gym_runtime.cpp gym_repeat.cpp buddy_emotion.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
 
 target_include_directories(pgrazor_core PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}
@@ -201,6 +205,7 @@ target_link_options(pgrazor_core PRIVATE
   "-Wl,--version-script=${PGRAZOR_VERSION_SCRIPT}" # export only JNI_OnLoad + pgrazor_native_api
   "-Wl,--exclude-libs,ALL"                         # keep Dobby's static symbols unexported
   "-Wl,-z,defs"                                    # no undefined symbols at link time
+  "-Wl,-z,max-page-size=16384"                     # loadable on 16 KB page devices (NDK r27 defaults to 4 KB)
   "-Wl,--gc-sections")
 set_target_properties(pgrazor_core PROPERTIES LINK_DEPENDS "${PGRAZOR_VERSION_SCRIPT}")
 

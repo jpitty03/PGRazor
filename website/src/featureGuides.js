@@ -221,6 +221,7 @@ export const featureGuides = [
       'Evolve before transferring covers new catches only and needs Transfer on. It spends candy on ordinary evolutions, never items, and keep rules still apply; if a Pokémon cannot evolve it is transferred as usual.',
       'Species pickers can be browsed by category, such as Legendary, Mega-capable, or second- and third-stage evolutions.',
       'The custom list and the overlay state are saved across restarts and included in settings backups.',
+      'Unreleased: under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and a CP-sorted PvPoke CSV with a header row in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',
     ],
   },
   {
@@ -409,7 +410,7 @@ export const featureGuides = [
       'Read the warning first: constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.',
       'Open Automation and choose Shundo Sniper (Experimental).',
       'Pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
-      'Optionally limit it with Shundo Sniper species, and set Time between teleports.',
+      'Optionally limit it with Shundo Sniper species, and set Time between teleports and, in unreleased builds, LivePokeMap refresh (5 minutes by default).',
       'Turn on Shundo Sniper. Its card shows progress; tap Dark to black out the screen and save battery, and tap the screen to bring the game back.',
     ],
     notes: [
@@ -687,7 +688,7 @@ export const featureGuides = [
     notes: [
       'LivePokeMap needs a separate, active, paid subscription; it is not included. Its My Shinies tab was removed because LivePokeMap no longer offers it.',
       'The session token is stored encrypted with Android Keystore and the password is never saved; Logout removes the token.',
-      'Refresh stops when the feed closes or the app leaves the foreground. Remote sightings can expire and are separate from locations the game loads.',
+      'Refresh stops when the feed closes or the app leaves the foreground; in unreleased builds, automatic refresh also pauses on Global so Global refreshes only when you tap Refresh. Remote sightings can expire and are separate from locations the game loads.',
       'Both feeds use each service’s observed web interface, which may change; access depends on your account and their service.',
     ],
   },
@@ -724,6 +725,7 @@ export const featureGuides = [
       'Use Settings > Accounts & Backup > Export / import settings to save a JSON file and restore it on another phone or after reinstalling.',
     ],
     notes: [
+      'Unreleased: under Display & Performance > Interface, Conceal username replaces your trainer name in game UI with the default or a custom alphanumeric name up to 24 characters.',
       'When a parent control is off, its dependent settings are grayed out but keep their saved choices (for example VGP+ under the VGP overlay, and the lowest-CP fallback under Auto-deploy).',
       'The backup includes feature preferences, speed, favorites, map layers, Feed filters/presets, and overlay positions.',
       'Login tokens, current location, cooldown history, and active routes are excluded, and import leaves VGP off.',

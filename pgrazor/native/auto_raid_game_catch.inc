@@ -96,12 +96,10 @@ void real_validate_catch_bindings() {
 // ============================================================================================
 Root resolve_live_encounter_state() {
     // Primary: the shared encounter GUI controller is a live MonoBehaviour during any encounter.
-    if (void* gui_k = resolve_class_optional("Niantic.Holoholo.Encounter", "EncounterGuiController")) {
-        if (Root gui = find_live_unity_object(gui_k)) {
-            if (find_method_in_hierarchy(obj_klass(gui.get()), "buqq", 0)) {
-                if (Root st = Root(call_obj(gui.get(), "buqq", 0))) {
-                    if (obj_class_name(st.get()) == "EncounterState") return st;
-                }
+    if (Root gui = find_tick_encounter_gui()) {
+        if (find_method_in_hierarchy(obj_klass(gui.get()), "buqq", 0)) {
+            if (Root st = Root(call_obj(gui.get(), "buqq", 0))) {
+                if (obj_class_name(st.get()) == "EncounterState") return st;
             }
         }
     }
@@ -142,6 +140,7 @@ bool real_poll_raid_encounter(Root& io_state, Root& io_pokemon, bool& shiny, int
 }
 
 Root real_submit_raid_throw(void* state, void* pokemon, int ball) {
+    PGR_SCOPE("raid_throw");
     require(state && state==session.coord_encounter.get() && pokemon==session.raid_map_pokemon.get()
             && unity_obj_alive(pokemon),"Raid catch owner unavailable");
     require(ball>0 && (ball==g_premier_ball || ball==g_beast_ball),"Raid ball not authorized");
@@ -190,7 +189,7 @@ bool real_ensure_berry_ready() {
 Root owned_berry_interaction(void* state,void* pokemon) {
     require(state && state==session.coord_encounter.get() && pokemon && pokemon==session.raid_map_pokemon.get(),
             "Raid berry owner unavailable");
-    Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+    Root gui=find_tick_encounter_gui();
     if(!gui)return {};
     Root owner(call_obj(gui.get(),"buqq",0));
     require(owner && owner.get()==state,"Raid berry belongs to another encounter");
@@ -222,6 +221,7 @@ bool real_inspect_raid_berry(void* state,void* pokemon,RaidBerrySnapshot& out) {
 }
 
 Root real_submit_raid_berry(void* state,void* pokemon,int item) {
+    PGR_SCOPE("raid_berry");
     require(item==701 || item==706,"Unauthorized raid berry");
     Root interaction=owned_berry_interaction(state,pokemon);
     require(interaction && interaction.get()==session.berry_interaction.get(),"Raid berry interaction changed");

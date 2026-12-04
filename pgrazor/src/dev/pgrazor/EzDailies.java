@@ -49,6 +49,8 @@ public final class EzDailies {
     public static boolean running() { synchronized (LOCK) { return running; } }
     /** True while the Team Leader training step runs. */
     public static boolean trainingRunning() { synchronized (LOCK) { return running && current == Step.LEADER.ordinal(); } }
+    /** True while the Daily Route step runs. */
+    public static boolean routeRunning() { synchronized (LOCK) { return running && current == Step.ROUTE.ordinal(); } }
     public static String status() { synchronized (LOCK) { return message; } }
     /** The last result line for a step, or "Done today", or "". */
     public static String result(Step step) {

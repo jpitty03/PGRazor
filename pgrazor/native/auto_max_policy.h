@@ -131,6 +131,7 @@ inline double distance_m(double lat1, double lon1, double lat2, double lon2) {
 struct Candidate {
     std::string key;         // station id + battle seed: a new battle at the same Power Spot is a new target
     std::string station_id;
+    std::string name;
     double lat = 0.0, lon = 0.0;
     int tier = -1;
     int level = 0;           // raw BreadBattleLevel

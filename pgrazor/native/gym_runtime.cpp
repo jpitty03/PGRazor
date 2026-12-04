@@ -1,4 +1,5 @@
 #include "game_bindings.h"
+#include "scene_cache.h"
 #include "gym_automation.h"
 #include "gym_feed_binding.h"
 #include "shared_metadata.h"
@@ -74,7 +75,7 @@ std::string string(void *o){if(!o)return {};require(klass(o)==cls("System","Stri
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(void *contract){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(contract);void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -326,9 +327,27 @@ int open_slots(Root &gym){
 }
 // A nearby friendly gym with a free slot that a defender can be placed in now, other than skip. Placing a
 // defender comes before feeding berries anywhere.
+// The loaded gyms. Listing them is a full scene search, so one result serves every reader within the same
+// quarter second (a scan asks twice), and the unsorted search is used when the game has it.
+uintptr_t kept=0;uint64_t kept_at=0;  // a plain handle: nothing to run at exit
+// Called at the top of every tick, so the list is never held past the scan that asked for it.
+void release_gyms(bool force=false){
+ if(!kept)return;
+ const uint64_t now=force?0:clock_ms();
+ if(force||now<kept_at||now-kept_at>=250){fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(kept);kept=0;}
+}
+Root list_gyms(){
+ const uint64_t at=clock_ms();
+ if(kept&&at>=kept_at&&at-kept_at<250){void *array=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(kept);if(array)return Root(array);}
+ if(kept){fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(kept);kept=0;}
+ Root type=type_object(cls("Niantic.Holoholo.Gym","MapGym"));int32_t unsorted=0;void *args[]={type.get(),&unsorted};
+ void *fast=pgr_scene_find_all_method();
+ Root found(invoke(fast?fast:h(H_VGP_M_FIND_ALL),nullptr,args));if(!found)return Root();
+ kept=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(found.get(),0);kept_at=at;return found;
+}
 bool find_open_gym(const Permission &p,uint64_t now,const std::string &skip,Root *out,std::string *out_id){
  if(!p.settings.deploy||now<no_defender_until)return false;
- Root type=type_object(cls("Niantic.Holoholo.Gym","MapGym"));void *args[]={type.get()};Root gyms(invoke(h(H_VGP_M_FIND_ALL),nullptr,args));if(!gyms)return false;
+ Root gyms=list_gyms();if(!gyms)return false;
  size_t n=fn<size_t(*)(void*)>(exp("array_length"))(gyms.get());require(n<=2048,"gym array bound");
  for(size_t i=0;i<n;i++){Root gym(*reinterpret_cast<void**>(static_cast<char*>(gyms.get())+32+i*8));
   if(!gym_valid(gym,p,nullptr,nullptr,true))continue;
@@ -370,9 +389,11 @@ void poll(const Permission &p){
   if(pending.canceled){clear_pending();return;}
   // Feeding a gym with no room for a defender: move on as soon as a nearby gym has a free slot.
   static uint64_t open_check=0;
-  if(p.settings.deploy&&now>=open_check&&(defenders().size()>=6||!history.deploy_allowed(pending.id,now))){
-   open_check=now+3000;Root open;std::string open_id;
-   if(find_open_gym(p,now,pending.id,&open,&open_id)){clear_pending();next_scan=now;event("Gym with a free slot nearby; placing a defender first");return;}
+  if(p.settings.deploy&&now>=open_check&&now>=no_defender_until&&(defenders().size()>=6||!history.deploy_allowed(pending.id,now))){
+   if(pgr_scene_claim()){
+    open_check=now+3000;Root open;std::string open_id;
+    if(find_open_gym(p,now,pending.id,&open,&open_id)){clear_pending();next_scan=now;event("Gym with a free slot nearby; placing a defender first");return;}
+   }
   }
   if(now<next_scan)return;
   act(p);return;}
@@ -448,7 +469,7 @@ void discover(const Permission &p){
    inspected[open_id]=now+60000;
    request_gym_details();event("Reading nearby gym with a free slot");return;
   }}
- Root type=type_object(cls("Niantic.Holoholo.Gym","MapGym"));void *args[]={type.get()};Root gyms(invoke(h(H_VGP_M_FIND_ALL),nullptr,args));if(!gyms)return;
+ Root gyms=list_gyms();if(!gyms)return;
  size_t n=fn<size_t(*)(void*)>(exp("array_length"))(gyms.get());require(n<=2048,"gym array bound");
  std::string nearest_reason;double nearest=1e30;bool nearby_waiting=false,reserves_held=false;int can_feed=-1;  // -1: not read yet
  for(size_t i=0;i<n;i++){Root gym(*reinterpret_cast<void**>(static_cast<char*>(gyms.get())+32+i*8));std::string why;double meters=1e30;
@@ -482,20 +503,31 @@ void discover(const Permission &p){
 void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
+ release_gyms();
  try{
   auto p=permission();if(remote_hold)p.allowed=false;if(p.valid_config&&!p.settings.deploy&&!p.settings.feed&&!p.settings.spin){paused=false;resume_at=0;}
   if(paused&&resume_at&&clock_ms()>=resume_at){paused=false;resume_at=0;}
   if(!initialized){if(!p.allowed||paused)return;auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"runtime bootstrap");md=metadata;require(md,"shared metadata");owner=tid;validate_bindings();initialized=true;}
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner not attached");
-  if(p.allowed){Root player=resolve("Niantic.Holoholo","IPlayerService");if(!player){if(pending.phase)pending.canceled=true;return;}std::string id=string(call(player.get(),"get_PlayerId"));if(id.empty())return;
-   if(account!=id){clear_pending();account=id;history=History{};inspected.clear();reserved.clear();no_defender_until=0;}}
+  if(p.allowed){
+   // The account check walks the scene to find the player service: once a second, not every frame.
+   static uint64_t account_checked=0;static bool account_ok=false;const uint64_t checked_at=clock_ms();
+   if(!account_checked||checked_at-account_checked>=1000||checked_at<account_checked){
+    account_checked=checked_at;account_ok=false;
+    Root player=resolve("Niantic.Holoholo","IPlayerService");if(!player){if(pending.phase)pending.canceled=true;return;}std::string id=string(call(player.get(),"get_PlayerId"));if(id.empty())return;
+    if(account!=id){clear_pending();account=id;history=History{};inspected.clear();reserved.clear();no_defender_until=0;}
+    account_ok=true;
+   }else if(!account_ok)return;
+  }
   if(pending.phase){poll(p);return;}
   if(paused)return;if(!p.allowed){event(p.settings.deploy||p.settings.feed||p.settings.spin?"Waiting for map readiness":"Off");return;}
-  auto now=clock_ms();if(now<next_scan)return;next_scan=now+3000;
+  auto now=clock_ms();if(now<next_scan)return;
+  if(!pgr_scene_claim())return;  // another scene search already ran this frame: next frame
+  next_scan=now+3000;
   discover(p);
  }catch(const UnsentRequest &e){recover_unsent(e.where);}catch(const Failure &e){paused=true;clear_pending();event(std::string("Paused: ")+e.where);}catch(...){paused=true;clear_pending();event("Paused: gym automation failure");}
 }
-void pgr_gym_stop(uint64_t tid){if(initialized&&tid==owner&&tid==uint64_t(gettid())){clear_pending();paused=true;}}
+void pgr_gym_stop(uint64_t tid){if(initialized&&tid==owner&&tid==uint64_t(gettid())){clear_pending();release_gyms(true);paused=true;}}
 
 void pgr_gym_remote_hold(bool hold){remote_hold=hold;}
 pgr_gym::History *pgr_gym_remote_history(const std::string &player){

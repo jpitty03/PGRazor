@@ -267,11 +267,12 @@ void next(int64_t now,const std::string &why){
 }
 
 // --- Game reads -----------------------------------------------------------------------------
-struct StationFields {void *id,*lat,*lng,*details,*player_status,*available,*inactive,*d_seed,*d_end,*d_level,*d_pokemon,*d_complete;int32_t completed=-1;};
+struct StationFields {void *id,*name,*lat,*lng,*details,*player_status,*available,*inactive,*d_seed,*d_end,*d_level,*d_pokemon,*d_complete;int32_t completed=-1;};
 StationFields &station_fields(){
  static StationFields f{};static bool ok=false;if(ok)return f;
  void *k=cls("Niantic.Holoholo.Bread","StationProto"),*d=cls("Niantic.Holoholo.Bread","BreadBattleDetailProto");
  f.id=field_info(k,"Id");f.lat=field_info(k,"Lat");f.lng=field_info(k,"Lng");f.details=field_info(k,"BattleDetails");
+ try{f.name=field_info(k,"Name");}catch(const Failure&){f.name=nullptr;}
  f.player_status=field_info(k,"PlayerBattleStatus");f.available=field_info(k,"IsBreadBattleAvailable");f.inactive=field_info(k,"IsInactive");
  f.d_seed=field_info(d,"BreadBattleSeed");f.d_end=field_info(d,"BattleWindowEndMs");f.d_level=field_info(d,"BattleLevel");
  f.d_pokemon=field_info(d,"BattlePokemon");f.d_complete=field_info(d,"Complete");
@@ -295,6 +296,7 @@ bool read_battle(void *proto,int64_t wall,Candidate &c){
  c.end_ms=end;
  if(void *pk=read<void*>(d,f.d_pokemon)){try{c.species=unbox<int32_t>(call(pk,"get_PokemonId"));}catch(const Failure&){c.species=0;}}
  c.station_id=text(read<void*>(proto,f.id));
+ if(f.name){try{c.name=text(read<void*>(proto,f.name));}catch(const Failure&){c.name.clear();}}
  c.key=c.station_id+"|"+std::to_string(read<int64_t>(d,f.d_seed));
  c.lat=read<double>(proto,f.lat);c.lon=read<double>(proto,f.lng);
  return !c.station_id.empty();
@@ -844,4 +846,37 @@ bool pgr_auto_max_between_battles(){
 }
 bool pgr_auto_max_vgp_window(){
  return pgr_auto_max_between_battles()&&session.command.walk&&!session.vgp_closed;
+}
+size_t pgr_auto_max_nearby_stations(uint64_t tid,PgrNearbyStation* out,size_t max_out){
+ if(!out||max_out==0||busy||!tid||tid!=uint64_t(gettid()))return 0;
+ if(owner&&owner!=tid)return 0;
+ struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ owner=tid;
+ try{
+  if(!ready){
+   auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));
+   boot.version=1;boot.size=sizeof(boot);
+   require(api&&api->snapshot(&boot)==0,"Runtime unavailable");
+   ready=true;
+  }
+  if(!boot.runtime.thread_current||fn<void*(*)()>(boot.runtime.thread_current)()==nullptr)return 0;
+  std::vector<Candidate> found;
+  scan(&found,nullptr);
+  std::set<std::string> seen;
+  size_t count=0;
+  for(const Candidate &c:found){
+   if(count>=max_out)break;
+   if(c.station_id.empty()||!valid_coordinates(c.lat,c.lon))continue;
+   if(!seen.insert(c.station_id).second)continue;
+   PgrNearbyStation &dst=out[count++];
+   std::memset(&dst,0,sizeof(dst));
+   std::snprintf(dst.id,sizeof(dst.id),"%s",c.station_id.c_str());
+   if(!c.name.empty())std::snprintf(dst.name,sizeof(dst.name),"%s",c.name.c_str());
+   dst.lat=c.lat;dst.lon=c.lon;
+   dst.level=(c.tier>=TIER_1&&c.tier<=TIER_GIGANTAMAX)?(c.tier+1):0;
+   dst.species=c.species>0?c.species:0;
+   dst.end_ms=c.end_ms>0?c.end_ms:0;
+  }
+  return count;
+ }catch(...){return 0;}
 }

@@ -54,6 +54,8 @@ public class Control {
  public static double currentLongitude(){return engine.longitude;}
  public static void walkRoute(double[][] points){walks++;engine.walkRoute(points);}
  public static void saveState(){saves++;}
+ public static int settingsSaves;
+ public static void saveSettings(){settingsSaves++;}
  public static void setVgpEnabled(boolean value){vgp=value;}
  public static android.app.Activity accountActivity(){return new android.app.Activity();}
  public static boolean overlaysHidden(){return false;}

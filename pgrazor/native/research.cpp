@@ -1,4 +1,5 @@
 #include "research.h"
+#include "scene_cache.h"
 #include "game_bindings.h"
 #include "research_policy.h"
 #include "shared_metadata.h"
@@ -30,7 +31,7 @@ void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 uint64_t owner=0;bool busy=false,ready=false;
-constexpr uint64_t kScanMs=2000,kRetryMs=10000,kTimeoutMs=20000,kGapMs=1500,kWindowMs=600000;
+constexpr uint64_t kScanMs=5000,kOffScanMs=15000,kRetryMs=10000,kTimeoutMs=20000,kGapMs=1500,kWindowMs=600000;
 // Claims, removals and encounter catches all count; an event that hands out a task per stop needs room.
 constexpr unsigned kMaxQuests=200,kMaxActionsPerWindow=80;
 uint64_t clock_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
@@ -91,7 +92,7 @@ Root managed_string(const std::string &s){return Root(fn<void*(*)(const char*)>(
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
 Root resolve(const char *ns,const char *name){
- Root type=type_object(h(H_IL_MAP));void *args[]={type.get()};Root map(invoke(h(H_IL_FIND_M),nullptr,args));if(!map)return {};
+ Root map(pgr_scene_map(h(H_IL_MAP),h(H_IL_FIND_M)));if(!map)return {};
  Root container(invoke(h(H_IL_CONTAINER_M),map.get()));if(!container)return {};
  Root target=type_object(cls(ns,name));void *resolve_args[]={target.get()};return Root(invoke(h(H_IL_RESOLVE_M),container.get(),resolve_args));
 }
@@ -367,11 +368,13 @@ void step(uint64_t tid){
  if(st.enc!=E_IDLE){poll_encounter(tid);return;}
  if(st.promise){poll(tid);return;}
  const uint64_t now=clock_ms();if(now<st.next_scan)return;st.next_scan=now+kScanMs;
- // A switched account rebuilds every service and forgets its quests. Checked with each scan (every 2 s),
+ // A switched account rebuilds every service and forgets its quests. Checked with each scan (every 5 s),
  // not every frame: a managed call and a string copy per frame for something that rarely changes.
  if(text(call(st.player.get(),"get_PlayerId"))!=st.account){st=State{};return;}
  const auto c=config();const auto quests=field_research();
- if(!c.valid||(!c.claim&&!c.remove&&!c.catch_encounters)||now<st.next_action)return;
+ // With nothing switched on the scan only keeps the task list for Settings current.
+ if(!c.valid||(!c.claim&&!c.remove&&!c.catch_encounters)){st.next_scan=now+kOffScanMs;return;}
+ if(now<st.next_action)return;
  if(now-st.window>=kWindowMs){st.window=now;st.actions=0;st.capped=false;}
  if(st.actions>=kMaxActionsPerWindow){
   if(!st.capped){st.capped=true;const uint64_t left=(st.window+kWindowMs-now+999)/1000;

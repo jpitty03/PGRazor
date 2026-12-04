@@ -10,6 +10,10 @@
 #include "incubation.h"
 
 #include <atomic>
+// Optional host hook: the live map scene context (or nullptr) without a scene search per lookup.
+// 1 = answered (*out, nullptr when no map is loaded); 0 = not available here: search with m_find.
+static std::atomic<int (*)(void *map_class, void *find_method, void **out)> g_map_source{nullptr};
+extern "C" void pgr_incubation_map_source(int (*source)(void *map_class, void *find_method, void **out)) { g_map_source.store(source); }
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -341,7 +345,9 @@ void orchestrate(uint64_t now, uint64_t deadline, int longest) {
     {
         void *map_params[1] = { map_type_h.target() };
         if (!map_params[0]) { err = true; goto fail; }
-        void *map = invoke(g_config.m_find, nullptr, map_params, &err);
+        int (*const map_source)(void *, void *, void **) = g_map_source.load();
+        void *map = nullptr;
+        if (!map_source || !map_source(g_config.class_map, g_config.m_find, &map)) map = invoke(g_config.m_find, nullptr, map_params, &err);
         if (err) goto fail;
         if (map == nullptr) return;                        // no map yet (not an error)
         map_h.set(map, &err); if (err) goto fail;

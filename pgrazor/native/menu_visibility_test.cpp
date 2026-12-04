@@ -9,7 +9,22 @@ namespace {
 bool state=false,fail=false,reject=false;
 bool top=true,visible=true,opened_state=true,fail_root=false;
 int opens=0,closes=0,roots=0,dismisses=0;
-void *call(const void *method,void *self,void**,void **ex){assert(self==&state);if(fail)*ex=&state;return method?const_cast<void*>(method):&state;}
+// Fake GUI stack: a layer service whose top GUI is a toast or another screen, above the map controls.
+int service_object=0,toast_object=0,screen_object=0,toast_class=0,screen_class=0,service_class=0;
+int top_marker=0,any_marker=0,layer_marker=0,field_marker=0;
+void *top_object=&toast_object;
+int32_t menu_layer=2,toast_layer=8;
+bool layer_guis[16]={},no_service=false;
+void *call(const void *method,void *self,void **args,void **ex){
+ if(fail){*ex=&state;return nullptr;}
+ if(method==&top_marker){assert(self==&service_object);return top_object;}
+ if(method==&any_marker){assert(self==&service_object);return &layer_guis[*static_cast<int32_t*>(args[0])];}
+ if(method==&layer_marker)return self==&state?&menu_layer:&toast_layer;
+ assert(self==&state);return method?const_cast<void*>(method):&state;
+}
+void read_field(void *self,const void *field,void *out){assert(self==&state&&field==&field_marker);*static_cast<void**>(out)=no_service?nullptr:&service_object;}
+void *class_of_object(void *object){return object==&toast_object?static_cast<void*>(&toast_class):object==&screen_object?static_cast<void*>(&screen_class):static_cast<void*>(&service_class);}
+bool is_assignable(const void *klass,const void *other){return klass==other;}
 void *unbox_value(void *p){return p;}
 void *create_root(void *p,int pinned){assert(!pinned);if(fail_root)return nullptr;++roots;return p;}
 void *target_root(void *p){return p;}
@@ -40,7 +55,32 @@ int main(){
  dismiss_menu(&state,nullptr);assert(dismisses==1&&roots==0&&!map_controls_on_top());
  fail_root=true;initialize_menu(&state,&closes);assert(!map_controls_on_top()&&roots==0);
  fail_root=false;initialize_menu(&state,&closes);assert(map_controls_on_top()&&roots==1);
+ // Toasts: without the optional lookup a toast on top still hides, as before.
+ top=false;assert(!map_controls_on_top());
+ field_get=read_field;object_class=class_of_object;assignable=is_assignable;
+ layer_service_field=&field_marker;layer_service_class=&service_class;
+ top_gui_method=&top_marker;any_guis_method=&any_marker;layer_getter=&layer_marker;
+ toast_classes[0]=&toast_class;toast_count=1;toast_ready=true;
+ assert(map_controls_state()==R_TOAST_UNCONFIRMED); // The map controls were not seen on top first.
+ top=true;assert(map_controls_on_top());
+ top=false;assert(map_controls_on_top()); // A quest toast over the map keeps the joystick.
+ layer_guis[4]=true;assert(map_controls_state()==R_SCREEN_UNDER_TOAST&&blocking_layer==4);
+ layer_guis[4]=false;assert(map_controls_on_top()); // The screen closed while the toast stayed.
+ layer_guis[8]=true;assert(map_controls_on_top());layer_guis[8]=false; // The toast's own layer is not a screen.
+ visible=false;assert(map_controls_state()==R_HIDDEN);visible=true;assert(map_controls_on_top());
+ top_object=&screen_object;assert(map_controls_state()==R_OTHER_GUI&&blocking_class==&screen_class);
+ top_object=&toast_object;assert(map_controls_state()==R_TOAST_UNCONFIRMED); // A popup was seen: wait for the map again.
+ top=true;assert(map_controls_on_top());top=false;
+ no_service=true;assert(map_controls_state()==R_OTHER_GUI);no_service=false;
+ assert(map_controls_state()==R_TOAST_UNCONFIRMED);
+ top=true;assert(map_controls_on_top());top=false;
+ fail=true;assert(map_controls_state()==R_READ_FAILED);fail=false;
+ assert(map_controls_state()==R_TOAST_UNCONFIRMED); // A failed read drops the confirmation.
+ top=true;assert(map_controls_on_top());top=false;assert(map_controls_on_top());
  dismiss_menu(&state,nullptr);assert(roots==0);
+ fail_root=false;initialize_menu(&state,&closes);
+ assert(map_controls_state()==R_TOAST_UNCONFIRMED); // A new map controller starts unconfirmed.
+ dismiss_menu(&state,nullptr);assert(roots==0);top=true;
  pgr_menu_visibility_tick(1000);assert(!attempted&&!ready);
- puts("menu_visibility_test: PASS (forwarding, rejected transitions, popups, hidden/dismissed map, failed reads/roots, root lifetime, bootstrap retry)");
+ puts("menu_visibility_test: PASS (forwarding, rejected transitions, popups, toasts over the map, hidden/dismissed map, failed reads/roots, root lifetime, bootstrap retry)");
 }

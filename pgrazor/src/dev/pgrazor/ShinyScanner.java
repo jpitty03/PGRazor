@@ -56,6 +56,7 @@ public final class ShinyScanner {
         if (AutoRocket.running()) return "Paused while Auto Rocket runs";
         if (AutoMax.running()) return "Paused while Auto Max runs";
         if (StampRally.running()) return "Paused while PokéStop Tour runs";
+        if (EzDailies.running()) return "Paused while EZ Button Dailies runs";
         return null;
     }
     /** Read by the native transport (string slot 23). */
@@ -158,6 +159,7 @@ public final class ShinyScanner {
 
     /** Ends the current walk, autowalk route or in-game Route so the player stays next to the shiny. */
     private static void stopWalking() {
+        if (EzDailies.running()) return;
         try {
             if (Control.engine.walking) Control.event("walk-cancelled", "Shiny found");
             Control.engine.stop();

@@ -5,3 +5,4 @@ struct PgrSharedMetadataOutput;
 // encounter (conversation, "Exchange gift", send, open). Owner-thread tick; config in transport slot 24.
 void pgr_route_gift_tick(uint64_t tid, const PgrSharedMetadataOutput *metadata);
 void pgr_route_gift_stop();
+extern "C" int pgr_route_gift_active();
