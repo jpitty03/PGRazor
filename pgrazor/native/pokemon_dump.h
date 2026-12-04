@@ -3,6 +3,7 @@
 #ifdef __cplusplus
 #include <cctype>
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -51,6 +52,78 @@ inline std::string pgr_format_pokemon_move_name(const char *raw) {
     else if (!std::isdigit(c) && c != '_') return {};
   }
   return has_alpha ? s : std::string{};
+}
+
+// Converts a game enum literal ("RaichuAlola", "Fall2018", "Xxl") to UPPER_SNAKE ("RAICHU_ALOLA",
+// "FALL_2018", "XXL"). The game keeps only the C# names, so a few digit names can differ from the
+// proto spelling ("Porygon2Normal" -> "PORYGON_2_NORMAL"). Unset literals and non-names give "".
+inline std::string pgr_format_pokemon_enum_name(const char *raw) {
+  if (!raw) return {};
+  std::string s(raw);
+  if (s.size() >= 5 && s.compare(s.size() - 5, 5, "Unset") == 0) return {};
+  std::string out;
+  for (size_t j = 0; j < s.size(); ++j) {
+    const unsigned char c = static_cast<unsigned char>(s[j]);
+    if (c == '_') { if (!out.empty() && out.back() != '_') out += '_'; continue; }
+    if (!std::isalnum(c)) return {};
+    if (!out.empty() && out.back() != '_') {
+      const unsigned char prev = static_cast<unsigned char>(s[j - 1]);
+      const bool next_lower = j + 1 < s.size() && std::islower(static_cast<unsigned char>(s[j + 1]));
+      if ((std::isupper(c) && (std::islower(prev) || std::isdigit(prev) || (std::isupper(prev) && next_lower)))
+          || (std::isdigit(c) && std::isalpha(prev))) {
+        out += '_';
+      }
+    }
+    out += static_cast<char>(std::toupper(c));
+  }
+  while (!out.empty() && out.back() == '_') out.pop_back();
+  return out;
+}
+
+// A form name, or "" for Unset and the default "<SPECIES>_NORMAL" forms.
+inline std::string pgr_pokemon_dump_form_name(const char *raw) {
+  std::string s = pgr_format_pokemon_enum_name(raw);
+  if (s == "NORMAL" || (s.size() > 7 && s.compare(s.size() - 7, 7, "_NORMAL") == 0)) return {};
+  return s;
+}
+
+// MALE, FEMALE or GENDERLESS (the game's literal is "Less"), or "" for Unset.
+inline std::string pgr_pokemon_dump_gender_name(const char *raw) {
+  std::string s = pgr_format_pokemon_enum_name(raw);
+  return s == "LESS" ? "GENDERLESS" : s;
+}
+
+// The fields added to each row after "nickname". A field the game build lacks stays std::nullopt and its
+// key is left out of the row, so Java can report it. Present text fields use "" for JSON null; a zero
+// tradedAt is JSON null (never traded).
+struct PgrPokemonDumpDetails {
+  std::optional<uint64_t> id;
+  std::optional<bool> shiny, lucky, purified;
+  std::optional<std::string> form, costume, gender, size;
+  std::optional<int64_t> caught_at, traded_at;
+  std::optional<bool> favorite, deployed;
+};
+
+inline std::string pgr_pokemon_dump_details_json(const PgrPokemonDumpDetails &d) {
+  std::string out;
+  auto key = [&](const char *k) { out += ",\""; out += k; out += "\":"; };
+  auto flag = [&](const char *k, const std::optional<bool> &v) { if (v) { key(k); out += *v ? "true" : "false"; } };
+  auto text = [&](const char *k, const std::optional<std::string> &v) {
+    if (v) { key(k); out += v->empty() ? std::string("null") : pgr_pokemon_dump_json_string(*v); }
+  };
+  if (d.id) { key("id"); out += '"' + std::to_string(*d.id) + '"'; }
+  flag("shiny", d.shiny);
+  flag("lucky", d.lucky);
+  flag("purified", d.purified);
+  text("form", d.form);
+  text("costume", d.costume);
+  text("gender", d.gender);
+  text("size", d.size);
+  if (d.caught_at) { key("caughtAt"); out += std::to_string(*d.caught_at); }
+  if (d.traded_at) { key("tradedAt"); out += *d.traded_at ? std::to_string(*d.traded_at) : std::string("null"); }
+  flag("favorite", d.favorite);
+  flag("deployed", d.deployed);
+  return out;
 }
 
 // Splits serialized JSON row strings into bounded "part"/"done" envelopes so large bags stay

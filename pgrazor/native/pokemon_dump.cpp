@@ -6,6 +6,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <map>
+#include <optional>
 #include <string>
 #include <time.h>
 #include <unistd.h>
@@ -148,32 +149,124 @@ void *move_enum_class(){
  return nullptr;
 }
 
+// Every literal of an int32 enum class, as (value, formatted name); a literal formatted to "" is kept as "".
+// For aliases (two literals with one value) a non-empty name wins.
+std::map<int,std::string> enum_literals(void *k,std::string(*format)(const char*)){
+ std::map<int,std::string> out;
+ auto next_field=fn<void*(*)(void*,void**)>(exp("class_get_fields"));auto name_of=fn<const char*(*)(void*)>(exp("field_get_name"));
+ void *iter=nullptr;
+ while(void *f=next_field(k,&iter)){
+  if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;  // static literal: one enum value
+  int value=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&value);
+  std::string name=format(name_of(f));
+  auto [it,added]=out.emplace(value,name);
+  if(!added&&it->second.empty())it->second=std::move(name);
+ }
+ return out;
+}
+
 // Move names come from the game's HoloPokemonMove enum ("V0224MovePoisonJabFast" -> "POISON_JAB_FAST").
 // Cached per process; returns false when no named literals are found, so the caller writes numeric ids instead.
 bool read_move_names(){
  if(!cached_moves.empty())return true;
  void *k=move_enum_class();
  if(!k)return false;
- auto next_field=fn<void*(*)(void*,void**)>(exp("class_get_fields"));auto name_of=fn<const char*(*)(void*)>(exp("field_get_name"));
- void *iter=nullptr;
- while(void *f=next_field(k,&iter)){
-  if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;  // static literal: one enum value
-  int value=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&value);
-  std::string formatted=pgr_format_pokemon_move_name(name_of(f));
-  if(!formatted.empty())cached_moves.emplace(value,std::move(formatted));
- }
+ for(auto &[value,name]:enum_literals(k,[](const char *raw){return pgr_format_pokemon_move_name(raw);}))
+  if(!name.empty())cached_moves.emplace(value,std::move(name));
  return !cached_moves.empty();
+}
+// The value of one PokemonDisplayProto.Alignment literal; -1 when the build has no such literal.
+int alignment_value(void *display_class,const char *literal){
+ void *ek=enum_class_of_field(display_class,"Alignment");
+ void *lit=ek?fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(ek,literal):nullptr;
+ if(lit&&(fn<int(*)(void*)>(boot.meta.field_get_flags)(lit)&0x8050)==0x8050){
+  int v=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(lit,&v);
+  if(v>0)return v;
+ }
+ return -1;
 }
 int shadow_alignment_value(void *display_class){
  static int shadow_value=-2;  // -2 unresolved, -1 unavailable
- if(shadow_value!=-2)return shadow_value;
- void *ek=enum_class_of_field(display_class,"Alignment");
- void *lit=ek?fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(ek,"Shadow"):nullptr;
- if(lit&&(fn<int(*)(void*)>(boot.meta.field_get_flags)(lit)&0x8050)==0x8050){
-  int v=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(lit,&v);
-  if(v>0)return shadow_value=v;
+ if(shadow_value==-2)shadow_value=alignment_value(display_class,"Shadow");
+ return shadow_value;
+}
+
+std::string type_name(void *type){
+ char *p=fn<char*(*)(void*)>(boot.meta.type_get_name)(type);if(!p)return {};
+ std::string s=p;fn<void(*)(void*)>(boot.meta.mem_free)(p);return s;
+}
+// An instance field another game build may lack: nullptr when the name is missing, static, or of another
+// type. type==nullptr asks for an int32 enum field.
+void *optional_field(void *k,const char *name,const char *type){
+ void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);
+ if(!f||(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10))return nullptr;
+ void *t=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);if(!t)return nullptr;
+ if(type)return type_name(t)==type?f:nullptr;
+ void *ek=enum_class_of_field(k,name);
+ void *underlying=ek?fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(ek,"value__"):nullptr;
+ void *ut=underlying?fn<void*(*)(void*)>(boot.meta.field_get_type)(underlying):nullptr;
+ return ut&&type_name(ut)=="System.Int32"?f:nullptr;
+}
+template<class T>T value_of(void *o,void *f){T v{};fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&v);return v;}
+
+// An optional enum field and its literal names, resolved once per process.
+struct EnumField {
+ void *f=nullptr;std::map<int,std::string> names;
+ void resolve(void *k,const char *name,std::string(*format)(const char*)){
+  f=optional_field(k,name,nullptr);
+  if(f)names=enum_literals(enum_class_of_field(k,name),format);
+  if(names.empty())f=nullptr;
  }
- return shadow_value=-1;
+ // "" for Unset/Normal (JSON null); a value without a literal keeps its number so it stays visible.
+ std::optional<std::string> read(void *o)const{
+  if(!f||!o)return std::nullopt;
+  const int v=value_of<int>(o,f);auto it=names.find(v);return it!=names.end()?it->second:std::to_string(v);
+ }
+};
+// The fields behind PgrPokemonDumpDetails. Each one is optional: a build without it leaves its key out.
+struct DetailFields {
+ bool proto_ready=false,display_ready=false;
+ void *id=nullptr,*lucky=nullptr,*caught=nullptr,*traded=nullptr,*favorite=nullptr,*fort=nullptr;
+ EnumField size;
+ void *shiny=nullptr;int purified=-1;
+ EnumField form,costume,gender;
+} details;
+void resolve_proto_details(void *k){
+ if(details.proto_ready)return;
+ details.id=optional_field(k,"id_","System.UInt64");
+ details.lucky=optional_field(k,"isLucky_","System.Boolean");
+ details.caught=optional_field(k,"creationTimeMs_","System.Int64");
+ details.traded=optional_field(k,"tradedTimeMs_","System.Int64");
+ details.favorite=optional_field(k,"favorite_","System.Boolean");
+ details.fort=optional_field(k,"deployedFortId_","System.String");
+ details.size.resolve(k,"size_",pgr_format_pokemon_enum_name);
+ details.proto_ready=true;
+}
+void resolve_display_details(void *k){
+ if(details.display_ready)return;
+ details.shiny=optional_field(k,"Shiny","System.Boolean");
+ details.purified=alignment_value(k,"Purified");
+ details.form.resolve(k,"Form",pgr_pokemon_dump_form_name);
+ details.costume.resolve(k,"Costume",pgr_format_pokemon_enum_name);
+ details.gender.resolve(k,"Gender",pgr_pokemon_dump_gender_name);
+ details.display_ready=true;
+}
+PgrPokemonDumpDetails read_details(void *p,void *display){
+ PgrPokemonDumpDetails d;
+ if(details.id)d.id=value_of<uint64_t>(p,details.id);
+ if(details.lucky)d.lucky=value_of<uint8_t>(p,details.lucky)!=0;
+ if(details.caught)d.caught_at=value_of<int64_t>(p,details.caught);
+ if(details.traded)d.traded_at=value_of<int64_t>(p,details.traded);
+ if(details.favorite)d.favorite=value_of<uint8_t>(p,details.favorite)!=0;
+ if(details.fort){void *gym=value_of<void*>(p,details.fort);d.deployed=gym&&fn<int(*)(void*)>(exp("string_length"))(gym)>0;}
+ d.size=details.size.read(p);
+ if(!display)return d;  // no display object: the display fields are left out and reported as not available
+ if(details.shiny)d.shiny=value_of<uint8_t>(display,details.shiny)!=0;
+ if(details.purified>0)d.purified=get<int>(display,"Alignment")==details.purified;
+ d.form=details.form.read(display);
+ d.costume=details.costume.read(display);
+ d.gender=details.gender.read(display);
+ return d;
 }
 std::string move_name(int id,bool named){
  if(!id)return "";
@@ -186,9 +279,11 @@ std::vector<std::string> dump(uint64_t token){
  load_levels(gm.get());
  const bool named=read_move_names();
  Root hold;std::vector<std::string> rows;
+ resolve_proto_details(cls("Holoholo.Rpc","PokemonProto"));
  for(void *p:owned(hold)){
   if(get<bool>(p,"isEgg_"))continue;
   void *display=get<void*>(p,"pokemonDisplay_");
+  if(display)resolve_display_details(klass(display));
   const int shadow_val=display?shadow_alignment_value(klass(display)):-1;
   const bool shadow=display&&shadow_val>0&&get<int>(display,"Alignment")==shadow_val;
   const float multiplier=get<float>(p,"cpMultiplier_")+get<float>(p,"additionalCpMultiplier_");
@@ -201,7 +296,8 @@ std::vector<std::string> dump(uint64_t token){
    +",\"hp\":"+std::to_string(get<int>(p,"individualStamina_"))
    +",\"fast\":"+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move1_"),named))
    +",\"charged\":["+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move2_"),named))+","+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move3_"),named))+"]"
-   +",\"nickname\":"+pgr_pokemon_dump_json_string(string(get<void*>(p,"nickname_")))+"}");
+   +",\"nickname\":"+pgr_pokemon_dump_json_string(string(get<void*>(p,"nickname_")))
+   +pgr_pokemon_dump_details_json(read_details(p,display))+"}");
  }
  return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes);
 }

@@ -2,9 +2,19 @@
 
 ## Unreleased
 
+### New features
+
+- **Proximity pocket mode:** A new switch under Settings > Display & Performance > Battery usage. When the proximity sensor is covered (in a pocket or face down), the screen goes black and dims while the game and automation keep running. Uncover the sensor or tap the screen to bring it back.
+
 ### Improvements & fixes
 
 - **EZ Button Dailies:** The Team Leader training battle no longer slows the game to a crawl while it fights.
+- **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's ID, shiny, lucky, purified, form, costume, gender, size, catch and trade time, favorite, and whether it defends a gym. If the game does not provide one of these details, it is written as `null` and the export message names it. The PvPoke CSV is unchanged.
+
+### Contributors
+
+- Thanks to [@voidfrz](https://github.com/voidfrz) for Proximity pocket mode ([#38](https://github.com/jpitty03/PGRazor/pull/38)).
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the extra owned Pokémon export details ([#39](https://github.com/jpitty03/PGRazor/pull/39)).
 
 ## v0.3.12
 
