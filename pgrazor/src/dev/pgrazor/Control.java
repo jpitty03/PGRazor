@@ -54,7 +54,11 @@ public final class Control {
         engine.stop(); saveState();
         if(stateWriteFailed)throw new IOException("Location save did not finish");
     }
-    static void flushAccountWrites() throws IOException { flushSettings(2500); Cooldown.flush(); }
+    static void flushAccountWrites() throws IOException {
+        saveState();
+        if(stateWriteFailed)throw new IOException("Location save did not finish");
+        flushSettings(2500); Cooldown.flush();
+    }
     public static boolean adventureSyncDismissAllowed() {
         Application app=hostApplication;
         // Spoofing owns this policy. Real Android location grants do not enable Adventure Sync.
@@ -1207,7 +1211,7 @@ public final class Control {
     }
     private static void loadState(Application app) {
         synchronized (stateLock) {
-            stateFile = new AtomicFile(AccountProfiles.file(app, "pgrazor-location-state-v1.txt"));
+            stateFile = new AtomicFile(AccountProfiles.file(app, AccountProfiles.LOCATION_FILE));
             LocationState state = LocationState.defaults();
             String source = "defaults";
             StrictMode.ThreadPolicy policy = StrictMode.allowThreadDiskReads();
@@ -1575,6 +1579,31 @@ public final class Control {
             settingsFile=next;
             settingsWriter=new SettingsWriter(settingsIo,snapshot->writeSettings(next,snapshot),
                                               error->event("settings-save-error",error.toString()));
+        }
+    }
+    /**
+     * Points this session's location state at another file, first writing the current coordinates there.
+     * Used when the main account is deleted while sync location is on: the account that becomes main
+     * keeps the spoofed location in use, and later checkpoints stop going to the deleted account's folder.
+     */
+    static void retargetState(File file) throws IOException {
+        synchronized(stateLock) {
+            if(stateFile==null)throw new IOException("Location state is not ready");
+            AtomicFile next=new AtomicFile(file);
+            String encoded=LocationState.capture(engine,desiredEnabled).encode();
+            FileOutputStream out=null;
+            StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskWrites();
+            try {
+                out=next.startWrite();
+                out.write(encoded.getBytes(StandardCharsets.UTF_8));
+                next.finishWrite(out); out=null;
+            } finally {
+                if(out!=null)next.failWrite(out);
+                StrictMode.setThreadPolicy(policy);
+            }
+            stateFile=next;
+            lastSaved=encoded;
+            stateWriteFailed=false;
         }
     }
     /** Blocks until queued settings writes are durable; IO failures reach the caller synchronously. */

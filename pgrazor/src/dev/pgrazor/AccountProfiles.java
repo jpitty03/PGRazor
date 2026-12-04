@@ -80,33 +80,53 @@ final class AccountProfiles {
     });}
     /** The PGRazor settings file: the main account's while global settings are on. */
     static final String SETTINGS_FILE="pgrazor-settings-v1.properties";
+    /** The PGRazor location file: the main account's while sync location is on. */
+    static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
     static File file(Context context,String name){
         if(store==null)return new File(context.getFilesDir(),name);
-        try{return store.dataFile(SETTINGS_FILE.equals(name)?store.settingsOwner(startupId):startupId,name);}
+        try{
+            String owner=SETTINGS_FILE.equals(name)?store.settingsOwner(startupId)
+                :LOCATION_FILE.equals(name)?store.locationOwner(startupId)
+                :startupId;
+            return store.dataFile(owner,name);
+        }
         catch(IOException error){throw new IllegalStateException("Cannot open account storage",error);}
     }
     static boolean globalSettings(){return store!=null&&store.globalSettings();}
+    static boolean globalLocation(){return store!=null&&store.globalLocation();}
     static String mainId(){return store==null?AccountProfileStore.DEFAULT_ID:store.mainId();}
     /** Whether turning global settings on/off or choosing main would change this session's settings file. */
-    static boolean settingsChangeNeedsRestart(boolean on,String mainProfile){
+    static boolean settingsOwnerChanges(boolean on,String mainProfile){
         if(store==null)return false;
         String now=store.settingsOwner(startupId),next=on?mainProfile:startupId;
         return !now.equals(next);
     }
+    /** Whether turning sync location on/off or choosing main would change this session's location file. */
+    static boolean locationOwnerChanges(boolean syncLocation,String mainProfile){
+        if(store==null)return false;
+        String now=store.locationOwner(startupId),next=syncLocation?mainProfile:startupId;
+        return !now.equals(next);
+    }
+    /** Whether changing global settings/location or choosing main would change this session's files. */
+    static boolean settingsChangeNeedsRestart(boolean on,boolean syncLocation,String mainProfile){
+        return settingsOwnerChanges(on,mainProfile)||locationOwnerChanges(syncLocation,mainProfile);
+    }
     /**
-     * Saves the global-settings choice (on/off and the main account). When it changes which settings
-     * file this session uses, current settings are flushed to the old file and the game restarts so
-     * the right ones load; each account's own file is never overwritten.
+     * Saves the global-settings and sync-location choices (on/off and the main account). When either
+     * changes which settings or location file this session uses, current state is flushed to the old
+     * file and the game restarts so the right ones load; each account's own files are never overwritten.
      */
-    static void setGlobalSettings(boolean on,String mainProfile,Runnable saved){
+    static void setGlobalSettings(boolean on,boolean syncLocation,String mainProfile,Runnable saved){
         if(store==null||!canSwitch())return;
-        final boolean restartNeeded=settingsChangeNeedsRestart(on,mainProfile);
+        final boolean restartNeeded=settingsChangeNeedsRestart(on,syncLocation,mainProfile);
         if(restartNeeded)switching=true;
         io.execute(()->{
             try{
                 if(restartNeeded)flush();
-                store.setGlobalSettings(on,mainProfile);
-                diag("account-settings",(on?"global settings on":"global settings off")+(restartNeeded?"; restarting to load them":""));
+                store.setGlobalSettings(on,syncLocation,mainProfile);
+                diag("account-settings",(on?"global settings on":"global settings off")
+                    +(syncLocation?"; sync location on":"; sync location off")
+                    +(restartNeeded?"; restarting to load them":""));
                 main.post(()->{switching=false;saved.run();if(restartNeeded){message="Restarting to load settings...";restart();}});
             }catch(Exception error){main.post(()->{switching=false;message="Could not save the global settings choice";diag("account-settings","save failed");});}
         });
@@ -215,42 +235,60 @@ final class AccountProfiles {
     });}
     /** Whether deleting this account removes the settings file this session is using (the main, with global settings on). */
     static boolean deleteTakesSettings(String id){return store!=null&&!startupId.equals(id)&&store.settingsOwner(startupId).equals(id);}
+    /** Whether deleting this account removes the location file this session is using (the main, with sync location on). */
+    static boolean deleteTakesLocation(String id){return store!=null&&!startupId.equals(id)&&store.locationOwner(startupId).equals(id);}
     static void delete(Activity activity,String id,Runnable removed){
         if(!canDelete(id))return;
         deleting=true;message="Deleting saved account...";
         Context context=activity.getApplicationContext();
-        final boolean takeSettings=deleteTakesSettings(id);
+        final boolean takeSettings=deleteTakesSettings(id),takeLocation=deleteTakesLocation(id);
         io.execute(()->{
-            byte[] previous=null;boolean moved=false;
+            byte[] previousSettings=null,previousLocation=null;boolean movedSettings=false,movedLocation=false;
             try{
-                // The current account becomes main (store.remove), so it keeps the settings in use now.
+                // The current account becomes main (store.remove), so it keeps the shared settings/location in use now.
                 if(takeSettings){
                     File own=store.dataFile(startupId,SETTINGS_FILE);
-                    previous=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
-                    Control.retargetSettings(own);moved=true;
+                    previousSettings=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
+                    Control.retargetSettings(own);movedSettings=true;
+                }
+                if(takeLocation){
+                    File own=store.dataFile(startupId,LOCATION_FILE);
+                    previousLocation=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
+                    Control.retargetState(own);movedLocation=true;
                 }
                 AccountSessions.deleteProfile(context,store,id);
-                final boolean kept=moved;
-                main.post(()->{deleting=false;message=store.selected().label;diag("account-command","account removed"+(kept?"; current account is main with the settings in use":""));removed.run();});
+                final boolean kept=movedSettings||movedLocation;
+                main.post(()->{deleting=false;message=store.selected().label;diag("account-command","account removed"+(kept?"; current account is main with shared data in use":""));removed.run();});
             }
             catch(Exception error){
-                if(moved)restoreSettings(id,previous);
+                if(movedLocation)restoreLocation(id,previousLocation);
+                if(movedSettings)restoreSettings(id,previousSettings);
                 main.post(()->{deleting=false;message="Could not finish deleting the account. Please retry.";diag("account-command","account delete failed");});
             }
         });
     }
-    // A failed delete leaves the main account in place: point settings back at it and put back this
-    // account's own settings file as it was.
+    // A failed delete leaves the main account in place: point settings/location back at it and put back
+    // this account's own files as they were.
     private static void restoreSettings(String mainProfile,byte[] previous){
         try{
             File own=store.dataFile(startupId,SETTINGS_FILE);
             Control.retargetSettings(store.dataFile(mainProfile,SETTINGS_FILE));
-            java.nio.file.Path path=own.toPath();
-            if(previous==null){java.nio.file.Files.deleteIfExists(path);return;}
-            java.nio.file.Path temp=path.resolveSibling(own.getName()+".restore");
-            java.nio.file.Files.write(temp,previous);
-            java.nio.file.Files.move(temp,path,java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+            restoreOwnedBytes(own,previous);
         }catch(Exception error){diag("account-settings","could not restore settings after a failed delete");}
+    }
+    private static void restoreLocation(String mainProfile,byte[] previous){
+        try{
+            File own=store.dataFile(startupId,LOCATION_FILE);
+            Control.retargetState(store.dataFile(mainProfile,LOCATION_FILE));
+            restoreOwnedBytes(own,previous);
+        }catch(Exception error){diag("account-settings","could not restore location after a failed delete");}
+    }
+    private static void restoreOwnedBytes(File own,byte[] previous) throws IOException {
+        java.nio.file.Path path=own.toPath();
+        if(previous==null){java.nio.file.Files.deleteIfExists(path);return;}
+        java.nio.file.Path temp=path.resolveSibling(own.getName()+".restore");
+        java.nio.file.Files.write(temp,previous);
+        java.nio.file.Files.move(temp,path,java.nio.file.StandardCopyOption.REPLACE_EXISTING,java.nio.file.StandardCopyOption.ATOMIC_MOVE);
     }
     private static void fail(String value){verified=false;message=value;diag("account-state","blocked: "+value);}
     private static void restart() {

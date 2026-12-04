@@ -20,29 +20,33 @@ final class AccountsDialog {
         Switch global=new Switch(ui);global.setContentDescription("Global settings");global.setChecked(AccountProfiles.globalSettings());globalRow.addView(global);body.addView(globalRow);
         TextView globalNote=new TextView(ui);globalNote.setText("Every account uses the main account's settings. Each account's own settings come back when this is off.");
         globalNote.setPadding(0,0,0,pad/2);body.addView(globalNote);
+        CheckBox syncLocation=new CheckBox(ui);syncLocation.setText("Sync location across accounts");
+        syncLocation.setContentDescription("Sync location across accounts");syncLocation.setChecked(AccountProfiles.globalLocation());
+        body.addView(syncLocation);
+        TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("Every account uses the main account's spoofed location. Each account's own saved location comes back when this is off.");
+        syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
         ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         AccountProfileStore store=AccountProfiles.store();
         java.util.ArrayList<Button> switches=new java.util.ArrayList<>();
         java.util.LinkedHashMap<Button,String> deletions=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,TextView> labels=new java.util.LinkedHashMap<>();
+        java.util.LinkedHashMap<String,TextView> coordsMap=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,Button> mains=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,String> names=new java.util.LinkedHashMap<>();
         Runnable marks=()->{for(java.util.Map.Entry<String,TextView> e:labels.entrySet())e.getValue().setText(title(e.getKey(),names.get(e.getKey())));
+            for(java.util.Map.Entry<String,TextView> e:coordsMap.entrySet())bindCoords(store,e.getKey(),e.getValue());
             for(java.util.Map.Entry<String,Button> e:mains.entrySet())e.getValue().setVisibility(e.getKey().equals(AccountProfiles.mainId())?android.view.View.GONE:android.view.View.VISIBLE);};
         if(store!=null)for(AccountProfileStore.Profile profile:store.list()){
             LinearLayout row=new LinearLayout(ui);row.setOrientation(1);row.setPadding(0,pad/2,0,pad/2);
             TextView label=new TextView(ui);label.setText(title(profile.id,profile.label));label.setTextSize(17);row.addView(label);
             labels.put(profile.id,label);names.put(profile.id,profile.label);
-            try{android.util.AtomicFile f=new android.util.AtomicFile(store.dataFile(profile.id,"pgrazor-location-state-v1.txt"));
-                LocationState location=LocationState.decode(new String(f.readFully(),java.nio.charset.StandardCharsets.UTF_8));
-                TextView coords=new TextView(ui);coords.setText(String.format(Locale.US,"%.5f, %.5f",location.latitude,location.longitude));row.addView(coords);
-            }catch(Exception ignored){}
+            TextView coords=new TextView(ui);bindCoords(store,profile.id,coords);row.addView(coords);coordsMap.put(profile.id,coords);
             LinearLayout actions=new LinearLayout(ui);actions.setGravity(Gravity.END);row.addView(actions);
             Button rename=new Button(ui);rename.setText("Rename");actions.addView(rename);
             rename.setOnClickListener(v->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).show();});
             Button makeMain=new Button(ui);makeMain.setText("Make main");actions.addView(makeMain);mains.put(profile.id,makeMain);
             makeMain.setVisibility(profile.id.equals(AccountProfiles.mainId())?android.view.View.GONE:android.view.View.VISIBLE);
-            makeMain.setOnClickListener(v->apply(activity,AccountProfiles.globalSettings(),profile.id,names.get(profile.id),marks,null));
+            makeMain.setOnClickListener(v->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
             Button change=new Button(ui);change.setText("Switch");change.setEnabled(AccountProfiles.canSwitch()&&!profile.id.equals(AccountProfiles.currentId()));actions.addView(change);
             if(!profile.id.equals(AccountProfiles.currentId()))switches.add(change);
             change.setOnClickListener(v->confirm(activity,profile));rows.addView(row);
@@ -50,11 +54,13 @@ final class AccountsDialog {
             delete.setContentDescription(profile.id.equals(AccountProfiles.currentId())?"Switch accounts before deleting the current account":"Delete saved account");
             delete.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Delete "+profile.label+"?")
                 .setMessage("Remove this saved sign-in, settings, location, favorites and routes from this device? Your Pokémon GO account will not be deleted."
-                    +(AccountProfiles.deleteTakesSettings(profile.id)?"\n\n"+names.get(AccountProfiles.currentId())+" becomes the main account and keeps the global settings in use now, replacing its own saved settings.":""))
-                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);deletions.remove(delete);rows.removeView(row);labels.remove(profile.id);mains.remove(profile.id);marks.run();})).show());
+                    +deleteSharedNote(profile.id,names.get(AccountProfiles.currentId())))
+                .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);deletions.remove(delete);rows.removeView(row);labels.remove(profile.id);coordsMap.remove(profile.id);mains.remove(profile.id);marks.run();})).show());
         }
         global.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalSettings())return;
-            String main=AccountProfiles.mainId();apply(activity,checked,main,names.get(main),marks,()->global.setChecked(!checked));});
+            String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,()->global.setChecked(!checked));});
+        syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
+            String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,()->syncLocation.setChecked(!checked));});
         Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());body.addView(add);
         Button reset=new Button(ui);reset.setText("Reset sign-in choices");body.addView(reset);
         reset.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Reset sign-in choices?")
@@ -66,7 +72,7 @@ final class AccountsDialog {
         Runnable refresh=new Runnable(){public void run(){
             if(!dialog.isShowing())return;
             status.setText(AccountProfiles.status());
-            boolean enabled=AccountProfiles.canSwitch();add.setEnabled(enabled);global.setEnabled(enabled);
+            boolean enabled=AccountProfiles.canSwitch();add.setEnabled(enabled);global.setEnabled(enabled);syncLocation.setEnabled(enabled);
             for(Button button:mains.values())button.setEnabled(enabled);
             reset.setEnabled(AccountProfiles.canResetSignIn());reset.setVisibility(enabled?android.view.View.GONE:android.view.View.VISIBLE);
             for(Button button:switches)button.setEnabled(enabled);
@@ -79,19 +85,58 @@ final class AccountsDialog {
     private static String title(String id,String label){
         return label+(id.equals(AccountProfiles.currentId())?" (current)":"")+(id.equals(AccountProfiles.mainId())?" · Main":"");
     }
-    /** Saves the global-settings choice, asking first when it means restarting with other settings. */
-    private static void apply(Activity activity,boolean on,String main,String mainName,Runnable saved,Runnable cancelled){
-        if(!AccountProfiles.settingsChangeNeedsRestart(on,main)){AccountProfiles.setGlobalSettings(on,main,saved);return;}
-        String message=on?"The game restarts and this account uses "+mainName+"'s settings. This account's own settings are kept for when global settings are off."
-            :"The game restarts with this account's own settings.";
-        new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Restart to load settings?").setMessage(message)
+    private static void bindCoords(AccountProfileStore store,String profileId,TextView coords){
+        if(store==null){coords.setVisibility(android.view.View.GONE);return;}
+        try{
+            String owner=store.locationOwner(profileId);
+            android.util.AtomicFile f=new android.util.AtomicFile(store.dataFile(owner,AccountProfiles.LOCATION_FILE));
+            LocationState location=LocationState.decode(new String(f.readFully(),java.nio.charset.StandardCharsets.UTF_8));
+            String suffix=AccountProfiles.globalLocation()&&!owner.equals(profileId)?" (synced)":"";
+            coords.setText(String.format(Locale.US,"%.5f, %.5f%s",location.latitude,location.longitude,suffix));
+            coords.setVisibility(android.view.View.VISIBLE);
+        }catch(Exception ignored){coords.setVisibility(android.view.View.GONE);}
+    }
+    private static String deleteSharedNote(String profileId,String currentName){
+        boolean settings=AccountProfiles.deleteTakesSettings(profileId),location=AccountProfiles.deleteTakesLocation(profileId);
+        if(!settings&&!location)return "";
+        String what=settings&&location?"global settings and synced location":settings?"global settings":"synced location";
+        String own=settings&&location?"saved settings and location":settings?"saved settings":"saved location";
+        return "\n\n"+currentName+" becomes the main account and keeps the "+what+" in use now, replacing its own "+own+".";
+    }
+    /** Saves the global-settings/location choice, asking first when it means restarting with other files. */
+    private static void apply(Activity activity,boolean on,boolean syncLocation,String main,String mainName,Runnable saved,Runnable cancelled){
+        boolean settingsChange=AccountProfiles.settingsOwnerChanges(on,main);
+        boolean locationChange=AccountProfiles.locationOwnerChanges(syncLocation,main);
+        if(!settingsChange&&!locationChange){AccountProfiles.setGlobalSettings(on,syncLocation,main,saved);return;}
+        String title,message;
+        if(settingsChange&&locationChange){
+            title="Restart to apply changes?";
+            boolean usingMain=on&&syncLocation;
+            message=usingMain
+                ?"The game restarts and this account uses "+mainName+"'s settings and spoofed location. This account's own settings and location are kept for when global options are off."
+                :"The game restarts to load this account's updated settings and spoofed location.";
+        }else if(settingsChange){
+            title="Restart to load settings?";
+            message=on
+                ?"The game restarts and this account uses "+mainName+"'s settings. This account's own settings are kept for when global settings are off."
+                :"The game restarts with this account's own settings.";
+        }else{
+            title="Restart to sync location?";
+            message=syncLocation
+                ?"The game restarts and this account uses "+mainName+"'s spoofed location. This account's own saved location is kept for when sync location is off."
+                :"The game restarts with this account's own saved location.";
+        }
+        new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(title).setMessage(message)
             .setNegativeButton("Cancel",(d,w)->{if(cancelled!=null)cancelled.run();})
             .setOnCancelListener(d->{if(cancelled!=null)cancelled.run();})
-            .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,main,saved)).show();
+            .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,syncLocation,main,saved)).show();
     }
     private static void confirm(Activity activity,AccountProfileStore.Profile profile){
+        String detail=AccountProfiles.globalLocation()
+            ?"Movement and automation will stop. The game will restart with this account's saved sign-in at the synced location. Sign in if this account hasn't been saved yet."
+            :"Movement and automation will stop. The game will restart with this account's saved sign-in and location. Sign in if this account hasn't been saved yet.";
         new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Switch to "+profile.label+"?")
-            .setMessage("Movement and automation will stop. The game will restart with this account's saved sign-in and location. Sign in if this account hasn't been saved yet.")
+            .setMessage(detail)
             .setNegativeButton("Cancel",null).setPositiveButton("Switch",(d,w)->AccountProfiles.switchTo(activity,profile.id)).show();
     }
 }
