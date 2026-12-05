@@ -41,6 +41,10 @@ int main() {
     megas[2].id = 3; megas[2].rested_ms = 5000; megas[2].cost = 40;   // not rested enough to be free
     assert(pick_mega(megas) == 1);
     megas[1].deployed = true; assert(pick_mega(megas) == 0);
+    megas[1].deployed = false; megas[1].level = 3; assert(pick_mega(megas) == 0);   // Max Level is left alone
+    megas[1].level = 2; assert(pick_mega(megas) == 1);
+    megas[1].level = 4; assert(pick_mega(megas) == 0);
+    megas[1].deployed = true;
     megas[0].cooldown = true; assert(pick_mega(megas) == -1);
 
     assert(distance_m(0, 0, 0, 0) == 0);

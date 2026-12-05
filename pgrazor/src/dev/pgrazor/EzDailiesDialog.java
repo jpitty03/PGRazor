@@ -25,7 +25,7 @@ public final class EzDailiesDialog {
         "Claims the Shop's free box. Never buys anything that costs coins or money.",
         "Sends gifts to friends, then opens the ones you've received.",
         "Treats, play and a snapshot, while today's hearts are open. Takes the Smeargle photobomb if offered.",
-        "Mega Evolves every rested Mega that's free right now. The last one stays active.",
+        "Mega Evolves every rested Mega that's free right now, except those already at Max Level. The last one stays active.",
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while; do it last.",

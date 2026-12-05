@@ -398,7 +398,7 @@ void mega_step(){
  const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
  int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
- std::vector<Mega> megas;std::vector<int> forms;std::string active;
+ std::vector<Mega> megas;std::vector<int> forms;std::string active;int maxed=0;
  void *cost_m=method(klass(costs.get()),"CalculateMegaEnergyCost",2);
  void *cooldown_m=nullptr;{void *iter=nullptr;while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(klass(costs.get()),&iter)){
   if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),"IsTempEvoOnCooldown")==0&&fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==2){cooldown_m=m;break;}}}
@@ -417,12 +417,14 @@ void mega_step(){
    m.rested_ms=get<int64_t>(p,"get_MsSinceLastMegaEvo");
    void *ca[]={p,branch};void *boxed=invoke(cost_m,costs.get(),ca);m.cost=boxed?unbox<int32_t>(boxed):-1;
    void *oa[]={p,&form};m.cooldown=unbox<bool>(invoke(cooldown_m,costs.get(),oa));
+   try{void *la[]={&form};m.level=unbox<int32_t>(call(p,"GetMegaLevelForForm",1,la));}catch(const Failure&){m.level=0;}
+   if(free_mega(Mega{m.id,m.species,m.form,m.rested_ms,m.cost,0,m.cooldown,m.deployed,m.active,m.before})&&!free_mega(m))++maxed;
    bool tried=false;for(uint64_t t:session.mega_tried)tried=tried||t==m.id;
    if(!tried)megas.push_back(m);
   }
  }
  if(!session.mega_scanned){
-  std::string list;for(auto &c:megas)if(list.size()<1200)list+=species_name(c.species)+" form "+std::to_string(c.form)+" cost "+std::to_string(c.cost)+(c.cooldown?" cooldown":"")+(c.deployed?" deployed":"")+" rested "+std::to_string(c.rested_ms/3600000)+"h; ";
+  std::string list;for(auto &c:megas)if(list.size()<1200)list+=species_name(c.species)+" form "+std::to_string(c.form)+" level "+std::to_string(c.level)+" cost "+std::to_string(c.cost)+(c.cooldown?" cooldown":"")+(c.deployed?" deployed":"")+" rested "+std::to_string(c.rested_ms/3600000)+"h; ";
   diag("mega candidates: "+list+(active.empty()?"":"active: "+active));
   session.mega_scanned=true;session.replaced=active;
  }
@@ -430,7 +432,7 @@ void mega_step(){
  // ends the one before it and the last one stays Mega Evolved.
  const int pick=session.mega_tried.size()<20?pick_mega(megas):-1;
  if(pick<0){
-  if(session.mega_done.empty()&&session.mega_failed.empty()){finish("skipped",megas.empty()&&session.mega_tried.empty()?"No Pokémon has Mega Evolved before":active.empty()?"No rested Mega is free yet":active+" is Mega Evolved and no other rested Mega is free");return;}
+  if(session.mega_done.empty()&&session.mega_failed.empty()){finish("skipped",megas.empty()&&session.mega_tried.empty()?"No Pokémon has Mega Evolved before":maxed?"Every free rested Mega is already at Max Level":active.empty()?"No rested Mega is free yet":active+" is Mega Evolved and no other rested Mega is free");return;}
   std::string text;
   for(auto &d:session.mega_done)text+=(text.empty()?"Mega Evolved ":", ")+d;
   if(!session.mega_done.empty()&&!session.replaced.empty())text+=" ("+session.replaced+"'s Mega ended)";

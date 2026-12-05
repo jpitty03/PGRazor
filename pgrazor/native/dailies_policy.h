@@ -73,8 +73,11 @@ inline Hearts hearts(const std::vector<int> &types,int unset){
 }
 
 // A Pokemon that may Mega Evolve for free now. rested_ms: time since its last Mega Evolution ended.
-struct Mega {uint64_t id=0;int species=0,form=0;int64_t rested_ms=0;int cost=-1;bool cooldown=true,deployed=true,active=false,before=false;};
-inline bool free_mega(const Mega &m){return m.id&&m.before&&!m.deployed&&!m.active&&!m.cooldown&&m.cost==0;}
+// level: its Mega Level for that form (1 Base, 2 High, 3 Max); 0 when the game did not say. A Mega at Max
+// Level gains nothing from another free evolution and only restarts its rest timer, so it is left alone.
+struct Mega {uint64_t id=0;int species=0,form=0;int64_t rested_ms=0;int cost=-1,level=0;bool cooldown=true,deployed=true,active=false,before=false;};
+constexpr int kMegaMaxLevel=3;
+inline bool free_mega(const Mega &m){return m.id&&m.before&&!m.deployed&&!m.active&&!m.cooldown&&m.cost==0&&m.level<kMegaMaxLevel;}
 // Cycle through rested Megas: the one rested longest goes first.
 inline int pick_mega(const std::vector<Mega> &all){
  int best=-1;
