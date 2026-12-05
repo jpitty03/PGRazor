@@ -3,7 +3,6 @@ package dev.pgrazor;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Context;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -19,6 +18,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.TimeZone;
 import org.json.JSONObject;
 
 /** One-shot owned-Pokemon export. The native tick reads the bag once per armed token and sends the rows back. */
@@ -37,18 +37,10 @@ public final class PokemonDumpSettings {
     /** Polled by the transport daemon: "D|token" while an export is armed, else empty. */
     public static String config() {
         long now = System.currentTimeMillis();
-        Context expired = null;
-        long expiredToken = 0;
         synchronized (LOCK) {
-            if (token != 0 && now - startedAt >= TIMEOUT_MS) {
-                expired = context;
-                expiredToken = token;
-                clearLocked();
-            }
-            if (expiredToken == 0) return token == 0 ? "" : "D|" + token;
+            if (token != 0 && now - startedAt >= TIMEOUT_MS) clearLocked();
+            return token == 0 ? "" : "D|" + token;
         }
-        fail(expired, expiredToken, "no data from the game within " + TIMEOUT_MS / 1000 + " seconds");
-        return "";
     }
 
     public static void reset() {
@@ -57,7 +49,6 @@ public final class PokemonDumpSettings {
 
     public static void request(Context app) {
         long now = System.currentTimeMillis();
-        long requested;
         synchronized (LOCK) {
             if (token != 0 && now - startedAt < TIMEOUT_MS) {
                 toast(app, "An export is already running.");
@@ -65,10 +56,9 @@ public final class PokemonDumpSettings {
             }
             clearLocked();
             context = app.getApplicationContext();
-            requested = token = ++nextToken;
+            token = ++nextToken;
             startedAt = now;
         }
-        Control.event("pokemon-export", "{\"token\":" + requested + ",\"phase\":\"requested\"}");
         toast(app, "Exporting owned Pokemon. Keep the game open on the map or in storage.");
     }
 
@@ -85,12 +75,12 @@ public final class PokemonDumpSettings {
                 app = context;
                 if ("error".equals(phase)) {
                     clearLocked();
-                    fail(app, eventToken, event.optString("message", "unknown error"));
+                    if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
                     return;
                 }
                 if (!"part".equals(phase) && !"done".equals(phase)) {
                     clearLocked();
-                    fail(app, eventToken, event.optString("message", "unknown error"));
+                    if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
                     return;
                 }
             }
@@ -103,7 +93,7 @@ public final class PokemonDumpSettings {
                 if (token == 0 || eventToken != token) return;
                 if (count < 1 || index != expectedIndex || index >= count || ("done".equals(phase) && index + 1 != count)) {
                     clearLocked();
-                    fail(app, eventToken, "incomplete export data");
+                    toast(app, "Export failed: incomplete export data.");
                     return;
                 }
                 accumulated.addAll(part);
@@ -117,24 +107,17 @@ public final class PokemonDumpSettings {
                 }
             }
             if (finished == null) return;
-            String json = save(app, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
-            String csv = save(app, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
+            long now = System.currentTimeMillis();
+            TimeZone zone = TimeZone.getDefault();
+            String location = save(app, PokemonDump.fileName("pokemon-dump", "json", now, zone), "application/json", PokemonDump.json(finished));
+            save(app, PokemonDump.fileName("pokemon-pvpoke", "csv", now, zone), "text/csv", PokemonDump.csv(finished));
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;
-            Control.event("pokemon-export", new JSONObject().put("token", eventToken).put("phase", "saved")
-                .put("count", finished.size()).put("json", json).put("csv", csv).toString());
-            toast(app, PokemonDump.summary(finished.size(), json, withoutLevel, finalNamed, PokemonDump.missingCounts(finished)));
+            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed, PokemonDump.missingCounts(finished)));
         } catch (Exception e) {
             synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
-            fail(app, eventToken, e.getClass().getSimpleName() + ": " + e.getMessage());
+            if (app != null) toast(app, "Export failed: " + e.getMessage());
         }
-    }
-
-    /** Logs the failure so a run log shows it, then tells the user when the export still has a context. */
-    private static void fail(Context app, long failedToken, String message) {
-        Control.event("pokemon-export",
-            "{\"token\":" + failedToken + ",\"phase\":\"failed\",\"message\":" + JSONObject.quote(message) + "}");
-        if (app != null) toast(app, "Export failed: " + message);
     }
 
     private static void clearLocked() {
@@ -145,7 +128,7 @@ public final class PokemonDumpSettings {
 
     /**
      * Android 10+ writes to Downloads/PGRazor through MediaStore, which needs no storage permission for our own rows.
-     * Returns the saved file's path. MediaStore renames the file when a row with the same name is not ours to delete.
+     * Returns the saved file's path.
      */
     private static String save(Context app, String name, String mime, String text) throws IOException {
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
@@ -159,9 +142,6 @@ public final class PokemonDumpSettings {
         }
         String path = Environment.DIRECTORY_DOWNLOADS + "/PGRazor/";
         ContentResolver resolver = app.getContentResolver();
-        resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
-            new String[] {name, path});
         ContentValues values = new ContentValues();
         values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
         values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
@@ -172,14 +152,7 @@ public final class PokemonDumpSettings {
             if (out == null) throw new IOException("Cannot write " + name);
             out.write(bytes);
         }
-        return path + savedName(resolver, uri);
-    }
-
-    private static String savedName(ContentResolver resolver, Uri uri) throws IOException {
-        try (Cursor row = resolver.query(uri, new String[] {MediaStore.MediaColumns.DISPLAY_NAME}, null, null, null)) {
-            if (row == null || !row.moveToFirst()) throw new IOException("Cannot read the saved name of " + uri);
-            return row.getString(0);
-        }
+        return path + name;
     }
 
     private static void write(File file, String text) throws IOException {

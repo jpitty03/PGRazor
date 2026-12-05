@@ -1,13 +1,16 @@
 package dev.pgrazor;
 
 import java.text.Normalizer;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -75,6 +78,16 @@ public final class PokemonDump {
         String plain = name.replace("\u2640", "female").replace("\u2642", "male");
         plain = Normalizer.normalize(plain, Normalizer.Form.NFD).replaceAll("\\p{M}", "");
         return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    /**
+     * The export file name for one run, such as pokemon-dump-20261205-165500.json. Each run gets new names, so it
+     * never has to replace an older file that MediaStore no longer counts as ours.
+     */
+    static String fileName(String base, String extension, long millis, TimeZone zone) {
+        SimpleDateFormat stamp = new SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT);
+        stamp.setTimeZone(zone);
+        return base + "-" + stamp.format(new Date(millis)) + "." + extension;
     }
 
     static String levelText(int levelHalf) {

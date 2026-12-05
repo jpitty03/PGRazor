@@ -4,7 +4,7 @@
 
 ### Improvements & fixes
 
-- **Export owned Pokémon:** The run log now records the result of each export: the saved file names, or why it failed. The finished message names the saved file. An export that gets no data from the game within 60 seconds now says so instead of stopping without a message.
+- **Export owned Pokémon:** Fixed "Export failed: UNIQUE constraint failed: files._data" when an older export file was still in `Download/PGRazor/`. Each export now saves new files with the date and time in the name, for example `pokemon-dump-20261205-165500.json` and `pokemon-pvpoke-20261205-165500.csv`. The finished message names the JSON file.
 
 ## v0.3.13
 

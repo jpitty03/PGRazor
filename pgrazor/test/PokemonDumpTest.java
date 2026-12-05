@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -39,6 +40,8 @@ public final class PokemonDumpTest {
         expect("flabebe".equals(PokemonDump.speciesId("Flab\u00e9b\u00e9")), "accents fold to base letters");
         expect("nidoranfemale".equals(PokemonDump.speciesId("Nidoran\u2640")), "female symbol becomes female");
         expect("farfetchd".equals(PokemonDump.speciesId("Farfetch'd")), "punctuation is dropped");
+        expect("pokemon-dump-20261205-155500.json".equals(PokemonDump.fileName("pokemon-dump", "json", 1796486100000L,
+            TimeZone.getTimeZone("UTC"))), "file name carries the export time");
         expect("40.5".equals(PokemonDump.levelText(81)) && "40".equals(PokemonDump.levelText(80)), "half level renders as .5");
 
         PokemonDump.Entry shadow = entry(122, "Mr. Mime", true, 1500, 81, 15, 14, 13, "CONFUSION_FAST", "PSYSTRIKE", "");
