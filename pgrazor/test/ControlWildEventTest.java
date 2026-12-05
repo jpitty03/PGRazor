@@ -33,13 +33,14 @@ public final class ControlWildEventTest {
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
         Control.setQuickMenuVisible(8192,true);check(Control.quickMenuHidden()==16385);
-        Control.setQuickMenuVisible(32768,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(131072,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(65536,false);check(Control.quickMenuHidden()==81921);Control.setQuickMenuVisible(65536,true);
         Control.setQuickMenuVisible(1,true);Control.setQuickMenuVisible(16384,true);check(Control.quickMenuHidden()==0);
-        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14};
+        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16};
         check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setQuickMenuOrder(new int[]{14,3,3,99,-1,0});
-        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13}));
-        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14}));
+        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13,15,16}));
+        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14,15,16}));
         Control.setQuickMenuOrder(null);check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setAutoThrowOnMap(true);
         String[] wire=Control.catchChanceConfig().split("\\|",-1);

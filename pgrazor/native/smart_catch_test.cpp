@@ -147,6 +147,8 @@ void pure_tests(){
  assert(!s.mighty_safari);
  s=parse("5;1;2;0;1;1500;30;3;1;0;75;25;415;2;1");assert(s.enabled&&s.variety==2&&s.mighty_safari&&s.catch_count==1);
  assert(s.speed==0&&pgr_smart_throw_base_ms(s.speed)==1200&&pgr_smart_rescan_ms(s.speed)==2500);
+ s=parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;4");assert(s.enabled&&s.speed==4&&pgr_smart_throw_base_ms(4)==4200&&pgr_smart_rescan_ms(4)==6000&&pgr_smart_throw_base_ms(3)==2400&&pgr_smart_rescan_ms(3)==4000);
+ assert(!parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;5").enabled);
  s=parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;2");assert(s.enabled&&s.mighty_safari&&s.speed==2&&s.catch_count==1);
  assert(pgr_smart_throw_base_ms(2)==500&&pgr_smart_throw_jitter_ms(2)==201&&pgr_smart_rescan_ms(2)==1000&&pgr_smart_throw_base_ms(1)==800&&pgr_smart_throw_base_ms(9)==1200);
  // Version 7: catch only shinies appended; version 6 means off.

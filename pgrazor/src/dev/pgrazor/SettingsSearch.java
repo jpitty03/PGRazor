@@ -233,7 +233,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
         put(DESCRIPTIONS, "Shundo Sniper (Experimental)", "Teleport to nearby spawns looking for a shundo.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
-        put(DESCRIPTIONS, "Daily Incense Session", "Walk a 15-minute incense session at 10.5 km/h.");
+        put(DESCRIPTIONS, "Daily Incense Session", "Walk a 15- or 30-minute incense session at 10.5 km/h.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
         put(DESCRIPTIONS, "Halloween 2026", "Event preferences for Halloween 2026.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Event preferences for GO Wild Area 2026.");

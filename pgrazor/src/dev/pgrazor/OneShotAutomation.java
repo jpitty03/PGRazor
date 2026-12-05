@@ -7,7 +7,7 @@ import org.json.JSONObject;
 public final class OneShotAutomation {
     private OneShotAutomation() {}
     private static long token=System.currentTimeMillis(),route,deadline,remoteDeadline;
-    private static double previousSpeed;
+    private static double previousSpeed,incenseMeters=2625;
     private static boolean incense,remote,hold;
     private static int nanab,razz,pinapReserve;
     private static boolean pinap;
@@ -20,7 +20,7 @@ public final class OneShotAutomation {
     public static synchronized String overlayStatus(){
         if(incense){
             long seconds=Math.max(0,(deadline-SystemClock.elapsedRealtime())/1000);
-            long meters=Math.round(Math.max(0,2625-Control.engine.routeProgress().remainingMeters));
+            long meters=Math.round(Math.max(0,incenseMeters-Control.engine.routeProgress().remainingMeters));
             return "Incense "+(seconds/60)+":"+String.format(java.util.Locale.US,"%02d",seconds%60)+" · "+meters+" m";
         }
         return remote?remoteMessage:incenseMessage;
@@ -35,18 +35,21 @@ public final class OneShotAutomation {
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
         if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running())throw new IllegalStateException("Finish or stop the current automation first.");
     }
-    public static synchronized void startIncense(double heading){
+    public static synchronized void startIncense(double heading){startIncense(heading,15);}
+    /** Walks a straight line at 10.5 km/h for 15 or 30 minutes (30 for events that double the incense). */
+    public static synchronized void startIncense(double heading,int minutes){
+        if(minutes!=15&&minutes!=30)throw new IllegalArgumentException("A session is 15 or 30 minutes.");
         if(!Double.isFinite(heading)||heading<0||heading>=360)throw new IllegalArgumentException("Heading must be 0–359 degrees.");
         ready();
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop your current walk or Route first.");
         double lat=Math.toRadians(Control.currentLatitude()),lon=Math.toRadians(Control.currentLongitude());
-        double b=Math.toRadians(heading),d=2625.0/6371008.8;
+        double b=Math.toRadians(heading),meters=10500.0*minutes/60,d=meters/6371008.8;
         double target=Math.asin(Math.sin(lat)*Math.cos(d)+Math.cos(lat)*Math.sin(d)*Math.cos(b));
         double dest=lon+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat),Math.cos(d)-Math.sin(lat)*Math.sin(target));
         previousSpeed=Control.engine.speedKmh;
         Control.walkRoute(new double[][]{{Math.toDegrees(target),(Math.toDegrees(dest)+540)%360-180}});
         Control.engine.speed(10.5);route=Control.engine.activeRouteToken();
-        token++;hold=false;incense=true;deadline=SystemClock.elapsedRealtime()+900000;
+        token++;hold=false;incense=true;incenseMeters=meters;deadline=SystemClock.elapsedRealtime()+minutes*60000L;
         incenseMessage="Walking; starting bird observer";
     }
     private static void finishIncense(String message,boolean birdHold){

@@ -46,6 +46,12 @@ public final class OneShotAutomationTest {
         SystemClock.now++;OneShotAutomation.tick(false);
         require(!OneShotAutomation.incenseRunning()&&!Control.engine.walking&&Control.engine.speedKmh==7,"timeout stops owned walk and restores speed");
         require(OneShotAutomation.idleBlocked(),"completion holds idle walking");
+
+        clean();rejects(IllegalArgumentException.class,()->OneShotAutomation.startIncense(0,20));
+        OneShotAutomation.startIncense(90,30);
+        require(Math.abs(Control.engine.routeProgress().remainingMeters-5250)<0.01,"30-minute route is 5250m");
+        SystemClock.now+=1799999;OneShotAutomation.tick(false);require(OneShotAutomation.incenseRunning(),"30 minutes: not early");
+        SystemClock.now++;OneShotAutomation.tick(false);require(!OneShotAutomation.incenseRunning(),"30 minutes: ends on time");
         OneShotAutomation.tick(true);require(!OneShotAutomation.idleBlocked(),"manual movement releases idle hold");
 
         clean();OneShotAutomation.startIncense(180);Control.engine.walkRoute(new double[][]{{38,-122}});

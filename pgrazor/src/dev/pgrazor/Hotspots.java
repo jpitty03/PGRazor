@@ -39,6 +39,7 @@ public final class Hotspots {
         new Spot("Asia/Dubai","UAE","Dubai","Jumeirah Beach",25.074792,55.130958),
         new Spot("Asia/Taipei","Taiwan","Taipei","Main Station",25.0480,121.5168),
         new Spot("Asia/Tokyo","Japan","Tokyo","Ikebukuro Station",35.729503,139.710900),
-        new Spot("Pacific/Auckland","New Zealand","Wellington","Botanic Garden",-41.282348,174.767127)
+        new Spot("Pacific/Auckland","New Zealand","Wellington","Botanic Garden",-41.282348,174.767127),
+        new Spot("Pacific/Kiritimati","Kiribati","Kiritimati","Ronton",1.984500,-157.475200)
     ));
 }

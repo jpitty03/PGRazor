@@ -8,6 +8,10 @@
 
 ### Improvements & fixes
 
+- **Quick menu:** Two new entries, Send & Open Gifts and an Only shinies switch for the VGP+ "Catch only shinies" option. Hide either one under Settings > Quick menu entries.
+- **VGP+ Catch speed:** Two slower choices, Slow (about 3 s) and Slowest (about 5 s), to spread the daily catch limit over more time.
+- **Daily Incense Session:** A 30-minute session option for events that double the Daily Adventure Incense.
+- **Hotspots:** Added Ronton on Kiritimati (UTC+14).
 - **EZ Button Dailies:** The Team Leader training battle no longer slows the game to a crawl while it fights.
 - **Daily Incense Session:** A single unreadable settings read no longer ends the session with "Incense observer settings unavailable"; it now stops only if the settings stay unreadable for 3 seconds.
 - **IV line on the Pokémon details screen:** It is refreshed after a power-up, and its draw order is set every time the screen opens, so it is no longer left behind the 3D model when the screen is opened from the Pokédex.

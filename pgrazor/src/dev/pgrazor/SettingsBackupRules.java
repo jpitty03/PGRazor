@@ -13,14 +13,14 @@ public final class SettingsBackupRules {
     }
     private static void integer(Object o,int max,String label)throws JSONException{double n=number(o,0,max,label);require(n==Math.rint(n),"Invalid "+label);}
     private static void bool(Object o,String label)throws JSONException{require(o instanceof Boolean,"Invalid "+label);}
-    // Comma-separated quick menu entry IDs (0..14), each at most once. Missing IDs are filled in on load.
+    // Comma-separated quick menu entry IDs (0..16), each at most once. Missing IDs are filled in on load.
     private static void quickMenuOrder(String value)throws JSONException{
         if(value.isEmpty())return;
-        String[] parts=value.split(",",-1);require(parts.length<=15,"Invalid quick menu order");
-        boolean[] seen=new boolean[15];
+        String[] parts=value.split(",",-1);require(parts.length<=17,"Invalid quick menu order");
+        boolean[] seen=new boolean[17];
         for(String part:parts){
             int id;try{id=Integer.parseInt(part);}catch(NumberFormatException e){throw new JSONException("Invalid quick menu order");}
-            require(id>=0&&id<15&&!seen[id],"Invalid quick menu order");seen[id]=true;
+            require(id>=0&&id<17&&!seen[id],"Invalid quick menu order");seen[id]=true;
         }
     }
     public static void validate(JSONObject root)throws JSONException{
@@ -60,7 +60,7 @@ public final class SettingsBackupRules {
             if(key.equals("autoRaidMinPlayers")){require(n>=1&&n<=20,"Invalid raid players");continue;}
             if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");continue;}
             if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");continue;}
-            if(key.equals("quickMenuHidden")){require(n>=0&&n<=32767,"Invalid quick menu visibility");continue;}
+            if(key.equals("quickMenuHidden")){require(n>=0&&n<=131071,"Invalid quick menu visibility");continue;}
             if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");continue;}
             if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707,"Invalid berry");continue;}
             if(key.equals("smartCatchBerry")){require(n==0||n==701||n==703||n==705||n==706||n==708,"Invalid smart catch berry");continue;}
@@ -75,7 +75,7 @@ public final class SettingsBackupRules {
             if(key.equals("vgpTriggerWindow")){require(n==0||n==1,"Invalid VGP+ trigger period");continue;}
             if(key.equals("vgpTriggerOff")){require(n>=1&&n<=VgpTriggerPreferences.MAX,"Invalid VGP+ trigger off value");continue;}
             if(key.equals("vgpTriggerOn")){require(n>=0&&n<=VgpTriggerPreferences.MAX,"Invalid VGP+ trigger on value");continue;}
-            if(key.equals("smartCatchSpeed")){require(n>=0&&n<=2,"Invalid smart catch speed");continue;}
+            if(key.equals("smartCatchSpeed")){require(n>=0&&n<=4,"Invalid smart catch speed");continue;}
             if(key.equals("smartCatchGrade")){require(n>=0&&n<=3,"Invalid smart catch throw grade");continue;}
             if(key.equals("throwVariety")||key.equals("smartCatchVariety")){require(n>=0&&n<=3,"Invalid throw variety");continue;}
             if(key.equals("smartHealWhen")){require(n>=0&&n<=2,"Invalid smart healing schedule");continue;}

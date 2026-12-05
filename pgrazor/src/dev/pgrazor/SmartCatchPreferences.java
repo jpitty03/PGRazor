@@ -41,7 +41,7 @@ public final class SmartCatchPreferences {
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
         premiumIv=flag(p,"PremiumIv",premium);
         highLevel=number(p,"HighLevel",30,0,50);grade=number(p,"Grade",3,0,3);curve=flag(p,"Curve",true);
-        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,2);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
+        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,4);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
         String spin=p.getProperty("smartCatchSpinGyms");
         if(spin==null)spin=p.getProperty("gymAutomationSpin");
         spinGyms="true".equals(spin);
@@ -83,7 +83,7 @@ public final class SmartCatchPreferences {
     public synchronized int highCp(){return highCp;}
     public synchronized int highLevel(){return highLevel;}
     public synchronized int grade(){return grade;}
-    /** Catch speed: 0 normal, 1 fast, 2 fastest. Sent to native by Control.smartCatchConfig (version 6), not by config(). */
+    /** Catch speed: 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest. Sent to native by Control.smartCatchConfig (version 6), not by config(). */
     public synchronized int speed(){return speed;}
     /** Catch only shinies: everything is still encountered, but only a shiny is thrown at. Sent to native by Control.smartCatchConfig (version 7). */
     public synchronized boolean shinyOnly(){return shinyOnly;}
