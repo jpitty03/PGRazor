@@ -475,17 +475,17 @@ static int scenario(int which) {
         if (g_list_context != 1) return 5;                 // our own listing passes MainMenu
         return 0;
     }
-    case 18: { // berry overlay reads five quantities, retains other rows, publishes changes only
+    case 18: { // berry overlay reads six quantities, retains other rows, publishes changes only
         auto r = make_rules(false, 1);
         g_api->tick(&r, 3, 2500, tid);
         const auto serial = snap().catalog_serial;
         g_api->tick(&r, 3, 2500, tid);
         if (snap().catalog_serial != serial || g_list_calls != 2) return 1;
         g_api->tick(&r, 5, 2500, tid);
-        if (g_quantity_calls != 5 || g_list_calls != 2 || g_get_calls != 4 || snap().catalog_count != 7) return 2;
+        if (g_quantity_calls != 6 || g_list_calls != 2 || g_get_calls != 4 || snap().catalog_count != 8) return 2;
         const auto berries = snap().catalog_serial;
         g_api->tick(&r, 5, 2500, tid);
-        if (g_quantity_calls != 10 || snap().catalog_serial != berries) return 3;
+        if (g_quantity_calls != 12 || snap().catalog_serial != berries) return 3;
         g_api->tick(&r, 2, 2500, tid); // mode bit alone must not bypass cadence
         if (g_list_calls != 2) return 4;
         g_api->clear(tid);
@@ -645,11 +645,11 @@ static int scenario(int which) {
     case 32: { // explicit berry overlay remains fresh with automatic selected/no-rule cleanup
         auto r=make_rules(true,1);if(which==32)r.count=0;g_current=8;
         g_api->tick(&r,5,2500,tid);
-        const int expected=which==32?5:6;const int berry_ids[]={701,703,705,706,707};
+        const int expected=which==32?6:7;const int berry_ids[]={701,703,705,706,707,708};
         if(g_quantity_calls!=expected||g_list_calls||g_get_calls||g_recycle_calls)return 1;
-        for(int i=0;i<5;++i)if(g_quantity_ids[i]!=berry_ids[i])return 2;
-        if(which==31&&g_quantity_ids[5]!=101)return 3;
-        if(snap().catalog_count!=5||!snap().catalog_serial)return 4;
+        for(int i=0;i<6;++i)if(g_quantity_ids[i]!=berry_ids[i])return 2;
+        if(which==31&&g_quantity_ids[6]!=101)return 3;
+        if(snap().catalog_count!=6||!snap().catalog_serial)return 4;
         // An ordinary forced cleanup does not repeat the explicitly requested overlay reads.
         g_api->tick(&r,1,2500,tid);
         if(g_quantity_calls!=expected+(which==31?1:0)||g_list_calls||g_get_calls)return 5;

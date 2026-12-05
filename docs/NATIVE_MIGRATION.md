@@ -1167,7 +1167,7 @@ Review also confirmed disabled auto-discard still enumerated the inventory in bo
 the legacy and native item implementations. Both now distinguish idle access,
 berry-count requests and full catalog requests. Shared service readiness remains
 available for VGP, berries and incubation. Disabled idle ticks do no item-list or
-quantity calls; visible berry controls query only five berry types. Full scans
+quantity calls; visible berry controls query only six berry types. Full scans
 require enabled auto-discard or explicit item-settings demand. Unchanged catalogs
 do not advance the publication serial, while pending-request cleanup still runs.
 

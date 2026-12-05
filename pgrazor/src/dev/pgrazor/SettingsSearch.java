@@ -184,7 +184,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "VGP+ auto ball", "Pick a ball by catch chance for VGP+.");
         put(DESCRIPTIONS, "VGP+ auto ball target", "Catch chance target used by VGP+ auto ball.");
         put(DESCRIPTIONS, "Standard ball", "Ball used by VGP+ when auto ball is off.");
-        put(DESCRIPTIONS, "Standard berry", "Berry used by VGP+ when automatic berries are on.");
+        put(DESCRIPTIONS, "Standard berry", "Up to 3 berries in order; VGP+ uses the first one in stock.");
         put(DESCRIPTIONS, "High CP threshold", "Use the premium ball and berry above this CP.");
         put(DESCRIPTIONS, "High level threshold", "Use the premium ball and berry above this level.");
         put(DESCRIPTIONS, "Curveball", "Curve VGP+ throws.");

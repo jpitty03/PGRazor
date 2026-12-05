@@ -6,7 +6,7 @@ public final class SmartCatchPreferencesTest {
     static void reject(Runnable action){checks++;try{action.run();}catch(IllegalArgumentException expected){return;}throw new AssertionError("Accepted invalid input");}
     public static void main(String[] args){
         SmartCatchPreferences p=new SmartCatchPreferences();
-        String defaults="4;0;1;0;1;1500;30;3;1;0;75;;;0";
+        String defaults="5;0;1;;1;1500;30;3;1;0;75;;;0";
         eq(defaults,p.config());
         eq(false,p.spinGyms());
         eq(true,p.premium());eq(true,p.premiumIv());
@@ -29,14 +29,14 @@ public final class SmartCatchPreferencesTest {
         eq(true,SmartCatchPreferences.matchesSpecies(25,"Pikachu"," #25 "));
         eq(true,SmartCatchPreferences.matchesSpecies(25,"",""));
         eq(false,SmartCatchPreferences.matchesSpecies(25,"Pikachu","Eevee"));
-        String[][] values={{"Enabled","true"},{"Ball","3"},{"Berry","708"},{"Premium","false"},{"HighCp","10000"},{"HighLevel","50"},{"Grade","0"},{"Curve","false"},{"CandySpecies"," 25,1,25,2000 "}};
+        String[][] values={{"Enabled","true"},{"Ball","3"},{"Berry","708,701"},{"Premium","false"},{"HighCp","10000"},{"HighLevel","50"},{"Grade","0"},{"Curve","false"},{"CandySpecies"," 25,1,25,2000 "}};
         for(String[] v:values)p.set(v[0],v[1]);
-        eq("4;1;3;708;0;10000;50;0;0;0;75;1,25,2000;;0",p.config());
-        p.set("SpinGyms","true");eq(true,p.spinGyms());eq("4;1;3;708;0;10000;50;0;0;0;75;1,25,2000;;0",p.config());
+        eq("5;1;3;708,701;0;10000;50;0;0;0;75;1,25,2000;;0",p.config());
+        p.set("SpinGyms","true");eq(true,p.spinGyms());eq("5;1;3;708,701;0;10000;50;0;0;0;75;1,25,2000;;0",p.config());
         p.set("AutoBall","true");p.set("AutoBallTarget","85");eq(true,p.autoBall());eq(85,p.autoBallTarget());
-        eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;;0",p.config());
-        p.set("CatchSpecies"," 415,415 ");eq("415",p.catchSpecies());eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;415;0",p.config());
-        p.set("CatchSpecies","");eq("",p.catchSpecies());p.set("CatchSpecies","415,25");eq("4;1;3;708;0;10000;50;0;0;1;85;1,25,2000;25,415;0",p.config());
+        eq("5;1;3;708,701;0;10000;50;0;0;1;85;1,25,2000;;0",p.config());
+        p.set("CatchSpecies"," 415,415 ");eq("415",p.catchSpecies());eq("5;1;3;708,701;0;10000;50;0;0;1;85;1,25,2000;415;0",p.config());
+        p.set("CatchSpecies","");eq("",p.catchSpecies());p.set("CatchSpecies","415,25");eq("5;1;3;708,701;0;10000;50;0;0;1;85;1,25,2000;25,415;0",p.config());
         Properties saved=new Properties();p.write(saved);eq(18,saved.size());eq("false",saved.getProperty("smartCatchBackgroundOnly"));p.set("BackgroundOnly","true");eq(true,p.backgroundOnly());p.set("BackgroundOnly","false");eq("false",saved.getProperty("smartCatchShinyOnly"));p.set("ShinyOnly","true");eq(true,p.shinyOnly());try{p.set("ShinyOnly","yes");throw new AssertionError("shiny-only yes accepted");}catch(IllegalArgumentException expected){}eq(true,p.shinyOnly());p.set("ShinyOnly","false");eq("0",saved.getProperty("smartCatchSpeed"));
         p.set("Speed","2");eq(2,p.speed());p.set("Speed","4");eq(4,p.speed());try{p.set("Speed","5");throw new AssertionError("speed 5 accepted");}catch(IllegalArgumentException expected){}eq(4,p.speed());p.set("Speed","0");eq("25,415",saved.getProperty("smartCatchCatchSpecies"));
         SmartCatchPreferences restored=new SmartCatchPreferences();restored.read(saved);eq(p.config(),restored.config());eq(true,restored.spinGyms());
@@ -46,7 +46,7 @@ public final class SmartCatchPreferencesTest {
         legacy.setProperty("smartCatchSpinGyms","false");legacy.setProperty("gymAutomationSpin","true");
         restored.read(legacy);eq(false,restored.spinGyms()); // New key wins over legacy.
         restored.read(new Properties());eq(defaults,restored.config());eq(false,restored.spinGyms());
-        String[][] invalid={{"Enabled","yes"},{"Ball","4"},{"Berry","707"},{"Premium","TRUE"},{"HighCp","-1"},{"HighLevel","51"},{"Grade","4"},{"Variety","4"},{"Curve","1"},{"SpinGyms","1"},{"AutoBall","1"},{"AutoBallTarget","0"},{"CandySpecies","0"},{"CatchSpecies","2001"}};
+        String[][] invalid={{"Enabled","yes"},{"Ball","4"},{"Berry","707,701"},{"Premium","TRUE"},{"HighCp","-1"},{"HighLevel","51"},{"Grade","4"},{"Variety","4"},{"Curve","1"},{"SpinGyms","1"},{"AutoBall","1"},{"AutoBallTarget","0"},{"CandySpecies","0"},{"CatchSpecies","2001"}};
         Properties bad=new Properties();for(String[] v:invalid)bad.setProperty("smartCatch"+v[0],v[1]);
         p.read(bad);eq(defaults,p.config());
         for(String[] v:invalid){String before=p.config();reject(()->p.set(v[0],v[1]));eq(before,p.config());}
@@ -59,7 +59,10 @@ public final class SmartCatchPreferencesTest {
         StringBuilder ids=new StringBuilder();for(int n=1;n<=200;n++){if(n>1)ids.append(',');ids.append(n);}
         eq(ids.toString(),SmartCatchPreferences.normalizeSpecies(ids.toString()));
         reject(()->SmartCatchPreferences.normalizeSpecies(ids+",201"));
-        for(int berry:new int[]{0,701,703,705,706,708}){p.set("Berry",String.valueOf(berry));eq(berry,p.berry());}
+        for(String berries:new String[]{"","701","703,705","706,708,701"}){p.set("Berry",berries);eq(berries,p.berries());}
+        for(String invalidBerries:new String[]{"0","707","701,701","701,703,705,706","701,"," 701"})reject(()->p.set("Berry",invalidBerries));
+        Properties single=new Properties();single.setProperty("smartCatchBerry","0");p.read(single);eq("",p.berries()); // single-berry off
+        single.setProperty("smartCatchBerry","706");p.read(single);eq("706",p.berries());                              // single-berry choice
         for(int t:new int[]{1,50,99}){p.set("AutoBallTarget",String.valueOf(t));eq(t,p.autoBallTarget());}
         reject(()->p.set("AutoBallTarget","100"));
         p.set("HighCp","0");p.set("HighLevel","0");p.set("Grade","3");p.set("Ball","1");
