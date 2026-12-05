@@ -1800,7 +1800,7 @@ bool map_pokemon_place(void* target,double& lat,double& lon){
 Root encounter_map_pokemon(){
     try{
         Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));if(!gui)return Root();
-        Root state(call_obj(gui.get(),"buqq"));if(!state)return Root();
+        Root state(call_obj(gui.get(),"bvpr"));if(!state)return Root();
         return Root(call_obj(state.get(),"get_MapPokemon"));
     }catch(...){return Root();}
 }

@@ -60,9 +60,9 @@ ManualThrowPermission throw_permission() {
 bool manual_throw_owner() {
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
     if(!gui)return false;
-    Root interaction(call_obj(gui.get(),"buqr"));
+    Root interaction(call_obj(gui.get(),"bvps"));
     if(!interaction||interaction.get()!=manual_throw.interaction.get())return false;
-    Root state(call_obj(gui.get(),"buqq"));
+    Root state(call_obj(gui.get(),"bvpr"));
     if(!state)return false;
     if(manual_throw.state && state.get()!=manual_throw.state.get())return false;
     if(!manual_throw.state)manual_throw.state=std::move(state);

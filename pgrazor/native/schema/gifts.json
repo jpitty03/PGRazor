@@ -15,152 +15,152 @@
   },
   "codes": {
     "5916.get_ActionButtonsDisabled": [
-      176308848,
-      "00c04639c0035fd601c00639c0035fd6fe57bea9f44f01a9"
+      178279304,
+      "00e04639c0035fd601e00639c0035fd6fe57bea9f44f01a9"
     ],
     "5916.get_CurrentlyOpenFriendProfileInfoPanel": [
-      176308864,
-      "fe57bea9f44f01a954510290f30300aa88e2573908010037"
+      178279320,
+      "fe57bea9f44f01a9145002b0f30300aa88ba6a3908010037"
     ],
     "5916.HandleOpenComplete": [
-      176310288,
-      "fe5fbda9f65701a9f44f02a954510290f30300aa88f25739"
+      178280744,
+      "fe5fbda9f65701a9f44f02a9145002b0f30300aa88ca6a39"
     ],
     "5916.HandleDismiss": [
-      176313440,
+      178283896,
       "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
     ],
     "5936.SetFriendInfo": [
-      176346048,
-      "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9f55002f0"
+      178316868,
+      "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9d54f0290"
     ],
     "5936.CheckOnGift": [
-      176329088,
-      "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9145102f0"
+      178299544,
+      "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9f44f0290"
     ],
     "5936.OnGiftClick": [
-      176393408,
-      "fe5fbda9f65701a9f44f02a9b4500290f30300aa88c65839"
+      178364476,
+      "fe5fbda9f65701a9f44f02a9744f0290f30300aa888a6b39"
     ],
     "6164.AnyStickers": [
-      176953156,
-      "fe57bea9f44f01a9544c02f0f30300aa887a6339e8020037"
+      178929972,
+      "fe57bea9f44f01a9144b02d0f30300aa88727639e8020037"
     ],
     "6164.StickerCountExcludingReserved": [
-      176963520,
-      "fe0f1df8f65701a9f44f02a9554c02b0f40301aaf30300aa"
+      178940336,
+      "fe0f1df8f65701a9f44f02a9154b0290f40301aaf30300aa"
     ],
     "6240.HandleOpenComplete": [
-      177112592,
-      "c0035fd6fe57bea9f44f01a9344b0290f30300aa881a6739"
+      179090372,
+      "c0035fd6fe57bea9f44f01a9d44902f0f30300aa88d67939"
     ],
     "6240.HandleDismiss": [
-      177112596,
-      "fe57bea9f44f01a9344b0290f30300aa881a673908010037"
+      179090376,
+      "fe57bea9f44f01a9d44902f0f30300aa88d6793908010037"
     ],
     "6240.OnOpenClick": [
-      177113260,
-      "08a44a394800003402000014cc000014ff4302d1fe6705a9"
+      179091040,
+      "08c44a394800003402000014cc000014ff4302d1fe6705a9"
     ],
     "6258.HandleOpenComplete": [
-      177169192,
-      "e80f1dfcfe0700f9f65701a9f44f02a9b44a02d0f30300aa"
+      179146976,
+      "e80f1dfcfe0700f9f65701a9f44f02a9744902b0f30300aa"
     ],
     "6258.HandleDismiss": [
-      177169520,
-      "1fd40b39c0035fd6fe57bea9f44f01a9b44a02d0f30300aa"
+      179147304,
+      "1ff40b39c0035fd6fe57bea9f44f01a9744902b0f30300aa"
     ],
     "6258.OnSendClick": [
-      177170292,
-      "fe0f1df8f65701a9f44f02a9b44a02d0f30300aa88d26739"
+      179148076,
+      "fe0f1df8f65701a9f44f02a9744902b0f30300aa888e7a39"
     ],
     "6258.OnStickersClick": [
-      177176012,
-      "fe0f1cf8f85f01a9f65702a9f44f03a9b44a02b0f30300aa"
+      179153796,
+      "fe0f1cf8f85f01a9f65702a9f44f03a974490290f30300aa"
     ],
     "6176.Click": [
-      176977616,
-      "fe57bea9f44f01a9334c02b0f40300aa681a643908010037"
+      178954432,
+      "fe57bea9f44f01a9f34a0290f40300aa6812773908010037"
     ],
     "6176.Reinitialize": [
-      176977844,
-      "e80f1cfcfe0700f9f85f01a9f65702a9f44f03a9344c02b0"
+      178954660,
+      "e80f1cfcfe0700f9f85f01a9f65702a9f44f03a9f44a0290"
     ],
     "6195.HandleOpenComplete": [
-      176993708,
-      "fe0f1cf8f85f01a9f65702a9f44f03a9144c02b0f30300aa"
+      178970520,
+      "fe0f1cf8f85f01a9f65702a9f44f03a9d44a02b0f30300aa"
     ],
     "6195.HandleDismiss": [
-      176994396,
-      "fe0f1df8f65701a9f44f02a9144c02b0f30300aa885a6439"
+      178971208,
+      "fe0f1df8f65701a9f44f02a9d44a0290f30300aa88527739"
     ],
     "6211.UpdateData": [
-      177069052,
-      "fe5fbda9f65701a9f44f02a9764b02f0f30302aaf503012a"
+      179046824,
+      "fe5fbda9f65701a9f44f02a9364a02d0f30302aaf503012a"
     ],
     "6211.GiftBox": [
-      177069780,
+      179047552,
       "3f04007128010054086840f9e80000b43f00007109038052"
     ],
     "6211.OnClick": [
-      177069992,
+      179047764,
       "097040f9090100b4e80300aa202140f9231540f9240d40f9"
     ],
     "6268.Initialize": [
-      177192264,
-      "fe6fbba9fa6701a9f85f02a9f65703a9f44f04a9954a02b0"
+      179170052,
+      "fe6fbba9fa6701a9f85f02a9f65703a9f44f04a955490290"
     ],
     "6268.HandleOpenComplete": [
-      177198044,
-      "c0035fd6fe57bea9f44f01a9744a02f0f30300aa88266839"
+      179175836,
+      "c0035fd6fe57bea9f44f01a9344902d0f30300aa88e27a39"
     ],
     "6268.HandleDismiss": [
-      177198048,
-      "fe57bea9f44f01a9744a02f0f30300aa8826683908010037"
+      179175840,
+      "fe57bea9f44f01a9344902d0f30300aa88e27a3908010037"
     ],
     "6268.ExitGui": [
-      177198744,
-      "fe0f1df8f65701a9f44f02a9744a02f0f30300aa882e6839"
+      179176536,
+      "fe0f1df8f65701a9f44f02a9344902d0f30300aa88ea7a39"
     ],
     "6258.bmxm": [
-      177180928,
-      "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9954a02f0"
+      179158716,
+      "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9554902f0"
     ],
     "6164.GetStickerInventory": [
-      176956344,
-      "fe5fbda9f65701a9f44f02a9554c02d0f303012af40300aa"
+      178933160,
+      "fe5fbda9f65701a9f44f02a9154b02d0f303012af40300aa"
     ],
     "6258.bmxc": [
-      177166968,
+      179144752,
       "fe0f1af8fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
     ],
     "6149.SendGift": [
-      176907556,
+      178884376,
       "fe0f1af8fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
     ],
     "6154.get_SendableGiftsInInventory": [
-      176915820,
-      "fe0f1df8f65701a9f44f02a9b44c0290f30300aa88226539"
+      178892640,
+      "fe0f1df8f65701a9f44f02a9744b0290f30300aa88327839"
     ],
     "6164.ReserveStickers": [
-      176960896,
-      "ff4302d1fe6705a9f85f06a9f65707a9f44f08a9554c02b0"
+      178937712,
+      "ff4302d1fe6705a9f85f06a9f65707a9f44f08a9154b02b0"
     ],
     "6164.ReturnReservedStickers": [
-      176962012,
-      "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9564c02b0"
+      178938828,
+      "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9164b0290"
     ],
     "6147.bmld": [
-      176913904,
-      "fe0f1cf8f85f01a9f65702a9f44f03a9b44c02b0f60301aa"
+      178890724,
+      "fe0f1cf8f85f01a9f65702a9f44f03a9744b0290f60301aa"
     ],
     "6147.bmle": [
-      176915000,
-      "fe57bea9f44f01a9b44c0290f30300aa88e2623908010037"
+      178891820,
+      "fe57bea9f44f01a9744b0290f30300aa88da753908010037"
     ]
   },
   "open_sequence": [
-    177129340,
+    179107120,
     "ff0302d1e81300fdfe1700f9fc6f03a9fa6704a9f85f05a9"
   ]
 }

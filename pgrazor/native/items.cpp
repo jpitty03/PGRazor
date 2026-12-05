@@ -76,7 +76,8 @@ constexpr uint64_t kMaxLeaseMs = PGRAZOR_ITEMS_MAX_LEASE_MS;
 // Hook signatures (exact game ABI; the trailing void* is the il2cpp MethodInfo*). The bool
 // filter arg to the list method arrives in an integer register as int32.
 using InitFn    = void  (*)(void *self, void *method);
-using ListFn    = void *(*)(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, void *method);
+// 0.441.0 added a sixth argument, the InventoryGuiContext enum the bag was opened from.
+using ListFn    = void *(*)(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, int32_t context, void *method);
 using RecycleFn = void *(*)(void *self, void *data, int32_t count, void *expiry, void *method);
 using ResultFn  = void  (*)(void *self, void *response, void *method);
 using ErrorFn   = void  (*)(void *self, void *str, void *method);
@@ -89,6 +90,7 @@ bool                       g_install_attempted = false;  // install-mutex guarde
 int                        g_install_error = PGR_ITEMS_ERR_NOT_INSTALLED;
 std::atomic<InitFn>        g_orig_init{nullptr};
 std::atomic<ListFn>        g_orig_list{nullptr};
+constexpr int32_t kListContextMainMenu = 1;  // Holoholo.Rpc.InventoryGuiContext.MainMenu
 std::atomic<RecycleFn>     g_orig_recycle{nullptr};
 std::atomic<ResultFn>      g_orig_result{nullptr};
 std::atomic<ErrorFn>       g_orig_error{nullptr};
@@ -564,7 +566,9 @@ void enumerate_and_recycle(uint64_t now, uint64_t deadline) {
         void *f1 = g_st.filter_handles[1] ? gc_target(g_st.filter_handles[1]) : nullptr;
         void *f2 = g_st.filter_handles[2] ? gc_target(g_st.filter_handles[2]) : nullptr;
         int32_t zero = 0;
-        void *lp[5] = {f0, &zero, f1, f2, nullptr};
+        // The game only treats PokemonInfo (6) differently; MainMenu is the bag's ordinary listing.
+        int32_t context = kListContextMainMenu;
+        void *lp[6] = {f0, &zero, f1, f2, nullptr, &context};
         g_st.invoking = true;
         void *list = invoke(g_cfg.m_list, gc_target(g_st.service_handle), lp, &err);
         g_st.invoking = false;
@@ -925,7 +929,7 @@ void hook_init(void *self, void *method) {
     if (unity != 0 && current_tid() == unity) capture_service(self);
 }
 
-void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, void *method) {
+void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, int32_t context, void *method) {
     ListFn orig = load_orig(g_orig_list);
     uint64_t unity = g_unity_tid.load(std::memory_order_acquire);
     OwnerScope frame(unity != 0 && current_tid() == unity);
@@ -933,7 +937,7 @@ void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, 
         capture_service(self);
         capture_filters(p0, p2, p3);
     }
-    return orig(self, p0, p1, p2, p3, p4, method);
+    return orig(self, p0, p1, p2, p3, p4, context, method);
 }
 
 void *hook_recycle(void *self, void *data, int32_t count, void *expiry, void *method) {

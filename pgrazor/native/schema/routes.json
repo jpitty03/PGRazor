@@ -111,7 +111,7 @@
     },
     {
       "owner": "routes",
-      "name": "dkpr",
+      "name": "dmsm",
       "offset": 536,
       "kind": 1,
       "type": null,
@@ -119,7 +119,7 @@
     },
     {
       "owner": "routes",
-      "name": "dkoe",
+      "name": "dmqz",
       "offset": 128,
       "kind": 1,
       "type": null,
@@ -297,7 +297,7 @@
     {
       "key": "trackingWaypoint",
       "owner": "tracking",
-      "name": "blpb",
+      "name": "bmmj",
       "return": "System.Void",
       "params": [
         "Holoholo.Rpc.RouteWaypointProto"
@@ -392,14 +392,14 @@
     {
       "key": "confirmComplete",
       "owner": "consumption",
-      "name": "blit",
+      "name": "bmgb",
       "return": "System.Void",
       "params": []
     },
     {
       "key": "completionResponse",
       "owner": "consumption",
-      "name": "bljl",
+      "name": "bmgt",
       "return": "System.Void",
       "params": [
         "Holoholo.Rpc.ProgressRouteOutProto"

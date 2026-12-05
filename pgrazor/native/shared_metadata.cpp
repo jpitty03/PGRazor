@@ -776,11 +776,11 @@ int do_items(Ctx &c) {
     return set_err(c, PGR_MD_ERR_NOT_FOUND, "item-classes");
   const void **H = c.out->opt_handles; int rc;
 
-  MParam lp[5] = {
+  MParam lp[6] = {
     {nullptr, pred_item_filter}, {"System.Boolean", nullptr}, {nullptr, pred_item_filter},
-    {nullptr, pred_item_func_bool}, {nullptr, pred_item_action}
+    {nullptr, pred_item_func_bool}, {nullptr, pred_item_action}, {"Holoholo.Rpc.InventoryGuiContext", nullptr}
   };
-  if ((rc = check_method_ex(c, isvc, PGR_GAME_SHARED_METADATA_CPP_CJKX_NAME, nullptr, pred_item_data_list, 5, lp, false, false,
+  if ((rc = check_method_ex(c, isvc, PGR_GAME_SHARED_METADATA_CPP_CJKX_NAME, nullptr, pred_item_data_list, 6, lp, false, false,
                             PGR_GAME_SHARED_METADATA_CPP_KITCJPZ_RVA, kItCjpz, sizeof(kItCjpz), &H[H_IT_LIST_M], &H[H_IT_LIST_CODE]))) return rc;
 
   auto m_ret = reinterpret_cast<void *(*)(const void *)>(c.core->method_get_return_type);

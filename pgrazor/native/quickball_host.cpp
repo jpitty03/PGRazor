@@ -202,11 +202,11 @@ bool install_max_speed(){
  void *f=nullptr;
  if(me.class_get_field_from_name&&me.field_get_parent&&me.field_get_flags&&
     me.field_get_type&&me.type_get_name&&me.mem_free&&me.field_get_offset){
-  f=reinterpret_cast<void*(*)(void*,const char*)>(me.class_get_field_from_name)(klass(C_BALL),"breadballAnimSpeed");
+  f=reinterpret_cast<void*(*)(void*,const char*)>(me.class_get_field_from_name)(klass(C_BALL),PGR_GAME_QUICKBALL_METADATA_H_BREADBALLANIMSPEED_NAME);
   reason="breadballAnimSpeed-field";
   if(f&&reinterpret_cast<void*(*)(void*)>(me.field_get_parent)(f)==klass(C_BALL)&&
      !(reinterpret_cast<uint32_t(*)(void*)>(me.field_get_flags)(f)&0x50u)&&
-     reinterpret_cast<size_t(*)(void*)>(me.field_get_offset)(f)==0x16c){
+     reinterpret_cast<size_t(*)(void*)>(me.field_get_offset)(f)==PGR_GAME_QUICKBALL_METADATA_H_BREADBALLANIMSPEED_OFFSET){
    void *type=reinterpret_cast<void*(*)(void*)>(me.field_get_type)(f);
    char *name=type?reinterpret_cast<char*(*)(void*)>(me.type_get_name)(type):nullptr;
    const bool valid=name&&std::strcmp(name,"System.Single")==0;

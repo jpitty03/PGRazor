@@ -37,7 +37,7 @@ public final class BridgeRewriter {
             new Spec("Lcom/nianticlabs/nia/contextservice/ContextService;",x[0],"V",false,x[1]);
         for(String x:new String[]{"InitialDialog","ManualPermissionDialog","FinalDialog"})
             new Spec("Lcom/nianticlabs/background/configuration/"+x+";","onCreate","V",false,x.equals("FinalDialog")?"dialogClose":"dialogCancel","Landroid/os/Bundle;");
-        new Spec("Lcom/unity3d/player/W;","handleMessage","Z",false,"renderLoop","Landroid/os/Message;");
+        new Spec("Lcom/unity3d/player/X;","handleMessage","Z",false,"renderLoop","Landroid/os/Message;");
     }
     static void require(boolean b,String why){if(!b)throw new IllegalArgumentException(why);}
     static void invoke(MethodImplementationBuilder b,Opcode op,String owner,String name,List<? extends CharSequence> args,String ret,int...regs){

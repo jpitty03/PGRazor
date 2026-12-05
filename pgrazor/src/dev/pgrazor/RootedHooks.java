@@ -38,7 +38,7 @@ final class RootedHooks {
         {"dialogCancel", "com.nianticlabs.background.configuration.InitialDialog", "onCreate", "android.os.Bundle"},
         {"dialogCancel", "com.nianticlabs.background.configuration.ManualPermissionDialog", "onCreate", "android.os.Bundle"},
         {"dialogClose", "com.nianticlabs.background.configuration.FinalDialog", "onCreate", "android.os.Bundle"},
-        {"renderLoop", "com.unity3d.player.W", "handleMessage", "android.os.Message"},
+        {"renderLoop", "com.unity3d.player.X", "handleMessage", "android.os.Message"},
     };
 
     /** Installs every bridge hook; false if any could not be installed (PGRazor then stays off). */

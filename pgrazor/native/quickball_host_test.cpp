@@ -20,7 +20,7 @@ uint32_t max_test_flags=0x16; // initial invalid static field: ordinary Quick Ca
 void *max_field_by_name(void *k,const char *n){return k==&class_tokens[C_BALL]&&!std::strcmp(n,"breadballAnimSpeed")?&max_field:nullptr;}
 void *max_parent(void *f){assert(f==&max_field||f==&context_field);return &class_tokens[C_BALL];}
 uint32_t max_flags(void *f){assert(f==&max_field||f==&context_field);return f==&max_field?max_test_flags:6;}
-size_t max_offset(void *f){assert(f==&max_field);return 0x16c;}
+size_t max_offset(void *f){assert(f==&max_field);return PGR_GAME_QUICKBALL_METADATA_H_BREADBALLANIMSPEED_OFFSET;}
 void *max_field_type(void *f){assert(f==&max_field||f==&context_field);return f==&max_field?&max_type:&context_type;}
 char *max_type_name(void *t){
  if(t==&max_type)return strdup("System.Single");

@@ -25,8 +25,8 @@ public class NativeRuntimeBootstrap {public static void onRendered(){GameBridgeD
     'com/unity3d/player/UnityPlayerForActivityOrService.java': '''package com.unity3d.player;
 public class UnityPlayerForActivityOrService {public boolean result,fail; public boolean nativeRender(){
  dev.pgrazor.GameBridgeDispatch.log+="render;";if(fail)throw new IllegalStateException("render");return result;}}''',
-    'com/unity3d/player/W.java': '''package com.unity3d.player;
-public class W {public UnityPlayerForActivityOrService player=new UnityPlayerForActivityOrService();
+    'com/unity3d/player/X.java': '''package com.unity3d.player;
+public class X {public UnityPlayerForActivityOrService player=new UnityPlayerForActivityOrService();
  public boolean handleMessage(android.os.Message m){if(m==null)return false;
  boolean result=player.nativeRender();dev.pgrazor.GameBridgeDispatch.log+="after;";return result;}}''',
     'dev/pgrazor/GameBridgeDispatch.java': '''package dev.pgrazor;
@@ -74,7 +74,7 @@ public class BridgeFixture {
   check(location.getLatitude()==12.25&&location.getLongitude()==-42.5&&location.getSpeed()==3.5f&&location.getBearing()==123.5f);
   try{((android.location.Location)null).getLatitude();throw new AssertionError();}
   catch(NullPointerException expected){check(expected.getMessage().equals("fixture-location"));}
-  com.unity3d.player.W render=new com.unity3d.player.W();
+  com.unity3d.player.X render=new com.unity3d.player.X();
   check(!render.handleMessage(null)&&GameBridgeDispatch.log.equals(""));
   android.os.Message message=android.os.Message.obtain();
   check(!render.handleMessage(message)&&GameBridgeDispatch.log.equals("render;bootstrap;after;"));

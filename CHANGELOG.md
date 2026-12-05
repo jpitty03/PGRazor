@@ -8,6 +8,8 @@
 
 ### Improvements & fixes
 
+- Updated to latest game version (0.441.0)
+- **Auto-Raid:** The game's "Allow Friend Requests from raid members?" prompt before the lobby is now answered with Maybe Later instead of stopping the run.
 - **Quick menu:** Two new entries, Send & Open Gifts and an Only shinies switch for the VGP+ "Catch only shinies" option. Hide either one under Settings > Quick menu entries.
 - **VGP+ Catch speed:** Two slower choices, Slow (about 3 s) and Slowest (about 5 s), to spread the daily catch limit over more time.
 - **Daily Incense Session:** A 30-minute session option for events that double the Daily Adventure Incense.
