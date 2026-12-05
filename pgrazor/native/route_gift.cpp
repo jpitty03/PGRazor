@@ -312,10 +312,29 @@ void *style_method(void *stop_class){
 uintptr_t stops_list=0;uint64_t stops_at=0;double stops_lat=0,stops_lng=0;
 bool stops_settling=true;size_t stops_count=0;unsigned long long stops_scene=0;
 void forget_stops(){unroot(stops_list);stops_at=0;}
+// Mateo only appears along a Route, so the search for him runs only while the game is following one
+// and for a few minutes after it ends. If the Route state cannot be read, the search runs as before.
+constexpr uint64_t kAfterRouteMs=180000;
+uint64_t route_seen=0;int route_gate=-1;  // last time a Route was being followed; last reported gate (-1 none)
+bool route_recent(uint64_t now){
+ bool following=true;const char *source="unknown";
+ try{
+  Root svc;svc.h=service("Niantic.Holoholo.Routes","IRouteConsumptionService");
+  if(svc){following=unbox<bool>(call(svc.get(),"get_IsConsumingRoute"));source="service";}
+ }catch(const Failure &){following=true;source="unknown";}
+ if(following)route_seen=now;
+ const bool open=following||(route_seen&&now-route_seen<kAfterRouteMs);
+ if(int(open)!=route_gate){
+  route_gate=int(open);
+  event(std::string("{\"phase\":\"route-gate\",\"open\":")+(open?"true":"false")+",\"following\":"+(following?"true":"false")+",\"source\":\""+source+"\"}");
+ }
+ return open;
+}
 bool try_start(uint64_t now){
  using namespace pgr_route_gift;
  if(now-last_start_scan<2000||!map_ready())return false;
  last_start_scan=now;
+ if(!route_recent(now)){if(stops_list)forget_stops();return false;}
  double lat=0,lng=0;int has_lat=0,has_lng=0;auto tr=transport();
  const bool located=tr&&tr->get_double&&!tr->get_double(0,&lat,&has_lat)&&!tr->get_double(1,&lng,&has_lng)&&has_lat&&has_lng;
  const bool moved=!located||std::fabs(lat-stops_lat)>0.0009||std::fabs(lng-stops_lng)>0.0012;

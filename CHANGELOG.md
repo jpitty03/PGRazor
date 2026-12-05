@@ -11,6 +11,7 @@
 - **EZ Button Dailies:** The Team Leader training battle no longer slows the game to a crawl while it fights.
 - **Daily Incense Session:** A single unreadable settings read no longer ends the session with "Incense observer settings unavailable"; it now stops only if the settings stay unreadable for 3 seconds.
 - **IV line on the Pokémon details screen:** It is refreshed after a power-up, and its draw order is set every time the screen opens, so it is no longer left behind the 3D model when the screen is opened from the Pokédex.
+- **Mateo gift exchange:** The search for Mateo now runs only while you are following a Route and for 3 minutes after it ends, instead of all the time the setting is on.
 - **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's ID, shiny, lucky, purified, form, costume, gender, size, catch and trade time, favorite, and whether it defends a gym. If the game does not provide one of these details, it is written as `null` and the export message names it. The PvPoke CSV is unchanged.
 
 ### Contributors
