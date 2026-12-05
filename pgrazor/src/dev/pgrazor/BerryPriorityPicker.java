@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.*;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Gravity;
 import android.widget.*;
 import java.io.InputStream;
@@ -41,6 +43,9 @@ final class BerryPriorityPicker {
     private LinearLayout[] rows;
     private TextView[] labels,ranks;
     private Context pickerContext;
+    private final Handler handler=new Handler(Looper.getMainLooper());
+    // Counts change while the picker is open (a throw uses a berry), so they are read again every second.
+    private final Runnable poll=new Runnable(){public void run(){if(picker==null)return;Control.requestBerryCatalog();refresh();handler.postDelayed(this,1000);}};
     BerryPriorityPicker(Activity activity,Runnable changed){this(activity,changed,CATCH);}
     BerryPriorityPicker(Activity activity,Runnable changed,Source source){
         this.activity=activity;this.changed=changed;this.source=source;icons=new Bitmap[source.ids.length];
@@ -72,11 +77,11 @@ final class BerryPriorityPicker {
         }
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         picker=new AlertDialog.Builder(ui).setTitle(source.title).setView(scroll).setPositiveButton("Done",null).create();
-        picker.setOnDismissListener(d->{picker=null;rows=null;labels=null;ranks=null;pickerContext=null;});
+        DialogLifecycle.bind(activity,picker,()->{handler.removeCallbacks(poll);picker=null;rows=null;labels=null;ranks=null;pickerContext=null;});
         picker.show();
         int baseWidth=Math.min(dp(400),activity.getResources().getDisplayMetrics().widthPixels-dp(48));
         if(picker.getWindow()!=null)picker.getWindow().setLayout(Math.max(1,Math.round(baseWidth*scale)),android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        MapTheme.styleButtons(picker);refresh();
+        MapTheme.styleButtons(picker);poll.run();
     }
     void refresh(){
         if(picker==null||rows==null)return;

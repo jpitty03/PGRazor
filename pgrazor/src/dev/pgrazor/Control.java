@@ -415,7 +415,7 @@ public final class Control {
     private static volatile long itemCatalogUntil,berryCatalogUntil;
     public static void requestItemCatalog(){itemCatalogUntil=SystemClock.elapsedRealtime()+5000;}
     public static void requestBerryCatalog(){berryCatalogUntil=SystemClock.elapsedRealtime()+5000;}
-    /** 0: idle, 1: five berry counts only, 2: explicit inventory settings catalog. */
+    /** 0: idle, 1: six berry counts only, 2: explicit inventory settings catalog. */
     public static int itemCatalogMode(){
         if(!hostLive())return 0;
         long now=SystemClock.elapsedRealtime();

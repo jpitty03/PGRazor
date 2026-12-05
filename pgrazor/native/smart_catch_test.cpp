@@ -132,8 +132,9 @@ void pure_tests(){
    "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0"})assert(!parse(bad).enabled);
  {auto list=parse("10;1;2;706,705,701;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0");
-  int none[3]={0,0,0},second[3]={0,4,9},first[3]={1,0,0};
+  int none[3]={0,0,0},second[3]={0,4,9},first[3]={1,0,0},third[3]={0,0,2};
   assert(pgr_smart_standard_berry(&list,none)==0&&pgr_smart_standard_berry(&list,second)==705&&pgr_smart_standard_berry(&list,first)==706);
+  assert(pgr_smart_standard_berry(&list,third)==701); // the first two are out: the third is used
   assert(pgr_smart_rule_berry(&list,false,0,false,25)==705&&pgr_smart_rule_berry(&list,false,0,false,1)==0);
   pgr_smart_decide(&list,false,0,false,100,-1,1,&d);assert(d.berry==706);   // the first standard berry before stock
   pgr_smart_decide(&list,false,0,false,100,-1,25,&d);assert(d.berry==705);} // candy rule beats the list
@@ -275,7 +276,8 @@ int main(){
  stock[701]=0;stock[703]=3;stock[706]=0;stock[705]=0;
  config="10;1;3;706,703,701;0;1500;30;3;1;0;75;;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==703);
  stock[706]=2;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==706);stock[706]=0;
- stock[703]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0);
+ stock[703]=0;stock[701]=4;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==701); // first two out: the third
+ stock[701]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0);                // all three out: no berry
  stock[703]=3;config="10;1;3;706,703;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0); // candy Pinap out of stock
  stock[703]=0;stock[706]=5;assert(roots.empty());
  response.value=1;assert(pgr_smart_berry_success(&response,tid)==1);response.value=0;assert(pgr_smart_berry_success(&response,tid)==PGR_SMART_NOT_SUCCESS);assert(pgr_smart_berry_success(&spawn,tid)==PGR_SMART_ERR_IDENTITY);

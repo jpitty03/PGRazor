@@ -645,11 +645,11 @@ static int scenario(int which) {
     case 32: { // explicit berry overlay remains fresh with automatic selected/no-rule cleanup
         auto r=make_rules(true,1);if(which==32)r.count=0;g_current=8;
         g_api->tick(&r,5,2500,tid);
-        const int expected=which==32?5:6;const int berry_ids[]={701,703,705,706,707};
+        const int expected=which==32?6:7;const int berry_ids[]={701,703,705,706,707,708};
         if(g_quantity_calls!=expected||g_list_calls||g_get_calls||g_recycle_calls)return 1;
-        for(int i=0;i<5;++i)if(g_quantity_ids[i]!=berry_ids[i])return 2;
-        if(which==31&&g_quantity_ids[5]!=101)return 3;
-        if(snap().catalog_count!=5||!snap().catalog_serial)return 4;
+        for(int i=0;i<6;++i)if(g_quantity_ids[i]!=berry_ids[i])return 2;
+        if(which==31&&g_quantity_ids[6]!=101)return 3;
+        if(snap().catalog_count!=6||!snap().catalog_serial)return 4;
         // An ordinary forced cleanup does not repeat the explicitly requested overlay reads.
         g_api->tick(&r,1,2500,tid);
         if(g_quantity_calls!=expected+(which==31?1:0)||g_list_calls||g_get_calls)return 5;
