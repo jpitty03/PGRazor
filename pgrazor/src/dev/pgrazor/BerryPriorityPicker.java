@@ -49,8 +49,8 @@ final class BerryPriorityPicker {
     BerryPriorityPicker(Activity activity,Runnable changed){this(activity,changed,CATCH);}
     BerryPriorityPicker(Activity activity,Runnable changed,Source source){
         this.activity=activity;this.changed=changed;this.source=source;icons=new Bitmap[source.ids.length];
-        // A berry without a bundled icon keeps an empty icon slot.
-        for(int i=1;i<source.ids.length;i++)try(InputStream in=PgAssets.open(activity,"pgrazor/map-icons/berry-"+source.ids[i]+".png")){icons[i]=BitmapFactory.decodeStream(in);}catch(Exception ignored){}
+        // VGP+ Silver Pinap (708) uses the bundled Silver Pinap icon (berry-707.png). A berry without a bundled icon keeps an empty icon slot.
+        for(int i=1;i<source.ids.length;i++)try(InputStream in=PgAssets.open(activity,"pgrazor/map-icons/berry-"+(source.ids[i]==708?707:source.ids[i])+".png")){icons[i]=BitmapFactory.decodeStream(in);}catch(Exception ignored){}
     }
     private int dp(float n){return MapTheme.dp(activity,n);}
     private int pickerDp(float n){return MapTheme.dp(pickerContext,n);}

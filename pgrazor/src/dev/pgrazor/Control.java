@@ -299,7 +299,7 @@ public final class Control {
     // "Use Safari Balls in VGP+" flag (0/1). The flag applies only to Mighty Pokemon and is validated
     // independently by the native smart-catch owner, which falls back to the normal VGP+ ball rules
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
-    // VGP+ catch speed (0 normal, 1 fast, 2 fastest), then the catch-only-shinies flag (0/1), then the
+    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest), then the catch-only-shinies flag (0/1), then the
     // catch-only-backgrounds flag (0/1), then independent high-IV premium catching. Version 10 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();

@@ -475,17 +475,17 @@ static int scenario(int which) {
         if (g_list_context != 1) return 5;                 // our own listing passes MainMenu
         return 0;
     }
-    case 18: { // berry overlay reads five quantities, retains other rows, publishes changes only
+    case 18: { // berry overlay reads six quantities, retains other rows, publishes changes only
         auto r = make_rules(false, 1);
         g_api->tick(&r, 3, 2500, tid);
         const auto serial = snap().catalog_serial;
         g_api->tick(&r, 3, 2500, tid);
         if (snap().catalog_serial != serial || g_list_calls != 2) return 1;
         g_api->tick(&r, 5, 2500, tid);
-        if (g_quantity_calls != 5 || g_list_calls != 2 || g_get_calls != 4 || snap().catalog_count != 7) return 2;
+        if (g_quantity_calls != 6 || g_list_calls != 2 || g_get_calls != 4 || snap().catalog_count != 8) return 2;
         const auto berries = snap().catalog_serial;
         g_api->tick(&r, 5, 2500, tid);
-        if (g_quantity_calls != 10 || snap().catalog_serial != berries) return 3;
+        if (g_quantity_calls != 12 || snap().catalog_serial != berries) return 3;
         g_api->tick(&r, 2, 2500, tid); // mode bit alone must not bypass cadence
         if (g_list_calls != 2) return 4;
         g_api->clear(tid);

@@ -126,11 +126,12 @@ void pure_tests(){
  // Version 10: an ordered list of up to three unique standard berries; empty is Off.
  {auto v=parse("10;1;2;708,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==2&&v.berries[0]==708&&v.berries[1]==701);
   v=parse("10;1;2;;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
+  v=parse("10;1;2;701;1;1500;30;3;1;0;75;;;0;0;4;0;0;1");assert(v.enabled&&v.berry_count==1&&v.speed==4); // slowest speed
   v=parse("9;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
   v=parse("9;1;2;706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==1&&v.berries[0]==706);}
  for(const std::string &bad:{"10;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;707;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
-   "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0"})assert(!parse(bad).enabled);
+   "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0","10;1;2;701;1;1500;30;3;1;0;75;;;0;0;5;0;0;1"})assert(!parse(bad).enabled);
  {auto list=parse("10;1;2;706,705,701;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0");
   int none[3]={0,0,0},second[3]={0,4,9},first[3]={1,0,0},third[3]={0,0,2};
   assert(pgr_smart_standard_berry(&list,none)==0&&pgr_smart_standard_berry(&list,second)==705&&pgr_smart_standard_berry(&list,first)==706);
@@ -179,7 +180,7 @@ void pure_tests(){
   r.background_only=1;assert(pgr_smart_rarity_wanted(&r,false,true)&&pgr_smart_rarity_wanted(&r,true,false)&&!pgr_smart_rarity_wanted(&r,false,false));
   r.shiny_only=0;assert(pgr_smart_rarity_wanted(&r,false,true)&&!pgr_smart_rarity_wanted(&r,true,false));}
  for(const std::string &bad:{"7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;2","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;-1","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1;","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1"})assert(!parse(bad).enabled);
- for(const std::string &bad:{"6;1;2;0;1;1500;30;3;1;0;75;;;0;0","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;3","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;-1","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;1;","5;1;2;0;1;1500;30;3;1;0;75;;;0;0;1"})assert(!parse(bad).enabled);
+ for(const std::string &bad:{"6;1;2;0;1;1500;30;3;1;0;75;;;0;0","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;5","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;-1","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;1;","5;1;2;0;1;1500;30;3;1;0;75;;;0;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"5;1;2;0;1;1500;30;3;1;0;75;;;0", "5;1;2;0;1;1500;30;3;1;0;75;;;0;2", "5;1;2;0;1;1500;30;3;1;0;75;;;0;-1", "5;1;2;0;1;1500;30;3;1;0;75;;;0;1;", "4;1;2;0;1;1500;30;3;1;0;75;;;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"4;1;2;0;1;1500;30;3;1;0;75;;;4","4;1;2;0;1;1500;30;3;1;0;75;;;-1","4;1;2;0;1;1500;30;3;1;0;75;;","3;1;2;0;1;1500;30;3;1;0;75;;;1","4;1;2;0;1;1500;30;3;1;0;75;;;1;"})assert(!parse(bad).enabled);
  for(int variety=1;variety<=3;++variety){
@@ -279,6 +280,10 @@ int main(){
  stock[703]=0;stock[701]=4;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==701); // first two out: the third
  stock[701]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0);                // all three out: no berry
  stock[703]=3;config="10;1;3;706,703;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0); // candy Pinap out of stock
+ // Premium Golden Razz out of stock: Ultra Ball, no berry, even with list berries in stock (Shiny rule, then IV rule).
+ shiny=true;config="10;1;1;703,701;1;0;0;3;1;0;75;;;0;0;0;0;0;0";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3&&d.berry==0);
+ shiny=false;atk=13;def=14;sta=15;config="10;1;1;703,701;0;0;0;3;1;0;75;;;0;0;0;0;0;1";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3&&d.berry==0);
+ atk=def=sta=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==1&&d.berry==703); // not premium: the list applies
  stock[703]=0;stock[706]=5;assert(roots.empty());
  response.value=1;assert(pgr_smart_berry_success(&response,tid)==1);response.value=0;assert(pgr_smart_berry_success(&response,tid)==PGR_SMART_NOT_SUCCESS);assert(pgr_smart_berry_success(&spawn,tid)==PGR_SMART_ERR_IDENTITY);
  // Event preference augments smart catching; it never overrides species filters,
