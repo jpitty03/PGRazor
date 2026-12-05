@@ -93,15 +93,30 @@ inline std::string pgr_pokemon_dump_gender_name(const char *raw) {
   return s == "LESS" ? "GENDERLESS" : s;
 }
 
+// DYNAMAX for the game's BreadMode literal and GIGANTAMAX for BreadDoughMode; "" for None/Unset. Other
+// literals keep their own name, so a new max mode stays visible instead of being guessed.
+inline std::string pgr_pokemon_dump_max_name(const char *raw) {
+  std::string s = pgr_format_pokemon_enum_name(raw);
+  if (s == "NONE") return {};
+  if (s == "BREAD_MODE") return "DYNAMAX";
+  if (s == "BREAD_DOUGH_MODE") return "GIGANTAMAX";
+  return s;
+}
+
 // The fields added to each row after "nickname". A field the game build lacks stays std::nullopt and its
 // key is left out of the row, so Java can report it. Present text fields use "" for JSON null; a zero
-// tradedAt is JSON null (never traded).
+// tradedAt is JSON null (never traded). Present lists are written even when empty; tag ids are text so
+// the 64-bit values stay exact in JavaScript.
 struct PgrPokemonDumpDetails {
   std::optional<uint64_t> id;
   std::optional<bool> shiny, lucky, purified;
   std::optional<std::string> form, costume, gender, size;
   std::optional<int64_t> caught_at, traded_at;
   std::optional<bool> favorite, deployed;
+  std::optional<std::string> max, background;
+  std::optional<std::vector<uint64_t>> tags;
+  std::optional<std::vector<std::string>> origin_events;
+  std::optional<bool> in_contest, strong;
 };
 
 inline std::string pgr_pokemon_dump_details_json(const PgrPokemonDumpDetails &d) {
@@ -123,13 +138,46 @@ inline std::string pgr_pokemon_dump_details_json(const PgrPokemonDumpDetails &d)
   if (d.traded_at) { key("tradedAt"); out += *d.traded_at ? std::to_string(*d.traded_at) : std::string("null"); }
   flag("favorite", d.favorite);
   flag("deployed", d.deployed);
+  text("max", d.max);
+  text("background", d.background);
+  if (d.tags) {
+    key("tags"); out += '[';
+    for (size_t i = 0; i < d.tags->size(); ++i) { if (i) out += ','; out += '"' + std::to_string((*d.tags)[i]) + '"'; }
+    out += ']';
+  }
+  if (d.origin_events) {
+    key("originEvents"); out += '[';
+    for (size_t i = 0; i < d.origin_events->size(); ++i) { if (i) out += ','; out += pgr_pokemon_dump_json_string((*d.origin_events)[i]); }
+    out += ']';
+  }
+  flag("inContest", d.in_contest);
+  flag("strong", d.strong);
   return out;
 }
 
+// One entry of the player's tag list. color is "" (JSON null) when the game gives Unset.
+struct PgrPokemonDumpTag {
+  uint64_t id = 0;
+  std::string name, color;
+};
+
+// The tag list as written to pokemon-tags.json: [{"id":"...","name":"...","color":"BLUE"}].
+inline std::string pgr_pokemon_dump_tags_json(const std::vector<PgrPokemonDumpTag> &tags) {
+  std::string out = "[";
+  for (size_t i = 0; i < tags.size(); ++i) {
+    if (i) out += ',';
+    out += "{\"id\":\"" + std::to_string(tags[i].id) + "\",\"name\":" + pgr_pokemon_dump_json_string(tags[i].name)
+        + ",\"color\":" + (tags[i].color.empty() ? std::string("null") : pgr_pokemon_dump_json_string(tags[i].color)) + "}";
+  }
+  return out + "]";
+}
+
 // Splits serialized JSON row strings into bounded "part"/"done" envelopes so large bags stay
-// well below the transport queue byte budget without losing rows.
+// well below the transport queue byte budget without losing rows. done_extra (e.g. ,"tags":[...]) goes
+// into the "done" envelope only; it gets an envelope of its own when it does not fit next to the last rows.
 inline std::vector<std::string> pgr_build_pokemon_dump_chunks(
-    uint64_t token, bool named, const std::vector<std::string> &rows, size_t max_bytes) {
+    uint64_t token, bool named, const std::vector<std::string> &rows, size_t max_bytes,
+    const std::string &done_extra) {
   std::vector<std::vector<size_t>> groups;
   size_t cur_bytes = 0;
   constexpr size_t kEnvelopeMargin = 128;
@@ -143,6 +191,7 @@ inline std::vector<std::string> pgr_build_pokemon_dump_chunks(
     cur_bytes += add;
   }
   if (groups.empty()) groups.emplace_back();
+  else if (!done_extra.empty() && kEnvelopeMargin + cur_bytes + done_extra.size() > max_bytes) groups.emplace_back();
   std::vector<std::string> out;
   out.reserve(groups.size());
   const size_t count = groups.size();
@@ -152,6 +201,7 @@ inline std::vector<std::string> pgr_build_pokemon_dump_chunks(
         + ",\"index\":" + std::to_string(idx)
         + ",\"count\":" + std::to_string(count)
         + ",\"named\":" + (named ? "true" : "false")
+        + (idx + 1 == count ? done_extra : std::string())
         + ",\"pokemon\":[";
     for (size_t k = 0; k < groups[idx].size(); ++k) {
       if (k > 0) chunk += ',';

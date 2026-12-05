@@ -223,14 +223,38 @@ struct EnumField {
   const int v=value_of<int>(o,f);auto it=names.find(v);return it!=names.end()?it->second:std::to_string(v);
  }
 };
+// The class of a reference field's declared type.
+void *field_class(void *f){return fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(f));}
+// A RepeatedField<T> instance field read through the list's own "count" and "array" fields (protobuf
+// property getters are stripped from the game). list_type and array_type are the exact type names.
+struct RepeatedField {
+ void *f=nullptr,*count=nullptr,*array=nullptr;
+ void resolve(void *k,const char *name,const char *list_type,const char *array_type){
+  f=optional_field(k,name,list_type);
+  void *lk=f?field_class(f):nullptr;
+  count=lk?optional_field(lk,"count","System.Int32"):nullptr;
+  array=lk?optional_field(lk,"array",array_type):nullptr;
+  if(!count||!array)f=nullptr;
+ }
+ // The element slots of o's list (nullptr and n=0 for a null or empty list). cap bounds the count.
+ char *items(void *o,int cap,int &n)const{
+  n=0;void *list=value_of<void*>(o,f);if(!list)return nullptr;
+  n=value_of<int>(list,count);require(n>=0&&n<=cap,"Pokemon list size");if(!n)return nullptr;
+  void *a=value_of<void*>(list,array);require(a&&fn<size_t(*)(void*)>(exp("array_length"))(a)>=size_t(n),"Pokemon list array");
+  return static_cast<char*>(a)+0x20;
+ }
+};
 // The fields behind PgrPokemonDumpDetails. Each one is optional: a build without it leaves its key out.
 struct DetailFields {
  bool proto_ready=false,display_ready=false;
  void *id=nullptr,*lucky=nullptr,*caught=nullptr,*traded=nullptr,*favorite=nullptr,*fort=nullptr;
+ void *contest=nullptr,*contest_id=nullptr;
  EnumField size;
- void *shiny=nullptr;int purified=-1;
- EnumField form,costume,gender;
+ RepeatedField tags,origin_events;
+ void *shiny=nullptr,*strong=nullptr,*location_card=nullptr;int purified=-1;
+ EnumField form,costume,gender,max,background;
 } details;
+constexpr int kMaxTagsPerPokemon=256,kMaxOriginEvents=32;
 void resolve_proto_details(void *k){
  if(details.proto_ready)return;
  details.id=optional_field(k,"id_","System.UInt64");
@@ -240,6 +264,11 @@ void resolve_proto_details(void *k){
  details.favorite=optional_field(k,"favorite_","System.Boolean");
  details.fort=optional_field(k,"deployedFortId_","System.String");
  details.size.resolve(k,"size_",pgr_format_pokemon_enum_name);
+ details.tags.resolve(k,"pokemonTagIds_","Niantic.Protobuf.Collections.RepeatedField<System.UInt64>","System.UInt64[]");
+ details.origin_events.resolve(k,"originEvents_","Niantic.Protobuf.Collections.RepeatedField<System.String>","System.String[]");
+ details.contest=optional_field(k,"pokemonContestInfo_","Holoholo.Rpc.PokemonContestInfoProto");
+ details.contest_id=details.contest?optional_field(field_class(details.contest),"ContestId","System.String"):nullptr;
+ if(!details.contest_id)details.contest=nullptr;
  details.proto_ready=true;
 }
 void resolve_display_details(void *k){
@@ -249,6 +278,11 @@ void resolve_display_details(void *k){
  details.form.resolve(k,"Form",pgr_pokemon_dump_form_name);
  details.costume.resolve(k,"Costume",pgr_format_pokemon_enum_name);
  details.gender.resolve(k,"Gender",pgr_pokemon_dump_gender_name);
+ details.max.resolve(k,"BreadModeEnum",pgr_pokemon_dump_max_name);
+ details.strong=optional_field(k,"IsStrongPokemon","System.Boolean");
+ details.location_card=optional_field(k,"LocationCard","Holoholo.Rpc.LocationCardDisplayProto");
+ if(details.location_card)details.background.resolve(field_class(details.location_card),"LocationCard",pgr_format_pokemon_enum_name);
+ if(!details.background.f)details.location_card=nullptr;
  details.display_ready=true;
 }
 PgrPokemonDumpDetails read_details(void *p,void *display){
@@ -260,13 +294,64 @@ PgrPokemonDumpDetails read_details(void *p,void *display){
  if(details.favorite)d.favorite=value_of<uint8_t>(p,details.favorite)!=0;
  if(details.fort){void *gym=value_of<void*>(p,details.fort);d.deployed=gym&&fn<int(*)(void*)>(exp("string_length"))(gym)>0;}
  d.size=details.size.read(p);
+ int n=0;
+ if(details.tags.f){
+  char *slots=details.tags.items(p,kMaxTagsPerPokemon,n);d.tags.emplace();
+  for(int i=0;i<n;i++)d.tags->push_back(at<uint64_t>(slots,size_t(i)*8));
+ }
+ if(details.origin_events.f){
+  char *slots=details.origin_events.items(p,kMaxOriginEvents,n);d.origin_events.emplace();
+  for(int i=0;i<n;i++)d.origin_events->push_back(string(at<void*>(slots,size_t(i)*8)));
+ }
+ if(details.contest){
+  void *info=value_of<void*>(p,details.contest);void *contest=info?value_of<void*>(info,details.contest_id):nullptr;
+  d.in_contest=contest&&fn<int(*)(void*)>(exp("string_length"))(contest)>0;
+ }
  if(!display)return d;  // no display object: the display fields are left out and reported as not available
  if(details.shiny)d.shiny=value_of<uint8_t>(display,details.shiny)!=0;
  if(details.purified>0)d.purified=get<int>(display,"Alignment")==details.purified;
  d.form=details.form.read(display);
  d.costume=details.costume.read(display);
  d.gender=details.gender.read(display);
+ d.max=details.max.read(display);
+ if(details.strong)d.strong=value_of<uint8_t>(display,details.strong)!=0;
+ if(details.location_card){void *card=value_of<void*>(display,details.location_card);d.background=card?details.background.read(card):std::string();}
  return d;
+}
+
+// The player's tag list from the game's tag cache, for pokemon-tags.json. Read-only: it reads the cache
+// the storage screen uses and sends no tag change.
+std::vector<PgrPokemonDumpTag> read_tags(){
+ Root service=resolve("Niantic.Holoholo.Tagging","ITaggingRpcService");require(bool(service),"tag service unavailable");
+ Root ready(call(service.get(),"WaitForTagCacheInitialized"));require(bool(ready),"tag cache unavailable");
+ void *complete=optional_field(klass(ready.get()),"completeCalled","System.Boolean"),*error=optional_field(klass(ready.get()),"errorCalled","System.Boolean");
+ require(complete&&error,"tag cache state");
+ require(value_of<uint8_t>(ready.get(),complete)&&!value_of<uint8_t>(ready.get(),error),"tag cache not ready");
+ const int n=unbox<int>(call(service.get(),"get_NumberOfTags"));require(n>=0&&n<=1000,"tag count");
+ void *tag_class=cls("Holoholo.Rpc","PokemonTagProto");
+ void *id=optional_field(tag_class,"Id","System.UInt64"),*name=optional_field(tag_class,"Name","System.String");
+ require(id&&name,"tag fields");
+ static EnumField color;if(!color.f)color.resolve(tag_class,"Color",pgr_format_pokemon_enum_name);
+ std::vector<PgrPokemonDumpTag> out;
+ for(int i=0;i<n;i++){
+  void *args[]={&i};Root row(call(service.get(),"GetCachedTagToPokemonBindingForIndex",1,args));if(!row)continue;
+  void *proto_field=optional_field(klass(row.get()),"TagProto","Holoholo.Rpc.PokemonTagProto");require(proto_field,"tag binding");
+  Root tag(value_of<void*>(row.get(),proto_field));if(!tag)continue;
+  PgrPokemonDumpTag t;t.id=value_of<uint64_t>(tag.get(),id);t.name=string(value_of<void*>(tag.get(),name));
+  t.color=color.read(tag.get()).value_or("");
+  out.push_back(std::move(t));
+ }
+ return out;
+}
+// The "done" envelope's tag part: ,"tags":[...] or ,"tagsError":"why" when the list cannot be read.
+std::string tags_part(){
+ try{
+  std::string json=pgr_pokemon_dump_tags_json(read_tags());
+  if(json.size()>kChunkBytes/2)return ",\"tagsError\":\"tag list too large\"";
+  return ",\"tags\":"+json;
+ }catch(const Failure &e){
+  return ",\"tagsError\":"+pgr_pokemon_dump_json_string(e.where);
+ }
 }
 std::string move_name(int id,bool named){
  if(!id)return "";
@@ -299,7 +384,7 @@ std::vector<std::string> dump(uint64_t token){
    +",\"nickname\":"+pgr_pokemon_dump_json_string(string(get<void*>(p,"nickname_")))
    +pgr_pokemon_dump_details_json(read_details(p,display))+"}");
  }
- return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes);
+ return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes,tags_part());
 }
 
 uint64_t parse_token(const char *s,uint32_t len){
