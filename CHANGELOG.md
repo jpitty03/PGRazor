@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.13
+
+[Full release notes](docs/releases/v0.3.13.md)
+
 ### New features
 
 - **Proximity pocket mode:** A new switch under Settings > Display & Performance > Battery usage. When the proximity sensor is covered (in a pocket or face down), the screen goes black and dims while the game and automation keep running. Uncover the sensor or tap the screen to bring it back.
