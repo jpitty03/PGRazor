@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Export owned Pokémon:** The run log now records the result of each export: the saved file names, or why it failed. The finished message names the saved file. An export that gets no data from the game within 60 seconds now says so instead of stopping without a message.
+
 ## v0.3.13
 
 [Full release notes](docs/releases/v0.3.13.md)
