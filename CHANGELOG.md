@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's Dynamax or Gigantamax state, location background, tag IDs, origin events, whether it is entered in a showcase, and whether the game marks it as strong. A new `pokemon-tags.json` lists your tags with their names and colors. If the game does not provide a detail, it is written as `null` or an empty list and the export message names it. The PvPoke CSV is unchanged.
+
 ## v0.3.13
 
 [Full release notes](docs/releases/v0.3.13.md)
