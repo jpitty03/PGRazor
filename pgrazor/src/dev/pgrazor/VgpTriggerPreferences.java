@@ -17,6 +17,7 @@ public final class VgpTriggerPreferences {
     static final String[] METRIC_KEYS = {"Encounters", "Catches", "Stops"};
     static final String[] WINDOW_NAMES = {"1 h", "24 h", "7 d"};
     static final String[] WINDOW_KEYS = {"Hour", "Day", "Week"};
+    private static final String[] LEGACY_KEYS = {"vgpTriggerMetric", "vgpTriggerWindow", "vgpTriggerOff", "vgpTriggerOn"};
     private static final String[] NOUNS = {"encounters", "catches", "PokéStops spun"}, NOUN = {"encounter", "catch", "PokéStop spun"};
     private static final String[] SPANS = {"the last hour", "the last 24 h", "the last 7 d"}, SHORT_SPANS = {"1 h", "24 h", "7 d"};
     private boolean enabled;
@@ -36,15 +37,41 @@ public final class VgpTriggerPreferences {
         try { int n = Integer.parseInt(p.getProperty("vgpTrigger" + key, "")); return n >= min && n <= max ? n : fallback; }
         catch (NumberFormatException e) { return fallback; }
     }
+    private static boolean hasLegacyKeys(Properties p) {
+        for (String key : LEGACY_KEYS) if (p.containsKey(key)) return true;
+        return false;
+    }
+    private static boolean hasPerLimiterKeys(Properties p) {
+        for (int i = 0; i < METRICS; i++) {
+            for (int w = 0; w < WINDOWS; w++) {
+                String prefix = "vgpTrigger" + METRIC_KEYS[i] + WINDOW_KEYS[w];
+                if (p.containsKey(prefix + "Enabled") || p.containsKey(prefix + "Off") || p.containsKey(prefix + "On")) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    /** Strips current per-limiter keys from {@code merged} when importing an older single-trigger backup. */
+    public static void prepareImport(Properties incoming, Properties merged) {
+        if (incoming == null || merged == null) return;
+        if (hasLegacyKeys(incoming) && !hasPerLimiterKeys(incoming)) {
+            for (int i = 0; i < METRICS; i++) {
+                for (int w = 0; w < WINDOWS; w++) {
+                    String prefix = "vgpTrigger" + METRIC_KEYS[i] + WINDOW_KEYS[w];
+                    merged.remove(prefix + "Enabled");
+                    merged.remove(prefix + "Off");
+                    merged.remove(prefix + "On");
+                }
+            }
+        }
+    }
     public synchronized void read(Properties p) {
         enabled = "true".equals(p.getProperty("vgpTriggerEnabled"));
-        boolean hasNewKeys = false;
+        boolean hasNewKeys = hasPerLimiterKeys(p);
         for (int i = 0; i < METRICS; i++) {
             for (int w = 0; w < WINDOWS; w++) {
                 String prefix = METRIC_KEYS[i] + WINDOW_KEYS[w];
-                if (p.containsKey("vgpTrigger" + prefix + "Enabled") || p.containsKey("vgpTrigger" + prefix + "Off") || p.containsKey("vgpTrigger" + prefix + "On")) {
-                    hasNewKeys = true;
-                }
                 metricEnabled[i][w] = "true".equals(p.getProperty("vgpTrigger" + prefix + "Enabled"));
                 int offVal = number(p, prefix + "Off", 1000, 1, MAX);
                 off[i][w] = offVal;
@@ -52,7 +79,7 @@ public final class VgpTriggerPreferences {
             }
         }
         // One-time migration from the single-trigger format (vgpTriggerMetric, vgpTriggerWindow, vgpTriggerOff, vgpTriggerOn).
-        if (!hasNewKeys && (p.containsKey("vgpTriggerMetric") || p.containsKey("vgpTriggerWindow") || p.containsKey("vgpTriggerOff") || p.containsKey("vgpTriggerOn"))) {
+        if (!hasNewKeys && hasLegacyKeys(p)) {
             int oldMetric = number(p, "Metric", ENCOUNTERS, 0, METRICS - 1);
             int oldWindow = number(p, "Window", DAY, 0, DAY);
             int oldOff = number(p, "Off", 1000, 1, MAX);
@@ -125,12 +152,14 @@ public final class VgpTriggerPreferences {
     public long windowMs(int window) {
         return window == HOUR ? SessionStatsHistory.HOUR_MS : window == WEEK ? SessionStatsHistory.WEEK_MS : SessionStatsHistory.DAY_MS;
     }
-    /** Identifies the settings, so a change starts the off/on decision again. */
+    /** Identifies one limiter's settings so editing another limiter keeps this one's hold state. */
+    public synchronized String limiterKey(int metric, int window) {
+        return metricEnabled[metric][window] + ":" + off[metric][window] + ":" + on[metric][window];
+    }
+    /** Identifies all trigger settings. */
     public synchronized String key() {
         StringBuilder sb = new StringBuilder().append(enabled);
-        for (int i = 0; i < METRICS; i++) for (int w = 0; w < WINDOWS; w++) {
-            sb.append('|').append(metricEnabled[i][w]).append(':').append(off[i][w]).append(':').append(on[i][w]);
-        }
+        for (int i = 0; i < METRICS; i++) for (int w = 0; w < WINDOWS; w++) sb.append('|').append(limiterKey(i, w));
         return sb.toString();
     }
     /** Whether VGP+ is held off for {@code metric}/{@code window} at {@code count}, given whether it was held already. */
@@ -145,5 +174,91 @@ public final class VgpTriggerPreferences {
         int onVal = on[metric][window];
         return "Auto off: " + counted(metric, count) + " in " + SHORT_SPANS[window]
             + (onVal > 0 ? String.format(Locale.US, ", on below %,d", onVal) : ", stays off");
+    }
+
+    /**
+     * Tracks per-limiter hold state across updates so changing one limiter does not release others,
+     * and stale readings carry each limiter's existing hold forward instead of dropping it.
+     */
+    public static final class HoldTracker {
+        private final boolean[][] limiterHeld = new boolean[METRICS][WINDOWS];
+        private final String[][] limiterKeys = new String[METRICS][WINDOWS];
+        private boolean held, stale;
+        private int triggeredMetric = -1, triggeredWindow = -1;
+        private long triggeredCount = -1;
+        private String status = "";
+
+        public HoldTracker() { reset(); }
+
+        public synchronized void reset() {
+            for (int m = 0; m < METRICS; m++) {
+                for (int w = 0; w < WINDOWS; w++) {
+                    limiterHeld[m][w] = false;
+                    limiterKeys[m][w] = "";
+                }
+            }
+            held = false;
+            stale = false;
+            triggeredMetric = -1;
+            triggeredWindow = -1;
+            triggeredCount = -1;
+            status = "";
+        }
+
+        public synchronized boolean evaluate(VgpTriggerPreferences prefs, boolean vgpPlusEnabled, long[][] counts, boolean[] fresh) {
+            if (!vgpPlusEnabled || !prefs.active()) {
+                reset();
+                return false;
+            }
+            boolean anyStale = false;
+            int hitMetric = -1, hitWindow = -1;
+            long hitCount = -1;
+            for (int w = 0; w < WINDOWS; w++) {
+                for (int m = 0; m < METRICS; m++) {
+                    String lk = prefs.limiterKey(m, w);
+                    boolean before = lk.equals(limiterKeys[m][w]) && limiterHeld[m][w];
+                    limiterKeys[m][w] = lk;
+                    if (!prefs.metricEnabled(m, w)) {
+                        limiterHeld[m][w] = false;
+                        continue;
+                    }
+                    if (!fresh[w]) {
+                        limiterHeld[m][w] = before;
+                        anyStale = true;
+                        continue;
+                    }
+                    long count = counts[m][w];
+                    boolean now = prefs.holds(m, w, before, count);
+                    limiterHeld[m][w] = now;
+                    if (now && hitMetric < 0) {
+                        hitMetric = m;
+                        hitWindow = w;
+                        hitCount = count;
+                    }
+                }
+            }
+            stale = anyStale;
+            triggeredMetric = hitMetric;
+            triggeredWindow = hitWindow;
+            triggeredCount = hitCount;
+            if (hitMetric >= 0) {
+                held = true;
+                status = prefs.heldStatus(hitMetric, hitWindow, hitCount);
+            } else if (anyStale) {
+                held = true;
+                status = "Auto off: waiting for the game's counts";
+            } else {
+                held = false;
+                status = "";
+            }
+            return held;
+        }
+
+        public synchronized boolean isHeld() { return held; }
+        public synchronized boolean isStale() { return stale; }
+        public synchronized int triggeredMetric() { return triggeredMetric; }
+        public synchronized int triggeredWindow() { return triggeredWindow; }
+        public synchronized long triggeredCount() { return triggeredCount; }
+        public synchronized String status() { return held ? status : ""; }
     }
 }

@@ -19,10 +19,9 @@ public final class SmartCatchSettings {
     /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
-    private static boolean held;
-    private static final boolean[][] metricHeld=new boolean[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
+    private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
     private static long checkedAt,checkedStatsVersion=-1;
-    private static String checkedKey="",heldStatus="";
+    private static String checkedKey="";
     // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2).
     private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)"};
     private static final int[] SPEED_VALUES={4,3,0,1,2};
@@ -52,59 +51,47 @@ public final class SmartCatchSettings {
      */
     static boolean vgpHeld(){
         if(!preferences.enabled()||!triggers.active()){
-            synchronized(TRIGGER_LOCK){
-                held=false;heldStatus="";checkedKey="";checkedStatsVersion=-1;
-                for(int m=0;m<VgpTriggerPreferences.METRICS;m++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++)metricHeld[m][w]=false;
-            }
+            synchronized(TRIGGER_LOCK){holdTracker.reset();checkedKey="";checkedAt=0;checkedStatsVersion=-1;}
             return false;
         }
         long now=android.os.SystemClock.elapsedRealtime();String key=triggers.key();long statsVersion=SessionStats.version();
         synchronized(TRIGGER_LOCK){
-            if(key.equals(checkedKey)&&statsVersion==checkedStatsVersion&&checkedAt>0&&now-checkedAt>=0&&now-checkedAt<CHECK_MS)return held;
+            if(key.equals(checkedKey)&&statsVersion==checkedStatsVersion&&checkedAt>0&&now-checkedAt>=0&&now-checkedAt<CHECK_MS)return holdTracker.isHeld();
         }
         long wall=System.currentTimeMillis();
-        boolean anyStale=false;int triggeredMetric=-1,triggeredWindow=-1;long triggeredCount=-1;
-        boolean[][] nextHeld=new boolean[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
-        boolean sameKey;
-        synchronized(TRIGGER_LOCK){sameKey=key.equals(checkedKey);}
+        long[][] counts=new long[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
+        boolean[] fresh=new boolean[VgpTriggerPreferences.WINDOWS];
         for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){
             boolean anyInWindow=false;
             for(int m=0;m<VgpTriggerPreferences.METRICS;m++)if(triggers.metricEnabled(m,w)){anyInWindow=true;break;}
             if(!anyInWindow)continue;
             SessionStatsHistory.Change change=SessionStats.change(triggers.windowMs(w));
-            boolean fresh=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
+            fresh[w]=change!=null&&wall-change.updatedAt>=-FRESH_MS&&wall-change.updatedAt<=FRESH_MS;
+            if(!fresh[w])continue;
             for(int m=0;m<VgpTriggerPreferences.METRICS;m++){
-                if(!triggers.metricEnabled(m,w))continue;
-                if(!fresh){anyStale=true;continue;}
-                long count=Math.round(change.get(triggers.counter(m)));
-                boolean beforeMetric;
-                synchronized(TRIGGER_LOCK){beforeMetric=sameKey&&metricHeld[m][w];}
-                boolean nowMetric=triggers.holds(m,w,beforeMetric,count);
-                nextHeld[m][w]=nowMetric;
-                if(nowMetric&&triggeredMetric<0){triggeredMetric=m;triggeredWindow=w;triggeredCount=count;}
+                if(triggers.metricEnabled(m,w))counts[m][w]=Math.round(change.get(triggers.counter(m)));
             }
         }
         String logged=null;boolean result;
         synchronized(TRIGGER_LOCK){
-            boolean previous=held;
-            for(int m=0;m<VgpTriggerPreferences.METRICS;m++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++)metricHeld[m][w]=nextHeld[m][w];
-            if(triggeredMetric>=0){held=true;heldStatus=triggers.heldStatus(triggeredMetric,triggeredWindow,triggeredCount);}
-            else if(anyStale){held=true;heldStatus="Auto off: waiting for the game's counts";}
-            else{held=false;heldStatus="";}
-            if(held!=previous){
-                if(triggeredMetric>=0)logged="OFF: "+triggers.describe(triggeredMetric,triggeredWindow,triggeredCount)+" (off at "+triggers.off(triggeredMetric,triggeredWindow)+", on below "+triggers.on(triggeredMetric,triggeredWindow)+")";
-                else if(!held&&!anyStale)logged="ON: all enabled counts below threshold";
+            boolean previous=holdTracker.isHeld();
+            result=holdTracker.evaluate(triggers,true,counts,fresh);
+            if(result!=previous){
+                int hitM=holdTracker.triggeredMetric(),hitW=holdTracker.triggeredWindow();
+                if(hitM>=0)logged="OFF: "+triggers.describe(hitM,hitW,holdTracker.triggeredCount())+" (off at "+triggers.off(hitM,hitW)+", on below "+triggers.on(hitM,hitW)+")";
+                else if(!result&&!holdTracker.isStale())logged="ON: all enabled counts below threshold";
             }
-            checkedKey=key;checkedAt=now;checkedStatsVersion=statsVersion;result=held;
+            checkedKey=key;checkedAt=now;checkedStatsVersion=statsVersion;
         }
         if(logged!=null)Control.event("vgp-trigger",logged);
         return result;
     }
     /** The VGP status while the trigger holds it off, otherwise empty. */
-    static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return held?heldStatus:"";}}
+    static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return holdTracker.status();}}
     private static String formatCovered(long coveredMs){
-        if(coveredMs>=SessionStatsHistory.DAY_MS)return Math.round(coveredMs/(double)SessionStatsHistory.DAY_MS)+" d";
-        return Math.max(1,Math.round(coveredMs/3600_000.0))+" h";
+        if(coveredMs>=SessionStatsHistory.DAY_MS)return (coveredMs/SessionStatsHistory.DAY_MS)+" d";
+        if(coveredMs>=SessionStatsHistory.HOUR_MS)return (coveredMs/SessionStatsHistory.HOUR_MS)+" h";
+        return Math.max(1,coveredMs/60_000L)+" min";
     }
     private static String triggerNow(){
         if(!triggers.anyMetricEnabled())return "Now: no limits enabled.";
@@ -122,8 +109,8 @@ public final class SmartCatchSettings {
         }
         return sb.toString();
     }
-    private static void setTrigger(String key,Object value){triggers.set(key,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
-    private static void setTrigger(int metric,int window,String field,Object value){triggers.set(metric,window,field,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedKey="";}persist();}
+    private static void setTrigger(String key,Object value){triggers.set(key,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedAt=0;}persist();}
+    private static void setTrigger(int metric,int window,String field,Object value){triggers.set(metric,window,field,String.valueOf(value));synchronized(TRIGGER_LOCK){checkedAt=0;}persist();}
     private static String count(String ids,String none){return ids.isEmpty()?none:ids.split(",").length+" selected";}
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
