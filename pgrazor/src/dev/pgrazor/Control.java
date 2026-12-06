@@ -233,6 +233,7 @@ public final class Control {
     public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
     public static int vgpOptions(){return vgpOptions;}
+    public static boolean vgpPokestopsOnly(){return (vgpOptions&3)==2;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
     /**
      * VGP active state is runtime only (never persisted). Turning it on while the cooldown
@@ -246,6 +247,8 @@ public final class Control {
      */
     public static void setVgpStopOnCooldown(boolean value){vgp.setStopOnCooldown(value);}
     public static void setVgpOptions(int value){vgpOptions=value&7;saveSettings();}
+    /** Toggle between PokéStops-only and Pokémon + PokéStops while keeping notification options intact. */
+    public static boolean toggleVgpPokestopsOnly(){int opts=vgpOptions,next=(opts&3)==2?(opts|3):((opts&~1)|2);setVgpOptions(next);return (next&3)==2;}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
