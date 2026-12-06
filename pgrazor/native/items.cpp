@@ -731,9 +731,10 @@ void refresh_berries(uint64_t now, uint64_t deadline) {
     void *b = read_ref(service, g_cfg.f_bag);
     if (!exact(b, g_cfg.class_bag)) return;
     bag.set(b, &err);
-    int32_t counts[5] = {};
-    const int32_t ids[5] = {701,703,705,706,707};
-    for (int i = 0; i < 5 && !err; ++i) {
+    // 708 is Silver Pinap, the VGP+ standard berry; 707 stays for the encounter list.
+    int32_t counts[6] = {};
+    const int32_t ids[6] = {701,703,705,706,707,708};
+    for (int i = 0; i < 6 && !err; ++i) {
         uint64_t t = boottime_ms();
         if (g_revoke || !t || t >= deadline) return;
         b = bag.target();
@@ -745,7 +746,7 @@ void refresh_berries(uint64_t now, uint64_t deadline) {
     if (err) { note_fault(); emit_error(PGR_ITEMS_REASON_NATIVE, 0, 0); g_st.next_ms = now + kBackoffMs; return; }
     uint64_t t = boottime_ms();
     if (g_revoke || !t || t >= deadline) return;
-    for (int i = 0; i < 5; ++i) row_update(ids[i], counts[i]);
+    for (int i = 0; i < 6; ++i) row_update(ids[i], counts[i]);
     publish_catalog();
 }
 

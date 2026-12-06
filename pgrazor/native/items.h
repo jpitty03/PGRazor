@@ -11,7 +11,7 @@
 // is confirmed only by matching the generated completion/error callback (by callback class,
 // its captured bag field and the predicted item id), never by the returned promise. A manual
 // recycle by the player blocks attribution and backs off. Disabled recycling scans only for
-// explicit catalog demand; berry overlays read five quantities without listing inventory.
+// explicit catalog demand; berry overlays read six quantities without listing inventory.
 //
 // Five methods are hooked (ONLY these five), exactly as the JS Interceptor did:
 //   * init    -- IItemInventoryService ctor-ish init: capture the live service (onLeave).
@@ -259,7 +259,7 @@ typedef int (*pgrazor_items_install_fn)(const pgrazor_items_config_v1 *config);
  * thread) AND no other caller owns a pass (non-blocking owner guard; a nested/foreign call is a
  * no-op). rules is the per-tick cap snapshot (null treats auto-recycle as off).
  * force_poll bits: 1 resets the poll cadence (getItemState().next = 0), 2 requests a full
- * catalog while recycling is off, 4 requests only five berry counts. Bits 2/4 preserve cadence;
+ * catalog while recycling is off, 4 requests only six berry counts. Bits 2/4 preserve cadence;
  * enabled recycling always scans fully. Disabled with neither 2 nor 4 never enumerates.
  * remaining_lease_ms is the residual (itemLease - now) window,
  * clamped here to PGRAZOR_ITEMS_MAX_LEASE_MS and turned into an absolute CLOCK_BOOTTIME deadline

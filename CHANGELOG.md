@@ -9,6 +9,7 @@
 - **EZ Button Dailies:** Team Leader training waits longer for the battle to load on slower phones, and the Daily Route waits for the map before it starts walking.
 - **Battle until defeated:** Better logging and minor improvements.
 - **Send & Open Gifts:** Doesn't fail if you've reach the max sent/received gifts.
+- **VGP+ standard berry:** Choose up to 3 berries in order, as in Berry priority. VGP+ uses the first one you have in stock. Premium and Candy rules still pick their own berry.
 
 ## v0.3.13
 
