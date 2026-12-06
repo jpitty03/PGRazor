@@ -86,7 +86,7 @@ public final class SettingsBackupRules {
             if(key.equals("evolveTransferStages")){require(n==1||n==2,"Invalid evolve transfer stages");continue;}
             if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");continue;}
             if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");continue;}
-            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")||key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?5:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
             require(n>=0&&n<=max,"Invalid "+key);
         }
         JSONObject preferences=root.getJSONObject("preferences");

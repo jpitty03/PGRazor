@@ -222,11 +222,12 @@ int main(int argc, char **argv) {
   int dummy_sender = 0, dummy_ea = 0, dummy_method = 0;
   g_drive_out = g_out_source;
 
-  // 1. Mode out of range is rejected without arming; mode 4 (walk via roads) arms cleanly.
-  assert(api->update(1, 1000, tid, 1, 5) == PGR_MAP_TAP_ERR_BAD_MODE);
+  // 1. Mode out of range is rejected without arming; mode 4/5 arm cleanly.
+  assert(api->update(1, 1000, tid, 1, 6) == PGR_MAP_TAP_ERR_BAD_MODE);
   assert(api->update(1, 1000, tid, 1, 9) == PGR_MAP_TAP_ERR_BAD_MODE);
   assert(api->update(1, 1000, tid, 1, -1) == PGR_MAP_TAP_ERR_BAD_MODE);
   assert(api->update(1, 1000, tid, 1, 4) == PGR_MAP_TAP_OK);
+  assert(api->update(1, 1000, tid, 1, 5) == PGR_MAP_TAP_OK);
 
   // 2. ABI forwarding: a bare OnTap (not driving position) chains verbatim; a bare
   //    position outside any OnTap scope chains verbatim and emits nothing.

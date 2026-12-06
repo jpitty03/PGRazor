@@ -148,7 +148,7 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public int releases,roadCalls,lastRoadEpoch; public double lastRoadLat,lastRoadLon; public Pad(android.app.Activity a){activity=a;} public void close(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){} public void releaseJoystick(){releases++;} public void walkViaRoads(double lat,double lon,int epoch){roadCalls++;lastRoadLat=lat;lastRoadLon=lon;lastRoadEpoch=epoch;}}''',
+public class Pad {public final android.app.Activity activity; public int releases,roadCalls,teleCalls,lastRoadMode,lastRoadEpoch; public double lastRoadLat,lastRoadLon; public Pad(android.app.Activity a){activity=a;} public void close(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleCalls++;} public void releaseJoystick(){releases++;} public void walkViaRoads(double lat,double lon,int mode,int epoch){roadCalls++;lastRoadLat=lat;lastRoadLon=lon;lastRoadMode=mode;lastRoadEpoch=epoch;}}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
@@ -246,17 +246,28 @@ public final class ControlMapTapTest {
   Control.setLocationSpoofing(true);Control.configureQuickBall(true);Control.setQuickBallEnabled(true);Control.setQuickBallReady(true,"ok");Control.setMapTapReady(true);Control.connect();
   Pad p=new Pad(new android.app.Activity());
   java.lang.reflect.Field pf=Control.class.getDeclaredField("pad");pf.setAccessible(true);pf.set(null,p);
-  Control.setMapTapMode(4);check(Control.mapTapMode()==4,"mode 4 accepted");
-  Control.setMapTapMode(5);check(Control.mapTapMode()==0,"invalid mode resets");
+  Control.setMapTapMode(5);check(Control.mapTapMode()==5,"mode 5 accepted");
+  Control.setMapTapMode(6);check(Control.mapTapMode()==0,"invalid mode resets");
   Control.setMapTapMode(4);
   int ep=Control.mapTapEpoch();
   Control.applyMapTap(12.34,56.78,4,ep,android.os.SystemClock.elapsedRealtime());
   android.os.Handler.drain();
-  check(p.releases==1&&p.roadCalls==1&&p.lastRoadLat==12.34&&p.lastRoadLon==56.78&&p.lastRoadEpoch==ep,"mode 4 releases joystick and calls walkViaRoads");
+  check(p.releases==1&&p.roadCalls==1&&p.lastRoadMode==4&&p.lastRoadLat==12.34&&p.lastRoadLon==56.78&&p.lastRoadEpoch==ep,"mode 4 releases joystick and calls walkViaRoads");
+  Control.setMapTapMode(5);
+  int ep5=Control.mapTapEpoch();
+  double t1=android.os.SystemClock.elapsedRealtime();
+  Control.applyMapTap(20.0,30.0,5,ep5,t1);
+  android.os.Handler.drain();
+  check(p.releases==2&&p.roadCalls==2&&p.lastRoadMode==5&&p.teleCalls==0,"mode 5 first tap starts walkViaRoads");
+  long pendingRoad=Control.beginRoadWalk(),pendingGen=Control.engine.routeGeneration();
+  android.os.SystemClock.now+=120;
+  Control.applyMapTap(20.00001,30.0,5,ep5,t1+120);
+  android.os.Handler.drain();
+  check(p.teleCalls==1&&p.roadCalls==2&&!Control.roadWalkCurrent(pendingRoad,pendingGen),"mode 5 double tap cancels pending road walk and opens teleport");
   Control.setMapTapMode(1);
   Control.applyMapTap(13.0,57.0,1,Control.mapTapEpoch(),android.os.SystemClock.elapsedRealtime());
   android.os.Handler.drain();
-  check(p.releases==2&&Control.engine.walking&&Control.engine.targetLatitude==13.0,"mode 1 releases joystick before walkTo");
+  check(p.releases==3&&Control.engine.walking&&Control.engine.targetLatitude==13.0,"mode 1 releases joystick before walkTo");
   long s=Control.beginRoadWalk(),g=Control.engine.routeGeneration();
   check(Control.roadWalkCurrent(s,g),"fresh road walk token valid");
   Control.engine.input(1,0);check(!Control.roadWalkCurrent(s,g),"joystick input invalidates pending road walk");

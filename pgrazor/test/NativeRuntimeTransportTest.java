@@ -189,11 +189,11 @@ public final class NativeRuntimeTransportTest {
         fake = new Fake();
         t = fresh(fake);
         fake.nextEvents = new FrameBuilder()
-            .event(10 /*applyMapTap*/, new long[]{bits(12.5), bits(45.25), 4, 3, bits(100)}, new String[0]).build();
+            .event(10 /*applyMapTap*/, new long[]{bits(12.5), bits(45.25), 5, 3, bits(100)}, new String[0]).build();
         t.tick();
         require(!t.isStopped() && Control.mutations == 0);
         requireFault(10 /*applyMapTap*/, new long[]{bits(91), bits(0), 1, 0, bits(100)}, new String[0]); // lat > 90
-        requireFault(10 /*applyMapTap*/, new long[]{bits(10), bits(20), 5, 0, bits(100)}, new String[0]); // mode > 4
+        requireFault(10 /*applyMapTap*/, new long[]{bits(10), bits(20), 6, 0, bits(100)}, new String[0]); // mode > 5
         requireFault(57, new long[]{bits(20.0), 7, 1, 0, 0}, new String[0]);                // wrong scalar arity
 
         // 6. Malformed frames fault: bad magic, negative native status.

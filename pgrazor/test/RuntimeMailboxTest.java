@@ -45,8 +45,8 @@ public final class RuntimeMailboxTest {
         }
         fresh();packet("1","[[\"updateCameraHeadingAt\",[20,7,true,9007199254740991]]]");host.tick();require(Control.timestamp==9007199254740991L&&state().getString("fault").equals(""));
         fresh();packet("1","[[\"updateCameraHeadingAt\",[20,7,true,9007199254740990.5]]]");host.tick();failed();
-        fresh();packet("1","[[\"applyMapTap\",[10,20,4,0,100]]]");host.tick();require(state().getString("fault").equals(""));
-        fresh();packet("1","[[\"applyMapTap\",[10,20,5,0,100]]]");host.tick();failed();
+        fresh();packet("1","[[\"applyMapTap\",[10,20,5,0,100]]]");host.tick();require(state().getString("fault").equals(""));
+        fresh();packet("1","[[\"applyMapTap\",[10,20,6,0,100]]]");host.tick();failed();
         fresh();packet("1","[[\"applyMapTap\",[91,0,1,0,100]]]");host.tick();failed();
         fresh();packet("1","[[\"setVgpTarget\",[true,1e999,0,false]]]");host.tick();failed();
         fresh();packet("1","[[\"setSpawnReady\",[null]]]");host.tick();failed();

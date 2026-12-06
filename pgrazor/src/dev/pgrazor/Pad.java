@@ -587,6 +587,9 @@ public final class Pad {
         } catch (IllegalArgumentException error) { Toast.makeText(activity,"Enter valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
     }
     void confirmMapTeleport(double latitude,double longitude,int mode,int epoch) {
+        Control.cancelRoadWalk();
+        RoadRouter.shared().cancelPending();
+        cancelRoadToast();
         TeleportDialog.confirm(activity,latitude,longitude,(lat,lon)->{
             if(closed||!Control.mapTapAllowed()||mode!=Control.mapTapMode()||epoch!=Control.mapTapEpoch()||Control.engine.activeRouteToken()!=0) {
                 Toast.makeText(activity,"Map-tap settings changed; tap the map again.",Toast.LENGTH_SHORT).show();return true;
@@ -596,13 +599,13 @@ public final class Pad {
         });
     }
     void releaseJoystick() { stick.release(); }
-    void walkViaRoads(double lat, double lon, int epoch) {
-        startRoadWalk(activity, lat, lon, epoch, () -> Control.walkTo(lat, lon), () -> {
-            Control.event("map-tap-applied", String.format(Locale.US, "mode=4 lat=%.7f lon=%.7f", lat, lon));
+    void walkViaRoads(double lat, double lon, int mode, int epoch) {
+        startRoadWalk(activity, lat, lon, mode, epoch, () -> Control.walkTo(lat, lon), () -> {
+            Control.event("map-tap-applied", String.format(Locale.US, "mode=%d lat=%.7f lon=%.7f", mode, lat, lon));
             refresh();
         });
     }
-    static void startRoadWalk(Activity activity, double targetLat, double targetLon, int requiredTapEpoch, Runnable straightFallback, Runnable onApplied) {
+    static void startRoadWalk(Activity activity, double targetLat, double targetLon, int requiredTapMode, int requiredTapEpoch, Runnable straightFallback, Runnable onApplied) {
         if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return; }
         double fromLat = Control.engine.latitude, fromLon = Control.engine.longitude;
         if (!Double.isFinite(fromLat) || !Double.isFinite(fromLon) || Math.abs(fromLat) > 90 || Math.abs(fromLon) > 180) {
@@ -621,10 +624,10 @@ public final class Pad {
         Handler main = new Handler(Looper.getMainLooper());
         RoadRouter.shared().resolveAsync(fromLat, fromLon, targetLat, targetLon,
             () -> !Control.roadWalkCurrent(seq, engineGen)
-                || (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != 4 || Control.mapTapEpoch() != requiredTapEpoch)),
+                || (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode || Control.mapTapEpoch() != requiredTapEpoch)),
             result -> main.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed() || !Control.roadWalkCurrent(seq, engineGen)) return;
-                if (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != 4
+                if (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode
                         || Control.mapTapEpoch() != requiredTapEpoch || Control.engine.activeRouteToken() != 0)) return;
                 Control.releaseActiveJoystick();
                 try {

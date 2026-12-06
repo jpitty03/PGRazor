@@ -870,7 +870,7 @@ public final class Control {
     public static void setMapTapReady(boolean ready) { mapTapReady=ready; if(!ready)mapTapEpoch++; }
     public static int mapTapMode() { return mapTapMode; }
     public static int mapTapEpoch() { return mapTapEpoch; }
-    public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=4 ? mode : 0; cancelRoadWalk(); saveSettings(); event("map-tap-mode",""+mapTapMode); }
+    public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=5 ? mode : 0; cancelRoadWalk(); saveSettings(); event("map-tap-mode",""+mapTapMode); }
     public static boolean mapTapAllowed() { return desiredEnabled && mapTapMode!=0 && mapTapReady() && hostLive(); }
     public static long beginRoadWalk() { return roadWalkSeq.incrementAndGet(); }
     public static void cancelRoadWalk() { roadWalkSeq.incrementAndGet(); }
@@ -888,10 +888,10 @@ public final class Control {
                 if(pad!=null)pad.confirmStopRoute();
                 return; // the accidental tap never becomes a walk or teleport
             }
-            boolean wantsTeleport=mode==2 || (mode==3 && mapTapSequence.doubleTap(latitude,longitude,sampledAt,epoch,android.view.ViewConfiguration.getDoubleTapTimeout()));
-            if(wantsTeleport){if(pad!=null)pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
+            boolean wantsTeleport=mode==2 || ((mode==3 || mode==5) && mapTapSequence.doubleTap(latitude,longitude,sampledAt,epoch,android.view.ViewConfiguration.getDoubleTapTimeout()));
+            if(wantsTeleport){cancelRoadWalk();if(pad!=null)pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
             if(mode==1||mode==3){if(pad!=null)pad.releaseJoystick();walkTo(latitude,longitude);}
-            else if(mode==4){if(pad!=null){pad.releaseJoystick();pad.walkViaRoads(latitude,longitude,epoch);}return;}
+            else if(mode==4||mode==5){if(pad!=null){pad.releaseJoystick();pad.walkViaRoads(latitude,longitude,mode,epoch);}return;}
             else return;
             event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
         });
@@ -1497,7 +1497,7 @@ public final class Control {
                 throwCurve=Boolean.parseBoolean(p.getProperty("curve","false"));
                 throwAlwaysHit=Boolean.parseBoolean(p.getProperty("throwAlwaysHit","false"));
                 throwAr=Boolean.parseBoolean(p.getProperty("throwAr","false"));
-                throwGrade=boundedSetting(p,"grade",3); throwVariety=boundedSetting(p,"throwVariety",3); mapTapMode=boundedSetting(p,"mapTap",4);
+                throwGrade=boundedSetting(p,"grade",3); throwVariety=boundedSetting(p,"throwVariety",3); mapTapMode=boundedSetting(p,"mapTap",5);
                 event("settings-restored","dismiss="+quickSummaryEnabled+" fastBall="+quickBallEnabled+" grade="+throwGrade+" variety="+throwVariety+" curve="+throwCurve+" mapTap="+mapTapMode+" cameraRelative=true heal="+healConfig());
             } catch(FileNotFoundException missing) {
                 // Defaults apply only until the user first saves a choice.

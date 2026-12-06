@@ -202,7 +202,7 @@ public final class WorldMapDialog {
                 Toast.makeText(activity, "Select valid coordinates", Toast.LENGTH_SHORT).show();
                 return false;
             }
-            Pad.startRoadWalk(activity, lat, lon, -1, () -> walk.onDestination(lat, lon), null);
+            Pad.startRoadWalk(activity, lat, lon, -1, -1, () -> walk.onDestination(lat, lon), null);
             return true;
         };
         places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
