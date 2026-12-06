@@ -19,7 +19,8 @@ public final class Pad {
     private final FrameLayout overlays;
     private View unhideWatcher;
     private boolean overlaysHidden;
-    private static Toast roadToast;
+    private static java.lang.ref.WeakReference<Toast> roadToast = new java.lang.ref.WeakReference<>(null);
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
@@ -344,7 +345,7 @@ public final class Pad {
         int visibility=show?View.VISIBLE:View.GONE;
         if(joystickOverlay.getVisibility()!=visibility)joystickOverlay.setVisibility(visibility);
     }
-    private void refresh() {
+    void refresh() {
         refreshJoystickVisibility();
         applyMapScale();
         if(gymFeedOverlay!=null)gymFeedOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
@@ -621,11 +622,10 @@ public final class Pad {
         final long seq = Control.beginRoadWalk();
         final long engineGen = Control.engine.routeGeneration();
         showRoadToast(activity, "Finding road route…");
-        Handler main = new Handler(Looper.getMainLooper());
         RoadRouter.shared().resolveAsync(fromLat, fromLon, targetLat, targetLon,
             () -> !Control.roadWalkCurrent(seq, engineGen)
                 || (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode || Control.mapTapEpoch() != requiredTapEpoch)),
-            result -> main.post(() -> {
+            result -> MAIN_HANDLER.post(() -> {
                 if (activity.isFinishing() || activity.isDestroyed() || !Control.roadWalkCurrent(seq, engineGen)) return;
                 if (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode
                         || Control.mapTapEpoch() != requiredTapEpoch || Control.engine.activeRouteToken() != 0)) return;
@@ -642,18 +642,22 @@ public final class Pad {
                         else Control.walkTo(targetLat, targetLon);
                     }
                     if (onApplied != null) onApplied.run();
+                    else Control.refreshPad();
                 } catch (IllegalArgumentException error) {
                     showRoadToast(activity, "Select valid coordinates");
                 }
             }));
     }
     private static void showRoadToast(Activity activity, String message) {
-        if (roadToast != null) roadToast.cancel();
-        roadToast = Toast.makeText(activity, message, Toast.LENGTH_SHORT);
-        roadToast.show();
+        Toast prev = roadToast.get();
+        if (prev != null) prev.cancel();
+        Toast next = Toast.makeText(activity, message, Toast.LENGTH_SHORT);
+        roadToast = new java.lang.ref.WeakReference<>(next);
+        next.show();
     }
     private static void cancelRoadToast() {
-        if (roadToast != null) { roadToast.cancel(); roadToast = null; }
+        Toast prev = roadToast.get();
+        if (prev != null) { prev.cancel(); roadToast.clear(); }
     }
     private boolean quickWalk(double latitude,double longitude) {
         if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}
@@ -665,7 +669,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
-        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
+        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground(); RoadRouter.shared().cancelPending(); cancelRoadToast(); // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}

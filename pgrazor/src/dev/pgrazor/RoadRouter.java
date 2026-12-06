@@ -6,7 +6,6 @@ import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.SocketTimeoutException;
 import java.net.URL;
-import java.net.UnknownHostException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -33,12 +32,13 @@ public final class RoadRouter {
     static final String FOSSGIS_BASE = "https://routing.openstreetmap.de";
     static final String DEMO_BASE = "https://router.project-osrm.org";
     static final String[] PROFILES = {"foot", "bike", "driving"};
+    static final String[] SINGLE_GRAPH_PROFILES = {"driving"};
 
     static final int ATTEMPT_TIMEOUT_MS = 2500;
     static final long TOTAL_BUDGET_MS = 10_000L;
-    static final long BISECTION_BUDGET_MS = 4_000L;
     static final double BISECTION_MIN_METERS = 2500.0;
-    static final int BISECTION_MAX_DEPTH = 4;
+    static final double BISECTION_MAX_METERS = 25_000.0;
+    static final int BISECTION_MAX_DEPTH = 2;
     static final int CACHE_MAX = 64;
     static final long CACHE_TTL_MS = 3_600_000L;
     static final long[] BACKOFF_MS = {200L, 400L, 700L, 1000L};
@@ -148,7 +148,7 @@ public final class RoadRouter {
         t.setDaemon(true);
         return t;
     });
-    private final ExecutorService disconnectPool = Executors.newCachedThreadPool(r -> {
+    private final ExecutorService disconnectPool = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "PGRazor-RoadDisconnect");
         t.setDaemon(true);
         return t;
@@ -207,7 +207,8 @@ public final class RoadRouter {
         if (!validCoord(fromLat, fromLon) || !validCoord(toLat, toLon)) {
             throw new IllegalArgumentException("Invalid route coordinates");
         }
-        if (haversineMeters(fromLat, fromLon, toLat, toLon) < 2.0) {
+        double directMeters = haversineMeters(fromLat, fromLon, toLat, toLon);
+        if (directMeters < 2.0) {
             return Result.road(new double[][]{{toLat, toLon}});
         }
         String key = cacheKey(fromLat, fromLon, toLat, toLon);
@@ -235,10 +236,10 @@ public final class RoadRouter {
             CachedRoute stale = cache.get(key);
             if (stale != null) return Result.road(copyWithDestination(stale.waypoints, toLat, toLon));
         }
-        if (!isCancelled(cancelled) && haversineMeters(fromLat, fromLon, toLat, toLon) > BISECTION_MIN_METERS) {
-            long bisectDeadline = Math.max(clock.nowMs() + BISECTION_BUDGET_MS, deadline);
+        if (!isCancelled(cancelled) && clock.nowMs() < deadline
+                && directMeters > BISECTION_MIN_METERS && directMeters <= BISECTION_MAX_METERS) {
             try {
-                List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, bisectDeadline, cancelled);
+                List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, deadline, cancelled);
                 if (bisected != null && !bisected.isEmpty()) {
                     return Result.road(prepareWaypoints(bisected, toLat, toLon));
                 }
@@ -254,8 +255,11 @@ public final class RoadRouter {
         RouteFailure last = null;
         int waits = 0;
 
-        for (Backend backend : backends) {
-            for (String profile : PROFILES) {
+        for (int b = 0; b < backends.length; b++) {
+            Backend backend = backends[b];
+            String[] profiles = backend.singleGraph ? SINGLE_GRAPH_PROFILES : PROFILES;
+            for (int p = 0; p < profiles.length; p++) {
+                String profile = profiles[p];
                 if (isCancelled(cancelled) || clock.nowMs() >= deadline) {
                     throw last != null ? last : new RouteFailure("timed out", true, false, 0);
                 }
@@ -268,17 +272,23 @@ public final class RoadRouter {
                     last = err;
                     if (!snapped && err.noSegment) {
                         snapped = true;
-                        double[] snapA = snapNearest(backends[0].baseUrl(profile), profile, aLat, aLon);
-                        double[] snapB = snapNearest(backends[0].baseUrl(profile), profile, bLat, bLon);
+                        double[] snapA = snapNearest(base, profile, aLat, aLon);
+                        double[] snapB = snapNearest(base, profile, bLat, bLon);
+                        boolean moved = Math.abs(snapA[0] - aLat) > 1e-7 || Math.abs(snapA[1] - aLon) > 1e-7
+                            || Math.abs(snapB[0] - bLat) > 1e-7 || Math.abs(snapB[1] - bLon) > 1e-7;
                         aLat = snapA[0]; aLon = snapA[1];
                         bLat = snapB[0]; bLon = snapB[1];
-                        try {
-                            return requestRoute(base, profile, aLat, aLon, bLat, bLon);
-                        } catch (RouteFailure retryErr) {
-                            last = retryErr;
+                        if (moved) {
+                            try {
+                                return requestRoute(base, profile, aLat, aLon, bLat, bLon);
+                            } catch (RouteFailure retryErr) {
+                                last = retryErr;
+                            }
                         }
                     }
-                    if (backend.singleGraph && !last.retryable) break;
+                    if (backend.singleGraph) break;
+                    boolean hasMore = (p + 1 < profiles.length) || (b + 1 < backends.length);
+                    if (!hasMore) break;
                     long remaining = deadline - clock.nowMs();
                     if (remaining <= 0) break;
                     long wait = last.waitHintMs > 0
@@ -322,7 +332,7 @@ public final class RoadRouter {
         try {
             String url = String.format(Locale.US, "%s/nearest/v1/%s/%.6f,%.6f", baseUrl, profile, lon, lat);
             Response res = transport.get(url);
-            if (res == null || res.code < 200 || res.code >= 300 || res.body == null) return new double[]{lat, lon};
+            if (res == null || recordHttpFailure(baseUrl, res) != null || res.body == null) return new double[]{lat, lon};
             JSONObject root = new JSONObject(res.body);
             if (!"Ok".equals(root.optString("code"))) return new double[]{lat, lon};
             JSONArray wps = root.optJSONArray("waypoints");
@@ -336,6 +346,22 @@ public final class RoadRouter {
         }
     }
 
+    private RouteFailure recordHttpFailure(String baseUrl, Response res) {
+        if (res.code == 429) {
+            long retryMs = parseRetryAfterMs(res.retryAfter);
+            recordCooldown(baseUrl, retryMs > 0 ? retryMs : COOLDOWN_RATE_LIMIT_MS);
+            return new RouteFailure("rate limited", true, false, retryMs > 0 ? retryMs : 5000L);
+        }
+        if (res.code >= 500) {
+            recordCooldown(baseUrl, COOLDOWN_SERVER_ERROR_MS);
+            return new RouteFailure("server error (" + res.code + ")", true, false, 0);
+        }
+        if (res.code < 200 || res.code >= 300 || res.body == null) {
+            return new RouteFailure("server error (" + res.code + ")", false, false, 0);
+        }
+        return null;
+    }
+
     private List<double[]> requestRoute(String baseUrl, String profile,
                                         double aLat, double aLon, double bLat, double bLon) throws RouteFailure {
         String url = String.format(Locale.US,
@@ -346,24 +372,12 @@ public final class RoadRouter {
             res = transport.get(url);
         } catch (SocketTimeoutException timeout) {
             throw new RouteFailure("timed out", true, false, 0);
-        } catch (UnknownHostException offline) {
-            throw new RouteFailure("network unavailable", true, false, 0);
         } catch (IOException io) {
             throw new RouteFailure("network unavailable", true, false, 0);
         }
         if (res == null) throw new RouteFailure("network unavailable", true, false, 0);
-        if (res.code == 429) {
-            long retryMs = parseRetryAfterMs(res.retryAfter);
-            recordCooldown(baseUrl, retryMs > 0 ? retryMs : COOLDOWN_RATE_LIMIT_MS);
-            throw new RouteFailure("rate limited", true, false, retryMs > 0 ? retryMs : 5000L);
-        }
-        if (res.code >= 500) {
-            recordCooldown(baseUrl, COOLDOWN_SERVER_ERROR_MS);
-            throw new RouteFailure("server error (" + res.code + ")", true, false, 0);
-        }
-        if (res.code < 200 || res.code >= 300 || res.body == null) {
-            throw new RouteFailure("server error (" + res.code + ")", false, false, 0);
-        }
+        RouteFailure httpErr = recordHttpFailure(baseUrl, res);
+        if (httpErr != null) throw httpErr;
         try {
             JSONObject root = new JSONObject(res.body);
             String code = root.optString("code", "");
@@ -455,11 +469,12 @@ public final class RoadRouter {
     }
 
     private static double perpDegDistance(double[] p, double[] a, double[] b) {
-        double dx = b[1] - a[1], dy = b[0] - a[0];
+        double dx = wrapLonDelta(b[1] - a[1]), dy = b[0] - a[0];
+        double px = wrapLonDelta(p[1] - a[1]), py = p[0] - a[0];
         double lenSq = dx * dx + dy * dy;
-        if (lenSq < 1e-18) return Math.hypot(p[1] - a[1], p[0] - a[0]);
-        double t = Math.max(0.0, Math.min(1.0, ((p[1] - a[1]) * dx + (p[0] - a[0]) * dy) / lenSq));
-        return Math.hypot(p[1] - (a[1] + t * dx), p[0] - (a[0] + t * dy));
+        if (lenSq < 1e-18) return Math.hypot(px, py);
+        double t = Math.max(0.0, Math.min(1.0, (px * dx + py * dy) / lenSq));
+        return Math.hypot(px - t * dx, py - t * dy);
     }
 
     private static double[][] copyWithDestination(double[][] cached, double toLat, double toLon) {
@@ -498,7 +513,7 @@ public final class RoadRouter {
             long left = end - System.currentTimeMillis();
             if (left <= 0) return false;
             try { Thread.sleep(Math.min(left, 50L)); }
-            catch (InterruptedException ie) { Thread.currentThread().interrupt(); return true; }
+            catch (InterruptedException ie) { return true; }
         }
         return true;
     }
@@ -562,9 +577,12 @@ public final class RoadRouter {
         return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.max(0, Math.min(1, h))));
     }
 
+    private static double wrapLonDelta(double delta) {
+        return ((delta + 540.0) % 360.0) - 180.0;
+    }
+
     private static double midpointLon(double aLat, double aLon, double bLat, double bLon) {
-        double dLon = ((bLon - aLon + 540.0) % 360.0) - 180.0;
-        double mid = aLon + 0.5 * dLon;
-        return ((mid + 540.0) % 360.0) - 180.0;
+        double mid = aLon + 0.5 * wrapLonDelta(bLon - aLon);
+        return wrapLonDelta(mid);
     }
 }

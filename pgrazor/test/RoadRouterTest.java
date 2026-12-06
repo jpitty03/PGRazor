@@ -115,13 +115,34 @@ public final class RoadRouterTest {
         RoadRouter.Result rb = bisect.resolve(0.0, 0.0, 0.0, 0.06);
         check(rb.viaRoads && rb.waypoints.length >= 4, "Bisection resolved long leg into combined road path");
 
-        // 5. Straight-line fallback on total failure.
-        RoadRouter down = new RoadRouter(url -> { throw new SocketTimeoutException("down"); }, now::get);
-        RoadRouter.Result rf = down.resolve(5.0, 5.0, 5.001, 5.001);
-        check(!rf.viaRoads && rf.waypoints.length == 1 && "timed out".equals(rf.failureReason),
-            "Timeout yields straight-line fallback with reason");
+        // 5. Straight-line fallback on total failure + singleGraph 1-call cap + >25 km skips bisection.
+        List<String> longUrls = new ArrayList<>();
+        RoadRouter down = new RoadRouter(url -> {
+            longUrls.add(url);
+            if (url.startsWith(RoadRouter.DEMO_BASE)) return new RoadRouter.Response(200, "{\"code\":\"NoRoute\"}");
+            throw new SocketTimeoutException("down");
+        }, now::get);
+        RoadRouter.Result rf = down.resolve(5.0, 5.0, 5.3, 5.0); // ~33 km (> 25 km cap)
+        check(!rf.viaRoads && rf.waypoints.length == 1 && "no road route".equals(rf.failureReason),
+            "Timeout + demo NoRoute yields straight-line fallback with reason: " + rf.failureReason);
+        long demoCalls = longUrls.stream().filter(u -> u.startsWith(RoadRouter.DEMO_BASE)).count();
+        check(demoCalls == 1 && longUrls.size() == 4, "singleGraph demo called once and >25km skips bisection: hits=" + longUrls.size());
 
-        // 6. Over-cap route decimation (6000 points -> <= MAX_ROUTE_STOPS keeping endpoints).
+        // 5b. NoSegment with unchanged snap coords skips duplicate route retry on same backend.
+        urls.clear();
+        RoadRouter sameSnap = new RoadRouter(url -> {
+            urls.add(url);
+            if (url.contains("/nearest/") && url.contains("4.001000,4.001000")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[4.001,4.001]}]}");
+            }
+            if (url.contains("/nearest/")) return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[4.0,4.0]}]}");
+            return new RoadRouter.Response(200, "{\"code\":\"NoSegment\"}");
+        }, now::get);
+        RoadRouter.Result rss = sameSnap.resolve(4.0, 4.0, 4.001, 4.001);
+        check(!rss.viaRoads && urls.stream().filter(u -> u.contains("/routed-foot/route/")).count() == 1,
+            "Unchanged snap skips duplicate route request on same slot");
+
+        // 6. Over-cap route decimation (6000 points -> <= MAX_ROUTE_STOPS keeping endpoints + antimeridian wrap).
         List<double[]> dense = new ArrayList<>();
         for (int i = 0; i < 6000; i++) {
             double frac = i / 5999.0;
@@ -130,6 +151,17 @@ public final class RoadRouterTest {
         double[][] capped = RoadRouter.prepareWaypoints(dense, 0.5, 0.0);
         check(capped.length <= MotionEngine.MAX_ROUTE_STOPS && capped.length >= 2, "Capped waypoints within MAX_ROUTE_STOPS");
         check(Math.abs(capped[0][0]) < 1e-9 && Math.abs(capped[capped.length - 1][0] - 0.5) < 1e-9, "Decimation keeps start and destination");
+
+        List<double[]> dateline = new ArrayList<>();
+        for (int i = 0; i < 6000; i++) {
+            double frac = i / 5999.0;
+            double lon = 179.9 + frac * 0.2;
+            if (lon > 180.0) lon -= 360.0;
+            dateline.add(new double[]{0.01 * Math.sin(frac * 15.0), lon});
+        }
+        double[][] cappedDl = RoadRouter.prepareWaypoints(dateline, 0.0, -179.9);
+        check(cappedDl.length <= MotionEngine.MAX_ROUTE_STOPS && Math.abs(cappedDl[0][1] - 179.9) < 1e-6 && Math.abs(cappedDl[cappedDl.length - 1][1] - (-179.9)) < 1e-6,
+            "Antimeridian decimation preserves wrapped endpoints");
 
         // 7. Async cancellation / supersede drops cancelled request cleanly.
         CountDownLatch started = new CountDownLatch(1), gate = new CountDownLatch(1);

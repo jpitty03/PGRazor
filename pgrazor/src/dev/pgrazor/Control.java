@@ -9,6 +9,7 @@ import android.os.StrictMode;
 import android.os.SystemClock;
 import android.util.AtomicFile;
 import android.util.Log;
+import java.lang.ref.WeakReference;
 import java.io.*;
 import java.text.SimpleDateFormat;
 import java.util.*;
@@ -876,6 +877,7 @@ public final class Control {
     public static void cancelRoadWalk() { roadWalkSeq.incrementAndGet(); }
     public static boolean roadWalkCurrent(long seq, long engineGen) { return roadWalkSeq.get()==seq && engine.routeGeneration()==engineGen && desiredEnabled && foreground && canEnable(); }
     static void releaseActiveJoystick() { Pad current=pad; if(current!=null)current.releaseJoystick(); }
+    static void refreshPad() { Pad current=pad; if(current!=null)current.refresh(); }
     public static void applyMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt) {
         double age=SystemClock.elapsedRealtime()-sampledAt;
         if(!Double.isFinite(age)||age<0||age>750)return;
@@ -1166,11 +1168,7 @@ public final class Control {
         saveState();
     }
     public static void walkTo(double latitude, double longitude) {
-        cancelRoadWalk();
-        gameRoutes.stop("Manual walking started");
-        engine.walkTo(latitude, longitude);
-        if (!foreground || !canEnable()) engine.pause();
-        saveState();
+        walkWaypoints(new double[][]{{latitude, longitude}});
     }
     /** Starts a non-planned multi-waypoint walk (e.g. OSRM road route) without blocking future map taps. */
     public static void walkWaypoints(double[][] waypoints) {
