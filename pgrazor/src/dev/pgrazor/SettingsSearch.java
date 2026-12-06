@@ -139,7 +139,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
-        put(DESCRIPTIONS, "Joystick radius", "Resize the movement joystick disc from 32 dp to 96 dp.");
+        put(DESCRIPTIONS, "Joystick radius", "Follows UI scale by default, or set a custom 32 to 96 dp radius independent of UI scale.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
         put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Joystick radius:** Added a radius slider under Settings > Location & Map > Location & movement (`32` to `96 dp`, independent of UI scale once set) with a **Scale with UI** option enabled by default.
+
 ### Improvements & fixes
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
@@ -116,10 +120,6 @@
 ### Contributors
 
 - Thanks to [@luisleineweber](https://github.com/luisleineweber) for local time on favorites ([#29](https://github.com/jpitty03/PGRazor/pull/29)).
-
-## Unreleased
-
-- Add a joystick radius slider under Location & Map > Location & movement. It ranges from 32 to 96 dp and defaults to 56 dp.
 
 ## v0.3.10
 

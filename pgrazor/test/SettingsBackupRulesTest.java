@@ -83,8 +83,8 @@ public class SettingsBackupRulesTest {
         tapSetting.getJSONObject("settings").put("mapTap","4");rejects(tapSetting);
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
-        for(int radius:new int[]{32,56,96}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",String.valueOf(radius));SettingsBackupRules.validate(sized);}
-        for(String radius:new String[]{"0","31","97","56.5","bad"}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",radius);rejects(sized);}
+        for(int radius:new int[]{0,32,56,96}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",String.valueOf(radius));SettingsBackupRules.validate(sized);}
+        for(String radius:new String[]{"-1","1","31","97","56.5","bad"}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",radius);rejects(sized);}
         String choices="";
         choices=BerryPriority.select(choices,707);choices=BerryPriority.select(choices,705);choices=BerryPriority.select(choices,701);
         if(!choices.equals("707,705,701"))throw new AssertionError("Selection order lost");
