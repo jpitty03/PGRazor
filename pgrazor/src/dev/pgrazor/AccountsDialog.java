@@ -1,8 +1,12 @@
 package dev.pgrazor;
 
 import android.app.*;
-import android.widget.*;
+import android.icu.lang.UCharacter;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
+import android.view.View;
+import android.widget.*;
 import java.util.Locale;
 
 /** Account chooser; authentication remains in the game's Google/PTC sign-in flow. */
@@ -25,25 +29,30 @@ final class AccountsDialog {
         body.addView(syncLocation);
         TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("Every account uses the main account's spoofed location. Each account's own saved location comes back when this is off.");
         syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
-        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);
         AccountProfileStore store=AccountProfiles.store();
+        java.util.List<AccountProfileStore.Profile> profiles=store==null?java.util.Collections.emptyList():store.list();
         java.util.ArrayList<Button> switches=new java.util.ArrayList<>();
         java.util.LinkedHashMap<Button,String> deletions=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,TextView> labels=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,TextView> coordsMap=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,Button> mains=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,String> names=new java.util.LinkedHashMap<>();
+        ProfileSearch search=profiles.size()>5?new ProfileSearch(body, rows, names):null;
+        body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Runnable marks=()->{for(java.util.Map.Entry<String,TextView> e:labels.entrySet())e.getValue().setText(title(e.getKey(),names.get(e.getKey())));
             for(java.util.Map.Entry<String,TextView> e:coordsMap.entrySet())bindCoords(store,e.getKey(),e.getValue());
-            for(java.util.Map.Entry<String,Button> e:mains.entrySet())e.getValue().setVisibility(e.getKey().equals(AccountProfiles.mainId())?android.view.View.GONE:android.view.View.VISIBLE);};
-        if(store!=null)for(AccountProfileStore.Profile profile:store.list()){
+            for(java.util.Map.Entry<String,Button> e:mains.entrySet())e.getValue().setVisibility(e.getKey().equals(AccountProfiles.mainId())?android.view.View.GONE:android.view.View.VISIBLE);
+            if(search!=null)search.refresh();};
+        for(AccountProfileStore.Profile profile:profiles){
             LinearLayout row=new LinearLayout(ui);row.setOrientation(1);row.setPadding(0,pad/2,0,pad/2);
+            if(search!=null)row.setTag(profile.id);
             TextView label=new TextView(ui);label.setText(title(profile.id,profile.label));label.setTextSize(17);row.addView(label);
             labels.put(profile.id,label);names.put(profile.id,profile.label);
             TextView coords=new TextView(ui);bindCoords(store,profile.id,coords);row.addView(coords);coordsMap.put(profile.id,coords);
             LinearLayout actions=new LinearLayout(ui);actions.setGravity(Gravity.END);row.addView(actions);
             Button rename=new Button(ui);rename.setText("Rename");actions.addView(rename);
-            rename.setOnClickListener(v->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).show();});
+            rename.setOnClickListener(v->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));if(search!=null)search.refresh();});}).show();});
             Button makeMain=new Button(ui);makeMain.setText("Make main");actions.addView(makeMain);mains.put(profile.id,makeMain);
             makeMain.setVisibility(profile.id.equals(AccountProfiles.mainId())?android.view.View.GONE:android.view.View.VISIBLE);
             makeMain.setOnClickListener(v->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
@@ -57,6 +66,7 @@ final class AccountsDialog {
                     +deleteSharedNote(profile.id,names.get(AccountProfiles.currentId())))
                 .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);deletions.remove(delete);rows.removeView(row);labels.remove(profile.id);coordsMap.remove(profile.id);mains.remove(profile.id);marks.run();})).show());
         }
+        if(search!=null)search.refresh();
         global.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalSettings())return;
             String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,()->global.setChecked(!checked));});
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
@@ -82,6 +92,96 @@ final class AccountsDialog {
         dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(refresh);});
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));dialog.show();
     }
+    /** Only changes visibility of existing profile views, never the account store or selection. */
+    private static final class ProfileSearch implements TextWatcher {
+        private final LinearLayout rows;
+        private final java.util.Map<String,String> names;
+        private final EditText field;
+        private final Button clear;
+        private final TextView matches;
+        private final TextView currentOutsideFilter;
+        private final TextView empty;
+
+        ProfileSearch(LinearLayout body, LinearLayout rows, java.util.Map<String,String> names) {
+            this.rows=rows;
+            this.names=names;
+            android.content.Context ui=body.getContext();
+            LinearLayout searchBar=new LinearLayout(ui);
+            searchBar.setOrientation(0);
+            searchBar.setGravity(Gravity.CENTER_VERTICAL);
+            field=new EditText(ui);
+            field.setSingleLine(true);
+            field.setHint("Search accounts");
+            searchBar.addView(field,new LinearLayout.LayoutParams(0,-2,1));
+            clear=new Button(ui);
+            clear.setText("Clear search");
+            clear.setOnClickListener(v->field.setText(""));
+            searchBar.addView(clear);
+            body.addView(searchBar);
+            matches=new TextView(ui);
+            body.addView(matches);
+            currentOutsideFilter=new TextView(ui);
+            body.addView(currentOutsideFilter);
+            empty=new TextView(ui);
+            body.addView(empty);
+            field.addTextChangedListener(this);
+        }
+
+        void refresh() {
+            boolean enabled=rows.getChildCount()>5;
+            field.setVisibility(enabled?View.VISIBLE:View.GONE);
+            String entered=field.getText().toString();
+            clear.setVisibility(enabled&&!entered.isEmpty()?View.VISIBLE:View.GONE);
+            String query=enabled?normalized(entered):"";
+            String current=AccountProfiles.currentId();
+            boolean currentVisible=false;
+            int shown=0;
+            for(int i=0;i<rows.getChildCount();i++) {
+                View row=rows.getChildAt(i);
+                String id=(String)row.getTag();
+                boolean visible=query.isEmpty()||normalized(names.get(id)).contains(query);
+                row.setVisibility(visible?View.VISIBLE:View.GONE);
+                if(visible) {
+                    shown++;
+                    if(id.equals(current))currentVisible=true;
+                }
+            }
+            String currentName=names.get(current);
+            boolean showCurrent=!query.isEmpty()&&!currentVisible&&currentName!=null;
+            currentOutsideFilter.setVisibility(showCurrent?View.VISIBLE:View.GONE);
+            if(showCurrent)currentOutsideFilter.setText("Current account: "+currentName);
+            boolean showMatches=!query.isEmpty()&&shown>0;
+            matches.setVisibility(showMatches?View.VISIBLE:View.GONE);
+            if(showMatches)matches.setText(shown+(shown==1?" match":" matches"));
+            boolean noMatches=!query.isEmpty()&&shown==0;
+            empty.setVisibility(noMatches?View.VISIBLE:View.GONE);
+            if(noMatches)empty.setText("No saved accounts match “"+entered.trim()+"”.");
+        }
+
+        @Override public void beforeTextChanged(CharSequence text,int start,int count,int after) {}
+        @Override public void onTextChanged(CharSequence text,int start,int before,int count) {refresh();}
+        @Override public void afterTextChanged(Editable text) {}
+    }
+
+    private static String normalized(String value) {
+        if(value==null)return "";
+        String folded=UCharacter.foldCase(value,true);
+        StringBuilder out=new StringBuilder(folded.length());
+        boolean space=false;
+        for(int i=0;i<folded.length();) {
+            int cp=folded.codePointAt(i);
+            i+=Character.charCount(cp);
+            if(Character.isWhitespace(cp)||Character.isSpaceChar(cp)) {
+                space=out.length()>0;
+            } else {
+                if(space)out.append(' ');
+                out.appendCodePoint(cp);
+                space=false;
+            }
+        }
+        return out.toString();
+    }
+
     private static String title(String id,String label){
         return label+(id.equals(AccountProfiles.currentId())?" (current)":"")+(id.equals(AccountProfiles.mainId())?" · Main":"");
     }
