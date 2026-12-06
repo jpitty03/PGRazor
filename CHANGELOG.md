@@ -4,6 +4,7 @@
 
 ### Improvements & fixes
 
+- **Virtual Go Plus overlay:** Long-pressing the VGP overlay button switches between PokéStops only and both Pokémon and PokéStops, while tapping still turns VGP on or off. The button and status pill show `STOPS`, `OFF·S`, and `(Stops)` when PokéStops-only mode is active.
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
 - **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog; the sign-in opens Discord's own page in your browser.
 

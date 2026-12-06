@@ -27,10 +27,22 @@ public final class OverlayDrag implements View.OnTouchListener {
     private final int threshold, gap;
     private final View.OnLayoutChangeListener parentLayout, viewLayout, followerLayout;
     private float downX, downY, originX, originY;
-    private boolean moved, dragging;
+    private boolean moved, dragging, longPressed;
+    private int longPressTimeout;
+    private Runnable onLongPress;
 
     static OverlayDrag attach(ViewGroup parent, View view, String key) { return new OverlayDrag(parent, view, null, key); }
     static OverlayDrag attach(ViewGroup parent, View view, View follower, String key) { return new OverlayDrag(parent, view, follower, key); }
+    OverlayDrag enableLongPress() {
+        if (onLongPress != null) return this;
+        longPressTimeout = android.view.ViewConfiguration.getLongPressTimeout();
+        onLongPress = () -> {
+            if (!dragging || moved || !view.isShown() || !view.isEnabled()) return;
+            if (view.performLongClick()) { longPressed = true; dragging = false; view.setPressed(false); }
+        };
+        return this;
+    }
+    private void cancelLongPress() { if (onLongPress != null) view.removeCallbacks(onLongPress); }
 
     private OverlayDrag(ViewGroup parent, View view, View follower, String key) {
         this.parent = parent; this.view = view; this.follower = follower; this.key = key;
@@ -55,21 +67,31 @@ public final class OverlayDrag implements View.OnTouchListener {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 Control.event("overlay-touch", key + " down " + e.getRawX() + "," + e.getRawY());
-                downX = e.getRawX(); downY = e.getRawY(); originX = view.getX(); originY = view.getY(); moved = false; dragging = true; view.setPressed(true); return true;
+                cancelLongPress();
+                downX = e.getRawX(); downY = e.getRawY(); originX = view.getX(); originY = view.getY();
+                moved = false; longPressed = false; dragging = true; view.setPressed(true);
+                if (onLongPress != null && view.isLongClickable()) view.postDelayed(onLongPress, longPressTimeout);
+                return true;
             case MotionEvent.ACTION_POINTER_DOWN:
+                cancelLongPress();
+                if (longPressed) return true;
                 moved = true; view.setPressed(false); return true;
             case MotionEvent.ACTION_MOVE:
+                if (longPressed) return true;
                 float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                if (!moved && Math.hypot(dx, dy) > threshold) moved = true;
+                if (!moved && Math.hypot(dx, dy) > threshold) { moved = true; cancelLongPress(); }
                 if (moved) { view.setPressed(false); view.setX(clampX(originX + dx)); view.setY(clampY(originY + dy)); positionFollower(); }
                 return true;
             case MotionEvent.ACTION_UP:
-                Control.event("overlay-touch", key + " up moved=" + moved + " x=" + view.getX() + " y=" + view.getY());
+                cancelLongPress();
+                Control.event("overlay-touch", key + " up moved=" + moved + " longPressed=" + longPressed + " x=" + view.getX() + " y=" + view.getY());
                 dragging = false; view.setPressed(false);
+                if (longPressed) { longPressed = false; return true; }
                 if (moved) save(); else v.performClick(); // tap below the threshold still opens history / toggles VGP
                 return true;
             case MotionEvent.ACTION_CANCEL:
-                dragging = false; view.setPressed(false); if (moved) save(); return true;
+                cancelLongPress();
+                dragging = false; view.setPressed(false); if (moved && !longPressed) save(); longPressed = false; return true;
         }
         return true;
     }
@@ -116,7 +138,7 @@ public final class OverlayDrag implements View.OnTouchListener {
     /** A resize is in progress: keep the view where it is (saved positions are not re-applied) until release(). */
     /** True once the user has dragged this view somewhere (a saved spot exists). */
     boolean hasSaved(){return prefs.contains(key+".fx");}
-    void hold(){dragging=true;view.setPressed(false);}
+    void hold(){cancelLongPress();longPressed=false;dragging=true;view.setPressed(false);}
     /** The resize ended: remember the spot it ends at, relative to the new size. */
     void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
     static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
@@ -126,6 +148,7 @@ public final class OverlayDrag implements View.OnTouchListener {
 
     /** Drop the hierarchy listeners when the pad is torn down so the decor view keeps no stale references. */
     void detach() {
+        cancelLongPress();
         parent.removeOnLayoutChangeListener(parentLayout);
         view.removeOnLayoutChangeListener(viewLayout);
         view.setOnTouchListener(null);

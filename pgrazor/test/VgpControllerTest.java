@@ -93,7 +93,19 @@ public final class VgpControllerTest {
 
         // The option mask is a saved preference, independent of the runtime flag.
         Control.setVgpOptions(5);
-        check(Control.vgpOptions()==5,"Option mask stored");
+        check(Control.vgpOptions()==5 && !Control.vgpPokestopsOnly(),"Option mask stored");
+        // PokéStops-only toggle flips between PokéStops only (2) and Pokémon+PokéStops (3), keeping bit 4 intact.
+        check(Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==6,"Toggle from 5 switches to PokéStops only (6)");
+        check(!Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==7,"Toggle from 6 switches to Pokémon+PokéStops (7)");
+        Control.setVgpOptions(3);
+        check(Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==2,"Toggle from 3 switches to PokéStops only (2)");
+        check(!Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==3,"Toggle from 2 switches back to 3");
+        // Ugly / out-of-range option masks normalize cleanly on toggle.
+        Control.setVgpOptions(0);
+        check(Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==2,"Toggle from 0 switches to PokéStops only (2)");
+        Control.setVgpOptions(-1);
+        check(Control.vgpOptions()==7,"Negative options mask clamped to 0..7");
+        check(Control.toggleVgpPokestopsOnly() && Control.vgpOptions()==6,"Toggle from clamped 7 switches to 6");
 
         // Exercise the actual Java permission boundary, not a source slice evaluated as JS.
         Control.configureQuickSummary(true); Control.setQuickSummaryReady(true,"Ready");
