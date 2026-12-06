@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **EZ Button Dailies:** Team Leader training waits longer for the battle to load on slower phones, and the Daily Route waits for the map before it starts walking.
+- **Battle until defeated:** Better logging and minor improvements.
+- **Send & Open Gifts:** Doesn't fail if you've reach the max sent/received gifts.
+
 ## v0.3.13
 
 [Full release notes](docs/releases/v0.3.13.md)

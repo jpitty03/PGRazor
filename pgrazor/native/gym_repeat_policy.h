@@ -75,12 +75,14 @@ struct Gate {
     bool battles_allowed = false; // transport bool 6  (gym/battle automation on)
     bool fresh = true;            // snapshot fresh AND not faulted
     bool foreground = true;       // host not stopping/failed and owner attached
+    bool hold = false;            // snapshot briefly not fresh: values are the last fresh ones; wait, never act
 };
 
 struct Timing {
     uint64_t arm_confirm_ms = 15000; // await battle-scope-enter after a Battle press
     uint64_t reenter_ms     = 60000; // overall budget from round-won to next scope enter
     uint64_t heal_dwell_ms  = 4500;  // minimum on-map dwell so one heal scan can run
+    int      max_recoveries = 2;     // rounds the game's own error dialog may interrupt before the session ends
     int      max_rounds     = 60;    // safety bound; live gym state normally ends the loop
 };
 
@@ -99,7 +101,7 @@ public:
     Phase phase = PH_RETURN;
     uint64_t gym_hash = 0, deadline = 0, won_at = 0, map_at = 0;
     bool has_gym = false, map_visible = false;
-    int rounds = 0;
+    int rounds = 0, recoveries = 0;
     bool last_complete = false, last_fainted = false;
 
     bool armed() const { return state != ST_IDLE && state != ST_ENDED; }
@@ -112,14 +114,15 @@ public:
     }
     bool gate_ok(const Gate &g) {
         if (!armed()) return false;
-        if (!g.enabled) { end_session(END_DISABLED); return false; }
+        if (g.hold) return false; // a late settings snapshot is not a reason to end a battle session
         if (!g.fresh) { end_session(END_STALE); return false; }
+        if (!g.enabled) { end_session(END_DISABLED); return false; }
         if (!g.active || !g.foreground) { end_session(END_BACKGROUND); return false; }
         if (!g.battles_allowed) { end_session(END_UNAVAILABLE); return false; }
         return true;
     }
     void arm(uint64_t identity, uint64_t now, const Gate &g, const Timing &t) {
-        if (state != ST_IDLE || !identity || !g.enabled || !g.active ||
+        if (state != ST_IDLE || !identity || g.hold || !g.enabled || !g.active ||
             !g.battles_allowed || !g.fresh || !g.foreground) return;
         reset(); state = ST_ARMED; gym_hash = identity; has_gym = true;
         deadline = now + t.arm_confirm_ms;
@@ -140,11 +143,15 @@ public:
         if (state != ST_IN_ROUND) return;
         last_complete = victorious_terminal; last_fainted = fainted;
     }
-    void on_scope_exit(uint64_t now, const Timing &t) {
+    // interrupted: the adapter found the game's own error dialog open when the battle closed with no
+    // result. That is neither a loss nor the player leaving, so the same gym is entered again (bounded).
+    void on_scope_exit(uint64_t now, const Timing &t, bool interrupted = false) {
         if (state != ST_IN_ROUND) return;
         if (last_fainted) { end_session(END_LOSS); return; }
-        if (!last_complete) { end_session(END_MANUAL_CANCEL); return; }
-        if (++rounds > t.max_rounds) { end_session(END_ERROR); return; }
+        if (!last_complete) {
+            if (!interrupted || recoveries >= t.max_recoveries) { end_session(END_MANUAL_CANCEL); return; }
+            ++recoveries;
+        } else if (++rounds > t.max_rounds) { end_session(END_ERROR); return; }
         state = ST_WON; phase = PH_RETURN; pending = ACT_NONE;
         map_visible = false; map_at = 0; won_at = now;
         deadline = now + t.reenter_ms;
@@ -156,6 +163,8 @@ public:
     // re-issue a consumed action.
     void on_approach_open(uint64_t identity, const Timing &) {
         if (state != ST_WON || !same_gym(identity)) return;
+        // PH_MAP_DWELL: the map showed for a moment before the game re-showed the approach.
+        if (phase == PH_MAP_DWELL) phase = PH_RETURN;
         if (phase == PH_RETURN || phase == PH_WAIT_APPROACH) pending = ACT_CLICK_BATTLE;
     }
     void on_prep_open(uint64_t identity, bool ready, const Timing &) {
@@ -170,7 +179,10 @@ public:
         if (visible && phase == PH_RETURN) {
             phase = PH_MAP_DWELL; map_at = now; pending = ACT_NONE;
         } else if (!visible && phase == PH_MAP_DWELL) {
-            end_session(END_MANUAL_CANCEL); // user left map before our tap
+            // The map is covered again before our tap. That is usually the game re-showing the
+            // approach after a brief map flash, so wait for it instead of ending; leaving through
+            // Back or Exit is still caught by its own hook, and the re-entry deadline still applies.
+            phase = PH_RETURN; map_at = 0;
         }
     }
     void on_manual_cancel() { if (armed()) end_session(END_MANUAL_CANCEL); }

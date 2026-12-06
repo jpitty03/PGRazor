@@ -292,11 +292,16 @@ void status(const char *msg) {
     g_last_status = msg;
     __android_log_print(ANDROID_LOG_INFO, "PGRazorGymRepeat", "%s", msg);
     const auto *tr = transport();
-    if (tr && tr->emit) { PgrRuntimeTransportString s{msg, uint32_t(std::strlen(msg))}; tr->emit(24, nullptr, 0, &s, 1); }
+    if (tr && tr->emit) {
+        PgrRuntimeTransportString s{msg, uint32_t(std::strlen(msg))}; tr->emit(24, nullptr, 0, &s, 1);
+        // Also into the run log, so a diagnostics ZIP shows why a session ended.
+        const std::string json = std::string("{\"message\":\"") + msg + "\"}";
+        PgrRuntimeTransportString e[] = {{"gym-repeat", 10}, {json.c_str(), uint32_t(json.size())}}; tr->emit(19, nullptr, 0, e, 2);
+    }
 }
 
 // --- Gate from transport (bool 40 enabled, 3 active, 6 battles, fresh/fault) -------
-Gate read_gate() {
+Gate read_gate_now() {
     Gate g;
     g.foreground = !g_faulted.load(std::memory_order_acquire);
     const auto *tr = transport();
@@ -313,6 +318,18 @@ Gate read_gate() {
     g.active = active == 1;
     g.battles_allowed = battles == 1;
     return g;
+}
+// The settings snapshot is republished by the Java side on a short lease. One late publish (a busy
+// main thread) used to read as "not fresh" and end the session in the middle of a battle. Within the
+// grace period the last fresh values are returned with hold set: the policy waits and takes no action.
+constexpr uint64_t kGateGraceMs = 5000;
+Gate g_gate_last; uint64_t g_gate_fresh_at = 0;
+Gate read_gate() {
+    Gate g = read_gate_now();
+    const uint64_t now = clock_ms();
+    if (g.fresh) { g_gate_last = g; g_gate_fresh_at = now; return g; }
+    if (!g.foreground || !g_gate_fresh_at || now < g_gate_fresh_at || now - g_gate_fresh_at > kGateGraceMs) return g;
+    Gate held = g_gate_last; held.hold = true; return held;
 }
 bool map_visible() {
     const auto *tr = transport();
@@ -535,6 +552,36 @@ bool install() {
     return true;
 }
 
+// --- Game error dialog -------------------------------------------------------------
+// The game sometimes closes a gym battle with its own error dialog (GlobalErrorController). Found
+// when a round closes without a result; its text goes to the run log. Never throws: any doubt
+// means "no dialog", which keeps the old behaviour (the session ends).
+Root g_error_root; bool g_error_sent = false;
+bool capture_error_dialog() {
+    try {
+        if (!h(H_VGP_M_FIND_ALL)) return false;
+        void *error_class = cls("Niantic.Holoholo.UI", "GlobalErrorController");
+        Root type = type_object(error_class); void *args[] = {type.get()};
+        Root list(invoke(h(H_VGP_M_FIND_ALL), nullptr, args)); if (!list) return false;
+        const size_t n = fn<size_t(*)(void*)>(exp("array_length"))(list.get()); if (n > 32) return false;
+        for (size_t i = 0; i < n; ++i) {
+            Root candidate(*reinterpret_cast<void**>(static_cast<char*>(list.get()) + 32 + i * 8));
+            if (!candidate || klass(candidate.get()) != error_class || !alive(candidate.get()) || call_bool0(candidate.get(), "get_IsFullyDismissed")) continue;
+            std::string text;
+            try {
+                Root label(field<void *>(candidate.get(), "errorMessage", "UnityEngine.UI.Text"));
+                if (label && alive(label.get())) text = read_string(call(label.get(), "get_text"));
+            } catch (...) { text.clear(); }
+            if (text.size() > 160) text.resize(160);
+            for (char &c : text) if (static_cast<unsigned char>(c) < 0x20 || c == '"' || c == 92) c = ' ';  // 92: backslash
+            status(("Gym repeat: game error dialog: " + (text.empty() ? std::string("(no text read)") : text)).c_str());
+            g_error_root = std::move(candidate); g_error_sent = false;
+            return true;
+        }
+    } catch (...) {}
+    return false;
+}
+
 // --- Drain accumulated events into the policy on the owner tick --------------------
 void drain_events(uint64_t now, const Gate &g) {
     Event e;
@@ -552,7 +599,12 @@ void drain_events(uint64_t now, const Gate &g) {
                 }
                 break;
             case EV_SCOPE_ENTER:  policy.on_scope_enter(e.gym, now, timing); break;
-            case EV_SCOPE_EXIT:   policy.on_scope_exit(now, timing); break;
+            case EV_SCOPE_EXIT: {
+                const bool interrupted = policy.state == ST_IN_ROUND && !policy.last_complete && !policy.last_fainted && capture_error_dialog();
+                policy.on_scope_exit(now, timing, interrupted);
+                if (interrupted) status(policy.armed() ? "Gym repeat: battle interrupted by a game error; re-entering" : "Gym repeat: battle interrupted by a game error again");
+                break;
+            }
             case EV_RESULTS:      policy.on_results(e.victorious_terminal, e.fainted); break;
             case EV_MANUAL_CANCEL: policy.on_manual_cancel(); break;
         }
@@ -565,7 +617,7 @@ bool ui_ready(Root &controller) {
 void map_status_to_end(GymStatus st);
 void poll_reentry() {
     if (policy.state != ST_WON || policy.pending != ACT_NONE) return;
-    const bool approach = policy.phase == PH_RETURN || policy.phase == PH_WAIT_APPROACH;
+    const bool approach = policy.phase == PH_RETURN || policy.phase == PH_WAIT_APPROACH || policy.phase == PH_MAP_DWELL;
     Root gui(approach ? g_approach_root.get() : policy.phase == PH_WAIT_PREP ? g_prep_root.get() : nullptr);
     if (!gui || !ui_ready(gui)) return; // keep the root while HandleOpen is still opening
     Root rc(field<void *>(gui.get(), approach ? "ebmd" : "easf", "Niantic.Holoholo.Gym.IGymRootController"));
@@ -664,6 +716,20 @@ void perform(Action a, uint64_t) {
 // The map readiness heartbeat can remain true behind the badge award modal.
 // Close only this exact post-battle popup, using its own game-owned Dismiss, and
 // wait for dismissal to complete before consuming the gym tap. Never share/save.
+bool action_allowed();
+// Closes the error dialog captured above with its own Dismiss, once, and holds re-entry until it is gone.
+bool settle_gym_error() {
+    if (!g_error_root) return false;
+    if (policy.state != ST_WON || !alive(g_error_root.get()) || call_bool0(g_error_root.get(), "get_IsFullyDismissed")) {
+        g_error_root.reset(); g_error_sent = false; return false;
+    }
+    if (!g_error_sent && ui_ready(g_error_root) && action_allowed()) {
+        g_error_sent = true;
+        invoke(method_named(cls("Niantic.Holoholo.NUI","GuiController"),"Dismiss",0), g_error_root.get());
+        ++g_actions; status("Gym repeat: dismissing the game error dialog");
+    }
+    return true;
+}
 bool settle_gym_badge(uint64_t now, bool force=false) {
     if (policy.state != ST_WON) return false;
     if (!force && now < g_badge_scan) return bool(g_badge_root);
@@ -738,7 +804,7 @@ void report_end() {
     status(m.c_str());
     g_approach_root.reset();
     g_prep_root.reset();
-    g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;
+    g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;g_error_root.reset();g_error_sent=false;
     clear_events();
     g_gym_fort_id.clear();
     g_account_hash = 0;
@@ -755,7 +821,7 @@ void end_session_local(EndReason r) {
     }
     g_approach_root.reset();
     g_prep_root.reset();
-    g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;
+    g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;g_error_root.reset();g_error_sent=false;
     clear_events();
     g_gym_fort_id.clear();
     g_account_hash = 0;
@@ -833,6 +899,9 @@ int api_tick(uint64_t proven_tid) {
         PgrRuntimeTransportSample snap{};
         if (transport()->sample(&snap) || snap.generation != g_generation) policy.on_account_change();
         if(policy.state==ST_WON && now>policy.deadline)policy.end_session(END_TIMEOUT);
+        if (policy.gate_ok(read_gate()) && settle_gym_error()) {
+            cleanup_roots();report_end();return PGR_GR_OK;
+        }
         if (policy.gate_ok(read_gate()) && settle_gym_badge(now)) {
             cleanup_roots();report_end();return PGR_GR_OK;
         }
@@ -863,13 +932,13 @@ int api_tick(uint64_t proven_tid) {
         // re-arm. The existing combat hooks are untouched.
         g_last_end = END_ERROR;
         __android_log_print(ANDROID_LOG_WARN, "PGRazorGymRepeat", "session ended: %s", f.where);
-        g_approach_root.reset(); g_prep_root.reset(); g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0; clear_events();
+        g_approach_root.reset(); g_prep_root.reset(); g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;g_error_root.reset();g_error_sent=false; clear_events();
         g_gym_fort_id.clear(); g_account_hash = 0;
         policy.reset();
     } catch (...) {
         // Unexpected fault: go inert without disturbing combat.
         g_faulted.store(true, std::memory_order_release);
-        g_approach_root.reset(); g_prep_root.reset(); g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0; clear_events(); policy.reset();
+        g_approach_root.reset(); g_prep_root.reset(); g_badge_root.reset();g_badge_sent=g_badge_retry=false;g_badge_scan=0;g_error_root.reset();g_error_sent=false; clear_events(); policy.reset();
     }
     return PGR_GR_OK;
 }

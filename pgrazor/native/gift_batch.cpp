@@ -120,6 +120,7 @@ struct Session {
  size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
  Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false,pending_lookup=true;
  bool pin_off=false,open_off=false;  // pinning stopped (book full) / opening stopped but pins continue
+ unsigned pin_failures=0;             // pin requests in a row that the game rejected
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
 };
 Session session;bool busy=false;
@@ -217,7 +218,21 @@ void poll(){
  auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"Promise observer unavailable");
  PgrVgpResultsResult out{};int rc=api->poll(session.promise.get(),1,owner,&out);Root result;result.h=out.value_handle;
  if(!rc){if(clock_ms()-session.since>=20000)finish("error","Request outcome unknown; not retried");return;}
- session.promise.reset();require(rc==PGR_VR_DONE&&result,"Request failed; batch stopped without retry");
+ session.promise.reset();
+ // A postcard request the game rejects is not worth the whole batch: that postcard is left alone and
+ // the batch moves on. Three rejected pins in a row stop pinning only.
+ if(!(rc==PGR_VR_DONE&&result)&&(session.stage==PIN||session.stage==UNPIN)){
+  std::string message;
+  if(session.stage==PIN){
+   if(++session.pin_failures>=3){session.pin_off=true;message="Pinning stopped: the game rejected 3 pin requests in a row";}
+   else message="Postcard not pinned: request rejected ("+std::to_string(rc)+")";
+  }else{message="Pinned postcard kept: request rejected ("+std::to_string(rc)+")";session.received[session.open_cursor].postcard.clear();}
+  session.stage=OPEN;session.next=clock_ms()+kGiftPauseMs;
+  event("running",message);
+  if(session.canceled)finish("stopped","Batch stopped");
+  return;
+ }
+ require(rc==PGR_VR_DONE&&result,"Request failed; batch stopped without retry");
  if(session.stage==LIST){
   if(session.canceled){finish("stopped","Batch stopped");return;}
   session.enumerator=enumerate(result);require(bool(session.enumerator),"Friend enumeration unavailable");session.stage=DISCOVER;return;
@@ -230,7 +245,7 @@ void poll(){
   auto &g=session.received[session.open_cursor];std::string message;
   if(session.stage==PIN){
    if(ok){
-    ++session.pinned;message="Postcard pinned";
+    ++session.pinned;session.pin_failures=0;message="Postcard pinned";
     Root card=reference(result.get(),"Postcard");
     if(card)g.postcard=string(field<void*>(card.get(),"PostcardId","System.String"));
     if(g.postcard=="<non-ascii>")g.postcard.clear();

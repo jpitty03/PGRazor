@@ -161,7 +161,7 @@ struct Session {
  // STAMP
  std::string quest_template;
  // LEADER
- int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0;bool stuck_logged=false,charge_check=false;
+ int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0,flow_cost=0,flow_polls=0;bool stuck_logged=false,charge_check=false;
  Found found_gui,found_resolve,found_shield,found_displays;bool searched=false;
  Root charge_display;void *shield_modal_seen=nullptr;int shields=0;std::string leader,league,last_league,seen;std::vector<std::string> tried_leagues;
 };
@@ -748,10 +748,13 @@ void leader_step(){
   ++session.hub_tries;session.last_tap=now;diag("SpawnCombatHub "+std::to_string(opened));status("running","Opening the Battle screen");
   return;
  }
- if(session.lstage==L_FLOW){
-  if(session.flow_ms&&now-session.flow_ms<250)return;
-  session.flow_ms=now;
- }
+ // Each poll below runs several whole-scene searches on the game's main thread. On a slow phone they
+ // took so long that polling four times a second starved the battle's own loading (28 s to start
+ // against 6-7 s by hand). The next poll therefore waits at least four times as long as this one
+ // took, which keeps the searches under a fifth of the main thread whatever the phone.
+ struct FlowPace{bool on;uint64_t t;~FlowPace(){if(!on)return;const uint64_t end=clock_ms(),cost=end>t?end-t:0;++session.flow_polls;if(cost>session.flow_cost)session.flow_cost=cost;session.flow_ms=end+(cost*4>250?(cost*4<3000?cost*4:3000):250);}};
+ if(session.lstage==L_FLOW&&now<session.flow_ms)return;
+ FlowPace pace{session.lstage==L_FLOW,now};
  std::string heading;
  if(session.lstage!=L_BATTLE&&blocking_dialog(heading)){diag("dialog closed: "+heading);finish("error","Stopped: "+(heading.empty()?std::string("the game showed a dialog"):heading));return;}
  if(session.lstage==L_PICK){
@@ -765,7 +768,7 @@ void leader_step(){
   return;
  }
  if(session.lstage==L_FLOW){
-  if(screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"))){status("running","Battling "+session.leader);leader_stage(L_BATTLE,now);return;}
+  if(screen(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"))){diag("battle started after "+std::to_string(now-session.lstage_ms)+" ms; "+std::to_string(session.flow_polls)+" polls, slowest "+std::to_string(session.flow_cost)+" ms");status("running","Battling "+session.leader);leader_stage(L_BATTLE,now);return;}
   if(now-session.lstage_ms>90000){diag("stuck; open screens: "+open_screens());finish("error","The training battle did not start ("+session.seen+")");return;}
   if(!session.stuck_logged&&now-session.lstage_ms>20000){session.stuck_logged=true;diag("still starting ("+session.seen+"); open screens: "+open_screens());}
   if(press_conversation()){if(session.seen.size()<200)session.seen+="talk ";return;}
@@ -775,7 +778,8 @@ void leader_step(){
    check_permission();call(s.get(),"PressChallenge");session.last_tap=now;session.seen+="challenge ";return;
   }
   if(Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"))){
-   if(session.submits>=3){if(now-session.last_tap>15000)finish("error","The battle party could not start; heal or revive your Pokémon");return;}
+   // A slow phone keeps the party screen up while the battle loads (24 s seen on a Galaxy A04s), so wait well past that.
+   if(session.submits>=3){if(now-session.last_tap>45000)finish("error","The battle party could not start; heal or revive your Pokémon");return;}
    check_permission();call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;session.seen+="party ";return;
   }
   if((!session.league_ms||now-session.league_ms>3500)&&live(cls("Niantic.Holoholo.Combat.LeagueState","CombatLeagueWidget"))){

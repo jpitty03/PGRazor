@@ -75,7 +75,22 @@ void test_live_gym_changes(){
  EndReason reasons[]={END_DEFEATED,END_RAID,END_OUT_OF_RANGE,END_UNAVAILABLE};
  for(int i=0;i<4;i++){Policy p;win(p);enter_map(p,1100);assert(tick(p,5600,observations[i])==ACT_NONE);assert(p.end==reasons[i]);}
  Policy p;win(p);p.on_approach_open(B,tm);assert(p.end==END_MANUAL_CANCEL);
- p.reset();win(p);enter_map(p,1100);p.observe_map(false,1200);assert(p.end==END_MANUAL_CANCEL);
+ // The game's error dialog closing a round re-enters the same gym, at most max_recoveries times; without it the round still ends as a cancel.
+ {Policy e;for(int i=0;i<tm.max_recoveries;i++){if(i==0)e.arm(A,0,good(),tm);e.on_scope_enter(A,100,tm);assert(e.state==ST_IN_ROUND);
+   e.on_scope_exit(1000,tm,true);assert(e.state==ST_WON&&e.phase==PH_RETURN&&e.rounds==0&&e.recoveries==i+1);
+   e.on_approach_open(A,tm);assert(e.tick(1100,good(),tm,false,GYM_UNKNOWN)==ACT_CLICK_BATTLE);e.on_prep_open(A,true,tm);assert(e.tick(1200,good(),tm,false,GYM_UNKNOWN)==ACT_PREP_BATTLE&&e.state==ST_ARMED);}
+  e.on_scope_enter(A,1300,tm);e.on_scope_exit(2000,tm,true);assert(e.end==END_MANUAL_CANCEL);
+  Policy q;q.arm(A,0,good(),tm);q.on_scope_enter(A,100,tm);q.on_scope_exit(1000,tm,false);assert(q.end==END_MANUAL_CANCEL);}
+ // A briefly late snapshot (hold) pauses without ending, in a round and between rounds; a stale one still ends.
+ {Policy h;h.arm(A,0,good(),tm);Gate late=good();late.hold=true;assert(!h.gate_ok(late)&&h.armed());
+  h.on_scope_enter(A,100,tm);assert(h.tick(200,late,tm,false,GYM_UNKNOWN)==ACT_NONE&&h.state==ST_IN_ROUND);
+  Gate stale=good();stale.fresh=false;stale.enabled=false;assert(!h.gate_ok(stale)&&h.end==END_STALE);
+  Policy idle;idle.arm(A,0,late,tm);assert(!idle.armed());}
+ // A map flash before the game re-shows the approach is not a cancel: wait for the approach, then ClickBattle.
+ p.reset();win(p);enter_map(p,1100);p.observe_map(false,1200);assert(p.armed()&&p.phase==PH_RETURN);
+ p.on_approach_open(A,tm);assert(tick(p,1300)==ACT_CLICK_BATTLE&&p.phase==PH_WAIT_PREP);
+ // The approach can also be proven open while the map still reads visible.
+ p.reset();win(p);enter_map(p,1100);p.on_approach_open(A,tm);assert(tick(p,1200)==ACT_CLICK_BATTLE&&p.phase==PH_WAIT_PREP);
  p.reset();win(p);enter_map(p,1100);assert(tick(p,5600,GYM_UNKNOWN)==ACT_NONE);assert(p.phase==PH_MAP_DWELL);
  assert(tick(p,5700,GYM_HOSTILE)==ACT_RESOLVE_GYM);p.on_approach_open(0,tm);assert(p.end==END_MANUAL_CANCEL);
 }

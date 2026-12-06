@@ -103,6 +103,13 @@ int main(){
  // With pinning on, the opening limit only stops opening: remaining postcards are still pinned.
  fixture(OPEN);session.command.pin=true;result_code=3;poll();assert(session.active&&session.open_off&&session.open_cursor==1&&session.skipped==1);
  assert(events.back().find("pinning the remaining")!=std::string::npos);clean();
+ // A rejected pin request skips that postcard instead of ending the batch; three in a row stop pinning only.
+ fixture(PIN);session.command.pin=true;session.received.resize(1);poll_code=PGR_VR_REJECTED;poll();
+ assert(session.active&&session.stage==OPEN&&session.pin_failures==1&&!session.pin_off&&events.back().find("request rejected")!=std::string::npos);
+ for(int i=0;i<2;++i){session.stage=PIN;session.promise=Root(&promise_object);poll();}
+ assert(session.active&&session.pin_off&&events.back().find("Pinning stopped")!=std::string::npos);clean();
+ fixture(UNPIN);session.command.pin=true;session.received.resize(1);session.received[0].postcard="card";poll_code=PGR_VR_REJECTED;poll();
+ assert(session.active&&session.stage==OPEN&&session.received[0].postcard.empty());clean();
  fixture();session.canceled=true;poll();assert(!session.active&&events.back().find("\"sent\":1")!=std::string::npos);clean();
  fixture();poll_code=PGR_VR_REJECTED;pgr_gift_batch_tick(owner,nullptr);assert(!session.active&&polls==1&&events.back().find("without retry")!=std::string::npos);clean();
  fixture();account="account-b";pgr_gift_batch_tick(owner,nullptr);assert(!session.active&&polls==0&&events.back().find("Account changed")!=std::string::npos);clean();
