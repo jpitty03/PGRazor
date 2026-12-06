@@ -40,6 +40,7 @@ public final class OneShotAutomation {
     public static synchronized void startIncense(double heading,int minutes){
         if(minutes!=15&&minutes!=30)throw new IllegalArgumentException("A session is 15 or 30 minutes.");
         if(!Double.isFinite(heading)||heading<0||heading>=360)throw new IllegalArgumentException("Heading must be 0–359 degrees.");
+        if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         ready();
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop your current walk or Route first.");
         double lat=Math.toRadians(Control.currentLatitude()),lon=Math.toRadians(Control.currentLongitude());

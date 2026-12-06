@@ -306,7 +306,7 @@ public final class GameLocationDelivery {
     }
 
     private boolean isEnabled(Object owner) {
-        return !shutdown && !paused && isSame(owner) && Control.active();
+        return !shutdown && !paused && isSame(owner) && Control.spoofing();
     }
 
     /**
@@ -320,7 +320,7 @@ public final class GameLocationDelivery {
         Object lock = getFieldValue(callbackLockField, current);
         if (lock == null) return false;
         synchronized (lock) {
-            if (!valid(current, epoch, record) || !Control.active()) return false;
+            if (!valid(current, epoch, record) || !Control.spoofing()) return false;
             if (nativePointerIsZero(getFieldValue(nativePointerField, current))) return false;
             Location fix = new Location(providerName);
             fix.setLatitude(Control.latitude());
@@ -337,7 +337,7 @@ public final class GameLocationDelivery {
             } catch (InvocationTargetException error) {
                 throw unwrap(error);
             }
-            if (!valid(current, epoch, record) || !Control.active()
+            if (!valid(current, epoch, record) || !Control.spoofing()
                     || nativePointerIsZero(getFieldValue(nativePointerField, current))) return false;
             try {
                 nativeLocationUpdate.invoke(current, providerName, fix, 3, context);

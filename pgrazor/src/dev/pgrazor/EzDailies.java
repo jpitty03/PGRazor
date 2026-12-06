@@ -177,6 +177,7 @@ public final class EzDailies {
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
                 if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
+                if (s == Step.ROUTE && !Control.desiredEnabled()) { results[next] = "Skipped: needs Location spoofing"; current = -1; return; }
             }
             step = Step.values()[current]; begin = !started;
             if (step.nativeStep != 0) {

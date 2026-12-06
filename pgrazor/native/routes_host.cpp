@@ -2036,9 +2036,11 @@ void poll_transport52_options() {
   // In Feature 52: bool[2] is gameRoutesAllowed (guarded bool: returns 0 when stale); string[1] is gameRoutesCommand.
   int allowed = 0;
   if (tr->get_bool(2u, &allowed) != PGR_TRANSPORT_OK) allowed = 0;
-  // bool[3] "active": PGRazor is supplying the player location (enabled, foreground, ready, connected).
-  int spoofing = 0;
+  // bool[3] "active": foreground, ready, connected, position known. With bool[11] (Location spoofing on)
+  // PGRazor is supplying the player location.
+  int spoofing = 0, desired = 0;
   if (tr->get_bool(3u, &spoofing) != PGR_TRANSPORT_OK) spoofing = 0;
+  if (tr->get_bool(11u, &desired) != PGR_TRANSPORT_OK || desired != 1) spoofing = 0;
   uint64_t now_ms = 0;
   if (read_boottime_ms(&now_ms)) {
     g_tracking_until_ms.store(spoofing == 1 ? now_ms + PGR_RH_MAX_LEASE_MS : 0ULL, std::memory_order_release);

@@ -4,6 +4,7 @@
 
 ### Improvements & fixes
 
+- **Location spoofing off:** VGP+ now works on your real location, and the catching, battle, healing and gym features are no longer switched off with it. Everything that walks or teleports is dimmed and says it needs Location spoofing.
 - **EZ Button Dailies:** Team Leader training waits longer for the battle to load on slower phones, and the Daily Route waits for the map before it starts walking.
 - **Battle until defeated:** Better logging and minor improvements.
 - **Send & Open Gifts:** Doesn't fail if you've reach the max sent/received gifts.

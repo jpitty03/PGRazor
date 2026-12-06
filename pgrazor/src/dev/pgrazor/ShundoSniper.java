@@ -239,6 +239,7 @@ public final class ShundoSniper {
     }
 
     static void setEnabled(Context context, boolean on) {
+        if(on&&!Control.desiredEnabled()){Toast.makeText(context,Control.NEEDS_SPOOFING,Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoRaid.running()){Toast.makeText(context,"Stop Auto-Raid first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoRocket.running()){Toast.makeText(context,"Stop Auto Rocket first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoMax.running()){Toast.makeText(context,"Stop Auto Max first.",Toast.LENGTH_SHORT).show();return;}
@@ -772,7 +773,7 @@ public final class ShundoSniper {
         TextView state = new TextView(ui); state.setText(statusText()); state.setPadding(0, pad / 2, 0, 0); body.addView(state);
         on.setOnCheckedChangeListener((v, checked) -> {
             if (checked && !useFeed && !useLive && !usePogo) { on.setChecked(false); return; }
-            setEnabled(activity, checked); state.setText(statusText());
+            setEnabled(activity, checked); if (checked != enabled) on.setChecked(enabled); state.setText(statusText());
         });
         liveBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useLive = checked; lastLive = nextLive = 0; liveGen++; } Control.saveSettings(); });
         feedBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useFeed = checked; lastFeed = nextMoonani = 0; } Control.saveSettings(); });

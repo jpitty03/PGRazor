@@ -64,7 +64,7 @@ public final class NativeLocationGetters {
             Method original;
             synchronized (this) { original = backup; }
             if (original == null) throw new IllegalStateException("Location backup not published");
-            if (installed && Control.active()) {
+            if (installed && Control.spoofing()) {
                 switch (kind) {
                     case 0: return Double.valueOf(Control.latitude());
                     case 1: return Double.valueOf(Control.longitude());

@@ -63,7 +63,7 @@ public final class Control {
  public static volatile double lat=1.0, lon=1.0;
  public static volatile float spd=0f, brg=0f;
  public static final java.util.List<String> events=new java.util.ArrayList<>();
- public static boolean active(){return active;}
+ public static boolean active(){return active;} public static boolean spoofing(){return active;}
  public static double latitude(){return lat;}
  public static double longitude(){return lon;}
  public static float speed(){return spd;}

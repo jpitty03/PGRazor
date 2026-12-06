@@ -238,7 +238,7 @@ final class LiveShare {
     // --- Sender loop --------------------------------------------------------------------------------
 
     /** Location override on, game in front and connected: the position is the spoofed one. */
-    private static boolean spoofing() { return Control.active() && Control.engine.enabled; }
+    private static boolean spoofing() { return Control.spoofing(); }
 
     private static void loop() {
         while (true) {

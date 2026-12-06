@@ -47,6 +47,8 @@ public class Control {
  public static boolean ready=true,gameRoute,planning,vgp=true;
  public static int saves,walks;
  public static boolean automationReady(){return ready;}
+ public static boolean desiredEnabled(){return true;}
+ public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
  public static boolean giftsAllowed(){return ready;}
  public static boolean gameRoutesRunning(){return gameRoute;}
  public static boolean automationPlanning(){return planning;}

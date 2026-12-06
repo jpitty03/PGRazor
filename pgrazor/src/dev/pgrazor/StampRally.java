@@ -59,6 +59,7 @@ public final class StampRally {
     }
 
     public static void start(Context context, String id, boolean walking) {
+        if (!Control.desiredEnabled()) throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())

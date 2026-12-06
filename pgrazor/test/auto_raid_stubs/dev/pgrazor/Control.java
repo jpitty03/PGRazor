@@ -18,6 +18,8 @@ public class Control {
     public static String lastEvent = "";
 
     public static boolean automationReady() { return ready; }
+    public static boolean desiredEnabled() { return true; }
+    public static final String NEEDS_SPOOFING = "Turn on Location spoofing to use this.";
     public static int battleOptions() { return battle; }
     public static boolean gameRoutesRunning() { return gameRoute; }
     public static boolean automationPlanning() { return planning; }
