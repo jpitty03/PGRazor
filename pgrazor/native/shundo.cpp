@@ -18,6 +18,7 @@ extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const c
 #include <unordered_set>
 #include <time.h>
 #include <unistd.h>
+#include <sys/system_properties.h>
 // Shundo Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
 // own objects: WildMapPokemon.SendEncounterRequest for the encounter, the encounter response the game
 // keeps on the map Pokemon for shiny and IVs, the RPC handler for the berry and MapPokemon.TryCapture
@@ -146,7 +147,10 @@ struct State {
  // The game's map content handler, asked to fetch map objects right away after a teleport (its own
  // fetch throttle otherwise leaves wild spawns off the map for 30-60 s).
  Root map_content;uint64_t next_refresh=0;unsigned refreshes=0;bool throttle_logged=false;
+ // The direct encounter request for a spawn with a known id, sent without waiting for its map Pokemon.
+ Root probe;uint64_t probe_since=0;unsigned probes=0;bool probe_off=false;std::string token;double player_lat=0,player_lon=0;
 } st;
+Root probe_rpc,probe_reflection;void *probe_method=nullptr;
 
 void event(const char *phase,const std::string &extra=""){
  auto tr=transport();if(!tr)return;
@@ -155,7 +159,7 @@ void event(const char *phase,const std::string &extra=""){
 }
 // A berry or a throw counts toward the cooldown estimate; the encounter itself does not.
 void cooldown(const char *action){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{action,uint32_t(std::strlen(action))}};tr->emit(17,nullptr,0,s,1);}
-void reset(){st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
+void reset(){st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.probe.reset();st.probe_since=0;st.probes=0;st.probe_off=false;st.token.clear();st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
 void finish(const char *phase,const std::string &message,const std::string &extra=""){
  event(phase,",\"message\":"+quote(message)+extra);st.promise.reset();st.target.reset();st.step=DONE;
 }
@@ -342,7 +346,153 @@ void read_catch(Root &response,uint64_t now){
  if(st.mighty&&!st.safari_refused&&st.last_ball>5&&st.throws<kMaxThrows){st.safari_refused=true;event("safari-refused",",\"status\":"+quote(name));st.step=BERRY;st.next=now+1200;return;}
  finish("failed","Catch refused: "+name);
 }
+// ---- The direct encounter. After a jump the server leaves wild Pokemon off the map for about 30 s, but it
+// answers an encounter request for a known encounter id at once (measured on 0.441.0: 25 of 25 answered
+// 1.6-1.9 s after jumps of 2-9000 km). So a spawn listed with its id is asked for directly, with the spawn
+// point id computed from the player position (the sniper teleports onto the spawn; the id is the level 20
+// S2 cell there, which matched the game's own on all 25). Each answer is reported as a "probe" event; a
+// successful one is the check, "fled" ends the search, and anything else leaves it to the map search, which
+// runs alongside as before. adb shell setprop debug.pgrazor.shundo.direct 0 turns it off for comparison.
+int probe_level(){
+ static int level=20;static uint64_t read_at=0;const uint64_t now=clock_ms();
+ if(!read_at||now-read_at>5000){char b[PROP_VALUE_MAX]{};level=__system_property_get("debug.pgrazor.shundo.direct",b)>0&&b[0]=='0'&&!b[1]?0:20;read_at=now;}
+ return level;
+}
+uint64_t s2_leaf(double lat,double lon){
+ const double r=M_PI/180,c=std::cos(lat*r),p[3]={std::cos(lon*r)*c,std::sin(lon*r)*c,std::sin(lat*r)};
+ const double ax=std::fabs(p[0]),ay=std::fabs(p[1]),az=std::fabs(p[2]);
+ const int axis=ax>ay?(ax>az?0:2):(ay>az?1:2),face=p[axis]<0?axis+3:axis;double u=0,v=0;
+ switch(face){case 0:u=p[1]/p[0];v=p[2]/p[0];break;case 1:u=-p[0]/p[1];v=p[2]/p[1];break;case 2:u=-p[0]/p[2];v=-p[1]/p[2];break;
+  case 3:u=p[2]/p[0];v=p[1]/p[0];break;case 4:u=p[2]/p[1];v=-p[0]/p[1];break;default:u=-p[1]/p[2];v=-p[0]/p[2];}
+ auto ij=[](double x){const double s=x>=0?0.5*std::sqrt(1+3*x):1-0.5*std::sqrt(1-3*x);const long long n=(long long)std::floor(s*1073741824.0);return int(n<0?0:n>1073741823?1073741823:n);};
+ const int i=ij(u),j=ij(v);
+ static const int pos_to_ij[4][4]={{0,1,3,2},{0,2,3,1},{3,2,0,1},{3,1,0,2}},pos_to_orientation[4]={1,0,0,3};
+ uint64_t pos=0;int orientation=face&1;
+ for(int k=29;k>=0;--k){const int want=(((i>>k)&1)<<1)|((j>>k)&1);int q=0;while(q<4&&pos_to_ij[orientation][q]!=want)++q;pos=(pos<<2)|uint64_t(q);orientation^=pos_to_orientation[q];}
+ return (uint64_t(face)<<61)|(pos<<1)|1;
+}
+std::string s2_token(uint64_t leaf,int level){
+ const uint64_t lsb=uint64_t(1)<<(2*(30-level));const uint64_t id=(leaf&(~lsb+1))|lsb;
+ char b[17];std::snprintf(b,sizeof(b),"%016llx",(unsigned long long)id);std::string t=b;while(t.size()>1&&t.back()=='0')t.pop_back();return t;
+}
+std::string managed_text(void *s){
+ if(!s)return "";const int32_t n=at<int32_t>(s,0x10);if(n<0||n>64)return "?";std::string out;
+ for(int32_t i=0;i<n;++i){const uint16_t ch=at<uint16_t>(s,0x14+size_t(i)*2);out+=ch>=32&&ch<127?char(ch):'?';}return out;
+}
+// The game's RPC handler: from the container, else the one a wild map Pokemon holds (found by type).
+void *rpc_of(void *wild){
+ void *iter=nullptr;
+ while(auto f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(klass(wild),&iter)){
+  if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
+  if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))!="Niantic.Holoholo.Rpc.IRpcHandler")continue;
+  return at<void*>(wild,fn<size_t(*)(void*)>(exp("field_get_offset"))(f));
+ }
+ return nullptr;
+}
+bool player_position(double &lat,double &lon){
+ auto tr=transport();int a=0,b=0;return tr&&!tr->get_double(0,&lat,&a)&&!tr->get_double(1,&lon,&b)&&a&&b&&std::isfinite(lat)&&std::isfinite(lon);
+}
+void probe_send(uint64_t now,int level){
+ if(!probe_rpc){
+  try{probe_rpc=resolve(cls("Niantic.Holoholo.Rpc","IRpcHandler"));}catch(const Failure&){}
+  if(!probe_rpc){
+   void *wild=cls("Niantic.Holoholo.Map","WildMapPokemon");
+   static void *finder=nullptr;if(!finder)finder=method(cls("UnityEngine","Object"),"FindObjectsOfType",2);
+   Root type=type_object(wild);bool inactive=true;void *args[]={type.get(),&inactive};Root list(invoke(finder,nullptr,args));
+   const uintptr_t n=list?at<uintptr_t>(list.get(),0x18):0;
+   for(uintptr_t i=0;i<n&&i<5000&&!probe_rpc;++i){void *p=at<void*>(list.get(),0x20+i*8);if(p&&klass(p)==wild)probe_rpc=Root(rpc_of(p));}
+  }
+  if(!probe_rpc)return;  // no handler yet; tried again on the next tick
+ }
+ require(player_position(st.player_lat,st.player_lon),"player position");
+ st.token=s2_token(s2_leaf(st.player_lat,st.player_lon),level);
+ if(!probe_method){
+  void *open=method(klass(probe_rpc.get()),"SendRpc",5);require(fn<bool(*)(void*)>(boot.meta.method_is_generic)(open),"generic RPC");
+  Root reflected(fn<void*(*)(void*,void*)>(exp("method_get_object"))(open,klass(probe_rpc.get())));
+  Root types(fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(cls("System","Type"),2));require(reflected&&types,"RPC reflection");
+  void *ks[]={cls("Holoholo.Rpc","EncounterProto"),cls("Holoholo.Rpc","EncounterOutProto")};
+  for(int i=0;i<2;i++){Root t=type_object(ks[i]);void **slot=reinterpret_cast<void**>(static_cast<char*>(types.get())+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types.get(),slot,t.get());}
+  void *args[]={types.get()};probe_reflection=Root(call(reflected.get(),"MakeGenericMethod",1,args));
+  void *closed=fn<void*(*)(void*)>(exp("method_get_from_reflection"))(probe_reflection.get());require(closed&&fn<bool(*)(void*)>(boot.meta.method_is_inflated)(closed),"closed RPC");
+  probe_method=closed;
+ }
+ Root request(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","EncounterProto")));require(bool(request),"request allocation");call(request.get(),".ctor");
+ Root spawn(fn<void*(*)(const char*)>(exp("string_new"))(st.token.c_str()));require(bool(spawn),"spawn id text");
+ put<uint64_t>(request.get(),"EncounterId","System.UInt64",st.id);
+ put_object(request.get(),"SpawnpointId","System.String",spawn.get());
+ put<double>(request.get(),"PlayerLatDegrees","System.Double",st.player_lat);
+ put<double>(request.get(),"PlayerLngDegrees","System.Double",st.player_lon);
+ int id=literal(cls("Holoholo.Rpc","Method"),"Encounter"),zero=0,timeout=10000;void *args[]={&id,request.get(),&zero,&timeout,&zero};
+ st.probe=Root(invoke(probe_method,probe_rpc.get(),args));require(bool(st.probe),"probe not sent");
+ ++st.probes;st.probe_since=now;
+}
+// True when the probe settled the spawn (finished or holding a shiny).
+bool probe_read(void *response,uint64_t now){
+ void *k=nullptr;const int status=enum_field(response,"Status",&k);const std::string name=literal_name(k,status);
+ char place[96];std::snprintf(place,sizeof(place),",\"lat\":%.6f,\"lon\":%.6f",st.player_lat,st.player_lon);
+ std::string extra=",\"n\":"+std::to_string(st.probes)+",\"sent_ms\":"+std::to_string(st.probe_since-st.started)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(name)+",\"token\":"+quote(st.token)+place;
+ if(name=="EncounterPokemonFled"){
+  event("probe",extra);
+  finish("missing","Already gone",",\"ms\":"+std::to_string(now-st.started)+",\"direct\":true,\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"ids\":[]");
+  return true;
+ }
+ if(name!="EncounterSuccess"){event("probe",extra);return false;}
+ Root wild(field<void*>(response,"Pokemon","Holoholo.Rpc.WildPokemonProto"));require(bool(wild),"probe Pokemon");
+ Root pokemon(field<void*>(wild.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));require(bool(pokemon),"probe Pokemon");
+ Root real_spawn(field<void*>(wild.get(),"SpawnPointId","System.String"));
+ try{
+  const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
+  const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+ }catch(const Failure&){}
+ Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
+ const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
+ st.species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId"));
+ const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
+ const std::string facts=",\"direct\":true,\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
+ event("probe",extra+facts+",\"spawn\":"+quote(managed_text(real_spawn.get())));
+ if(!shiny){finish("checked","Not shiny",",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
+ try{st.mighty=field<uint8_t>(display.get(),"IsStrongPokemon","System.Boolean")!=0;}catch(const Failure&){st.mighty=false;}
+ st.rpc=Root(probe_rpc.get());
+ st.spawn=real_spawn?Root(real_spawn.get()):Root(fn<void*(*)(const char*)>(exp("string_new"))(st.token.c_str()));
+ require(st.rpc&&st.spawn,"RPC unavailable");st.target.reset();
+ event("shiny",",\"ms\":"+std::to_string(now-st.started)+facts+",\"mighty\":"+(st.mighty?"true":"false"));st.step=HOLD;return true;
+}
+// One probe at a time, at these times after the teleport, while the map search goes on as usual.
+bool probe_step(uint64_t now){
+ // Asked 0.5 s after the jump, 10 of 30 answered "not in range" (the server had not seen the new position
+ // yet) and succeeded on the next try; at 1.5 s none of 25 did.
+ static const uint64_t at_ms[]={1500,4000,8000,16000,23000};
+ const int level=probe_level();if(!level||st.spot||st.probe_off)return false;
+ try{
+  if(st.probe){
+   auto vr=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(vr,"response polling unavailable");
+   PgrVgpResultsResult out{};const int rc=vr->poll(st.probe.get(),PGR_VR_PHASE_ENCOUNTER,owner,&out);Root value;value.h=out.value_handle;
+   if(rc==PGR_VR_PENDING&&now-st.probe_since<=kResponseMs)return false;
+   st.probe.reset();
+   if(rc!=PGR_VR_DONE||!value){event("probe",",\"n\":"+std::to_string(st.probes)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(rc==PGR_VR_PENDING?"no answer":"failed")+",\"token\":"+quote(st.token));return false;}
+   return probe_read(value.get(),now);
+  }
+  if(st.probes<sizeof(at_ms)/sizeof(at_ms[0])&&now-st.started>=at_ms[st.probes])probe_send(now,level);
+ }catch(const Failure &f){st.probe.reset();st.probe_off=true;event("probe-error",",\"message\":"+quote(f.where));}
+ return false;
+}
+// What the map Pokemon really carries, to compare with the computed spawn point id (spots are found on the
+// map, so every one of them checks the computation).
+void probe_compare(){
+ try{
+  double lat=0,lon=0;const bool have=player_position(lat,lon);
+  Root spawn(call(st.target.get(),"get_SpawnPointId"));
+  struct LatLng{double lat,lon;};const LatLng at_=unbox<LatLng>(call(st.target.get(),"get_Location"));
+  char b[320];const uint64_t mine=have?s2_leaf(lat,lon):0,theirs=s2_leaf(at_.lat,at_.lon);
+  std::snprintf(b,sizeof(b),",\"ms\":%llu,\"spawn\":%s,\"player\":[%.7f,%.7f],\"pokemon\":[%.7f,%.7f],\"player_leaf\":\"%016llx\",\"pokemon_leaf\":\"%016llx\",\"meters\":%.1f",
+   (unsigned long long)(clock_ms()-st.started),quote(managed_text(spawn.get())).c_str(),lat,lon,at_.lat,at_.lon,(unsigned long long)mine,(unsigned long long)theirs,have?distance_m(lat,lon,at_.lat,at_.lon):-1.0);
+  event("spawn",b);
+ }catch(const Failure &f){event("probe-error",",\"message\":"+quote(f.where));}
+}
+// ---- end of the direct encounter
 void step(const Config &c,uint64_t now){
+ if(st.step==FIND&&probe_step(now))return;
  if(st.step==FIND){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
   if(now-st.started>kFindMs){finish("missing","Not on the map here; it may have despawned",facts);return;}
@@ -359,6 +509,7 @@ void step(const Config &c,uint64_t now){
    try{refresh_map();}catch(const Failure &f){event("refresh-failed",",\"message\":"+quote(f.where));st.next_refresh=UINT64_MAX;}
   }
   ++st.scans;if(!find_target(now))return;
+  st.probe.reset();probe_compare();
   st.promise=Root(call(st.target.get(),"SendEncounterRequest"));require(bool(st.promise),"encounter not sent");
   st.step=ENCOUNTER;st.since=now;return;
  }
@@ -462,5 +613,5 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
 void pgr_shundo_stop(uint64_t tid){
  blocking.store(false,std::memory_order_release);
  if(!initialized||tid!=owner||tid!=uint64_t(gettid()))return;
- reset();st.items.reset();st.rpc.reset();st.map_content.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.request=0;
+ reset();st.items.reset();st.rpc.reset();st.map_content.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.request=0;probe_rpc.reset();probe_reflection.reset();probe_method=nullptr;
 }

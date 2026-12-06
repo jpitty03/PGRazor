@@ -471,7 +471,8 @@ final class LiveShare {
     static final String CONSENT =
         "Sent to live.faustusfoundry.com while the location override is on:\n"
         + "• your spoofed position (every ~15 s) and current activity\n"
-        + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n\n"
+        + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n"
+        + "• wild 100% IV Pokémon you come across (species, place and encounter ID, nothing about you) are added to the Shundo Sniper feed for other players\n\n"
         + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
         + "set a nickname. Only the PGRazor developer sees the map. Catches are kept 7 days.";
 
