@@ -289,8 +289,10 @@ int main(int argc, char **argv) {
     assert(g_api->emit(57, h_inf, 4, nullptr, 0) == PGR_TRANSPORT_ERR_DOMAIN);              // nonfinite double
     int64_t tap_bad[5] = {bits(91.0), bits(0.0), 1, 0, bits(0.0)};
     assert(g_api->emit(10, tap_bad, 5, nullptr, 0) == PGR_TRANSPORT_ERR_DOMAIN);            // |lat| > 90
-    int64_t tap_mode[5] = {bits(0.0), bits(0.0), 4, 0, bits(0.0)};
-    assert(g_api->emit(10, tap_mode, 5, nullptr, 0) == PGR_TRANSPORT_ERR_DOMAIN);           // mode out of 0..3
+    int64_t tap_mode[5] = {bits(0.0), bits(0.0), 5, 0, bits(0.0)};
+    assert(g_api->emit(10, tap_mode, 5, nullptr, 0) == PGR_TRANSPORT_ERR_DOMAIN);           // mode out of 0..4
+    int64_t tap_road[5] = {bits(0.0), bits(0.0), 4, 0, bits(0.0)};
+    assert(g_api->emit(10, tap_road, 5, nullptr, 0) == PGR_TRANSPORT_OK);                   // mode 4 = walk via roads
     // Exact 64-bit long: Long.MAX_VALUE is a valid timestamp and round-trips bit-for-bit (no JS-safe clamp).
     (void)drain(4096);
     int64_t h_max[4] = {bits(20.0), 7, 1, INT64_MAX};

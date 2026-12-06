@@ -17,6 +17,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 
 /** Module interface shared by the standalone preview and an instrumented host. */
 public final class Control {
@@ -50,7 +51,7 @@ public final class Control {
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
-        mapTapEpoch++; invalidateQuickBallOutcome();
+        mapTapEpoch++; cancelRoadWalk(); invalidateQuickBallOutcome();
         engine.stop(); saveState();
         if(stateWriteFailed)throw new IOException("Location save did not finish");
     }
@@ -187,6 +188,7 @@ public final class Control {
     private static volatile int mapTapMode, mapTapEpoch;
     private static final MapTapSequence mapTapSequence=new MapTapSequence();
     private static volatile boolean mapTapReady;
+    private static final AtomicLong roadWalkSeq=new AtomicLong();
     private static volatile boolean spawnBooster,spawnReady;
     private static volatile long spawnRangeAt;
     private static volatile double spawnOriginal,spawnEffective;
@@ -868,8 +870,12 @@ public final class Control {
     public static void setMapTapReady(boolean ready) { mapTapReady=ready; if(!ready)mapTapEpoch++; }
     public static int mapTapMode() { return mapTapMode; }
     public static int mapTapEpoch() { return mapTapEpoch; }
-    public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=3 ? mode : 0; saveSettings(); event("map-tap-mode",""+mapTapMode); }
+    public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=4 ? mode : 0; cancelRoadWalk(); saveSettings(); event("map-tap-mode",""+mapTapMode); }
     public static boolean mapTapAllowed() { return desiredEnabled && mapTapMode!=0 && mapTapReady() && hostLive(); }
+    public static long beginRoadWalk() { return roadWalkSeq.incrementAndGet(); }
+    public static void cancelRoadWalk() { roadWalkSeq.incrementAndGet(); }
+    public static boolean roadWalkCurrent(long seq, long engineGen) { return roadWalkSeq.get()==seq && engine.routeGeneration()==engineGen && desiredEnabled && foreground && canEnable(); }
+    static void releaseActiveJoystick() { Pad current=pad; if(current!=null)current.releaseJoystick(); }
     public static void applyMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt) {
         double age=SystemClock.elapsedRealtime()-sampledAt;
         if(!Double.isFinite(age)||age<0||age>750)return;
@@ -884,7 +890,9 @@ public final class Control {
             }
             boolean wantsTeleport=mode==2 || (mode==3 && mapTapSequence.doubleTap(latitude,longitude,sampledAt,epoch,android.view.ViewConfiguration.getDoubleTapTimeout()));
             if(wantsTeleport){if(pad!=null)pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
-            if(mode==1||mode==3)walkTo(latitude,longitude);else return;
+            if(mode==1||mode==3){if(pad!=null)pad.releaseJoystick();walkTo(latitude,longitude);}
+            else if(mode==4){if(pad!=null){pad.releaseJoystick();pad.walkViaRoads(latitude,longitude,epoch);}return;}
+            else return;
             event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
         });
     }
@@ -948,7 +956,7 @@ public final class Control {
     public static boolean desiredEnabled() { return desiredEnabled; }
     public static synchronized void setLocationSpoofing(boolean enabled) {
         gameRoutes.stop("Location mode changed");
-        desiredEnabled=enabled; if(!enabled){realLocation=null;realLatitude=Double.NaN;realLongitude=Double.NaN;} mapTapEpoch++; autoWalkPlanning=false;
+        desiredEnabled=enabled; if(!enabled){realLocation=null;realLatitude=Double.NaN;realLongitude=Double.NaN;} mapTapEpoch++; cancelRoadWalk(); autoWalkPlanning=false;
         engine.pause(); invalidateCameraHeading("Location mode changed");
         restoreRuntime("location-setting"); saveSettings(); saveState();
         event("location-spoofing",enabled?"ON":"OFF; using device location");
@@ -1151,20 +1159,31 @@ public final class Control {
         synchronized(stateLock) { StampRally.travel(session,travel,latitude,longitude); }
     }
     public static void teleport(double latitude, double longitude) {
+        cancelRoadWalk();
         gameRoutes.stop("Destination changed");
         engine.position(latitude, longitude); engine.stop();
         engine.enabled = foreground && canEnable();
         saveState();
     }
     public static void walkTo(double latitude, double longitude) {
+        cancelRoadWalk();
         gameRoutes.stop("Manual walking started");
         engine.walkTo(latitude, longitude);
+        if (!foreground || !canEnable()) engine.pause();
+        saveState();
+    }
+    /** Starts a non-planned multi-waypoint walk (e.g. OSRM road route) without blocking future map taps. */
+    public static void walkWaypoints(double[][] waypoints) {
+        cancelRoadWalk();
+        gameRoutes.stop("Manual walking started");
+        engine.walkWaypoints(waypoints);
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
     public static void walkRoute(double[][] waypoints) { walkRoute(waypoints, false); }
     /** As {@link #walkRoute(double[][])}, but a looping route repeats from its first stop; same lifecycle/save/readiness. */
     public static void walkRoute(double[][] waypoints, boolean loop) {
+        cancelRoadWalk();
         gameRoutes.stop("Another route started");
         engine.walkRoute(waypoints, loop);
         if (!foreground || !canEnable()) engine.pause();
@@ -1172,6 +1191,7 @@ public final class Control {
     }
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
+        cancelRoadWalk();
         gameRoutes.stop("Autowalk started");
         engine.walkRoute(waypoints,loop);saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
@@ -1192,7 +1212,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();
         EzDailies.reset();
-        foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
+        foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; cancelRoadWalk(); invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
         engine.pause(); saveState();
@@ -1477,7 +1497,7 @@ public final class Control {
                 throwCurve=Boolean.parseBoolean(p.getProperty("curve","false"));
                 throwAlwaysHit=Boolean.parseBoolean(p.getProperty("throwAlwaysHit","false"));
                 throwAr=Boolean.parseBoolean(p.getProperty("throwAr","false"));
-                throwGrade=boundedSetting(p,"grade",3); throwVariety=boundedSetting(p,"throwVariety",3); mapTapMode=boundedSetting(p,"mapTap",3);
+                throwGrade=boundedSetting(p,"grade",3); throwVariety=boundedSetting(p,"throwVariety",3); mapTapMode=boundedSetting(p,"mapTap",4);
                 event("settings-restored","dismiss="+quickSummaryEnabled+" fastBall="+quickBallEnabled+" grade="+throwGrade+" variety="+throwVariety+" curve="+throwCurve+" mapTap="+mapTapMode+" cameraRelative=true heal="+healConfig());
             } catch(FileNotFoundException missing) {
                 // Defaults apply only until the user first saves a choice.

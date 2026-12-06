@@ -136,6 +136,14 @@ public final class WorldMapDialog {
             final String key=names[i];toggle.setOnCheckedChangeListener((b,on)->{map.setPoiLayer(bit,on);preferences.edit().putBoolean(key,on).apply();map.refreshPois();});
             layers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
         }
+        final boolean[] followRoads={walk!=null && preferences.getBoolean("Follow roads",false)};
+        if(walk!=null){
+            CheckBox roads=new CheckBox(ui);roads.setText("Follow roads");roads.setTextSize(13);
+            roads.setChecked(followRoads[0]);
+            roads.setContentDescription("Follow roads when walking from World map");
+            roads.setOnCheckedChangeListener((b,on)->{followRoads[0]=on;preferences.edit().putBoolean("Follow roads",on).apply();});
+            layers.addView(roads,new LinearLayout.LayoutParams(0,-2,1.35f));
+        }
         layout.addView(layers);
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
@@ -184,10 +192,23 @@ public final class WorldMapDialog {
             .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
         if (walk != null) builder.setNeutralButton("Walk here", null);
         AlertDialog dialog = builder.create();
+        final DestinationListener effectiveWalk = walk == null ? null : (lat, lon) -> {
+            if (!followRoads[0]) return walk.onDestination(lat, lon);
+            if (!Control.canEnable()) {
+                Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) {
+                Toast.makeText(activity, "Select valid coordinates", Toast.LENGTH_SHORT).show();
+                return false;
+            }
+            Pad.startRoadWalk(activity, lat, lon, -1, () -> walk.onDestination(lat, lon), null);
+            return true;
+        };
         places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
-        if (walk != null) places.walk = (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
-        map.poiLayer.setDestinationActions(walk == null ? null : (lat, lon) -> {
-            if (!walk.onDestination(lat, lon)) return false;
+        if (effectiveWalk != null) places.walk = (lat, lon) -> { if (!effectiveWalk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
+        map.poiLayer.setDestinationActions(effectiveWalk == null ? null : (lat, lon) -> {
+            if (!effectiveWalk.onDestination(lat, lon)) return false;
             dialog.dismiss(); return true;
         }, (latitudePoi, longitudePoi) -> {
             if (cooldownDialog[0] != null && cooldownDialog[0].isShowing()) return false;
@@ -209,8 +230,8 @@ public final class WorldMapDialog {
                     dialog.dismiss();return true;
                 });
             });
-            if (walk != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                if (walk.onDestination(map.latitude, map.longitude)) dialog.dismiss();
+            if (effectiveWalk != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                if (effectiveWalk.onDestination(map.latitude, map.longitude)) dialog.dismiss();
             });
         });
         dialog.show();

@@ -86,14 +86,14 @@ public final class SettingsBackupRules {
             if(key.equals("evolveTransferStages")){require(n==1||n==2,"Invalid evolve transfer stages");continue;}
             if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");continue;}
             if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");continue;}
-            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+            int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?2047:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")||key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
             require(n>=0&&n<=max,"Invalid "+key);
         }
         JSONObject preferences=root.getJSONObject("preferences");
         for(Iterator<String> it=preferences.keys();it.hasNext();){String scope=it.next();JSONObject group=preferences.getJSONObject(scope);
             require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed").contains(scope),"Unknown settings group");
             for(Iterator<String> keys=group.keys();keys.hasNext();){String key=keys.next();Object value=group.get(key);
-                if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
+                if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids","Follow roads").contains(key),"Unknown map setting");bool(value,key);}
                 else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
                 else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
                 else if(key.equals("category"))integer(value,5,key);

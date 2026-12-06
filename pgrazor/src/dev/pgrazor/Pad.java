@@ -19,6 +19,7 @@ public final class Pad {
     private final FrameLayout overlays;
     private View unhideWatcher;
     private boolean overlaysHidden;
+    private static Toast roadToast;
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
@@ -593,6 +594,63 @@ public final class Pad {
             if(!quickTeleport(lat,lon))return false;
             Control.event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,lat,lon));return true;
         });
+    }
+    void releaseJoystick() { stick.release(); }
+    void walkViaRoads(double lat, double lon, int epoch) {
+        startRoadWalk(activity, lat, lon, epoch, () -> Control.walkTo(lat, lon), () -> {
+            Control.event("map-tap-applied", String.format(Locale.US, "mode=4 lat=%.7f lon=%.7f", lat, lon));
+            refresh();
+        });
+    }
+    static void startRoadWalk(Activity activity, double targetLat, double targetLon, int requiredTapEpoch, Runnable straightFallback, Runnable onApplied) {
+        if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return; }
+        double fromLat = Control.engine.latitude, fromLon = Control.engine.longitude;
+        if (!Double.isFinite(fromLat) || !Double.isFinite(fromLon) || Math.abs(fromLat) > 90 || Math.abs(fromLon) > 180) {
+            Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return;
+        }
+        if (RoadRouter.haversineMeters(fromLat, fromLon, targetLat, targetLon) < 2.0) {
+            Control.releaseActiveJoystick();
+            if (straightFallback != null) straightFallback.run();
+            else Control.walkTo(targetLat, targetLon);
+            if (onApplied != null) onApplied.run();
+            return;
+        }
+        final long seq = Control.beginRoadWalk();
+        final long engineGen = Control.engine.routeGeneration();
+        showRoadToast(activity, "Finding road route…");
+        Handler main = new Handler(Looper.getMainLooper());
+        RoadRouter.shared().resolveAsync(fromLat, fromLon, targetLat, targetLon,
+            () -> !Control.roadWalkCurrent(seq, engineGen)
+                || (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != 4 || Control.mapTapEpoch() != requiredTapEpoch)),
+            result -> main.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !Control.roadWalkCurrent(seq, engineGen)) return;
+                if (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != 4
+                        || Control.mapTapEpoch() != requiredTapEpoch || Control.engine.activeRouteToken() != 0)) return;
+                Control.releaseActiveJoystick();
+                try {
+                    if (result.viaRoads) {
+                        Control.walkWaypoints(result.waypoints);
+                        cancelRoadToast();
+                        Control.event("walk-via-roads", String.format(Locale.US, "stops=%d lat=%.7f lon=%.7f", result.waypoints.length, targetLat, targetLon));
+                    } else {
+                        String why = result.failureReason != null && !result.failureReason.isEmpty() ? result.failureReason : "unavailable";
+                        showRoadToast(activity, "Road routing " + why + "; walking straight line");
+                        if (straightFallback != null) straightFallback.run();
+                        else Control.walkTo(targetLat, targetLon);
+                    }
+                    if (onApplied != null) onApplied.run();
+                } catch (IllegalArgumentException error) {
+                    showRoadToast(activity, "Select valid coordinates");
+                }
+            }));
+    }
+    private static void showRoadToast(Activity activity, String message) {
+        if (roadToast != null) roadToast.cancel();
+        roadToast = Toast.makeText(activity, message, Toast.LENGTH_SHORT);
+        roadToast.show();
+    }
+    private static void cancelRoadToast() {
+        if (roadToast != null) { roadToast.cancel(); roadToast = null; }
     }
     private boolean quickWalk(double latitude,double longitude) {
         if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}

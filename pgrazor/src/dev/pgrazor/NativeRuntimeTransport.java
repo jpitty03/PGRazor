@@ -519,7 +519,7 @@ public final class NativeRuntimeTransport {
     }
     private static void domain(int opcode, Object[] args) throws Exception {
         if (opcode == 10 /*applyMapTap*/ && (Math.abs((Double) args[0]) > 90 || Math.abs((Double) args[1]) > 180 ||
-            (Integer) args[2] < 0 || (Integer) args[2] > 3 || (Double) args[4] < 0)) throw invalid();
+            (Integer) args[2] < 0 || (Integer) args[2] > 4 || (Double) args[4] < 0)) throw invalid();
         if (opcode == 57 /*updateCameraHeadingAt*/ && (Long) args[3] < 0) throw invalid();
     }
 
