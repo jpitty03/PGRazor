@@ -17,7 +17,9 @@ public final class ControlCooldownTest {
         Control.setCooldownEncounter("");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==6);
         Control.setCooldownEncounter("Niantic.Holoholo.Quests.QuestMapPokemon");Control.cooldownAction("Ball throw");check(Cooldown.recorded.size()==6);
         Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==7);
-        foreground.setBoolean(null,false);Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==7);
+        // A map catch opens no encounter screen: its throw and berry count whatever encounter was last open.
+        Control.cooldownAction("Map tap ball throw");Control.cooldownAction("Map tap berry");check(Cooldown.recorded.size()==9);
+        foreground.setBoolean(null,false);Control.cooldownAction("Pokestop spin");check(Cooldown.recorded.size()==9);
         System.out.println("PASS catch cooldown wild, raid and Rocket actions, quest/unknown exclusion, spins, foreground gating");
     }
 }

@@ -41,6 +41,10 @@ bool map_tap_active(){return map_tap.target&&map_tap.phase!=MapTapWaiting;}
 uint64_t map_tap_generation=0;
 // No managed roots retained by dedup. Unknown outcomes cannot be replayed by another tap.
 std::set<std::pair<std::string,uint64_t>> map_finished;
+// A map catch action for the cooldown history.
+void map_cooldown(const char* action){
+    auto tr=transport();PgrRuntimeTransportString s{action,uint32_t(std::strlen(action))};if(tr&&tr->emit)tr->emit(17,nullptr,0,&s,1);
+}
 void map_event(const char* phase,const std::string& message,int value=0){
     auto tr=transport();if(!tr||!tr->emit)return;
     const std::string json="{\"phase\":"+json_quote(phase)+",\"message\":"+json_quote(message)+
@@ -182,11 +186,13 @@ void step_map_auto_throw(uint64_t tid,bool blocked,bool vgp_busy=false){
         map_tap.uncertain=true;map_tap.promise_ms=now;map_tap.phase=MapTapBerry;
         map_tap.promise=a.berry(map_tap.target.get(),p.config.berry);
         if(!map_tap.promise){map_tap.uncertain=false;map_tap.berry_prepared=true;map_tap.phase=MapTapCapture;}
-        else map_event("berry","Applying selected berry",p.config.berry);
+        else{map_cooldown("Map tap berry");map_event("berry","Applying selected berry",p.config.berry);}
         return;
     }
     map_tap.uncertain=true;map_tap.promise_ms=now;map_tap.phase=MapTapCapture;++map_tap.attempts;
     map_tap.promise=a.capture(map_tap.target.get(),value);require(bool(map_tap.promise),"Capture returned no promise; not retried");
-    auto tr=transport();PgrRuntimeTransportString action{"Ball throw",10};if(tr)tr->emit(17,nullptr,0,&action,1);
+    // Its own name: "Ball throw" is a hand throw, which Java counts only while an encounter screen of a
+    // known kind is open, and a map catch opens none.
+    map_cooldown("Map tap ball throw");
     map_event("throw",std::string("Always Hit; radius=")+std::to_string(value.radius)+"; curve="+(value.spinning?"true":"false"),value.item);
 }
