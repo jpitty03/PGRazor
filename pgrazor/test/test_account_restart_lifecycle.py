@@ -14,7 +14,7 @@ public SharedPreferences getSharedPreferences(String n,int m){return null;}
 public Context getApplicationContext(){return this;}}''',
     'android/content/Intent.java': 'package android.content; public class Intent {}',
     'android/content/SharedPreferences.java': '''package android.content;
-public interface SharedPreferences {Editor edit(); interface Editor {boolean commit();}}''',
+public interface SharedPreferences {Editor edit(); String getString(String k,String d); interface Editor {boolean commit(); Editor putString(String k,String v); Editor remove(String k);}}''',
     'android/app/Application.java': 'package android.app; public class Application extends android.content.Context {}',
     'android/app/Activity.java': '''package android.app; public class Activity extends android.content.Context {
 public boolean finishing,destroyed; public boolean isFinishing(){return finishing;}

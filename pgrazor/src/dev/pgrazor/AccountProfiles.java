@@ -131,8 +131,11 @@ final class AccountProfiles {
             }catch(Exception error){main.post(()->{switching=false;message="Could not save the global settings choice";diag("account-settings","save failed");});}
         });
     }
+    /** Favorites follow the settings: the main account's list while global settings are on. */
+    static final String FAVORITES_SCOPE="pgrazor-saved-places-v1";
     static SharedPreferences preferences(Context context,String scope){
-        SharedPreferences prefs=context.getSharedPreferences(store==null?scope:store.preferenceName(startupId,scope),Context.MODE_PRIVATE);
+        SharedPreferences prefs=context.getSharedPreferences(store==null?scope
+            :store.preferenceName(FAVORITES_SCOPE.equals(scope)?store.settingsOwner(startupId):startupId,scope),Context.MODE_PRIVATE);
         openPreferences.add(prefs);return prefs;
     }
     private static void flush() throws IOException {
@@ -244,12 +247,18 @@ final class AccountProfiles {
         final boolean takeSettings=deleteTakesSettings(id),takeLocation=deleteTakesLocation(id);
         io.execute(()->{
             byte[] previousSettings=null,previousLocation=null;boolean movedSettings=false,movedLocation=false;
+            String previousPlaces=null;boolean movedPlaces=false;SharedPreferences ownPlaces=null;
             try{
                 // The current account becomes main (store.remove), so it keeps the shared settings/location in use now.
                 if(takeSettings){
                     File own=store.dataFile(startupId,SETTINGS_FILE);
                     previousSettings=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
                     Control.retargetSettings(own);movedSettings=true;
+                    // The shared Favorites are the deleted main's list: carry them over with the settings.
+                    String shared=context.getSharedPreferences(store.preferenceName(id,FAVORITES_SCOPE),Context.MODE_PRIVATE).getString("places",null);
+                    ownPlaces=context.getSharedPreferences(store.preferenceName(startupId,FAVORITES_SCOPE),Context.MODE_PRIVATE);
+                    previousPlaces=ownPlaces.getString("places",null);
+                    if(shared!=null){if(!ownPlaces.edit().putString("places",shared).commit())throw new IOException("Favorites save did not finish");movedPlaces=true;}
                 }
                 if(takeLocation){
                     File own=store.dataFile(startupId,LOCATION_FILE);
@@ -263,6 +272,7 @@ final class AccountProfiles {
             catch(Exception error){
                 if(movedLocation)restoreLocation(id,previousLocation);
                 if(movedSettings)restoreSettings(id,previousSettings);
+                if(movedPlaces){SharedPreferences.Editor e=ownPlaces.edit();if(previousPlaces==null)e.remove("places");else e.putString("places",previousPlaces);e.commit();}
                 main.post(()->{deleting=false;message="Could not finish deleting the account. Please retry.";diag("account-command","account delete failed");});
             }
         });
