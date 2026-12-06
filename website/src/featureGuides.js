@@ -238,6 +238,7 @@ export const featureGuides = [
       'Optionally enable Stop on cooldown (estimated) to switch VGP off for the estimated wait until you restart it.',
     ],
     notes: [
+      'Unreleased: long-press the VGP overlay icon to switch between PokéStops only and both Pokémon and PokéStops; tapping still turns VGP on or off. The icon shows STOPS or OFF·S and the status line adds (Stops) while PokéStops-only mode is active.',
       'VGP catches with red balls only and starts off; it switches off when the app leaves the foreground.',
       'Catching, transfer, and protection rules follow your existing settings.',
       'VGP can keep working through in-game menus such as Pokémon storage using already-loaded spawns; a manual wild encounter still pauses it.',
