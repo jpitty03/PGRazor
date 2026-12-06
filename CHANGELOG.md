@@ -4,12 +4,16 @@
 
 ### Improvements & fixes
 
-- **Location spoofing off:** VGP+ now works on your real location, and the catching, battle, healing and gym features are no longer switched off with it. Everything that walks or teleports is dimmed and says it needs Location spoofing.
+- **Location spoofing off:** VGP+ now works on your real location, and the catching, battle, healing and gym features are no longer switched off with it.
 - **Accounts:** With global settings on, every account now uses the main account's Favorites.
 - **EZ Button Dailies:** Team Leader training waits longer for the battle to load on slower phones, and the Daily Route waits for the map before it starts walking.
 - **Battle until defeated:** Better logging and minor improvements.
 - **Send & Open Gifts:** Doesn't fail if you've reach the max sent/received gifts.
 - **VGP+ standard berry:** Choose up to 3 berries in order, as in Berry priority. VGP+ uses the first one you have in stock. Premium and Candy rules still pick their own berry.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the three-berry VGP+ standard berry list ([#27](https://github.com/jpitty03/PGRazor/pull/27)).
 
 ## v0.3.13
 
