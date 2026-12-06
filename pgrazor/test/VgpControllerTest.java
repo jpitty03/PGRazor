@@ -18,6 +18,11 @@ public final class VgpControllerTest {
     public static void main(String[] args) throws Exception {
         // Overlay off: the feature cannot be active regardless of an enable request.
         check(!Control.vgpOverlay() && !Control.vgpEnabled(),"Default overlay/active off");
+        check(Control.vgpStatusOverlay(),"VGP status overlay defaults on");
+        Control.setVgpStatusOverlay(false);
+        check(!Control.vgpStatusOverlay(),"VGP status overlay disabled");
+        Control.setVgpStatusOverlay(true);
+        check(Control.vgpStatusOverlay(),"VGP status overlay re-enabled");
         foreground(true);
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused while overlay off");
