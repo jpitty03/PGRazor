@@ -3,9 +3,14 @@ package dev.pgrazor.root;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.style.ForegroundColorSpan;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -29,6 +34,9 @@ import java.util.Locale;
 public final class InstallerActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final SimpleDateFormat clock = new SimpleDateFormat("HH:mm:ss", Locale.US);
+
+    private static final int STATUS_OK = Color.rgb(78, 216, 160);
+    private static final int STATUS_BAD = Color.rgb(255, 118, 112);
 
     private TextView statusView;
     private TextView logView;
@@ -84,22 +92,42 @@ public final class InstallerActivity extends Activity {
         rebootButton.setEnabled(false);
         screen.addView(actions);
 
+        float density = getResources().getDisplayMetrics().density;
+        int boxPad = Math.round(12 * density);
+
         TextView logHeading = new TextView(this);
         logHeading.setText("Log");
         logHeading.setTextSize(16);
         logHeading.setTextColor(Color.WHITE);
-        logHeading.setPadding(0, 16, 0, 4);
+        logHeading.setPadding(0, Math.round(12 * density), 0, Math.round(6 * density));
         screen.addView(logHeading);
 
         logScroll = new ScrollView(this);
+        GradientDrawable logBox = new GradientDrawable();
+        logBox.setColor(Color.rgb(14, 26, 43));
+        logBox.setCornerRadius(10 * density);
+        logBox.setStroke(Math.max(1, Math.round(density)), Color.rgb(42, 66, 94));
+        logScroll.setBackground(logBox);
+        logScroll.setClipToOutline(true);
+        logScroll.setOnTouchListener((v, e) -> {
+            if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (v.canScrollVertically(-1) || v.canScrollVertically(1))) {
+                v.getParent().requestDisallowInterceptTouchEvent(true);
+            }
+            return false;
+        });
         logView = new TextView(this);
         logView.setTextSize(12);
         logView.setTextColor(Color.rgb(200, 220, 200));
+        logView.setPadding(boxPad, boxPad, boxPad, boxPad);
         logView.setTextIsSelectable(true);
         logScroll.addView(logView);
-        screen.addView(logScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        screen.addView(logScroll, new LinearLayout.LayoutParams(-1, Math.round(140 * density), 1));
 
-        setContentView(screen);
+        ScrollView root = new ScrollView(this);
+        root.setFillViewport(true);
+        root.setBackgroundColor(Color.rgb(9, 17, 29));
+        root.addView(screen);
+        setContentView(root);
         refresh();
     }
 
@@ -121,7 +149,7 @@ public final class InstallerActivity extends Activity {
             RootStatus detected = RootStatus.detect(this);
             handler.post(() -> {
                 status = detected;
-                statusView.setText(detected.describe());
+                statusView.setText(formatStatus(detected));
                 if (!detected.rawProbe.isEmpty()) log("Probe:\n" + detected.rawProbe);
                 toggleButton.setText(detected.toggleSupported ? (detected.injectionOff ? "PGRazor: Off" : "PGRazor: On") : "PGRazor: On / Off");
                 rebootButton.setText(detected.rebootNeeded ? "Reboot to activate" : "Reboot");
@@ -132,7 +160,7 @@ public final class InstallerActivity extends Activity {
                 } else if (!detected.managerSupported) {
                     log("No supported root manager (needs Magisk 27+, KernelSU or APatch).");
                 } else {
-                    if (!"Enabled".equals(detected.zygiskLabel) && !detected.zygiskLabel.startsWith("Enabled (") && !detected.zygiskLabel.startsWith("Configured (")) {
+                    if (!detected.zygiskActive) {
                         log("Zygisk is required. PGRazor will not load until Zygisk is active: " + detected.zygiskLabel);
                     }
                     if (detected.gameInstalled && !detected.gameCertTrusted) {
@@ -273,6 +301,19 @@ public final class InstallerActivity extends Activity {
         installButton.setEnabled(!value && status != null && status.canInstall());
         toggleButton.setEnabled(!value && status != null && status.canToggle());
         rebootButton.setEnabled(!value && status != null && status.rooted);
+    }
+
+    private CharSequence formatStatus(RootStatus detected) {
+        SpannableStringBuilder styled = new SpannableStringBuilder();
+        detected.describe((label, value, ok) -> {
+            if (styled.length() > 0) styled.append('\n');
+            styled.append(label);
+            int start = styled.length();
+            styled.append(value);
+            styled.setSpan(new ForegroundColorSpan(ok ? STATUS_OK : STATUS_BAD),
+                start, styled.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        });
+        return styled;
     }
 
     private void log(String message) {
