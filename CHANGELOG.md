@@ -11,6 +11,7 @@
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
 - **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
 - **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
+- **VGP+ catches and spins at the same time:** PokéStops in range are spun while a catch is still going, instead of waiting for it to finish, and catching no longer waits for spins or the item cleanup after them. The next stop is spun 1 second after a spin (was 2.5 seconds). The status line shows the latest spin after the catch status, for example "Catching nearby Pokemon; PokeStop spun".
 
 ## v0.3.14
 
