@@ -45,6 +45,22 @@ public final class RootToggleTest {
         check(!RootToggleCommand.confirmed(false,"not PGRAZOR_TOGGLE_OK=off"));
         check(RootToggleCommand.injectionOffFromProbe("MODOFF=1\n"));
         check(!RootToggleCommand.injectionOffFromProbe("MODOFF=10\n"));
+        check(RootToggleCommand.gameRunningFromProbe("MODOFF=0\nGAMERUNNING=1\r\n"));
+        check(!RootToggleCommand.gameRunningFromProbe("GAMERUNNING=0\n"));
+        check(!RootToggleCommand.gameRunningFromProbe("GAMERUNNING=10\n"));
+        check(!RootToggleCommand.gameRunningFromProbe(null));
+        check(RootModuleState.tileState(false, false) == 0 && "No root".equals(RootModuleState.tileSubtitle(false, false, false, false)));
+        check(RootModuleState.tileState(false, true) == 0 && "Not installed".equals(RootModuleState.tileSubtitle(true, false, false, false)));
+        check(RootModuleState.tileState(false, false) == 0 && "Unavailable".equals(RootModuleState.tileSubtitle(true, true, false, false)));
+        check(RootModuleState.tileState(true, true) == 1 && "Off".equals(RootModuleState.tileSubtitle(true, true, true, true)));
+        check(RootModuleState.tileState(true, false) == 2 && "On".equals(RootModuleState.tileSubtitle(true, true, true, false)));
+        check(!RootModuleState.tileCacheValid(false, 2, 2, 1000L, 2000L));
+        check(!RootModuleState.tileCacheValid(true, 0, 0, 1000L, 2000L));
+        check(!RootModuleState.tileCacheValid(true, 2, 3, 1000L, 2000L));
+        check(!RootModuleState.tileCacheValid(true, 2, 2, 0L, 2000L));
+        check(!RootModuleState.tileCacheValid(true, 2, 2, 3000L, 2000L));
+        check(!RootModuleState.tileCacheValid(true, 2, 2, 1000L, 1000L + RootModuleState.TILE_CACHE_MAX_AGE_MS + 1L));
+        check(RootModuleState.tileCacheValid(true, 2, 2, 1000L, 1000L + RootModuleState.TILE_CACHE_MAX_AGE_MS));
         System.out.println("PASS root toggle state");
     }
 }

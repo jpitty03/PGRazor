@@ -34,6 +34,7 @@ final class RootStatus {
         "[ -x /data/adb/apd ] && echo APDPATH=/data/adb/apd",
         "echo \"ZYGISK=$(magisk --sqlite \"select value from settings where key='zygisk'\" 2>/dev/null)\"",
         "for z in zygisksu rezygisk; do if [ -d \"$S/$z\" ]; then if [ -f \"$S/$z/disable\" ] || [ -f \"$S/$z/remove\" ]; then echo ZYGDISABLED=$z; else echo ZYGMOD=$z; fi; fi; done",
+        "[ -n \"$(pidof com.nianticlabs.pokemongo 2>/dev/null)\" ] && echo GAMERUNNING=1 || echo GAMERUNNING=0",
         RootModuleState.PROBE);
 
     boolean rooted;
@@ -52,6 +53,7 @@ final class RootStatus {
     private RootModuleState module;       // pure interpretation of the module half of the probe
 
     boolean gameInstalled;
+    boolean gameRunning;
     long gameVersionCode;
     String gameVersionName = "";
     boolean gameVersionMatch;
@@ -79,6 +81,7 @@ final class RootStatus {
         status.injectionOff = status.module.injectionOff;
         status.rebootNeeded = status.module.rebootNeeded;
         status.moduleLabel = status.module.label;
+        status.gameRunning = RootToggleCommand.gameRunningFromProbe(probe.output);
         status.readGame(context);
         return status;
     }

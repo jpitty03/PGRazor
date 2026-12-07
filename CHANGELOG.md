@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Root Quick Settings tile:** Added a **PGRazor** Quick Settings tile to switch PGRazor on or off without opening the installer, asking for confirmation before closing a running game.
+
 ### Improvements & fixes
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.

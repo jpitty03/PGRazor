@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent
 INSTALLER_DIR = ROOT / 'root-installer'
 PACKAGE = 'dev.pgrazor.root'
 # Classes that must exist after compilation; a missing one means javac silently skipped sources.
-EXPECTED_CLASSES = ('InstallerActivity', 'RestartActivity', 'RootShell', 'RootStatus', 'InstallerConfig')
+EXPECTED_CLASSES = ('InstallerActivity', 'RestartActivity', 'PGRazorTileService', 'RootShell', 'RootStatus', 'InstallerConfig')
 
 
 def installer_version_code(version):

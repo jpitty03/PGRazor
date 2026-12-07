@@ -2,10 +2,12 @@ package dev.pgrazor.root;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.content.ComponentName;
 import android.graphics.Color;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.service.quicksettings.TileService;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -145,6 +147,8 @@ public final class InstallerActivity extends Activity {
                     }
                 }
                 setBusy(false);
+                RootTileCache.save(InstallerActivity.this, detected);
+                notifyTile();
             });
         }, "pgrazor-root-detect").start();
     }
@@ -220,9 +224,13 @@ public final class InstallerActivity extends Activity {
             RootShell.Result result = target.setInjection(on);
             handler.post(() -> {
                 if (!result.output.isEmpty()) log(result.output);
-                if (result.ok()) log("PGRazor is " + (on ? "on" : "off (module stays installed)")
-                    + ". Open Pok\u00e9mon GO when ready.");
-                else log(result.timedOut ? "Switch result is unknown; re-checking the module state."
+                if (result.ok()) {
+                    target.injectionOff = !on;
+                    RootTileCache.save(InstallerActivity.this, target);
+                    notifyTile();
+                    log("PGRazor is " + (on ? "on" : "off (module stays installed)")
+                        + ". Open Pok\u00e9mon GO when ready.");
+                } else log(result.timedOut ? "Switch result is unknown; re-checking the module state."
                     : "Could not confirm the change. See the output above.");
                 setBusy(false);
                 refresh();
@@ -273,6 +281,10 @@ public final class InstallerActivity extends Activity {
         installButton.setEnabled(!value && status != null && status.canInstall());
         toggleButton.setEnabled(!value && status != null && status.canToggle());
         rebootButton.setEnabled(!value && status != null && status.rooted);
+    }
+
+    private void notifyTile() {
+        TileService.requestListeningState(this, new ComponentName(this, PGRazorTileService.class));
     }
 
     private void log(String message) {
