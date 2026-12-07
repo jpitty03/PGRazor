@@ -161,6 +161,8 @@ final class RootStatus {
     /** A PGRazor module is already installed, so Install module is an update. */
     boolean moduleInstalled() { return module != null && module.installed; }
 
+    boolean moduleActive() { return module != null && module.isActive(); }
+
     /**
      * May the live module be switched on/off right now? Requires root, a live install carrying the
      * {@code toggle-v1} marker, and no root-manager disable or removal line. Reflects this snapshot;

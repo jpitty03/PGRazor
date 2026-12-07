@@ -13,7 +13,7 @@ users who are not rooted keep using the patched APK.
   - KernelSU: `<ksud|/system/xbin/dusk|/data/adb/ksud> module install <zip>`
   - APatch: `<apd> module install <zip>`
 - Surfaces the full command output in an on-screen log and reports clear errors.
-- Offers **PGRazor: On / Off** and an always-available **Reboot** button. Pending module changes show **Reboot to activate**, including after reopening the installer. Nothing reboots automatically.
+- Offers **PGRazor: On / Off**, **Launch Pokémon GO**, **Launch PGRazor**, and an always-available **Reboot** button. The launch buttons open the game right away when already in the matching state and ask before changing the saved On/Off switch. Pending module changes show **Reboot to activate**, including after reopening the installer. Nothing reboots automatically.
 
 All root work runs off the main thread with a bounded process wait; a timed-out root-manager command may continue in the background; detection is
 read-only.
