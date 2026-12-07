@@ -140,7 +140,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
-        put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
+        put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does, including walk via roads.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
         put(DESCRIPTIONS, "Cooldown overlay", "Show the estimated catch cooldown timer on the map.");
         put(DESCRIPTIONS, "Skip teleport confirmation", "Teleport right away without the cooldown dialog.");

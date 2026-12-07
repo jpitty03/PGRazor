@@ -336,7 +336,7 @@ public final class RuntimeMailbox {
             if(values.length()!=types.length)throw invalid();Object[] args=new Object[types.length];
             for(int j=0;j<types.length;j++)args[j]=argument(values.get(j),types[j]);
             if(name.equals("applyMapTap")&&(Math.abs((Double)args[0])>90||Math.abs((Double)args[1])>180||
-                (Integer)args[2]<0||(Integer)args[2]>3||(Double)args[4]<0))throw invalid();
+                (Integer)args[2]<0||(Integer)args[2]>5||(Double)args[4]<0))throw invalid();
             if(name.equals("updateCameraHeadingAt")&&(Long)args[3]<0)throw invalid();
             result[i]=new Call(method,args);
         }

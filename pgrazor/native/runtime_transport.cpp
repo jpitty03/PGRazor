@@ -118,11 +118,11 @@ double scalar_as_double(int64_t v) {
 
 // Per-opcode value domain, mirroring the Java host drain exactly. Scalars already passed validate_scalar.
 int validate_domain(uint32_t opcode, const int64_t *s) {
-  if (opcode == 10) {  // applyMapTap: |lat|<=90, |lon|<=180, mode 0..3, sampledAt>=0
+  if (opcode == 10) {  // applyMapTap: |lat|<=90, |lon|<=180, mode 0..5, sampledAt>=0
     if (std::fabs(scalar_as_double(s[0])) > 90.0) return PGR_TRANSPORT_ERR_DOMAIN;
     if (std::fabs(scalar_as_double(s[1])) > 180.0) return PGR_TRANSPORT_ERR_DOMAIN;
     int32_t mode = static_cast<int32_t>(s[2]);
-    if (mode < 0 || mode > 3) return PGR_TRANSPORT_ERR_DOMAIN;
+    if (mode < 0 || mode > 5) return PGR_TRANSPORT_ERR_DOMAIN;
     if (scalar_as_double(s[4]) < 0.0) return PGR_TRANSPORT_ERR_DOMAIN;
   } else if (opcode == 57) {  // updateCameraHeadingAt: timestamp (long arg3) >= 0
     if (s[3] < 0) return PGR_TRANSPORT_ERR_DOMAIN;

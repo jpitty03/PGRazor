@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Walk via roads:** Added a **Follow roads** option to the World Map and road-walking options to **Game map tap** so walking paths follow real streets. Falls back to a straight line if no road route is found.
+
 ### Improvements & fixes
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.

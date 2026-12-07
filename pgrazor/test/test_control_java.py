@@ -148,7 +148,7 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){}}''',
+public class Pad {public final android.app.Activity activity; public int releases,roadCalls,teleCalls,refreshes,lastRoadMode,lastRoadEpoch; public static int toastCancels; public double lastRoadLat,lastRoadLon; public Pad(android.app.Activity a){activity=a;} public void close(){} public void refresh(){refreshes++;} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleCalls++;} public void releaseJoystick(){releases++;} public void walkViaRoads(double lat,double lon,int mode,int epoch){roadCalls++;lastRoadLat=lat;lastRoadLon=lon;lastRoadMode=mode;lastRoadEpoch=epoch;} public static void cancelRoadToast(){toastCancels++;}}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
@@ -236,6 +236,52 @@ public final class Cooldown {
  public static long remaining(){return remaining;}
  public static void record(String action){recorded.add(action);}
 }''',
+    'dev/pgrazor/ControlMapTapTest.java': """package dev.pgrazor;
+public final class ControlMapTapTest {
+ private static void check(boolean v,String m){if(!v)throw new AssertionError(m);}
+ public static void main(String[] args) throws Exception {
+  java.lang.reflect.Field fg=Control.class.getDeclaredField("foreground");fg.setAccessible(true);fg.setBoolean(null,true);
+  java.lang.reflect.Field be=Control.class.getDeclaredField("backendReady");be.setAccessible(true);be.setBoolean(null,true);
+  java.lang.reflect.Field qb=Control.class.getDeclaredField("quickBallConfigured");qb.setAccessible(true);qb.setBoolean(null,true);
+  Control.setLocationSpoofing(true);Control.configureQuickBall(true);Control.setQuickBallEnabled(true);Control.setQuickBallReady(true,"ok");Control.setMapTapReady(true);Control.connect();
+  Pad p=new Pad(new android.app.Activity());
+  java.lang.reflect.Field pf=Control.class.getDeclaredField("pad");pf.setAccessible(true);pf.set(null,p);
+  Control.setMapTapMode(5);check(Control.mapTapMode()==5,"mode 5 accepted");
+  Control.setMapTapMode(6);check(Control.mapTapMode()==0,"invalid mode resets");
+  Control.setMapTapMode(4);
+  int ep=Control.mapTapEpoch();
+  Control.applyMapTap(12.34,56.78,4,ep,android.os.SystemClock.elapsedRealtime());
+  android.os.Handler.drain();
+  check(p.releases==1&&p.roadCalls==1&&p.lastRoadMode==4&&p.lastRoadLat==12.34&&p.lastRoadLon==56.78&&p.lastRoadEpoch==ep,"mode 4 releases joystick and calls walkViaRoads");
+  Control.setMapTapMode(5);
+  int ep5=Control.mapTapEpoch();
+  double t1=android.os.SystemClock.elapsedRealtime();
+  Control.applyMapTap(20.0,30.0,5,ep5,t1);
+  android.os.Handler.drain();
+  check(p.releases==2&&p.roadCalls==2&&p.lastRoadMode==5&&p.teleCalls==0,"mode 5 first tap starts walkViaRoads");
+  long pendingRoad=Control.beginRoadWalk(),pendingGen=Control.engine.routeGeneration();
+  android.os.SystemClock.now+=120;
+  Control.applyMapTap(20.00001,30.0,5,ep5,t1+120);
+  android.os.Handler.drain();
+  check(p.teleCalls==1&&p.roadCalls==2&&!Control.roadWalkCurrent(pendingRoad,pendingGen),"mode 5 double tap cancels pending road walk and opens teleport");
+  Control.setMapTapMode(1);
+  Control.applyMapTap(13.0,57.0,1,Control.mapTapEpoch(),android.os.SystemClock.elapsedRealtime());
+  android.os.Handler.drain();
+  check(p.releases==3&&Control.engine.walking&&Control.engine.targetLatitude==13.0,"mode 1 releases joystick before walkTo");
+  long seqBeforeCancel=RoadRouter.shared().pendingSeq();
+  int toastsBeforeCancel=Pad.toastCancels;
+  Control.cancelRoadWalk();
+  check(RoadRouter.shared().pendingSeq()>seqBeforeCancel&&Pad.toastCancels==toastsBeforeCancel+1,"cancelRoadWalk cancels RoadRouter pending request and hides toast");
+  long s=Control.beginRoadWalk(),g=Control.engine.routeGeneration();
+  check(Control.roadWalkCurrent(s,g),"fresh road walk token valid");
+  Control.engine.input(1,0);check(!Control.roadWalkCurrent(s,g),"joystick input invalidates pending road walk");
+  s=Control.beginRoadWalk();g=Control.engine.routeGeneration();
+  Control.teleport(10,10);check(!Control.roadWalkCurrent(s,g),"teleport invalidates pending road walk");
+  s=Control.beginRoadWalk();g=Control.engine.routeGeneration();
+  Control.suspendForBackground();check(!Control.roadWalkCurrent(s,g),"backgrounding invalidates pending road walk");
+  System.out.println("PASS: map-tap mode 4 and road-walk cancellation");
+ }
+}""",
     'dev/pgrazor/GoogleBrowserAuth.java': '''package dev.pgrazor;
 public final class GoogleBrowserAuth {
  public static void onHostResumed(android.app.Activity activity){}
@@ -274,7 +320,7 @@ class ControlJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
-                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
+                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'RoadRouter.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
@@ -345,6 +391,10 @@ class ControlJavaTests(unittest.TestCase):
             tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlSettingsReloadTest',str(work)],
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            tap = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMapTapTest'],
+                                 capture_output=True, text=True, timeout=15)
+            self.assertEqual(tap.returncode, 0, tap.stdout + tap.stderr)
+            self.assertIn('PASS: map-tap mode 4', tap.stdout)
 
 
 if __name__ == '__main__':

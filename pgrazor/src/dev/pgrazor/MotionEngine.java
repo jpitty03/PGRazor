@@ -126,12 +126,19 @@ public final class MotionEngine {
     }
     /** Explicitly start a shortest-path walk; callers must check adapter readiness. */
     public synchronized void walkTo(double lat, double lon) {
-        walkRoute(new double[][]{{lat,lon}});plannedRoute=false;
+        walkWaypoints(new double[][]{{lat,lon}});
+    }
+    /** Start a non-planned multi-waypoint walk (e.g. road routing); left outside activeRouteToken so map taps redirect freely. */
+    public synchronized void walkWaypoints(double[][] waypoints) {
+        startWalk(waypoints, false, false);
     }
     /** Validate/copy the entire route before replacing any current movement; a one-shot route. */
     public synchronized void walkRoute(double[][] waypoints) { walkRoute(waypoints, false); }
     /** As {@link #walkRoute(double[][])}, but a looping route repeats from its first stop after the last. */
     public synchronized void walkRoute(double[][] waypoints, boolean loop) {
+        startWalk(waypoints, loop, true);
+    }
+    private synchronized void startWalk(double[][] waypoints, boolean loop, boolean planned) {
         if (waypoints==null || waypoints.length==0 || waypoints.length>MAX_ROUTE_STOPS)
             throw new IllegalArgumentException("Choose between 1 and " + MAX_ROUTE_STOPS + " route stops.");
         double[][] copy=new double[waypoints.length][2];
@@ -145,7 +152,7 @@ public final class MotionEngine {
         double[] legs=new double[copy.length];
         for(int i=copy.length-2;i>=0;i--)legs[i]=legs[i+1]
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
-        resetIdle();route=copy; remainingLegMeters=legs; visitedStops=0; looping=loop;plannedRoute=true;routeGeneration++;
+        resetIdle();route=copy; remainingLegMeters=legs; visitedStops=0; looping=loop;plannedRoute=planned;routeGeneration++;
         targetLatitude=route[0][0]; targetLongitude=route[0][1];
         east = north = 0;
         enabled = true;
