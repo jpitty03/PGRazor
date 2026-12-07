@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **VGP status overlay toggle:** Tap the Virtual Go Plus status pill on-screen to hide it while keeping the VGP button visible, and show it again under **Settings > Go Plus, Stops & Items > Virtual Go Plus > VGP status overlay**.
+
 ### Improvements & fixes
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
