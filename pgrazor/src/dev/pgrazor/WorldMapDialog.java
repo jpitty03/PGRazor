@@ -419,6 +419,7 @@ public final class WorldMapDialog {
             if (closed) return;
             dialogs.add(dialog);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
+            MapTheme.prepare(dialog);
             dialog.show();
         }
         void openLibrary() {

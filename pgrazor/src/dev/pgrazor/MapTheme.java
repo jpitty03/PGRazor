@@ -33,6 +33,18 @@ final class MapTheme {
         return SettingsUi.dialogContext(activity);
     }
 
+    /**
+     * Gives a dialog window the short fade instead of the platform scale-in, so opening a feature no
+     * longer jumps into place. Idempotent. The window background is left alone: floating dialogs keep
+     * their rounded card, and full-screen dialogs paint their own page.
+     */
+    static void prepare(android.app.Dialog dialog) {
+        if (dialog == null) return;
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setWindowAnimations(android.R.style.Animation_Toast);
+    }
+
     static int dp(Context c, float value) { return SettingsUi.dp(c, value); }
 
     /**
