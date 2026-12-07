@@ -23,8 +23,9 @@ import org.json.JSONObject;
  * <p>The app holds no Discord secret. It asks the PGRazor Live server for a sign-in link, opens it in the
  * browser (Discord's own page), and polls with a secret only this install knows until the server has
  * checked the Discord membership and hands back a feed token. The token is kept in app-private preferences
- * (never in a settings backup), is sent only to the PGRazor Live server, and reads the sniper feed. The
- * server never links it to Live map sharing.
+ * (never in a settings backup), is sent only to the PGRazor Live server, and reads the sniper feed. Signing in
+ * means agreeing to be shown under your Discord name on the Live map: {@link LiveShare} sends the token with its
+ * Live identity, and the server shows that trainer as the Discord name.
  */
 final class SniperAccess {
     private SniperAccess() {}
@@ -62,6 +63,8 @@ final class SniperAccess {
     }
 
     static boolean signedIn(Context context) { return context != null && !token(context).isEmpty(); }
+    /** The feed token ("" when signed out), for LiveShare's Discord name link. */
+    static String feedToken(Context context) { return context == null ? "" : token(context); }
     static boolean linking() { return linking; }
 
     /** One line for the sniper dialog. */

@@ -762,6 +762,9 @@ public final class ShundoSniper {
         body.addView(warning);
         // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
         TextView access = new TextView(ui); access.setText(SniperAccess.status(activity)); body.addView(access);
+        TextView shared = new TextView(ui); shared.setTextSize(12);
+        shared.setText("Signing in shows your Discord name on the PGRazor Live map while Live map sharing is on.");
+        body.addView(shared);
         android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
         accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out of Discord" : "Sign in with Discord"); body.addView(accessButton);
         accessButton.setOnClickListener(v -> {
