@@ -190,6 +190,24 @@ public class SettingsBackupRulesTest {
         String places="[{\"id\":\"a\",\"name\":\"Home\",\"latitude\":40,\"longitude\":-70}]";
         v=valid();v.getJSONObject("preferences").put("pgrazor-saved-places-v1",new JSONObject().put("places",places));SettingsBackupRules.validate(v);
         v.getJSONObject("preferences").getJSONObject("pgrazor-saved-places-v1").put("places",places.replace("40","400"));rejects(v);
-        System.out.println("PASS settings backup: valid settings/favorites, schema, credential and VGP exclusion, bounds, IV display booleans, transfer keep list/Keep All/overlay validation, evolve-before-transfer enable/mode/stages/species validation and preference types");
+        v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","yes");rejects(v);
+        // Always Hit and field research automation travel with a backup.
+        v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
+            .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");
+        SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
+        for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("throwAlwaysHit","1");rejects(v);
+        // Fast ball follows Quick Catch (autoDismiss) on load, so it is not a backup setting of its own.
+        v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);
+        v=valid();v.getJSONObject("settings").put("researchCatch","yes");rejects(v);
+        // Every draggable overlay's position is kept.
+        v=valid();for(String key:new String[]{"automation","buddy-emotion","catch-chance","encounters","game-routes","shiny","shundo"})
+            v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put(key+".fx",0.4).put(key+".fy",0.6);
+        SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("shiny.fx",1.5);rejects(v);
+        System.out.println("PASS settings backup: valid settings/favorites, schema, credential and VGP exclusion, bounds, IV display booleans, transfer keep list/Keep All/overlay validation, evolve-before-transfer enable/mode/stages/species validation, Always Hit/research automation, every overlay position and preference types");
     }
 }

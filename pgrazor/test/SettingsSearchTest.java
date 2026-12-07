@@ -87,9 +87,11 @@ public final class SettingsSearchTest {
         SettingsSearch search = new SettingsSearch();
         search.add("Location spoofing", "Location & movement", "Location & Map", 0);
         search.add("Dark theme", "Interface", "Display & Performance", 4);
+        search.add("VGP status overlay", "Virtual Go Plus", "Go Plus, Stops & Items", 3);
         eq("Location spoofing", single(search.find("fake gps")));
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
+        eq("VGP status overlay", single(search.find("hide banner")));
     }
 
     private static void emptyQueries() {

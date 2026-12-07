@@ -31,6 +31,8 @@ public final class ControlSettingsTest {
             Control.setJoystickRadius(32); if(Control.joystickRadius()!=32||Control.joystickScalesWithUi())throw new AssertionError("Minimum joystick radius 32 dp rejected");
             Control.setJoystickRadius(96); if(Control.joystickRadius()!=96||Control.joystickScalesWithUi())throw new AssertionError("Maximum joystick radius 96 dp rejected");
             Control.setJoystickRadius(76); Control.setJoystickRadius(10); Control.setJoystickRadius(31); Control.setJoystickRadius(97); Control.setJoystickRadius(120); Control.setJoystickRadius(-1);
+            if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay must default on");
+            Control.setVgpStatusOverlay(false);
             Control.setQuickBallReady(false,"Loading"); Control.setQuickSummaryReady(false,"Loading");
         }
         if(!Control.itemTransferEnabled()||!Control.itemRules().equals("1:100;101:0;")||!Control.itemLimits().equals("1:100;101:0;2:250;")||!Control.itemCatalog().contains("Poke Ball"))throw new AssertionError("Item limits not persisted");
@@ -58,6 +60,7 @@ public final class ControlSettingsTest {
         if(!Control.eggPreview()||!Control.eggPreviewConfig().equals("E1|1"))throw new AssertionError("Egg Preview setting lost across process restart");
         if(!Control.concealUsername()||!Control.concealUsernameText().equals("Player42")||!Control.concealUsernameConfig().equals("U2|1|Player42"))throw new AssertionError("Conceal username setting lost across process restart");
         if(Control.joystickRadius()!=76||Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=76)throw new AssertionError("Joystick radius lost across process restart");
+        if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay hide state lost across process restart");
         if(!Control.autoThrow()||!Control.autoThrowOnMap()||Control.catchChanceShown()||Control.catchPreview()||!Control.autoBall()||Control.autoBallTarget()!=85||!Control.catchChanceConfig().startsWith("C5|0|1|85|")&&!Control.catchChanceConfig().endsWith("|1"))throw new AssertionError("Catch chance settings lost across process restart");
         if(Control.pvpKeep(0)||!Control.pvpKeep(1)||Control.pvpRank(0)!=50||Control.pvpRank(1)!=25||!Control.pvpKeepConfig().equals("P2|0|25|10|150"))throw new AssertionError("PvP keep settings lost across process restart");
         // Pending off-thread writes must reach disk before this process exits, or the restart cannot see them.

@@ -17,6 +17,7 @@ public final class ResearchPreferencesTest {
         require(p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "new task stored");
         require(!p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "unchanged task ignored");
         require(p.observe("CHALLENGE_CATCH_EASY", "Catch 6\tPokémon\n", "Item", "i") &&p.tasks("catch 6 pok").size() == 1, "text is cleaned and refreshed");
+        require(!p.observe("CHALLENGE_CATCH_EASY", "", "Item", "i") && p.tasks("catch 6 pok").size() == 1, "missing task text keeps the earlier text");
         require(!p.observe("lower_case", "x", "y", "i") && !p.observe("", "x", "y", "i"), "invalid templates ignored");
         p.observe("HALLOWEEN_26_NICE_THROWS_P2", "Make 6 Nice Throws", "Encounter: Litwick", "v");
         require(p.tasks("").size() == 2 && p.tasks("litwick").size() == 1 && p.tasks("nice").get(0)[0].equals("HALLOWEEN_26_NICE_THROWS_P2"), "search");
@@ -76,6 +77,8 @@ public final class ResearchPreferencesTest {
         full.select("KEEP_ME", true);
         for (int i = 0; i < ResearchPreferences.MAX_TEMPLATES + 5; i++) full.observe("T_" + i, "Task " + i, "", "i");
         require(full.tasks("").size() == ResearchPreferences.MAX_TEMPLATES && full.tasks("keep").size() == 1, "bounded catalog keeps selected tasks");
+        ResearchPreferences textless = new ResearchPreferences();
+        require(textless.observe("CHALLENGE_TEXTLESS", "", "Item", "i") && textless.tasks("").get(0)[1].equals("CHALLENGE_TEXTLESS"), "new textless task shows its template");
         System.out.println("ResearchPreferencesTest passed");
     }
 }

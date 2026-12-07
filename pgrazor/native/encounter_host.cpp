@@ -1190,9 +1190,31 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
   if(last_tick_error){emit_event("vgp-tick-recovered","{}");last_tick_error=0;}
   g_sample.vgp_tick_serial++;
 
-  if (static_cast<int32_t>(out.status) != g_last_vgp_status) {
+  // Spinning runs beside catching, and the status line follows the catch side; a recent spin is added
+  // to it ("Catching nearby Pokemon; PokeStop spun") so both halves stay visible.
+  static const char *spin_note = nullptr;
+  static uint64_t spin_note_until = 0;
+  if (out.flags & PGR_VGC_EV_SPIN_ISSUED) { spin_note = "spinning PokeStop"; spin_note_until = now_ms + 10000; }
+  if (out.flags & PGR_VGC_EV_SPIN_RESULT) {
+    spin_note = out.success ? "PokeStop spun" : "spin unsuccessful";
+    spin_note_until = now_ms + 4000;
+  }
+  const bool spin_status = out.status == PGR_VGC_ST_SPINNING || out.status == PGR_VGC_ST_SPUN ||
+                           out.status == PGR_VGC_ST_SPIN_FAIL || out.status == PGR_VGC_ST_OFF ||
+                           out.status == PGR_VGC_ST_ERROR || out.status == PGR_VGC_ST_TIMEOUT;
+  const char *note = spin_note && now_ms < spin_note_until && !spin_status ? spin_note : nullptr;
+  static const char *last_note = nullptr;
+  if (static_cast<int32_t>(out.status) != g_last_vgp_status || note != last_note) {
+    const bool status_changed = static_cast<int32_t>(out.status) != g_last_vgp_status;
     g_last_vgp_status = static_cast<int32_t>(out.status);
-    const char *st = out.status == PGR_VGC_ST_KEPT ? g_vgp_kept_text : vgp_status_string(out.status);
+    last_note = note;
+    // A keep's reason is read once, when the status turns to KEPT; a later note change re-shows it.
+    static char shown_kept[sizeof(g_vgp_kept_text)];
+    if (out.status == PGR_VGC_ST_KEPT && status_changed) snprintf(shown_kept, sizeof(shown_kept), "%s", g_vgp_kept_text);
+    const char *base = out.status == PGR_VGC_ST_KEPT ? shown_kept : vgp_status_string(out.status);
+    static char composed[256];
+    const char *st = base;
+    if (note) { snprintf(composed, sizeof(composed), "%s; %s", base, note); st = composed; }
     emit_eventf("vgp-status", "{\"message\":\"%s\",\"code\":%u,\"error\":%d,\"allowed\":%s,\"enabled\":%s,\"leaseMs\":%llu,\"mapVisible\":%s,\"manualReady\":%s,\"manualError\":%d,\"phase\":%u,\"mask\":%u,\"capabilities\":%u}",
         st,out.status,out.error,g_opts.vgp_allowed?"true":"false",g_opts.vgp_enabled?"true":"false",
         (unsigned long long)lease_ms,g_opts.vgp_map_visible?"true":"false",
@@ -1200,7 +1222,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
         out.phase,in.mask,g_active_caps);
     notify_vgp_status(st);
     // A later keep that reports no reason of its own must not repeat this one.
-    if (out.status == PGR_VGC_ST_KEPT) set_vgp_kept("not transferred");
+    if (out.status == PGR_VGC_ST_KEPT && status_changed) set_vgp_kept("not transferred");
   }
 
   if (out.flags & PGR_VGC_EV_CATCH_ISSUED) {
@@ -1245,7 +1267,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
     handle_vgp_transfer_ready(out, tid, lease_ms);
   }
   if (out.flags & PGR_VGC_EV_MARKER_UPDATE) {
-    const int phase = (out.phase == PGR_VGC_PH_SPIN) ? 1 : 0;
+    const int phase = (out.flags & PGR_VGC_EV_MARKER_SPIN) ? 1 : 0;  // the marker's own lane, not the aggregate phase
     // setVgpTarget below carries every position; the log keeps phase changes plus a 2 s heartbeat.
     if (phase != g_marker_log_phase || now_ms - g_marker_log_ms >= 2000) {
       g_marker_log_phase = phase;
@@ -1254,7 +1276,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
                   out.marker_x, out.marker_y, phase ? "spin" : "catch");
     }
     notify_vgp_target(out.marker_visible && isfinite(out.marker_x) && isfinite(out.marker_y), out.marker_x, out.marker_y,
-                      out.phase == PGR_VGC_PH_SPIN ? 1 : 0);
+                      phase);
   } else if (out.flags & PGR_VGC_EV_MARKER_HIDE) {
     g_marker_log_phase = -1;
     emit_event("vgp-marker", "{\"visible\":false}");
