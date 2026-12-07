@@ -42,12 +42,16 @@ public final class ShundoSniper {
     static final long START_DELAY_MS = 3_000;
     static final int MAX_CANDIDATES = 6000, RECENT = 8, MAX_SPECIES = 500;
     // The shortest time between two teleports, chosen by the user (seconds; 0 = right away).
-    static final int[] GAPS = {0, 30, 60, 90};
-    static final String[] GAP_LABELS = {"Right away", "30 seconds", "60 seconds", "90 seconds"};
+    static final int[] GAPS = {0, 10, 30, 60, 90};
+    static final String[] GAP_LABELS = {"Right away", "10 seconds", "30 seconds", "60 seconds", "90 seconds"};
+    // A spawn with an encounter id is checked in about 2 s, so "Right away" can mean hundreds of teleports an
+    // hour: a new install starts at 10 seconds.
+    static final int DEFAULT_GAP = 10;
     // The PGRazor feed: one server polls LivePokeMap's whole-map 100% IV list and publishes it as a compact
     // file, {"v":1,"fetched_ms":..,"interval_s":..,"hundos":[[encounter_id,dex,form,lat,lon,despawn_ms,cp,level],..]},
-    // so no sign-in is needed. About 130 KB gzipped; ShundoPacing decides how often it is read.
-    static final String FEED_URL = "https://feed.faustusfoundry.com/pgrazor/hundos.json";
+    // so no LivePokeMap sign-in is needed. About 130 KB gzipped; ShundoPacing decides how often it is read.
+    // It is read through SniperAccess (GET /v1/sniper/feed on the PGRazor Live server), which serves it to
+    // signed-in members of the PGRazor Discord server only.
 
     /**
      * One 100% IV spawn from a feed; coordinates are NaN until PoGoCoordinates reveals them. A spot is a
@@ -71,7 +75,7 @@ public final class ShundoSniper {
     private static boolean useFeed = true, useLive = true, usePogo = true;
     // The species to search for (dex numbers); empty means every species.
     private static final java.util.TreeSet<Integer> species = new java.util.TreeSet<>();
-    private static int gapSeconds;
+    private static int gapSeconds = DEFAULT_GAP;
     private static int liveIntervalSeconds = ShundoPacing.LIVE_DEFAULT_S;
     private static long lastTeleport;  // when the last teleport was made, ms
     // Where the player was when this run found the map, and when its first teleport may happen.
@@ -130,7 +134,7 @@ public final class ShundoSniper {
             useLive = !"false".equals(p.getProperty("shundoLive"));
             usePogo = !"false".equals(p.getProperty("shundoPogo"));
             species.clear(); species.addAll(parseSpecies(p.getProperty("shundoSpecies", "")));
-            gapSeconds = gap(p.getProperty("shundoGap", "0"));
+            gapSeconds = gap(p.getProperty("shundoGap", String.valueOf(DEFAULT_GAP)));
             liveIntervalSeconds = ShundoPacing.liveInterval(p.getProperty("shundoLiveInterval", String.valueOf(ShundoPacing.LIVE_DEFAULT_S)));
         }
     }
@@ -240,6 +244,7 @@ public final class ShundoSniper {
 
     static void setEnabled(Context context, boolean on) {
         if(on&&!Control.desiredEnabled()){Toast.makeText(context,Control.NEEDS_SPOOFING,Toast.LENGTH_SHORT).show();return;}
+        if(on&&!SniperAccess.signedIn(context)){Toast.makeText(context,SniperAccess.NEEDS_SIGN_IN,Toast.LENGTH_LONG).show();return;}
         if(on&&AutoRaid.running()){Toast.makeText(context,"Stop Auto-Raid first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoRocket.running()){Toast.makeText(context,"Stop Auto Rocket first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&AutoMax.running()){Toast.makeText(context,"Stop Auto Max first.",Toast.LENGTH_SHORT).show();return;}
@@ -282,7 +287,7 @@ public final class ShundoSniper {
                 if (target == null || o.optLong("request") != request) return;
                 String phase = o.optString("phase"), name = target.name, message = o.optString("message");
                 switch (phase) {
-                    case "throttle": case "refresh-failed": case "blocked": case "block-unavailable": return;  // diagnostics, not a result
+                    case "throttle": case "refresh-failed": case "blocked": case "block-unavailable": case "probe": case "probe-error": case "spawn": return;  // diagnostics, not a result
                     case "matched": {
                         // A spot's real encounter id: never check it again from a feed that has ids.
                         String id = encounterId("x:" + o.optString("id"));
@@ -401,11 +406,24 @@ public final class ShundoSniper {
     private static void fetch(long now, double lat, double lon) {
         LiveFeedClient liveClient; PogoFeedClient pogoClient; boolean wantLive, wantPogo, wantFeed; int queued; long liveDue, gen;
         synchronized (LOCK) { liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed; queued = candidates.size(); liveDue = nextLive; gen = liveGen; }
-        if (wantFeed && now - lastFeed >= ShundoPacing.feedDelay(queued, feedFailed)) {
+        // The feed is read even with its box unticked: the read is also the check that this install is still
+        // signed in as a PGRazor Discord member, which the whole sniper needs.
+        if (now - lastFeed >= ShundoPacing.feedDelay(wantFeed ? queued : ShundoPacing.FEED_LOW_QUEUE, feedFailed)) {
             lastFeed = now;
-            try { serverSeen = readFeed(now); feedFailed = false; }
-            catch (Exception e) { serverSeen = -1; feedFailed = true; }
-            feedNote = feedLine();
+            try { int seen = readFeed(now, wantFeed); if (wantFeed) serverSeen = seen; feedFailed = false; }
+            catch (SniperAccess.Denied e) {
+                synchronized (LOCK) {
+                    if (enabled) {
+                        enabled = false; stopWorker();
+                        status = e.notMember ? "Stopped: join the PGRazor Discord server, then sign in again."
+                            : "Stopped: sign in with Discord again.";
+                        Control.event("shundo-sniper", "OFF: " + e.getMessage());
+                    }
+                }
+                return;
+            }
+            catch (Exception e) { if (wantFeed) serverSeen = -1; feedFailed = true; }
+            if (wantFeed) feedNote = feedLine();
         }
         if (wantLive && liveClient != null && now >= liveDue) {
             try {
@@ -486,19 +504,11 @@ public final class ShundoSniper {
         return "PGRazor feed: " + seen + " seen" + (serverSeen < 0 || moonaniDown ? " (part unavailable)" : "");
     }
     /** Reads the PGRazor feed and adds its rows; returns how many were taken. Worker thread only. */
-    private static int readFeed(long now) throws Exception {
-        java.net.HttpURLConnection http = (java.net.HttpURLConnection) new java.net.URL(FEED_URL).openConnection();
-        http.setConnectTimeout(15_000); http.setReadTimeout(20_000);
-        http.setRequestProperty("Accept", "application/json");
-        http.setRequestProperty("User-Agent", "PGRazor-ShundoSniper");
-        try {
-            if (http.getResponseCode() != 200) throw new java.io.IOException("HTTP " + http.getResponseCode());
-            java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
-            try (java.io.InputStream in = http.getInputStream()) {
-                byte[] buffer = new byte[16384]; int n;
-                while ((n = in.read(buffer)) != -1) { if (bytes.size() + n > 8 * 1024 * 1024) throw new java.io.IOException("feed too large"); bytes.write(buffer, 0, n); }
-            }
-            JSONObject root = new JSONObject(bytes.toString("UTF-8"));
+    // Reads the feed through SniperAccess (signed-in PGRazor Discord members only); use = false only checks access.
+    private static int readFeed(long now, boolean use) throws Exception {
+        {
+            JSONObject root = new JSONObject(SniperAccess.readFeed(app));
+            if (!use) return 0;
             if (root.optInt("v") != 1) throw new java.io.IOException("unknown feed version");
             JSONArray rows = root.optJSONArray("hundos");
             int added = 0;
@@ -519,7 +529,7 @@ public final class ShundoSniper {
                 added += addSpot(r.optString(0, ""), r.optInt(1, 0), "PGRazor feed", r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), r.optLong(5, 0));
             }
             return added;
-        } finally { http.disconnect(); }
+        }
     }
     // Under LOCK: forgets spawns whose despawn (plus a grace period) has passed.
     private static void pruneTried(long now) {
@@ -646,14 +656,18 @@ public final class ShundoSniper {
     // Under LOCK: drops spawns that can no longer be used and returns the nearest located one, its distance
     // in km[0]. reveal, when given, gets the first PoGoCoordinates row whose location is still hidden.
     private static Target nearest(long now, double lat, double lon, double[] km, Target[] reveal) {
-        Target best = null; double bestKm = Double.MAX_VALUE;
+        Target best = null, spot = null; double bestKm = Double.MAX_VALUE, spotKm = Double.MAX_VALUE;
         for (Iterator<Target> it = candidates.values().iterator(); it.hasNext(); ) {
             Target t = it.next();
             if (attempted.containsKey(t.encounter) || !wanted(t.dex) || (t.expiresAt > 0 && t.expiresAt - now < MIN_LEFT_MS)) { it.remove(); continue; }
             if (!t.located()) { if (reveal != null && reveal[0] == null && t.revealCode != null) reveal[0] = t; continue; }
             double d = CooldownState.distance(lat, lon, t.lat, t.lon);
-            if (d < bestKm) { bestKm = d; best = t; }
+            // A spawn listed with its encounter id is checked in about 2 s wherever it is; a spot has to wait
+            // about 30 s for the map. So the nearest one with an id goes before any spot.
+            if (t.spot) { if (d < spotKm) { spotKm = d; spot = t; } }
+            else if (d < bestKm) { bestKm = d; best = t; }
         }
+        if (best == null) { best = spot; bestKm = spotKm; }
         km[0] = bestKm;
         return best;
     }
@@ -726,6 +740,14 @@ public final class ShundoSniper {
         warning.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         warning.setPadding(0, 0, 0, pad / 2);
         body.addView(warning);
+        // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
+        TextView access = new TextView(ui); access.setText(SniperAccess.status(activity)); body.addView(access);
+        android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
+        accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out of Discord" : "Sign in with Discord"); body.addView(accessButton);
+        accessButton.setOnClickListener(v -> {
+            if (SniperAccess.signedIn(activity)) { if (enabled) setEnabled(activity, false); SniperAccess.signOut(activity); }
+            else SniperAccess.signIn(activity);
+        });
         CheckBox on = new CheckBox(ui); on.setText("Shundo Sniper on"); on.setChecked(enabled); body.addView(on);
         TextView help = new TextView(ui);
         help.setText("Teleports to 100% IV Pokémon and checks each for shiny. A shiny is held in its encounter until your cooldown ends, then caught. VGP+ pauses while this runs.");
@@ -782,7 +804,17 @@ public final class ShundoSniper {
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shundo Sniper (Experimental)").setView(scroll).setPositiveButton("Done", null).create();
         Runnable refresh = new Runnable() {
-            public void run() { if (dialog.isShowing()) { if (on.isChecked() != enabled) on.setChecked(enabled); state.setText(statusText()); main.postDelayed(this, 1000); } }
+            public void run() {
+                if (!dialog.isShowing()) return;
+                if (on.isChecked() != enabled) on.setChecked(enabled);
+                state.setText(statusText());
+                boolean signedIn = SniperAccess.signedIn(activity);
+                access.setText(SniperAccess.status(activity));
+                accessButton.setText(signedIn ? "Sign out of Discord" : SniperAccess.linking() ? "Waiting for Discord…" : "Sign in with Discord");
+                accessButton.setEnabled(signedIn || !SniperAccess.linking());
+                on.setEnabled(signedIn || enabled);
+                main.postDelayed(this, 1000);
+            }
         };
         DialogLifecycle.bind(activity, dialog, () -> main.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {

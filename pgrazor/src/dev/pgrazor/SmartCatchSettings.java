@@ -159,7 +159,7 @@ public final class SmartCatchSettings {
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
         TextView triggerHelp=new TextView(ui);triggerHelp.setText("Turns VGP off once any enabled count below reaches its off value, and back on once all held counts fall below their on values (0 keeps it off). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];

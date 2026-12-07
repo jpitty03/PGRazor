@@ -6,6 +6,8 @@ Runs on a server (systemd: hundo-feed.service). Standard library only. Configura
 environment (see hundo-feed.env.example):
 
   HUNDO_SOURCES               several sources merged, e.g. pogocoordinates,citymaps (overrides HUNDO_PROVIDER)
+  PGRAZOR_LIVE_URL, PGRAZOR_LIVE_TOKEN  the pgrazorlive source: PGRazor Live's /v1/hundos address and its bearer token
+  PGRAZOR_LIVE_INTERVAL, PGRAZOR_LIVE_ASSUME_SECONDS  seconds between reads (30) and how long a spawn is listed after it was last seen (1200)
   CITYMAP_HOSTS, CITYMAP_INTERVAL  the city PokeMaps citymaps reads (default all five) and seconds between reads
   LPM_USERNAME, LPM_PASSWORD   the LivePokeMap account
   HUNDO_PROVIDER              livepokemap (default) or pogocoordinates
@@ -653,6 +655,67 @@ class CityMapSource:
         return city_rows(body, int(time.time() * 1000)), None
 
 
+def live_share_rows(response, now_ms, spots, assume_ms):
+    """PGRazor Live's GET /v1/hundos answer as hundo rows. Live knows when a spawn was seen, not when it
+    ends: a row takes the despawn time of a spot of the same species at the same place when one is listed,
+    else assume_ms after it was last seen (never more than an hour after it was first seen)."""
+    if not isinstance(response, dict) or not isinstance(response.get("hundos"), list):
+        raise FeedError("unexpected PGRazor Live response")
+    rows = {}
+    for o in response["hundos"]:
+        try:
+            encounter = unsigned_id(o.get("encounter_id")) if isinstance(o, dict) else None
+            if not encounter or encounter in rows:
+                continue
+            dex, form = int(o["dex"]), max(0, int(o.get("form") or 0))
+            lat, lon = round(float(o["lat"]), 6), round(float(o["lon"]), 6)
+            cp, level = max(0, int(o.get("cp") or 0)), float(o.get("level") or 0)
+            seen_ms = int(o["seen"]) * 1000
+            first_ms = int(o.get("first_seen") or o["seen"]) * 1000
+            if dex <= 0 or not math.isfinite(level) or seen_ms > now_ms + 600_000:
+                continue
+            despawn = min(seen_ms + assume_ms, first_ms + 3_600_000)
+            for spot in spots:
+                if (int(spot[1]) == dex and spot[5] >= now_ms and abs(spot[3] - lat) < 0.001
+                        and meters(lat, lon, spot[3], spot[4]) <= SAME_SPAWN_M):
+                    despawn = spot[5]
+                    break
+            row = [encounter, dex, form, lat, lon, despawn, cp, level]
+            if valid_row(row, now_ms):
+                rows[encounter] = row
+        except (KeyError, TypeError, ValueError, OverflowError):
+            continue
+    return list(rows.values())
+
+
+class PgrazorLiveSource:
+    """Wild 100% IV encounters PGRazor users shared with PGRazor Live (GET /v1/hundos, bearer token).
+    They carry encounter ids and exact coordinates. peers is the list of all sources, for spot despawn times."""
+    def __init__(self, url, token, assume_ms):
+        self.url, self.token, self.assume_ms, self.peers = url, token, assume_ms, []
+
+    def poll(self, known=None):
+        request = urllib.request.Request(self.url)
+        request.add_header("Accept", "application/json")
+        request.add_header("User-Agent", USER_AGENT)
+        request.add_header("Authorization", "Bearer " + self.token)
+        try:
+            with urllib.request.urlopen(request, timeout=TIMEOUT_S) as response:
+                body = json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            retry = error.headers.get("Retry-After") if error.headers else None
+            raise FeedError("HTTP %d from PGRazor Live" % error.code, error.code,
+                            int(retry) if retry and retry.isdigit() else 0)
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            raise FeedError("network error on PGRazor Live (%s)" % type(error).__name__)
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise FeedError("non-JSON reply from PGRazor Live")
+        now_ms = int(time.time() * 1000)
+        spots = [row for peer in self.peers if getattr(peer.collector, "spots", False)
+                 for row in peer.rows if valid_spot(row, now_ms)]
+        return live_share_rows(body, now_ms, spots, self.assume_ms), None
+
+
 class Scheduled:
     """One source with its own pace and back-off, so a provider's cooldown never stalls the others.
     rows keeps the source's last good result; merge() drops rows as they expire."""
@@ -789,6 +852,12 @@ def build_sources(names, interval):
             state = os.environ.get("HUNDO_STATE", "/var/lib/hundo-feed/token")
             sources.append(Scheduled(name, LivePokeMapSource(username, password, state),
                                      env_seconds("LPM_INTERVAL", 30)))
+        elif name == "pgrazorlive":
+            url, token = os.environ.get("PGRAZOR_LIVE_URL", "").strip(), os.environ.get("PGRAZOR_LIVE_TOKEN", "").strip()
+            if not re.fullmatch(r"(https://[^\s/]+|http://(127\.0\.0\.1|localhost)(:[0-9]+)?)/v1/hundos", url) or not token:
+                sys.exit("pgrazorlive needs PGRAZOR_LIVE_URL (https://<host>/v1/hundos) and PGRAZOR_LIVE_TOKEN")
+            assume = env_seconds("PGRAZOR_LIVE_ASSUME_SECONDS", 1200, 120) * 1000
+            sources.append(Scheduled(name, PgrazorLiveSource(url, token, assume), env_seconds("PGRAZOR_LIVE_INTERVAL", 30)))
         elif name == "citymaps":
             hosts = [h.strip().lower() for h in os.environ.get("CITYMAP_HOSTS", ",".join(CITY_MAPS)).split(",") if h.strip()]
             if not hosts or any(not re.fullmatch(r"[a-z0-9.-]+\.[a-z]{2,}", h) for h in hosts):
@@ -801,6 +870,9 @@ def build_sources(names, interval):
         sys.exit("HUNDO_SOURCES lists no sources")
     if len({s.name for s in sources}) != len(sources):
         sys.exit("HUNDO_SOURCES lists a source twice")
+    for source in sources:
+        if isinstance(source.collector, PgrazorLiveSource):
+            source.collector.peers = sources
     return sources, bounds
 
 

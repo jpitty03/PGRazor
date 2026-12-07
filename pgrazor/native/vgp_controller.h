@@ -106,7 +106,8 @@ enum PgrVgpControllerEvent {
   PGR_VGC_EV_MARKER_UPDATE  = 64,   // marker_x/marker_y/marker_visible are valid this tick
   PGR_VGC_EV_MARKER_HIDE    = 128,  // hide the marker this tick
   PGR_VGC_EV_TRANSFER_CANCEL= 256,
-  PGR_VGC_EV_SMART_BERRY    = 512   // confirmed successful smart berry use
+  PGR_VGC_EV_SMART_BERRY    = 512,  // confirmed successful smart berry use
+  PGR_VGC_EV_MARKER_SPIN    = 1024  // with MARKER_UPDATE: the marker shows the spin lane's stop (else the catch target)
 };
 
 // tick.flags: boolean host inputs for this tick.

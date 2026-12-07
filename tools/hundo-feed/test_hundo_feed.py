@@ -374,6 +374,28 @@ class FeedTests(unittest.TestCase):
         self.assertEqual(counts['b'], {'active': 1, 'unique': 0, 'status': 'starting'})
         self.assertFalse(feed.valid_row(spots[0], NOW))  # a spot never passes as an encounter id
 
+    def test_pgrazor_live_rows(self):
+        seen = NOW // 1000 - 60
+        spot = [feed.spot_key(517, 40.0002, -74.0, NOW + 1_500_000), 517, 0, 40.0002, -74.0, NOW + 1_500_000, 0, 0]
+        response = {'v': 1, 'hundos': [
+            {'encounter_id': '9', 'dex': 517, 'form': 2, 'lat': 40.0, 'lon': -74.0, 'cp': 300, 'level': 12.0, 'seen': seen, 'first_seen': seen - 600},
+            {'encounter_id': '-1', 'dex': 1, 'form': 0, 'lat': 1.0, 'lon': 2.0, 'cp': 10, 'level': 1.0, 'seen': seen},
+            {'encounter_id': '9', 'dex': 517, 'lat': 40.0, 'lon': -74.0, 'seen': seen},           # same id again
+            {'encounter_id': '11', 'dex': 4, 'lat': 3.0, 'lon': 4.0, 'seen': seen - 3000, 'first_seen': seen - 3600},  # assumed gone
+            {'encounter_id': 'abc', 'dex': 4, 'lat': 3.0, 'lon': 4.0, 'seen': seen},
+            {'dex': 4, 'lat': 3.0, 'lon': 4.0, 'seen': seen}, 'junk']}
+        rows = feed.live_share_rows(response, NOW, [spot], 1_200_000)
+        # The spot of the same species 22 m away lends its despawn time; an unmatched row gets seen + 20 min.
+        self.assertEqual(rows, [['9', 517, 2, 40.0, -74.0, NOW + 1_500_000, 300, 12.0],
+                                [str((1 << 64) - 1), 1, 0, 1.0, 2.0, seen * 1000 + 1_200_000, 10, 1.0]])
+        with self.assertRaises(feed.FeedError):
+            feed.live_share_rows({'hundos': None}, NOW, [], 1_200_000)
+        # In the merged file the id row replaces the spot it took its despawn time from.
+        live, city = feed.Scheduled('pgrazorlive', feed.PgrazorLiveSource('https://x/v1/hundos', 't', 1_200_000), 30), feed.Scheduled('a', feed.CityMapSource('a.example'), 60)
+        live.rows, city.rows = rows, [spot]
+        merged, spots, _ = feed.merge([live, city], NOW)
+        self.assertEqual(([r[0] for r in merged], spots), (['9', str((1 << 64) - 1)], []))
+
     @patch.object(feed.time, 'time', return_value=NOW / 1000)
     def test_merged_file_restores_exact_cache(self, clock):
         with tempfile.TemporaryDirectory() as directory:

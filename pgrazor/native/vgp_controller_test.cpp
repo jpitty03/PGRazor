@@ -272,22 +272,23 @@ int main(int argc, char **argv) {
 
   // --- full catch -> transfer handoff -> feedback flow ---------------------------------------------
   resetScenario();
+  PgrVgpControllerTick catchOnly = makeTick(); catchOnly.mask = 1;  // the spin lane joins at o5
   g_pollRc = PGR_VR_PENDING;  // scan issues the encounter
-  auto o1 = run(makeTick());
+  auto o1 = run(catchOnly);
   assert(o1.status == PGR_VGC_ST_CATCHING && !(o1.flags & PGR_VGC_EV_CATCH_ISSUED) && o1.phase == PGR_VGC_PH_ENCOUNTER);
   { PgrVgpControllerSample s{}; api->sample(&s); assert(s.roots == 3 && s.phase == PGR_VGC_PH_ENCOUNTER); }
 
   g_pollRc = PGR_VR_DONE;  // encounter resolves -> capture issued
-  auto o2 = run(makeTick());
+  auto o2 = run(catchOnly);
   assert(o2.status == PGR_VGC_ST_CATCHING && o2.phase == PGR_VGC_PH_CATCH);
 
   g_pollRc = PGR_VR_DONE; g_success = true; g_statusKnown = true; g_catchStatus = 100;  // catch succeeds
-  auto o3 = run(makeTick());
+  auto o3 = run(catchOnly);
   assert(o3.status == PGR_VGC_ST_CHECK_TRANSFER && (o3.flags & PGR_VGC_EV_CATCH_RESULT) &&
          (o3.flags & PGR_VGC_EV_ITEM_CLEANUP) && o3.success == 1 && o3.catch_status == 100);
   assert(o3.phase == PGR_VGC_PH_INVENTORY_WAIT);
 
-  auto o4 = run(makeTick());  // inventory ready -> handoff
+  auto o4 = run(catchOnly);  // inventory ready -> handoff
   assert((o4.flags & PGR_VGC_EV_TRANSFER_READY) && o4.caught_id == g_caughtId && o4.response_handle &&
          o4.bag_handle && o4.pokemon_handle && o4.gm_handle && o4.phase == PGR_VGC_PH_HANDED_OFF);
   uint64_t token = o4.transfer_token;
@@ -295,21 +296,78 @@ int main(int argc, char **argv) {
   { PgrVgpControllerSample s{}; api->sample(&s); assert(s.roots == 0); }  // controller kept no export
 
   assert(api->transfer_feedback(token, PGR_VGC_FB_REQUESTED, tid) == PGR_VGC_OK);
-  assert(run(makeTick()).status == PGR_VGC_ST_TRANSFERRING);
+  // Tandem: while the catch side waits on the transfer, the spin lane spins a stop; the status line
+  // stays with the transfer.
+  auto o5 = run(makeTick());
+  assert(o5.status == PGR_VGC_ST_TRANSFERRING && (o5.flags & PGR_VGC_EV_SPIN_ISSUED) &&
+         o5.phase == PGR_VGC_PH_HANDED_OFF);
   assert(api->transfer_feedback(token, PGR_VGC_FB_SUCCESS, tid) == PGR_VGC_OK);
   auto o6 = run(makeTick());
   assert(o6.status == PGR_VGC_ST_TRANSFERRED && (o6.flags & PGR_VGC_EV_TRANSFER_CANCEL) &&
          o6.transfer_token == token && o6.phase == PGR_VGC_PH_NONE);
+  assert((o6.flags & PGR_VGC_EV_SPIN_RESULT) && o6.success == 1);  // the spin resolved beside it
   assert(roots.empty());  // no leak across the whole catch+transfer cycle
 
-  // --- spin success flow (order spin-first) --------------------------------------------------------
+  // --- spin success flow (spin lane only) ---------------------------------------------------------
+  usleep(2600 * 1000);  // past the spin lane's delay after the spin above
   resetScenario(); g_order = 1; g_pollRc = PGR_VR_PENDING;
-  auto s1 = run(makeTick());
+  PgrVgpControllerTick spinOnly = makeTick(); spinOnly.mask = 2;
+  auto s1 = run(spinOnly);
   assert(s1.status == PGR_VGC_ST_SPINNING && (s1.flags & PGR_VGC_EV_SPIN_ISSUED) && s1.phase == PGR_VGC_PH_SPIN);
+  usleep(150 * 1000);  // past the marker's 100 ms throttle
+  { auto sp = run(spinOnly);  // spinning only, the spin in flight: its status is not replaced
+    assert(sp.status == PGR_VGC_ST_SPINNING && !(sp.flags & PGR_VGC_EV_SPIN_ISSUED)); }
+  usleep(150 * 1000);
   g_pollRc = PGR_VR_DONE; g_success = true;
-  auto s2 = run(makeTick());
+  auto s2 = run(spinOnly);
+  assert((s2.flags & PGR_VGC_EV_MARKER_UPDATE) && (s2.flags & PGR_VGC_EV_MARKER_SPIN));  // the stop's marker
   assert(s2.status == PGR_VGC_ST_SPUN && (s2.flags & PGR_VGC_EV_SPIN_RESULT) && s2.success == 1);
   assert(roots.empty());
+  // After a successful spin the next stop is spun 1 s later, not at once.
+  g_seen.clear(); g_pollRc = PGR_VR_PENDING;
+  { auto n0 = run(spinOnly); assert(!(n0.flags & PGR_VGC_EV_SPIN_ISSUED)); }
+  usleep(1100 * 1000);
+  { auto n1 = run(spinOnly); assert((n1.flags & PGR_VGC_EV_SPIN_ISSUED) && n1.status == PGR_VGC_ST_SPINNING); }
+  g_pollRc = PGR_VR_REJECTED; run(spinOnly); assert(roots.empty());
+
+  // --- tandem: a stop is spun while a catch is in flight -------------------------------------------
+  usleep(3100 * 1000);  // the spin lane's 3 s delay after the rejection above
+  for (uint32_t order = 0; order < 2; order++) {  // either order: one scan starts both lanes
+    if (order) usleep(3100 * 1000);  // the spin lane's 3 s delay after the rejection below
+    resetScenario(); g_order = order; g_pollRc = PGR_VR_PENDING;
+    auto t1 = run(makeTick());  // the encounter and the spin go out together
+    assert(t1.status == PGR_VGC_ST_CATCHING && t1.phase == PGR_VGC_PH_ENCOUNTER && (t1.flags & PGR_VGC_EV_SPIN_ISSUED));
+    usleep(150 * 1000);
+    { PgrVgpControllerSample s{}; api->sample(&s); assert(s.roots == 7); }  // catch lane 3 + spin lane 4 (target, bag, promise, reflection)
+    auto t3 = run(makeTick());  // neither lane gets a new request while both are busy
+    assert((t3.flags & PGR_VGC_EV_MARKER_UPDATE) && !(t3.flags & PGR_VGC_EV_MARKER_SPIN));  // the catch target's marker
+    assert(!(t3.flags & (PGR_VGC_EV_SPIN_ISSUED | PGR_VGC_EV_CATCH_ISSUED)) && t3.status == PGR_VGC_ST_CATCHING);
+    g_pollRc = PGR_VR_REJECTED;  // both lanes resolve; the catch side keeps the status line
+    auto t4 = run(makeTick());
+    assert(t4.status == PGR_VGC_ST_REJECTED && t4.phase == PGR_VGC_PH_NONE && roots.empty());
+  }
+
+  // --- the item cleanup after a spin holds the spin lane only --------------------------------------
+  usleep(3100 * 1000);
+  resetScenario(); g_pollRc = PGR_VR_PENDING;
+  { PgrVgpControllerTick t = makeTick(); t.flags |= PGR_VGC_TF_ITEM_ENABLED; t.cleanup_ms = 5000;
+    auto c1 = run(t);  // the catch goes out; the spin waits for the cleanup
+    assert(c1.status == PGR_VGC_ST_CATCHING && c1.phase == PGR_VGC_PH_ENCOUNTER && !(c1.flags & PGR_VGC_EV_SPIN_ISSUED));
+    auto c2 = run(t);  // still cleaning: the catch keeps the status line
+    assert(c2.status == PGR_VGC_ST_CATCHING && !(c2.flags & PGR_VGC_EV_SPIN_ISSUED));
+    g_pollRc = PGR_VR_REJECTED;
+    auto c3 = run(t);
+    assert(c3.status == PGR_VGC_ST_REJECTED && roots.empty());
+    g_pollRc = PGR_VR_PENDING; g_due = false;  // catch not due, spin held: "Cleaning inventory"
+    auto c4 = run(t);
+    assert(c4.status == PGR_VGC_ST_CLEAN_INV && !(c4.flags & PGR_VGC_EV_SPIN_ISSUED) && roots.empty());
+    t.cleanup_ms = 0; g_due = true; g_seen.clear();  // cleanup done: both lanes start again
+    auto c5 = run(t);
+    assert(c5.status == PGR_VGC_ST_CATCHING && (c5.flags & PGR_VGC_EV_SPIN_ISSUED));
+    g_pollRc = PGR_VR_REJECTED; run(t); assert(roots.empty()); }
+  { PgrVgpControllerTick t = makeTick(); t.mask = 2; t.flags |= PGR_VGC_TF_ITEM_ENABLED; t.cleanup_ms = 5000;
+    auto c6 = run(t);  // spinning only: the cleanup wait is shown, not "catching disabled"
+    assert(c6.status == PGR_VGC_ST_CLEAN_INV && !(c6.flags & PGR_VGC_EV_SPIN_ISSUED) && roots.empty()); }
 
   // --- observe(): nameplate gui + wild target latches / clears the manual-exclusion root -----------
   resetScenario();
@@ -338,6 +396,16 @@ int main(int argc, char **argv) {
   resetScenario(); g_actionRc = PGR_VA_ERR_UNCERTAIN;  // issued-but-uncertain: block, no retry
   auto unc = run(makeTick());
   assert(unc.status == PGR_VGC_ST_ERROR && unc.error == PGR_VA_ERR_UNCERTAIN && g_blocked && roots.empty());
+
+  // An uncertain spin beside a pending catch stops both lanes (no catch carries on under a pause).
+  usleep(3100 * 1000);  // the spin lane's 3 s delay after the rejection above
+  resetScenario(); g_pollRc = PGR_VR_PENDING;
+  { PgrVgpControllerTick off = makeTick(); off.mask = 0; run(off); }  // switching off clears the pause above
+  { PgrVgpControllerTick c = makeTick(); c.mask = 1; auto e1 = run(c); assert(e1.phase == PGR_VGC_PH_ENCOUNTER); }
+  g_actionRc = PGR_VA_ERR_UNCERTAIN;
+  auto both = run(makeTick());
+  assert(both.status == PGR_VGC_ST_ERROR && both.error == PGR_VA_ERR_UNCERTAIN && both.phase == PGR_VGC_PH_NONE &&
+         g_blocked && roots.empty());
 
   // --- a conservative sibling failure pauses with the sibling code ---------------------------------
   resetScenario(); g_snapshotRc = PGR_VD_ERR_MANAGED;

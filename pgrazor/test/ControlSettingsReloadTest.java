@@ -13,6 +13,7 @@ public final class ControlSettingsReloadTest {
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
+        if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
         load.setAccessible(true); load.invoke(null,app);
         Control.setGymRepeatEnabled(true);
         Control.setLocalTimeOverlay(true);
@@ -26,11 +27,13 @@ public final class ControlSettingsReloadTest {
         Control.setAutoBerry(705); Control.setBattleOptions(2);
         java.util.Properties incoming=new java.util.Properties();
         incoming.setProperty("localTimeOverlay","false");
+        incoming.setProperty("vgpStatusOverlay","false");
         incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701"); incoming.setProperty("gymRepeatEnabled","false");
         Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
         if(Control.idleWalking())throw new AssertionError("Idle walking import did not apply false");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat import did not apply false");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
+        if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay import did not apply false");
         if(Control.battleOptions()!=5 || Control.autoBerry()!=701 || Control.vgpEnabled())
             throw new AssertionError("Import ordering, legacy berry migration or VGP OFF changed");
         if(!"5".equals(Control.exportSettings().getProperty("battleOptions")))

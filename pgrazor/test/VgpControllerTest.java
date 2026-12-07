@@ -18,6 +18,11 @@ public final class VgpControllerTest {
     public static void main(String[] args) throws Exception {
         // Overlay off: the feature cannot be active regardless of an enable request.
         check(!Control.vgpOverlay() && !Control.vgpEnabled(),"Default overlay/active off");
+        check(Control.vgpStatusOverlay(),"VGP status overlay defaults on");
+        Control.setVgpStatusOverlay(false);
+        check(!Control.vgpStatusOverlay(),"VGP status overlay disabled");
+        Control.setVgpStatusOverlay(true);
+        check(Control.vgpStatusOverlay(),"VGP status overlay re-enabled");
         foreground(true);
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused while overlay off");
@@ -61,12 +66,14 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused during live cooldown");
         check(Control.vgpStatus().equals("Cooldown active; tap VGP after it clears"),"Refusal reason shown");
+        check(Control.vgpStatusNeedsAttention(),"A refusal shows the status pill even when it is turned off");
         check(logged("vgp-cooldown-guard","Enable refused; cooldown active"),"Refusal logged");
 
         // Disarming the guard clears the lingering reason; status falls back to the native text.
         Control.setVgpStatus("Ready");
         Control.setVgpStopOnCooldown(false);
         check(Control.vgpStatus().equals("Ready"),"Disarming clears guard reason");
+        check(!Control.vgpStatusNeedsAttention(),"No reason, no forced status pill");
 
         // Background switches VGP off with its own reason and never auto-resumes.
         Cooldown.remaining=0;
@@ -76,6 +83,10 @@ public final class VgpControllerTest {
         android.os.Handler.drain();
         check(!Control.vgpEnabled(),"Background switches VGP off");
         check(Control.vgpStatus().equals("App left foreground; tap VGP to start"),"Background reason shown");
+        check(Control.vgpStatusNeedsAttention(),"Backgrounding a running VGP shows the reason even with the pill off");
+        Control.suspendForBackground();
+        android.os.Handler.drain();
+        check(Control.vgpStatusNeedsAttention(),"A second background trip keeps that reason in view");
 
         // Returning to the foreground and turning the overlay off clears the runtime enable.
         foreground(true);
@@ -84,6 +95,10 @@ public final class VgpControllerTest {
         check(Control.vgpEnabled(),"Re-enabled after returning to foreground");
         Control.setVgpOverlay(false);
         check(!Control.vgpOverlay() && !Control.vgpEnabled(),"Overlay off clears active VGP");
+        Control.suspendForBackground();
+        android.os.Handler.drain();
+        check(!Control.vgpStatusNeedsAttention(),"Backgrounding while VGP is off does not force the status pill");
+        foreground(true);
 
         // Target marker state round-trips and rejects out-of-range coordinates without clobbering.
         Control.setVgpTarget(true,0.25,0.75,true);
