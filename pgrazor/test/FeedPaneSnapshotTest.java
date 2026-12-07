@@ -21,6 +21,21 @@ public final class FeedPaneSnapshotTest {
                 "second pane sorts the same labels, preserving duplicates and case-insensitive tie order");
         immutable(snapshot.feedOrder);
         immutable(snapshot.nameOrder);
+
+        FeedPaneSnapshot panes = FeedPaneSnapshot.fromEntries(Arrays.asList(25, 1, 25, 7),
+            id -> id == 25 ? "Pikachu" : id == 1 ? "Bulbasaur" : "Squirtle");
+        check(panes.feedOrder.equals(Arrays.asList("Pikachu", "Bulbasaur", "Pikachu", "Squirtle")),
+            "snapshot uses the display labels and keeps duplicates");
+        check(FeedPaneSnapshot.filter(panes.feedOrder, "  PIKA ").equals(Arrays.asList("Pikachu", "Pikachu")),
+            "left search filters only its labels");
+        check(FeedPaneSnapshot.filter(panes.nameOrder, "bulba").equals(Arrays.asList("Bulbasaur")),
+            "right search can use its own query");
+        check(panes.nameOrder.equals(Arrays.asList("Bulbasaur", "Pikachu", "Pikachu", "Squirtle")),
+            "the other pane and both source orders remain intact");
+        check(FeedPaneSnapshot.filter(panes.feedOrder, " ").equals(panes.feedOrder),
+            "clearing restores original order");
+        check(FeedPaneSnapshot.filter(panes.nameOrder, "no match").isEmpty(),"zero matches");
+
     }
 
     private static void immutable(List<String> labels) {

@@ -10,7 +10,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -673,13 +675,11 @@ public final class PogoFeedDialog {
         /** Freeze the labels already displayed in this list; never look up or act on a result here. */
         private void openLoadedComparison() {
             if (closed || showingLogin || !canCompareLoaded()) return;
-            List<String> names = new ArrayList<>();
-            for (PogoFeedData.Entry entry : visible) names.add(entry.name);
-            FeedPaneSnapshot snapshot = new FeedPaneSnapshot(names);
+            FeedPaneSnapshot snapshot = FeedPaneSnapshot.fromEntries(visible, this::displayName);
             LinearLayout body = new LinearLayout(ui);
             body.setOrientation(LinearLayout.VERTICAL);
             body.setPadding(dp(12), dp(8), dp(12), dp(8));
-            body.addView(label("Already loaded results · read-only", 13));
+            body.addView(label("Same loaded results · filter each pane by name", 13));
             LinearLayout panes = new LinearLayout(ui);
             panes.setOrientation(LinearLayout.HORIZONTAL);
             body.addView(panes, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -707,8 +707,18 @@ public final class PogoFeedDialog {
             TextView heading = label(title, 16);
             heading.setAccessibilityHeading(true);
             column.addView(heading);
+            EditText filter = new EditText(ui);
+            filter.setSingleLine(true);
+            filter.setInputType(InputType.TYPE_CLASS_TEXT);
+            filter.setHint("Filter by name");
+            filter.setContentDescription("Filter "+title+" by name");
+            column.addView(filter);
+            TextView empty = label("No matching names", 14);
+            empty.setVisibility(View.GONE);
+            column.addView(empty);
             ListView list = new ListView(ui);
-            list.setAdapter(new ArrayAdapter<String>(ui, android.R.layout.simple_list_item_1, names) {
+            ArrayAdapter<String> adapter = new ArrayAdapter<String>(ui, android.R.layout.simple_list_item_1,
+                    new ArrayList<>(names)) {
                 @Override public boolean areAllItemsEnabled() { return false; }
                 @Override public boolean isEnabled(int position) { return false; }
                 @Override public View getView(int position, View convertView, ViewGroup parent) {
@@ -717,8 +727,21 @@ public final class PogoFeedDialog {
                     row.setTextSize(14);
                     return row;
                 }
-            });
+            };
+            list.setAdapter(adapter);
             column.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
+            filter.addTextChangedListener(new TextWatcher() {
+                @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+                @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                    List<String> results = FeedPaneSnapshot.filter(names, text.toString());
+                    adapter.setNotifyOnChange(false);
+                    adapter.clear();
+                    adapter.addAll(results);
+                    adapter.notifyDataSetChanged();
+                    empty.setVisibility(results.isEmpty() ? View.VISIBLE : View.GONE);
+                }
+                @Override public void afterTextChanged(Editable text) {}
+            });
         }
 
         // ------------------------------------------------------------------ filters
