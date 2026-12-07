@@ -16,6 +16,7 @@
 - **VGP+ catches and spins at the same time:** PokéStops in range are spun while a catch is still going, instead of waiting for it to finish, and catching no longer waits for spins or the item cleanup after them. The next stop is spun 1 second after a spin (was 2.5 seconds). The status line shows the latest spin after the catch status, for example "Catching nearby Pokemon; PokeStop spun".
 - **Settings backup:** Backups now include Always Hit and the field research automation settings (auto-claim, auto-delete with its selected tasks, and auto-catch research encounters). They also keep where you moved the automation, buddy, catch chance, encounter counter, in-game Routes, Shiny Scanner and Shundo Sniper overlays. The backup screen's heading is no longer hidden under the title bar.
 - **Research task list:** A task keeps its description when the game reports it again without text, instead of showing its internal name.
+- **VGP+ auto off/on triggers:** Set separate limits for encounters, catches and PokéStops spun over 1 hour, 24 hours or 7 days. VGP+ turns off when any ticked limit is reached and back on when it drops below its "on" value. Your existing limit carries over.
 
 - **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
 

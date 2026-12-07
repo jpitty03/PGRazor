@@ -35,14 +35,20 @@ public class SettingsBackupRulesTest {
         pocket.getJSONObject("settings").put("proximityPocketMode","false");SettingsBackupRules.validate(pocket);
         pocket.getJSONObject("settings").put("proximityPocketMode","yes");rejects(pocket);
 
-        JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
+        JSONObject legacyTrigger=valid();legacyTrigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
+        SettingsBackupRules.validate(legacyTrigger);
+
+        JSONObject trigger=valid();trigger.getJSONObject("settings").put("vgpTriggerEnabled","true")
+            .put("vgpTriggerEncountersHourEnabled","true").put("vgpTriggerEncountersHourOff","500").put("vgpTriggerEncountersHourOn","0")
+            .put("vgpTriggerEncountersDayEnabled","true").put("vgpTriggerEncountersDayOff","100000").put("vgpTriggerEncountersDayOn","90000")
+            .put("vgpTriggerCatchesWeekEnabled","true").put("vgpTriggerCatchesWeekOff","500").put("vgpTriggerCatchesWeekOn","400")
+            .put("vgpTriggerStopsDayEnabled","false").put("vgpTriggerStopsDayOff","200").put("vgpTriggerStopsDayOn","100");
         SettingsBackupRules.validate(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerEnabled","1");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerEnabled","false").put("vgpTriggerMetric","3");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerMetric","0").put("vgpTriggerWindow","2");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerWindow","1").put("vgpTriggerOff","0");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerOff","100001");rejects(trigger);
-        trigger.getJSONObject("settings").put("vgpTriggerOff","1000").put("vgpTriggerOn","-1");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerEnabled","false").put("vgpTriggerCatchesWeekEnabled","yes");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerCatchesWeekEnabled","true").put("vgpTriggerStopsDayOff","0");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","100001");rejects(trigger);
+        trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","200").put("vgpTriggerStopsDayOn","100001");rejects(trigger);
         JSONObject rocket=valid();rocket.getJSONObject("settings").put("autoRocketMaxBattles","999");SettingsBackupRules.validate(rocket);
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","1000");rejects(rocket);
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","0");rejects(rocket);
