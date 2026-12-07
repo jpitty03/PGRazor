@@ -8,6 +8,8 @@
 - **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
 - **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
 
+- **Calmer openings:** every feature dialog now fades in on the themed surface instead of the platform scale-in, and its stock first frame is held until the show listener has styled it, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically, and floating dialogs keep their rounded card.
+
 ## v0.3.14
 
 [Full release notes](docs/releases/v0.3.14.md)
