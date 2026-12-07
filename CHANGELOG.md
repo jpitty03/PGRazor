@@ -5,6 +5,7 @@
 ### New features
 
 - **VGP status overlay:** The status line under the VGP button can be turned off in Settings > Go Plus, Stops & Items > Virtual Go Plus. It still appears while VGP+ is paused, for example by a cooldown or an auto-off limit.
+- **Joystick size:** Settings > Location & Map > Location & movement has a joystick size slider from 32 to 96 dp. By default the joystick follows the UI scale; untick **Scale with UI** to set your own size.
 
 ### Improvements & fixes
 
