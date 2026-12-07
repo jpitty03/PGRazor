@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Root installer launch buttons:** Added **Launch Pokémon GO** and **Launch PGRazor** buttons to open the game directly in your current mode, asking first before switching PGRazor on or off.
+
 ### Improvements & fixes
 
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
