@@ -8,6 +8,8 @@
 - **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
 - **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
 
+- **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
+
 ## v0.3.14
 
 [Full release notes](docs/releases/v0.3.14.md)

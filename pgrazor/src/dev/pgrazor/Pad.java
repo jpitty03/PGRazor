@@ -141,7 +141,7 @@ public final class Pad {
         stick = new Stick(host);
         joystickOverlay = new LinearLayout(host); joystickOverlay.setOrientation(LinearLayout.VERTICAL);
         joystickOverlay.setClipChildren(false); joystickOverlay.setClipToPadding(false);
-        TextView grip = text("•••", 10, SettingsUi.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.18f); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
+        TextView grip = text("•••", 11, SettingsUi.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.22f); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
         joystickOverlay.addView(stick, new LinearLayout.LayoutParams(dp(184), dp(184))); draggable(grip, joystickOverlay, false);
 
         // The settings panel is a full-screen modal; it consumes taps so the game behind it stays inert.
@@ -762,15 +762,24 @@ public final class Pad {
         }
         protected void onDraw(Canvas canvas) {
             float cx=getWidth()/2f, cy=getHeight()/2f, radius=discRadius(cx, cy);
-            // A translucent instrument disc: the game stays visible through it, the chrome stays legible.
-            paint.setStyle(Paint.Style.FILL);paint.setColor((surface()&0x00ffffff)|0xcc000000);canvas.drawCircle(cx,cy,radius,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor(SettingsUi.border());canvas.drawCircle(cx,cy,radius,paint);
-            paint.setColor((muted()&0x00ffffff)|0x99000000);
-            canvas.drawLine(cx-radius+dp(10),cy,cx+radius-dp(10),cy,paint); canvas.drawLine(cx,cy-radius+dp(10),cx,cy+radius-dp(10),paint);
+            float inner=radius*.60f;
+            // Transparent instrument disc: the game stays visible through it; a hairline rim, a faint
+            // travel ring and four short ticks define the control without a heavy chrome plate.
+            paint.setStyle(Paint.Style.FILL);paint.setColor((surface()&0x00ffffff)|0x66000000);canvas.drawCircle(cx,cy,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor((muted()&0x00ffffff)|0x88000000);canvas.drawCircle(cx,cy,radius,paint);
+            paint.setColor((muted()&0x00ffffff)|0x55000000);canvas.drawCircle(cx,cy,inner,paint);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(Math.max(1,dp(1.5f)));paint.setColor((muted()&0x00ffffff)|0x99000000);
+            float outer=radius-dp(5), innerTick=radius-dp(15);
+            canvas.drawLine(cx,cy-outer,cx,cy-innerTick,paint); canvas.drawLine(cx,cy+innerTick,cx,cy+outer,paint);
+            canvas.drawLine(cx-outer,cy,cx-innerTick,cy,paint); canvas.drawLine(cx+innerTick,cy,cx+outer,cy,paint);
+            // The knob: translucent accent fill, a crisp rim and one highlight so it reads as a stick.
+            float kx=cx+x*inner*.90f, ky=cy+y*inner*.90f, kr=dp(17);
             int knobColor = Control.engine.enabled ? accent() : SettingsUi.faint();
-            paint.setStyle(Paint.Style.FILL);paint.setColor(knobColor);
-            float kx=cx+x*radius*.65f, ky=cy+y*radius*.65f;
-            canvas.drawCircle(kx,ky,dp(20),paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(Control.engine.enabled?((accent()&0x00ffffff)|0xaa000000):((SettingsUi.faint()&0x00ffffff)|0xaa000000));
+            canvas.drawCircle(kx,ky,kr,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1.2f)));paint.setColor(Control.engine.enabled?accent():SettingsUi.faint());
+            canvas.drawCircle(kx,ky,kr,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0x40ffffff);canvas.drawCircle(kx-dp(5),ky-dp(5),dp(4),paint);
             int contrast = Control.darkTheme() ? 0xff141b25 : 0xffffffff;
             if (lockState.isLocked) {
                 drawLockIcon(canvas, kx, ky, dp(15), contrast, knobColor, true);
