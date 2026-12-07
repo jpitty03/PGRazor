@@ -41,6 +41,7 @@ public final class SmartCatchSettings {
     static void setShinyOnly(boolean on){if(on!=preferences.shinyOnly())set("ShinyOnly",on);}
     static boolean backgroundOnly(){return preferences.backgroundOnly();}
     static boolean premiumIv(){return preferences.premiumIv();}
+    static boolean premiumRare(){return preferences.premiumRare();}
     static String candySpecies(){return preferences.candySpecies();}
     static void setCandySpecies(String value){set("CandySpecies",value);}
     static String catchSpecies(){return preferences.catchSpecies();}
@@ -135,6 +136,8 @@ public final class SmartCatchSettings {
         special.setOnCheckedChangeListener((v,on)->{set("Premium",on);});
         CheckBox highIv=new CheckBox(ui);highIv.setText("IV ≥90%: Ultra Ball + Golden Razz");highIv.setChecked(preferences.premiumIv());options.addView(highIv);
         highIv.setOnCheckedChangeListener((v,on)->{set("PremiumIv",on);});
+        CheckBox rare=new CheckBox(ui);rare.setText("Legendary & mythical: Ultra Ball + Golden Razz");rare.setChecked(preferences.premiumRare());options.addView(rare);
+        rare.setOnCheckedChangeListener((v,on)->{set("PremiumRare",on);});
         input(activity,options,"High CP threshold (0–10000)",String.valueOf(preferences.highCp()),value->{int n=bounded(value,10000);set("HighCp",n);},true);
         input(activity,options,"High level threshold (0–50)",String.valueOf(preferences.highLevel()),value->{int n=bounded(value,50);set("HighLevel",n);},true);
         TextView rating=row(activity,options,"Throw rating",new String[]{"Default","Nice","Great","Excellent"},preferences.grade(),index->{set("Grade",index);});

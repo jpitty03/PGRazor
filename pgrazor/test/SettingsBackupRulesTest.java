@@ -80,12 +80,14 @@ public class SettingsBackupRulesTest {
         if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
         if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
-        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","131071");SettingsBackupRules.validate(quickMenu);
-        quickMenu.getJSONObject("settings").put("quickMenuHidden","131072");rejects(quickMenu);
-        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
-        for(String order:new String[]{"0,0","17","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","262143");SettingsBackupRules.validate(quickMenu);
+        quickMenu.getJSONObject("settings").put("quickMenuHidden","262144");rejects(quickMenu);
+        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
+        for(String order:new String[]{"0,0","18","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         JSONObject premium=valid();premium.getJSONObject("settings").put("smartCatchPremium","false").put("smartCatchPremiumIv","true");SettingsBackupRules.validate(premium);
         premium.getJSONObject("settings").put("smartCatchPremiumIv","yes");rejects(premium);
+        JSONObject rare=valid();rare.getJSONObject("settings").put("smartCatchPremiumRare","false");SettingsBackupRules.validate(rare);
+        rare.getJSONObject("settings").put("smartCatchPremiumRare","1");rejects(rare);
         tapSetting.getJSONObject("settings").put("mapTap","4");rejects(tapSetting);
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
@@ -162,6 +164,10 @@ public class SettingsBackupRulesTest {
         for(String[] bad:new String[][]{{"shinyScan","yes"},{"shinyScanSpeed","3"},{"shinyScanSpecies","0"},{"shinyScanDailyLimit","123"},{"shinyScanDay","20261115"},{"encounterOverlay","yes"}}){
             v=valid();v.getJSONObject("settings").put(bad[0],bad[1]);rejects(v);}
         v=valid();v.getJSONObject("settings").put("shundoGap","45");rejects(v);                    // not an offered gap
+        for(String ok:new String[]{"0","1","30","50"}){v=valid();v.getJSONObject("settings").put("transferKeepLevel",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"-1","51","x",""}){v=valid();v.getJSONObject("settings").put("transferKeepLevel",bad);rejects(v);}
+        for(String ok:new String[]{"0","1","25","500"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"2","-1","1000","","5km"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",bad);rejects(v);}
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
@@ -178,6 +184,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","true").put("evolveTransferMode","1").put("evolveTransferStages","2").put("evolveTransferSpecies","1,4,25");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","false").put("evolveTransferMode","0").put("evolveTransferStages","1").put("evolveTransferSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","maybe");rejects(v);
+        for(String ok:new String[]{"0","12","25","200"}){v=valid();v.getJSONObject("settings").put("evolveTransferMaxCandy",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"10","400","-1",""}){v=valid();v.getJSONObject("settings").put("evolveTransferMaxCandy",bad);rejects(v);}
         v=valid();v.getJSONObject("settings").put("evolveTransferMode","2");rejects(v);            // only 0 or 1
         v=valid();v.getJSONObject("settings").put("evolveTransferStages","0");rejects(v);           // only 1 or 2
         v=valid();v.getJSONObject("settings").put("evolveTransferStages","3");rejects(v);

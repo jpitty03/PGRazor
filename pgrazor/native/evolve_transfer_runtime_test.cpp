@@ -142,6 +142,8 @@ extern "C" const void *pgrazor_shared_host_api(uint32_t v){return v==2?static_ca
 const void *pgrazor_transfer_facts_api(uint32_t){return &facts_api;}const void *pgrazor_vgp_results_api(uint32_t){return &result_api;}
 extern "C" int pgr_pvp_keep(void*,int,int,int,int,uint64_t,char*,uint32_t){return pvp_protected?1:0;}
 bool pgr_evolution_busy(){return batch_busy;}
+// The map lookup goes through the scene cache (scene_cache.h); answer it with the fixture's own "find".
+int pgr_scene_cache_map(void*,void *find,void **out){void *ex=nullptr;*out=invoke_fixture(find,nullptr,nullptr,&ex);return 1;}
 int main(){
  fixture();assert(offer()==1);tick();assert(evolution_calls==1&&release_calls==0);tick();assert(release_calls==0);accept();tick();assert(release_calls==0);reconcile();assert(job.completed==1);tick();assert(release_calls==1);tick();assert(!job.id&&handles.empty());
  fixture();stock=0;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
@@ -173,6 +175,14 @@ int main(){
  fixture();assert(offer()==1);tick();keep_all=true;tick();assert(!job.id&&release_calls==0);
  fixture();config="broken";assert(offer()==2);fresh=false;config="1|1|0|1|";assert(offer()==2);
  pgr_evolve_transfer::Config c;assert(pgr_evolve_transfer::parse("1|1|1|2|1,10",12,c)&&c.selects(1)&&!c.selects(2));assert(!pgr_evolve_transfer::parse("1|1|1|2|1,1",11,c));
+ // Version 2: a candy limit per evolution. Over it, the Pokemon is transferred without evolving.
+ assert(pgr_evolve_transfer::parse("2|1|0|2|25|",11,c)&&c.max_candy==25&&c.affordable(25)&&!c.affordable(50)&&c.species.empty());
+ assert(pgr_evolve_transfer::parse("2|1|1|1|0|1,10",14,c)&&c.max_candy==0&&c.affordable(400)&&c.selects(10));
+ for(const char *bad:{"2|1|0|2|",  "2|1|0|2||","2|1|0|2|025|","2|1|0|2|1001|","2|1|0|2|2x|","3|1|0|2|25|"})assert(!pgr_evolve_transfer::parse(bad,std::strlen(bad),c));
+ fixture();config="2|1|0|1|25|";cost=50;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
+ fixture();config="2|1|0|1|25|";cost=25;assert(offer()==1);tick();assert(evolution_calls==1&&release_calls==0);accept();reconcile();tick();assert(release_calls==1);tick();
+ fixture();config="2|1|0|2|25|";cost=25;assert(offer()==1);tick();accept();reconcile();cost=100;next_target=3;tick();assert(evolution_calls==1&&release_calls==1);tick();
+ cost=12;
  assert(!pgr_evolve_transfer::another_stage(c,8));
  queue.clear();job=Job{};assert(handles.empty());puts("PASS evolve/transfer: confirmed inventory, once/all stages, insufficient candy, special conditions, independent list, replacement IDs, favorites/keep/PvP, settings/account changes, failures/timeouts, Keep All, duplicate quarantine, batch exclusion and root cleanup");
 }

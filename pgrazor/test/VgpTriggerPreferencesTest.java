@@ -23,7 +23,7 @@ public final class VgpTriggerPreferencesTest {
         eq(true,p.holds(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,false,1000));
         eq(true,p.holds(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,true,900));
         eq(false,p.holds(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,true,899));
-        eq("Auto off: 1,000 encounters in 24 h, on below 900",p.heldStatus(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,1000));
+        eq("Paused: 24 h encounter limit",p.heldStatus(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,1000));
         // Lowering off below on lowers on with it; setting on above off is rejected; 0 keeps off.
         p.set(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,"Enabled","true");
         p.set(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,"Off","250");
@@ -31,7 +31,7 @@ public final class VgpTriggerPreferencesTest {
         reject(()->p.set(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,"On","251"));
         p.set(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,"On","0");
         eq(true,p.holds(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,true,0));
-        eq("Auto off: 250 encounters in 1 h, stays off",p.heldStatus(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,250));
+        eq("Paused: 1 h encounter limit",p.heldStatus(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.HOUR,250));
         // Several limiters together via HoldTracker: held if any limiter is over, released only when all are back under.
         VgpTriggerPreferences multi=new VgpTriggerPreferences();
         multi.set("Enabled","true");
@@ -70,7 +70,7 @@ public final class VgpTriggerPreferencesTest {
         fresh[VgpTriggerPreferences.DAY]=false;
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=0;
         eq(true,tracker.evaluate(multi,true,counts,fresh));
-        eq("Auto off: waiting for the game's counts",tracker.status());
+        eq("Paused: waiting for the game's counts",tracker.status());
         fresh[VgpTriggerPreferences.DAY]=true;
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=950;
         eq(true,tracker.evaluate(multi,true,counts,fresh));
@@ -92,7 +92,7 @@ public final class VgpTriggerPreferencesTest {
         p.set(VgpTriggerPreferences.STOPS,VgpTriggerPreferences.WEEK,"On","1800");
         eq("120 catches in the last 7 d",p.describe(VgpTriggerPreferences.CATCHES,VgpTriggerPreferences.WEEK,120));
         eq("1 catch in the last 7 d",p.describe(VgpTriggerPreferences.CATCHES,VgpTriggerPreferences.WEEK,1));
-        eq("Auto off: 2,000 PokéStops spun in 7 d, on below 1,800",p.heldStatus(VgpTriggerPreferences.STOPS,VgpTriggerPreferences.WEEK,2000));
+        eq("Paused: 7 d PokéStop limit",p.heldStatus(VgpTriggerPreferences.STOPS,VgpTriggerPreferences.WEEK,2000));
         for(String[] bad:new String[][]{{"EncountersDayOff","0"},{"CatchesWeekOff","100001"},{"StopsDayOff","x"},{"StopsHourOn","-1"},{"Enabled","yes"},{"StopsWeekEnabled","1"}}){
             String before=p.key();reject(()->p.set(bad[0],bad[1]));eq(before,p.key());}
         reject(()->p.set("Unknown","1"));reject(()->p.set(null,"1"));reject(()->p.set("EncountersDayOff",null));

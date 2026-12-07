@@ -822,7 +822,18 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
   tp_in.keep_iv = g_keep_iv;
 
   int reason_code = g_tp->decide(&tp_in);
-  // PvP keep runs only when every other rule would transfer.
+  // The keep-level, then PvP keep, run only when every other rule would transfer.
+  if (reason_code == 0 && pgr_level_keep) {
+    char level[48];
+    if (pgr_level_keep(pk_obj, tp_in.keep_iv, tf_out.species, tid, level, sizeof(level)) > 0) {
+      emit_eventf("transfer-kept", "{\"id\":\"%llu\",\"species\":%d,\"reasonCode\":24,\"level\":\"%s\"}",
+                  static_cast<unsigned long long>(out.caught_id), tf_out.species, level);
+      char text[128];snprintf(text,sizeof(text),"Kept: %s",level);notify_transfer_result(text);set_vgp_kept(level);
+      if (g_vgc && out.transfer_token != 0) g_vgc->transfer_feedback(out.transfer_token, PGR_VGC_FB_KEPT, tid);
+      clear_active_vgp_transfer();
+      return;
+    }
+  }
   if (reason_code == 0 && pgr_pvp_keep) {
     char pvp[96];
     const int kept = pgr_pvp_keep(pk_obj, tf_out.attack, tf_out.defense, tf_out.stamina, tf_out.species, tid, pvp, sizeof(pvp));
@@ -2713,6 +2724,11 @@ static int api_tick(uint64_t proven_tid) {
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
   const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
+  // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
+  // tick, and its own catch waits for this single transfer slot. Without this, a second quick tap
+  // held the first catch's transfer (and every further tap) until its 20 s hand-off timeout.
+  pump_transfer_events(os_tid, 0);
+  PGR_LAP(lap,"transfer_events");
   // Publish exclusive ownership before the bird guard can invoke OnTap.
   pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block||max_block);
   PGR_LAP(lap,"map_auto_throw");

@@ -9,16 +9,20 @@
 
 ### Improvements & fixes
 
+- **Joystick:** Redesigned as a see-through disc with a thin rim, four direction marks and a lighter knob, so it is easy to read without hiding the game.
 - **Root installer status and log:** Highlighted each status row in green or red and put the log output in its own scrollable box.
 - **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
-- **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
-- **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
+- **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog.
+- **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history. Tapping another Pokémon right after a catch no longer blocks further taps for about 20 seconds while the last catch waits to be transferred.
 - **VGP+ catches and spins at the same time:** PokéStops in range are spun while a catch is still going, instead of waiting for it to finish, and catching no longer waits for spins or the item cleanup after them. The next stop is spun 1 second after a spin (was 2.5 seconds). The status line shows the latest spin after the catch status, for example "Catching nearby Pokemon; PokeStop spun".
 - **Settings backup:** Backups now include Always Hit and the field research automation settings (auto-claim, auto-delete with its selected tasks, and auto-catch research encounters). They also keep where you moved the automation, buddy, catch chance, encounter counter, in-game Routes, Shiny Scanner and Shundo Sniper overlays. The backup screen's heading is no longer hidden under the title bar.
 - **Research task list:** A task keeps its description when the game reports it again without text, instead of showing its internal name.
-- **VGP+ auto off/on triggers:** Set separate limits for encounters, catches and PokéStops spun over 1 hour, 24 hours or 7 days. VGP+ turns off when any ticked limit is reached and back on when it drops below its "on" value. Your existing limit carries over.
-
-- **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
+- **VGP+ auto off/on triggers:** Set separate limits for encounters, catches and PokéStops spun over 1 hour, 24 hours or 7 days. VGP+ turns off when any ticked limit is reached and back on when it drops below its "on" value. While a limit holds it off, the status under the VGP button names it, for example "Paused: 24 h encounter limit". Your existing limit carries over.
+- **VGP+ legendary and mythical Pokémon:** A new "Legendary & mythical: Ultra Ball + Golden Razz" option, on by default, uses an Ultra Ball and a Golden Razz Berry on legendary, mythical and Ultra Beast Pokémon. Meltan is left out because Mystery Boxes spawn so many.
+- **Transfer catches in the quick menu:** The quick menu has a **Transfer catches** entry that turns Pokémon transfer on catch on or off. Hide or move it like the other entries.
+- **Shundo Sniper distance limit:** Choose how far from where the sniper started it may teleport, from 1 to 500 km, or no limit.
+- **Auto-transfer keeps by level:** Set **Keep level at or above** in Pokémon & Transfer to keep every catch at or above that level. 0 turns it off.
+- **Evolve first candy limit:** Set **Max candy per evolution** to 12, 25, 50, 100 or 200 so Evolve first only evolves Pokémon whose evolution costs that much candy or less. A Pokémon that would cost more is transferred without evolving.
 
 ## v0.3.14
 

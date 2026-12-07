@@ -169,11 +169,10 @@ public final class VgpTriggerPreferences {
     private String counted(int metric, long count) { return String.format(Locale.US, "%,d %s", count, (count == 1 ? NOUN : NOUNS)[metric]); }
     /** "1,000 encounters in the last 24 h". */
     public synchronized String describe(int metric, int window, long count) { return counted(metric, count) + " in " + SPANS[window]; }
-    /** The VGP status while held off, short enough for the overlay: "Auto off: 1,000 encounters in 24 h, on below 900". */
+    private static final String[] LIMIT_NOUNS = {"encounter", "catch", "PokéStop"};
+    /** The VGP status while held off, short enough for the two-line overlay: "Paused: 24 h encounter limit". The counts stay in the log and Settings. */
     public synchronized String heldStatus(int metric, int window, long count) {
-        int onVal = on[metric][window];
-        return "Auto off: " + counted(metric, count) + " in " + SHORT_SPANS[window]
-            + (onVal > 0 ? String.format(Locale.US, ", on below %,d", onVal) : ", stays off");
+        return "Paused: " + SHORT_SPANS[window] + " " + LIMIT_NOUNS[metric] + " limit";
     }
 
     /**
@@ -246,7 +245,7 @@ public final class VgpTriggerPreferences {
                 status = prefs.heldStatus(hitMetric, hitWindow, hitCount);
             } else if (anyStale) {
                 held = true;
-                status = "Auto off: waiting for the game's counts";
+                status = "Paused: waiting for the game's counts";
             } else {
                 held = false;
                 status = "";

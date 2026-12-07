@@ -109,6 +109,9 @@ public final class InstallerActivity extends Activity {
         logBox.setStroke(Math.max(1, Math.round(density)), Color.rgb(42, 66, 94));
         logScroll.setBackground(logBox);
         logScroll.setClipToOutline(true);
+        // Pad the box, not the text, so scrolled lines are clipped inside the border instead of running over it.
+        logScroll.setPadding(0, boxPad, 0, boxPad);
+        logScroll.setClipToPadding(true);
         logScroll.setOnTouchListener((v, e) -> {
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN && (v.canScrollVertically(-1) || v.canScrollVertically(1))) {
                 v.getParent().requestDisallowInterceptTouchEvent(true);
@@ -118,7 +121,7 @@ public final class InstallerActivity extends Activity {
         logView = new TextView(this);
         logView.setTextSize(12);
         logView.setTextColor(Color.rgb(200, 220, 200));
-        logView.setPadding(boxPad, boxPad, boxPad, boxPad);
+        logView.setPadding(boxPad, 0, boxPad, 0);
         logView.setTextIsSelectable(true);
         logScroll.addView(logView);
         screen.addView(logScroll, new LinearLayout.LayoutParams(-1, Math.round(140 * density), 1));
