@@ -6,6 +6,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -157,12 +158,40 @@ public final class AccountsDialogSearchTest {
         require(AccountProfiles.store.mutations==0,"Filtering never invokes account actions");
     }
 
+    private static void keyboardLayout(){
+        AlertDialog dialog=open(6,true);
+        ViewGroup body=(ViewGroup)dialog.content;
+        require(body.getChildCount()==2,"Only search controls and the scroll container may occupy fixed vertical space");
+        require(flatten(body.getChildAt(0)).contains(requireSearch(dialog)),"Search stays outside the scrolling results");
+        require(body.getChildAt(1) instanceof ScrollView,"Results use the remaining height");
+        List<View> content=flatten(body.getChildAt(1));
+        require(content.stream().anyMatch(v->v instanceof TextView&&"Global settings".contentEquals(((TextView)v).getText())),
+            "Global settings must scroll, not squeeze the results");
+        require(content.stream().anyMatch(v->v instanceof TextView&&"Add account".contentEquals(((TextView)v).getText())),
+            "Add remains in the scrolling area");
+        requireSearch(dialog).setText("Alphabet");
+        order(dialog,"Alphabet");
+        require(content.stream().anyMatch(v->v instanceof Button&&v.isShown()
+            &&"Switch".contentEquals(((Button)v).getText())),"Filtered switch remains in scrolling results");
+        Button delete=(Button)content.stream().filter(v->v instanceof Button&&v.isShown()
+            &&"Delete".contentEquals(((Button)v).getText())).findFirst().orElseThrow();
+        require(delete.performClick(),"Delete still opens confirmation");
+        AlertDialog.latest.positive.onClick(AlertDialog.latest,0);
+        require(!body.getChildAt(0).isShown(),"Deleting down to five frees the entire search-bar space");
+        order(dialog,"Alpha","Beta","Straße","Multi  Space","Last");
+
+        AlertDialog five=open(5,true);
+        ViewGroup old=(ViewGroup)five.content;
+        require(search(five)==null&&old.getChildCount()>2,"Five-profile layout stays as before");
+    }
+
     public static void main(String[] args) {
         switch(args[0]){
             case "search": searchAndClear();break;
             case "matching": matching();break;
             case "six-versus-five": boundary();break;
             case "reset": resetOutsideFilter();break;
+            case "keyboard-layout": keyboardLayout();break;
             default:throw new AssertionError(args[0]);
         }
         System.out.println("PASS "+args[0]);

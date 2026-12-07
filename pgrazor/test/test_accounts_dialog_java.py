@@ -302,7 +302,7 @@ class AccountsDialogJavaTests(unittest.TestCase):
             compiled = subprocess.run([*javac, '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                       text=True, capture_output=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
-            for case in ('search', 'matching', 'six-versus-five', 'reset'):
+            for case in ('search', 'matching', 'six-versus-five', 'reset', 'keyboard-layout'):
                 with self.subTest(case=case):
                     tested = subprocess.run([str(runtime), '-cp', str(work),
                                              'dev.pgrazor.AccountsDialogSearchTest', case],

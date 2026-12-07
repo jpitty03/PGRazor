@@ -14,31 +14,40 @@ final class AccountsDialog {
     static void show(Activity activity) {
         android.content.Context ui=MapTheme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=MapTheme.dp(activity,16);body.setPadding(pad,pad,pad,pad);
-        TextView status=new TextView(ui);status.setText(AccountProfiles.status());status.setTextSize(16);body.addView(status);
+        AccountProfileStore store=AccountProfiles.store();
+        java.util.List<AccountProfileStore.Profile> profiles=store==null?java.util.Collections.emptyList():store.list();
+        boolean searchable=profiles.size()>5;
+        // With the keyboard open, only the search bar should compete with the scrolling results.
+        LinearLayout details=searchable?new LinearLayout(ui):body;
+        if(searchable)details.setOrientation(LinearLayout.VERTICAL);
+        TextView status=new TextView(ui);status.setText(AccountProfiles.status());status.setTextSize(16);details.addView(status);
         TextView explanation=new TextView(ui);
         explanation.setText("Each account keeps its settings, location and saved sign-in. Switching restarts the game. Sign in once per account; expired sessions may require sign-in again.");
-        explanation.setPadding(0,pad,0,pad);body.addView(explanation);
+        explanation.setPadding(0,pad,0,pad);details.addView(explanation);
         // Global settings: every account uses the main account's settings; each keeps its own for later.
         LinearLayout globalRow=new LinearLayout(ui);globalRow.setOrientation(0);globalRow.setGravity(Gravity.CENTER_VERTICAL);
         TextView globalLabel=new TextView(ui);globalLabel.setText("Global settings");globalLabel.setTextSize(16);globalRow.addView(globalLabel,new LinearLayout.LayoutParams(0,-2,1));
-        Switch global=new Switch(ui);global.setContentDescription("Global settings");global.setChecked(AccountProfiles.globalSettings());globalRow.addView(global);body.addView(globalRow);
+        Switch global=new Switch(ui);global.setContentDescription("Global settings");global.setChecked(AccountProfiles.globalSettings());globalRow.addView(global);details.addView(globalRow);
         TextView globalNote=new TextView(ui);globalNote.setText("Every account uses the main account's settings. Each account's own settings come back when this is off.");
-        globalNote.setPadding(0,0,0,pad/2);body.addView(globalNote);
+        globalNote.setPadding(0,0,0,pad/2);details.addView(globalNote);
         CheckBox syncLocation=new CheckBox(ui);syncLocation.setText("Sync location across accounts");
         syncLocation.setContentDescription("Sync location across accounts");syncLocation.setChecked(AccountProfiles.globalLocation());
-        body.addView(syncLocation);
+        details.addView(syncLocation);
         TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("Every account uses the main account's spoofed location. Each account's own saved location comes back when this is off.");
-        syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
-        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);
-        AccountProfileStore store=AccountProfiles.store();
-        java.util.List<AccountProfileStore.Profile> profiles=store==null?java.util.Collections.emptyList():store.list();
+        syncLocationNote.setPadding(0,0,0,pad/2);details.addView(syncLocationNote);
+        ScrollView scroll=new ScrollView(ui);
+        LinearLayout rows=new LinearLayout(ui);rows.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout content=searchable?new LinearLayout(ui):rows;
+        if(searchable)content.setOrientation(LinearLayout.VERTICAL);
+        scroll.addView(content);
         java.util.ArrayList<Button> switches=new java.util.ArrayList<>();
         java.util.LinkedHashMap<Button,String> deletions=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,TextView> labels=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,TextView> coordsMap=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,Button> mains=new java.util.LinkedHashMap<>();
         java.util.LinkedHashMap<String,String> names=new java.util.LinkedHashMap<>();
-        ProfileSearch search=profiles.size()>5?new ProfileSearch(body, rows, names):null;
+        ProfileSearch search=searchable?new ProfileSearch(body,content,rows,names):null;
+        if(searchable)content.addView(rows);
         body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Runnable marks=()->{for(java.util.Map.Entry<String,TextView> e:labels.entrySet())e.getValue().setText(title(e.getKey(),names.get(e.getKey())));
             for(java.util.Map.Entry<String,TextView> e:coordsMap.entrySet())bindCoords(store,e.getKey(),e.getValue());
@@ -71,8 +80,10 @@ final class AccountsDialog {
             String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,()->global.setChecked(!checked));});
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
             String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,()->syncLocation.setChecked(!checked));});
-        Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());body.addView(add);
-        Button reset=new Button(ui);reset.setText("Reset sign-in choices");body.addView(reset);
+        LinearLayout accountActions=searchable?content:body;
+        Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());accountActions.addView(add);
+        Button reset=new Button(ui);reset.setText("Reset sign-in choices");accountActions.addView(reset);
+        if(searchable)content.addView(details);
         reset.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Reset sign-in choices?")
             .setMessage("The game will restart and ask for your date of birth again. Enter your own date of birth to see the sign-in methods available to you.")
             .setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->AccountProfiles.resetSignIn()).show());
@@ -94,7 +105,7 @@ final class AccountsDialog {
     }
     /** Only changes visibility of existing profile views, never the account store or selection. */
     private static final class ProfileSearch implements TextWatcher {
-        private final LinearLayout rows;
+        private final LinearLayout rows,searchBar;
         private final java.util.Map<String,String> names;
         private final EditText field;
         private final Button clear;
@@ -102,11 +113,11 @@ final class AccountsDialog {
         private final TextView currentOutsideFilter;
         private final TextView empty;
 
-        ProfileSearch(LinearLayout body, LinearLayout rows, java.util.Map<String,String> names) {
+        ProfileSearch(LinearLayout body, LinearLayout content, LinearLayout rows, java.util.Map<String,String> names) {
             this.rows=rows;
             this.names=names;
             android.content.Context ui=body.getContext();
-            LinearLayout searchBar=new LinearLayout(ui);
+            searchBar=new LinearLayout(ui);
             searchBar.setOrientation(0);
             searchBar.setGravity(Gravity.CENTER_VERTICAL);
             field=new EditText(ui);
@@ -119,17 +130,17 @@ final class AccountsDialog {
             searchBar.addView(clear);
             body.addView(searchBar);
             matches=new TextView(ui);
-            body.addView(matches);
+            content.addView(matches);
             currentOutsideFilter=new TextView(ui);
-            body.addView(currentOutsideFilter);
+            content.addView(currentOutsideFilter);
             empty=new TextView(ui);
-            body.addView(empty);
+            content.addView(empty);
             field.addTextChangedListener(this);
         }
 
         void refresh() {
             boolean enabled=rows.getChildCount()>5;
-            field.setVisibility(enabled?View.VISIBLE:View.GONE);
+            searchBar.setVisibility(enabled?View.VISIBLE:View.GONE);
             String entered=field.getText().toString();
             clear.setVisibility(enabled&&!entered.isEmpty()?View.VISIBLE:View.GONE);
             String query=enabled?normalized(entered):"";
