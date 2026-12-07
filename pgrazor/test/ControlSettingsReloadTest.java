@@ -66,6 +66,21 @@ public final class ControlSettingsReloadTest {
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         load.invoke(null,app);
         if(Control.transferProtect()!=4)throw new AssertionError("Event-only protection was not preserved");
+        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / UI scale).
+        for(int validRadius:new int[]{32,96,0}){
+            java.util.Properties radiusProps=new java.util.Properties();
+            radiusProps.setProperty("joystickRadius",String.valueOf(validRadius));
+            Control.importSettings(app,radiusProps,9.3); Control.flushSettings(5000);
+            if(Control.joystickRadius()!=validRadius)throw new AssertionError("Valid joystick radius failed to reload: "+validRadius);
+        }
+        for(String badRadius:new String[]{"-1","31","97","120","abc",""}){
+            Control.setJoystickRadius(96); Control.flushSettings(5000);
+            java.util.Properties badProps=new java.util.Properties();
+            badProps.setProperty("joystickRadius",badRadius);
+            Control.importSettings(app,badProps,9.3); Control.flushSettings(5000);
+            if(Control.joystickRadius()!=0||!Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=56)
+                throw new AssertionError("Bad joystick radius did not fall back to default: "+badRadius);
+        }
         Control.setDarkTheme(false); Control.flushSettings(5000);
         Field writer=Control.class.getDeclaredField("settingsWriter"); writer.setAccessible(true);
         Object original=writer.get(null);
