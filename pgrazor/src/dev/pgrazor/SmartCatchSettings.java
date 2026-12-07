@@ -200,6 +200,12 @@ public final class SmartCatchSettings {
             }
             showLimits.run();gymSpin.setChecked(preferences.spinGyms());auto.setChecked(preferences.autoBall());
             for(int i=0;i<VgpTriggerPreferences.METRICS;i++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++)metricChecks[i][w].setChecked(triggers.metricEnabled(i,w));
+            // Collapsed while off; when on, a limit's off/on rows show only once that limit is ticked.
+            triggerOptions.setVisibility(triggers.enabled()?android.view.View.VISIBLE:android.view.View.GONE);
+            for(int i=0;i<VgpTriggerPreferences.METRICS;i++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){
+                int shown=triggers.metricEnabled(i,w)?android.view.View.VISIBLE:android.view.View.GONE;
+                offLimits[i][w].setVisibility(shown);onLimits[i][w].setVisibility(shown);
+            }
             SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());
             if(Control.vgpOverlay()&&preferences.enabled()){
                 SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);
