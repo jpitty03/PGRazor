@@ -751,6 +751,7 @@ export const featureGuides = [
       'Experimental. It is tested less widely than the regular APK, and native features can still fail to load on some devices.',
       'The game’s APK and signing certificate are not modified. The module only runs for the exact game version the release supports; on any other version PGRazor stays off.',
       'Your on or off choice survives module updates. Switching off leaves the module installed; remove it in your root manager to uninstall.',
+      'Unreleased: adds a PGRazor Quick Settings toggle tile to switch PGRazor on or off directly from Android Quick Settings.',
       'Logs, settings backups, and account switching work as in the regular build.',
       'PGRazor-Root-module.zip is the same module for installing through your root manager by hand.',
     ],
