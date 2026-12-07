@@ -637,6 +637,7 @@ final class SettingsPanel {
         storageIv = button(""); iv.addView(storageIv);
         storageIv.setOnClickListener(v -> { Control.setStorageIvMode(Control.nextIvMode(Control.storageIvMode())); host.refresh(); });
         ivStatus = caption(iv, "");
+        launch(iv, "Card format preview", () -> IvCardPreviewDialog.show(activity));
 
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
