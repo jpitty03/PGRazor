@@ -83,6 +83,10 @@ public final class VgpControllerTest {
         android.os.Handler.drain();
         check(!Control.vgpEnabled(),"Background switches VGP off");
         check(Control.vgpStatus().equals("App left foreground; tap VGP to start"),"Background reason shown");
+        check(Control.vgpStatusNeedsAttention(),"Backgrounding a running VGP shows the reason even with the pill off");
+        Control.suspendForBackground();
+        android.os.Handler.drain();
+        check(Control.vgpStatusNeedsAttention(),"A second background trip keeps that reason in view");
 
         // Returning to the foreground and turning the overlay off clears the runtime enable.
         foreground(true);
@@ -91,6 +95,10 @@ public final class VgpControllerTest {
         check(Control.vgpEnabled(),"Re-enabled after returning to foreground");
         Control.setVgpOverlay(false);
         check(!Control.vgpOverlay() && !Control.vgpEnabled(),"Overlay off clears active VGP");
+        Control.suspendForBackground();
+        android.os.Handler.drain();
+        check(!Control.vgpStatusNeedsAttention(),"Backgrounding while VGP is off does not force the status pill");
+        foreground(true);
 
         // Target marker state round-trips and rejects out-of-range coordinates without clobbering.
         Control.setVgpTarget(true,0.25,0.75,true);

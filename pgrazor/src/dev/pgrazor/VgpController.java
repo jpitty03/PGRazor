@@ -30,6 +30,9 @@ final class VgpController {
     private final Object lock = new Object();
     /** Sticky reason for the current VGP pause/refusal; takes priority over native status when set. */
     private volatile String guardReason = "";
+    private static final String LEFT_FOREGROUND = "App left foreground; tap VGP to start";
+    /** The foreground reason is only worth forcing into view when VGP was actually on. */
+    private volatile boolean suspendedWhileOn;
     private volatile String status = "Waiting for VGP support";
     private volatile float targetX, targetY;
     private volatile long targetAt;
@@ -120,7 +123,7 @@ final class VgpController {
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
     String status() { String reason=guardReason; return reason.length()>0?reason:status; }
     /** A cooldown refusal or pause the player needs to see even with the status pill hidden. */
-    boolean hasGuardReason() { return guardReason.length()>0; }
+    boolean hasGuardReason() { String reason=guardReason; return reason.length()>0&&(!reason.equals(LEFT_FOREGROUND)||suspendedWhileOn); }
 
     void setTarget(boolean visible,double x,double y,boolean spin) {
         if(!visible){if(targetAt>0)targetAt=Math.min(targetAt,SystemClock.elapsedRealtime()-600);return;}
@@ -149,6 +152,6 @@ final class VgpController {
     }
     /** Losing the foreground switches VGP off, clears any target, and never auto-resumes. */
     void suspend() {
-        synchronized(lock){enabledWriter.accept(false);targetAt=0;guardReason="App left foreground; tap VGP to start";}
+        synchronized(lock){suspendedWhileOn=enabled.getAsBoolean()||(suspendedWhileOn&&LEFT_FOREGROUND.equals(guardReason));enabledWriter.accept(false);targetAt=0;guardReason=LEFT_FOREGROUND;}
     }
 }
