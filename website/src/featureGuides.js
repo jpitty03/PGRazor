@@ -242,7 +242,7 @@ export const featureGuides = [
       'Catching, transfer, and protection rules follow your existing settings.',
       'VGP can keep working through in-game menus such as Pokémon storage using already-loaded spawns; a manual wild encounter still pauses it.',
       'Drag the VGP icon to reposition it; the status label follows the icon.',
-      'Unreleased: tap the VGP status pill to hide it while keeping the VGP button visible; re-enable it under Settings > Go Plus, Stops & Items > Virtual Go Plus > VGP status overlay.',
+      'Unreleased: turn off VGP status overlay (Settings > Go Plus, Stops & Items > Virtual Go Plus) to hide the status label under the VGP button; it still appears while VGP+ is paused, for example by a cooldown.',
     ],
   },
   {

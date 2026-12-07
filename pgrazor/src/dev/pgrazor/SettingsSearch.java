@@ -180,7 +180,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
         put(DESCRIPTIONS, "VGP overlay", "Show the Virtual Go Plus button and status on the map.");
-        put(DESCRIPTIONS, "VGP status overlay", "Show the Virtual Go Plus status pill under the VGP button.");
+        put(DESCRIPTIONS, "VGP status overlay", "Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused.");
         put(DESCRIPTIONS, "VGP+ mode", "Extended Virtual Go Plus ball, berry and throw control.");
         put(DESCRIPTIONS, "VGP+ auto ball", "Pick a ball by catch chance for VGP+.");
         put(DESCRIPTIONS, "VGP+ auto ball target", "Catch chance target used by VGP+ auto ball.");

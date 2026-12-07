@@ -650,7 +650,7 @@ final class SettingsPanel {
         LinearLayout vgpC=group(page,"Virtual Go Plus");
         vgpSwitch=switchRow(vgpC,"VGP overlay");vgpSwitch.setChecked(Control.vgpOverlay());
         vgpSwitch.setOnCheckedChangeListener((b,checked)->{if(checked!=Control.vgpOverlay())Control.setVgpOverlay(checked);host.refresh();});
-        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button; tap the status pill to hide it");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
+        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused or refused for a reason.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
         vgpStatusToggle.setOnClickListener(v->{Control.setVgpStatusOverlay(vgpStatusToggle.isChecked());host.refresh();});
         String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications"};
         for(int i=0;i<3;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptions()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);

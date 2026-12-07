@@ -4,7 +4,7 @@
 
 ### New features
 
-- **VGP status overlay toggle:** Tap the Virtual Go Plus status pill on-screen to hide it while keeping the VGP button visible, and show it again under **Settings > Go Plus, Stops & Items > Virtual Go Plus > VGP status overlay**.
+- **VGP status overlay:** The status line under the VGP button can be turned off in Settings > Go Plus, Stops & Items > Virtual Go Plus. It still appears while VGP+ is paused, for example by a cooldown or an auto-off limit.
 
 ### Improvements & fixes
 

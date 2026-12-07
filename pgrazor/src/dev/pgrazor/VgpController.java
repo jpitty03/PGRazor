@@ -119,6 +119,8 @@ final class VgpController {
     void setStatus(String value) { status = value; }
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
     String status() { String reason=guardReason; return reason.length()>0?reason:status; }
+    /** A cooldown refusal or pause the player needs to see even with the status pill hidden. */
+    boolean hasGuardReason() { return guardReason.length()>0; }
 
     void setTarget(boolean visible,double x,double y,boolean spin) {
         if(!visible){if(targetAt>0)targetAt=Math.min(targetAt,SystemClock.elapsedRealtime()-600);return;}

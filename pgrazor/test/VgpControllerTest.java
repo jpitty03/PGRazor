@@ -66,12 +66,14 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused during live cooldown");
         check(Control.vgpStatus().equals("Cooldown active; tap VGP after it clears"),"Refusal reason shown");
+        check(Control.vgpStatusNeedsAttention(),"A refusal shows the status pill even when it is turned off");
         check(logged("vgp-cooldown-guard","Enable refused; cooldown active"),"Refusal logged");
 
         // Disarming the guard clears the lingering reason; status falls back to the native text.
         Control.setVgpStatus("Ready");
         Control.setVgpStopOnCooldown(false);
         check(Control.vgpStatus().equals("Ready"),"Disarming clears guard reason");
+        check(!Control.vgpStatusNeedsAttention(),"No reason, no forced status pill");
 
         // Background switches VGP off with its own reason and never auto-resumes.
         Cooldown.remaining=0;
