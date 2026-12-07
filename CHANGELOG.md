@@ -15,6 +15,8 @@
 - **Settings backup:** Backups now include Always Hit and the field research automation settings (auto-claim, auto-delete with its selected tasks, and auto-catch research encounters). They also keep where you moved the automation, buddy, catch chance, encounter counter, in-game Routes, Shiny Scanner and Shundo Sniper overlays. The backup screen's heading is no longer hidden under the title bar.
 - **Research task list:** A task keeps its description when the game reports it again without text, instead of showing its internal name.
 
+- **Joystick:** a redesigned transparent instrument disc — hairline rim, faint travel ring, four cardinal ticks and a translucent accent knob — so it stays readable without hiding the game.
+
 ## v0.3.14
 
 [Full release notes](docs/releases/v0.3.14.md)
