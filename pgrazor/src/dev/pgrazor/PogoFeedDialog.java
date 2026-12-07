@@ -14,6 +14,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -74,6 +75,7 @@ public final class PogoFeedDialog {
     private static final java.util.Set<String> NEW_IDS = new java.util.HashSet<>();
     private static boolean storeLoaded;
     private static final String STORE_KEY = "found_pokemon_v1";
+    private static final String TWO_PANE_PREF = "twoPanePreview";
 
     /** Entry point wired by the coordinator from the quick menu / {@link Pad}. */
     public static void show(Activity activity) {
@@ -159,6 +161,7 @@ public final class PogoFeedDialog {
         private Button globalBtn;
         private EditText radiusInput;
         private TextView feedStatus;
+        private Button compareLoaded;
 
         Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
@@ -217,7 +220,7 @@ public final class PogoFeedDialog {
 
         private void render() {
             root.removeAllViews();
-            feedStatus = null; modeButtons = null; globalBtn = null; radiusInput = null;
+            feedStatus = null; compareLoaded = null; modeButtons = null; globalBtn = null; radiusInput = null;
             radiusRow = filtersRow = intervalRow = null; feedCards.clear(); feedHeaders.clear();
             if (showingLogin) buildLogin(); else buildFeed();
             // The game's round close button, centred at the bottom of the page.
@@ -610,6 +613,16 @@ public final class PogoFeedDialog {
             account.setOnClickListener(v -> logout());
             for (Button row : new Button[]{radiusRow, filtersRow, intervalRow, account})
                 search.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            FeedUi.RowButton paneOption = (FeedUi.RowButton) FeedUi.button(ui, "Two-pane preview");
+            paneOption.setValue(prefs.getBoolean(TWO_PANE_PREF, false) ? "On" : "Off");
+            paneOption.setOnClickListener(v -> {
+                boolean enable = !prefs.getBoolean(TWO_PANE_PREF, false);
+                prefs.edit().putBoolean(TWO_PANE_PREF, enable).apply();
+                paneOption.setValue(enable ? "On" : "Off");
+                updateStatus();
+                if (enable && !canCompareLoaded()) toast("Two-pane preview needs loaded results and a wider window.");
+            });
+            search.addView(paneOption, new LinearLayout.LayoutParams(-1, -2));
             feedStatus = label("", 12);
             feedStatus.setPadding(0, dp(2), 0, dp(10));
             search.addView(feedStatus);
@@ -617,6 +630,9 @@ public final class PogoFeedDialog {
 
             // RESULTS: its own header (with Refresh); the rows below form one white card.
             top.addView(header("Results", "↻ Refresh", this::requestFetch));
+            compareLoaded = button("Compare loaded results");
+            compareLoaded.setOnClickListener(v -> openLoadedComparison());
+            top.addView(compareLoaded, new LinearLayout.LayoutParams(-1, -2));
             ListView list = new ListView(ui);
             list.setDivider(null); // rows draw their own inset hairline inside the card
             list.setVerticalScrollBarEnabled(false);
@@ -647,6 +663,62 @@ public final class PogoFeedDialog {
             adapter.notifyDataSetChanged();
             updateStatus();
             if (!manualMode) requestFetch(); // first load immediately on entering the feed (Auto only)
+        }
+
+        private boolean canCompareLoaded() {
+            return FeedPaneSnapshot.canShow(prefs.getBoolean(TWO_PANE_PREF, false),
+                    ui.getResources().getConfiguration().screenWidthDp, visible.size());
+        }
+
+        /** Freeze the labels already displayed in this list; never look up or act on a result here. */
+        private void openLoadedComparison() {
+            if (closed || showingLogin || !canCompareLoaded()) return;
+            List<String> names = new ArrayList<>();
+            for (PogoFeedData.Entry entry : visible) names.add(entry.name);
+            FeedPaneSnapshot snapshot = new FeedPaneSnapshot(names);
+            LinearLayout body = new LinearLayout(ui);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setPadding(dp(12), dp(8), dp(12), dp(8));
+            body.addView(label("Already loaded results · read-only", 13));
+            LinearLayout panes = new LinearLayout(ui);
+            panes.setOrientation(LinearLayout.HORIZONTAL);
+            body.addView(panes, new LinearLayout.LayoutParams(-1, 0, 1));
+            addPreviewPane(panes, "Feed order", snapshot.feedOrder);
+            addPreviewPane(panes, "Name A–Z", snapshot.nameOrder);
+            AlertDialog preview = new AlertDialog.Builder(ui)
+                    .setTitle("Compare loaded results")
+                    .setView(body)
+                    .setPositiveButton("Close", null)
+                    .create();
+            trackOwn(preview);
+            preview.setOnShowListener(d -> {
+                FeedTheme.fullScreen(preview);
+                FeedTheme.style(body);
+                FeedTheme.styleButtons(preview);
+            });
+            preview.show();
+        }
+
+        private void addPreviewPane(LinearLayout panes, String title, List<String> names) {
+            LinearLayout column = new LinearLayout(ui);
+            column.setOrientation(LinearLayout.VERTICAL);
+            column.setPadding(dp(6), dp(4), dp(6), 0);
+            panes.addView(column, new LinearLayout.LayoutParams(0, -1, 1));
+            TextView heading = label(title, 16);
+            heading.setAccessibilityHeading(true);
+            column.addView(heading);
+            ListView list = new ListView(ui);
+            list.setAdapter(new ArrayAdapter<String>(ui, android.R.layout.simple_list_item_1, names) {
+                @Override public boolean areAllItemsEnabled() { return false; }
+                @Override public boolean isEnabled(int position) { return false; }
+                @Override public View getView(int position, View convertView, ViewGroup parent) {
+                    TextView row = (TextView) super.getView(position, convertView, parent);
+                    row.setTextColor(FeedTheme.ink());
+                    row.setTextSize(14);
+                    return row;
+                }
+            });
+            column.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
         }
 
         // ------------------------------------------------------------------ filters
@@ -1137,6 +1209,7 @@ public final class PogoFeedDialog {
         }
 
         private void updateStatus() {
+            if (compareLoaded != null) compareLoaded.setVisibility(canCompareLoaded() ? View.VISIBLE : View.GONE);
             if (feedStatus == null) return;
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) {
