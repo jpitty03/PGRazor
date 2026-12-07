@@ -713,9 +713,9 @@ public final class Control {
         return true;
     }
     public static boolean concealUsername(){return concealUsername;}
-    public static void setConcealUsername(boolean on){concealUsername=on;saveSettings();event("conceal-username",on?"ON ("+concealUsernameText+")":"OFF");}
+    public static void setConcealUsername(boolean on){concealUsername=on;saveSettings();event("conceal-username",on?"ON":"OFF");}
     public static String concealUsernameText(){return concealUsernameText;}
-    public static void setConcealUsernameText(String value){if(!validConcealUsernameText(value)||value.equals(concealUsernameText))return;concealUsernameText=value;saveSettings();event("conceal-username-text",value);}
+    public static void setConcealUsernameText(String value){if(!validConcealUsernameText(value)||value.equals(concealUsernameText))return;concealUsernameText=value;saveSettings();event("conceal-username-text","changed");}
     public static String concealUsernameConfig(){return "U2|"+(concealUsername?1:0)+"|"+concealUsernameText;}
     public static boolean catchChanceShown(){return catchChanceShown;}
     public static void setCatchChanceShown(boolean shown){catchChanceShown=shown;saveSettings();event("catch-chance-overlay",shown?"ON":"OFF");}
@@ -1497,6 +1497,7 @@ public final class Control {
             result.remove("itemCatalog"); // Derived inventory catalog, not a user preference.
             result.remove("researchCatalog");
             result.remove("researchCatalogFormat");
+            result.remove("concealUsernameText");
             return result;
         }
     }
@@ -1823,17 +1824,8 @@ public final class Control {
             for(File source:files){
                 if(source.equals(logFile))continue;
                 if(count++>=6)break;
-                try(RandomAccessFile in=new RandomAccessFile(source,"r");FileOutputStream out=new FileOutputStream(new File(destination,source.getName()))){
-                    long remaining=Math.min(in.length(),524288L);in.seek(in.length()-remaining);
-                    byte[] buffer=new byte[8192];
-                    while(remaining>0){int n=in.read(buffer,0,(int)Math.min(buffer.length,remaining));if(n<0)break;out.write(buffer,0,n);remaining-=n;}
-                }
-                // Bound retained legacy sessions after their recent tail is exported.
-                if(source.length()>1048576L){
-                    try(RandomAccessFile old=new RandomAccessFile(source,"rw")){
-                        byte[] tail=new byte[524288];old.seek(old.length()-tail.length);old.readFully(tail);
-                        old.seek(0);old.write(tail);old.setLength(tail.length);
-                    }
+                try(FileOutputStream out=new FileOutputStream(new File(destination,source.getName()))){
+                    DiagnosticLog.copyTail(source,out,524288L);
                 }
             }
             synchronized(logLock){pruneLogs(new File(app.getFilesDir(),"pgrazor-logs"),logFile,6);}

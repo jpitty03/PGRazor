@@ -65,14 +65,18 @@ public final class LogExport {
         if(current!=null&&!current.getAbsoluteFile().getParentFile().equals(picked.getAbsoluteFile().getParentFile()))return current;
         return picked;
     }
+    static void writeExport(InputStream log,String name,byte[] settings,OutputStream destination)throws IOException{
+        if(settings==null)DiagnosticLog.copy(log,destination);
+        else bundle(log,name,settings,destination);
+    }
+
     static void bundle(InputStream log,String logName,byte[] settings,OutputStream destination) throws IOException {
         // The caller owns the provider stream; close the compressor without closing that stream.
         try(ZipOutputStream zip=new ZipOutputStream(new FilterOutputStream(destination) {
             @Override public void close()throws IOException{flush();}
         })) {
             zip.putNextEntry(new ZipEntry(logName));
-            byte[] buffer=new byte[8192];int n;
-            while((n=log.read(buffer))!=-1)zip.write(buffer,0,n);
+            DiagnosticLog.copy(log,zip);
             zip.closeEntry();zip.putNextEntry(new ZipEntry("settings.json"));
             zip.write(settings);zip.closeEntry();zip.finish();zip.flush();
         }
@@ -89,11 +93,7 @@ public final class LogExport {
                 if(out==null) throw new IOException("Document provider returned no output stream");
                 // Digest the actual archive bytes, including the ZIP directory, before read-back verification.
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(in,file.getName(),settings,counted);
-                else {
-                    byte[] buffer=new byte[8192]; int n;
-                    while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
-                }
+                writeExport(in,file.getName(),settings,counted);
                 count=counted.count;
                 out.flush();
             }
@@ -132,11 +132,7 @@ public final class LogExport {
             Control.event("export-start",dest.getAbsolutePath());
             try(InputStream in=new FileInputStream(file); OutputStream out=new FileOutputStream(temp)) {
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(in,file.getName(),settings,counted);
-                else {
-                    byte[] buffer=new byte[8192]; int n;
-                    while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
-                }
+                writeExport(in,file.getName(),settings,counted);
                 count=counted.count;
                 out.flush();
             }

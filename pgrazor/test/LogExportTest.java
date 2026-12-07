@@ -2,6 +2,8 @@ package dev.pgrazor;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.security.DigestOutputStream;
+import java.security.MessageDigest;
 import java.util.*;
 import java.util.zip.*;
 import org.json.JSONObject;
@@ -29,6 +31,29 @@ public final class LogExportTest {
                 if(!Arrays.equals(data.toByteArray(),name.endsWith(".txt")?log:json))throw new AssertionError("Archive content");
             }
             if(zip.getNextEntry()!=null)throw new AssertionError("Unexpected entry");
+        }
+        String stamp="2026-12-07T10:00:00.000+05:30 ";
+        String unrelated=stamp+"[test] literal [conceal-username-text] stays ☃\r\n";
+        // Split the first sensitive event tag at the 8192-byte buffer boundary.
+        String padding="x".repeat(8192-stamp.length()-10-2)+"\r\n";
+        String legacy=padding+stamp+"[conceal-username-text] FirstFixture\r\n"+unrelated
+                +"[retained-context] "+stamp+"[conceal-username] ON (SecondFixture)";
+        byte[] original=legacy.getBytes(StandardCharsets.UTF_8);
+        byte[] expected=(padding+stamp+"[conceal-username-text] changed\r\n"+unrelated
+                +"[retained-context] "+stamp+"[conceal-username] ON").getBytes(StandardCharsets.UTF_8);
+        bytes.reset();
+        MessageDigest digest=MessageDigest.getInstance("SHA-256");
+        LogExport.writeExport(new ByteArrayInputStream(original),"session.txt",null,new DigestOutputStream(bytes,digest));
+        if(!Arrays.equals(expected,bytes.toByteArray())||
+                !Arrays.equals(digest.digest(),MessageDigest.getInstance("SHA-256").digest(expected)))
+            throw new AssertionError("plain export content or digest");
+        bytes.reset();
+        LogExport.writeExport(new ByteArrayInputStream(original),"session.txt",json,bytes);
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            if(!"session.txt".equals(zip.getNextEntry().getName())||!Arrays.equals(zip.readAllBytes(),expected))
+                throw new AssertionError("legacy label or damaged unrelated record in ZIP");
+            if(!"settings.json".equals(zip.getNextEntry().getName())||!Arrays.equals(zip.readAllBytes(),json))
+                throw new AssertionError("settings entry changed");
         }
         // The game can restart while the file picker is open: the save keeps the log picked before it.
         File dir=java.nio.file.Files.createTempDirectory("pgrazor-logs").toFile(),other=java.nio.file.Files.createTempDirectory("pgrazor-other").toFile();
