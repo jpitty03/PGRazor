@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.15
+
+[Full release notes](docs/releases/v0.3.15.md)
+
 ### New features
 
 - **VGP status overlay:** The status line under the VGP button can now be turned off.
@@ -24,6 +28,12 @@
 - **Evolve first candy limit:** Skip evolutions that cost more than a set amount of candy.
 - **Settings backup:** Now includes Always Hit, research automation and overlay positions.
 - **Research task list:** Tasks keep their description instead of showing an internal name.
+
+### Contributors
+
+- Thanks to [@7sarus](https://github.com/7sarus) for the VGP status overlay switch ([#46](https://github.com/jpitty03/PGRazor/pull/46)), joystick size ([#32](https://github.com/jpitty03/PGRazor/pull/32)) and the Root installer status and log ([#54](https://github.com/jpitty03/PGRazor/pull/54)).
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the joystick redesign ([#48](https://github.com/jpitty03/PGRazor/pull/48)).
+- Thanks to [@voidfrz](https://github.com/voidfrz) for the VGP+ auto off/on triggers ([#37](https://github.com/jpitty03/PGRazor/pull/37)).
 
 ## v0.3.14
 
