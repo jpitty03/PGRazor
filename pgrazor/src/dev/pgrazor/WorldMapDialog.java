@@ -145,6 +145,9 @@ public final class WorldMapDialog {
             layers.addView(roads,new LinearLayout.LayoutParams(0,-2,1.35f));
         }
         layout.addView(layers);
+        if (walk != null) {
+            layout.addView(label(ui, "With Follow roads on, your position and destination are sent to openstreetmap.de and project-osrm.org.", 11));
+        }
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
         PlaceUi places = new PlaceUi(activity, ui, map, saved);

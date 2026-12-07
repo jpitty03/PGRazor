@@ -18,7 +18,7 @@ export const featureGuides = [
       'Zero speed pauses travel; selecting another speed resumes it.',
       'Show joystick, under Location & movement, toggles the handle; the panel behind it is intentionally transparent.',
       'Unreleased: long-press the joystick centre for 1.5s and drag in a direction to lock steering with haptic feedback. Long-press the padlock icon to unlock.',
-      'Unreleased: Game map tap adds Walk via roads and Walk via roads / double tap teleport modes that follow OSRM roads, with a Follow roads checkbox in the World map dialog. Falls back to a straight line when no road route is found.',
+      'Unreleased: Game map tap adds Walk via roads and Walk via roads / double tap teleport modes that follow streets, with a Follow roads checkbox in the World map dialog. Sends your position and destination to openstreetmap.de and project-osrm.org; falls back to a straight line when no road route is found.',
       'Disabling spoofing returns the device to its normal location and stops simulated movement.',
       'Adventure Sync prompts are dismissed automatically only while spoofing is on and the app has no Android location permission.',
       'Spawn booster (80 m), under Game map, is an optional, experimental toggle that widens the nearby spawn range; it appears only when the game supports it and does not prove a server-side bonus. It can cause lag in busy areas with many nearby Pokémon, so turn it off if the game stutters.',

@@ -874,7 +874,11 @@ public final class Control {
     public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=5 ? mode : 0; cancelRoadWalk(); saveSettings(); event("map-tap-mode",""+mapTapMode); }
     public static boolean mapTapAllowed() { return desiredEnabled && mapTapMode!=0 && mapTapReady() && hostLive(); }
     public static long beginRoadWalk() { return roadWalkSeq.incrementAndGet(); }
-    public static void cancelRoadWalk() { roadWalkSeq.incrementAndGet(); }
+    public static void cancelRoadWalk() {
+        roadWalkSeq.incrementAndGet();
+        RoadRouter.shared().cancelPending();
+        Pad.cancelRoadToast();
+    }
     public static boolean roadWalkCurrent(long seq, long engineGen) { return roadWalkSeq.get()==seq && engine.routeGeneration()==engineGen && desiredEnabled && foreground && canEnable(); }
     static void releaseActiveJoystick() { Pad current=pad; if(current!=null)current.releaseJoystick(); }
     static void refreshPad() { Pad current=pad; if(current!=null)current.refresh(); }

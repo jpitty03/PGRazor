@@ -20,6 +20,7 @@ public final class Pad {
     private View unhideWatcher;
     private boolean overlaysHidden;
     private static java.lang.ref.WeakReference<Toast> roadToast = new java.lang.ref.WeakReference<>(null);
+    private static final java.util.concurrent.atomic.AtomicLong roadToastSeq = new java.util.concurrent.atomic.AtomicLong();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -589,8 +590,6 @@ public final class Pad {
     }
     void confirmMapTeleport(double latitude,double longitude,int mode,int epoch) {
         Control.cancelRoadWalk();
-        RoadRouter.shared().cancelPending();
-        cancelRoadToast();
         TeleportDialog.confirm(activity,latitude,longitude,(lat,lon)->{
             if(closed||!Control.mapTapAllowed()||mode!=Control.mapTapMode()||epoch!=Control.mapTapEpoch()||Control.engine.activeRouteToken()!=0) {
                 Toast.makeText(activity,"Map-tap settings changed; tap the map again.",Toast.LENGTH_SHORT).show();return true;
@@ -649,15 +648,22 @@ public final class Pad {
             }));
     }
     private static void showRoadToast(Activity activity, String message) {
+        roadToastSeq.incrementAndGet();
         Toast prev = roadToast.get();
         if (prev != null) prev.cancel();
         Toast next = Toast.makeText(activity, message, Toast.LENGTH_SHORT);
         roadToast = new java.lang.ref.WeakReference<>(next);
         next.show();
     }
-    private static void cancelRoadToast() {
-        Toast prev = roadToast.get();
-        if (prev != null) { prev.cancel(); roadToast.clear(); }
+    static void cancelRoadToast() {
+        final long seq = roadToastSeq.incrementAndGet();
+        Runnable clear = () -> {
+            if (roadToastSeq.get() != seq) return;
+            Toast prev = roadToast.get();
+            if (prev != null) { prev.cancel(); roadToast.clear(); }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) clear.run();
+        else MAIN_HANDLER.post(clear);
     }
     private boolean quickWalk(double latitude,double longitude) {
         if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}
@@ -669,7 +675,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
-        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground(); RoadRouter.shared().cancelPending(); cancelRoadToast(); // leaving the game ends any walk, as before
+        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground(); // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}

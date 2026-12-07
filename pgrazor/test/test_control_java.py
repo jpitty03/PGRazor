@@ -148,7 +148,7 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public int releases,roadCalls,teleCalls,refreshes,lastRoadMode,lastRoadEpoch; public double lastRoadLat,lastRoadLon; public Pad(android.app.Activity a){activity=a;} public void close(){} public void refresh(){refreshes++;} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleCalls++;} public void releaseJoystick(){releases++;} public void walkViaRoads(double lat,double lon,int mode,int epoch){roadCalls++;lastRoadLat=lat;lastRoadLon=lon;lastRoadMode=mode;lastRoadEpoch=epoch;}}''',
+public class Pad {public final android.app.Activity activity; public int releases,roadCalls,teleCalls,refreshes,lastRoadMode,lastRoadEpoch; public static int toastCancels; public double lastRoadLat,lastRoadLon; public Pad(android.app.Activity a){activity=a;} public void close(){} public void refresh(){refreshes++;} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleCalls++;} public void releaseJoystick(){releases++;} public void walkViaRoads(double lat,double lon,int mode,int epoch){roadCalls++;lastRoadLat=lat;lastRoadLon=lon;lastRoadMode=mode;lastRoadEpoch=epoch;} public static void cancelRoadToast(){toastCancels++;}}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
@@ -268,6 +268,10 @@ public final class ControlMapTapTest {
   Control.applyMapTap(13.0,57.0,1,Control.mapTapEpoch(),android.os.SystemClock.elapsedRealtime());
   android.os.Handler.drain();
   check(p.releases==3&&Control.engine.walking&&Control.engine.targetLatitude==13.0,"mode 1 releases joystick before walkTo");
+  long seqBeforeCancel=RoadRouter.shared().pendingSeq();
+  int toastsBeforeCancel=Pad.toastCancels;
+  Control.cancelRoadWalk();
+  check(RoadRouter.shared().pendingSeq()>seqBeforeCancel&&Pad.toastCancels==toastsBeforeCancel+1,"cancelRoadWalk cancels RoadRouter pending request and hides toast");
   long s=Control.beginRoadWalk(),g=Control.engine.routeGeneration();
   check(Control.roadWalkCurrent(s,g),"fresh road walk token valid");
   Control.engine.input(1,0);check(!Control.roadWalkCurrent(s,g),"joystick input invalidates pending road walk");
@@ -316,7 +320,7 @@ class ControlJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
-                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
+                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'RoadRouter.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',

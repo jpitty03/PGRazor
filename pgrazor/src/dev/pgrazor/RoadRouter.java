@@ -35,13 +35,15 @@ public final class RoadRouter {
     static final String[] SINGLE_GRAPH_PROFILES = {"driving"};
 
     static final int ATTEMPT_TIMEOUT_MS = 2500;
-    static final long TOTAL_BUDGET_MS = 10_000L;
+    static final long TOTAL_BUDGET_MS = 12_000L;
+    static final long MIN_REQUEST_GAP_MS = 1000L;
+    static final double MAX_ROUTE_METERS = 50_000.0;
     static final double BISECTION_MIN_METERS = 2500.0;
     static final double BISECTION_MAX_METERS = 25_000.0;
-    static final int BISECTION_MAX_DEPTH = 2;
+    static final int BISECTION_MAX_DEPTH = 1;
+    static final int BISECTION_MAX_REQUESTS = 4;
     static final int CACHE_MAX = 64;
     static final long CACHE_TTL_MS = 3_600_000L;
-    static final long[] BACKOFF_MS = {200L, 400L, 700L, 1000L};
     static final long COOLDOWN_RATE_LIMIT_MS = 60_000L;
     static final long COOLDOWN_SERVER_ERROR_MS = 30_000L;
     static final long COOLDOWN_MAX_MS = 300_000L;
@@ -67,6 +69,11 @@ public final class RoadRouter {
     /** Cancel probe checked between ladder steps and during bisection. */
     public interface CancelProbe {
         boolean isCancelled();
+    }
+
+    /** Pacing sleep seam so tests can verify request spacing without real wall-clock waits. */
+    interface Sleeper {
+        boolean sleep(long ms, CancelProbe cancelled);
     }
 
     public static final class Response {
@@ -138,8 +145,10 @@ public final class RoadRouter {
 
     private final Transport transport;
     private final Clock clock;
+    private final Sleeper sleeper;
     private final Backend[] backends;
     private final Map<String, Long> cooldownUntil = new HashMap<>();
+    private final Map<String, Long> lastRequestAt = new HashMap<>();
     private final Map<String, CachedRoute> cache = new LinkedHashMap<String, CachedRoute>(CACHE_MAX, 0.75f, true) {
         protected boolean removeEldestEntry(Map.Entry<String, CachedRoute> eldest) { return size() > CACHE_MAX; }
     };
@@ -158,21 +167,33 @@ public final class RoadRouter {
 
     public RoadRouter() {
         this.clock = System::currentTimeMillis;
+        this.sleeper = RoadRouter::sleepCancellable;
         this.backends = DEFAULT_BACKENDS;
         this.transport = url -> fetchHttp(url, activeConnection);
     }
 
     RoadRouter(Transport transport, Clock clock) {
-        this(transport, clock, DEFAULT_BACKENDS);
+        this(transport, clock, DEFAULT_BACKENDS, RoadRouter::sleepCancellable);
+    }
+
+    RoadRouter(Transport transport, Clock clock, Sleeper sleeper) {
+        this(transport, clock, DEFAULT_BACKENDS, sleeper);
     }
 
     RoadRouter(Transport transport, Clock clock, Backend[] backends) {
+        this(transport, clock, backends, RoadRouter::sleepCancellable);
+    }
+
+    RoadRouter(Transport transport, Clock clock, Backend[] backends, Sleeper sleeper) {
         this.transport = transport;
         this.clock = clock;
         this.backends = backends;
+        this.sleeper = sleeper;
     }
 
     public static RoadRouter shared() { return SHARED; }
+
+    long pendingSeq() { return asyncSeq.get(); }
 
     /** Supersedes any previous in-flight HTTP call and returns the new sequence token. */
     public long cancelPending() {
@@ -211,6 +232,9 @@ public final class RoadRouter {
         if (directMeters < 2.0) {
             return Result.road(new double[][]{{toLat, toLon}});
         }
+        if (directMeters > MAX_ROUTE_METERS) {
+            return Result.straightFallback(toLat, toLon, "too far");
+        }
         String key = cacheKey(fromLat, fromLon, toLat, toLon);
         long now = clock.nowMs();
         synchronized (cache) {
@@ -236,14 +260,16 @@ public final class RoadRouter {
             CachedRoute stale = cache.get(key);
             if (stale != null) return Result.road(copyWithDestination(stale.waypoints, toLat, toLon));
         }
-        if (!isCancelled(cancelled) && clock.nowMs() < deadline
+        if (!isCancelled(cancelled) && (failure == null || !"cancelled".equals(failure.reason))
+                && clock.nowMs() < deadline
                 && directMeters > BISECTION_MIN_METERS && directMeters <= BISECTION_MAX_METERS) {
-            try {
-                List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, deadline, cancelled);
-                if (bisected != null && !bisected.isEmpty()) {
-                    return Result.road(prepareWaypoints(bisected, toLat, toLon));
-                }
-            } catch (RouteFailure ignored) {}
+            List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, deadline,
+                new int[]{BISECTION_MAX_REQUESTS}, cancelled);
+            if (bisected != null && !bisected.isEmpty()) {
+                double[][] capped = prepareWaypoints(bisected, toLat, toLon);
+                synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
+                return Result.road(capped);
+            }
         }
         return Result.straightFallback(toLat, toLon, failure != null ? failure.reason : "network unavailable");
     }
@@ -253,7 +279,6 @@ public final class RoadRouter {
         double aLat = fromLat, aLon = fromLon, bLat = toLat, bLon = toLon;
         boolean snapped = false;
         RouteFailure last = null;
-        int waits = 0;
 
         for (int b = 0; b < backends.length; b++) {
             Backend backend = backends[b];
@@ -267,36 +292,30 @@ public final class RoadRouter {
                 if (isCoolingDown(base)) continue;
 
                 try {
-                    return requestRoute(base, profile, aLat, aLon, bLat, bLon);
+                    return requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
                 } catch (RouteFailure err) {
                     last = err;
+                    if (isCancelled(cancelled)) throw err;
                     if (!snapped && err.noSegment) {
                         snapped = true;
-                        double[] snapA = snapNearest(base, profile, aLat, aLon);
-                        double[] snapB = snapNearest(base, profile, bLat, bLon);
+                        double[] snapA = snapNearest(base, profile, aLat, aLon, deadline, cancelled);
+                        if (isCancelled(cancelled)) throw last;
+                        double[] snapB = snapNearest(base, profile, bLat, bLon, deadline, cancelled);
+                        if (isCancelled(cancelled)) throw last;
                         boolean moved = Math.abs(snapA[0] - aLat) > 1e-7 || Math.abs(snapA[1] - aLon) > 1e-7
                             || Math.abs(snapB[0] - bLat) > 1e-7 || Math.abs(snapB[1] - bLon) > 1e-7;
                         aLat = snapA[0]; aLon = snapA[1];
                         bLat = snapB[0]; bLon = snapB[1];
                         if (moved) {
                             try {
-                                return requestRoute(base, profile, aLat, aLon, bLat, bLon);
+                                return requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
                             } catch (RouteFailure retryErr) {
                                 last = retryErr;
+                                if (isCancelled(cancelled)) throw retryErr;
                             }
                         }
                     }
                     if (backend.singleGraph) break;
-                    boolean hasMore = (p + 1 < profiles.length) || (b + 1 < backends.length);
-                    if (!hasMore) break;
-                    long remaining = deadline - clock.nowMs();
-                    if (remaining <= 0) break;
-                    long wait = last.waitHintMs > 0
-                        ? Math.min(last.waitHintMs, Math.min(2000L, remaining))
-                        : Math.min(BACKOFF_MS[Math.min(waits++, BACKOFF_MS.length - 1)], remaining);
-                    if (wait > 0 && sleepCancellable(wait, cancelled)) {
-                        throw last;
-                    }
                 }
             }
         }
@@ -304,34 +323,44 @@ public final class RoadRouter {
     }
 
     private List<double[]> bisect(double aLat, double aLon, double bLat, double bLon,
-                                  int depth, long deadline, CancelProbe cancelled) throws RouteFailure {
-        if (isCancelled(cancelled) || clock.nowMs() >= deadline) {
-            return Arrays.asList(new double[]{aLat, aLon}, new double[]{bLat, bLon});
+                                  int depth, long deadline, int[] reqBudget, CancelProbe cancelled) {
+        if (isCancelled(cancelled) || clock.nowMs() >= deadline || reqBudget[0] <= 0) {
+            return null;
         }
-        for (Backend backend : backends) {
-            String base = backend.baseUrl("foot");
-            if (isCoolingDown(base)) continue;
-            try {
-                return requestRoute(base, "foot", aLat, aLon, bLat, bLon);
-            } catch (RouteFailure ignored) {}
+        if (depth > 0) {
+            for (Backend backend : backends) {
+                if (isCancelled(cancelled) || clock.nowMs() >= deadline || reqBudget[0] <= 0) return null;
+                String profile = backend.singleGraph ? SINGLE_GRAPH_PROFILES[0] : "foot";
+                String base = backend.baseUrl(profile);
+                if (isCoolingDown(base)) continue;
+                reqBudget[0]--;
+                try {
+                    return requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                } catch (RouteFailure err) {
+                    if (isCancelled(cancelled)) return null;
+                }
+            }
         }
         if (depth >= BISECTION_MAX_DEPTH) {
-            return Arrays.asList(new double[]{aLat, aLon}, new double[]{bLat, bLon});
+            return null;
         }
         double midLat = 0.5 * (aLat + bLat), midLon = midpointLon(aLat, aLon, bLat, bLon);
-        List<double[]> left = bisect(aLat, aLon, midLat, midLon, depth + 1, deadline, cancelled);
-        List<double[]> right = bisect(midLat, midLon, bLat, bLon, depth + 1, deadline, cancelled);
+        List<double[]> left = bisect(aLat, aLon, midLat, midLon, depth + 1, deadline, reqBudget, cancelled);
+        if (left == null || left.isEmpty()) return null;
+        List<double[]> right = bisect(midLat, midLon, bLat, bLon, depth + 1, deadline, reqBudget, cancelled);
+        if (right == null || right.isEmpty()) return null;
         List<double[]> combined = new ArrayList<>(left.size() + right.size());
         combined.addAll(left);
         for (int i = 1; i < right.size(); i++) combined.add(right.get(i));
         return combined;
     }
 
-    private double[] snapNearest(String baseUrl, String profile, double lat, double lon) {
-        if (isCoolingDown(baseUrl)) return new double[]{lat, lon};
+    private double[] snapNearest(String baseUrl, String profile, double lat, double lon,
+                                 long deadline, CancelProbe cancelled) {
+        if (isCoolingDown(baseUrl) || isCancelled(cancelled) || clock.nowMs() >= deadline) return new double[]{lat, lon};
         try {
             String url = String.format(Locale.US, "%s/nearest/v1/%s/%.6f,%.6f", baseUrl, profile, lon, lat);
-            Response res = transport.get(url);
+            Response res = paceAndFetch(baseUrl, url, deadline, cancelled);
             if (res == null || recordHttpFailure(baseUrl, res) != null || res.body == null) return new double[]{lat, lon};
             JSONObject root = new JSONObject(res.body);
             if (!"Ok".equals(root.optString("code"))) return new double[]{lat, lon};
@@ -363,13 +392,16 @@ public final class RoadRouter {
     }
 
     private List<double[]> requestRoute(String baseUrl, String profile,
-                                        double aLat, double aLon, double bLat, double bLon) throws RouteFailure {
+                                        double aLat, double aLon, double bLat, double bLon,
+                                        long deadline, CancelProbe cancelled) throws RouteFailure {
         String url = String.format(Locale.US,
             "%s/route/v1/%s/%.6f,%.6f;%.6f,%.6f?overview=full&geometries=geojson",
             baseUrl, profile, aLon, aLat, bLon, bLat);
         Response res;
         try {
-            res = transport.get(url);
+            res = paceAndFetch(baseUrl, url, deadline, cancelled);
+        } catch (RouteFailure rf) {
+            throw rf;
         } catch (SocketTimeoutException timeout) {
             throw new RouteFailure("timed out", true, false, 0);
         } catch (IOException io) {
@@ -505,6 +537,45 @@ public final class RoadRouter {
             long sec = Long.parseLong(header.trim());
             return sec <= 0 ? 1000L : Math.min(COOLDOWN_MAX_MS, sec * 1000L);
         } catch (NumberFormatException ignored) { return -1; }
+    }
+
+    private Response paceAndFetch(String baseUrl, String url, long deadline, CancelProbe cancelled) throws IOException {
+        String host = hostKey(baseUrl);
+        while (true) {
+            if (isCancelled(cancelled)) throw new RouteFailure("cancelled", false, false, 0);
+            long now = clock.nowMs();
+            long waitMs;
+            synchronized (lastRequestAt) {
+                Long prev = lastRequestAt.get(host);
+                waitMs = prev == null ? 0L : (prev + MIN_REQUEST_GAP_MS) - now;
+                if (waitMs <= 0) {
+                    lastRequestAt.put(host, now);
+                    break;
+                }
+            }
+            long remaining = deadline - now;
+            if (remaining <= 0 || waitMs > remaining) {
+                throw new RouteFailure("timed out", true, false, 0);
+            }
+            if (sleeper.sleep(waitMs, cancelled)) {
+                throw new RouteFailure("cancelled", false, false, 0);
+            }
+        }
+        try {
+            return transport.get(url);
+        } finally {
+            synchronized (lastRequestAt) {
+                lastRequestAt.put(host, clock.nowMs());
+            }
+        }
+    }
+
+    private static String hostKey(String baseUrl) {
+        if (baseUrl == null) return "";
+        int schemeEnd = baseUrl.indexOf("://");
+        int start = schemeEnd >= 0 ? schemeEnd + 3 : 0;
+        int slash = baseUrl.indexOf('/', start);
+        return slash >= 0 ? baseUrl.substring(0, slash) : baseUrl;
     }
 
     private static boolean sleepCancellable(long ms, CancelProbe cancelled) {
