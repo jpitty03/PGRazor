@@ -6,6 +6,10 @@
 
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
 
+### Improvements & fixes
+
+- VGP+ retries a failed PokéStop spin after a few seconds instead of skipping that stop for 5 minutes.
+
 ## v0.3.15
 
 [Full release notes](docs/releases/v0.3.15.md)

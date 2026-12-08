@@ -118,7 +118,7 @@ struct PgrVgpMaintenanceConfig {
 static_assert(sizeof(PgrVgpMaintenanceConfig) == 176,
               "PgrVgpMaintenanceConfig must remain 176 bytes on LP64");
 
-// Fixed LP64 table: 8-byte header + 3 function pointers = 32 bytes.
+// Fixed LP64 table: 8-byte header + 5 function pointers = 48 bytes.
 struct PgrVgpMaintenanceApi {
   uint32_t version;  // == PGR_VM_API_VERSION
   uint32_t size;     // == sizeof(PgrVgpMaintenanceApi)
@@ -133,9 +133,15 @@ struct PgrVgpMaintenanceApi {
   // cooldown(stop, response, owner, lease_ms): apply the local post-spin cooldown setter for a
   // successful, still-alive stop. No output beyond the return code. Owner thread only.
   int (*cooldown)(void *stop, void *response, uint64_t owner, uint64_t lease_ms);
+  // spin_until(response, owner, lease_ms, out_until): the cooldown target of a successful spin response.
+  // PGR_VM_OK with *out_until set; PGR_VM_SKIP when the response is not a success. Owner thread only.
+  int (*spin_until)(void *response, uint64_t owner, uint64_t lease_ms, int64_t *out_until);
+  // cooldown_at(stop, until, owner, lease_ms): the same local cooldown setter as cooldown(), with a target
+  // remembered from an earlier spin of the same stop (the game can replace a stop's map object). Owner only.
+  int (*cooldown_at)(void *stop, int64_t until, uint64_t owner, uint64_t lease_ms);
 };
 
-static_assert(sizeof(PgrVgpMaintenanceApi) == 32,
+static_assert(sizeof(PgrVgpMaintenanceApi) == 48,
               "PgrVgpMaintenanceApi must remain a 32-byte version-1 table");
 
 // Hidden getter. NOT exported by the version script; the coordinator registers it in query_feature under

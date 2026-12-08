@@ -197,7 +197,7 @@ int main(int argc, char **argv) {
   // 0. ABI layout: fixed config/table sizes and the published trailing-field offsets.
   std::printf("ABI sizes: config=%zu table=%zu\n",
               sizeof(PgrVgpMaintenanceConfig), sizeof(PgrVgpMaintenanceApi));
-  assert(sizeof(PgrVgpMaintenanceConfig) == 176 && sizeof(PgrVgpMaintenanceApi) == 32);
+  assert(sizeof(PgrVgpMaintenanceConfig) == 176 && sizeof(PgrVgpMaintenanceApi) == 48);
   assert(PGR_VM_CONFIG_VERSION == 1 && PGR_VM_API_VERSION == 1);
   assert(offsetof(PgrVgpMaintenanceConfig, spin_success) == 168 &&
          offsetof(PgrVgpMaintenanceConfig, reserved) == 172);
@@ -308,6 +308,25 @@ int main(int argc, char **argv) {
   g_spin.result = g_spinSuccess + 1;
   assert(api->cooldown(&g_stop, &g_spin, tid, 2000) == PGR_VM_SKIP && g_setter_calls == 0 && g_handles.empty());
 
+  // 11b. spin_until reads a success's target; a non-success or bad class gives nothing.
+  reset();
+  { int64_t u = -1;
+    g_spin.until = 987654321;
+    assert(api->spin_until(&g_spin, tid, 2000, &u) == PGR_VM_OK && u == 987654321 && g_setter_calls == 0 && g_handles.empty());
+    g_spin.result = g_spinSuccess + 1;
+    assert(api->spin_until(&g_spin, tid, 2000, &u) == PGR_VM_SKIP && u == 0 && g_handles.empty());
+    assert(api->spin_until(&g_stop, tid, 2000, &u) == PGR_VM_ERR_METADATA && u == 0 && g_handles.empty());
+    assert(api->spin_until(&g_spin, tid + 7, 2000, &u) == PGR_VM_SKIP && u == 0);
+    assert(api->spin_until(nullptr, tid, 2000, &u) == PGR_VM_ERR_NULL_ARG); }
+  // 11c. cooldown_at applies a remembered target to a (replacement) stop; no target, wrong class -> nothing.
+  reset();
+  assert(api->cooldown_at(&g_stop, 555, tid, 2000) == PGR_VM_OK);
+  assert(g_setter_calls == 1 && g_setter_obj == &g_stop && g_setter_until == 555 && g_handles.empty());
+  reset();
+  assert(api->cooldown_at(&g_stop, 0, tid, 2000) == PGR_VM_SKIP && g_setter_calls == 0);
+  assert(api->cooldown_at(&g_spin, 555, tid, 2000) == PGR_VM_ERR_METADATA && g_setter_calls == 0 && g_handles.empty());
+  assert(api->cooldown_at(nullptr, 555, tid, 2000) == PGR_VM_ERR_NULL_ARG);
+
   // 12. cooldown: a dead stop (op_Implicit false) applies nothing (benign skip).
   reset();
   g_boolBox.v = 0;
@@ -388,11 +407,11 @@ int main(int argc, char **argv) {
   };
   assert(api->balls(&g_service, tid, 2000, &count) == PGR_VM_OK && nested == PGR_VM_ERR_BUSY && g_handles.empty());
 
-  puts("PASS VGP maintenance: ABI (config 176 / table 32) + spin_success/reserved offsets, "
+  puts("PASS VGP maintenance: ABI (config 176 / table 48) + spin_success/reserved offsets, "
        "install/validation/idempotence/reconfig, owner/lease gate (no managed work), balls count "
        "(zero valid / negative fail-closed / non-Int32 metadata), wrong service/bag class, null-bag skip, "
        "managed throw, gchandle failures (no false OK), item-bag relocation re-resolve, lease expiry "
-       "fresh-clock, cooldown success + full-64-bit until, non-success/dead-target skips, wrong stop/resp "
+       "fresh-clock, cooldown success + full-64-bit until, spin_until + cooldown_at, non-success/dead-target skips, wrong stop/resp "
        "class, non-Boolean alive, managed throws, gchandle failures, fresh virtual-slot + setter receiver "
        "after relocation, expiry-before-setter skip, expiry-inside-setter OK, reentrancy busy; roots zero");
   dlclose(lib);

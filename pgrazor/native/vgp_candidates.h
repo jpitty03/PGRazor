@@ -166,7 +166,7 @@ struct PgrVgpCandidateResult {
   int32_t  eligible;     // 1 eligible, 0 otherwise
   int32_t  reason;       // PgrVgpCandidateReason
   uint32_t key_len;      // key bytes written (excluding the NUL); 0 unless eligible
-  uint32_t reserved;     // 0
+  uint32_t reserved;     // 0, except a spin predicate rejection: 1 not active, 2 not in range, 3 closed, 4 cooling
   uint64_t fort_handle;  // OWNED GC handle (uintptr) on an eligible spin; 0 otherwise
   char     key[PGR_VC_KEY_CAPACITY];  // 's'/'p' prefix + payload, NUL-terminated
 };

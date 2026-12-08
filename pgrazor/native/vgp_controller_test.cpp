@@ -19,6 +19,7 @@
 #include <cstring>
 #include <dlfcn.h>
 #include <set>
+#include <map>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -69,6 +70,7 @@ bool g_eligible, g_statusKnown, g_success;
 int32_t g_reason;
 uint64_t g_caughtId;
 std::set<std::string> g_seen;
+std::map<std::string, uint64_t> g_touchMs;  // the last quarantine each key was given
 int g_actStopped;
 
 void resetScenario() {
@@ -90,7 +92,7 @@ int pol_due(uint64_t) { return g_due ? PGR_VP_YES : PGR_VP_OK; }
 int pol_order(uint64_t, uint32_t *o) { *o = g_order; return 0; }
 int pol_sweep(uint64_t, uint32_t *s) { *s = (uint32_t)g_seen.size(); return g_full ? PGR_VP_YES : PGR_VP_OK; }
 int pol_seen(uint64_t, const char *k, uint32_t n) { return g_seen.count(std::string(k, n)) ? PGR_VP_YES : PGR_VP_OK; }
-int pol_touch(uint64_t, const char *k, uint32_t n, uint64_t) { g_seen.insert(std::string(k, n)); return PGR_VP_OK; }
+int pol_touch(uint64_t, const char *k, uint32_t n, uint64_t ms) { g_seen.insert(std::string(k, n)); g_touchMs[std::string(k, n)] = ms; return PGR_VP_OK; }
 int pol_arm(uint64_t, uint64_t) { return 0; }
 int pol_block(uint64_t) { g_blocked = true; return 0; }
 int pol_clearBlock(uint64_t) { g_blocked = false; return 0; }
@@ -187,7 +189,11 @@ PgrVgpCandidateApi CND{PGR_VC_API_VERSION, sizeof(PgrVgpCandidateApi), cnd_insta
 PgrVgpResultsApi RES{PGR_VR_API_VERSION, sizeof(PgrVgpResultsApi), res_install, res_poll, res_sample};
 PgrVgpDiscoveryApi DSC{PGR_VD_API_VERSION, sizeof(PgrVgpDiscoveryApi), dsc_install, dsc_snapshot,
                        dsc_enumerate, dsc_at};
-PgrVgpMaintenanceApi MNT{PGR_VM_API_VERSION, sizeof(PgrVgpMaintenanceApi), mnt_install, mnt_balls, mnt_cooldown};
+int g_spinUntilCalls = 0, g_cooldownAtCalls = 0;
+int64_t g_cooldownAtUntil = 0;
+int mnt_spin_until(void *, uint64_t, uint64_t, int64_t *u) { g_spinUntilCalls++; *u = 1234567; return PGR_VM_OK; }
+int mnt_cooldown_at(void *, int64_t u, uint64_t, uint64_t) { g_cooldownAtCalls++; g_cooldownAtUntil = u; return PGR_VM_OK; }
+PgrVgpMaintenanceApi MNT{PGR_VM_API_VERSION, sizeof(PgrVgpMaintenanceApi), mnt_install, mnt_balls, mnt_cooldown, mnt_spin_until, mnt_cooldown_at};
 PgrVgpMarkerApi MRK{1, sizeof(PgrVgpMarkerApi), mrk_install, mrk_project};
 pgrazor_items_api_v1 ITM{PGRAZOR_ITEMS_API_VERSION, sizeof(pgrazor_items_api_v1), itm_install, itm_tick,
                          itm_clear, itm_sample, itm_catalog, itm_serviceHandle, itm_drain, itm_serviceAcquire};
@@ -318,17 +324,33 @@ int main(int argc, char **argv) {
   { auto sp = run(spinOnly);  // spinning only, the spin in flight: its status is not replaced
     assert(sp.status == PGR_VGC_ST_SPINNING && !(sp.flags & PGR_VGC_EV_SPIN_ISSUED)); }
   usleep(150 * 1000);
-  g_pollRc = PGR_VR_DONE; g_success = true;
+  g_pollRc = PGR_VR_DONE; g_success = true; g_spinUntilCalls = 0;
   auto s2 = run(spinOnly);
   assert((s2.flags & PGR_VGC_EV_MARKER_UPDATE) && (s2.flags & PGR_VGC_EV_MARKER_SPIN));  // the stop's marker
   assert(s2.status == PGR_VGC_ST_SPUN && (s2.flags & PGR_VGC_EV_SPIN_RESULT) && s2.success == 1);
   assert(roots.empty());
+  assert(g_spinUntilCalls == 1);  // the cooldown target was remembered
   // After a successful spin the next stop is spun 1 s later, not at once.
   g_seen.clear(); g_pollRc = PGR_VR_PENDING;
   { auto n0 = run(spinOnly); assert(!(n0.flags & PGR_VGC_EV_SPIN_ISSUED)); }
   usleep(1100 * 1000);
   { auto n1 = run(spinOnly); assert((n1.flags & PGR_VGC_EV_SPIN_ISSUED) && n1.status == PGR_VGC_ST_SPINNING); }
   g_pollRc = PGR_VR_REJECTED; run(spinOnly); assert(roots.empty());
+  // The game replaced the stop's map object: the same stop shows up again, seen but not cooling down.
+  // It gets the cooldown remembered from the successful spin instead of a second spin.
+  usleep(3100 * 1000); g_cooldownAtCalls = 0;
+  { auto r = run(spinOnly); assert(!(r.flags & PGR_VGC_EV_SPIN_ISSUED) && g_cooldownAtCalls == 1 && g_cooldownAtUntil == 1234567); }
+  // A failed spin is tried again soon (8 s, then 30 s); a third failure keeps the 5 minute quarantine.
+  assert(g_touchMs["sSTOP"] == 8000);
+  usleep(3100 * 1000); g_seen.clear(); g_pollRc = PGR_VR_PENDING;
+  { auto f1 = run(spinOnly); assert(f1.flags & PGR_VGC_EV_SPIN_ISSUED); assert(g_touchMs["sSTOP"] == 300000); }
+  g_pollRc = PGR_VR_DONE; g_success = false;
+  { auto f2 = run(spinOnly); assert(f2.status == PGR_VGC_ST_SPIN_FAIL && roots.empty()); assert(g_touchMs["sSTOP"] == 30000); }
+  usleep(2600 * 1000); g_seen.clear(); g_pollRc = PGR_VR_PENDING;
+  { auto f3 = run(spinOnly); assert(f3.flags & PGR_VGC_EV_SPIN_ISSUED); }
+  g_pollRc = PGR_VR_DONE;
+  { auto f4 = run(spinOnly); assert(f4.status == PGR_VGC_ST_SPIN_FAIL); assert(g_touchMs["sSTOP"] == 300000); }
+  g_success = true; usleep(500 * 1000);
 
   // --- tandem: a stop is spun while a catch is in flight -------------------------------------------
   usleep(3100 * 1000);  // the spin lane's 3 s delay after the rejection above
