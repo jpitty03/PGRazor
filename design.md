@@ -169,7 +169,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
 | **Quick menu** | Vertical card of icon + label rows, 48 dp each, same surfaces and radius as settings. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
-| **Joystick** | Translucent instrument disc with a center dot and crosshair; 78% opacity idle, full opacity while held. |
+| **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
 | **Empty / no-results** | Card with a short explanation and a hint about what to try; never a bare blank page. |
 | **Toast / inline error** | Plain text in `danger` under the relevant field; no colored banners. |

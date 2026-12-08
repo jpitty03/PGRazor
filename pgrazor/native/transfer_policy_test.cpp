@@ -31,6 +31,16 @@ int main(int argc,char **argv) {
  struct {const char *s;uint32_t want;} cases[]={{"K1|90",PGR_TRANSFER_KEEP_IV_SET|90},{"K1|0",PGR_TRANSFER_KEEP_IV_SET},{"K1|100",PGR_TRANSFER_KEEP_IV_SET|100},
   {"K1|101",0},{"K1|",0},{"K1|09",0},{"K1|9a",0},{"K2|90",0},{"K1|1000",0},{"",0}};
  for(auto &c:cases)if(pgr_transfer_keep_iv_parse(c.s,uint32_t(std::strlen(c.s)))!=c.want)return 16;
+ // "K2|<percent>|<level>" adds the keep-level (0..50) in bits 16..21; the IV cutoff reads the same.
+ struct {const char *s;uint32_t want;} levels[]={{"K2|90|30",PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16)},{"K2|100|50",PGR_TRANSFER_KEEP_IV_SET|100|(50u<<16)},
+  {"K2|0|0",PGR_TRANSFER_KEEP_IV_SET},{"K2|90|51",0},{"K2|90|",0},{"K2|90|05",0},{"K2||30",0},{"K2|101|30",0},{"K2|90|30|",0},{"K2|90|3x",0},{"K3|90|30",0}};
+ for(auto &c:levels)if(pgr_transfer_keep_iv_parse(c.s,uint32_t(std::strlen(c.s)))!=c.want)return 18;
+ if(pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16))!=30||pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90)!=0||
+    pgr_transfer_keep_level(0)!=0||pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90|(51u<<16))!=0)return 19;
+ if(pgr_transfer_keep_iv_percent(PGR_TRANSFER_KEEP_IV_SET|85|(30u<<16))!=85||pgr_transfer_keep_iv_percent(PGR_TRANSFER_KEEP_IV_SET|85|(51u<<16))!=-1)return 20;
+ // The keep-level does not change decide: a 0% Pokemon with the level set still transfers by these rules.
+ v.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16);v.attack=v.defense=v.stamina=1;v.flags=0;v.protect=0;if(api->decide(&v)!=0)return 21;
+ v.keep_iv=0;
  v.attack=v.defense=v.stamina=0;
  for(unsigned flags=0;flags<16384;++flags)for(unsigned protect=0;protect<2048;protect+=(protect<512?1:3)){
   v.flags=flags;v.protect=protect;int reason=0;

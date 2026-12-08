@@ -47,6 +47,9 @@ public final class ShundoSniper {
     // A spawn with an encounter id is checked in about 2 s, so "Right away" can mean hundreds of teleports an
     // hour: a new install starts at 10 seconds.
     static final int DEFAULT_GAP = 10;
+    // How far from where the sniper started a spawn may be, in km; 0 is no limit.
+    static final int[] MAX_KMS = {0, 1, 5, 10, 25, 50, 100, 500};
+    static final String[] MAX_KM_LABELS = {"No limit", "1 km", "5 km", "10 km", "25 km", "50 km", "100 km", "500 km"};
     // The PGRazor feed: one server polls LivePokeMap's whole-map 100% IV list and publishes it as a compact
     // file, {"v":1,"fetched_ms":..,"interval_s":..,"hundos":[[encounter_id,dex,form,lat,lon,despawn_ms,cp,level],..]},
     // so no LivePokeMap sign-in is needed. About 130 KB gzipped; ShundoPacing decides how often it is read.
@@ -76,6 +79,7 @@ public final class ShundoSniper {
     // The species to search for (dex numbers); empty means every species.
     private static final java.util.TreeSet<Integer> species = new java.util.TreeSet<>();
     private static int gapSeconds = DEFAULT_GAP;
+    private static int maxKm;
     private static int liveIntervalSeconds = ShundoPacing.LIVE_DEFAULT_S;
     private static long lastTeleport;  // when the last teleport was made, ms
     // Where the player was when this run found the map, and when its first teleport may happen.
@@ -135,6 +139,7 @@ public final class ShundoSniper {
             usePogo = !"false".equals(p.getProperty("shundoPogo"));
             species.clear(); species.addAll(parseSpecies(p.getProperty("shundoSpecies", "")));
             gapSeconds = gap(p.getProperty("shundoGap", String.valueOf(DEFAULT_GAP)));
+            maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
             liveIntervalSeconds = ShundoPacing.liveInterval(p.getProperty("shundoLiveInterval", String.valueOf(ShundoPacing.LIVE_DEFAULT_S)));
         }
     }
@@ -145,6 +150,7 @@ public final class ShundoSniper {
             p.setProperty("shundoPogo", String.valueOf(usePogo));
             p.setProperty("shundoSpecies", speciesList());
             p.setProperty("shundoGap", String.valueOf(gapSeconds));
+            p.setProperty("shundoMaxKm", String.valueOf(maxKm));
             p.setProperty("shundoLiveInterval", String.valueOf(liveIntervalSeconds));
         }
     }
@@ -152,6 +158,17 @@ public final class ShundoSniper {
     static int gap(String raw) {
         for (int g : GAPS) if (String.valueOf(g).equals(raw)) return g;
         return 0;
+    }
+    /** A saved distance if it is one of MAX_KMS, else 0 (no limit). */
+    static int maxKm(String raw) {
+        for (int km : MAX_KMS) if (String.valueOf(km).equals(raw)) return km;
+        return 0;
+    }
+    private static String maxKmLabel() {
+        synchronized (LOCK) {
+            for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return "Max distance from start: " + MAX_KM_LABELS[i];
+            return "Max distance from start: " + MAX_KM_LABELS[0];
+        }
     }
     private static String gapLabel() {
         synchronized (LOCK) {
@@ -204,9 +221,10 @@ public final class ShundoSniper {
     private static boolean wanted(int dex) { return species.isEmpty() || species.contains(dex); }
     // Under LOCK: the idle line, naming the species filter when one is set.
     private static String looking() {
-        return species.isEmpty() ? "Looking for 100% IV Pokémon"
-            : species.size() == 1 ? "Looking for 100% IV " + cachedName(species.first())
-            : "Looking for 100% IV Pokémon (" + species.size() + " species)";
+        String within = maxKm > 0 ? " within " + maxKm + " km" : "";
+        return species.isEmpty() ? "Looking for 100% IV Pokémon" + within
+            : species.size() == 1 ? "Looking for 100% IV " + cachedName(species.first()) + within
+            : "Looking for 100% IV Pokémon (" + species.size() + " species)" + within;
     }
     // A species name only if the table is already loaded (this runs on the main thread too).
     private static String cachedName(int dex) {
@@ -661,6 +679,8 @@ public final class ShundoSniper {
             Target t = it.next();
             if (attempted.containsKey(t.encounter) || !wanted(t.dex) || (t.expiresAt > 0 && t.expiresAt - now < MIN_LEFT_MS)) { it.remove(); continue; }
             if (!t.located()) { if (reveal != null && reveal[0] == null && t.revealCode != null) reveal[0] = t; continue; }
+            // Kept rather than dropped, so raising the limit during a run brings it back.
+            if (maxKm > 0 && CooldownState.valid(startLat, startLon) && CooldownState.distance(startLat, startLon, t.lat, t.lon) > maxKm) continue;
             double d = CooldownState.distance(lat, lon, t.lat, t.lon);
             // A spawn listed with its encounter id is checked in about 2 s wherever it is; a spot has to wait
             // about 30 s for the map. So the nearest one with an id goes before any spot.
@@ -742,6 +762,9 @@ public final class ShundoSniper {
         body.addView(warning);
         // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
         TextView access = new TextView(ui); access.setText(SniperAccess.status(activity)); body.addView(access);
+        TextView shared = new TextView(ui); shared.setTextSize(12);
+        shared.setText("Signing in shows your Discord name on the PGRazor Live map while Live map sharing is on.");
+        body.addView(shared);
         android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
         accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out of Discord" : "Sign in with Discord"); body.addView(accessButton);
         accessButton.setOnClickListener(v -> {
@@ -770,6 +793,19 @@ public final class ShundoSniper {
                     synchronized (LOCK) { gapSeconds = GAPS[i]; }
                     Control.saveSettings(); gapButton.setText(gapLabel());
                     Control.event("shundo-sniper", "teleport gap " + GAPS[i] + " s");
+                });
+            DialogLifecycle.bind(activity, choose, null);
+            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.show();
+        });
+        android.widget.Button maxKmButton = new android.widget.Button(ui); maxKmButton.setAllCaps(false);
+        maxKmButton.setText(maxKmLabel()); body.addView(maxKmButton);
+        maxKmButton.setOnClickListener(v -> {
+            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Max distance from start")
+                .setNegativeButton("Cancel", null).create(), MAX_KM_LABELS, i -> {
+                    synchronized (LOCK) { maxKm = MAX_KMS[i]; if (enabled && target == null && !teleporting) status = looking(); }
+                    Control.saveSettings(); maxKmButton.setText(maxKmLabel());
+                    Control.event("shundo-sniper", "max distance " + (MAX_KMS[i] == 0 ? "off" : MAX_KMS[i] + " km"));
                 });
             DialogLifecycle.bind(activity, choose, null);
             choose.setOnShowListener(d -> MapTheme.styleButtons(choose));

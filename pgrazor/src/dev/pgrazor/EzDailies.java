@@ -90,7 +90,7 @@ public final class EzDailies {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running() || OneShotAutomation.enabled()
-            || GiftBatchSettings.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
+            || GiftBatchSettings.running()||Friends.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation first.");
         synchronized (LOCK) {
             if (running) return;

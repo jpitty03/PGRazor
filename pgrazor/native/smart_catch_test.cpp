@@ -129,6 +129,21 @@ void pure_tests(){
   v=parse("10;1;2;701;1;1500;30;3;1;0;75;;;0;0;4;0;0;1");assert(v.enabled&&v.berry_count==1&&v.speed==4); // slowest speed
   v=parse("9;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
   v=parse("9;1;2;706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==1&&v.berries[0]==706);}
+ // Version 11: legendary, mythical and Ultra Beast species get Ultra + Golden Razz on their own switch.
+ {const size_t n=sizeof(PGR_SMART_RARE_SPECIES)/sizeof(PGR_SMART_RARE_SPECIES[0]);
+  for(size_t i=1;i<n;++i)assert(PGR_SMART_RARE_SPECIES[i-1]<PGR_SMART_RARE_SPECIES[i]);
+  for(int id:{144,145,146,150,151,251,384,493,494,718,793,800,809,890,898,1007,1025})assert(pgr_smart_rare_species(id));
+  for(int id:{0,1,25,143,808,999,1009,1026,2000})assert(!pgr_smart_rare_species(id));
+  auto v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1");assert(v.enabled&&v.premium_rare==1&&!v.premium&&!v.premium_iv);
+  pgr_smart_decide(&v,false,0,false,100,20,144,&d);assert(d.ball==3&&d.berry==706);
+  assert(pgr_smart_rule_berry(&v,false,0,false,144)==706&&pgr_smart_rule_berry(&v,false,0,false,25)==0);
+  pgr_smart_decide(&v,false,0,false,100,20,808,&d);assert(d.ball==1&&d.berry==701);   // Meltan is not on the list
+  pgr_smart_decide(&v,false,0,false,100,20,25,&d);assert(d.ball==1&&d.berry==701);
+  v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;0");assert(v.enabled&&!v.premium_rare);
+  pgr_smart_decide(&v,false,0,false,100,20,144,&d);assert(d.ball==1&&d.berry==701);
+  assert(!parse("10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0").premium_rare);           // older configs: off
+  for(const std::string &bad:{"11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0","11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;2",
+     "11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;","10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1"})assert(!parse(bad).enabled);}
  for(const std::string &bad:{"10;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;707;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0","10;1;2;701;1;1500;30;3;1;0;75;;;0;0;5;0;0;1"})assert(!parse(bad).enabled);

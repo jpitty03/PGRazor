@@ -67,6 +67,8 @@ public final class AutomationPanel {
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
         task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
             GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-gifts.png", false, "Friends", "Add or prune friends",
+            Friends.running(), () -> FriendsDialog.show(activity));
         task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

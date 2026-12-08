@@ -2,11 +2,42 @@
 
 ## Unreleased
 
+### New features
+
+- **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
+
+## v0.3.15
+
+[Full release notes](docs/releases/v0.3.15.md)
+
+### New features
+
+- **VGP status overlay:** The status line under the VGP button can now be turned off.
+- **Joystick size:** Set the joystick from 32 to 96 dp, or let it follow the UI scale.
+
 ### Improvements & fixes
 
-- **Shundo Sniper:** A spawn listed with its encounter ID is now checked about 2 seconds after the teleport instead of about 30, and one that already despawned is skipped at once. Spawns with an ID go first. Spawns listed without one still wait for the map. The time between teleports has a new 10 seconds choice, which is the default on a new install.
-- **Shundo Sniper access:** Shundo Sniper is now for members of the PGRazor Discord server. Sign in with Discord from its dialog..
-- **Game map tap catch:** Throws and berries from catching a Pokémon on the map are now added to the cooldown history.
+- **Joystick:** Redesigned as a see-through disc that doesn't hide the game.
+- **Root installer:** Green/red status rows and a scrollable log box.
+- **Shundo Sniper:** Sniping speed is now ~90% faster when a spawn has an encounter id. Falls back to map wait if not.
+- **Shundo Sniper access:** Shundo Sniper is now only for members of the PGRazor Discord server to prevent abuse of feeds. Sign in with Discord from its dialog.
+- **Shundo Sniper sign-in:** Signing in now shares your Discord name with the PGRazor live map.
+- **Shundo Sniper distance limit:** Set a max distance from where the sniper started.
+- **Game map tap catch:** Map catches now count toward cooldown, and quick taps after a catch are no longer blocked for ~20 seconds.
+- **VGP+ catches and spins at the same time:** Stops are spun during catches, 1 second apart (was 2.5).
+- **VGP+ auto off/on triggers:** Separate limits for encounters, catches and stops over 1 hour, 24 hours or 7 days.
+- **VGP+ legendaries:** New option to use an Ultra Ball + Golden Razz on legendary, mythical and Ultra Beast Pokémon.
+- **Transfer catches:** New quick menu toggle for transfer on catch.
+- **Auto-transfer by level:** Keep catches at or above a chosen level.
+- **Evolve first candy limit:** Skip evolutions that cost more than a set amount of candy.
+- **Settings backup:** Now includes Always Hit, research automation and overlay positions.
+- **Research task list:** Tasks keep their description instead of showing an internal name.
+
+### Contributors
+
+- Thanks to [@7sarus](https://github.com/7sarus) for the VGP status overlay switch ([#46](https://github.com/jpitty03/PGRazor/pull/46)), joystick size ([#32](https://github.com/jpitty03/PGRazor/pull/32)) and the Root installer status and log ([#54](https://github.com/jpitty03/PGRazor/pull/54)).
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the joystick redesign ([#48](https://github.com/jpitty03/PGRazor/pull/48)).
+- Thanks to [@voidfrz](https://github.com/voidfrz) for the VGP+ auto off/on triggers ([#37](https://github.com/jpitty03/PGRazor/pull/37)).
 
 - **Calmer openings:** every feature dialog now fades in on the themed surface instead of the platform scale-in, and its stock first frame is held until the show listener has styled it, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically, and floating dialogs keep their rounded card.
 

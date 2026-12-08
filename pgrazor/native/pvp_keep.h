@@ -10,6 +10,14 @@
 extern "C" int pgr_pvp_keep(void *pokemon, int attack, int defense, int stamina, int species, uint64_t owner,
                             char *text, uint32_t capacity) __attribute__((weak));
 
+// Auto-transfer keep-level check (Unity owner only), run with the PvP keep after the other rules would
+// transfer. keep_iv is PgrTransferInput.keep_iv, whose bits 16..21 carry the keep-level (0 = off).
+//   0  transfer: the keep-level is off or this Pokemon is below it
+//   1  keep: text gets "level 31" (at or above the keep-level)
+//   2  keep: the level could not be read (text "level-check-unavailable")
+extern "C" int pgr_level_keep(void *pokemon, uint32_t keep_iv, int species, uint64_t owner,
+                              char *text, uint32_t capacity) __attribute__((weak));
+
 // Ranks for the IV displays' PvP format (Unity owner only). Returns false at once unless that screen's
 // format is PvP (transport slot 14). Results are cached, so a scrolling storage list stays cheap.
 // Great and Ultra League: the best IV rank over every species the Pokemon is or can evolve into that

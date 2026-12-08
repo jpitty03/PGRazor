@@ -405,7 +405,9 @@ bool transfer(Record &r,bool direct=false){auto g=gate();if(!(capabilities&PGR_S
  PgrTransferExecRequest request{1,sizeof(request),r.id,r.epoch,tid(),bag.get(),pokemon.get(),{}};
  request.input={1,sizeof(PgrTransferInput),facts.attack,facts.defense,facts.stamina,facts.species,g.protect,facts.known,facts.flags,uint32_t((g.flags&PGR_SHH_KEEP_ALL)!=0),g.count,g.keep_iv,g.ids.data()};
  const int policy=transfer_policy->decide(&request.input);if(policy){emit(7,r.slot,policy);return false;}
- // PvP keep runs only when every other rule would transfer.
+ // The keep-level, then PvP keep, run only when every other rule would transfer.
+ if(pgr_level_keep){char level[48];if(pgr_level_keep(pokemon.get(),g.keep_iv,facts.species,tid(),level,sizeof(level))>0){
+  emit(7,r.slot,24);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",level);publish(56,message);return false;}}
  if(pgr_pvp_keep){char pvp[96];if(pgr_pvp_keep(pokemon.get(),facts.attack,facts.defense,facts.stamina,facts.species,tid(),pvp,sizeof(pvp))>0){
   emit(7,r.slot,18);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",pvp);publish(56,message);return false;}}
  const int evolve=pgr_evolve_transfer_offer(&request,true);
