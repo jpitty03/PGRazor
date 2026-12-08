@@ -24,10 +24,11 @@ import android.widget.FrameLayout;
 /**
  * Monitors {@link Sensor#TYPE_PROXIMITY} when enabled and {@link Pad} is active, showing a
  * dedicated full-bleed black {@link Dialog} window (hiding status/navigation bars and minimizing
- * brightness) after a short cover debounce while keeping the underlying game activity resumed.
+ * brightness) once the sensor stays covered for 5 seconds, while keeping the underlying game activity resumed.
  */
 final class ProximityPocketMode implements SensorEventListener {
-    private static final long COVER_DELAY_MS = 500L;
+    /** Covered this long before the screen goes black, so a hand passing over it does not blank it. */
+    private static final long COVER_DELAY_MS = 5000L;
 
     private final Activity activity;
     private final FrameLayout parent;

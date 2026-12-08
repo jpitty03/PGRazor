@@ -13,6 +13,7 @@
 - VGP+ auto off: a catch or encounter limit now pauses only catching, and a PokéStop limit only spinning (each used to turn off all of VGP+). The VGP+ button shows a Poké Ball and a PokéStop, and grays out the one that is paused.
 - **Shundo Sniper:** When the map stops loading, the sniper now starts again by itself after 5–10 minutes.
 - **Shundo Sniper:** Redesigned on-map card with clearer counts.
+- **Proximity pocket mode:** The screen now turns off only after the sensor has been covered for 5 seconds.
 - **Auto-Raid:** Set a raid limit for each chosen boss. Auto-Raid skips a boss once it reaches its limit.
 - **Auto-Raid:** The boss list opens on the current raid lineup for your chosen tiers, plus bosses arriving in the next 3 days. The lineup is loaded from LeekDuck data each time the list opens.
 
