@@ -46,7 +46,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
@@ -324,7 +324,7 @@ public final class Control {
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
@@ -1210,7 +1210,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
@@ -1358,7 +1358,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
@@ -1759,6 +1759,7 @@ public final class Control {
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);
         if("batch-evolution".equals(kind))BatchEvolutionSettings.publish(detail);
         if("gift-batch".equals(kind))GiftBatchSettings.publish(detail);
+        if("friends".equals(kind)&&detail.startsWith("{"))Friends.publish(detail);
         if("research".equals(kind))ResearchSettings.publish(detail);
         if("session-stats".equals(kind))SessionStats.publish(detail);
         if("shundo-sniper".equals(kind)&&detail.startsWith("{"))ShundoSniper.publish(detail);

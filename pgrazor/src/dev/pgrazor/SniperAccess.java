@@ -25,7 +25,8 @@ import org.json.JSONObject;
  * checked the Discord membership and hands back a feed token. The token is kept in app-private preferences
  * (never in a settings backup), is sent only to the PGRazor Live server, and reads the sniper feed. Signing in
  * means agreeing to be shown under your Discord name on the Live map: {@link LiveShare} sends the token with its
- * Live identity, and the server shows that trainer as the Discord name.
+ * Live identity, and the server shows that trainer as the Discord name. The same sign-in opens the friend code
+ * pool ({@link FriendPool}).
  */
 final class SniperAccess {
     private SniperAccess() {}
@@ -151,9 +152,27 @@ final class SniperAccess {
         }
     }
 
+    /**
+     * A POST to the PGRazor Live server with this device's token (the friend code pool, {@link FriendPool}).
+     * Off the main thread. A refused token is forgotten and reported as {@link Denied}, as for the feed.
+     */
+    static String call(Context context, String path, String body) throws IOException {
+        String t = context == null ? "" : token(context);
+        if (t.isEmpty()) throw new Denied(false);
+        try { return request(SERVER + path, "POST", body, t); }
+        catch (Status s) {
+            if (s.code == 401 || s.code == 403) {
+                store(context, "");
+                note = s.code == 403 ? "Discord: you are no longer in the PGRazor Discord server" : "Discord: sign in again";
+                throw new Denied(s.code == 403);
+            }
+            throw s;
+        }
+    }
+
     private static void toast(Context app, String text) { main.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show()); }
 
-    private static final class Status extends IOException {
+    static final class Status extends IOException {
         final int code;
         Status(int code) { super("HTTP " + code); this.code = code; }
     }

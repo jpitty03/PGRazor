@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
+
 ## v0.3.15
 
 [Full release notes](docs/releases/v0.3.15.md)

@@ -228,6 +228,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto send gifts", "Send friend gifts automatically.");
         put(DESCRIPTIONS, "Add an owned sticker", "Add an owned sticker when sending gifts.");
         put(DESCRIPTIONS, "Send & Open Gifts", "Open and send friend gifts in one batch.");
+        put(DESCRIPTIONS, "Friends", "Add friends by code or from the pool, or prune inactive ones.");
         put(DESCRIPTIONS, "Run the Buddy Emotion Engine", "Build buddy mood with snapshots and petting.");
         put(DESCRIPTIONS, "Open gifts your buddy brings back", "Open gifts returned by your buddy.");
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
@@ -291,6 +292,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Auto incubate", "egg incubator hatch");
         put(SYNONYMS, "Egg Preview", "egg hatch species ivs predict what will hatch");
         put(SYNONYMS, "Send & Open Gifts", "vivillon scatterbug postcard pin unpin medal");
+        put(SYNONYMS, "Friends", "friend code add bulk pool share accept request prune remove inactive delete");
         put(SYNONYMS, "Dark theme", "light mode appearance");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
