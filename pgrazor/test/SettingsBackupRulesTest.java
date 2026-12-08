@@ -68,9 +68,10 @@ public class SettingsBackupRulesTest {
             .put("autoRaidFreePass","true").put("autoRaidPremiumPass","false")
             .put("autoRaidRazzBerry","true").put("autoRaidGoldenRazzBerry","false").put("autoRaidMaxDistanceKm","5");SettingsBackupRules.validate(raids);
         raids.getJSONObject("settings").put("autoRaidRazzBerry","false").put("autoRaidGoldenRazzBerry","true");SettingsBackupRules.validate(raids);
+        raids.getJSONObject("settings").put("autoRaidBossLimits","150:2,384:1");SettingsBackupRules.validate(raids);
         for(String[] invalid:new String[][]{{"autoRaidTierMask","128"},{"autoRaidBosses","0"},{"autoRaidMaxRaids","0"},
                 {"autoRaidMinPlayers","21"},{"autoRaidMaxDistanceKm","3"},{"autoRaidWaitSeconds","121"},{"autoRaidPremiumPass","yes"},
-                {"autoRaidRazzBerry","yes"},{"autoRaidGoldenRazzBerry","701"},{"autoRaidRunning","true"}}){
+                {"autoRaidRazzBerry","yes"},{"autoRaidGoldenRazzBerry","701"},{"autoRaidRunning","true"},{"autoRaidBossLimits","150:0"},{"autoRaidBossLimits","150"},{"autoRaidBossLimits","150:2,150:3"}}){
             JSONObject badRaid=valid();badRaid.getJSONObject("settings").put(invalid[0],invalid[1]);rejects(badRaid);
         }
         JSONObject buddyOrder=valid();buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","708,703,701");SettingsBackupRules.validate(buddyOrder);

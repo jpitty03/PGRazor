@@ -13,6 +13,8 @@ public final class VgpTriggerPreferences {
     public static final int ENCOUNTERS = 0, CATCHES = 1, STOPS = 2, METRICS = 3;
     public static final int HOUR = 0, DAY = 1, WEEK = 2, WINDOWS = 3;
     public static final int MAX = 100000;
+    /** VGP+ lanes, the same bits as vgpOptions: 1 = Nearby Pokémon, 2 = Nearby PokéStops. */
+    public static final int LANE_CATCH = 1, LANE_SPIN = 2;
     static final String[] METRIC_NAMES = {"Encounters", "Catches", "PokéStops spun"};
     static final String[] METRIC_KEYS = {"Encounters", "Catches", "Stops"};
     static final String[] WINDOW_NAMES = {"1 h", "24 h", "7 d"};
@@ -183,7 +185,7 @@ public final class VgpTriggerPreferences {
         private final boolean[][] limiterHeld = new boolean[METRICS][WINDOWS];
         private final String[][] limiterKeys = new String[METRICS][WINDOWS];
         private boolean held, stale;
-        private int triggeredMetric = -1, triggeredWindow = -1;
+        private int triggeredMetric = -1, triggeredWindow = -1, lanes;
         private long triggeredCount = -1;
         private String status = "";
 
@@ -198,6 +200,7 @@ public final class VgpTriggerPreferences {
             }
             held = false;
             stale = false;
+            lanes = 0;
             triggeredMetric = -1;
             triggeredWindow = -1;
             triggeredCount = -1;
@@ -237,6 +240,14 @@ public final class VgpTriggerPreferences {
                 }
             }
             stale = anyStale;
+            // Encounter and catch limits pause catching only; a PokéStop limit pauses spinning only. Waiting
+            // for the game's counts pauses both.
+            int held_lanes = 0;
+            for (int m = 0; m < METRICS; m++)
+                for (int w = 0; w < WINDOWS; w++)
+                    if (limiterHeld[m][w]) held_lanes |= m == STOPS ? LANE_SPIN : LANE_CATCH;
+            if (anyStale) held_lanes = LANE_CATCH | LANE_SPIN;
+            lanes = held_lanes;
             triggeredMetric = hitMetric;
             triggeredWindow = hitWindow;
             triggeredCount = hitCount;
@@ -254,6 +265,8 @@ public final class VgpTriggerPreferences {
         }
 
         public synchronized boolean isHeld() { return held; }
+        /** The VGP+ lanes held now: {@link #LANE_CATCH} and/or {@link #LANE_SPIN} (the vgpOptions bits). */
+        public synchronized int lanes() { return held ? lanes : 0; }
         public synchronized boolean isStale() { return stale; }
         public synchronized int triggeredMetric() { return triggeredMetric; }
         public synchronized int triggeredWindow() { return triggeredWindow; }

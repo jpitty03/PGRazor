@@ -268,22 +268,55 @@ public final class ShundoSniper {
         if(on&&AutoMax.running()){Toast.makeText(context,"Stop Auto Max first.",Toast.LENGTH_SHORT).show();return;}
         if(on&&StampRally.running()){Toast.makeText(context,"Stop PokéStop Tour first.",Toast.LENGTH_SHORT).show();return;}
         synchronized (LOCK) {
+            resumeAt = 0;  // pressing Start or closing the card replaces a pending automatic start
             if (on == enabled) return;
-            enabled = on; dark = false; readinessWait = "";
-            target = null; teleporting = false; candidates.clear(); nextPick = nextLive = nextPogo = nextMoonani = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
-            startLat = startLon = Double.NaN; startAt = 0;
-            status = on ? looking() : "";
-            if (on) overlayShown = true;
-            if (on) {
-                app = context.getApplicationContext();
-                if (!triedLoaded) { triedLoaded = true; loadTried(System.currentTimeMillis()); }
-                live = new LiveFeedClient(new LiveFeedSession(context.getApplicationContext()));
-                pogo = new PogoFeedClient(LiveFeedSession.pogoCoordinates(context.getApplicationContext()));
-                worker = Executors.newSingleThreadScheduledExecutor();
-                worker.scheduleWithFixedDelay(ShundoSniper::tick, 0, 1, TimeUnit.SECONDS);
-            } else stopWorker();
+            if (on) { app = context.getApplicationContext(); startLocked(); }
+            else { enabled = false; resetRunLocked(); status = ""; stopWorker(); }
         }
         Control.event("shundo-sniper", on ? "ON" : "OFF");
+    }
+
+    // Under LOCK: forget the spawn in progress and every timer, as a fresh start does.
+    private static void resetRunLocked() {
+        dark = false; readinessWait = "";
+        target = null; teleporting = false; candidates.clear(); nextPick = nextLive = nextPogo = nextMoonani = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
+        startLat = startLon = Double.NaN; startAt = 0;
+    }
+
+    // Under LOCK, with app set: what pressing Start does.
+    private static void startLocked() {
+        enabled = true; resetRunLocked();
+        status = looking();
+        overlayShown = true;
+        if (!triedLoaded) { triedLoaded = true; loadTried(System.currentTimeMillis()); }
+        live = new LiveFeedClient(new LiveFeedSession(app));
+        pogo = new PogoFeedClient(LiveFeedSession.pogoCoordinates(app));
+        worker = Executors.newSingleThreadScheduledExecutor();
+        worker.scheduleWithFixedDelay(ShundoSniper::tick, 0, 1, TimeUnit.SECONDS);
+    }
+
+    // When the map gets stuck the sniper stops, then starts again by itself after a random 5 to 10 minutes,
+    // as pressing Start does (that brings the map back). 0 = no automatic start pending.
+    static final long RESUME_MIN_MS = 5 * 60_000L, RESUME_MAX_MS = 10 * 60_000L;
+    private static long resumeAt;
+
+    /** The wait before the automatic start: RESUME_MIN_MS..RESUME_MAX_MS for random in [0, 1). */
+    static long resumeDelay(double random) {
+        double r = random < 0 || random >= 1 || Double.isNaN(random) ? 0.5 : random;
+        return RESUME_MIN_MS + (long) (r * (RESUME_MAX_MS - RESUME_MIN_MS));
+    }
+
+    private static void resumeLater(long delay) {
+        main.postDelayed(() -> {
+            Context context;
+            synchronized (LOCK) {
+                if (resumeAt == 0 || enabled || System.currentTimeMillis() < resumeAt - 1000) return;
+                resumeAt = 0; context = app;
+            }
+            if (context == null) return;
+            Control.event("shundo-sniper", "RESUME after stuck map");
+            setEnabled(context, true);
+        }, delay);
     }
 
     // Under LOCK: stops the feed worker and its network clients.
@@ -330,7 +363,14 @@ public final class ShundoSniper {
                         lastMissingSeen = seen; lastMissingLat = target.lat; lastMissingLon = target.lon;
                         missed++;
                         done(name + " · not found here");
-                        if (stuck || empty) {
+                        if ((stuck || empty) && app != null) {
+                            enabled = false; resetRunLocked(); stopWorker();
+                            long delay = resumeDelay(Math.random());
+                            resumeAt = System.currentTimeMillis() + delay;
+                            status = "Map stuck. Starting again at " + android.text.format.DateFormat.getTimeFormat(app).format(new java.util.Date(resumeAt)) + ".";
+                            Control.event("shundo-sniper", (stuck ? "OFF: game not following teleports" : "OFF: map not loading") + "; resume in " + delay / 1000 + " s");
+                            resumeLater(delay);
+                        } else if (stuck || empty) {
                             enabled = false; stopWorker();
                             status = stuck ? "Stopped: the game stopped following teleports. Restart Pokémon GO, then turn Shundo Sniper on again."
                                 : "Stopped: the map stopped loading Pokémon. Restart Pokémon GO, then turn Shundo Sniper on again.";
@@ -718,7 +758,7 @@ public final class ShundoSniper {
     /** One line for the card: the spawn being checked (and for how long), a held shiny, or the idle state. */
     static String overlayStep() {
         synchronized (LOCK) {
-            if (!enabled) return status.startsWith("Stopped") ? status : "Stopped";
+            if (!enabled) return resumeAt != 0 || status.startsWith("Stopped") ? status : "Stopped";
             if (!readinessWait.isEmpty()) return readinessWait;
             if (target != null && !holding) {
                 long s = Math.max(0, (System.currentTimeMillis() - targetSince) / 1000);
@@ -729,6 +769,11 @@ public final class ShundoSniper {
             return status.isEmpty() ? looking() : status;
         }
     }
+    /** The card's counts: teleports, checked, shiny, caught, missed. */
+    static int[] overlayCounts() {
+        synchronized (LOCK) { return new int[]{teleports, checked, shinies, caught, missed}; }
+    }
+
     static String overlayStats() {
         synchronized (LOCK) {
             return teleports + " teleports · " + checked + " checked · " + shinies + " shiny · " + caught + " caught"

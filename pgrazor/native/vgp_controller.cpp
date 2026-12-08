@@ -195,10 +195,13 @@ void discoveryEvent(uint64_t now) {
 // cooling down. Distances and counts only: no coordinates or ids.
 double metersBetween(double lat1, double lon1, double lat2, double lon2);
 bool usableLocation(double lat, double lon);
-struct SpinNear { double lat = 0, lon = 0, minDist = 1e9; uint64_t first = 0; uint32_t looks = 0, tried = 0, seenLooks = 0; uint8_t done = 0, why = 0; };
-std::vector<SpinNear> spinNear;
 struct SpinTrace {
   uint64_t next = 0, scans = 0, searches = 0, kept = 0, inspected = 0, far = 0, dead = 0, seen = 0, issued = 0, held = 0, recooled = 0;
+  // Why a spun stop can stay blue: the cooldown on the spun object (ok / not applied, last code), the
+  // response's cooldown saved for a replacement (ok / not, last code), and at a recently tried stop: no
+  // saved cooldown for its key, or applying it failed (last code).
+  uint64_t origOk = 0, origNot = 0, saved = 0, saveNot = 0, noSaved = 0, recoolNot = 0;
+  int origRc = 0, saveRc = 0, recoolRc = 0;
   uint64_t why[6]{};
   double issuedMax = 0;
 } spinTrace;
@@ -212,56 +215,20 @@ void spinTraceEvent(uint64_t now) {
   auto &d = spinTrace;
   if (now < d.next) return;
   if (d.scans) {
-    char detail[512];
+    char detail[768];
     int n = snprintf(detail, sizeof(detail),
-      "scans=%llu searches=%llu kept=%llu inspected=%llu far=%llu dead=%llu inactive=%llu notInRange=%llu closed=%llu cooling=%llu other=%llu seen=%llu issued=%llu issuedMaxM=%.0f heldByCleanup=%llu recooled=%llu",
+      "scans=%llu searches=%llu kept=%llu inspected=%llu far=%llu dead=%llu inactive=%llu notInRange=%llu closed=%llu cooling=%llu other=%llu seen=%llu issued=%llu issuedMaxM=%.0f heldByCleanup=%llu recooled=%llu"
+      " cooled=%llu notCooled=%llu/%d saved=%llu notSaved=%llu/%d noSaved=%llu recoolFailed=%llu/%d",
       (unsigned long long)d.scans, (unsigned long long)d.searches, (unsigned long long)d.kept, (unsigned long long)d.inspected,
       (unsigned long long)d.far, (unsigned long long)d.dead, (unsigned long long)d.why[1], (unsigned long long)d.why[2],
       (unsigned long long)d.why[3], (unsigned long long)d.why[4], (unsigned long long)d.why[5], (unsigned long long)d.seen,
-      (unsigned long long)d.issued, d.issuedMax, (unsigned long long)d.held, (unsigned long long)d.recooled);
+      (unsigned long long)d.issued, d.issuedMax, (unsigned long long)d.held, (unsigned long long)d.recooled,
+      (unsigned long long)d.origOk, (unsigned long long)d.origNot, d.origRc, (unsigned long long)d.saved,
+      (unsigned long long)d.saveNot, d.saveRc, (unsigned long long)d.noSaved, (unsigned long long)d.recoolNot, d.recoolRc);
     const char name[] = "vgp-spin";
     traceEmit(name, sizeof(name) - 1, detail, n < (int)sizeof(detail) ? n : (int)sizeof(detail) - 1);
   }
   d = SpinTrace{}; d.next = now + 30000;
-}
-// A stop is followed from the first scan the game has the player in its range until the game says the
-// player is out of range again (or it is 120 m away). It counts as spun only once the game reports it
-// cooling down; leaving range before that is a miss. why: 0 spin issued, 1 not active, 2 game: not in range,
-// 3 closed, 4 cooling, 5 other, 6 object gone, 7 recently tried (seen).
-void spinNearEnd(const SpinNear &e, uint64_t now) {
-  if (e.done) return;
-  static const char *const names[] = {"spin issued", "not active", "game: not in range", "closed", "cooling", "other", "object gone", "recently tried"};
-  char detail[256];
-  int n = snprintf(detail, sizeof(detail), "closestM=%.0f looks=%u inRangeMs=%llu tried=%u recentlyTriedLooks=%u last=%s",
-                   e.minDist, e.looks, (unsigned long long)(now - e.first), e.tried, e.seenLooks, names[e.why < 8 ? e.why : 5]);
-  const char name[] = "vgp-spin-missed";
-  traceEmit(name, sizeof(name) - 1, detail, n < (int)sizeof(detail) ? n : (int)sizeof(detail) - 1);
-}
-void spinNearNote(double plat, double plon, double slat, double slon, uint64_t now, uint8_t why) {
-  size_t at = spinNear.size();
-  for (size_t k = 0; k < spinNear.size(); k++) if (metersBetween(slat, slon, spinNear[k].lat, spinNear[k].lon) < 1.0) { at = k; break; }
-  if (why == 2) {  // the game: out of range
-    if (at < spinNear.size()) { spinNearEnd(spinNear[at], now); spinNear.erase(spinNear.begin() + at); }
-    return;
-  }
-  if (at == spinNear.size()) {
-    if (spinNear.size() >= 64) return;
-    spinNear.push_back(SpinNear{}); spinNear[at].lat = slat; spinNear[at].lon = slon; spinNear[at].first = now;
-  }
-  SpinNear &e = spinNear[at];
-  const double d = metersBetween(plat, plon, slat, slon);
-  e.looks++; if (d < e.minDist) e.minDist = d;
-  if (why == 4) e.done = 1;
-  else if (why == 0) e.tried++;
-  else if (why == 7) e.seenLooks++;
-  if (why != 4) e.why = why;
-}
-void spinNearSweep(double plat, double plon, uint64_t now) {
-  for (size_t i = 0; i < spinNear.size();) {
-    if (!(metersBetween(plat, plon, spinNear[i].lat, spinNear[i].lon) > 120.0)) { i++; continue; }  // NaN keeps it
-    spinNearEnd(spinNear[i], now);
-    spinNear.erase(spinNear.begin() + i);
-  }
 }
 
 std::string smartConfig(){
@@ -472,7 +439,6 @@ void freeAllRoots(PgrVgpControllerOut *o) {
   dropSpin(o);
   spinNextAt = spinScanAt = 0;
   spinFailsClear();
-  spinNear.clear();
   spinDone.clear();
   policyBlocked = false;  // every freeAllRoots() is paired with POL->reset()
   clearTransfer(o, true);
@@ -933,9 +899,11 @@ void tickSpinPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uin
   if (success) {
     int cr = MNT->cooldown(rootGet(spinPend.target), rootGet(value), owner, PGR_VGC_MAX_LEASE_MS);
     if (cr < 0) { rootFree(value); pauseError(o, cr); return; }
+    if (cr == PGR_VM_OK) spinTrace.origOk++; else { spinTrace.origNot++; spinTrace.origRc = cr; }
     int64_t until = 0;
-    if (MNT->spin_until && MNT->spin_until(rootGet(value), owner, PGR_VGC_MAX_LEASE_MS, &until) == PGR_VM_OK)
-      spinDoneAdd(spinPend, until, now);
+    const int sr = MNT->spin_until ? MNT->spin_until(rootGet(value), owner, PGR_VGC_MAX_LEASE_MS, &until) : -99;
+    if (sr == PGR_VM_OK && spinPend.key_len) { spinDoneAdd(spinPend, until, now); spinTrace.saved++; }
+    else { spinTrace.saveNot++; spinTrace.saveRc = sr == PGR_VM_OK ? -98 : sr; }
   } else {
     spinRetry(owner, spinPend);
   }
@@ -1072,7 +1040,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
     PGR_LAP(scanLap, "vgp_between");
     PgrVgpDiscoveryEnumeration en{};
     const SpinLocator locate = isCatch ? nullptr : spinLocator.load(std::memory_order_acquire);
-    if (!isCatch) { spinTraceEvent(now); spinTrace.scans++; if (usableLocation(in->lat, in->lon)) spinNearSweep(in->lat, in->lon, now); }
+    if (!isCatch) { spinTraceEvent(now); spinTrace.scans++; }
     bool sweep = false;  // this pass walks the kept stop array
     if (!isCatch && spinForget.exchange(false)) spinSweepDrop();
     if (locate && spinSweepFresh(now, in->lat, in->lon)) {
@@ -1166,7 +1134,6 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
                        metersBetween(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i]) > kSpinReachM;
       if (far && (i + spinSweep.count - verifyFrom) % spinSweep.count >= kSweepVerifyPerScan) { spinTrace.far++; continue; }
       const bool placed = !isCatch && sweep && spinSweep.located && i < spinSweep.count && spinSweep.known[i];
-      auto note = [&](uint8_t why) { if (placed) spinNearNote(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i], now, why); };
       uintptr_t candH = 0;
       int ar = DSC->at(rootGet(arrHandle), i, owner, remaining(in->lease_ms), &candH);
       if (ar < 0) { cleanup(); pauseError(o, ar); return false; }  // at() leaves *out_handle 0 on failure
@@ -1209,8 +1176,8 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (!isCatch) {
         spinTrace.inspected++;
         if (ir != PGR_VC_ELIGIBLE) {
-          if (cres.reason == PGR_VC_REASON_INVALID) { spinTrace.dead++; note(6); }
-          else { const uint32_t w = cres.reserved >= 1 && cres.reserved <= 4 ? cres.reserved : 5; spinTrace.why[w]++; note(uint8_t(w)); }
+          if (cres.reason == PGR_VC_REASON_INVALID) spinTrace.dead++;
+          else { const uint32_t w = cres.reserved >= 1 && cres.reserved <= 4 ? cres.reserved : 5; spinTrace.why[w]++; }
         }
       }
       if (ir != PGR_VC_ELIGIBLE) {
@@ -1225,8 +1192,11 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         if (!isCatch) {
           spinTrace.seen++;
           const int64_t until = MNT->cooldown_at ? spinDoneUntil(cres.key, cres.key_len, now) : 0;
-          if (until && MNT->cooldown_at(rootGet(cand), until, owner, PGR_VGC_MAX_LEASE_MS) == PGR_VM_OK) { spinTrace.recooled++; note(4); }
-          else note(7);
+          const int rr = until ? MNT->cooldown_at(rootGet(cand), until, owner, PGR_VGC_MAX_LEASE_MS) : 0;
+          if (until && rr == PGR_VM_OK) spinTrace.recooled++;
+          else {
+            if (!until) spinTrace.noSaved++; else { spinTrace.recoolNot++; spinTrace.recoolRc = rr; }
+          }
         }
         if(smart)++discoveryTrace.recent;
         if (isCatch) recent++;
@@ -1301,7 +1271,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         rootCount.fetch_add(1);
         if (isCatch) issuedCatch = true; else {
           issuedSpin = true; o->flags |= PGR_VGC_EV_SPIN_ISSUED;
-          spinTrace.issued++; note(0);
+          spinTrace.issued++;
           if (placed) { const double d = metersBetween(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i]); if (d > spinTrace.issuedMax) spinTrace.issuedMax = d; }
         }
       } else if (res == ISSUE_REFUSED) {

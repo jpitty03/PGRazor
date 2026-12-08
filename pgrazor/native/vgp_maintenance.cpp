@@ -33,6 +33,16 @@ uint64_t now() {
   return uint64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000;
 }
 
+// A successful spin can come back without a cooldown end (0). Setting that leaves the stop blue on the map,
+// and VGP+ then passes it by as recently tried; such a stop gets the game's usual 5 minutes from now.
+constexpr int64_t kStopCooldownMs = 300000;
+int64_t usableUntil(int64_t until) {
+  if (until > 0) return until;
+  timespec t{};
+  if (clock_gettime(CLOCK_REALTIME, &t) || t.tv_sec <= 0) return 0;
+  return int64_t(t.tv_sec) * 1000 + t.tv_nsec / 1000000 + kStopCooldownMs;
+}
+
 // Owning temporary root: allocates a GC handle for a managed object and frees it on destruction. Nothing
 // here ever releases ownership -- neither entry point transfers a handle to the caller.
 struct Root {
@@ -232,6 +242,8 @@ int cooldown(void *stop, void *response, uint64_t owner, uint64_t lease_ms) {
     if (!resp) return PGR_VM_ERR_GCHANDLE;
     reinterpret_cast<FieldGet>(cfg.field_get_value)(resp, cfg.f_until, &until);
   }
+  until = usableUntil(until);
+  if (until <= 0) return PGR_VM_SKIP;
   return apply(stopR, until, start, deadline);
 }
 
@@ -253,6 +265,7 @@ int spin_until(void *response, uint64_t owner, uint64_t lease_ms, int64_t *out_u
   if (result != cfg.spin_success) return PGR_VM_SKIP;
   int64_t until = 0;
   reinterpret_cast<FieldGet>(cfg.field_get_value)(resp, cfg.f_until, &until);
+  until = usableUntil(until);
   if (until <= 0) return PGR_VM_SKIP;
   *out_until = until;
   return PGR_VM_OK;

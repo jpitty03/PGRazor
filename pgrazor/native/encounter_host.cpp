@@ -181,6 +181,10 @@ static uint64_t g_lease_deadline_ms = 0;
 static uint64_t g_last_map_poi_ms = 0;
 static uint64_t g_vgp_epoch = 1;
 static uint64_t g_transfer_epoch = 1;
+// After a spin the item cleanup holds the spin lane briefly. It waits until every item is back under its
+// limit, one recycle request per item, which took up to 20 s and left stops passed at speed unspun. A spin
+// that fails on a full bag is retried (8 s, then 30 s), so a short hold is enough.
+static constexpr uint64_t kVgpCleanupHoldMs = 3000;
 static uint64_t g_vgp_cleanup_until_ms = 0;
 static uint64_t g_vgp_cleanup_ticket = 0;
 static int32_t g_last_vgp_status = -1;
@@ -1167,7 +1171,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
       !cleanup || !cleanup->pending || !cleanup->pending(g_vgp_cleanup_ticket))
     g_vgp_cleanup_until_ms = 0;
   in.cleanup_ms = g_vgp_cleanup_until_ms>now_ms ? g_vgp_cleanup_until_ms-now_ms : 0;
-  if(in.cleanup_ms>20000)in.cleanup_ms=20000;
+  if(in.cleanup_ms>kVgpCleanupHoldMs)in.cleanup_ms=kVgpCleanupHoldMs;
   in.generation = g_vgc->generation();
   in.lat = g_opts.lat;
   in.lon = g_opts.lon;
@@ -1270,7 +1274,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
     const auto *cleanup = static_cast<const PgrInventoryCleanupApi *>(pgrazor_inventory_host_api(2));
     g_vgp_cleanup_ticket = g_opts.item_transfer_enabled && g_opts.item_access_allowed &&
         cleanup && cleanup->request ? cleanup->request() : 0;
-    g_vgp_cleanup_until_ms = g_vgp_cleanup_ticket ? now_ms + 20000ULL : 0;
+    g_vgp_cleanup_until_ms = g_vgp_cleanup_ticket ? now_ms + kVgpCleanupHoldMs : 0;
   }
   if (out.flags & PGR_VGC_EV_TRANSFER_CANCEL) {
     clear_active_vgp_transfer();

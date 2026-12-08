@@ -862,31 +862,31 @@ static void test_session_completion() {
     Command cmd; cmd.token = 1; cmd.max_raids = 3; cmd.stop_on_shiny = false;
     SessionTracker s; s.reset_for_token(1);
 
-    CHECK(s.record_completion(cmd, "K1", false) == SessionContinuation::Continue);
+    CHECK(s.record_completion(cmd, "K1", false, 0) == SessionContinuation::Continue);
     CHECK(s.completed_raids == 1);
 
     // Duplicate completion of the same raid must NOT double-count.
-    CHECK(s.record_completion(cmd, "K1", false) == SessionContinuation::Continue);
+    CHECK(s.record_completion(cmd, "K1", false, 0) == SessionContinuation::Continue);
     CHECK(s.completed_raids == 1);
 
-    CHECK(s.record_completion(cmd, "K2", false) == SessionContinuation::Continue);
+    CHECK(s.record_completion(cmd, "K2", false, 0) == SessionContinuation::Continue);
     CHECK(s.completed_raids == 2);
     // Third distinct raid reaches the cap.
-    CHECK(s.record_completion(cmd, "K3", false) == SessionContinuation::DoneMaxRaids);
+    CHECK(s.record_completion(cmd, "K3", false, 0) == SessionContinuation::DoneMaxRaids);
     CHECK(s.completed_raids == 3);
 
     // stop_on_shiny ends the session on a shiny catch regardless of cap.
     {
         Command shiny; shiny.token = 2; shiny.max_raids = 10; shiny.stop_on_shiny = true;
         SessionTracker s2; s2.reset_for_token(2);
-        CHECK(s2.record_completion(shiny, "S1", /*shiny*/ true) == SessionContinuation::DoneShinyCaught);
+        CHECK(s2.record_completion(shiny, "S1", /*shiny*/ true, 0) == SessionContinuation::DoneShinyCaught);
         CHECK(s2.shiny_caught == true);
     }
     // Without stop_on_shiny, a shiny is recorded but the session continues.
     {
         Command noshiny; noshiny.token = 3; noshiny.max_raids = 10; noshiny.stop_on_shiny = false;
         SessionTracker s2; s2.reset_for_token(3);
-        CHECK(s2.record_completion(noshiny, "S1", true) == SessionContinuation::Continue);
+        CHECK(s2.record_completion(noshiny, "S1", true, 0) == SessionContinuation::Continue);
         CHECK(s2.shiny_caught == true);
     }
 }
@@ -911,7 +911,7 @@ static void test_session_losses() {
         Command cmd; cmd.token = 2; cmd.max_raids = 10;
         SessionTracker s; s.reset_for_token(2);
         CHECK(s.record_loss("L1", 1000) == SessionContinuation::Continue);
-        CHECK(s.record_completion(cmd, "W1", false) == SessionContinuation::Continue);
+        CHECK(s.record_completion(cmd, "W1", false, 0) == SessionContinuation::Continue);
         CHECK(s.consecutive_losses == 0);
         // Next single loss must not trip the stop by itself.
         CHECK(s.record_loss("L2", 1000) == SessionContinuation::Continue);
@@ -935,7 +935,206 @@ static void test_session_losses() {
 }
 
 // =====================================================================
-// 18. Geo helpers
+// 18. R4 per-boss raid limits: parsing
+// =====================================================================
+static std::string r4(const std::string& bosses, const std::string& limits) {
+    return "R4|7|1|4|10|1|60|0|1|0|0|" + bosses + "|0|706|0|" + limits;
+}
+
+static void test_parse_boss_limits() {
+    Command c;
+
+    // Example wire from the contract.
+    CHECK(parse("R4|7|1|4|10|1|60|0|1|0|0|380,381,485|0|706|0|380:2,485:3", c));
+    CHECK(c.token == 7 && c.max_raids == 10 && c.berry_mode == 706 && c.radius_m == 0);
+    CHECK((c.boss_ids == std::vector<int>{380, 381, 485}));
+    CHECK((c.boss_limits == std::vector<std::pair<int, int>>{{380, 2}, {485, 3}}));
+    CHECK(c.boss_limit(380) == 2);
+    CHECK(c.boss_limit(381) == 0);
+    CHECK(c.boss_limit(485) == 3);
+    CHECK(c.boss_limit(1) == 0);
+
+    // Empty limits segment = none, with or without a boss list; bounds 1 and 100 accepted.
+    CHECK(parse(r4("380,381", ""), c) && c.boss_limits.empty() && c.boss_ids.size() == 2);
+    CHECK(parse(r4("", ""), c) && c.boss_limits.empty() && c.boss_ids.empty());
+    CHECK(parse(r4("1,2000", "1:1,2000:100"), c) && c.boss_limit(1) == 1 && c.boss_limit(2000) == 100);
+    // Boss list may arrive unsorted (it is sorted); limits are checked against the sorted list.
+    CHECK(parse(r4("485,380", "380:2,485:1"), c) && c.boss_limit(485) == 1);
+
+    // Malformed limits.
+    auto bad = [&](const std::string& bosses, const std::string& limits) {
+        const std::string wire = r4(bosses, limits);
+        CHECK_MSG(!parse(wire, c), wire.c_str());
+    };
+    bad("380,381", "382:1");          // dex not in boss list
+    bad("", "380:1");                 // limits need a boss list
+    bad("380,381", "381:1,380:1");    // not ascending
+    bad("380,381", "380:1,380:2");    // duplicate
+    bad("380", "380:0");              // max 0
+    bad("380", "380:101");            // max 101
+    bad("380", "0:1");                // dex 0
+    bad("380", "2001:1");             // dex > 2000
+    bad("380", "0380:1");             // leading zero dex
+    bad("380", "380:01");             // leading zero max
+    bad("380", "380");                // missing ':'
+    bad("380", "380:");               // empty max
+    bad("380", ":1");                 // empty dex
+    bad("380", "380:1:2");            // extra ':'
+    bad("380", "380:1,");             // trailing comma
+    bad("380,381", "380:1,,381:1");   // empty entry
+    bad("380", ",380:1");             // leading comma
+    bad("380", "380:-1");             // sign
+    bad("380", "380:+1");             // sign
+    bad("380", "380: 1");             // space
+    bad("380", "380:1x");             // non-digit
+    bad("380", "380;1");              // wrong separator
+    bad("380", "380:99999999999999999999999"); // overflow
+
+    // Wrong field counts around R4.
+    CHECK(!parse(r4("380", "380:1") + "|0", c));                   // 17 segments
+    CHECK(!parse("R4|7|1|4|10|1|60|0|1|0|0|380|0|706|0", c));     // R4 without limits segment
+    CHECK(!parse("R3|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:1", c)); // R3 with an extra segment
+    CHECK(!parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:1", c)); // unknown version
+
+    // R3 still parses with no limits; a stale R4 result never leaks into a later R3 parse.
+    CHECK(parse(r4("380", "380:2"), c) && c.boss_limits.size() == 1);
+    CHECK(parse("R3|7|1|4|10|1|60|0|1|0|0|380|0|706|1000", c));
+    CHECK(c.boss_limits.empty() && c.boss_limit(380) == 0 && c.radius_m == 1000);
+    CHECK(parse(Wire{}.str(), c) && c.boss_limits.empty());
+
+    // Size caps: 200 bosses with "2000:100"-sized limits fit R4's 4096 bytes; R1..R3 keep 1200.
+    {
+        std::string bosses, limits;
+        for (int dex = 1801; dex <= 2000; ++dex) {
+            if (dex > 1801) { bosses += ','; limits += ','; }
+            bosses += std::to_string(dex);
+            limits += std::to_string(dex) + ":100";
+        }
+        const std::string wire = r4(bosses, limits);
+        CHECK(wire.size() > 1200 && wire.size() <= 4096);
+        CHECK(parse(wire, c) && c.boss_limits.size() == 200 && c.boss_limit(2000) == 100);
+        std::string too_big = wire;
+        too_big.resize(4097, '0'); // pads the last max: also malformed, but the size guard trips first
+        CHECK(!parse(too_big, c));
+        // The same R3-sized boss list padded past 1200 bytes is still rejected for R1..R3.
+        Wire w; w.bosses = bosses; w.cooldown = std::string(600, '0');
+        CHECK(w.str().size() > 1200);
+        CHECK(!parse(w.str(), c));
+    }
+}
+
+// =====================================================================
+// 19. R4 per-boss raid limits: session counting, selection, completion
+// =====================================================================
+static void test_session_boss_limits() {
+    Command cmd;
+    cmd.token = 5;
+    cmd.max_raids = 100;
+    cmd.boss_ids = {380, 381, 485};
+    cmd.boss_limits = {{380, 2}, {485, 1}};
+
+    // Per-boss counting with dedup; unlimited boss 381 never blocks.
+    {
+        SessionTracker s; s.reset_for_token(5);
+        CHECK(s.record_completion(cmd, "G1#1", false, 380) == SessionContinuation::Continue);
+        CHECK(s.boss_count(380) == 1 && !s.boss_done(cmd, 380));
+        CHECK(s.record_completion(cmd, "G1#1", false, 380) == SessionContinuation::Continue); // duplicate tick
+        CHECK(s.boss_count(380) == 1 && s.completed_raids == 1);
+        CHECK(s.record_completion(cmd, "G2#1", false, 380) == SessionContinuation::Continue);
+        CHECK(s.boss_count(380) == 2 && s.boss_done(cmd, 380));
+        CHECK(s.record_completion(cmd, "G3#1", false, 381) == SessionContinuation::Continue);
+        CHECK(s.record_completion(cmd, "G4#1", false, 381) == SessionContinuation::Continue);
+        CHECK(s.record_completion(cmd, "G5#1", false, 381) == SessionContinuation::Continue);
+        CHECK(!s.boss_done(cmd, 381) && s.boss_count(381) == 3);
+        // 485 hits its limit, but 381 has no limit: the session continues.
+        CHECK(s.record_completion(cmd, "G6#1", false, 485) == SessionContinuation::Continue);
+        CHECK(s.boss_done(cmd, 485) && !s.all_boss_limits_done(cmd));
+        // Wrong token never counts.
+        Command other = cmd; other.token = 6;
+        CHECK(s.record_completion(other, "G7#1", false, 380) == SessionContinuation::Continue);
+        CHECK(s.boss_count(380) == 2);
+        // Reset helpers clear the per-boss counts.
+        s.reset_for_token(9);
+        CHECK(s.boss_count(380) == 0 && s.boss_completed.empty());
+        s.boss_completed[380] = 4;
+        s.clear_active();
+        CHECK(s.boss_completed.empty());
+    }
+
+    // DoneBossLimits only once EVERY listed boss has a limit and has reached it.
+    {
+        Command all = cmd;
+        all.boss_limits = {{380, 2}, {381, 1}, {485, 1}};
+        SessionTracker s; s.reset_for_token(5);
+        CHECK(s.record_completion(all, "A#1", false, 380) == SessionContinuation::Continue);
+        CHECK(s.record_completion(all, "B#1", false, 381) == SessionContinuation::Continue);
+        CHECK(s.record_completion(all, "C#1", false, 485) == SessionContinuation::Continue);
+        CHECK(s.record_completion(all, "D#1", false, 380) == SessionContinuation::DoneBossLimits);
+        CHECK(s.completed_raids == 4);
+        // A duplicate tick of the finishing raid still reports the same outcome.
+        CHECK(s.record_completion(all, "D#1", false, 380) == SessionContinuation::DoneBossLimits);
+        CHECK(s.completed_raids == 4);
+    }
+
+    // No limits (R1..R3) never yields DoneBossLimits, with or without a boss list.
+    {
+        Command none = cmd; none.boss_limits.clear();
+        SessionTracker s; s.reset_for_token(5);
+        CHECK(s.record_completion(none, "A#1", false, 380) == SessionContinuation::Continue);
+        CHECK(!s.boss_done(none, 380));
+        Command any; any.token = 5; any.max_raids = 100;
+        CHECK(s.record_completion(any, "B#1", false, 1) == SessionContinuation::Continue);
+    }
+
+    // Total max still wins when it is reached at the same time as the boss limits; shiny wins over both.
+    {
+        Command all = cmd;
+        all.boss_limits = {{380, 1}, {381, 1}, {485, 1}};
+        all.max_raids = 3;
+        SessionTracker s; s.reset_for_token(5);
+        CHECK(s.record_completion(all, "A#1", false, 380) == SessionContinuation::Continue);
+        CHECK(s.record_completion(all, "B#1", false, 381) == SessionContinuation::Continue);
+        CHECK(s.record_completion(all, "C#1", false, 485) == SessionContinuation::DoneMaxRaids);
+        CHECK(s.all_boss_limits_done(all));
+
+        all.stop_on_shiny = true;
+        SessionTracker t; t.reset_for_token(5);
+        CHECK(t.record_completion(all, "A#1", false, 380) == SessionContinuation::Continue);
+        CHECK(t.record_completion(all, "B#1", false, 381) == SessionContinuation::Continue);
+        CHECK(t.record_completion(all, "C#1", true, 485) == SessionContinuation::DoneShinyCaught);
+    }
+
+    // select_nearest_raid skips bosses at their limit.
+    {
+        const int64_t now = 5000;
+        auto boss_at = [](std::string fort, double lon, int dex) {
+            RaidCandidate c = at(std::move(fort), 1, 40.0, lon);
+            c.boss_pokemon_id = dex;
+            return c;
+        };
+        std::vector<RaidCandidate> cands = {
+            boss_at("NEAR", -75.0010, 380),  // nearest, limited boss
+            boss_at("MID",  -75.0050, 381),  // unlimited boss
+            boss_at("FAR",  -75.0100, 485),  // limited boss
+        };
+        SessionTracker s; s.reset_for_token(5);
+        CHECK(select_nearest_raid(cands, cmd, s, 40.0, -75.0, now) == 0);
+        s.record_completion(cmd, "X#1", false, 380);
+        CHECK(select_nearest_raid(cands, cmd, s, 40.0, -75.0, now) == 0); // 1 of 2
+        s.record_completion(cmd, "X#2", false, 380);
+        CHECK(select_nearest_raid(cands, cmd, s, 40.0, -75.0, now) == 1); // 380 done
+        std::vector<RaidCandidate> limited_only = {cands[0], cands[2]};
+        CHECK(select_nearest_raid(limited_only, cmd, s, 40.0, -75.0, now) == 1);
+        s.record_completion(cmd, "X#3", false, 485);
+        CHECK(select_nearest_raid(limited_only, cmd, s, 40.0, -75.0, now) == -1);
+        // Without limits the same tracker counts nothing against selection.
+        Command none = cmd; none.boss_limits.clear();
+        CHECK(select_nearest_raid(cands, none, s, 40.0, -75.0, now) == 0);
+    }
+}
+
+// =====================================================================
+// 20. Geo helpers
 // =====================================================================
 static void test_geo_helpers() {
     // make_raid_key.
@@ -1008,6 +1207,8 @@ int main() {
     test_session_tokens();
     test_session_completion();
     test_session_losses();
+    test_parse_boss_limits();
+    test_session_boss_limits();
     test_geo_helpers();
 
     std::printf("auto_raid_policy_test: %d checks, %d failures\n", g_checks, g_failures);

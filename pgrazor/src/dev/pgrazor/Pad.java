@@ -262,13 +262,28 @@ public final class Pad {
         private final Paint art=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final RectF dst=new RectF();
         // Exact supplied PokeMiners Plus icons, decoded once with alpha intact; a null falls back to the vector glyph.
-        private final Bitmap connected=decodeMapIcon("vgp-connected.png"),disconnected=decodeMapIcon("vgp-disconnected.png");
-        VgpToggle(Context context){super(context);setFocusable(true);setClickable(true);}
+        private final Bitmap connected=decodeMapIcon("vgp-connected.png"),disconnected=decodeMapIcon("vgp-disconnected.png"),stop=decodeMapIcon("stop.png");
+        // While on: the Poké Ball (catching) and the PokéStop (spinning) the user has on, each grayed out while
+        // that lane is not running (an auto off limit, or VGP+ paused).
+        private final Paint gray=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        int wanted=3,running=3;
+        VgpToggle(Context context){super(context);setFocusable(true);setClickable(true);
+            android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(0);gray.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));gray.setAlpha(110);}
+        private void icon(Canvas canvas,Bitmap b,float cx,float cy,float box,boolean live){
+            if(b==null||b.getWidth()<=0||b.getHeight()<=0)return;
+            float ratio=Math.min(box/b.getWidth(),box/b.getHeight()),w=b.getWidth()*ratio,h=b.getHeight()*ratio;
+            dst.set(cx-w/2f,cy-h/2f,cx+w/2f,cy+h/2f);canvas.drawBitmap(b,null,dst,live?art:gray);}
         protected void onDraw(Canvas canvas){super.onDraw(canvas);boolean on=Control.vgpEnabled();canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(on?accent():SettingsUi.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             Bitmap icon=on?connected:disconnected;
-            if(icon!=null&&icon.getWidth()>0&&icon.getHeight()>0){float box=30f,ratio=Math.min(box/icon.getWidth(),box/icon.getHeight()),w=icon.getWidth()*ratio,h=icon.getHeight()*ratio;dst.set(27-w/2f,20-h/2f,27+w/2f,20+h/2f);canvas.drawBitmap(icon,null,dst,art);}
+            boolean ball=(wanted&1)!=0,pin=(wanted&2)!=0&&stop!=null;
+            if(on&&connected!=null&&pin){
+                if(ball){icon(canvas,connected,18,20,22,(running&1)!=0);icon(canvas,stop,39,20,26,(running&2)!=0);}
+                else icon(canvas,stop,27,20,30,(running&2)!=0);
+            }
+            else if(on&&connected!=null&&ball)icon(canvas,connected,27,20,30,(running&1)!=0);
+            else if(icon!=null&&icon.getWidth()>0&&icon.getHeight()>0){float box=30f,ratio=Math.min(box/icon.getWidth(),box/icon.getHeight()),w=icon.getWidth()*ratio,h=icon.getHeight()*ratio;dst.set(27-w/2f,20-h/2f,27+w/2f,20+h/2f);canvas.drawBitmap(icon,null,dst,art);}
             else{paint.setColor(on?SettingsUi.success():SettingsUi.faint());canvas.drawCircle(27,19,12,paint);paint.setColor(surface());paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);canvas.drawArc(19,11,35,27,-55,290,false,paint);canvas.drawLine(27,7,27,19,paint);}
             paint.setStyle(Paint.Style.FILL);paint.setColor(on?accent():SettingsUi.faint());paint.setTextSize(9.5f);paint.setTypeface(SettingsUi.mono());paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(on?"ON":"OFF",27,49,paint);
             canvas.restore();}
@@ -418,7 +433,8 @@ public final class Pad {
         if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(nearbyDrag!=null)nearbyDrag.refreshBounds();}
         if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());gymFeedDrag.refreshBounds();}
         if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Virtual Go Plus "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus());
-            int look=(Control.vgpEnabled()?1:0)|(SettingsUi.dark()?2:0);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.invalidate();}}
+            int wanted=Control.vgpOptionsSetting()&3,running=Control.vgpEnabled()?Control.vgpRunningLanes():0;
+            int look=(Control.vgpEnabled()?1:0)|(SettingsUi.dark()?2:0)|(wanted<<2)|(running<<4);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
 
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}

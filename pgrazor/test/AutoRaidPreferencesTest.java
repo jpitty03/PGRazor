@@ -50,6 +50,29 @@ public final class AutoRaidPreferencesTest {
         reject(() -> AutoRaidPreferences.normalizeBosses("12,,13"));
         reject(() -> AutoRaidPreferences.normalizeBosses(null));
 
+        // Per-boss limits: canonical order, dropped when the boss is not chosen, bounded counts.
+        eq("", AutoRaidPreferences.normalizeBossLimits("", "150"));
+        eq("5:1,150:3", AutoRaidPreferences.normalizeBossLimits("150:3, 5:1", "5,150"));
+        eq("150:3", AutoRaidPreferences.normalizeBossLimits("150:3,6:2", "150"));
+        eq("6:2,150:3", AutoRaidPreferences.normalizeBossLimits("150:3,6:2", null));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("150:0", "150"));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("150:101", "150"));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("150", "150"));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("150:2,150:3", "150"));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("0:2", null));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits(null, null));
+        eq(3, (int) AutoRaidPreferences.bossLimitMap("150:3").get(150));
+        AutoRaidPreferences limited = new AutoRaidPreferences();
+        limited.bosses = "150"; limited.bossLimits = "150:2"; limited.validate();
+        limited.bossLimits = "151:2"; reject(limited::validate);
+        limited.bossLimits = "150:2"; limited.bosses = "";
+        reject(limited::validate);
+        Properties limitStore = new Properties();
+        limitStore.setProperty("autoRaidBosses", "150,151"); limitStore.setProperty("autoRaidBossLimits", "152:4,151:2");
+        AutoRaidPreferences limitRead = new AutoRaidPreferences(); limitRead.read(limitStore);
+        eq("151:2", limitRead.bossLimits);
+        limitStore.setProperty("autoRaidBossLimits", "junk"); limitRead.read(limitStore); eq("", limitRead.bossLimits);
+
         // validate() rejects each out-of-range field and non-canonical boss lists.
         AutoRaidPreferences bad = new AutoRaidPreferences();
         bad.tierMask = 128; reject(bad::validate);
@@ -115,7 +138,7 @@ public final class AutoRaidPreferencesTest {
         configured.validate();
         Properties saved = new Properties();
         configured.write(saved);
-        eq(12, saved.size());
+        eq(13, saved.size());
         AutoRaidPreferences restored = new AutoRaidPreferences();
         restored.read(saved);
         eq(configured.tierMask, restored.tierMask); eq(configured.bosses, restored.bosses);

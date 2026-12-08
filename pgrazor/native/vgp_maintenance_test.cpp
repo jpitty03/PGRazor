@@ -1,3 +1,4 @@
+#include <time.h>
 #include "vgp_maintenance.h"
 #include "pgrazor_native_api.h"
 
@@ -302,6 +303,16 @@ int main(int argc, char **argv) {
   g_spin.until = static_cast<int64_t>(0x7FEEDDCCBBAA9988ULL);
   assert(api->cooldown(&g_stop, &g_spin, tid, 2000) == PGR_VM_OK);
   assert(g_setter_until == static_cast<int64_t>(0x7FEEDDCCBBAA9988ULL) && g_handles.empty());
+
+  // 10b. A success without a cooldown end (0) gets 5 minutes from now, so the stop does not stay blue.
+  reset();
+  { timespec w{}; clock_gettime(CLOCK_REALTIME, &w);
+    const int64_t wall = int64_t(w.tv_sec) * 1000 + w.tv_nsec / 1000000;
+    g_spin.until = 0;
+    assert(api->cooldown(&g_stop, &g_spin, tid, 2000) == PGR_VM_OK && g_setter_calls == 1);
+    assert(g_setter_until >= wall + 299000 && g_setter_until <= wall + 302000 && g_handles.empty());
+    int64_t u = 0;
+    assert(api->spin_until(&g_spin, tid, 2000, &u) == PGR_VM_OK && u >= wall + 299000 && u <= wall + 302000); }
 
   // 11. cooldown: a non-success result applies nothing (benign skip); alive is never consulted.
   reset();

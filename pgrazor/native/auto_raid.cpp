@@ -180,7 +180,7 @@ struct TransportPermission {
     bool snapshot_coherent = false; // sample A and Z both fresh, non-faulted, equal seq
     bool retry_snapshot = false; // Fresh host update overlapped the read; do no game work this tick.
     bool empty_command = false;     // coherent snapshot with empty slot-12 command (revoked)
-    bool valid = false;             // coherent snapshot + valid R1/R2/R3 command
+    bool valid = false;             // coherent snapshot + valid R1..R4 command
     bool foreground = false;        // bool 3: app active in foreground
     bool item_access = false;       // bool 16: map itemAccessReady
     bool has_coords = false;        // valid player coordinates in doubles 0, 1
@@ -198,7 +198,7 @@ TransportPermission read_permission() {
     PgrRuntimeTransportSample a{}, z{};
     if (tr->sample(&a) != 0 || !a.snapshot_fresh || a.fault) return p;
 
-    char raw[1280]{};
+    char raw[pgr_auto_raid::kMaxCommandBytes + 128]{};
     uint32_t raw_len = 0;
     if (tr->get_string(12, raw, sizeof(raw), &raw_len) != 0 || raw_len >= sizeof(raw)) {
         return p;
@@ -851,7 +851,8 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
 }
 
 void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, int64_t now_ms) {
-    const auto cont = tracker.record_completion(session.command, session.target_key, caught_shiny);
+    const auto cont = tracker.record_completion(session.command, session.target_key, caught_shiny,
+                                                session.target.boss_pokemon_id);
     session.release_roots();
     session.target = pgr_auto_raid::RaidCandidate{};
     session.target_key.clear();
@@ -868,6 +869,10 @@ void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, i
     if (cont == pgr_auto_raid::SessionContinuation::DoneMaxRaids) {
         finish_session("done", "Completed maximum configured raids (" +
                                    std::to_string(tracker.completed_raids) + ")");
+        return;
+    }
+    if (cont == pgr_auto_raid::SessionContinuation::DoneBossLimits) {
+        finish_session("done", "Reached every boss limit (" + std::to_string(tracker.completed_raids) + " raids)");
         return;
     }
     if (session.stop_requested) {
@@ -988,7 +993,8 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
             size_t active=0, eggs=0, complete=0, eligible=0;
             for(const auto& c:candidates){
                 active+=c.is_raid_boss_active;eggs+=c.is_raid_egg_active;complete+=c.is_complete;
-                eligible+=pgr_auto_raid::is_raid_candidate_eligible(c,session.command,game_now_ms);
+                eligible+=pgr_auto_raid::is_raid_candidate_eligible(c,session.command,game_now_ms)&&
+                          !tracker.boss_done(session.command,c.boss_pokemon_id);
             }
             const std::string message="Scanning: "+std::to_string(candidates.size())+" gyms, "+
                         std::to_string(active)+" active raids, "+std::to_string(eggs)+" eggs, "+

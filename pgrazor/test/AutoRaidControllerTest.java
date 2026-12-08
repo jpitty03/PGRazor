@@ -146,6 +146,7 @@ public final class AutoRaidControllerTest {
         caller.premiumPass = true;
         caller.stopOnShiny = true;
         caller.bosses = "150,151";
+        caller.bossLimits = "150:2";
         caller.goldenRazzBerry = true; // Golden preferred -> berry mode 706 frozen into the session
         AutoRaid.start(caller);
 
@@ -156,8 +157,9 @@ public final class AutoRaidControllerTest {
         require(Control.lastEvent.equals("auto-raid-session"), "start event tag");
 
         String[] f = config();
-        require(f[0].equals("R3"), "config header");
-        require(f.length == 15, "R3 carries fifteen fields");
+        require(f[0].equals("R4"), "config header");
+        require(f.length == 16, "R4 carries sixteen fields");
+        require(f[15].equals("150:2"), "per-boss limits frozen into session");
         require(f[14].equals("0"), "no distance limit by default");
         require(f[2].equals("1"), "running flag in config");
         require(f[3].equals("4"), "tier mask frozen into session");

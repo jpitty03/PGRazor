@@ -221,6 +221,8 @@ public final class SmartCatchSettings {
  static boolean premiumIv(){return prefs.premiumIv();} static boolean premiumRare(){return prefs.premiumRare();}
  static boolean vgpHeld(){return false;}
  static String vgpHeldStatus(){return "";}
+ static String vgpHeldStatus(int wanted){return "";}
+ static int vgpHeldLanes(){return 0;}
  public static void read(java.util.Properties p){prefs.read(p);triggers.read(p);}
  public static void write(java.util.Properties p){prefs.write(p);triggers.write(p);}
 }''',
