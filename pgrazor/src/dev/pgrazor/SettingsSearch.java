@@ -139,6 +139,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
+        put(DESCRIPTIONS, "Joystick radius", "Follows UI scale by default, or set a custom 32 to 96 dp radius independent of UI scale.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
         put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
@@ -180,6 +181,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
         put(DESCRIPTIONS, "VGP overlay", "Show the Virtual Go Plus button and status on the map.");
+        put(DESCRIPTIONS, "VGP status overlay", "Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused.");
         put(DESCRIPTIONS, "VGP+ mode", "Extended Virtual Go Plus ball, berry and throw control.");
         put(DESCRIPTIONS, "VGP+ auto ball", "Pick a ball by catch chance for VGP+.");
         put(DESCRIPTIONS, "VGP+ auto ball target", "Catch chance target used by VGP+ auto ball.");
@@ -226,6 +228,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto send gifts", "Send friend gifts automatically.");
         put(DESCRIPTIONS, "Add an owned sticker", "Add an owned sticker when sending gifts.");
         put(DESCRIPTIONS, "Send & Open Gifts", "Open and send friend gifts in one batch.");
+        put(DESCRIPTIONS, "Friends", "Add friends by code or from the pool, or prune inactive ones.");
         put(DESCRIPTIONS, "Run the Buddy Emotion Engine", "Build buddy mood with snapshots and petting.");
         put(DESCRIPTIONS, "Open gifts your buddy brings back", "Open gifts returned by your buddy.");
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
@@ -280,6 +283,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Pokémon stats IV display", "iv overlay stats screen");
         put(SYNONYMS, "Storage list IV display", "iv overlay storage list");
         put(SYNONYMS, "VGP overlay", "go plus virtual vgp button");
+        put(SYNONYMS, "VGP status overlay", "banner hide status pill virtual go plus");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
@@ -288,10 +292,12 @@ final class SettingsSearch {
         put(SYNONYMS, "Auto incubate", "egg incubator hatch");
         put(SYNONYMS, "Egg Preview", "egg hatch species ivs predict what will hatch");
         put(SYNONYMS, "Send & Open Gifts", "vivillon scatterbug postcard pin unpin medal");
+        put(SYNONYMS, "Friends", "friend code add bulk pool share accept request prune remove inactive delete");
         put(SYNONYMS, "Dark theme", "light mode appearance");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
         put(SYNONYMS, "UI scale", "size resize scale overlays");
+        put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");
         put(SYNONYMS, "Low graphics quality", "graphics quality battery performance shadows");

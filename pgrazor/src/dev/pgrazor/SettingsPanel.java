@@ -74,7 +74,7 @@ final class SettingsPanel {
     private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
     // Evolve-before-transfer rows: enable switch, stages cycle, selection-mode cycle, selected-species picker.
     private Switch evolveTransferSwitch;
-    private Button evolveTransferStages, evolveTransferMode, evolveTransferList;
+    private Button evolveTransferStages, evolveTransferMaxCandy, evolveTransferMode, evolveTransferList;
     // Boolean settings use proper switches.
     private Switch skipTeleportSwitch;
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
@@ -86,12 +86,20 @@ final class SettingsPanel {
     private SeekBar transferKeepIvSlider;
     private EditText transferKeepIvField;
     private boolean transferKeepIvDragging;
+    private LinearLayout transferKeepLevelRow;
+    private EditText transferKeepLevelField;
+    // Joystick radius slider.
+    private LinearLayout joystickRadiusRow;
+    private SeekBar joystickRadiusSlider;
+    private TextView joystickRadiusValue;
+    private CheckBox joystickScaleCheck;
+    private boolean joystickRadiusDragging;
     private BerryPriorityPicker berryPicker;
     private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[3];
-    private CheckBox vgpCooldownStop;
+    private CheckBox vgpStatusToggle, vgpCooldownStop;
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
@@ -488,6 +496,37 @@ final class SettingsPanel {
         launch(core, "World map", host::openMap);
         joystickSwitch = switchRow(core, "Show joystick"); joystickSwitch.setChecked(Control.joystickVisible());
         joystickSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.joystickVisible())return; host.setJoystickVisible(checked); });
+        LinearLayout radiusRow=new LinearLayout(activity);radiusRow.setOrientation(LinearLayout.VERTICAL);radiusRow.setPadding(dp(10),dp(6),dp(6),dp(4));
+        radiusRow.setTag(SettingsUi.TAG_SEARCH_ROW,"Joystick radius");
+        LinearLayout radiusLine=new LinearLayout(activity);radiusLine.setOrientation(LinearLayout.HORIZONTAL);radiusLine.setGravity(Gravity.CENTER_VERTICAL);
+        radiusLine.addView(text("Joystick radius",14,ink()),new LinearLayout.LayoutParams(0,-2,1f));
+        joystickRadiusValue=text(joystickRadiusLabel(),13,muted());joystickRadiusValue.setTypeface(SettingsUi.mono());
+        radiusLine.addView(joystickRadiusValue,new LinearLayout.LayoutParams(-2,-2));
+        radiusRow.addView(radiusLine);
+        joystickRadiusSlider=new SeekBar(activity);joystickRadiusSlider.setMax(Control.JOYSTICK_RADIUS_MAX-Control.JOYSTICK_RADIUS_MIN);
+        joystickRadiusSlider.setContentDescription("Joystick radius");
+        joystickRadiusSlider.setProgress(displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN);
+        LinearLayout.LayoutParams radiusBarParams=new LinearLayout.LayoutParams(-1,dp(40));radiusBarParams.topMargin=dp(2);
+        radiusRow.addView(joystickRadiusSlider,radiusBarParams);
+        CheckBox scaleCheck=new CheckBox(activity);scaleCheck.setText("Scale with UI");scaleCheck.setChecked(Control.joystickScalesWithUi());
+        joystickScaleCheck=scaleCheck;radiusRow.addView(scaleCheck);
+        joystickRadiusSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
+                if(!fromUser)return;
+                int value=Control.JOYSTICK_RADIUS_MIN+progress;
+                if(joystickRadiusValue!=null)set(joystickRadiusValue,value+" dp");
+                if(joystickScaleCheck!=null&&joystickScaleCheck.isChecked())joystickScaleCheck.setChecked(false);
+                if(!joystickRadiusDragging){host.releaseJoystick(true);Control.setJoystickRadius(value);host.refresh();}
+            }
+            public void onStartTrackingTouch(SeekBar bar){joystickRadiusDragging=true;}
+            public void onStopTrackingTouch(SeekBar bar){joystickRadiusDragging=false;host.releaseJoystick(true);Control.setJoystickRadius(Control.JOYSTICK_RADIUS_MIN+bar.getProgress());host.refresh();}
+        });
+        scaleCheck.setOnClickListener(v->{
+            host.releaseJoystick(true);
+            Control.setJoystickRadius(scaleCheck.isChecked()?Control.JOYSTICK_RADIUS_AUTO:(Control.JOYSTICK_RADIUS_MIN+joystickRadiusSlider.getProgress()));
+            host.refresh();
+        });
+        joystickRadiusRow=radiusRow;core.addView(radiusRow);
         idleWalkSwitch = switchRow(core, "Idle walking");idleWalkSwitch.setChecked(Control.idleWalking());
         idleWalkSwitch.setOnCheckedChangeListener((v,checked)->{if(checked!=Control.idleWalking())Control.setIdleWalking(checked);});
         caption(core, "When idle, start walking in a circle. Speed 0 pauses it.");
@@ -621,6 +660,38 @@ final class SettingsPanel {
         owner.addView(row);
         showKeepIv(true);
     }
+    /** "Keep level at or above" row: the label and a 0..50 number field (0 is off), saved on Done or when it loses focus. */
+    private void keepLevelRow(LinearLayout owner){
+        LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
+        line.setTag(SettingsUi.TAG_SEARCH_ROW,"Keep level at or above");
+        TextView label=text("Keep level at or above",14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+        EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setContentDescription("Keep level at or above, 0 is off");field.setSelectAllOnFocus(true);
+        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
+        TextView spacer=text("%",14,muted());spacer.setPadding(dp(6),0,dp(4),0);spacer.setVisibility(View.INVISIBLE);line.addView(spacer,new LinearLayout.LayoutParams(-2,-2));
+        transferKeepLevelRow=line;transferKeepLevelField=field;
+        field.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            commitKeepLevelField();field.clearFocus();
+            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
+            return true;
+        });
+        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitKeepLevelField();});
+        owner.addView(line);
+        showKeepLevel(true);
+    }
+    private void commitKeepLevelField(){
+        if(transferKeepLevelField==null)return;
+        int value=-1;try{value=Integer.parseInt(transferKeepLevelField.getText().toString().trim());}catch(NumberFormatException ignored){}
+        if(Control.validTransferKeepLevel(value))Control.setTransferKeepLevel(value);
+        showKeepLevel(true);host.refresh();
+    }
+    private void showKeepLevel(boolean force){
+        if(transferKeepLevelField==null)return;
+        if(force||!transferKeepLevelField.hasFocus())set(transferKeepLevelField,String.valueOf(Control.transferKeepLevel()));
+    }
     /** Saves a typed cutoff; an empty or out-of-range entry snaps back to the saved value. */
     private void commitKeepIvField(){
         if(transferKeepIvField==null)return;
@@ -648,7 +719,8 @@ final class SettingsPanel {
         autoTransferSwitch = switchRow(txC, "Transfer new catches"); autoTransferSwitch.setChecked(Control.autoTransferEnabled());
         autoTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoTransferEnabled())return; Control.setAutoTransferEnabled(autoTransferSwitch.isChecked()); host.refresh(); });
         keepIvRow(txC);
-        caption(txC, "Catches at or above the IV cutoff are kept; the rest are transferred. Drag the slider or type a value from 0 to 100. Transfers are permanent. Favorites and unknown data are always kept.");
+        keepLevelRow(txC);
+        caption(txC, "Catches at or above the IV cutoff are kept; the rest are transferred. Drag the slider or type a value from 0 to 100. A level from 1 to 50 also keeps every catch at or above that level; 0 turns it off. Transfers are permanent. Favorites and unknown data are always kept.");
         transferStatus = caption(txC, "");
 
         LinearLayout keepC = group(transfer, "Always keep");
@@ -684,11 +756,14 @@ final class SettingsPanel {
         evolveTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.evolveTransferEnabled())return; Control.setEvolveTransferEnabled(evolveTransferSwitch.isChecked()); host.refresh(); });
         evolveTransferStages = button("Evolve: once"); evolveC.addView(evolveTransferStages);
         evolveTransferStages.setOnClickListener(v -> { Control.setEvolveTransferStages(Control.evolveTransferStages()==2?1:2); host.refresh(); });
+        // Tap to cycle: No limit, 12, 25, 50, 100, 200 candy per evolution.
+        evolveTransferMaxCandy = button("Max candy per evolution: no limit"); evolveC.addView(evolveTransferMaxCandy);
+        evolveTransferMaxCandy.setOnClickListener(v -> { int[] c=Control.EVOLVE_TRANSFER_MAX_CANDY;int i=0;while(i<c.length&&c[i]!=Control.evolveTransferMaxCandy())i++;Control.setEvolveTransferMaxCandy(c[(i+1)%c.length]); host.refresh(); });
         evolveTransferMode = button("Applies to: current transfer rules"); evolveC.addView(evolveTransferMode);
         evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode(Control.evolveTransferMode()==1?0:1); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
         evolveTransferList.setOnClickListener(v -> TransferKeepDialog.show(activity, "Selected species", "species selected", Control::evolveTransferSpecies, Control::setEvolveTransferSpecies, host::refresh));
-        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable, transfer normally. Selected species mode keeps every species outside its list.");
+        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list.");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
         LinearLayout iv = group(page, "IV display");
@@ -713,6 +788,8 @@ final class SettingsPanel {
         LinearLayout vgpC=group(page,"Virtual Go Plus");
         vgpSwitch=switchRow(vgpC,"VGP overlay");vgpSwitch.setChecked(Control.vgpOverlay());
         vgpSwitch.setOnCheckedChangeListener((b,checked)->{if(checked!=Control.vgpOverlay())Control.setVgpOverlay(checked);host.refresh();});
+        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused or refused for a reason.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
+        vgpStatusToggle.setOnClickListener(v->{Control.setVgpStatusOverlay(vgpStatusToggle.isChecked());host.refresh();});
         String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications"};
         for(int i=0;i<3;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptions()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);
             box.setOnClickListener(v->{Control.setVgpOptions(box.isChecked()?Control.vgpOptions()|bit:Control.vgpOptions()&~bit);
@@ -877,6 +954,7 @@ final class SettingsPanel {
         caption(giftC, "Pins each gift's postcard, then deletes it so your book stays free. Applies to Send & Open Gifts and Mateo.");
         giftStatus = caption(giftC, "");
         launch(giftC, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
+        launch(giftC, "Friends", () -> FriendsDialog.show(activity));
     }
 
     private void buildAutomationPage() {
@@ -893,6 +971,7 @@ final class SettingsPanel {
         travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
+        launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         LinearLayout research = group(page, "Field research");
         launch(research, "Research", () -> ResearchSettings.show(activity));
@@ -1344,22 +1423,26 @@ final class SettingsPanel {
 
     private void refreshDependencies(){
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
+        SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());smartRefresh.run();
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
+        if(transferKeepLevelRow!=null)SettingsUi.enabled(transferKeepLevelRow,Control.autoTransferEnabled());
         SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
         // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
         // the selected-species list only matters in "Selected species only" mode.
         SettingsUi.enabled((View)evolveTransferSwitch.getParent(),Control.autoTransferEnabled());
         boolean evolveOn=Control.autoTransferEnabled()&&Control.evolveTransferEnabled();
         SettingsUi.enabled(evolveTransferStages,evolveOn);
+        SettingsUi.enabled(evolveTransferMaxCandy,evolveOn);
         SettingsUi.enabled(evolveTransferMode,evolveOn);
         SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
         SettingsUi.enabled(incubatorPriority,Control.autoIncubate()&&Control.incubatorAvailable());
         SettingsUi.enabled(giftChoices[2],(Control.giftOptions()&2)!=0);
         if (pinPostcardsChoice != null) SettingsUi.enabled(pinPostcardsChoice, !GiftBatchSettings.running());
         SettingsUi.enabled((View)joystickSwitch.getParent(),Control.desiredEnabled());
+        if(joystickRadiusRow!=null)SettingsUi.enabled(joystickRadiusRow,Control.desiredEnabled()&&Control.joystickVisible());
         SettingsUi.enabled(mapTap,Control.desiredEnabled()&&Control.quickBallConfigured());
         for(View v:spoofGated)SettingsUi.enabled(v,Control.desiredEnabled());
     }
@@ -1402,13 +1485,14 @@ final class SettingsPanel {
     private void refreshTransfer() {
         status(quickSummaryStatus,Control.quickSummaryStatus());
         autoTransferSwitch.setChecked(Control.autoTransferEnabled());
-        showKeepIv(false);
+        showKeepIv(false);showKeepLevel(false);
         for(int i=0;i<transferProtection.length;i++)transferProtection[i].setChecked((Control.transferProtect()&(1<<i))!=0);
         for(int i=0;i<3;i++){pvpKeep[i].setChecked(Control.pvpKeep(i));set(pvpRank[i],"Top "+Control.pvpRank(i));pvpRank[i].setEnabled(Control.pvpKeep(i));}
         if(transferKeepList!=null){String kept=Control.transferKeepSpecies();int n=kept.isEmpty()?0:kept.split(",").length;set(transferKeepList,n>0?"Custom keep list ("+n+")":"Custom keep list");}
         if(transferOverlaySwitch!=null){transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());transferOverlaySwitch.setEnabled(Control.autoTransferEnabled());transferOverlaySwitch.setAlpha(1f);}
         if(evolveTransferSwitch!=null)evolveTransferSwitch.setChecked(Control.evolveTransferEnabled());
         set(evolveTransferStages,"Evolve: "+(Control.evolveTransferStages()==2?"all available stages":"once"));
+        set(evolveTransferMaxCandy,"Max candy per evolution: "+(Control.evolveTransferMaxCandy()==0?"no limit":String.valueOf(Control.evolveTransferMaxCandy())));
         set(evolveTransferMode,"Applies to: "+(Control.evolveTransferMode()==1?"selected species only":"current transfer rules"));
         if(evolveTransferList!=null){String sel=Control.evolveTransferSpecies();int n=sel.isEmpty()?0:sel.split(",").length;set(evolveTransferList,n>0?"Selected species ("+n+")":"Selected species");}
         status(transferStatus,Control.transferStatus());
@@ -1429,6 +1513,7 @@ final class SettingsPanel {
 
     private void refreshVgpOptions() {
         for(int i=0;i<3;i++)vgpChoices[i].setChecked((Control.vgpOptions()&(1<<i))!=0);
+        vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
     }
 
@@ -1467,9 +1552,25 @@ final class SettingsPanel {
         status(quickBallStatus,Control.quickBallStatus());
     }
 
+    private static int scaledDefaultJoystickRadius(){
+        return Math.round(Control.JOYSTICK_RADIUS_DEFAULT*Control.uiScalePercent()/100f);
+    }
+    private static int displayedJoystickRadius(){
+        if(!Control.joystickScalesWithUi())return Control.joystickRadius();
+        return Math.max(Control.JOYSTICK_RADIUS_MIN,Math.min(Control.JOYSTICK_RADIUS_MAX,scaledDefaultJoystickRadius()));
+    }
+    private static String joystickRadiusLabel(){
+        return Control.joystickScalesWithUi()?"UI scale ("+scaledDefaultJoystickRadius()+" dp)":Control.joystickRadius()+" dp";
+    }
     private void refreshLocationOptions() {
         for(int i=0;i<quickMenuChoices.length;i++)quickMenuChoices[i].setChecked(Control.quickMenuVisible(1<<i));
         if(!quickMenuDrag.dragging())arrangeQuickMenuList();
+        if(joystickRadiusSlider!=null&&!joystickRadiusDragging){
+            int progress=displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN;
+            if(joystickRadiusSlider.getProgress()!=progress)joystickRadiusSlider.setProgress(progress);
+            set(joystickRadiusValue,joystickRadiusLabel());
+            if(joystickScaleCheck!=null)joystickScaleCheck.setChecked(Control.joystickScalesWithUi());
+        }
         idleWalkSwitch.setChecked(Control.idleWalking());idleWalkSwitch.setEnabled(Control.desiredEnabled());idleWalkSwitch.setAlpha(Control.desiredEnabled()?1f:.45f);
         set(mapTap,"Game map tap: "+new String[]{"Do nothing","Walk","Teleport","Walk / double tap teleport"}[Control.mapTapMode()]);
         mapTap.setEnabled(Control.quickBallConfigured());

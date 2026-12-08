@@ -17,6 +17,7 @@ export const featureGuides = [
     notes: [
       'Zero speed pauses travel; selecting another speed resumes it.',
       'Show joystick, under Location & movement, toggles the handle; the panel behind it is intentionally transparent.',
+      'Unreleased: set Joystick radius under Location & movement from 32 to 96 dp (independent of UI scale), or keep Scale with UI enabled to match UI scale.',
       'Unreleased: long-press the joystick centre for 1.5s and drag in a direction to lock steering with haptic feedback. Long-press the padlock icon to unlock.',
       'Disabling spoofing returns the device to its normal location and stops simulated movement.',
       'Adventure Sync prompts are dismissed automatically only while spoofing is on and the app has no Android location permission.',
@@ -242,6 +243,7 @@ export const featureGuides = [
       'Catching, transfer, and protection rules follow your existing settings.',
       'VGP can keep working through in-game menus such as Pokémon storage using already-loaded spawns; a manual wild encounter still pauses it.',
       'Drag the VGP icon to reposition it; the status label follows the icon.',
+      'Unreleased: turn off VGP status overlay (Settings > Go Plus, Stops & Items > Virtual Go Plus) to hide the status label under the VGP button; it still appears while VGP+ is paused, for example by a cooldown.',
     ],
   },
   {
@@ -254,7 +256,7 @@ export const featureGuides = [
     steps: [
       'With the VGP overlay enabled, turn on VGP+ in the Virtual Go Plus group of Go Plus, Stops & Items.',
       'Pick a Standard ball (Poké Ball, Great Ball, or Ultra Ball). Under Standard berry, choose up to 3 berries in order (Razz, Nanab, Pinap, Golden Razz, Silver Pinap); VGP+ uses the first one you have in stock.',
-      'Choose “Shiny: Ultra Ball + Golden Razz” and “IV ≥90%: Ultra Ball + Golden Razz” independently, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
+      'Choose “Shiny: Ultra Ball + Golden Razz”, “IV ≥90%: Ultra Ball + Golden Razz” and “Legendary & mythical: Ultra Ball + Golden Razz” independently, and set High CP threshold (0–10000) and High level threshold (0–50) — a threshold of 0 disables that rule.',
       'Choose a Throw rating (Default/Nice/Great/Excellent) and optional Curveball.',
       'Open Candy species (Pinap) to select species that should get a Pinap for candy, and optionally set a catch-only list so VGP+ catches just the species you choose.',
       'Optionally turn on Auto ball to pick the cheapest Poké, Great, or Ultra Ball that reaches your target chance for each throw; the shiny, IV, and CP/level Ultra Ball rules still apply.',

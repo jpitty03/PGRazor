@@ -46,7 +46,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
@@ -149,6 +149,8 @@ public final class Control {
     /** Auto transfer keeps every catch at or above this IV percent (0..100). */
     public static final int TRANSFER_KEEP_IV_DEFAULT=90;
     private static volatile int transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;
+    /** Auto transfer keeps every catch at or above this level (1..50); 0 is off. */
+    private static volatile int transferKeepLevel;
     private static volatile String transferStatus="Waiting for transfer support";
     // Custom keep list (canonical, sorted/de-duplicated positive dex IDs) plus the persistent Keep All
     // overlay. Keep All holds every catch regardless of the other rules; the keep list protects the
@@ -163,6 +165,9 @@ public final class Control {
     // always apply; this never auto-enables the master and never changes the keep list.
     private static volatile boolean evolveTransferEnabled;
     private static volatile int evolveTransferMode, evolveTransferStages=1;
+    /** Evolve first skips an evolution costing more candy than this (0 = no limit); the Pokemon is then transferred as is. */
+    public static final int[] EVOLVE_TRANSFER_MAX_CANDY={0,12,25,50,100,200};
+    private static volatile int evolveTransferMaxCandy;
     private static volatile String evolveTransferSpecies="";
     private static volatile String quickSummaryStatus="";
     private static final Object quickBallLock=new Object();
@@ -210,7 +215,7 @@ public final class Control {
     public static void setGiftStatus(String status){giftStatus=status;}
     public static String giftStatus(){return giftStatus;}
     public static boolean giftsAllowed(){return giftsReady&&quickSummaryReady()&&hostLive();}
-    private static volatile boolean vgpEnabled,vgpReady,vgpOverlay;
+    private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
     private static volatile int vgpOptions=3;
@@ -232,6 +237,8 @@ public final class Control {
     public static boolean vgpOverlay(){return vgpOverlay;}
     public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
+    public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
+    public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     public static int vgpOptions(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
     /**
@@ -249,6 +256,8 @@ public final class Control {
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
+    /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
+    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
     public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus():"";return held.isEmpty()?vgp.status():held;}
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
@@ -300,12 +309,13 @@ public final class Control {
     // independently by the native smart-catch owner, which falls back to the normal VGP+ ball rules
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
     // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest), then the catch-only-shinies flag (0/1), then the
-    // catch-only-backgrounds flag (0/1), then independent high-IV premium catching. Version 10 is emitted.
+    // catch-only-backgrounds flag (0/1), then independent high-IV premium catching, then legendary/mythical/Ultra Beast
+    // premium catching. Version 11 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
-        if(base.startsWith("5;"))base="10;"+base.substring(2);
+        if(base.startsWith("5;"))base="11;"+base.substring(2);
         Application app=hostApplication;
-        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0);
+        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
     }
     public static String gymAutomationConfig(){return GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
@@ -314,7 +324,7 @@ public final class Control {
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();return gift!=null?gift:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
@@ -546,8 +556,11 @@ public final class Control {
     public static int transferKeepIv(){return transferKeepIv;}
     public static boolean validTransferKeepIv(int percent){return percent>=0&&percent<=100;}
     public static void setTransferKeepIv(int percent){if(!validTransferKeepIv(percent)||percent==transferKeepIv)return;invalidateQuickBallOutcome();transferKeepIv=percent;saveSettings();event("auto-transfer-keep-iv",String.valueOf(percent));}
-    /** Transport string slot 25: "K1|<percent>", read by every native transfer path. */
-    public static String transferKeepIvConfig(){return "K1|"+transferKeepIv;}
+    public static int transferKeepLevel(){return transferKeepLevel;}
+    public static boolean validTransferKeepLevel(int level){return level>=0&&level<=50;}
+    public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
+    /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
+    public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
     public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=2047?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
@@ -568,6 +581,13 @@ public final class Control {
     public static boolean evolveTransferEnabled(){return evolveTransferEnabled;}
     public static int evolveTransferMode(){return evolveTransferMode;}
     public static int evolveTransferStages(){return evolveTransferStages;}
+    public static int evolveTransferMaxCandy(){return evolveTransferMaxCandy;}
+    public static boolean validEvolveTransferMaxCandy(int candy){for(int c:EVOLVE_TRANSFER_MAX_CANDY)if(c==candy)return true;return false;}
+    public static void setEvolveTransferMaxCandy(int candy){
+        if(!validEvolveTransferMaxCandy(candy)||candy==evolveTransferMaxCandy)return;
+        evolveTransferMaxCandy=candy;saveSettings();
+        event("evolve-transfer-max-candy",candy==0?"No limit":candy+" candy");
+    }
     /** Canonical selected-species list: sorted, de-duplicated positive dex IDs; empty when none. Independent of the keep list. */
     public static String evolveTransferSpecies(){return evolveTransferSpecies;}
     public static void setEvolveTransferEnabled(boolean enabled){
@@ -594,8 +614,8 @@ public final class Control {
         evolveTransferSpecies=canonical;saveSettings();
         event("evolve-transfer-species",(canonical.isEmpty()?0:canonical.split(",").length)+" species selected");
     }
-    /** "1|enabled|mode|stages|species" for the native evolve-before-transfer path (transport slot 22). */
-    public static String evolveTransferConfig(){return "1|"+(evolveTransferEnabled?1:0)+"|"+evolveTransferMode+"|"+evolveTransferStages+"|"+evolveTransferSpecies;}
+    /** "2|enabled|mode|stages|maxCandy|species" for the native evolve-before-transfer path (transport slot 22). */
+    public static String evolveTransferConfig(){return "2|"+(evolveTransferEnabled?1:0)+"|"+evolveTransferMode+"|"+evolveTransferStages+"|"+evolveTransferMaxCandy+"|"+evolveTransferSpecies;}
     /** Keep All holds manual encounter catches; background catches use the main settings. */
     public static boolean transferKeepAll(){return transferKeepAll;}
     public static void setTransferKeepAll(boolean value){
@@ -1192,7 +1212,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
@@ -1268,12 +1288,12 @@ public final class Control {
     public static int quickMenuHidden(){return quickMenuHidden;}
     public static boolean quickMenuVisible(int bit){return (quickMenuHidden&bit)==0;}
     public static void setQuickMenuVisible(int bit,boolean visible){
-        if(bit<=0||bit>65536||(bit&(bit-1))!=0)return;
+        if(bit<=0||bit>131072||(bit&(bit-1))!=0)return;
         quickMenuHidden=visible?quickMenuHidden&~bit:quickMenuHidden|bit;
         saveSettings();
     }
     // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
-    public static final int QUICK_MENU_ENTRIES=17;
+    public static final int QUICK_MENU_ENTRIES=18;
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
@@ -1299,6 +1319,13 @@ public final class Control {
     private static volatile int uiScalePercent=100;
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
+    static final int JOYSTICK_RADIUS_AUTO=0, JOYSTICK_RADIUS_MIN=32, JOYSTICK_RADIUS_MAX=96, JOYSTICK_RADIUS_DEFAULT=56;
+    private static volatile int joystickRadius=JOYSTICK_RADIUS_AUTO;
+    public static boolean validJoystickRadius(int dp){return dp==JOYSTICK_RADIUS_AUTO||(dp>=JOYSTICK_RADIUS_MIN&&dp<=JOYSTICK_RADIUS_MAX);}
+    public static int joystickRadius(){return joystickRadius;}
+    public static boolean joystickScalesWithUi(){return joystickRadius==JOYSTICK_RADIUS_AUTO;}
+    public static int effectiveJoystickRadius(){return joystickRadius==JOYSTICK_RADIUS_AUTO?JOYSTICK_RADIUS_DEFAULT:joystickRadius;}
+    public static void setJoystickRadius(int dp){if(!validJoystickRadius(dp)||dp==joystickRadius)return;joystickRadius=dp;saveSettings();event("joystick-radius",dp==JOYSTICK_RADIUS_AUTO?"auto":dp+"dp");}
     public static boolean darkTheme(){return darkTheme;}
     private static volatile boolean idleWalking;
     public static boolean idleWalking(){return idleWalking;}
@@ -1333,7 +1360,7 @@ public final class Control {
         AutoRocket.reset();
         AutoMax.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();
+        GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
@@ -1350,6 +1377,7 @@ public final class Control {
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
             GymAutomationSettings.read(new Properties());
@@ -1378,10 +1406,12 @@ public final class Control {
                 ShinyScanner.read(p);
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
-                quickMenuHidden=boundedSetting(p,"quickMenuHidden",131071);
+                quickMenuHidden=boundedSetting(p,"quickMenuHidden",262143);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
+                try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
+                if(!validJoystickRadius(joystickRadius))joystickRadius=JOYSTICK_RADIUS_AUTO;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
@@ -1397,6 +1427,7 @@ public final class Control {
                 incubateLongest=Boolean.parseBoolean(p.getProperty("incubateLongest","false"));
                 vgpEnabled=false;vgp.clearTarget();
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
+                vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
                 try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&7;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
@@ -1426,6 +1457,7 @@ public final class Control {
                 // settings saved before the split keep costumes whenever they kept events.
                 if(p.getProperty("transferProtectSplit")==null&&(transferProtect&4)!=0)transferProtect|=128;
                 try { transferKeepIv=Integer.parseInt(p.getProperty("transferKeepIv",String.valueOf(TRANSFER_KEEP_IV_DEFAULT))); if(!validTransferKeepIv(transferKeepIv))transferKeepIv=TRANSFER_KEEP_IV_DEFAULT; } catch(NumberFormatException e){transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;}
+                try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
                 boolean[] keepDamaged=new boolean[1];
@@ -1442,6 +1474,8 @@ public final class Control {
                 if(evolveTransferMode!=0&&evolveTransferMode!=1){evolveTransferMode=0;evolveCorrupt=true;}
                 try{evolveTransferStages=Integer.parseInt(p.getProperty("evolveTransferStages","1"));}catch(NumberFormatException invalid){evolveTransferStages=1;evolveCorrupt=true;}
                 if(evolveTransferStages!=1&&evolveTransferStages!=2){evolveTransferStages=1;evolveCorrupt=true;}
+                try{evolveTransferMaxCandy=Integer.parseInt(p.getProperty("evolveTransferMaxCandy","0"));}catch(NumberFormatException invalid){evolveTransferMaxCandy=0;evolveCorrupt=true;}
+                if(!validEvolveTransferMaxCandy(evolveTransferMaxCandy)){evolveTransferMaxCandy=0;evolveCorrupt=true;}
                 boolean[] evolveDamaged=new boolean[1];
                 evolveTransferSpecies=normalizeKeepSpecies(p.getProperty("evolveTransferSpecies",""),evolveDamaged);
                 if(evolveCorrupt||evolveDamaged[0]){evolveTransferEnabled=false;autoTransferEnabled=false;}
@@ -1524,6 +1558,7 @@ public final class Control {
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectSplit"))merged.remove("transferProtectSplit");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectShadow"))merged.remove("transferProtectShadow");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMax"))merged.remove("transferProtectMax");
+            VgpTriggerPreferences.prepareImport(incoming,merged);
             FileOutputStream out=null;
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
             finally{if(out!=null)settingsFile.failWrite(out);}
@@ -1554,6 +1589,7 @@ public final class Control {
         ShinyScanner.write(p);
         p.setProperty("locationSpoofing",String.valueOf(desiredEnabled));
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
+        p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
@@ -1561,6 +1597,7 @@ public final class Control {
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));
         p.setProperty("vgpOverlay",String.valueOf(vgpOverlay));
+        p.setProperty("vgpStatusOverlay",String.valueOf(vgpStatusOverlay));
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
@@ -1573,9 +1610,9 @@ public final class Control {
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
-        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));
+        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));
         p.setProperty("transferKeepAll",String.valueOf(transferKeepAll)); p.setProperty("transferOverlay",String.valueOf(transferOverlayEnabled)); p.setProperty("transferKeepSpecies",transferKeepSpecies);
-        p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
+        p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
         p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap));
         p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
@@ -1724,6 +1761,7 @@ public final class Control {
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);
         if("batch-evolution".equals(kind))BatchEvolutionSettings.publish(detail);
         if("gift-batch".equals(kind))GiftBatchSettings.publish(detail);
+        if("friends".equals(kind)&&detail.startsWith("{"))Friends.publish(detail);
         if("research".equals(kind))ResearchSettings.publish(detail);
         if("session-stats".equals(kind))SessionStats.publish(detail);
         if("shundo-sniper".equals(kind)&&detail.startsWith("{"))ShundoSniper.publish(detail);

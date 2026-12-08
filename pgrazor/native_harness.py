@@ -101,6 +101,9 @@ def main(argv=None):
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/map_auto_throw_controller.inc')
                 entry['safari_policy_sha256'] = native_build.sha256(root/'native/safari_ball_policy.h')
+            if source.stem == 'friends_test':
+                extra_flags = ['-rdynamic', '-fexceptions']
+                entry['included_source_sha256'] = native_build.sha256(root/'native/friends.cpp')
             if source.stem == 'gift_batch_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/gift_batch.cpp')
@@ -166,7 +169,7 @@ def main(argv=None):
                 extra_flags = ['-fexceptions', '-I'+str(vendor/'include'), dobby, '-llog']
                 entry['dobby_sha256'] = native_build.sha256(dobby)
                 if source.stem == 'encounter_host_test':
-                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'dailies.cpp', 'remote_gym.cpp',
+                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp',
                                     'gym_runtime.cpp', 'gym_automation.cpp', 'batch_evolution.cpp', 'evolve_transfer.cpp',
                                     'buddy_emotion.cpp', 'profile_scroll.cpp', 'menu_visibility.cpp', 'vgp_controller.cpp', 'smart_catch.cpp',
                                     'smart_catch_binding.cpp', 'vgp_discovery.cpp', 'research.cpp', 'session_stats.cpp', 'scene_cache.cpp', 'route_gift.cpp', 'storage_iv.cpp',

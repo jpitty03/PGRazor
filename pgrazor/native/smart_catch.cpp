@@ -145,8 +145,9 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  *out={};out->ball=1;out->premium=1;out->high_cp=1500;out->high_level=30;out->grade=3;out->curve=1;out->auto_target=75;
  if(!text||len>PGR_SMART_CONFIG_MAX)return 0;
  std::vector<std::string> parts;size_t start=0;
- for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>19)return 0;}
- const bool v10=parts.size()==19&&parts[0]=="10";
+ for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>20)return 0;}
+ const bool v11=parts.size()==20&&parts[0]=="11";
+ const bool v10=v11||(parts.size()==19&&parts[0]=="10");
  const bool v9=v10||(parts.size()==19&&parts[0]=="9");
  const bool v8=v9||(parts.size()==18&&parts[0]=="8");
  const bool v7=v8||(parts.size()==17&&parts[0]=="7");
@@ -174,6 +175,7 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  if(v8&&!number(parts[17],0,1,s.background_only))return 0;
  s.premium_iv=s.premium; // Versions 1-8 used one flag for both conditions.
  if(v9&&!number(parts[18],0,1,s.premium_iv))return 0;
+ if(v11&&!number(parts[19],0,1,s.premium_rare))return 0;
  *out=s;return 0;
 }
 extern "C" int pgr_smart_variety_grade(int variety,uint32_t random){
@@ -190,11 +192,13 @@ uint32_t random32(){
 }
 }  // namespace
 namespace {
-bool premium_target(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid){return (s->premium&&shiny)||(s->premium_iv&&iv_valid&&iv_sum>=41&&iv_sum<=45);}
+bool premium_target(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid,int species){
+ return (s->premium&&shiny)||(s->premium_iv&&iv_valid&&iv_sum>=41&&iv_sum<=45)||(s->premium_rare&&pgr_smart_rare_species(species));
+}
 }  // namespace
 extern "C" int pgr_smart_rule_berry(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid,int species){
  if(!s)return 0;
- if(premium_target(s,shiny,iv_sum,iv_valid))return 706;
+ if(premium_target(s,shiny,iv_sum,iv_valid,species))return 706;
  return std::binary_search(s->species,s->species+s->species_count,species)?705:0;
 }
 extern "C" int pgr_smart_standard_berry(const PgrSmartSettings *s,const int stock[PGR_SMART_MAX_BERRIES]){
@@ -209,7 +213,7 @@ extern "C" void pgr_smart_decide(const PgrSmartSettings *s,bool shiny,int iv_sum
  // The first standard berry; plan() moves down the list to the first one in stock.
  const int rule=pgr_smart_rule_berry(s,shiny,iv_sum,iv_valid,species);
  out->berry=rule?rule:s->berry_count?s->berries[0]:0;
- if(premium_target(s,shiny,iv_sum,iv_valid)){out->ball=3;return;}
+ if(premium_target(s,shiny,iv_sum,iv_valid,species)){out->ball=3;return;}
  if((s->high_cp>0&&cp>=s->high_cp)||(s->high_level>0&&level_half>=2*s->high_level))out->ball=3;
 }
 extern "C" int pgr_smart_bind(const PgrSmartBinding *value){

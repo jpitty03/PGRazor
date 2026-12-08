@@ -154,7 +154,8 @@ bool classify(Root &p,const Permission &settings,PgrTransferInput &input,std::ve
  kept.assign(settings.keep.begin(),settings.keep.end());
  input={1,sizeof(input),out.attack,out.defense,out.stamina,out.species,settings.protect,out.known,out.flags,uint32_t(job.manual&&settings.keep_all),uint32_t(kept.size()),settings.keep_iv,kept.data()};
  if(policy->decide(&input)!=0)return false;
- char reason[128]{};if(!pgr_pvp_keep||pgr_pvp_keep(p.get(),out.attack,out.defense,out.stamina,out.species,owner,reason,sizeof(reason))>0)return false;
+ char reason[128]{};if(pgr_level_keep&&pgr_level_keep(p.get(),settings.keep_iv,out.species,owner,reason,sizeof(reason))>0)return false;
+ if(!pgr_pvp_keep||pgr_pvp_keep(p.get(),out.attack,out.defense,out.stamina,out.species,owner,reason,sizeof(reason))>0)return false;
  return same_rules(settings,permission());
 }
 bool evolution_candidate(Root &p,Candidate &c,std::string *reason=nullptr){
@@ -202,6 +203,7 @@ void act(){
  if(!pgr_evolve_transfer::another_stage(job.config,job.completed)){release(current,settings);return;}
  Candidate next;std::string why;
  if(!evolution_candidate(current,next,&why)){release(current,settings);return;}
+ if(!job.config.affordable(next.candy)){release(current,settings);return;}
  require(!job.evolved_species.count(next.target),"Kept: cyclic evolution target");
  const int candy=candy_stock(next.family);require(candy>=0,"Candy count unavailable");
  if(candy<next.candy){release(current,settings);return;}

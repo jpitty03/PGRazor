@@ -5,7 +5,7 @@ import java.util.TreeSet;
 
 /** Pure Java account configuration and native wire serialization. */
 public final class SmartCatchPreferences {
-    private boolean enabled, premium=true, premiumIv=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
+    private boolean enabled, premium=true, premiumIv=true, premiumRare=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
     private int ball=1, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
     private String berries="",candySpecies="",catchSpecies="";
 
@@ -41,7 +41,7 @@ public final class SmartCatchPreferences {
         berries=berryList(p.getProperty("smartCatchBerry",""));
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
-        premiumIv=flag(p,"PremiumIv",premium);
+        premiumIv=flag(p,"PremiumIv",premium);premiumRare=flag(p,"PremiumRare",true);
         highLevel=number(p,"HighLevel",30,0,50);grade=number(p,"Grade",3,0,3);curve=flag(p,"Curve",true);
         autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,4);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
         String spin=p.getProperty("smartCatchSpinGyms");
@@ -53,7 +53,7 @@ public final class SmartCatchPreferences {
     public synchronized void write(Properties p){
         p.setProperty("smartCatchEnabled",String.valueOf(enabled));p.setProperty("smartCatchBall",String.valueOf(ball));
         p.setProperty("smartCatchBerry",berries);p.setProperty("smartCatchPremium",String.valueOf(premium));
-        p.setProperty("smartCatchPremiumIv",String.valueOf(premiumIv));
+        p.setProperty("smartCatchPremiumIv",String.valueOf(premiumIv));p.setProperty("smartCatchPremiumRare",String.valueOf(premiumRare));
         p.setProperty("smartCatchHighCp",String.valueOf(highCp));p.setProperty("smartCatchHighLevel",String.valueOf(highLevel));
         p.setProperty("smartCatchGrade",String.valueOf(grade));p.setProperty("smartCatchVariety",String.valueOf(variety));p.setProperty("smartCatchSpeed",String.valueOf(speed));p.setProperty("smartCatchCurve",String.valueOf(curve));
         p.setProperty("smartCatchAutoBall",String.valueOf(autoBall));p.setProperty("smartCatchAutoBallTarget",String.valueOf(autoBallTarget));
@@ -77,6 +77,8 @@ public final class SmartCatchPreferences {
     public synchronized boolean enabled(){return enabled;}
     public synchronized boolean premium(){return premium;}
     public synchronized boolean premiumIv(){return premiumIv;}
+    /** Legendary, mythical and Ultra Beast species: Ultra Ball + Golden Razz. Sent by Control.smartCatchConfig (version 11). */
+    public synchronized boolean premiumRare(){return premiumRare;}
     public synchronized boolean curve(){return curve;}
     public synchronized boolean spinGyms(){return spinGyms;}
     public synchronized boolean autoBall(){return autoBall;}

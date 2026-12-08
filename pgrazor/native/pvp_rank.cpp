@@ -121,6 +121,15 @@ Keep species_rank(int index, bool shadow, int league) {
   return best;
 }
 
+int level_half(double multiplier) {
+  // A best buddy's extra multiplier lands past level 50; it still reads as 50 here.
+  if (!std::isfinite(multiplier) || multiplier < 0.05 || multiplier > 1.0) return 0;
+  int best = 0;
+  for (int i = 1; i <= kMaxLevelIndex; ++i)
+    if (std::fabs(cpm[i] - multiplier) < std::fabs(cpm[best] - multiplier)) best = i;
+  return best + 2;
+}
+
 bool keep(int index, bool shadow, int a, int d, int s, double multiplier, const Settings &settings, Keep *out) {
   if (out) *out = Keep{};
   if (!settings.rank[0] && !settings.rank[1] && !settings.rank[2]) return false;

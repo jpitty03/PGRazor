@@ -111,7 +111,8 @@ enum PgrSmartStatus {
 
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
-//   "10;enabled;ball;<berry ids>;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv"
+//   "11;enabled;ball;<berry ids>;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv;premiumRare"
+// Version 11 adds premiumRare (legendary, mythical and Ultra Beast species); version 10 omits it (off).
 // <berry ids> is an ordered, comma-separated list of up to three unique berries (empty is Off).
 // Versions 1-9 have one berry number (0 is Off) in place of the list.
 // Version 9 separates high-IV premium catching; versions 1-8 use premium for both conditions.
@@ -143,7 +144,24 @@ struct PgrSmartSettings {
   int32_t  shiny_only;     // version 7: encounter as usual, but only a shiny is thrown at
   int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
   int32_t  premium_iv;     // version 9: IV>=90% -> Ultra + Golden Razz, independent of shiny
+  int32_t  premium_rare;   // version 11: legendary, mythical and Ultra Beast species -> Ultra + Golden Razz
 };
+
+// Legendary, mythical and Ultra Beast National Dex numbers (regional forms share their species number, so the
+// Galarian birds count). Meltan (808) is left out: Mystery Box spawns it in bulk. Ascending, for binary search;
+// extend it when a new generation reaches the game.
+static const int32_t PGR_SMART_RARE_SPECIES[] = {
+  144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251, 377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
+  480, 481, 482, 483, 484, 485, 486, 487, 488, 489, 490, 491, 492, 493, 494, 638, 639, 640, 641, 642, 643,
+  644, 645, 646, 647, 648, 649, 716, 717, 718, 719, 720, 721, 772, 773, 785, 786, 787, 788, 789, 790, 791,
+  792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 809, 888, 889, 890,
+  891, 892, 893, 894, 895, 896, 897, 898, 905, 1001, 1002, 1003, 1004, 1007, 1008, 1014, 1015, 1016, 1017,
+  1024, 1025};
+static inline bool pgr_smart_rare_species(int species) {
+  size_t lo = 0, hi = sizeof(PGR_SMART_RARE_SPECIES) / sizeof(PGR_SMART_RARE_SPECIES[0]);
+  while (lo < hi) { size_t mid = (lo + hi) / 2; if (PGR_SMART_RARE_SPECIES[mid] < species) lo = mid + 1; else hi = mid; }
+  return lo < sizeof(PGR_SMART_RARE_SPECIES) / sizeof(PGR_SMART_RARE_SPECIES[0]) && PGR_SMART_RARE_SPECIES[lo] == species;
+}
 
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
 // jitter in [0, jitter); rescan is the delay before the next map scan once a catch has resolved.

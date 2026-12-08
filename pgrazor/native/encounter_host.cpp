@@ -57,6 +57,7 @@
 #include "conceal_username.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
+#include "friends.h"
 #include "dailies.h"
 #include "auto_raid.h"
 #include "auto_rocket.h"
@@ -822,7 +823,18 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
   tp_in.keep_iv = g_keep_iv;
 
   int reason_code = g_tp->decide(&tp_in);
-  // PvP keep runs only when every other rule would transfer.
+  // The keep-level, then PvP keep, run only when every other rule would transfer.
+  if (reason_code == 0 && pgr_level_keep) {
+    char level[48];
+    if (pgr_level_keep(pk_obj, tp_in.keep_iv, tf_out.species, tid, level, sizeof(level)) > 0) {
+      emit_eventf("transfer-kept", "{\"id\":\"%llu\",\"species\":%d,\"reasonCode\":24,\"level\":\"%s\"}",
+                  static_cast<unsigned long long>(out.caught_id), tf_out.species, level);
+      char text[128];snprintf(text,sizeof(text),"Kept: %s",level);notify_transfer_result(text);set_vgp_kept(level);
+      if (g_vgc && out.transfer_token != 0) g_vgc->transfer_feedback(out.transfer_token, PGR_VGC_FB_KEPT, tid);
+      clear_active_vgp_transfer();
+      return;
+    }
+  }
   if (reason_code == 0 && pgr_pvp_keep) {
     char pvp[96];
     const int kept = pgr_pvp_keep(pk_obj, tf_out.attack, tf_out.defense, tf_out.stamina, tf_out.species, tid, pvp, sizeof(pvp));
@@ -1190,9 +1202,31 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
   if(last_tick_error){emit_event("vgp-tick-recovered","{}");last_tick_error=0;}
   g_sample.vgp_tick_serial++;
 
-  if (static_cast<int32_t>(out.status) != g_last_vgp_status) {
+  // Spinning runs beside catching, and the status line follows the catch side; a recent spin is added
+  // to it ("Catching nearby Pokemon; PokeStop spun") so both halves stay visible.
+  static const char *spin_note = nullptr;
+  static uint64_t spin_note_until = 0;
+  if (out.flags & PGR_VGC_EV_SPIN_ISSUED) { spin_note = "spinning PokeStop"; spin_note_until = now_ms + 10000; }
+  if (out.flags & PGR_VGC_EV_SPIN_RESULT) {
+    spin_note = out.success ? "PokeStop spun" : "spin unsuccessful";
+    spin_note_until = now_ms + 4000;
+  }
+  const bool spin_status = out.status == PGR_VGC_ST_SPINNING || out.status == PGR_VGC_ST_SPUN ||
+                           out.status == PGR_VGC_ST_SPIN_FAIL || out.status == PGR_VGC_ST_OFF ||
+                           out.status == PGR_VGC_ST_ERROR || out.status == PGR_VGC_ST_TIMEOUT;
+  const char *note = spin_note && now_ms < spin_note_until && !spin_status ? spin_note : nullptr;
+  static const char *last_note = nullptr;
+  if (static_cast<int32_t>(out.status) != g_last_vgp_status || note != last_note) {
+    const bool status_changed = static_cast<int32_t>(out.status) != g_last_vgp_status;
     g_last_vgp_status = static_cast<int32_t>(out.status);
-    const char *st = out.status == PGR_VGC_ST_KEPT ? g_vgp_kept_text : vgp_status_string(out.status);
+    last_note = note;
+    // A keep's reason is read once, when the status turns to KEPT; a later note change re-shows it.
+    static char shown_kept[sizeof(g_vgp_kept_text)];
+    if (out.status == PGR_VGC_ST_KEPT && status_changed) snprintf(shown_kept, sizeof(shown_kept), "%s", g_vgp_kept_text);
+    const char *base = out.status == PGR_VGC_ST_KEPT ? shown_kept : vgp_status_string(out.status);
+    static char composed[256];
+    const char *st = base;
+    if (note) { snprintf(composed, sizeof(composed), "%s; %s", base, note); st = composed; }
     emit_eventf("vgp-status", "{\"message\":\"%s\",\"code\":%u,\"error\":%d,\"allowed\":%s,\"enabled\":%s,\"leaseMs\":%llu,\"mapVisible\":%s,\"manualReady\":%s,\"manualError\":%d,\"phase\":%u,\"mask\":%u,\"capabilities\":%u}",
         st,out.status,out.error,g_opts.vgp_allowed?"true":"false",g_opts.vgp_enabled?"true":"false",
         (unsigned long long)lease_ms,g_opts.vgp_map_visible?"true":"false",
@@ -1200,7 +1234,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
         out.phase,in.mask,g_active_caps);
     notify_vgp_status(st);
     // A later keep that reports no reason of its own must not repeat this one.
-    if (out.status == PGR_VGC_ST_KEPT) set_vgp_kept("not transferred");
+    if (out.status == PGR_VGC_ST_KEPT && status_changed) set_vgp_kept("not transferred");
   }
 
   if (out.flags & PGR_VGC_EV_CATCH_ISSUED) {
@@ -1245,7 +1279,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
     handle_vgp_transfer_ready(out, tid, lease_ms);
   }
   if (out.flags & PGR_VGC_EV_MARKER_UPDATE) {
-    const int phase = (out.phase == PGR_VGC_PH_SPIN) ? 1 : 0;
+    const int phase = (out.flags & PGR_VGC_EV_MARKER_SPIN) ? 1 : 0;  // the marker's own lane, not the aggregate phase
     // setVgpTarget below carries every position; the log keeps phase changes plus a 2 s heartbeat.
     if (phase != g_marker_log_phase || now_ms - g_marker_log_ms >= 2000) {
       g_marker_log_phase = phase;
@@ -1254,7 +1288,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
                   out.marker_x, out.marker_y, phase ? "spin" : "catch");
     }
     notify_vgp_target(out.marker_visible && isfinite(out.marker_x) && isfinite(out.marker_y), out.marker_x, out.marker_y,
-                      out.phase == PGR_VGC_PH_SPIN ? 1 : 0);
+                      phase);
   } else if (out.flags & PGR_VGC_EV_MARKER_HIDE) {
     g_marker_log_phase = -1;
     emit_event("vgp-marker", "{\"visible\":false}");
@@ -2691,6 +2725,11 @@ static int api_tick(uint64_t proven_tid) {
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
   const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
+  // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
+  // tick, and its own catch waits for this single transfer slot. Without this, a second quick tap
+  // held the first catch's transfer (and every further tap) until its 20 s hand-off timeout.
+  pump_transfer_events(os_tid, 0);
+  PGR_LAP(lap,"transfer_events");
   // Publish exclusive ownership before the bird guard can invoke OnTap.
   pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block||max_block);
   PGR_LAP(lap,"map_auto_throw");
@@ -2712,6 +2751,8 @@ static int api_tick(uint64_t proven_tid) {
   if(!raid_block&&!rocket_block&&!max_block){
     pgr_gift_batch_tick(os_tid, &g_md);
   PGR_LAP(lap,"gift_batch");
+    pgr_friends_tick(os_tid, &g_md);
+  PGR_LAP(lap,"friends");
     pgr_dailies_tick(os_tid, &g_md);
   PGR_LAP(lap,"dailies");
     pgr_research_tick(os_tid, &g_md);
@@ -2800,6 +2841,7 @@ static int api_stop(uint64_t proven_tid) {
     }
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       pgr_gift_batch_stop();
+      pgr_friends_stop();
       pgr_dailies_stop();
       pgr_research_stop();
       pgr_route_gift_stop();

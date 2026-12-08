@@ -60,6 +60,10 @@ final class LiveShare {
     private static double lastLat = Double.NaN, lastLon = Double.NaN;
     private static long lastPosAt;
 
+    // The sniper token last linked to this Live identity in this run ("" = none yet), and when to retry a failed link.
+    private static volatile String discordLinked = "";
+    private static long discordRetryAt;
+
     private static SharedPreferences prefs() {
         Context app = Control.application();
         return app == null ? null : app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
@@ -365,9 +369,27 @@ final class LiveShare {
         clampInterval(o.optInt("interval_s", intervalS));
         lastSentAt = System.currentTimeMillis();
         nextSendAt = now + intervalS * 1000L;
+        linkDiscord(auth[1], now);
         int rejected = o.optInt("rejected", 0);
         if (rejected > 0) Control.event("live-map", "batch of " + events.length() + ": accepted " + o.optInt("accepted", 0) + ", rejected " + rejected);
         if (enabled) status = sharing ? "Sharing" + (rejected > 0 ? " (" + rejected + " not accepted)" : "") : "Paused: the location override is off";
+    }
+
+    /** Signed in to Shundo Sniper: the server shows this trainer under the Discord name (once per run and token). */
+    private static void linkDiscord(String secret, long now) {
+        String t = SniperAccess.feedToken(Control.application());
+        if (t.isEmpty() || t.equals(discordLinked) || now < discordRetryAt) return;
+        try {
+            Response r = request("POST", "/v1/me/discord", secret, new JSONObject().put("sniper_token", t));
+            if (r.code == 200) {
+                discordLinked = t;
+                displayName = new JSONObject(r.body).optString("display_name", displayName);
+                SharedPreferences p = prefs();
+                if (p != null) p.edit().putString("displayName", displayName).apply();
+                Control.event("live-map", "shown as " + displayName);
+            } else if (r.code == 404) discordLinked = t;          // the server no longer knows that sign-in
+            else discordRetryAt = now + 10 * 60_000L;
+        } catch (Exception e) { discordRetryAt = now + 10 * 60_000L; }
     }
 
     private static void rename(String name) throws Exception {
@@ -446,6 +468,7 @@ final class LiveShare {
         SharedPreferences p = prefs();
         if (p != null) p.edit().remove("id").remove("secret").remove("displayName").apply();
         displayName = "";
+        discordLinked = ""; discordRetryAt = 0;
         lastRegisterAttempt = 0;
     }
 
@@ -474,7 +497,8 @@ final class LiveShare {
         + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n"
         + "• wild 100% IV Pokémon you come across (species, place and encounter ID, nothing about you) are added to the Shundo Sniper feed for other players\n\n"
         + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
-        + "set a nickname. Only the PGRazor developer sees the map. Catches are kept 7 days.";
+        + "set a nickname or sign in to Shundo Sniper with Discord, which shows your Discord name. "
+        + "Only the PGRazor developer sees the map. Catches are kept 7 days.";
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
