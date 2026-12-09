@@ -1,0 +1,84 @@
+// Map taps: Catch on map (map_auto_throw_controller.inc + map_auto_throw_game.inc) and Block non-shiny
+// (shiny_gate.inc), both on the one MapPokemon.OnTap hook. Unity owner thread only; encounter_host.cpp
+// ticks it every frame through map_auto_throw.h. The il2cpp helpers and the capture/berry primitives
+// are the same .inc files auto_raid.cpp uses, each file with its own copy and its own boot binding.
+#include "map_auto_throw.h"
+#include "scene_cache.h"
+#include "vgp_controller.h"
+extern int pgrazor_hook(void*,void*,void**);
+#include "catch_chance.h"
+#include "safari_ball_policy.h"
+#include "game_bindings.h"
+#include "runtime_bootstrap.h"
+#include "runtime_metadata.h"
+#include "runtime_transport.h"
+#include "shared_metadata.h"
+#include "throws.h"
+#include "vgp_results.h"
+#include "vgp_marker.h"
+#include "vgp_aux.h"
+
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <dlfcn.h>
+#include <map>
+#include <set>
+#include <string>
+#include <time.h>
+#include <unistd.h>
+#include <vector>
+
+// encounter_host.cpp: the shared caught-Pokemon transfer hand-off (adopts all four handles on 1).
+extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
+// auto_raid.cpp: the live map's catch record, and whether one of its ticks is running (its own taps
+// go straight to the game). Weak: a build without auto_raid.cpp records nothing and never waits.
+extern "C" void pgr_catch_record(void* response,void* target,const char* kind) __attribute__((weak));
+extern "C" bool pgr_auto_raid_busy() __attribute__((weak));
+
+namespace {
+
+using namespace pgr_shared_meta;
+
+#include "managed_helpers.inc"
+#include "catch_helpers.inc"
+
+// The same request timeout and throw cadence as Auto-Raid's catches.
+constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=1200;
+
+uint64_t owner = 0;
+bool busy = false;
+bool boot_ready = false;
+
+void live_catch_record(void* response,void* target,const char* kind=nullptr){
+    if(pgr_catch_record)pgr_catch_record(response,target,kind);
+}
+
+#include "map_auto_throw_controller.inc"
+#include "map_auto_throw_game.inc"
+#include "shiny_gate.inc"
+
+}  // namespace
+
+// auto_raid.cpp: Auto throw's Rocket and Max catches use the same transfer hand-off as map catches.
+extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid){
+    if(!boot_ready||owner!=uint64_t(gettid()))return 0;
+    try{return map_real_transfer(response,tid);}catch(const Failure&){return -1;}catch(...){return -1;}
+}
+
+void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool blocked) {
+    if(!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid)||busy)return;
+    owner=tid;md=metadata;map_gate=!blocked;
+    struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
+    try{
+        if(!boot_ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);if(!api||api->snapshot(&boot)!=0)return;boot_ready=true;}
+        {const auto p=map_permission();if(map_mode_on(p)||gate_on(p))map_install_hook();}
+        if(map_hook_ready)try{shiny_gate_tick(tid,blocked);}catch(const Failure& f){gate_event("failed",f.where);}
+        step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
+    }catch(const Failure& f){map_block(f.where);}catch(...){map_block("Unexpected native failure; not retried");}
+}
+bool pgr_map_auto_throw_active(){return map_tap_active();}
+// After the catch the target is gone; the marker is hidden while the transfer hand-off finishes.
+void* pgr_map_auto_throw_target(){return owner==uint64_t(gettid())&&map_tap_active()&&map_tap.phase!=MapTapTransfer?map_tap.target.get():nullptr;}
+void pgr_map_auto_throw_stop(){if(owner==uint64_t(gettid())){map_gate=false;gate_live=false;gate_checks.clear();gate_marks.clear();if(map_tap.target)map_block("Runtime stopped; no retry");}}

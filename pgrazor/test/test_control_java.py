@@ -203,6 +203,10 @@ public final class ShinyScanner {
  public static void read(java.util.Properties p){}
  public static void write(java.util.Properties p){}
 }''',
+    'dev/pgrazor/ShinyGate.java': '''package dev.pgrazor;
+public final class ShinyGate {
+ static void marks(String detail){}
+}''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
  public static boolean active(){return false;}

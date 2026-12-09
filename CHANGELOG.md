@@ -6,6 +6,7 @@
 
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
 - **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. It retries a lost round and stops after 3 lost rounds in a row.
+- **Block non-shiny** (Catching > Throws): A wild, lure or incense Pokémon you tap on the map is checked first. If it isn't shiny, the encounter stays closed and a crossed-out ✨ appears above it.
 
 ### Improvements & fixes
 

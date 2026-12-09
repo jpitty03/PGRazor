@@ -11,40 +11,6 @@ int policy_raid_item(int32_t raw){
     return 0;
 }
 
-void* map_method_return_type(void* m) {
-    return fn<void* (*)(void*)>(exp_sym("method_get_return_type"))(m);
-}
-
-void* map_method_param_type(void* m, uint32_t idx) {
-    return fn<void* (*)(void*, uint32_t)>(exp_sym("method_get_param"))(m, idx);
-}
-
-void* require_map_method(void* k,
-                         const char* name,
-                         int argc,
-                         const char* ret_type,
-                         const char* p0 = nullptr,
-                         const char* p1 = nullptr) {
-    const std::string owner=klass_name_of(k);
-    auto methods=fn<void*(*)(void*,void**)>(exp_sym("class_get_methods"));
-    auto method_name=fn<const char*(*)(void*)>(boot.meta.method_get_name);
-    auto param_count=fn<uint32_t(*)(void*)>(exp_sym("method_get_param_count"));
-    auto parent=fn<void*(*)(void*)>(exp_sym("class_get_parent"));
-    for(int depth=0;k&&depth<12;++depth,k=parent(k)){
-        void* iter=nullptr;void* found=nullptr;
-        while(void* m=methods(k,&iter)){
-            const char* n=method_name(m);
-            if(!n||std::strcmp(n,name)||param_count(m)!=static_cast<uint32_t>(argc))continue;
-            if(ret_type&&type_name_of(map_method_return_type(m))!=ret_type)continue;
-            if(p0&&(argc<1||type_name_of(map_method_param_type(m,0))!=p0))continue;
-            if(p1&&(argc<2||type_name_of(map_method_param_type(m,1))!=p1))continue;
-            require(!found,"Ambiguous raid method signature");found=m;
-        }
-        if(found)return found;
-    }
-    throw Failure{owner+"."+name+" signature unavailable"};
-}
-
 void* require_map_field(void* k,
                         const char* field_name,
                         const char* expected_type = nullptr,
@@ -278,16 +244,6 @@ bool real_ensure_ready() {
     // 8. Validate catch-flow bindings implemented in auto_raid_game_catch.inc.
     real_validate_catch_bindings();
     return true;
-}
-
-std::string real_read_account_id() {
-    Root player = resolve_di_service("Niantic.Holoholo", "IPlayerService");
-    require(bool(player), "PlayerService unavailable");
-    void* m = require_map_method(obj_klass(player.get()), "get_PlayerId", 0, "System.String");
-    Root id_str(invoke_method(m, player.get(), nullptr));
-    std::string id = read_managed_string(id_str.get());
-    require(!id.empty(), "Player account ID unavailable");
-    return id;
 }
 
 int64_t real_read_game_time_ms() {

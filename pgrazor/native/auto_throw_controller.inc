@@ -15,7 +15,7 @@ uint64_t manual_throw_generation=0;
 // right after the catch, so the response is held here (outside the encounter's session) until storage
 // lists the Pokemon, then handed to the same transfer path map catches use (map_auto_throw_game.inc),
 // which applies Auto transfer being off and Keep All as usual.
-int map_real_transfer(void* raw_response,uint64_t tid);
+int map_real_transfer(void* raw_response,uint64_t tid);  // auto_raid.cpp, through map_catch.cpp
 Root rocket_transfer_response;
 int64_t rocket_transfer_since=0;
 Root recent_transfer_response;  // the last response queued, so the same catch is never queued twice

@@ -1,9 +1,10 @@
 // Game 0.435.2 adapter. Same silent MapPokemon RPCs as VGP+, explicit tap ownership.
-// Included inside auto_raid.cpp's anonymous namespace: headers must be included by that file, at
+// Included inside map_catch.cpp's anonymous namespace: headers must be included by that file, at
 // global scope. Including vgp_marker.h here gave this file a private copy of its shared variable.
 bool map_gate=false,map_hook_attempted=false,map_hook_ready=false,map_hook_frame=false;
 using MapTapFn=void(*)(void*,void*,void*,void*);
 MapTapFn map_original=nullptr;
+bool shiny_gate_hold(void* tapped);  // shiny_gate.inc
 void* map_wild_class=nullptr;
 
 bool map_vgp_busy(){
@@ -209,9 +210,12 @@ const MapTapAdapter& map_tap_adapter(){
 }
 void map_tap_hook(void* self,void* sender,void* event,void* method){
     if(owner==uint64_t(gettid())&&map_tap.target){map_event("busy","Map catch already in progress; tap ignored");return;}
-    if(owner==uint64_t(gettid())&&!map_hook_frame&&!busy){
+    if(owner==uint64_t(gettid())&&!map_hook_frame&&!busy&&!(pgr_auto_raid_busy&&pgr_auto_raid_busy())){
         struct Guard{Guard(){map_hook_frame=true;}~Guard(){map_hook_frame=false;}} guard;
         try{
+            // Block non-shiny looks only at the player's own taps (the game passes its gesture and event;
+            // automations pass neither).
+            if((sender||event)&&shiny_gate_hold(self))return;
             const bool vgp_busy=map_vgp_busy(),command_free=map_command_free();
             // A tap during a VGP+ request waits for it instead of opening the encounter.
             if(map_tap_consume(self,map_gate&&map_hook_ready&&command_free,vgp_busy))return;
