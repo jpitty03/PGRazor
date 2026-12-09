@@ -1759,6 +1759,7 @@ public final class Control {
         if("auto-rocket".equals(kind))AutoRocket.publish(detail);
         if("auto-max".equals(kind))AutoMax.publish(detail);
         if("auto-gym".equals(kind))AutoGym.publish(detail);
+        if("trainer-level".equals(kind))try{AccountProfiles.level(Integer.parseInt(detail.trim()));}catch(RuntimeException ignored){}
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
         if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);

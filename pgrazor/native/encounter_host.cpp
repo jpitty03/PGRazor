@@ -49,6 +49,7 @@
 #include "heal.h"
 #include "auto_boost.h"
 #include "egg_preview.h"
+#include "trainer_level.h"
 #include "pokemon_dump.h"
 #include "shundo.h"
 #include "shiny_scan.h"
@@ -2773,6 +2774,8 @@ static int api_tick(uint64_t proven_tid) {
   }
   pgr_storage_iv_tick(os_tid, &g_md);
   PGR_LAP(lap,"storage_iv");
+  pgr_trainer_level_tick(os_tid, &g_md);
+  PGR_LAP(lap,"trainer_level");
   pgr_egg_preview_tick(os_tid, &g_md);
   PGR_LAP(lap,"egg_preview");
   pgr_pokemon_dump_tick(os_tid, &g_md);

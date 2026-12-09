@@ -140,6 +140,7 @@ public class AccountProfiles {
  public static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
  public static void init(android.app.Application app){}
  public static boolean allowed(){return true;}
+ public static void level(int value){}
  public static java.io.File file(android.app.Application app,String name){return new java.io.File(app.getFilesDir(),name);}
  public static String command(){return "";}
  public static String[] commandSnapshot(){return new String[]{"", "0"};}

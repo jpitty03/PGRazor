@@ -5,7 +5,7 @@
 ### New features
 
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
-- **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. Gyms with an egg can be battled; gyms with a raid boss are skipped, and Auto Gym leaves a battle if a raid boss appears mid-fight. It retries a lost round and stops after 3 lost rounds in a row.
+- **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. It retries a lost round and stops after 3 lost rounds in a row.
 
 ### Improvements & fixes
 
@@ -17,6 +17,7 @@
 - **Proximity pocket mode:** The screen now turns off only after the sensor has been covered for 5 seconds.
 - **Auto-Raid:** Set a raid limit for each chosen boss. Auto-Raid skips a boss once it reaches its limit.
 - **Auto-Raid:** The boss list opens on the current raid lineup for your chosen tiers, plus bosses arriving in the next 3 days. The lineup is loaded from LeekDuck data each time the list opens.
+- **Accounts:** Each account shows its trainer name and level (filled in the next time you play on it). Drag accounts into any order. Rename, Make main and Delete moved to a hamburger menu.
 
 ## v0.3.15
 

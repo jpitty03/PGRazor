@@ -167,7 +167,7 @@ final class AccountProfiles {
                     final AccountProfileStore.Profile actual=found;
                     main.post(()->{
                         if(epoch!=generation)return;
-                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");return;}
+                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();return;}
                         switching=true;message="Restoring " + actual.label;diag("account-state",created?"new account profile created; restarting with default settings":"restoring a saved account");
                         try{Control.quiesceAccounts();}catch(IOException error){fail("Could not save outgoing location. Reopen the game.");return;}
                         io.execute(()->{
@@ -178,6 +178,22 @@ final class AccountProfiles {
                 }catch(Exception error){main.post(()->{observed="";verified=false;message="Could not save this account. Automation is paused.";diag("account-state","identity save failed; automation paused");});}
             });
         });
+    }
+    private static int seenLevel;  // main thread
+    /** The trainer level the game reports; saved for the signed-in account once it is verified. */
+    static void level(int value){
+        if(value<1||value>AccountProfileStore.MAX_LEVEL)return;
+        main.post(()->{seenLevel=value;saveLevel();});
+    }
+    private static void saveLevel(){
+        final int value=seenLevel;final String id=startupId;
+        if(store==null||value<1||!verified||switching||restarting||deleting)return;
+        io.execute(()->{try{store.setLevel(id,value);}catch(Exception error){diag("account-state","level save failed");}});
+    }
+    /** Saves the order the accounts are listed in. */
+    static void reorder(java.util.List<String> ids){
+        if(store==null)return;
+        io.execute(()->{try{store.reorder(ids);}catch(Exception error){main.post(()->diag("account-command","reorder failed"));}});
     }
     static void sessionEnded(){
         verified=false;generation++;
