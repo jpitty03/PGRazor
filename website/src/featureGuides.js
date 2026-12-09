@@ -234,7 +234,7 @@ export const featureGuides = [
     where: 'Settings > Go Plus, Stops & Items > Virtual Go Plus; start/stop from the VGP overlay icon.',
     steps: [
       'In Settings > Go Plus, Stops & Items > Virtual Go Plus, turn on VGP overlay to show the overlay (the switch controls visibility, not the run state).',
-      'Choose the VGP options you want: Nearby Pokémon, Nearby PokéStops, Push notifications, and Nearby Power Spots (Max Particles).',
+      'Choose the VGP options you want: Nearby Pokémon, Nearby PokéStops, and Push notifications.',
       'Tap the overlay device icon to start or stop VGP; the ON/OFF label shows its state.',
       'Optionally enable Stop on cooldown (estimated) to switch VGP off for the estimated wait until you restart it.',
     ],
