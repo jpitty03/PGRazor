@@ -251,7 +251,7 @@ public final class Friends {
     static boolean stopPending() { synchronized (LOCK) { return stopping; } }
 
     private static boolean otherAutomation() {
-        return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running()
+        return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running()
             || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled();
     }
 

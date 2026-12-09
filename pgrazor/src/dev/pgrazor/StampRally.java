@@ -61,7 +61,7 @@ public final class StampRally {
     public static void start(Context context, String id, boolean walking) {
         if (!Control.desiredEnabled()) throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()
+        if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting PokéStop Tour.");
         if (Control.engine.walking || Control.gameRoutesRunning() || Control.automationPlanning())

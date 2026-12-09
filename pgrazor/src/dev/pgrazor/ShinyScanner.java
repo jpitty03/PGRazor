@@ -55,6 +55,7 @@ public final class ShinyScanner {
         if (AutoRaid.running()) return "Paused while Auto-Raid runs";
         if (AutoRocket.running()) return "Paused while Auto Rocket runs";
         if (AutoMax.running()) return "Paused while Auto Max runs";
+        if (AutoGym.running()) return "Paused while Auto Gym runs";
         if (StampRally.running()) return "Paused while PokéStop Tour runs";
         if (EzDailies.running()) return "Paused while EZ Button Dailies runs";
         return null;

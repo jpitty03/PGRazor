@@ -11,7 +11,7 @@ from test_control_java import java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 
-AUTOMATIONS = ['EzDailies', 'AutoRaid', 'AutoRocket', 'AutoMax', 'StampRally', 'GiftBatchSettings']
+AUTOMATIONS = ['EzDailies', 'AutoRaid', 'AutoRocket', 'AutoMax', 'AutoGym', 'StampRally', 'GiftBatchSettings']
 STUBS = {
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
     'android/content/SharedPreferences.java': r'''package android.content;

@@ -45,6 +45,7 @@ public final class Control {
         AutoRaid.reset();
         AutoRocket.reset();
         AutoMax.reset();
+        AutoGym.reset();
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
@@ -281,7 +282,7 @@ public final class Control {
 
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning).
     private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&3&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shundo Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shundo Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
@@ -304,7 +305,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;
@@ -324,14 +325,15 @@ public final class Control {
         Application app=hostApplication;
         return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
     }
-    public static String gymAutomationConfig(){return GymAutomationSettings.config();}
+    /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
+    public static String gymAutomationConfig(){return AutoGym.deploys()&&Cooldown.remaining()<=0?GymAutomationSettings.deployConfig():GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
     /** For automations that walk or teleport: they need Location spoofing. */
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
@@ -399,7 +401,7 @@ public final class Control {
     private static volatile boolean battlesReady;
     private static volatile String battleStatus="Waiting for battle support";
     /** What the game uses: the Dynamax auto attacks are on while Auto Max runs, else the user's choice. */
-    public static int battleOptions(){return AutoMax.running()?battleOptions|AutoMax.BATTLE_OPTIONS:battleOptions;}
+    public static int battleOptions(){return battleOptions|(AutoMax.running()?AutoMax.BATTLE_OPTIONS:0)|(AutoGym.running()?AutoGym.BATTLE_OPTIONS:0);}
     /** The user's own battle choices, for the settings screen. */
     public static int battleOptionsSetting(){return battleOptions;}
     public static String battleStatus(){return battleStatus;}
@@ -408,7 +410,10 @@ public final class Control {
     public static void setBattleStatus(String status){battleStatus=status;}
     public static boolean battlesAllowed(){return battlesReady&&quickSummaryReady()&&hostLive();}
     private static volatile boolean gymRepeatEnabled;
-    public static boolean gymRepeatEnabled(){return gymRepeatEnabled;}
+    /** For the game: Auto Gym turns Battle until defeated on for its session. */
+    public static boolean gymRepeatEnabled(){return gymRepeatEnabled||AutoGym.running();}
+    /** The user's own switch. */
+    public static boolean gymRepeatSetting(){return gymRepeatEnabled;}
     public static void setGymRepeatEnabled(boolean enabled){gymRepeatEnabled=enabled;saveSettings();event("gym-repeat",enabled?"ON":"OFF");}
     private static volatile int rocketOptions;
     private static volatile boolean rocketReady;
@@ -1174,6 +1179,9 @@ public final class Control {
     static void autoMaxTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { AutoMax.travel(session,travel,latitude,longitude); }
     }
+    static void autoGymTravel(long session,long travel,double latitude,double longitude) {
+        synchronized(stateLock) { AutoGym.travel(session,travel,latitude,longitude); }
+    }
     static void stampRallyTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { StampRally.travel(session,travel,latitude,longitude); }
     }
@@ -1216,6 +1224,7 @@ public final class Control {
         AutoRaid.reset();
         AutoRocket.reset();
         AutoMax.reset();
+        AutoGym.reset();
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
@@ -1343,10 +1352,11 @@ public final class Control {
         AutoRaid.tick(joystickHeld);
         AutoRocket.tick(joystickHeld);
         AutoMax.tick(joystickHeld);
+        AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1364,6 +1374,7 @@ public final class Control {
         AutoRaid.reset();
         AutoRocket.reset();
         AutoMax.reset();
+        AutoGym.reset();
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();
         EzDailies.reset();
@@ -1389,6 +1400,7 @@ public final class Control {
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
             AutoMax.read(new Properties());
+            AutoGym.read(new Properties());
             EzDailies.read(new Properties());
             GiftBatchSettings.read(new Properties());
             BuddyEmotionSettings.read(new Properties());
@@ -1403,6 +1415,7 @@ public final class Control {
                 AutoRaid.read(p);
                 AutoRocket.read(p);
                 AutoMax.read(p);
+                AutoGym.read(p);
                 EzDailies.read(p);
                 GiftBatchSettings.read(p);
                 BuddyEmotionSettings.read(p);
@@ -1586,6 +1599,7 @@ public final class Control {
         AutoRaid.write(p);
         AutoRocket.write(p);
         AutoMax.write(p);
+        AutoGym.write(p);
         EzDailies.write(p);
         GiftBatchSettings.write(p);
         BuddyEmotionSettings.write(p);
@@ -1744,6 +1758,7 @@ public final class Control {
         if("auto-raid".equals(kind))AutoRaid.publish(detail);
         if("auto-rocket".equals(kind))AutoRocket.publish(detail);
         if("auto-max".equals(kind))AutoMax.publish(detail);
+        if("auto-gym".equals(kind))AutoGym.publish(detail);
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
         if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);

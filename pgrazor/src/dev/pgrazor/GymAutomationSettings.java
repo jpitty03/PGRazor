@@ -47,6 +47,8 @@ public final class GymAutomationSettings {
     public static void read(Properties p){synchronized(lock){preferences.read(p);guardReason="";backendStatus="";status="Gym automation off";}}
     public static void write(Properties p){preferences.write(p);}
     public static String config(){stopForCooldown();return preferences.config(SmartCatchSettings.gymSpinActive());}
+    /** Defender placement for Auto Gym; the caller checks the cooldown. */
+    public static String deployConfig(){return preferences.deployOnlyConfig(SmartCatchSettings.gymSpinActive());}
     public static boolean enabled(){stopForCooldown();return (preferences.running()&&(preferences.deploy()||preferences.feed()))||SmartCatchSettings.gymSpinActive();}
     public static boolean running(){stopForCooldown();return preferences.running();}
     public static boolean feedEnabled(){stopForCooldown();return preferences.effectiveFeed();}
@@ -70,6 +72,7 @@ public final class GymAutomationSettings {
         if(on&&AutoRaid.running()){guardReason="Stop Auto-Raid before starting Gym automation.";return false;}
         if(on&&AutoRocket.running()){guardReason="Stop Auto Rocket before starting Gym automation.";return false;}
         if(on&&AutoMax.running()){guardReason="Stop Auto Max before starting Gym automation.";return false;}
+        if(on&&AutoGym.running()){guardReason="Stop Auto Gym before starting Gym automation.";return false;}
         if(on&&StampRally.running()){guardReason="Stop PokéStop Tour before starting Gym automation.";return false;}
         stopForCooldown();
         boolean cooldownActive=Cooldown.remaining()>0;

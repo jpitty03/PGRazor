@@ -14,6 +14,7 @@ STUBS = {
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
+    "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies {public static boolean running(){return false;}}",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',

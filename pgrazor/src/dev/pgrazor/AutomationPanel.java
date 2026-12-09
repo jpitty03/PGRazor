@@ -57,6 +57,8 @@ public final class AutomationPanel {
             AutoRocket.running(), () -> AutoRocketDialog.show(activity));
         task(ui, body, holder, recolor, "auto-max.png", false, "Auto Max*", "Joins Max Battles at nearby Power Spots",
             AutoMax.running(), () -> AutoMaxDialog.show(activity));
+        task(ui, body, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
+            AutoGym.running(), () -> AutoGymDialog.show(activity));
         category(ui, body, "Exploring", recolor);
         task(ui, body, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
@@ -135,6 +137,7 @@ public final class AutomationPanel {
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
         else if (AutoMax.running()) AutoMaxDialog.show(activity);
+        else if (AutoGym.running()) AutoGymDialog.show(activity);
         else if (StampRally.running()) StampRallyDialog.show(activity);
         else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
         else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one

@@ -62,6 +62,7 @@
 #include "auto_raid.h"
 #include "auto_rocket.h"
 #include "auto_max.h"
+#include "auto_gym.h"
 #include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
@@ -2719,15 +2720,19 @@ static int api_tick(uint64_t proven_tid) {
   // Auto Max likewise owns the map between its battles; Auto throw catches its Max Battle Pokemon.
   const bool max_only=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
   PGR_LAP(lap,"auto_max");
+  // Auto Gym likewise owns the map while its session runs; it lets Gym automation place defenders.
+  const bool gym_only=!raid_block&&!rocket_block&&!max_only&&pgr_auto_gym_tick(os_tid,&g_md);
+  PGR_LAP(lap,"auto_gym");
   // Stamp Rally owns the map only while it stamps a point; between points the map is free (Java keeps
   // VGP+ off for a teleporting rally).
-  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&pgr_stamp_rally_tick(os_tid,&g_md);
+  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&!gym_only&&pgr_stamp_rally_tick(os_tid,&g_md);
   PGR_LAP(lap,"stamp_rally");
-  const bool max_block=max_only||stamp_block;
+  const bool max_block=max_only||stamp_block||gym_only;
   const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
   PGR_LAP(lap,"incense_guard");
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
-  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
+  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||((max_only||stamp_block)&&!pgr_auto_max_vgp_window())||
+                              (gym_only&&!pgr_auto_gym_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
   // tick, and its own catch waits for this single transfer slot. Without this, a second quick tap
@@ -2791,9 +2796,14 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"gym");
     pgr_evolution_tick(os_tid, &g_md);
   PGR_LAP(lap,"evolution");
+  }else if(gym_only&&pgr_auto_gym_deploy_window()){
+    // Auto Gym waits on the map while Gym automation places its defender.
+    pgr_gym_tick(os_tid, &g_md);
+  PGR_LAP(lap,"gym");
   }
   // Evolve-first catches queued by Auto Rocket are worked through between its battles.
-  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&(!max_block||pgr_auto_max_between_battles()))pgr_evolve_transfer_tick(os_tid, &g_md);
+  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&
+     (!max_block||(!gym_only&&pgr_auto_max_between_battles())||(gym_only&&pgr_auto_gym_between_battles())))pgr_evolve_transfer_tick(os_tid, &g_md);
   PGR_LAP(lap,"evolve_transfer");
   if(!raid_block){
     pgr_heal_tick(os_tid, &g_md);
@@ -2837,6 +2847,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_raid_stop(tid);
     pgr_auto_rocket_stop(tid);
     pgr_auto_max_stop(tid);
+    pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {

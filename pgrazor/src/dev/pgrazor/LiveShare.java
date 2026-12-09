@@ -300,7 +300,7 @@ final class LiveShare {
         if (StampRally.running()) return "tour";
         if (ShundoSniper.active()) return "snipe";
         if (Control.routeRunning()) return "route";
-        if (AutoMax.running() || OneShotAutomation.incenseRunning()) return "other";
+        if (AutoMax.running() || AutoGym.running() || OneShotAutomation.incenseRunning()) return "other";
         if (ShinyScanner.enabled() && !Control.vgpEnabled() && !EzDailies.running()) return "shiny-scan";
         if (jumped) return "teleport";
         return Control.engine.walking ? "walk" : "idle";

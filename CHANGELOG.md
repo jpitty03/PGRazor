@@ -5,6 +5,7 @@
 ### New features
 
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
+- **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. Gyms with an egg can be battled; gyms with a raid boss are skipped, and Auto Gym leaves a battle if a raid boss appears mid-fight. It retries a lost round and stops after 3 lost rounds in a row.
 
 ### Improvements & fixes
 

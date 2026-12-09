@@ -428,7 +428,9 @@ void continue_press(uint64_t now){
  const char *mode=press.vnext?"rocket":"gym";
  if((press.vnext?vnext_active_id(ui):gym_active_id(ui))==press.target){
   event(std::string("{\"phase\":\"swapped\",\"mode\":\"")+mode+"\",\"presses\":"+std::to_string(press.presses)+"}");
-  press=Press{};return;
+  // The game may bring the target in by itself (after a faint) with the menu still open; attacks stay
+  // paused while it is, so close it.
+  end_press(ui);return;
  }
  const bool timed_out=now-press.since>kPressGiveUpMs;
  if(!unbox<bool>(call(ui,"get_IsOpen"))){
@@ -471,7 +473,7 @@ void step_gym(uint64_t now){
  Foe foe;if(!foe_of(enemy,foe))return;
  const int count=unbox<int>(call(team,"get_Count"));if(count<=0||count>6)return;
  void *get_item=method(klass(team),"get_Item",1);
- std::vector<double> scores;std::vector<uint64_t> ids;uint64_t active_id=0;
+ std::vector<double> scores;std::vector<uint64_t> ids;uint64_t active_id=0;bool active_down=false;
  for(int i=0;i<count;++i){
   void *args[]={&i};void *pokemon_frame=invoke(get_item,team,args);double s=0;uint64_t id=0;
   if(pokemon_frame){
@@ -482,11 +484,14 @@ void step_gym(uint64_t now){
     Fighter f;if(health>0&&!unbox<bool>(call(pokemon_frame,"get_IsFainted"))&&fighter_of(p,f,health))s=matchup(f,foe);
    }
   }
-  scores.push_back(s);ids.push_back(id);if(i==active)active_id=id;
+  scores.push_back(s);ids.push_back(id);
+  if(i==active){active_id=id;active_down=!pokemon_frame||unbox<bool>(call(pokemon_frame,"get_IsFainted"))||unbox<int32_t>(call(pokemon_frame,"get_Health"))<=0;}
  }
  note(gym_watch,at<uint64_t>(enemy,pf.id),active_id,now);
  if(!gym_watch.due||now<gym_watch.due)return;
  if(unbox<bool>(call(player,"get_IsSwapping")))return;
+ // The active Pokemon fainted: the game sends the next one in by itself; decide once it is out.
+ if(active_down){gym_watch.due=now+kSettleMs;return;}
  gym_watch.due=0;
  const int target=choose_swap(scores,active);
  if(target>=0&&ids[size_t(target)])begin_press(ui,false,ids[size_t(target)],now);
