@@ -321,7 +321,9 @@ void advance(){
   if(session.friend_cursor>=session.recipients.size()||session.gift_cursor>=session.sendable.size()){session.stage=OPEN;event("running","Opening received gifts");return;}
   auto &f=session.recipients[session.friend_cursor];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));
   Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((f.nia.empty()?f.id:f.nia).c_str()));
-  if(session.stage==SEND_CHECK){void *args[]={nia.get()};submit(SEND_CHECK,session.rpc.get(),"CheckGiftingStatus",1,args);}
+  // The friend profile checks with the player id (FriendProfileInfoPanel.UpdateGiftingStatusAndButton reads
+  // PlayerSummaryProto.playerId_); with the Nia account id the server answers ErrorPlayerHasUnopenedGift.
+  if(session.stage==SEND_CHECK){void *args[]={id.get()};submit(SEND_CHECK,session.rpc.get(),"CheckGiftingStatus",1,args);}
   else{require(session.send_authorized,"Missing gift eligibility");bool override_stamp=false;uint64_t gift=session.sendable[session.gift_cursor];void *args[]={&gift,id.get(),nia.get(),nullptr,&override_stamp};submit(SEND,session.rpc.get(),"SendGift",5,args);}
   return;
  }
