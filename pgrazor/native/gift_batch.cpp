@@ -106,7 +106,7 @@ Permission permission(){
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
  p.valid=true;p.allowed=ready==1;return p;
 }
-struct Friend {std::string id,nia;};
+struct Friend {std::string id,nia,name;};  // name: codename, for the log only
 // details: the game's own received-gift record, kept only when pinning (CreatePostcard takes it).
 // pinnable=false when the gift already has a pinned postcard or is sponsored. postcard: the
 // postcard this pass created, deleted again before the gift is opened.
@@ -119,6 +119,7 @@ struct Session {
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
  size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
  Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false,pending_lookup=true;
+ bool check_overruled=false;          // this send goes ahead although the check said "unopened gift"
  bool pin_off=false,open_off=false;  // pinning stopped (book full) / opening stopped but pins continue
  unsigned pin_failures=0;             // pin requests in a row that the game rejected
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
@@ -199,7 +200,8 @@ void discover(){
   }
   require(++session.scanned<=2000,"Friend list exceeded bound");Root f=current(session.enumerator);require(bool(f),"Friend identity");
   require(std::string(fn<const char*(*)(void*)>(exp("class_get_name"))(klass(f.get())))=="FriendProto","Friend identity");
-  Friend next{string(field<void*>(f.get(),"playerId_","System.String")),string(field<void*>(f.get(),"niaAccountId_","System.String"))};
+  Friend next{string(field<void*>(f.get(),"playerId_","System.String")),string(field<void*>(f.get(),"niaAccountId_","System.String")),
+   string(field<void*>(f.get(),"codename_","System.String"))};
   if(!next.id.empty()&&next.id!=session.account&&session.seen_friends.insert(next.id).second){session.recipients.push_back(next);received_from(next);}
  }
 }
@@ -270,12 +272,22 @@ void poll(){
   if(session.canceled)finish("stopped","Batch stopped");
   return;
  }
- if(session.stage==SEND_CHECK){
-  if(ok){session.send_authorized=true;session.stage=SEND;}
-  else{++session.skipped;++session.friend_cursor;}
- }else if(session.stage==SEND){
-  if(ok){++session.sent;++session.gift_cursor;}else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;}
-  ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
+ std::string message=ok?"Gift action confirmed":"Skipped: "+reason;
+ if(session.stage==SEND_CHECK||session.stage==SEND){
+  const std::string &name=session.friend_cursor<session.recipients.size()?session.recipients[session.friend_cursor].name:std::string();
+  std::string who=name.empty()||name=="<non-ascii>"?"a friend":name;
+  if(session.stage==SEND_CHECK){
+   // The check has answered "unopened gift" for friends who could be sent one by hand minutes later.
+   // When the game's own record (gift_pending) found no gift waiting, the send itself decides.
+   bool overrule=!ok&&reason=="ErrorPlayerHasUnopenedGift"&&session.pending_lookup;
+   if(ok||overrule){session.send_authorized=true;session.check_overruled=overrule;session.stage=SEND;
+    message=ok?"Sending to "+who:"Check says "+who+" has an unopened gift; trying the send";}
+   else{++session.skipped;++session.friend_cursor;message="Skipped "+who+": "+reason;}
+  }else{
+   if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who+(session.check_overruled?" (check was wrong)":"");}
+   else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
+   ++session.friend_cursor;session.send_authorized=false;session.check_overruled=false;session.stage=SEND_CHECK;
+  }
  }else{
   if(ok)++session.opened;else ++session.skipped;
   ++session.open_cursor;
@@ -290,7 +302,7 @@ void poll(){
   }
  }
  session.next=clock_ms()+kGiftPauseMs;
- event("running",ok?"Gift action confirmed":"Skipped: "+reason);
+ event("running",message);
  if(session.canceled)finish("stopped","Batch stopped");
 }
 bool manual_request_pending(){
@@ -313,8 +325,14 @@ bool gift_pending(const Friend &f){
 void advance(){
  if(session.stage==DISCOVER){discover();return;}
  if(session.stage==SEND_CHECK&&session.gift_cursor<session.sendable.size()){
-  unsigned passed=0;
-  while(session.friend_cursor<session.recipients.size()&&passed<64&&gift_pending(session.recipients[session.friend_cursor])){++session.friend_cursor;++session.skipped;++passed;}
+  unsigned passed=0;std::string names;
+  while(session.friend_cursor<session.recipients.size()&&passed<64&&gift_pending(session.recipients[session.friend_cursor])){
+   const std::string &name=session.recipients[session.friend_cursor].name;
+   if(passed<12)names+=(passed?", ":"")+(name.empty()?std::string("?"):name);
+   ++session.friend_cursor;++session.skipped;++passed;
+  }
+  // One event per pass (each emit is a transport message; a failed emit cancels the batch).
+  if(passed)event("running","Skipped (your gift unopened): "+names+(passed>12?" and "+std::to_string(passed-12)+" more":""));
   if(passed==64)return;  // long list: continue on the next tick
  }
  if(session.stage==SEND_CHECK||session.stage==SEND){

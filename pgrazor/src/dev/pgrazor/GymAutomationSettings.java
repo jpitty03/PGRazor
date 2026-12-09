@@ -26,6 +26,9 @@ public final class GymAutomationSettings {
         if(!preferences.running())return "Off";
         String raw=status.toLowerCase(java.util.Locale.US);
         if(raw.contains("paused")||raw.contains("failure"))return "Paused";
+        if(raw.contains("lockout"))return "Gym locked";
+        if(raw.contains("gym full"))return "Gym full";
+        if(raw.contains("no placement"))return "Waiting for gym";
         if(raw.contains("bag full")||raw.contains("item bag full"))return "Bag full";
         if(raw.contains("deploying"))return "Deploying defender";
         if(raw.contains("deployed"))return "Defender deployed";
@@ -38,7 +41,6 @@ public final class GymAutomationSettings {
         if(raw.contains("inventory update"))return "Waiting for inventory";
         if(raw.contains("waiting")||raw.contains("nearby")||raw.contains("nearest")
             ||raw.contains("eligible"))return "Waiting for gym";
-        if(raw.contains("gym full"))return "Gym full";
         if(raw.contains("deployment declined"))return "Deploy declined";
         if(raw.contains("rejected")||raw.contains("declined"))return "Action declined";
         return "Starting";
