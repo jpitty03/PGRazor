@@ -60,6 +60,7 @@ bool busy = false;
 bool boot_ready = false;
 
 constexpr int64_t kHeartbeatIntervalMs    = 4500;  // <= 5000ms so Java never expires 45s silence
+constexpr int64_t kRaidLobbyReportMs      = 15000; // lobby size for the live map (Java sends on changes, at most once a minute otherwise)
 constexpr int64_t kDiscoveryScanMs        = 1500;
 constexpr int64_t kVerifyPassStepMs       = 100;
 constexpr int64_t kActionStepMs           = 500;
@@ -229,6 +230,8 @@ struct ActiveSession {
     int64_t last_dialogue_tap_ms = 0;
     int64_t last_tap_ms = 0;
     int64_t last_heartbeat_ms = 0;
+    int64_t last_raid_lobby_ms = 0;  // its own clock: the general heartbeat is also reset between lobby polls
+    std::string raid_lobby_key;      // the raid (target_key) whose lobby size was last reported
     int64_t lobby_entered_ms = 0;
     int64_t promise_started_ms = 0;
     int throws_made = 0;
@@ -281,6 +284,8 @@ struct ActiveSession {
         last_dialogue_tap_ms = 0;
         last_tap_ms = 0;
         last_heartbeat_ms = 0;
+        last_raid_lobby_ms = 0;
+        raid_lobby_key.clear();
         lobby_entered_ms = 0;
         promise_started_ms = 0;
         throws_made = 0;
@@ -311,6 +316,21 @@ void emit_status(uint64_t token, const char* phase, const std::string& message, 
         session.last_message = message;
         session.last_heartbeat_ms = clock_ms();
     }
+}
+
+// The lobby's player count for the live map's raid list (LiveShare reports it only while sharing).
+bool emit_raid_lobby(int players) {
+    const pgr_auto_raid::RaidCandidate& t = session.target;
+    const PgrRuntimeTransportApi* tr = transport();
+    if (!tr || !tr->emit || t.fort_id.empty() || players <= 0 || t.end_ms <= 0) return false;
+    char buf[192]{};
+    std::snprintf(buf, sizeof(buf), ",\"lat\":%.7f,\"lon\":%.7f,\"battle\":%lld,\"end\":%lld,\"boss\":%d,\"players\":%d}",
+                  t.latitude, t.longitude, static_cast<long long>(t.battle_ms), static_cast<long long>(t.end_ms),
+                  t.boss_pokemon_id, players);
+    const std::string json = "{\"fort\":" + json_quote(t.fort_id) + buf;
+    PgrRuntimeTransportString strs[2] = {{"raid-lobby", 10}, {json.c_str(), static_cast<uint32_t>(json.size())}};
+    tr->emit(19, nullptr, 0, strs, 2);
+    return true;
 }
 
 void emit_travel(uint64_t token, uint64_t travel_seq, double lat, double lon, const std::string& message, int completed) {
@@ -1003,6 +1023,12 @@ void step_lobby(int64_t now_ms) {
         case pgr_auto_raid::LobbyDecision::WaitForPlayers:
         case pgr_auto_raid::LobbyDecision::StayReady:
         default:
+            // At once for a new raid's lobby, then every kRaidLobbyReportMs; the clock starts only once one was sent.
+            if ((session.raid_lobby_key != session.target_key || now_ms - session.last_raid_lobby_ms >= kRaidLobbyReportMs)
+                && emit_raid_lobby(current_players)) {
+                session.last_raid_lobby_ms = now_ms;
+                session.raid_lobby_key = session.target_key;
+            }
             if (now_ms - session.last_heartbeat_ms >= kHeartbeatIntervalMs) {
                 emit_status(session.command.token, "lobby",
                             "Lobby players: " + std::to_string(current_players) + "/" +

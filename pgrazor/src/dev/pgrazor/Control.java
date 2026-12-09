@@ -1747,6 +1747,7 @@ public final class Control {
     public static void event(String kind, String detail) {
         if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
+        if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("shiny-marks".equals(kind)){ShinyGate.marks(detail);return;}  // not logged: mark positions several times a second
         if("joystick-menu".equals(kind)){

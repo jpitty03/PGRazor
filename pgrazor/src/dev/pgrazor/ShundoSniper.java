@@ -12,9 +12,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
@@ -211,11 +213,30 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             species.clear(); species.addAll(parseSpecies(value)); count = species.size();
             if (count > 0) candidates.values().removeIf(t -> !species.contains(t.dex));
-            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = 0; liveGen++;
+            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null) status = looking();
         }
         Control.saveSettings();
         Control.event("shundo-sniper", "species " + (count == 0 ? "all" : count + " selected"));
+    }
+    // Under LOCK: which PoGoCoordinates search runs next (see pogoSpecies).
+    private static int pogoTurn;
+    /**
+     * The species for the next PoGoCoordinates search: empty for all species, null to skip (none of the
+     * chosen species is searchable). The service caps each search (25 for VIP), so with a few species
+     * each search asks for one of them in turn and gets its own full share; with many, up to 100 per
+     * search, in turn.
+     */
+    static List<Integer> pogoSpecies() {
+        synchronized (LOCK) {
+            if (species.isEmpty()) return new ArrayList<>();
+            List<Integer> ids = new ArrayList<>();
+            for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
+            if (ids.isEmpty()) return null;
+            int chunk = ids.size() <= 6 ? 1 : 100, chunks = (ids.size() + chunk - 1) / chunk;
+            int i = Math.floorMod(pogoTurn++, chunks);
+            return new ArrayList<>(ids.subList(i * chunk, Math.min(ids.size(), (i + 1) * chunk)));
+        }
     }
     // Under LOCK: whether a spawn of this species is wanted (an unknown species is not, once a list is set).
     private static boolean wanted(int dex) { return species.isEmpty() || species.contains(dex); }
@@ -529,13 +550,30 @@ public final class ShundoSniper {
         }
         if (wantPogo && pogoClient != null && now >= nextPogo) {
             nextPogo = now + POGO_MS;
-            // Nearest first within 1000 km (PoGoCoordinates hides coordinates until each is revealed).
+            // All species: nearest first within 1000 km. Chosen species: the service filters them, worldwide.
+            // With a distance limit, both search only that far from the start, so every result (each costs a
+            // reveal before its coordinates are known) can be used. Coordinates stay hidden until revealed.
             try {
-                PogoFeedData.Snapshot s = pogoClient.fetch(lat, lon, 1000, 100);
+                List<Integer> ids = pogoSpecies();
+                if (ids == null) { pogoNote = "PoGoCoordinates: chosen species not searchable"; return; }
+                double centerLat = lat, centerLon = lon; int limitKm;
+                synchronized (LOCK) {
+                    limitKm = maxKm;
+                    if (limitKm > 0 && CooldownState.valid(startLat, startLon)) { centerLat = startLat; centerLon = startLon; }
+                }
+                PogoFeedData.Snapshot s;
+                if (ids.isEmpty()) s = pogoClient.fetch(centerLat, centerLon, limitKm > 0 ? Math.min(limitKm, 1000) : 1000, 100);
+                else {
+                    org.json.JSONObject f = new PogoFeedFilters().toViewportJson();
+                    f.put("min_iv", 100);
+                    f.put("species_filter_mode", PogoFeedFilters.MODE_ALLOWLIST);
+                    f.put("species_filter_list", new org.json.JSONArray(ids));
+                    s = pogoClient.fetch(centerLat, centerLon, limitKm > 0 ? Math.min(limitKm, 1000) : Double.POSITIVE_INFINITY, PogoFeedFilters.fromJson(f));
+                }
                 int added = 0;
                 for (PogoFeedData.Entry e : s.entries)
                     if (e.kind == PogoFeedData.Kind.POKEMON && e.iv >= 100) added += add(e.id, e.dexId, speciesName(e.dexId, e.name), "PoGoCoordinates", e.lat, e.lon, e.expiresAt, e.revealCode);
-                pogoNote = "PoGoCoordinates: " + added + " seen";
+                pogoNote = "PoGoCoordinates: " + added + " seen" + (ids.size() == 1 ? " (" + speciesName(ids.get(0), "#" + ids.get(0)) + ")" : "");
             } catch (PogoFeedClient.FeedException e) {
                 pogoNote = "PoGoCoordinates: " + (e.getMessage() == null ? "unavailable" : e.getMessage());
                 nextPogo = now + Math.max(POGO_MS, e.retryAfterMs);
@@ -543,10 +581,11 @@ public final class ShundoSniper {
         }
     }
     /** The species name from the bundled list (the feeds sometimes send only "#517"), else the feed's. */
-    private static String speciesName(int dex, String fallback) {
+    static String speciesName(int dex, String fallback) {
         JSONObject names = speciesNames;
-        if (names == null && app != null) {
-            try (java.io.InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
+        Context assets = app != null ? app : Control.application();   // Hot raids uses this with the sniper off
+        if (names == null && assets != null) {
+            try (java.io.InputStream in = PgAssets.open(assets, "pgrazor/map-icons/pokemon-names.json")) {
                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
                 byte[] buffer = new byte[4096]; int count;
                 while ((count = in.read(buffer)) != -1 && bytes.size() <= 2 * 1024 * 1024) bytes.write(buffer, 0, count);
@@ -624,7 +663,9 @@ public final class ShundoSniper {
         if (id == null) return null;
         String digits = id.substring(id.lastIndexOf(':') + 1);
         if (digits.isEmpty() || digits.length() > 20) return null;
-        try { return Long.toUnsignedString(Long.parseUnsignedLong(digits)); } catch (NumberFormatException e) { return null; }
+        // Some feeds send the 64-bit id signed ("-123..."); it is the same encounter.
+        try { return Long.toUnsignedString(digits.startsWith("-") ? Long.parseLong(digits) : Long.parseUnsignedLong(digits)); }
+        catch (NumberFormatException e) { return null; }
     }
     private static int add(String id, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
         String encounter = encounterId(id);
