@@ -99,20 +99,11 @@ int main(){
  fixture();result_code=4;poll();assert(session.sent==0&&session.skipped==1&&session.gift_cursor==1&&session.friend_cursor==1);clean();
  fixture(SEND_CHECK);poll();assert(session.send_authorized&&session.stage==SEND&&session.sent==0&&session.friend_cursor==0);clean();
  fixture(OPEN);poll();assert(session.opened==1&&session.sent==0&&session.open_cursor==1);clean();
- // The check says "unopened gift" but the game's record had none: the send itself decides, and the log names the friend.
+ // The check's "unopened gift" answer stands, and the log names the friend.
  fixture(SEND_CHECK);session.recipients.push_back({"p1","n1","Ash"});result_code=5;poll();
- assert(session.stage==SEND&&session.send_authorized&&session.check_overruled&&session.skipped==0&&session.friend_cursor==0);
- assert(events.back().find("Check says Ash has an unopened gift")!=std::string::npos);
- session.promise=Root(&promise_object);result_code=1;poll();
- assert(session.sent==1&&session.friend_cursor==1&&!session.check_overruled&&session.stage==SEND_CHECK);
- assert(events.back().find("Gift sent to Ash (check was wrong)")!=std::string::npos);clean();
- fixture(SEND_CHECK);session.recipients.push_back({"p1","n1","Ash"});result_code=5;poll();
- session.promise=Root(&promise_object);poll();
- assert(session.sent==0&&session.skipped==1&&session.friend_cursor==1&&session.gift_cursor==0);
+ assert(session.stage==SEND_CHECK&&session.skipped==1&&session.friend_cursor==1&&!session.send_authorized&&session.sent==0);
  assert(events.back().find("Skipped Ash: ErrorPlayerHasUnopenedGift")!=std::string::npos);clean();
- // Without the game's record (lookup off) the check's answer stands.
- fixture(SEND_CHECK);session.recipients.push_back({"p1","n1",""});session.pending_lookup=false;result_code=5;poll();
- assert(session.stage==SEND_CHECK&&session.skipped==1&&session.friend_cursor==1&&!session.send_authorized);
+ fixture(SEND_CHECK);session.recipients.push_back({"p1","n1",""});result_code=5;poll();
  assert(events.back().find("Skipped a friend: ErrorPlayerHasUnopenedGift")!=std::string::npos);clean();
  for(int code:{2,3}){fixture(OPEN);result_code=code;poll();assert(!session.active&&finished_token==42);assert(events.back().find("\"opened\":0,\"skipped\":1")!=std::string::npos);clean();}
  // With pinning on, the opening limit only stops opening: remaining postcards are still pinned.

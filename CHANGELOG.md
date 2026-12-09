@@ -11,7 +11,7 @@
 
 - **Shundo Sniper:** With species chosen, PoGoCoordinates is now searched for those species worldwide, so far more of them turn up.
 - **Live map sharing:** Also reports raids on your map and Auto-Raid lobby sizes for Hot raids.
-- **Send & Open Gifts:** Tries the send when the gift check says a friend has an unopened gift but the game shows none. Skipped friends are named in the log.
+- **Send & Open Gifts:** Skipped friends are named in the log, with the reason.
 - **Gym automation:** Places a defender as soon as a gym's team lockout ends, and shows Gym locked or Gym full while it waits.
 - **Cooldown:** A defender you place in a gym yourself now counts toward the cooldown.
 

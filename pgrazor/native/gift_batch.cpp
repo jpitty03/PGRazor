@@ -119,7 +119,6 @@ struct Session {
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
  size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
  Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false,pending_lookup=true;
- bool check_overruled=false;          // this send goes ahead although the check said "unopened gift"
  bool pin_off=false,open_off=false;  // pinning stopped (book full) / opening stopped but pins continue
  unsigned pin_failures=0;             // pin requests in a row that the game rejected
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
@@ -277,16 +276,14 @@ void poll(){
   const std::string &name=session.friend_cursor<session.recipients.size()?session.recipients[session.friend_cursor].name:std::string();
   std::string who=name.empty()||name=="<non-ascii>"?"a friend":name;
   if(session.stage==SEND_CHECK){
-   // The check has answered "unopened gift" for friends who could be sent one by hand minutes later.
-   // When the game's own record (gift_pending) found no gift waiting, the send itself decides.
-   bool overrule=!ok&&reason=="ErrorPlayerHasUnopenedGift"&&session.pending_lookup;
-   if(ok||overrule){session.send_authorized=true;session.check_overruled=overrule;session.stage=SEND;
-    message=ok?"Sending to "+who:"Check says "+who+" has an unopened gift; trying the send";}
+   // The check's "unopened gift" answer stands: sends tried past it were refused the same way (0 of 75
+   // on 2026-12-09), so the friend is skipped and named.
+   if(ok){session.send_authorized=true;session.stage=SEND;message="Sending to "+who;}
    else{++session.skipped;++session.friend_cursor;message="Skipped "+who+": "+reason;}
   }else{
-   if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who+(session.check_overruled?" (check was wrong)":"");}
+   if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who;}
    else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
-   ++session.friend_cursor;session.send_authorized=false;session.check_overruled=false;session.stage=SEND_CHECK;
+   ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
   }
  }else{
   if(ok)++session.opened;else ++session.skipped;
