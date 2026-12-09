@@ -5,6 +5,7 @@
 ### Improvements & fixes
 
 - **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).
+- **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
 
 ## v0.3.17
 
