@@ -902,7 +902,7 @@ final class SettingsPanel {
         LinearLayout page = page(MenuIcon.AUTOMATION, "Automation");
         LinearLayout tasks = group(page, "One-shot tasks");
         caption(tasks, "Each task runs when you start it.");
-        travel(tasks, "Shundo Sniper (Experimental)", () -> ShundoSniper.show(activity));
+        travel(tasks, "Shiny Sniper (Experimental)", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));
@@ -1057,7 +1057,7 @@ final class SettingsPanel {
         summary(3,active("Go Plus overlay",Control.vgpOverlay(),"Quick spin",Control.quickSpinEnabled(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shundo Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Shundo, shiny scan, raids, Rocket, Max Battles, PokéStop tours, incense, gym feeding, gifts, evolve, research");
+        summary(6,AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Shundo, shiny scan, raids, Rocket, Max Battles, PokéStop tours, incense, gym feeding, gifts, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");

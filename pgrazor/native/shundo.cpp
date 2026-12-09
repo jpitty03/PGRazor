@@ -19,7 +19,7 @@ extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const c
 #include <time.h>
 #include <unistd.h>
 #include <sys/system_properties.h>
-// Shundo Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
+// Shiny Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
 // own objects: WildMapPokemon.SendEncounterRequest for the encounter, the encounter response the game
 // keeps on the map Pokemon for shiny and IVs, the RPC handler for the berry and MapPokemon.TryCapture
 // for each throw. Only while the game is active and the map is showing.
@@ -306,7 +306,7 @@ void feed_berry(uint64_t now){
  put<int>(request.get(),"Item","Holoholo.Rpc.Item",berry);put<uint64_t>(request.get(),"EncounterId","System.UInt64",st.id);
  put_object(request.get(),"SpawnPointGuid","System.String",st.spawn.get());
  st.promise=send(sender,"UseItemEncounter",request.get());require(bool(st.promise),"berry not sent");
- cooldown("Shundo Sniper berry");st.step=BERRY_WAIT;st.since=now;
+ cooldown("Shiny Sniper berry");st.step=BERRY_WAIT;st.since=now;
 }
 // One excellent curveball with the best ball on hand: Ultra, Great, then Poke Ball (never a Master Ball).
 // A Mighty Pokemon gets a Safari Ball first while there are any.
@@ -334,7 +334,7 @@ void throw_ball(uint64_t now){
  }
  require(bool(st.promise),"throw not sent");
  if(safari&&ball!=st.last_ball)event("safari-ball",",\"ball\":"+std::to_string(ball));
- st.last_ball=ball;cooldown("Shundo Sniper throw");++st.throws;st.step=THROW_WAIT;st.since=now;
+ st.last_ball=ball;cooldown("Shiny Sniper throw");++st.throws;st.step=THROW_WAIT;st.since=now;
 }
 void read_catch(Root &response,uint64_t now){
  void *k=nullptr;const int v=enum_field(response.get(),"Status",&k);const std::string name=literal_name(k,v);
@@ -607,8 +607,8 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!c.active&&st.step!=ENCOUNTER&&st.step!=BERRY_WAIT&&st.step!=THROW_WAIT)return;
   step(c,now);
  }catch(const Failure &f){
-  finish("error",std::string("Shundo Sniper: ")+f.where);
- }catch(...){faulted=true;st.promise.reset();st.target.reset();event("error",",\"message\":\"Shundo Sniper stopped after an unexpected error\"");}
+  finish("error",std::string("Shiny Sniper: ")+f.where);
+ }catch(...){faulted=true;st.promise.reset();st.target.reset();event("error",",\"message\":\"Shiny Sniper stopped after an unexpected error\"");}
 }
 void pgr_shundo_stop(uint64_t tid){
  blocking.store(false,std::memory_order_release);

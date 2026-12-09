@@ -10,7 +10,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * The PGRazor friend code pool on the PGRazor Live server. Every call uses the Shundo Sniper Discord sign-in
+ * The PGRazor friend code pool on the PGRazor Live server. Every call uses the Shiny Sniper Discord sign-in
  * ({@link SniperAccess}); there is no second sign-in. The server never lists the whole pool: a batch is a few
  * codes this Discord account has not been given before, and only for accounts that share their own code.
  * Network calls run on their own thread and report back through the callback on that thread.

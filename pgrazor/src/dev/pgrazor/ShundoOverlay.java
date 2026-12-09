@@ -10,7 +10,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Shundo Sniper's on-map card: a header (status dot, title, Dark, Start/Stop, close), one line for what it
+ * Shiny Sniper's on-map card: a header (status dot, title, Dark, Start/Stop, close), one line for what it
  * is doing now, and a row of counts. Dark (shown while it runs) blacks out the game behind PGRazor's
  * overlays to save battery; a tap on the black screen brings the game back. Pad owns its OverlayDrag,
  * visibility and lifecycle and calls {@link #refresh} on each heartbeat. It appears once the sniper has
@@ -43,7 +43,7 @@ public final class ShundoOverlay extends LinearLayout {
         dotLayout.rightMargin = dp(7);
         top.addView(dot, dotLayout);
         title = new TextView(activity);
-        title.setText("Shundo Sniper");
+        title.setText("Shiny Sniper");
         title.setTextSize(14);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setSingleLine(true);
@@ -64,7 +64,7 @@ public final class ShundoOverlay extends LinearLayout {
         toggleLayout.leftMargin = dp(6);
         top.addView(toggle, toggleLayout);
         close = iconButton("×", 18);
-        close.setContentDescription("Stop Shundo Sniper and hide this card");
+        close.setContentDescription("Stop Shiny Sniper and hide this card");
         close.setOnClickListener(v -> { ShundoSniper.closeOverlay(activity); refresh(true); });
         top.addView(close, square(dp(30), dp(2)));
         addView(top);
@@ -133,7 +133,7 @@ public final class ShundoOverlay extends LinearLayout {
             toggle.setBackground(SettingsUi.rounded(activity, running ? 0x22808080 : GREEN, 15));
             dark.setVisibility(running ? VISIBLE : GONE);
             dark.setBackground(SettingsUi.rounded(activity, 0x22808080, 16));
-            setContentDescription("Shundo Sniper " + (running ? "running" : "stopped") + ". Drag to reposition.");
+            setContentDescription("Shiny Sniper " + (running ? "running" : "stopped") + ". Drag to reposition.");
         }
         title.setTextColor(MapTheme.ink());
         step.setTextColor(MapTheme.muted());

@@ -34,7 +34,7 @@ import org.json.JSONObject;
 
 /**
  * Feeds > Hot raids: raids with the most players, from the PGRazor Live server, which combines the public
- * hot raids feed with raids PGRazor users report while sharing on the live map. Needs the Shundo Sniper
+ * hot raids feed with raids PGRazor users report while sharing on the live map. Needs the Shiny Sniper
  * Discord sign-in (the same members-only access). Quick filters pick a tier group and near/worldwide;
  * tap a raid to teleport there.
  */
@@ -149,7 +149,7 @@ final class HotRaidsDialog {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
             AlertDialog ask = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Hot raids")
-                .setMessage("Sign in to Shundo Sniper with Discord first.")
+                .setMessage("Sign in to Shiny Sniper with Discord first.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
             DialogLifecycle.bind(activity, ask, null);
             ask.setOnShowListener(d -> MapTheme.styleButtons(ask));
@@ -268,7 +268,7 @@ final class HotRaidsDialog {
                         Raid r = new Raid(o);
                         if (r.valid(now)) raids.add(r);
                     }
-                } catch (SniperAccess.Denied d) { error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shundo Sniper."; }
+                } catch (SniperAccess.Denied d) { error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shiny Sniper."; }
                 catch (SniperAccess.Status s) { error = s.code == 404 ? "Hot raids aren't available yet." : s.code == 429 ? "Too many refreshes; try again in a minute." : "Server error " + s.code + "."; }
                 catch (Exception e) { error = "No connection."; }
                 String err = error;

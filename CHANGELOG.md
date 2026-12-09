@@ -4,14 +4,15 @@
 
 ### New features
 
-- **Hot raids** (Feeds): The busiest raids worldwide or near you, with player counts and quick tier filters. They combine the public hot raids feed with raids PGRazor users see while sharing on the live map. Tap a raid to teleport. Needs the Shundo Sniper Discord sign-in.
+- **Hot raids** (Feeds): The busiest raids worldwide or near you, with player counts and quick tier filters. They combine the public hot raids feed with raids PGRazor users see while sharing on the live map. Tap a raid to teleport. Needs the Discord sign-in.
 - **Import favorites:** Add places from a CSV, TSV, KML or GPX file, or a plain list of coordinates (Favorites or World map library > Import). Header names, column order and folders are recognized.
 
 ### Improvements & fixes
 
-- **Shundo Sniper:** With species chosen, PoGoCoordinates is now searched for those species worldwide, so far more of them turn up.
+- **Shiny Sniper** (was Shundo Sniper): A new Min IV setting (100%, 90%, 80% or any) also hunts shinies below 100% IV.
 - **Live map sharing:** Also reports raids on your map and Auto-Raid lobby sizes for Hot raids.
 - **Send & Open Gifts:** Skipped friends are named in the log, with the reason.
+- **Friends:** Prune no longer stops with "managed call failed", and every friend's details are read before the review.
 - **Gym automation:** Places a defender as soon as a gym's team lockout ends, and shows Gym locked or Gym full while it waits.
 - **Cooldown:** A defender you place in a gym yourself now counts toward the cooldown.
 

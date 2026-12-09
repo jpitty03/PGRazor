@@ -489,7 +489,7 @@ final class LiveShare {
         if (enabled) status = sharing ? "Sharing" + (rejected > 0 ? " (" + rejected + " not accepted)" : "") : "Paused: the location override is off";
     }
 
-    /** Signed in to Shundo Sniper: the server shows this trainer under the Discord name (once per run and token). */
+    /** Signed in to Shiny Sniper: the server shows this trainer under the Discord name (once per run and token). */
     private static void linkDiscord(String secret, long now) {
         String t = SniperAccess.feedToken(Control.application());
         if (t.isEmpty() || t.equals(discordLinked) || now < discordRetryAt) return;
@@ -610,9 +610,9 @@ final class LiveShare {
         + "• your spoofed position (every ~15 s) and current activity\n"
         + "• your catches and wild/scanned encounters (species, form, shiny, IVs, CP, level, encounter type, place), except reward encounters\n"
         + "• raids at gyms on your map (gym, place, tier, boss, times) and Auto-Raid lobby sizes, for the Hot raids list\n"
-        + "• wild 100% IV Pokémon you come across (species, place and encounter ID, nothing about you) are added to the Shundo Sniper feed for other players\n\n"
+        + "• wild Pokémon you come across (species, IVs, place and encounter ID, nothing about you) are shared with Shiny Sniper users\n\n"
         + "Never sent: your real location, game account, trainer name or device ID. You appear anonymous unless you "
-        + "set a nickname or sign in to Shundo Sniper with Discord, which shows your Discord name. "
+        + "set a nickname or sign in to Shiny Sniper with Discord, which shows your Discord name. "
         + "Only the PGRazor developer sees the map. Catches are kept 7 days.";
 
     static void show(Activity activity) {
