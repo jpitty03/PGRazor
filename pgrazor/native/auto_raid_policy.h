@@ -104,7 +104,7 @@ struct Command {
     uint64_t token = 0;         // 1 .. INT64_MAX
     bool enabled = false;       // 1 = run, 0 = stop
     int tier_mask = 0;          // 0 .. 127 (0 = any eligible tier)
-    int max_raids = 1;          // 1 .. 100
+    int max_raids = 1;          // 1 .. 300
     int min_players = 1;        // 1 .. 20
     int wait_seconds = 45;      // 15 .. 120
     bool walk = false;          // 1 = walk, 0 = teleport
@@ -115,7 +115,7 @@ struct Command {
     int64_t cooldown_ms = 0;    // Current-position cooldown; wait before local entry.
     int berry_mode = 0;        // 0=off, 701=Razz, 706=Golden with Razz fallback.
     int radius_m = 0;          // 0=no limit, else raids must be within this distance of the session's start point.
-    // R4: (dex, max raids) sorted by dex; every dex is in boss_ids, max 1..100. Empty = no per-boss limits.
+    // R4: (dex, max raids) sorted by dex; every dex is in boss_ids, max 1..300. Empty = no per-boss limits.
     std::vector<std::pair<int, int>> boss_limits;
 
     // Per-boss raid limit for `dex`; 0 = none.
@@ -125,7 +125,7 @@ struct Command {
     }
 };
 
-// Wire size caps: R1..R3 keep their original 1200-byte limit; R4 allows 200 bosses with "2000:100," limits.
+// Wire size caps: R1..R3 keep their original 1200-byte limit; R4 allows 200 bosses with "2000:300," limits.
 constexpr size_t kMaxLegacyCommandBytes = 1200;
 constexpr size_t kMaxCommandBytes = 4096;
 
@@ -181,7 +181,7 @@ inline bool parse_positive_segment(const char* begin, const char* end, uint64_t 
     return true;
 }
 
-// "dex:max,dex:max": dex strictly ascending, each in `bosses` (sorted), max 1..100. Empty = no limits.
+// "dex:max,dex:max": dex strictly ascending, each in `bosses` (sorted), max 1..300. Empty = no limits.
 inline bool parse_boss_limits(const char* begin, const char* end, const std::vector<int>& bosses,
                               std::vector<std::pair<int, int>>& out) {
     out.clear();
@@ -196,7 +196,7 @@ inline bool parse_boss_limits(const char* begin, const char* end, const std::vec
         if (colon == comma) return false; // missing ':' (also catches empty entries)
         int dex = 0, limit = 0;
         if (!parse_positive_segment(seg_start, colon, 2000ULL, dex)) return false;
-        if (!parse_positive_segment(colon + 1, comma, 100ULL, limit)) return false; // also rejects a 2nd ':'
+        if (!parse_positive_segment(colon + 1, comma, 300ULL, limit)) return false; // also rejects a 2nd ':'
         if (!out.empty() && dex <= out.back().first) return false; // ascending and unique
         if (!std::binary_search(bosses.begin(), bosses.end(), dex)) return false;
         out.emplace_back(dex, limit);
@@ -214,7 +214,7 @@ inline bool parse_boss_limits(const char* begin, const char* end, const std::vec
 // R2 adds a final |berryMode (0=off, 701=Razz, 706=Golden with Razz fallback).
 // R3 adds a final |radiusM (0=no limit, else 100..100000 metres from the session's start point).
 // R4 adds a final |bossLimits: "dex:max" entries joined by ',', dex ascending and unique, each dex in the
-// bosses list (so limits need a boss list), max 1..100; empty = no per-boss limits. R1..R3 have none.
+// bosses list (so limits need a boss list), max 1..300; empty = no per-boss limits. R1..R3 have none.
 // Size cap: 1200 bytes for R1..R3, 4096 bytes for R4.
 inline bool parse_command(const char* data, size_t size, Command& out) {
     if (!data || size < 26 || size > kMaxCommandBytes) return false;
@@ -262,7 +262,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     if (token == 0 || token > kMaxToken) return false;
     if (enabled > 1) return false;
     if (tier_mask > static_cast<uint64_t>(TIER_MASK_ALL)) return false;
-    if (max_raids < 1 || max_raids > 100) return false;
+    if (max_raids < 1 || max_raids > 300) return false;
     if (min_players < 1 || min_players > 20) return false;
     if (wait_seconds < 15 || wait_seconds > 120) return false;
     if (walk > 1 || free_pass > 1 || premium_pass > 1 || stop_on_shiny > 1) return false;

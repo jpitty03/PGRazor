@@ -56,7 +56,7 @@ public final class AutoRaidPreferencesTest {
         eq("150:3", AutoRaidPreferences.normalizeBossLimits("150:3,6:2", "150"));
         eq("6:2,150:3", AutoRaidPreferences.normalizeBossLimits("150:3,6:2", null));
         reject(() -> AutoRaidPreferences.normalizeBossLimits("150:0", "150"));
-        reject(() -> AutoRaidPreferences.normalizeBossLimits("150:101", "150"));
+        reject(() -> AutoRaidPreferences.normalizeBossLimits("150:301", "150"));
         reject(() -> AutoRaidPreferences.normalizeBossLimits("150", "150"));
         reject(() -> AutoRaidPreferences.normalizeBossLimits("150:2,150:3", "150"));
         reject(() -> AutoRaidPreferences.normalizeBossLimits("0:2", null));
@@ -79,7 +79,7 @@ public final class AutoRaidPreferencesTest {
         bad.tierMask = -1; reject(bad::validate);
         bad.tierMask = AutoRaidPreferences.TIER_MASK_ALL; bad.validate();
         bad.tierMask = AutoRaidPreferences.TIER_ANY;
-        bad.maxRaids = 0; reject(bad::validate); bad.maxRaids = 101; reject(bad::validate); bad.maxRaids = 5;
+        bad.maxRaids = 0; reject(bad::validate); bad.maxRaids = 301; reject(bad::validate); bad.maxRaids = 300; bad.validate(); bad.maxRaids = 5;
         bad.minPlayers = 0; reject(bad::validate); bad.minPlayers = 21; reject(bad::validate); bad.minPlayers = 1;
         bad.waitSeconds = 14; reject(bad::validate); bad.waitSeconds = 121; reject(bad::validate); bad.waitSeconds = 60;
         bad.maxDistanceKm = 3; reject(bad::validate); bad.maxDistanceKm = -1; reject(bad::validate);

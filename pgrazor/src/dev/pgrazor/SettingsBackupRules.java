@@ -64,7 +64,7 @@ public final class SettingsBackupRules {
             if(key.equals("autoGymRadiusM")){require(AutoGymPreferences.validRadius(n),"Invalid Auto Gym area");continue;}
             if(key.equals("autoGymMaxGyms")){require(n>=AutoGymPreferences.MAX_GYMS_MIN&&n<=AutoGymPreferences.MAX_GYMS_MAX,"Invalid Auto Gym count");continue;}
             if(key.equals("autoRaidTierMask")){require(n>=0&&n<=127,"Invalid raid tiers");continue;}
-            if(key.equals("autoRaidMaxRaids")){require(n>=1&&n<=100,"Invalid raid count");continue;}
+            if(key.equals("autoRaidMaxRaids")){require(n>=1&&n<=300,"Invalid raid count");continue;}
             if(key.equals("autoRaidMinPlayers")){require(n>=1&&n<=20,"Invalid raid players");continue;}
             if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");continue;}
             if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");continue;}

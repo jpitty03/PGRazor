@@ -23,7 +23,7 @@ public final class AutoRaidPreferences {
         {"1-star", "3-star", "5-star / Legendary", "Mega", "Shadow", "Primal", "Ultra Beast"};
 
     public static final int MAX_BOSSES = 200, MIN_BOSS_ID = 1, MAX_BOSS_ID = 2000;
-    public static final int MAX_RAIDS_DEFAULT = 5, MAX_RAIDS_MIN = 1, MAX_RAIDS_MAX = 100;
+    public static final int MAX_RAIDS_DEFAULT = 5, MAX_RAIDS_MIN = 1, MAX_RAIDS_MAX = 300;
     public static final int MIN_PLAYERS_DEFAULT = 1, MIN_PLAYERS_MIN = 1, MIN_PLAYERS_MAX = 20;
     public static final int WAIT_DEFAULT = 60, WAIT_MIN = 15, WAIT_MAX = 120;
 

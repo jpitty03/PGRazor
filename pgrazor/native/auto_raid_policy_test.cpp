@@ -115,7 +115,7 @@ static void test_parse_valid() {
     Wire w;
     w.token = "9223372036854775807";  // INT64_MAX (inclusive upper bound)
     w.tier = "127";
-    w.maxr = "100";
+    w.maxr = "300";
     w.minp = "20";
     w.wait = "120";
     w.walk = "1";
@@ -127,7 +127,7 @@ static void test_parse_valid() {
     CHECK(parse(w.str(), c));
     CHECK(c.token == static_cast<uint64_t>(INT64_MAX));
     CHECK(c.tier_mask == 127);
-    CHECK(c.max_raids == 100);
+    CHECK(c.max_raids == 300);
     CHECK(c.min_players == 20);
     CHECK(c.wait_seconds == 120);
     CHECK(c.walk == true);
@@ -227,10 +227,10 @@ static void test_parse_bounds() {
     { Wire w; w.tier = "128"; reject(w); }
     { Wire w; w.tier = "127"; accept(w); }
 
-    // max_raids 1..100.
+    // max_raids 1..300.
     { Wire w; w.maxr = "0";   reject(w); }
-    { Wire w; w.maxr = "101"; reject(w); }
-    { Wire w; w.maxr = "100"; accept(w); }
+    { Wire w; w.maxr = "301"; reject(w); }
+    { Wire w; w.maxr = "300"; accept(w); }
 
     // min_players 1..20.
     { Wire w; w.minp = "0";  reject(w); }
@@ -957,7 +957,7 @@ static void test_parse_boss_limits() {
     // Empty limits segment = none, with or without a boss list; bounds 1 and 100 accepted.
     CHECK(parse(r4("380,381", ""), c) && c.boss_limits.empty() && c.boss_ids.size() == 2);
     CHECK(parse(r4("", ""), c) && c.boss_limits.empty() && c.boss_ids.empty());
-    CHECK(parse(r4("1,2000", "1:1,2000:100"), c) && c.boss_limit(1) == 1 && c.boss_limit(2000) == 100);
+    CHECK(parse(r4("1,2000", "1:1,2000:300"), c) && c.boss_limit(1) == 1 && c.boss_limit(2000) == 300);
     // Boss list may arrive unsorted (it is sorted); limits are checked against the sorted list.
     CHECK(parse(r4("485,380", "380:2,485:1"), c) && c.boss_limit(485) == 1);
 
@@ -971,7 +971,7 @@ static void test_parse_boss_limits() {
     bad("380,381", "381:1,380:1");    // not ascending
     bad("380,381", "380:1,380:2");    // duplicate
     bad("380", "380:0");              // max 0
-    bad("380", "380:101");            // max 101
+    bad("380", "380:301");            // max 301
     bad("380", "0:1");                // dex 0
     bad("380", "2001:1");             // dex > 2000
     bad("380", "0380:1");             // leading zero dex
@@ -1002,17 +1002,17 @@ static void test_parse_boss_limits() {
     CHECK(c.boss_limits.empty() && c.boss_limit(380) == 0 && c.radius_m == 1000);
     CHECK(parse(Wire{}.str(), c) && c.boss_limits.empty());
 
-    // Size caps: 200 bosses with "2000:100"-sized limits fit R4's 4096 bytes; R1..R3 keep 1200.
+    // Size caps: 200 bosses with "2000:300"-sized limits fit R4's 4096 bytes; R1..R3 keep 1200.
     {
         std::string bosses, limits;
         for (int dex = 1801; dex <= 2000; ++dex) {
             if (dex > 1801) { bosses += ','; limits += ','; }
             bosses += std::to_string(dex);
-            limits += std::to_string(dex) + ":100";
+            limits += std::to_string(dex) + ":300";
         }
         const std::string wire = r4(bosses, limits);
         CHECK(wire.size() > 1200 && wire.size() <= 4096);
-        CHECK(parse(wire, c) && c.boss_limits.size() == 200 && c.boss_limit(2000) == 100);
+        CHECK(parse(wire, c) && c.boss_limits.size() == 200 && c.boss_limit(2000) == 300);
         std::string too_big = wire;
         too_big.resize(4097, '0'); // pads the last max: also malformed, but the size guard trips first
         CHECK(!parse(too_big, c));

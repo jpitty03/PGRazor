@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).
+
 ## v0.3.17
 
 [Full release notes](docs/releases/v0.3.17.md)
