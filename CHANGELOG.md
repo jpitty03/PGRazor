@@ -8,6 +8,8 @@
 
 ### Improvements & fixes
 
+- **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's Dynamax or Gigantamax state, location background, tag IDs, origin events, whether it is entered in a showcase, and whether the game marks it as strong. A new `pokemon-tags.json` lists your tags with their names and colors. If the game does not provide a detail, it is written as `null` or an empty list and the export message names it. The PvPoke CSV is unchanged.
+
 - VGP+ retries a failed PokéStop spin after a few seconds instead of skipping that stop for 5 minutes.
 - VGP+ no longer passes PokéStops by while it cleans the item bag, and a spun PokéStop no longer stays blue.
 - VGP+ auto off: a catch or encounter limit now pauses only catching, and a PokéStop limit only spinning (each used to turn off all of VGP+). The VGP+ button shows a Poké Ball and a PokéStop, and grays out the one that is paused.
