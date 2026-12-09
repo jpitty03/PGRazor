@@ -234,9 +234,9 @@ std::map<std::string,int64_t> quarantine;  // battle key -> skip until (boot clo
 std::map<std::string,int64_t> mp_quarantine;  // station id -> no Max Particle visit until (boot clock)
 Levels levels;bool levels_ready=false;
 
-void emit(const std::string &json){
+void emit(const std::string &json,const char *kind="auto-max"){
  auto tr=transport();if(!tr||!tr->emit)return;
- PgrRuntimeTransportString s[]={{"auto-max",8},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);
+ PgrRuntimeTransportString s[]={{kind,uint32_t(std::strlen(kind))},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);
 }
 std::string quote(const std::string &s){std::string o="\"";for(unsigned char c:s){if(c=='"'||c=='\\')o+='\\';if(c>=32)o+=char(c);}return o+"\"";}
 void status(const char *phase,const std::string &message,const std::string &extra=""){
@@ -338,6 +338,21 @@ Root station_screen(){return screen(cls("Niantic.Holoholo.Station","StationInter
 Root lobby_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadLobbyGuiController"),true);}
 Root battle_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadBattleGuiController"),true);}
 Root resolve_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadBattleResolveGuiController"),true);}
+// The Max Particle totals an open Power Spot screen shows.
+struct MpTotals {
+ int total=0,capacity=0,today=0,limit=0;
+ bool daily_done()const{return limit>0&&today>=limit;}
+ bool full()const{return capacity>0&&total>=capacity;}
+ std::string text()const{return "have "+std::to_string(total)+" of "+std::to_string(capacity)+", today "+std::to_string(today)+" of "+std::to_string(limit);}
+};
+MpTotals mp_totals(void *gui){
+ static void *mp_f=nullptr;if(!mp_f)mp_f=field_of_type(cls("Niantic.Holoholo.Station","StationInteractionGuiController"),"Niantic.Holoholo.Bread.IBreadMpService");
+ void *mp=read<void*>(gui,mp_f);require(mp,"Max Particle service");
+ MpTotals t;
+ t.total=unbox<int32_t>(call(mp,"get_TotalMp"));t.capacity=unbox<int32_t>(call(mp,"get_MpCapacity"));
+ t.today=unbox<int32_t>(call(mp,"get_MpCollectedToday"));t.limit=unbox<int32_t>(call(mp,"get_MpDailyLimit"));
+ return t;
+}
 bool vgp_busy(){
  auto api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));
  if(!api||!api->sample)return false;
@@ -524,14 +539,10 @@ void step_station(const Permission &p,int64_t now){
   if(now-session.stage_ms<kCollectSettleMs)return;
   mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;
   try{
-   static void *mp_f=nullptr;if(!mp_f)mp_f=field_of_type(cls("Niantic.Holoholo.Station","StationInteractionGuiController"),"Niantic.Holoholo.Bread.IBreadMpService");
-   if(void *mp=read<void*>(gui.get(),mp_f)){
-    const int total=unbox<int32_t>(call(mp,"get_TotalMp")),capacity=unbox<int32_t>(call(mp,"get_MpCapacity"));
-    const int today=unbox<int32_t>(call(mp,"get_MpCollectedToday")),limit=unbox<int32_t>(call(mp,"get_MpDailyLimit"));
-    diag("max-particles","collected; have "+std::to_string(total)+" of "+std::to_string(capacity)+", today "+std::to_string(today)+" of "+std::to_string(limit));
-    if((limit>0&&today>=limit)||(capacity>0&&total>=capacity)){
-     session.mp_done=true;status("collecting",limit>0&&today>=limit?"Daily Max Particle limit reached; battling only":"Max Particles full; battling only");
-    }
+   const MpTotals t=mp_totals(gui.get());
+   diag("max-particles","collected; "+t.text());
+   if(t.daily_done()||t.full()){
+    session.mp_done=true;status("collecting",t.daily_done()?"Daily Max Particle limit reached; battling only":"Max Particles full; battling only");
    }
   }catch(const Failure &f){diag("max-particles",std::string("totals unavailable: ")+f.where);}
   call(gui.get(),"ReturnToMap");begin_leave(now,"Collected Max Particles",false);return;
@@ -804,6 +815,73 @@ void step(const Permission &p,int64_t now){
 // before Ready, and a battle or catch under way finishes first.
 bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal;}
 
+// --- VGP+ Max Particles ---------------------------------------------------------------------
+// VGP+ "Nearby Power Spots": a Power Spot in reach that shows Max Particles is opened and closed again
+// once they land, exactly as an Auto Max session collects them (step_open, then step_station's
+// collecting branch, then step_leave). It shares the visit quarantine with Auto Max. Only one Power Spot
+// screen is open at a time and nothing else is pressed on it.
+constexpr double kVgpMpReachM=kArriveM;              // the distance Auto Max opens a Power Spot from
+constexpr int64_t kVgpMpLimitPauseMs=3600000;        // after the daily limit or a full MP bag
+enum class VgpMpStage {Idle,Open,Station,Leave};
+struct VgpMp {VgpMpStage stage=VgpMpStage::Idle;std::string station;int64_t stage_ms=0,last_tap=0,last_scan=0,pause_until=0;int taps=0;};
+VgpMp vgp_mp;
+void vgp_mp_status(const std::string &message){emit("{\"message\":"+quote(message)+"}","vgp-max-particles");}
+void vgp_mp_enter(VgpMpStage s,int64_t now){vgp_mp.stage=s;vgp_mp.stage_ms=now;vgp_mp.taps=0;vgp_mp.last_tap=0;}
+void vgp_mp_skip(int64_t now,int64_t ms){if(!vgp_mp.station.empty())mp_quarantine[vgp_mp.station]=now+ms;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);}
+void vgp_mp_step(bool enabled,const Permission &p,int64_t now){
+ switch(vgp_mp.stage){
+  case VgpMpStage::Idle:{
+   if(!enabled||!p.map_ready||!p.coords||now<vgp_mp.pause_until||now-vgp_mp.last_scan<kScanMs||vgp_busy())return;
+   vgp_mp.last_scan=now;
+   std::vector<MpSpot> mp;scan(nullptr,nullptr,nullptr,&mp);
+   for(auto it=mp_quarantine.begin();it!=mp_quarantine.end();)if(it->second<=now)it=mp_quarantine.erase(it);else ++it;
+   // Within reach of the player: the player is the anchor and the reach is the radius.
+   Command reach;reach.radius_m=int64_t(kVgpMpReachM);
+   const int pick=select_mp_spot(mp,p.lat,p.lon,reach,mp_quarantine,now,true,p.lat,p.lon);
+   if(pick<0)return;
+   vgp_mp.station=mp[size_t(pick)].station_id;vgp_mp_enter(VgpMpStage::Open,now);
+   vgp_mp_status("Collecting Max Particles at a nearby Power Spot");
+   return;
+  }
+  case VgpMpStage::Open:{
+   if(station_screen()){vgp_mp_enter(VgpMpStage::Station,now);return;}
+   if(!enabled||now-vgp_mp.stage_ms>kOpenTimeoutMs){vgp_mp_skip(now,kSkipMs);return;}
+   if(vgp_mp.taps>=3||(vgp_mp.taps>0&&now-vgp_mp.last_tap<kTapRetryMs)||!p.map_ready)return;
+   Root spot=scan(nullptr,nullptr,nullptr,nullptr,&vgp_mp.station);
+   if(!spot){vgp_mp_skip(now,kSkipMs);return;}
+   void *args[]={nullptr,nullptr};call(spot.get(),"OnTap",2,args);
+   ++vgp_mp.taps;vgp_mp.last_tap=now;return;
+  }
+  case VgpMpStage::Station:{
+   Root gui=station_screen();
+   if(!gui){vgp_mp_skip(now,kMpVisitSkipMs);return;}  // closed by the player
+   // The Max Particles land as the screen opens; give them a moment, note the totals, close.
+   if(enabled&&now-vgp_mp.stage_ms<kCollectSettleMs)return;
+   mp_quarantine[vgp_mp.station]=now+kMpVisitSkipMs;
+   std::string message="Collected Max Particles";
+   try{
+    const MpTotals t=mp_totals(gui.get());message+=" ("+t.text()+")";
+    if(t.daily_done()||t.full()){
+     vgp_mp.pause_until=now+kVgpMpLimitPauseMs;
+     message=t.daily_done()?"Daily Max Particle limit reached; Power Spots paused for an hour":"Max Particles full; Power Spots paused for an hour";
+    }
+   }catch(const Failure &f){message+=std::string(" (totals unavailable: ")+f.where+")";}
+   vgp_mp_status(message);
+   call(gui.get(),"ReturnToMap");vgp_mp.last_tap=now;vgp_mp.stage=VgpMpStage::Leave;vgp_mp.stage_ms=now;return;
+  }
+  case VgpMpStage::Leave:{
+   Root s=station_screen();
+   if(!s&&p.map_ready){vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);return;}
+   if(now-vgp_mp.stage_ms>kLeaveTimeoutMs){
+    if(s)vgp_mp_status("Could not close the Power Spot screen; check the game");
+    vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);return;
+   }
+   if(s&&now-vgp_mp.last_tap>=kTapRetryMs){call(s.get(),"ReturnToMap");vgp_mp.last_tap=now;}
+   return;
+  }
+ }
+}
+
 }  // namespace
 
 bool pgr_auto_max_tick(uint64_t tid,const PgrSharedMetadataOutput*){
@@ -817,6 +895,7 @@ bool pgr_auto_max_tick(uint64_t tid,const PgrSharedMetadataOutput*){
  if(!session.active){
   if(!p.valid||!p.command.running||p.command.token<=finished_token)return false;
   if(!p.foreground||!p.coords)return false;
+  if(vgp_mp.stage!=VgpMpStage::Idle)return false;  // a VGP+ Power Spot visit finishes first
   session=Session{};session.active=true;session.command=p.command;enter(Stage::Scan,now);
   session.has_anchor=true;session.anchor_lat=p.lat;session.anchor_lon=p.lon;
   status("scanning","Looking for Max Battles");
@@ -846,6 +925,28 @@ bool pgr_auto_max_between_battles(){
 }
 bool pgr_auto_max_vgp_window(){
  return pgr_auto_max_between_battles()&&session.command.walk&&!session.vgp_closed;
+}
+bool pgr_vgp_max_particles_tick(uint64_t tid,bool enabled){
+ const bool owning=vgp_mp.stage!=VgpMpStage::Idle;
+ if(busy||!tid||tid!=uint64_t(gettid()))return owning;
+ if(owner&&owner!=tid)return owning;
+ if(!enabled&&!owning)return false;
+ struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ owner=tid;
+ const Permission p=read_permission();
+ if(!p.coherent)return owning;
+ const int64_t now=clock_ms();
+ try{
+  if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
+  vgp_mp_step(enabled&&p.foreground,p,now);
+ }catch(const Failure &f){
+  vgp_mp_status("Power Spot collection paused for an hour: "+f.where);
+  vgp_mp.pause_until=now+kVgpMpLimitPauseMs;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);
+ }catch(...){
+  vgp_mp_status("Power Spot collection paused for an hour: native failure");
+  vgp_mp.pause_until=now+kVgpMpLimitPauseMs;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);
+ }
+ return vgp_mp.stage!=VgpMpStage::Idle;
 }
 size_t pgr_auto_max_nearby_stations(uint64_t tid,PgrNearbyStation* out,size_t max_out){
  if(!out||max_out==0||busy||!tid||tid!=uint64_t(gettid()))return 0;

@@ -84,6 +84,18 @@ int main() {
         q["far"] = 5000;
         assert(select_mp_spot(m, 1.0, 1.0, cmd, q, 1000, true, 1.0, 1.0) == -1);
     }
+    // VGP+ Nearby Power Spots: the player is the anchor and the 30 m reach is the radius.
+    {
+        Command reach;
+        reach.radius_m = 30;
+        std::vector<MpSpot> m(2);
+        m[0].station_id = "reach"; m[0].lat = 1.0; m[0].lon = 1.0002;   // about 22 m away
+        m[1].station_id = "beyond"; m[1].lat = 1.0; m[1].lon = 1.0004;  // about 44 m away
+        std::map<std::string, int64_t> q;
+        assert(select_mp_spot(m, 1.0, 1.0, reach, q, 1000, true, 1.0, 1.0) == 0);
+        q["reach"] = 5000;
+        assert(select_mp_spot(m, 1.0, 1.0, reach, q, 1000, true, 1.0, 1.0) == -1);
+    }
     std::puts("auto_max_policy_test: ok");
     return 0;
 }

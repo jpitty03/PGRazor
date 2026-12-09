@@ -27,3 +27,8 @@ bool pgr_auto_max_between_battles();
 // True while a walking session is between Power Spots and VGP+ may catch and spin; it closes on arrival
 // once VGP+ is idle, so VGP+ never acts while a Power Spot is opened or a battle runs.
 bool pgr_auto_max_vgp_window();
+// VGP+ "Nearby Power Spots": opens a Power Spot within reach that shows Max Particles and closes it once
+// they land, the way an Auto Max session collects them. Call every tick while no Auto Max session runs;
+// `enabled` false finishes a visit under way. Returns true while a Power Spot screen is ours, so VGP+ waits.
+// Unity owner thread only.
+bool pgr_vgp_max_particles_tick(uint64_t tid, bool enabled);
