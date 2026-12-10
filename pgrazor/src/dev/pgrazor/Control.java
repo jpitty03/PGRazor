@@ -1745,6 +1745,7 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
+        if("gym-placement".equals(kind)){DefenderStore.placed(application(),detail);return;}
         if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing

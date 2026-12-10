@@ -25,10 +25,10 @@ public final class AutoGymPreferencesTest {
         bad.maxGyms = -1; reject(bad::validate); bad.maxGyms = 1001; reject(bad::validate); bad.maxGyms = 1000; bad.validate();
 
         AutoGymPreferences set = new AutoGymPreferences();
-        set.radiusM = 5000; set.maxGyms = 12; set.walk = false; set.deploy = false;
-        Properties saved = new Properties(); set.write(saved); eq(4, saved.size());
+        set.radiusM = 5000; set.maxGyms = 12; set.walk = false; set.deploy = false; set.feed = true;
+        Properties saved = new Properties(); set.write(saved); eq(5, saved.size());
         AutoGymPreferences back = new AutoGymPreferences(); back.read(saved);
-        eq(5000, back.radiusM); eq(12, back.maxGyms); eq(false, back.walk); eq(false, back.deploy);
+        eq(5000, back.radiusM); eq(12, back.maxGyms); eq(false, back.walk); eq(false, back.deploy); eq(true, back.feed);
 
         AutoGymPreferences copy = back.copy(); copy.radiusM = 250; eq(5000, back.radiusM);
 

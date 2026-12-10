@@ -10,7 +10,7 @@ std::map<uintptr_t, void*> test_roots;
 uintptr_t test_next_handle = 1;
 unsigned test_allocations = 0, test_frees = 0, test_polls = 0;
 unsigned test_events = 0, test_unexpected_runtime = 0;
-std::string test_event_kind;
+std::string test_event_kind,test_detail;
 int test_result = PGR_VR_DONE;
 int test_objects[8]{};
 bool test_active = true, test_map = true, test_fresh = true;
@@ -73,7 +73,7 @@ int test_emit(uint32_t opcode, const int64_t *scalars, uint32_t scalar_count,
               const PgrRuntimeTransportString *strings, uint32_t string_count) {
  assert(opcode == 19 && !scalars && scalar_count == 0);
  assert(strings && string_count == 2);
- test_event_kind.assign(strings[0].ptr,strings[0].len);
+ test_event_kind.assign(strings[0].ptr,strings[0].len);test_detail.assign(strings[1].ptr,strings[1].len);
  ++test_events;
  return 0;
 }
@@ -173,6 +173,9 @@ int main() {
  event("Bag full; gym spin waiting",0,0,true);assert(test_event_kind=="gym-spin"&&status=="Feeding gym defender");
  unsigned before_events=test_events;event("Feeding gym defender");assert(test_events==before_events);
  event("Defender deployed",1);assert(test_event_kind=="gym-automation"&&spin_status=="Bag full; gym spin waiting");
+ report_placement("gym-A",987,25,1000);assert(test_event_kind=="gym-placement"&&test_detail==R"({"gym":"gym-A","id":"987","species":25,"at":1000})");
+ note_placed(987,"gym-A",1000);assert(already_placed(987,"gym-A",1000));
+ assert(!already_placed(987,"gym-B",1000)&&!already_placed(987,"gym-A",2000));
  // Exercise the real typed transport permission gate before poll fixtures.
  test_transport = {};
  test_transport.sample = test_sample;

@@ -352,6 +352,9 @@ export const featureGuides = [
       'Read the confirmed progress and status. Stop feed cancels unsent work; an already submitted feed may finish once.',
     ],
     notes: [
+      'Unreleased: Open My gym defenders to see placement timers and estimated coins. An unknown placement time stays unknown. Returned defenders disappear after the next complete inventory read.',
+      'Unreleased: Share a battle request from a defender with known gym coordinates. Recipients can paste it under Received battle requests and filter by distance. Requests expire after 24 hours.',
+      'Unreleased: Auto Gym > Gym list accepts one lat,lon[,name] per line. Review the distance and estimated cooldown before choosing Walk or Teleport. An in-game reminder offers the next entry eight hours after travel starts.',
       'This is one bounded run, with no recurring schedule or automatic restart.',
       'Only gyms with your own deployed defenders are eligible. The game still controls remote access, feeding limits, and accepted rewards; counts advance only on confirmed responses.',
       'Golden Razz and Silver Pinap are excluded. Reserves protect remaining stock; no Stardust or candy payout is promised.',

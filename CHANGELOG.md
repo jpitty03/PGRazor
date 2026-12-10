@@ -4,6 +4,8 @@
 
 ### New features
 
+- **My gym defenders:** See each defender’s time in the gym and estimated coins, share a gym battle request, or paste a gym list in Auto Gym to plan your next visit.
+
 - **Trade** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
 
 ### Improvements & fixes

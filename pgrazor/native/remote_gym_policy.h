@@ -22,7 +22,7 @@ enum BerryItem { ITEM_RAZZ = 701, ITEM_NANAB = 703, ITEM_PINAP = 705 };
 
 struct Command {
     uint64_t token = 0;     // session token (decimal, <= Java long == int64 max)
-    int mode = 0;           // 0 = stop, 1 = run
+    int mode = 0;           // 0 = stop, 1 = feed, 2 = inventory only
     int nanab_reserve = 0;  // feed Nanab only while stock exceeds this
     int razz_reserve = 0;   // feed Razz only while stock exceeds this
     bool pinap_enabled = false;
@@ -69,7 +69,7 @@ inline bool parse(const char* data, size_t size, Command& out) {
     uint64_t f[8]{};
     if (!detail::fields(data, size, f, 8, token_limit)) return false;
     if (f[0] != 1) return false;                              // version
-    if (f[2] > 1) return false;                               // mode 0|1
+    if (f[2] > 2) return false;                               // stop, feed or inventory
     if (f[3] > 1000 || f[4] > 1000 || f[6] > 1000) return false; // reserves
     if (f[5] > 1 || f[7] > 1) return false;                   // pinap enabled, incense active (ignored)
     if (f[2] != 0 && f[1] == 0) return false;                 // a run must carry a nonzero token
