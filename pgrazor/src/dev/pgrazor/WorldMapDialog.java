@@ -436,7 +436,12 @@ public final class WorldMapDialog {
         }
         private void showLibrary(SavedPlaces.Snapshot snapshot) {
             AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Favorites (" + snapshot.entries.size() + "/50)")
-                .setNegativeButton("Close", null).setPositiveButton("Add selected", null);
+                .setNegativeButton("Close", null).setPositiveButton("Add selected", null)
+                // The file picker usually closes the map (the game pauses); then the Favorites list opens on its own.
+                .setNeutralButton("Import", (d, w) -> QuickLocationDialogs.importFavorites(activity, () -> {
+                    if (!closed) openLibrary();
+                    else if (teleport != null && !activity.isFinishing() && !activity.isDestroyed()) QuickLocationDialogs.listFavorites(activity, teleport, walk);
+                }));
             final AlertDialog[] holder = new AlertDialog[1];
             if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Favorites could not be read. You can add new places here." : "No favorites yet. Add the selected map destination to find it again later.");
             else {

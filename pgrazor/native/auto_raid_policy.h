@@ -3,12 +3,13 @@
 
 // Pure, host-independent policy and state rules for the native Auto-Raid module.
 // Contains only deterministic logic that can be unit-tested without an IL2CPP runtime:
-// - R1/R2 slot-12 command parsing and parameter bounds validation
+// - R1..R4 slot-12 command parsing and parameter bounds validation
 // - Raid tier bitmask classification and boss National Dex filtering
 // - Active raid eligibility (no egg/expired/completed/hidden raids) and nearest Haversine selection
 // - Raid pass cost classification and selection (Free pass first, optional Premium pass, never Remote/Shop)
 // - Lobby minimum-player and wait-deadline bailout rules
-// - Session completion deduplication, max-raids cap, shiny-caught stop, and 2-consecutive-losses stop
+// - Session completion deduplication, max-raids cap, per-boss raid limits, shiny-caught stop, and
+//   2-consecutive-losses stop
 
 #include <algorithm>
 #include <cmath>
@@ -18,6 +19,7 @@
 #include <map>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace pgr_auto_raid {
@@ -102,7 +104,7 @@ struct Command {
     uint64_t token = 0;         // 1 .. INT64_MAX
     bool enabled = false;       // 1 = run, 0 = stop
     int tier_mask = 0;          // 0 .. 127 (0 = any eligible tier)
-    int max_raids = 1;          // 1 .. 100
+    int max_raids = 1;          // 1 .. 300
     int min_players = 1;        // 1 .. 20
     int wait_seconds = 45;      // 15 .. 120
     bool walk = false;          // 1 = walk, 0 = teleport
@@ -113,7 +115,19 @@ struct Command {
     int64_t cooldown_ms = 0;    // Current-position cooldown; wait before local entry.
     int berry_mode = 0;        // 0=off, 701=Razz, 706=Golden with Razz fallback.
     int radius_m = 0;          // 0=no limit, else raids must be within this distance of the session's start point.
+    // R4: (dex, max raids) sorted by dex; every dex is in boss_ids, max 1..300. Empty = no per-boss limits.
+    std::vector<std::pair<int, int>> boss_limits;
+
+    // Per-boss raid limit for `dex`; 0 = none.
+    int boss_limit(int dex) const {
+        const auto it = std::lower_bound(boss_limits.begin(), boss_limits.end(), std::make_pair(dex, 0));
+        return it != boss_limits.end() && it->first == dex ? it->second : 0;
+    }
 };
+
+// Wire size caps: R1..R3 keep their original 1200-byte limit; R4 allows 200 bosses with "2000:300," limits.
+constexpr size_t kMaxLegacyCommandBytes = 1200;
+constexpr size_t kMaxCommandBytes = 4096;
 
 namespace detail {
 
@@ -158,19 +172,58 @@ inline bool parse_boss_list(const char* begin, const char* end, std::vector<int>
     return true;
 }
 
+// Positive integer without sign or leading zero, at most `limit`.
+inline bool parse_positive_segment(const char* begin, const char* end, uint64_t limit, int& out) {
+    if (!begin || !end || begin >= end || *begin == '0') return false;
+    uint64_t val = 0;
+    if (!parse_uint64_segment(begin, end, limit, val) || val < 1ULL) return false;
+    out = static_cast<int>(val);
+    return true;
+}
+
+// "dex:max,dex:max": dex strictly ascending, each in `bosses` (sorted), max 1..300. Empty = no limits.
+inline bool parse_boss_limits(const char* begin, const char* end, const std::vector<int>& bosses,
+                              std::vector<std::pair<int, int>>& out) {
+    out.clear();
+    if (!begin || !end || begin > end) return false;
+    if (begin == end) return true;
+    const char* seg_start = begin;
+    while (true) {
+        const char* comma = seg_start;
+        while (comma < end && *comma != ',') ++comma;
+        const char* colon = seg_start;
+        while (colon < comma && *colon != ':') ++colon;
+        if (colon == comma) return false; // missing ':' (also catches empty entries)
+        int dex = 0, limit = 0;
+        if (!parse_positive_segment(seg_start, colon, 2000ULL, dex)) return false;
+        if (!parse_positive_segment(colon + 1, comma, 300ULL, limit)) return false; // also rejects a 2nd ':'
+        if (!out.empty() && dex <= out.back().first) return false; // ascending and unique
+        if (!std::binary_search(bosses.begin(), bosses.end(), dex)) return false;
+        out.emplace_back(dex, limit);
+        if (comma == end) break;
+        seg_start = comma + 1;
+        if (seg_start == end) return false; // trailing comma
+    }
+    return true;
+}
+
 } // namespace detail
 
 // Parse slot-12 wire command:
 // "R1|token|enabled|tierMask|maxRaids|minPlayers|waitSeconds|walk|freePass|premiumPass|stopOnShiny|bosses|cooldownMs"
 // R2 adds a final |berryMode (0=off, 701=Razz, 706=Golden with Razz fallback).
 // R3 adds a final |radiusM (0=no limit, else 100..100000 metres from the session's start point).
+// R4 adds a final |bossLimits: "dex:max" entries joined by ',', dex ascending and unique, each dex in the
+// bosses list (so limits need a boss list), max 1..300; empty = no per-boss limits. R1..R3 have none.
+// Size cap: 1200 bytes for R1..R3, 4096 bytes for R4.
 inline bool parse_command(const char* data, size_t size, Command& out) {
-    if (!data || size < 26 || size > 1200) return false;
-    if (data[0] != 'R' || (data[1] < '1' || data[1] > '3') || data[2] != '|') return false;
+    if (!data || size < 26 || size > kMaxCommandBytes) return false;
+    if (data[0] != 'R' || (data[1] < '1' || data[1] > '4') || data[2] != '|') return false;
+    if (data[1] != '4' && size > kMaxLegacyCommandBytes) return false;
     const size_t expected = 13 + static_cast<size_t>(data[1] - '1');
 
-    const char* seg_starts[15]{};
-    const char* seg_ends[15]{};
+    const char* seg_starts[16]{};
+    const char* seg_ends[16]{};
     size_t seg_count = 0;
     const char* cur = data;
     const char* const end = data + size;
@@ -209,7 +262,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     if (token == 0 || token > kMaxToken) return false;
     if (enabled > 1) return false;
     if (tier_mask > static_cast<uint64_t>(TIER_MASK_ALL)) return false;
-    if (max_raids < 1 || max_raids > 100) return false;
+    if (max_raids < 1 || max_raids > 300) return false;
     if (min_players < 1 || min_players > 20) return false;
     if (wait_seconds < 15 || wait_seconds > 120) return false;
     if (walk > 1 || free_pass > 1 || premium_pass > 1 || stop_on_shiny > 1) return false;
@@ -223,8 +276,10 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     if (expected >= 14 && (!detail::parse_uint64_segment(seg_starts[13], seg_ends[13], 706, berry) ||
         (berry != 0 && berry != 701 && berry != 706))) return false;
     uint64_t radius = 0;
-    if (expected == 15 && (!detail::parse_uint64_segment(seg_starts[14], seg_ends[14], 100000, radius) ||
+    if (expected >= 15 && (!detail::parse_uint64_segment(seg_starts[14], seg_ends[14], 100000, radius) ||
         (radius != 0 && radius < 100))) return false;
+    std::vector<std::pair<int, int>> limits;
+    if (expected == 16 && !detail::parse_boss_limits(seg_starts[15], seg_ends[15], bosses, limits)) return false;
 
     Command parsed;
     parsed.token = token;
@@ -241,6 +296,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     parsed.cooldown_ms = static_cast<int64_t>(cooldown);
     parsed.berry_mode = static_cast<int>(berry);
     parsed.radius_m = static_cast<int>(radius);
+    parsed.boss_limits = std::move(limits);
     out = std::move(parsed);
     return true;
 }
@@ -641,7 +697,8 @@ enum class SessionContinuation {
     Continue               = 0,
     DoneMaxRaids           = 1,
     DoneShinyCaught        = 2,
-    StopConsecutiveLosses  = 3
+    StopConsecutiveLosses  = 3,
+    DoneBossLimits         = 4  // every listed boss has a limit and has reached it
 };
 
 // Session state tracker for raid completions, deduplication, consecutive losses, and quarantine.
@@ -656,6 +713,7 @@ struct SessionTracker {
     bool shiny_caught = false;
     uint64_t travel_seq = 0;
     std::set<std::string> completed_keys;
+    std::map<int, int> boss_completed; // dex -> completed raids this session
     std::map<std::string, int64_t> quarantined_until_ms;
     std::map<std::string, int64_t> loss_recorded_until_ms;
 
@@ -666,6 +724,7 @@ struct SessionTracker {
         shiny_caught = false;
         travel_seq = 0;
         completed_keys.clear();
+        boss_completed.clear();
         quarantined_until_ms.clear();
         loss_recorded_until_ms.clear();
     }
@@ -676,8 +735,29 @@ struct SessionTracker {
         consecutive_losses = 0;
         shiny_caught = false;
         completed_keys.clear();
+        boss_completed.clear();
         quarantined_until_ms.clear();
         loss_recorded_until_ms.clear();
+    }
+
+    int boss_count(int dex) const {
+        const auto it = boss_completed.find(dex);
+        return it == boss_completed.end() ? 0 : it->second;
+    }
+
+    // True when `dex` has a per-boss limit and this session has reached it.
+    bool boss_done(const Command& cmd, int dex) const {
+        const int limit = cmd.boss_limit(dex);
+        return limit > 0 && boss_count(dex) >= limit;
+    }
+
+    // True when the boss list is non-empty and every listed boss has a reached limit.
+    bool all_boss_limits_done(const Command& cmd) const {
+        if (cmd.boss_ids.empty() || cmd.boss_limits.size() != cmd.boss_ids.size()) return false;
+        for (const auto& limit : cmd.boss_limits) {
+            if (boss_count(limit.first) < limit.second) return false;
+        }
+        return true;
     }
 
     void prune_quarantine(int64_t now_ms) {
@@ -703,22 +783,28 @@ struct SessionTracker {
     }
 
     // Record a completed raid (victory + reward/catch resolution). Deduplicated by raid_key so repeated
-    // ticks in resolve/encounter cannot double-count the same raid.
+    // ticks in resolve/encounter cannot double-count the same raid. `boss_id` is the raid boss's dex and
+    // counts toward its per-boss limit. Precedence: shiny stop, total max, then every boss limit reached.
     SessionContinuation record_completion(
         const Command& cmd,
         const std::string& raid_key,
-        bool caught_shiny) {
+        bool caught_shiny,
+        int boss_id) {
         if (cmd.token != active_token) return SessionContinuation::Continue;
         if (!raid_key.empty() && completed_keys.insert(raid_key).second) {
             ++completed_raids;
             consecutive_losses = 0;
             if (caught_shiny) shiny_caught = true;
+            if (boss_id >= 1 && boss_id <= 2000) ++boss_completed[boss_id];
         }
         if (cmd.stop_on_shiny && shiny_caught) {
             return SessionContinuation::DoneShinyCaught;
         }
         if (completed_raids >= cmd.max_raids) {
             return SessionContinuation::DoneMaxRaids;
+        }
+        if (all_boss_limits_done(cmd)) {
+            return SessionContinuation::DoneBossLimits;
         }
         return SessionContinuation::Continue;
     }
@@ -742,7 +828,7 @@ struct SessionTracker {
 };
 
 // Select the nearest eligible, non-excluded active raid candidate from `candidates`.
-// Returns -1 if no candidate qualifies.
+// Returns -1 if no candidate qualifies. Bosses that reached their per-boss limit are skipped.
 // With cmd.radius_m set and a valid anchor, raids further than that from the anchor are skipped and
 // counted in `out_beyond_radius`.
 inline int select_nearest_raid(
@@ -772,6 +858,7 @@ inline int select_nearest_raid(
     for (size_t i = 0; i < candidates.size(); ++i) {
         const RaidCandidate& c = candidates[i];
         if (!is_raid_candidate_eligible(c, cmd, now_ms, min_remaining_ms)) continue;
+        if (session.boss_done(cmd, c.boss_pokemon_id)) continue;
         const std::string key = make_raid_key(c.fort_id, c.raid_seed);
         if (session.is_raid_excluded(key, retry_now)) continue;
         if (limited && haversine_meters(anchor_lat, anchor_lon, c.latitude, c.longitude) > cmd.radius_m) {

@@ -82,7 +82,8 @@ public final class LiveFeedIcons {
         return decode("pgrazor/feed-icons/pokemon/" + dexId + ".png");
     }
 
-    private Bitmap mapIcon(String name) {
+    /** A bundled map icon (pgrazor/map-icons/), or null. */
+    Bitmap mapIcon(String name) {
         return decode("pgrazor/map-icons/" + name);
     }
 

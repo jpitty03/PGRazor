@@ -1,4 +1,5 @@
 #include "rocket_swap.h"
+#include "dailies.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "rocket_combat.h"
@@ -19,8 +20,9 @@
 // active-Pokemon overlay gets its
 // own Swap(), which is exactly what a tap on it runs. One press per second at most, until the prompt
 // closes or 8 seconds pass. Only while Team GO Rocket automation is on (transport: active,
-// rocketAllowed, rocketOptions != 0) and the Rocket combat module holds a Rocket battle scope, so GO
-// Battle League and trainer battles are never touched.
+// rocketAllowed, rocketOptions != 0) and the Rocket combat module holds a Rocket battle scope, or EZ Button
+// Dailies is running its Team Leader training battle (Java sets rocketOptions bit 2 for it). GO Battle League
+// and other trainer battles are never touched.
 namespace {
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
@@ -59,6 +61,7 @@ bool configured(){
  return active==1&&allowed==1&&(options>0||pgr_smart_battle_enabled());
 }
 bool rocket_battle(){
+ if(pgr_dailies_training_battle())return true;  // EZ Dailies' Team Leader training: same vNext swap prompt
  auto api=static_cast<const pgr_rocket_combat_api_v1*>(pgrazor_rocket_combat_api(1));
  if(!api||!api->sample)return false;
  pgr_rocket_combat_sample_v1 s{};s.version=PGR_RC_API_VERSION;s.size=sizeof(s);

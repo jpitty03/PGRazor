@@ -82,7 +82,7 @@ public final class QuickLocationDialogs {
         listFavorites(activity, target, walk);
     }
     // Reopened after Rename / Delete / Cancel, when the closing dialog may still hold window focus.
-    private static void listFavorites(Activity activity, TeleportTarget target, TeleportTarget walk) {
+    static void listFavorites(Activity activity, TeleportTarget target, TeleportTarget walk) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
         new Thread(() -> {
             SavedPlaces.Snapshot snapshot;
@@ -90,10 +90,11 @@ public final class QuickLocationDialogs {
             final SavedPlaces.Snapshot snap = snapshot;
             activity.runOnUiThread(() -> {
                 if (activity.isFinishing() || activity.isDestroyed()) return;
-                AlertDialog.Builder b = new AlertDialog.Builder(themed(activity)).setTitle("Favorites").setNegativeButton("Close", null);
+                AlertDialog.Builder b = new AlertDialog.Builder(themed(activity)).setTitle("Favorites").setNegativeButton("Close", null)
+                    .setNeutralButton("Import", (d, w) -> importFavorites(activity, () -> listFavorites(activity, target, walk)));
                 if (snap == null) { b.setMessage("Favorites could not be read."); show(activity,b.create()); return; }
                 if (snap.entries.isEmpty()) {
-                    b.setMessage(snap.damaged ? "Favorites could not be read." : "No favorites yet. Add places from the World map or the Teleport dialog.");
+                    b.setMessage(snap.damaged ? "Favorites could not be read." : "No favorites yet. Add places from the World map or the Teleport dialog, or Import a file.");
                     show(activity,b.create()); return;
                 }
                 show(activity,ChoiceList.attach(b.create(),favoriteLabels(activity,snap),
@@ -111,7 +112,8 @@ public final class QuickLocationDialogs {
         for (int i = 0; i < names.length; i++) {
             SavedPlaces.Entry e = snap.entries.get(i);
             String local = LocalTimeClock.dateTime(e.latitude, e.longitude, now, hours24);
-            names[i] = String.format(Locale.US, "%s\n%.6f, %.6f", e.name, e.latitude, e.longitude) + (local == null ? "" : "\n" + local);
+            names[i] = String.format(Locale.US, "%s\n%s%.6f, %.6f", e.name, e.folder.isEmpty() ? "" : e.folder + " · ", e.latitude, e.longitude)
+                + (local == null ? "" : "\n" + local);
         }
         return names;
     }
@@ -191,6 +193,64 @@ public final class QuickLocationDialogs {
             }, "pgrazor-favorites-delete").start();
         }));
         show(activity, confirm);
+    }
+
+    /**
+     * Picks a file and adds its places to Favorites (CSV/TSV, GPX waypoints, KML placemarks or
+     * "lat, lng" lines; see {@link FavoritesImport}). The picker closes open dialogs, so reopen runs
+     * after the import or a cancelled pick.
+     */
+    static void importFavorites(Activity activity, Runnable reopen) {
+        GpxDocuments.open(activity, new GpxDocuments.Callback() {
+            @Override public void onPicked(android.net.Uri uri) {
+                new Thread(() -> {
+                    String message;
+                    try {
+                        FavoritesImport.Result parsed = FavoritesImport.parse(readText(activity, uri));
+                        java.util.List<SavedPlaces.Entry> entries = new java.util.ArrayList<>();
+                        int bad = parsed.skipped;
+                        for (FavoritesImport.Row r : parsed.rows) {
+                            try { entries.add(new SavedPlaces.Entry(r.name, r.latitude, r.longitude, r.folder)); }
+                            catch (IllegalArgumentException e) { bad++; }
+                        }
+                        if (entries.isEmpty()) message = "No places found in that file.";
+                        else {
+                            SavedPlaces.Added a = new SavedPlaces(activity).addAll(entries);
+                            StringBuilder m = new StringBuilder("Added " + a.added + (a.added == 1 ? " place" : " places"));
+                            java.util.List<String> skips = new java.util.ArrayList<>();
+                            if (a.duplicates > 0) skips.add(a.duplicates + " already saved");
+                            if (a.full > 0) skips.add(a.full + " over the " + SavedPlaces.LIMIT + " limit");
+                            if (bad > 0) skips.add(bad + " unreadable");
+                            if (!skips.isEmpty()) m.append(". Skipped ").append(android.text.TextUtils.join(", ", skips));
+                            message = m.append('.').toString();
+                        }
+                    } catch (java.io.IOException | RuntimeException e) {
+                        message = e.getMessage() == null ? "Could not read that file." : e.getMessage();
+                    }
+                    final String done = message;
+                    activity.runOnUiThread(() -> {
+                        if (activity.isFinishing() || activity.isDestroyed()) return;
+                        Toast.makeText(activity, done, Toast.LENGTH_LONG).show();
+                        reopen.run();
+                    });
+                }, "pgrazor-favorites-import").start();
+            }
+            @Override public void onCancelled() { if (!activity.isFinishing() && !activity.isDestroyed()) reopen.run(); }
+        });
+    }
+
+    private static String readText(Activity activity, android.net.Uri uri) throws java.io.IOException {
+        final int limit = 1024 * 1024;
+        try (java.io.InputStream in = activity.getContentResolver().openInputStream(uri)) {
+            if (in == null) throw new java.io.IOException("Could not open that file.");
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                if (out.size() + n > limit) throw new java.io.IOException("That file is too large (1 MB at most).");
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), java.nio.charset.StandardCharsets.UTF_8);
+        }
     }
 
     private static void show(Activity activity,AlertDialog dialog){

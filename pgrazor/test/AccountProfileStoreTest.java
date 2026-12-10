@@ -31,8 +31,46 @@ public final class AccountProfileStoreTest {
         oversizeRejected(new File(root, "oversize"));
         invalidInputsRejected(new File(root, "invalid"));
         globalSettings(new File(root, "global"));
+        trainerLevelOrder(new File(root, "trainer"));
 
         System.out.println("PASS: AccountProfileStore legacy/identity/separation/restart/corruption/validation");
+    }
+
+    private static void trainerLevelOrder(File filesDir) throws Exception {
+        filesDir.mkdirs();
+        AccountProfileStore store = new AccountProfileStore(filesDir);
+        Profile ash = store.observeIdentity("G-T-0001", "Ash");
+        check(ash.trainer.equals("Ash") && ash.level == 0, "trainer name kept on first sign-in");
+        store.setLevel(ash.id, 40);
+        Profile b = store.add("Alt");
+        check(b.trainer.isEmpty() && b.level == 0, "a new account has no trainer yet");
+        Profile c = store.add("Third");
+        store.rename(ash.id, "Main");
+        check(store.get(ash.id).level == 40 && store.get(ash.id).trainer.equals("Ash"), "rename keeps trainer and level");
+        check(store.observeIdentity("G-T-0001", "Ash2").trainer.equals("Ash2"), "a new trainer name replaces the old one");
+        check(store.get(ash.id).level == 40, "sign-in keeps the level");
+        boolean refused = false;
+        try { store.setLevel(ash.id, 0); } catch (IllegalArgumentException expected) { refused = true; }
+        check(refused, "level 0 is refused");
+        store.reorder(java.util.Arrays.asList(c.id, ash.id, b.id));
+        refused = false;
+        try { store.reorder(java.util.Arrays.asList(c.id, ash.id)); } catch (IllegalArgumentException expected) { refused = true; }
+        check(refused, "an order missing an account is refused");
+        refused = false;
+        try { store.reorder(java.util.Arrays.asList(c.id, c.id, b.id)); } catch (IllegalArgumentException expected) { refused = true; }
+        check(refused, "an order repeating an account is refused");
+        AccountProfileStore reopened = new AccountProfileStore(filesDir);
+        List<Profile> order = reopened.list();
+        check(order.get(0).id.equals(c.id) && order.get(1).id.equals(ash.id) && order.get(2).id.equals(b.id), "order survives a restart");
+        check(order.get(1).trainer.equals("Ash2") && order.get(1).level == 40, "trainer and level survive a restart");
+        check(reopened.selected().id.equals(store.selected().id), "reorder keeps the selected account");
+        // An older index without trainer/level loads with them unknown; bad values are dropped.
+        File index = new File(new File(filesDir, "pgrazor-accounts-v1"), "index.properties");
+        String text = new String(Files.readAllBytes(index.toPath()), StandardCharsets.UTF_8);
+        text = text.replaceAll("(?m)^profile[.][^.]+[.]trainer=.*$", "").replace(".level=40", ".level=999");
+        Files.write(index.toPath(), text.getBytes(StandardCharsets.UTF_8));
+        Profile old = new AccountProfileStore(filesDir).get(ash.id);
+        check(old.trainer.isEmpty() && old.level == 0, "missing trainer and bad level load as unknown");
     }
 
     private static void globalSettings(File filesDir) throws Exception {

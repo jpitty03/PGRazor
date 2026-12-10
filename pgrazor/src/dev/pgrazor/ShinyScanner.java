@@ -51,10 +51,11 @@ public final class ShinyScanner {
     /** Why the scanner is waiting although it is on; null when nothing else is in its way. */
     private static String blocked() {
         if (Control.vgpEnabled()) return "Paused while VGP+ is on";
-        if (ShundoSniper.active()) return "Paused while Shundo Sniper runs";
+        if (ShundoSniper.active()) return "Paused while Shiny Sniper runs";
         if (AutoRaid.running()) return "Paused while Auto-Raid runs";
         if (AutoRocket.running()) return "Paused while Auto Rocket runs";
         if (AutoMax.running()) return "Paused while Auto Max runs";
+        if (AutoGym.running()) return "Paused while Auto Gym runs";
         if (StampRally.running()) return "Paused while PokéStop Tour runs";
         if (EzDailies.running()) return "Paused while EZ Button Dailies runs";
         return null;
@@ -272,7 +273,7 @@ public final class ShinyScanner {
         final CheckBox holdBox = new CheckBox(ui); holdBox.setText("Hold it (pause checks until caught or dismissed)"); body.addView(holdBox);
         final Button speed = button(body), species = button(body), limit = button(body);
         TextView note = new TextView(ui);
-        note.setText("Pauses while VGP+, Shundo Sniper or Auto-Raid runs.");
+        note.setText("Pauses while VGP+, Shiny Sniper or Auto-Raid runs.");
         body.addView(note);
 
         final boolean[] refreshing = {false};

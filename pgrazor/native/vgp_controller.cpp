@@ -122,6 +122,47 @@ Pending spinPend;
 uint64_t spinNextAt = 0;   // the spin lane's delay after its last result/refusal (CLOCK_BOOTTIME ms)
 uint64_t spinScanAt = 0;   // pacing of the extra spin-only scans between policy-timed scans
 bool policyBlocked = false;  // mirrors POL->block()/clear_block()/reset(): spin-only scans honour a pause too
+// A spin marks its stop seen for 5 minutes when it is issued. A failed or rejected spin (often the edge of
+// the range while walking past) is tried again soon instead: 8 s, then 30 s; a third failure keeps the
+// 5 minutes, so a stop that always fails is not hammered. Remembers the last few failing stops only.
+struct SpinFail { std::string key; uint32_t count = 0; };
+SpinFail spinFails[8];
+uint32_t spinFailNext = 0;
+uint64_t spinRetryMs(const Pending &p) {
+  if (!p.key_len) return 0;
+  const std::string key(p.key, p.key_len < PGR_VC_KEY_CAPACITY ? p.key_len : PGR_VC_KEY_CAPACITY);
+  SpinFail *f = nullptr;
+  for (auto &e : spinFails) if (e.count && e.key == key) { f = &e; break; }
+  if (!f) { f = &spinFails[spinFailNext++ % 8]; f->key = key; f->count = 0; }
+  const uint32_t n = ++f->count;
+  return n == 1 ? 8000 : n == 2 ? 30000 : 0;
+}
+void spinRetry(uint64_t owner, const Pending &p) {
+  const uint64_t ms = spinRetryMs(p);
+  if (ms) POL->touch(owner, p.key, p.key_len, ms);
+}
+// Successful spins by stop key, with the cooldown target the server gave (kept 5 minutes, the seen window).
+// The game can replace a stop's map object while the player walks; the replacement is not cooling down and
+// stays blue on the map, while the seen mark keeps it from being spun again. Such a stop gets the same
+// cooldown applied, so the map shows it spun.
+struct SpinDone { std::string key; int64_t until = 0; uint64_t at = 0; };
+std::vector<SpinDone> spinDone;
+void spinDoneAdd(const Pending &p, int64_t until, uint64_t now) {
+  if (!p.key_len || until <= 0) return;
+  std::string key(p.key, p.key_len < PGR_VC_KEY_CAPACITY ? p.key_len : PGR_VC_KEY_CAPACITY);
+  for (auto &d : spinDone) if (d.key == key) { d.until = until; d.at = now; return; }
+  if (spinDone.size() >= 32) spinDone.erase(spinDone.begin());
+  spinDone.push_back(SpinDone{std::move(key), until, now});
+}
+int64_t spinDoneUntil(const char *key, uint32_t len, uint64_t now) {
+  for (size_t i = 0; i < spinDone.size();) {
+    if (now - spinDone[i].at > 300000) { spinDone.erase(spinDone.begin() + i); continue; }
+    if (spinDone[i].key.size() == len && !memcmp(spinDone[i].key.data(), key, len)) return spinDone[i].until;
+    i++;
+  }
+  return 0;
+}
+void spinFailsClear() { for (auto &e : spinFails) { e.key.clear(); e.count = 0; } spinFailNext = 0; }
 bool tickPaused = false;     // pauseError()/a timeout ran this tick: no further lane work or scan
 int32_t smartEscapeStatus=-1;
 uint64_t smartPollAt=0;
@@ -148,6 +189,48 @@ void discoveryEvent(uint64_t now) {
   if(t)t->emit(19,nullptr,0,text,2);
   d={};d.next=now+30000;
 }
+// ---- spin trace -----------------------------------------------------------------------------------
+// Diagnostics for stops walked past without a spin: counters at most every 30 s ("vgp-spin"), and one
+// "vgp-spin-missed" line for a stop the game had in range that was left without the game ever showing it
+// cooling down. Distances and counts only: no coordinates or ids.
+double metersBetween(double lat1, double lon1, double lat2, double lon2);
+bool usableLocation(double lat, double lon);
+struct SpinTrace {
+  uint64_t next = 0, scans = 0, searches = 0, kept = 0, inspected = 0, far = 0, dead = 0, seen = 0, issued = 0, held = 0, recooled = 0;
+  // Why a spun stop can stay blue: the cooldown on the spun object (ok / not applied, last code), the
+  // response's cooldown saved for a replacement (ok / not, last code), and at a recently tried stop: no
+  // saved cooldown for its key, or applying it failed (last code).
+  uint64_t origOk = 0, origNot = 0, saved = 0, saveNot = 0, noSaved = 0, recoolNot = 0;
+  int origRc = 0, saveRc = 0, recoolRc = 0;
+  uint64_t why[6]{};
+  double issuedMax = 0;
+} spinTrace;
+void traceEmit(const char *name, uint32_t nameLen, const char *detail, int n) {
+  const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
+  if (!t || n <= 0) return;
+  PgrRuntimeTransportString text[]={{name,nameLen},{detail,uint32_t(n)}};
+  t->emit(19,nullptr,0,text,2);
+}
+void spinTraceEvent(uint64_t now) {
+  auto &d = spinTrace;
+  if (now < d.next) return;
+  if (d.scans) {
+    char detail[768];
+    int n = snprintf(detail, sizeof(detail),
+      "scans=%llu searches=%llu kept=%llu inspected=%llu far=%llu dead=%llu inactive=%llu notInRange=%llu closed=%llu cooling=%llu other=%llu seen=%llu issued=%llu issuedMaxM=%.0f heldByCleanup=%llu recooled=%llu"
+      " cooled=%llu notCooled=%llu/%d saved=%llu notSaved=%llu/%d noSaved=%llu recoolFailed=%llu/%d",
+      (unsigned long long)d.scans, (unsigned long long)d.searches, (unsigned long long)d.kept, (unsigned long long)d.inspected,
+      (unsigned long long)d.far, (unsigned long long)d.dead, (unsigned long long)d.why[1], (unsigned long long)d.why[2],
+      (unsigned long long)d.why[3], (unsigned long long)d.why[4], (unsigned long long)d.why[5], (unsigned long long)d.seen,
+      (unsigned long long)d.issued, d.issuedMax, (unsigned long long)d.held, (unsigned long long)d.recooled,
+      (unsigned long long)d.origOk, (unsigned long long)d.origNot, d.origRc, (unsigned long long)d.saved,
+      (unsigned long long)d.saveNot, d.saveRc, (unsigned long long)d.noSaved, (unsigned long long)d.recoolNot, d.recoolRc);
+    const char name[] = "vgp-spin";
+    traceEmit(name, sizeof(name) - 1, detail, n < (int)sizeof(detail) ? n : (int)sizeof(detail) - 1);
+  }
+  d = SpinTrace{}; d.next = now + 30000;
+}
+
 std::string smartConfig(){
   const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
   char text[4096];uint32_t size=0;
@@ -355,6 +438,8 @@ void freeAllRoots(PgrVgpControllerOut *o) {
   dropPending(o);
   dropSpin(o);
   spinNextAt = spinScanAt = 0;
+  spinFailsClear();
+  spinDone.clear();
   policyBlocked = false;  // every freeAllRoots() is paired with POL->reset()
   clearTransfer(o, true);
   {
@@ -802,6 +887,7 @@ void tickSpinPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uin
     return;
   }
   if (rc == PGR_VR_REJECTED) {
+    spinRetry(owner, spinPend);
     dropSpin(o);
     spinNextAt = now + 3000;
     setStatus(o, PGR_VGC_ST_REJECTED);
@@ -813,6 +899,13 @@ void tickSpinPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uin
   if (success) {
     int cr = MNT->cooldown(rootGet(spinPend.target), rootGet(value), owner, PGR_VGC_MAX_LEASE_MS);
     if (cr < 0) { rootFree(value); pauseError(o, cr); return; }
+    if (cr == PGR_VM_OK) spinTrace.origOk++; else { spinTrace.origNot++; spinTrace.origRc = cr; }
+    int64_t until = 0;
+    const int sr = MNT->spin_until ? MNT->spin_until(rootGet(value), owner, PGR_VGC_MAX_LEASE_MS, &until) : -99;
+    if (sr == PGR_VM_OK && spinPend.key_len) { spinDoneAdd(spinPend, until, now); spinTrace.saved++; }
+    else { spinTrace.saveNot++; spinTrace.saveRc = sr == PGR_VM_OK ? -98 : sr; }
+  } else {
+    spinRetry(owner, spinPend);
   }
   dropSpin(o);
   spinNextAt = now + (success ? 1000 : 2500);  // the next stop 1 s after a spin; a failed one backs off
@@ -859,6 +952,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   // The item cleanup after a spin holds the spin lane only: catching does not wait for it.
   const bool cleaning = (in->flags & PGR_VGC_TF_ITEM_ENABLED) && in->cleanup_ms > 0;
   const bool spinLane = spinDue && !cleaning;
+  if (spinDue && cleaning) spinTrace.held++;
   if (!catchLane && !spinLane) {  // nothing due: keep the last status
     if (spinDue) setStatus(o, PGR_VGC_ST_CLEAN_INV);
     return false;
@@ -946,6 +1040,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
     PGR_LAP(scanLap, "vgp_between");
     PgrVgpDiscoveryEnumeration en{};
     const SpinLocator locate = isCatch ? nullptr : spinLocator.load(std::memory_order_acquire);
+    if (!isCatch) { spinTraceEvent(now); spinTrace.scans++; }
     bool sweep = false;  // this pass walks the kept stop array
     if (!isCatch && spinForget.exchange(false)) spinSweepDrop();
     if (locate && spinSweepFresh(now, in->lat, in->lon)) {
@@ -953,7 +1048,9 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (!arrHandle) { cleanup(); pauseError(o, -20); return false; }
       en.count = spinSweep.count;
       sweep = true;
+      spinTrace.kept++;
     } else {
+      if (!isCatch) spinTrace.searches++;
       int er = DSC->enumerate(kind, owner, remaining(in->lease_ms), &en);
       if(smart&&er>0)discoveryTrace.loaded+=en.count;
       if (er < 0) { cleanup(); pauseError(o, er); return false; }
@@ -1035,7 +1132,8 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       // (except for this scan's slice, which is inspected to check the distances against the game).
       const bool far = skipFar && spinSweep.known[i] &&
                        metersBetween(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i]) > kSpinReachM;
-      if (far && (i + spinSweep.count - verifyFrom) % spinSweep.count >= kSweepVerifyPerScan) continue;
+      if (far && (i + spinSweep.count - verifyFrom) % spinSweep.count >= kSweepVerifyPerScan) { spinTrace.far++; continue; }
+      const bool placed = !isCatch && sweep && spinSweep.located && i < spinSweep.count && spinSweep.known[i];
       uintptr_t candH = 0;
       int ar = DSC->at(rootGet(arrHandle), i, owner, remaining(in->lease_ms), &candH);
       if (ar < 0) { cleanup(); pauseError(o, ar); return false; }  // at() leaves *out_handle 0 on failure
@@ -1075,6 +1173,13 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       uint64_t fort = cres.fort_handle;  // OWNED on an eligible spin
       if (fort) rootCount.fetch_add(1);
       if (far && ir == PGR_VC_ELIGIBLE) spinDistrust = true;  // in the game's range: our location is wrong
+      if (!isCatch) {
+        spinTrace.inspected++;
+        if (ir != PGR_VC_ELIGIBLE) {
+          if (cres.reason == PGR_VC_REASON_INVALID) spinTrace.dead++;
+          else { const uint32_t w = cres.reserved >= 1 && cres.reserved <= 4 ? cres.reserved : 5; spinTrace.why[w]++; }
+        }
+      }
       if (ir != PGR_VC_ELIGIBLE) {
         if (isCatch && cres.reason == PGR_VC_REASON_OUT_OF_RANGE) outRange++;
         if (fort) rootFree(fort);
@@ -1084,6 +1189,15 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       const int seen = POL->seen(owner, cres.key, cres.key_len);
       if (seen < 0) { if (fort) rootFree(fort); rootFree(cand); cleanup(); pauseError(o, seen); return false; }
       if (seen == PGR_VP_YES) {
+        if (!isCatch) {
+          spinTrace.seen++;
+          const int64_t until = MNT->cooldown_at ? spinDoneUntil(cres.key, cres.key_len, now) : 0;
+          const int rr = until ? MNT->cooldown_at(rootGet(cand), until, owner, PGR_VGC_MAX_LEASE_MS) : 0;
+          if (until && rr == PGR_VM_OK) spinTrace.recooled++;
+          else {
+            if (!until) spinTrace.noSaved++; else { spinTrace.recoolNot++; spinTrace.recoolRc = rr; }
+          }
+        }
         if(smart)++discoveryTrace.recent;
         if (isCatch) recent++;
         if (fort) rootFree(fort);
@@ -1155,7 +1269,11 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (res == ISSUE_OK) {
         lane.promise = handle;
         rootCount.fetch_add(1);
-        if (isCatch) issuedCatch = true; else { issuedSpin = true; o->flags |= PGR_VGC_EV_SPIN_ISSUED; }
+        if (isCatch) issuedCatch = true; else {
+          issuedSpin = true; o->flags |= PGR_VGC_EV_SPIN_ISSUED;
+          spinTrace.issued++;
+          if (placed) { const double d = metersBetween(in->lat, in->lon, spinSweep.plat[i], spinSweep.plon[i]); if (d > spinTrace.issuedMax) spinTrace.issuedMax = d; }
+        }
       } else if (res == ISSUE_REFUSED) {
         onRefused(o, owner, now, lane);
         refused = true;

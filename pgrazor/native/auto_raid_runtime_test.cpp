@@ -50,6 +50,7 @@ bool t_has_coords = true;
 double t_lat = 37.7749;
 double t_lon = -122.4194;
 std::vector<std::string> t_events;
+std::vector<std::string> t_raid_lobby;  // "raid-lobby" events for the live map
 
 int fake_transport_sample(PgrRuntimeTransportSample* out) {
     *out = {};
@@ -89,6 +90,7 @@ int fake_transport_emit(uint32_t op,
                         const PgrRuntimeTransportString* strs,
                         uint32_t str_cnt) {
     assert(op == 19 && scalar_cnt == 0 && str_cnt == 2);
+    if (std::string(strs[0].ptr, strs[0].len) == "raid-lobby") { t_raid_lobby.emplace_back(strs[1].ptr, strs[1].len); return 0; }
     assert( std::string(strs[0].ptr, strs[0].len) == "auto-raid" );
     t_events.emplace_back(strs[1].ptr, strs[1].len);
     return 0;
@@ -547,6 +549,14 @@ int main() {
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(world.modal_confirms == 1 && session.stage == RaidStage::Lobby);
 
+    // The lobby's player count goes out with the raid's gym and times for the live map.
+    t_raid_lobby.clear();
+    assert(emit_raid_lobby(3));
+    assert(t_raid_lobby.size() == 1 && t_raid_lobby[0].rfind("{\"fort\":\"" + session.target.fort_id + "\"", 0) == 0);
+    assert(t_raid_lobby[0].find("\"players\":3}") != std::string::npos && t_raid_lobby[0].find("\"end\":") != std::string::npos);
+    assert(!emit_raid_lobby(0));
+    assert(t_raid_lobby.size() == 1);
+
     // Map itemAccessReady (bool 16) drops to false during lobby/battle/rewards/catch -> must NOT abort!
     t_item_access = false;
     world.lobby_players = 3; // >= min_players (2)
@@ -689,10 +699,18 @@ int main() {
     test_clock_override_ms += 600;
     assert(pgr_auto_raid_tick(tid, &metadata)); // ConfirmModalPass -> Lobby
 
-    // In lobby with only 2/4 players; countdown drops to 4000ms (<= 5000ms safety floor) -> must LeaveLobby!
+    // Waiting in the lobby with 2/4 players and time left: stays, and reports the lobby size for the live map.
     world.lobby_players = 2;
     world.lobby_battle_started = false;
     world.lobby_has_countdown = true;
+    world.lobby_countdown_ms = 60000;
+    t_raid_lobby.clear();
+    test_clock_override_ms += 1000;
+    assert(pgr_auto_raid_tick(tid, &metadata));
+    assert(session.stage == RaidStage::Lobby && world.lobby_leaves == 0);
+    assert(t_raid_lobby.size() == 1 && t_raid_lobby[0].find("\"players\":2}") != std::string::npos);
+
+    // In lobby with only 2/4 players; countdown drops to 4000ms (<= 5000ms safety floor) -> must LeaveLobby!
     world.lobby_countdown_ms = 4000;
     test_clock_override_ms += 1000;
     assert(pgr_auto_raid_tick(tid, &metadata));

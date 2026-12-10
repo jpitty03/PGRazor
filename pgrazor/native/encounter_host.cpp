@@ -49,6 +49,7 @@
 #include "heal.h"
 #include "auto_boost.h"
 #include "egg_preview.h"
+#include "trainer_level.h"
 #include "pokemon_dump.h"
 #include "shundo.h"
 #include "shiny_scan.h"
@@ -58,10 +59,12 @@
 #include "remote_gym.h"
 #include "gift_batch.h"
 #include "friends.h"
+#include "trade.h"
 #include "dailies.h"
 #include "auto_raid.h"
 #include "auto_rocket.h"
 #include "auto_max.h"
+#include "auto_gym.h"
 #include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
@@ -181,6 +184,10 @@ static uint64_t g_lease_deadline_ms = 0;
 static uint64_t g_last_map_poi_ms = 0;
 static uint64_t g_vgp_epoch = 1;
 static uint64_t g_transfer_epoch = 1;
+// After a spin the item cleanup holds the spin lane briefly. It waits until every item is back under its
+// limit, one recycle request per item, which took up to 20 s and left stops passed at speed unspun. A spin
+// that fails on a full bag is retried (8 s, then 30 s), so a short hold is enough.
+static constexpr uint64_t kVgpCleanupHoldMs = 3000;
 static uint64_t g_vgp_cleanup_until_ms = 0;
 static uint64_t g_vgp_cleanup_ticket = 0;
 static int32_t g_last_vgp_status = -1;
@@ -1167,7 +1174,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
       !cleanup || !cleanup->pending || !cleanup->pending(g_vgp_cleanup_ticket))
     g_vgp_cleanup_until_ms = 0;
   in.cleanup_ms = g_vgp_cleanup_until_ms>now_ms ? g_vgp_cleanup_until_ms-now_ms : 0;
-  if(in.cleanup_ms>20000)in.cleanup_ms=20000;
+  if(in.cleanup_ms>kVgpCleanupHoldMs)in.cleanup_ms=kVgpCleanupHoldMs;
   in.generation = g_vgc->generation();
   in.lat = g_opts.lat;
   in.lon = g_opts.lon;
@@ -1270,7 +1277,7 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
     const auto *cleanup = static_cast<const PgrInventoryCleanupApi *>(pgrazor_inventory_host_api(2));
     g_vgp_cleanup_ticket = g_opts.item_transfer_enabled && g_opts.item_access_allowed &&
         cleanup && cleanup->request ? cleanup->request() : 0;
-    g_vgp_cleanup_until_ms = g_vgp_cleanup_ticket ? now_ms + 20000ULL : 0;
+    g_vgp_cleanup_until_ms = g_vgp_cleanup_ticket ? now_ms + kVgpCleanupHoldMs : 0;
   }
   if (out.flags & PGR_VGC_EV_TRANSFER_CANCEL) {
     clear_active_vgp_transfer();
@@ -2715,15 +2722,19 @@ static int api_tick(uint64_t proven_tid) {
   // Auto Max likewise owns the map between its battles; Auto throw catches its Max Battle Pokemon.
   const bool max_only=!raid_block&&!rocket_block&&pgr_auto_max_tick(os_tid,&g_md);
   PGR_LAP(lap,"auto_max");
+  // Auto Gym likewise owns the map while its session runs; it lets Gym automation place defenders.
+  const bool gym_only=!raid_block&&!rocket_block&&!max_only&&pgr_auto_gym_tick(os_tid,&g_md);
+  PGR_LAP(lap,"auto_gym");
   // Stamp Rally owns the map only while it stamps a point; between points the map is free (Java keeps
   // VGP+ off for a teleporting rally).
-  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&pgr_stamp_rally_tick(os_tid,&g_md);
+  const bool stamp_block=!raid_block&&!rocket_block&&!max_only&&!gym_only&&pgr_stamp_rally_tick(os_tid,&g_md);
   PGR_LAP(lap,"stamp_rally");
-  const bool max_block=max_only||stamp_block;
+  const bool max_block=max_only||stamp_block||gym_only;
   const bool bird_block=!raid_block&&!rocket_block&&!max_block&&pgr_incense_guard_tick(os_tid,&g_md);
   PGR_LAP(lap,"incense_guard");
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
-  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||(max_block&&!pgr_auto_max_vgp_window());
+  const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||((max_only||stamp_block)&&!pgr_auto_max_vgp_window())||
+                              (gym_only&&!pgr_auto_gym_vgp_window());
   if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
   // tick, and its own catch waits for this single transfer slot. Without this, a second quick tap
@@ -2753,6 +2764,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"gift_batch");
     pgr_friends_tick(os_tid, &g_md);
   PGR_LAP(lap,"friends");
+    pgr_trade_tick(os_tid, &g_md);
+  PGR_LAP(lap,"trade");
     pgr_dailies_tick(os_tid, &g_md);
   PGR_LAP(lap,"dailies");
     pgr_research_tick(os_tid, &g_md);
@@ -2764,6 +2777,8 @@ static int api_tick(uint64_t proven_tid) {
   }
   pgr_storage_iv_tick(os_tid, &g_md);
   PGR_LAP(lap,"storage_iv");
+  pgr_trainer_level_tick(os_tid, &g_md);
+  PGR_LAP(lap,"trainer_level");
   pgr_egg_preview_tick(os_tid, &g_md);
   PGR_LAP(lap,"egg_preview");
   pgr_pokemon_dump_tick(os_tid, &g_md);
@@ -2787,9 +2802,14 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"gym");
     pgr_evolution_tick(os_tid, &g_md);
   PGR_LAP(lap,"evolution");
+  }else if(gym_only&&pgr_auto_gym_deploy_window()){
+    // Auto Gym waits on the map while Gym automation places its defender.
+    pgr_gym_tick(os_tid, &g_md);
+  PGR_LAP(lap,"gym");
   }
   // Evolve-first catches queued by Auto Rocket are worked through between its battles.
-  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&(!max_block||pgr_auto_max_between_battles()))pgr_evolve_transfer_tick(os_tid, &g_md);
+  if(!raid_block&&(!rocket_block||pgr_auto_rocket_between_battles())&&
+     (!max_block||(!gym_only&&pgr_auto_max_between_battles())||(gym_only&&pgr_auto_gym_between_battles())))pgr_evolve_transfer_tick(os_tid, &g_md);
   PGR_LAP(lap,"evolve_transfer");
   if(!raid_block){
     pgr_heal_tick(os_tid, &g_md);
@@ -2833,6 +2853,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_raid_stop(tid);
     pgr_auto_rocket_stop(tid);
     pgr_auto_max_stop(tid);
+    pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
@@ -2842,6 +2863,7 @@ static int api_stop(uint64_t proven_tid) {
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       pgr_gift_batch_stop();
       pgr_friends_stop();
+      pgr_trade_stop();
       pgr_dailies_stop();
       pgr_research_stop();
       pgr_route_gift_stop();

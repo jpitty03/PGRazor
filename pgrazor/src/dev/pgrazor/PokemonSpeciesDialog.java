@@ -58,6 +58,18 @@ final class PokemonSpeciesDialog {
         new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null).open();
     }
 
+    /** Raid picker that opens on the live raid lineup (now + next days) for the given tiers (0 = any). */
+    static void showRaidLineup(Activity activity, String title, String noun, int max, int tierMask, Supplier<String> load,
+                               Consumer<String> save, Runnable onSaved, String emptyLabel) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Picker picker = new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null);
+        picker.lineupMask = tierMask; picker.category = LINEUP;
+        picker.open();
+    }
+
+    /** View-only category for the raid lineup; kept apart from {@link PokemonCategories} indexes. */
+    private static final int LINEUP = -1;
+
     private static String categoryHelp(int category, boolean raid) {
         if (category == PokemonCategories.STAGE_2 || category == PokemonCategories.STAGE_3)
             return "Stages count from the first species, including babies. Stage 2: evolved once; Stage 3: evolved twice.";
@@ -84,6 +96,9 @@ final class PokemonSpeciesDialog {
         private android.widget.Button categoryButton;
         private TextView categoryHelp;
         private int category = PokemonCategories.ALL;   // view-only filter; never persisted
+        private int lineupMask = -1;                    // tiers for the raid lineup; -1 = no lineup
+        private volatile java.util.Map<Integer, RaidLineup.Boss> lineup;   // dex -> boss, in lineup order
+        private String lineupNote = "Loading raid lineup…";
         private EditText search;
         private AlertDialog dialog, categoryDialog;
         private boolean closed;
@@ -114,12 +129,12 @@ final class PokemonSpeciesDialog {
             int pad = dp(14); body.setPadding(pad, dp(8), pad, 0);
 
             categoryButton = new android.widget.Button(ui); categoryButton.setAllCaps(false);
-            categoryButton.setText("Category: " + PokemonCategories.LABELS[category]);
+            categoryButton.setText("Category: " + label(category));
             categoryButton.setOnClickListener(v -> openCategoryPicker());
             body.addView(categoryButton);
             TextView help = new TextView(ui); help.setTextSize(12);
             categoryHelp = help;
-            help.setText(categoryHelp(category, raid));
+            help.setText(help(category));
             body.addView(help);
 
             search = new EditText(ui); search.setHint("Search name or #dex"); search.setSingleLine(true);
@@ -183,12 +198,48 @@ final class PokemonSpeciesDialog {
             });
             dialog.show();
             loadNames();
+            if (lineupMask >= 0) { refreshShown(); loadLineup(); }
+        }
+
+        private String label(int index) { return index == LINEUP ? "Raid lineup" : PokemonCategories.LABELS[index]; }
+        private String help(int index) { return index == LINEUP ? lineupNote : categoryHelp(index, raid); }
+
+        /** Fetches the raid lineup off the main thread; the Raid lineup view fills in when it arrives. */
+        private void loadLineup() {
+            new Thread(() -> {
+                JSONObject table = readNames(activity);
+                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table));
+                activity.runOnUiThread(() -> {
+                    if (closed || activity.isFinishing() || activity.isDestroyed()) return;
+                    java.util.LinkedHashMap<Integer, RaidLineup.Boss> map = new java.util.LinkedHashMap<>();
+                    if (result != null) for (RaidLineup.Boss b : result.forTiers(lineupMask)) map.put(b.dex, b);
+                    lineup = map;
+                    lineupNote = result == null ? "Couldn't load the raid lineup."
+                        : map.isEmpty() ? "No bosses for these tiers."
+                        : result.live ? "Raids now and in the next 3 days."
+                        : "Offline: lineup from " + day(result.fetchedMs) + ".";
+                    if (category == LINEUP) categoryHelp.setText(lineupNote);
+                    refreshShown();
+                });
+            }, "pgrazor-raid-lineup").start();
+        }
+
+        private String day(long ms) {
+            return new java.text.SimpleDateFormat("MMM d", java.util.Locale.getDefault()).format(new java.util.Date(ms));
         }
 
         /** Recomputes the visible rows as the chosen category intersected with the search text. */
         private void refreshShown() {
             String query = search == null ? "" : search.getText().toString();
             shown.clear();
+            if (category == LINEUP) {
+                java.util.Map<Integer, RaidLineup.Boss> map = lineup;
+                if (map != null) for (RaidLineup.Boss b : map.values())
+                    if (SmartCatchPreferences.matchesSpecies(b.dex, b.name, query)) shown.add(b.dex);
+                adapter.notifyDataSetChanged();
+                updateCount();
+                return;
+            }
             for (int id : all) {
                 if (!PokemonCategories.matches(category, id, selected.contains(id))) continue;
                 if (SmartCatchPreferences.matchesSpecies(id, name(id), query)) shown.add(id);
@@ -224,10 +275,14 @@ final class PokemonSpeciesDialog {
         private void openCategoryPicker() {
             AlertDialog d = new AlertDialog.Builder(ui).setTitle("Browse by category")
                 .setNegativeButton("Cancel", null).create();
-            ChoiceList.attach(d, PokemonCategories.LABELS, index -> {
-                category = index;
-                categoryButton.setText("Category: " + PokemonCategories.LABELS[category]);
-                categoryHelp.setText(categoryHelp(category, raid));
+            final int offset = lineupMask >= 0 ? 1 : 0;
+            String[] labels = new String[PokemonCategories.LABELS.length + offset];
+            if (offset == 1) labels[0] = label(LINEUP);
+            System.arraycopy(PokemonCategories.LABELS, 0, labels, offset, PokemonCategories.LABELS.length);
+            ChoiceList.attach(d, labels, index -> {
+                category = index - offset;
+                categoryButton.setText("Category: " + label(category));
+                categoryHelp.setText(help(category));
                 refreshShown();
             });
             categoryDialog = d;
@@ -283,7 +338,12 @@ final class PokemonSpeciesDialog {
                 }
                 int id = shown.get(position);
                 String name = name(id);
-                cb.setText(name.isEmpty() ? ("#" + id) : (name + "  (#" + id + ")"));
+                java.util.Map<Integer, RaidLineup.Boss> map = lineup;
+                RaidLineup.Boss boss = map == null ? null : map.get(id);
+                if (boss != null) name = boss.name;
+                String text = name.isEmpty() ? ("#" + id) : (name + "  (#" + id + ")");
+                if (boss != null) text += "  · " + (boss.from == 0 ? "now" : day(boss.from));
+                cb.setText(text);
                 cb.setChecked(selected.contains(id));
                 return cb;
             }

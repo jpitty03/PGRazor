@@ -33,7 +33,7 @@ public final class OneShotAutomation {
     public static synchronized String remoteFeedStatus(){return remoteMessage;}
     private static void ready(){
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running())throw new IllegalStateException("Finish or stop the current automation first.");
+        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running())throw new IllegalStateException("Finish or stop the current automation first.");
     }
     public static synchronized void startIncense(double heading){startIncense(heading,15);}
     /** Walks a straight line at 10.5 km/h for 15 or 30 minutes (30 for events that double the incense). */

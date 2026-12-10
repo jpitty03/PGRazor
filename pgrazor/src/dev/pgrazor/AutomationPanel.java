@@ -21,8 +21,8 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * Automation hub (Shundo Sniper and one-shot tasks), opened from the quick menu and mirrored in the settings panel's
- * "Automation" section. Shundo Sniper runs until stopped; every other task runs once when the user starts it, with no recurring
+ * Automation hub (Shiny Sniper and one-shot tasks), opened from the quick menu and mirrored in the settings panel's
+ * "Automation" section. Shiny Sniper runs until stopped; every other task runs once when the user starts it, with no recurring
  * toggles. The Daily Incense Session and Remote Gym Feeding dialogs drive the coordinator-owned
  * {@link OneShotAutomation} runtime; Mass Evolve reuses the existing {@link BatchEvolutionSettings}.
  * Chrome follows {@link MapTheme}; polling and dialogs stay scoped through {@link DialogLifecycle}.
@@ -46,7 +46,7 @@ public final class AutomationPanel {
         task(ui, body, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
             EzDailies.running(), () -> EzDailiesDialog.show(activity));
         category(ui, body, "Catching", recolor);
-        task(ui, body, holder, recolor, "auto-shundo.png", true, "Shundo Sniper*", "Experimental · teleports to 100% IV spawns and catches the shiny ones",
+        task(ui, body, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Experimental · teleports to spawns and catches the shiny ones",
             ShundoSniper.active(), () -> ShundoSniper.show(activity));
         task(ui, body, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
             ShinyScanner.enabled(), () -> ShinyScanner.show(activity));
@@ -57,6 +57,8 @@ public final class AutomationPanel {
             AutoRocket.running(), () -> AutoRocketDialog.show(activity));
         task(ui, body, holder, recolor, "auto-max.png", false, "Auto Max*", "Joins Max Battles at nearby Power Spots",
             AutoMax.running(), () -> AutoMaxDialog.show(activity));
+        task(ui, body, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
+            AutoGym.running(), () -> AutoGymDialog.show(activity));
         category(ui, body, "Exploring", recolor);
         task(ui, body, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
@@ -67,8 +69,10 @@ public final class AutomationPanel {
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
         task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
             GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-gifts.png", false, "Friends", "Add or prune friends",
+        task(ui, body, holder, recolor, "auto-friends.png", false, "Friends", "Add or prune friends",
             Friends.running(), () -> FriendsDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-trade.png", false, "Trade", "Trades tagged Pokémon between your accounts",
+            Trade.running(), () -> TradeDialog.show(activity));
         task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -131,10 +135,12 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
-        if (EzDailies.running()) EzDailiesDialog.show(activity);
+        if (Trade.overlayVisible()) TradeDialog.show(activity);
+        else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
         else if (AutoMax.running()) AutoMaxDialog.show(activity);
+        else if (AutoGym.running()) AutoGymDialog.show(activity);
         else if (StampRally.running()) StampRallyDialog.show(activity);
         else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
         else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one

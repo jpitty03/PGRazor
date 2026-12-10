@@ -251,14 +251,15 @@ int inspect(const PgrVgpCandidateRequest *req, PgrVgpCandidateResult *out) {
 
   // Spin: four virtual predicates, then the fort + its FortId string.
   int v;
+  // out->reserved names the predicate for diagnostics: 1 not active, 2 player not in range, 3 closed, 4 cooling down.
   if ((v = virtualBool(cfg.m_active, target, err)) < 0) return err;
-  if (!v) { out->reason = PGR_VC_REASON_INELIGIBLE; return PGR_VC_NOT; }
+  if (!v) { out->reason = PGR_VC_REASON_INELIGIBLE; out->reserved = 1; return PGR_VC_NOT; }
   if ((v = virtualBool(cfg.m_range, target, err)) < 0) return err;
-  if (!v) { out->reason = PGR_VC_REASON_INELIGIBLE; return PGR_VC_NOT; }
+  if (!v) { out->reason = PGR_VC_REASON_INELIGIBLE; out->reserved = 2; return PGR_VC_NOT; }
   if ((v = virtualBool(cfg.m_closed, target, err)) < 0) return err;
-  if (v) { out->reason = PGR_VC_REASON_INELIGIBLE; return PGR_VC_NOT; }
+  if (v) { out->reason = PGR_VC_REASON_INELIGIBLE; out->reserved = 3; return PGR_VC_NOT; }
   if ((v = virtualBool(cfg.m_cooling, target, err)) < 0) return err;
-  if (v) { out->reason = PGR_VC_REASON_INELIGIBLE; return PGR_VC_NOT; }
+  if (v) { out->reason = PGR_VC_REASON_INELIGIBLE; out->reserved = 4; return PGR_VC_NOT; }
 
   Root fort;
   if (!callVirtual(cfg.m_fort, target, fort, err, true)) return err;

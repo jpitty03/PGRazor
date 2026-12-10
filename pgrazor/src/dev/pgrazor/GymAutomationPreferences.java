@@ -32,6 +32,10 @@ public final class GymAutomationPreferences {
     public synchronized String config(boolean gymSpinActive){
         return "2;"+(running&&deploy?1:0)+";"+(running&&feed?1:0)+";"+(fallback?1:0)+";"+nanabReserve+";"+razzReserve+";"+(gymSpinActive?1:0);
     }
+    /** Places defenders only (no feeding), for Auto Gym, whatever this feature's own switches say. */
+    public synchronized String deployOnlyConfig(boolean gymSpinActive){
+        return "2;1;0;"+(fallback?1:0)+";"+nanabReserve+";"+razzReserve+";"+(gymSpinActive?1:0);
+    }
     public synchronized boolean deploy(){return deploy;}
     public synchronized boolean feed(){return feed;}
     public synchronized boolean fallback(){return fallback;}

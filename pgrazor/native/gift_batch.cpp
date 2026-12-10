@@ -106,7 +106,7 @@ Permission permission(){
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
  p.valid=true;p.allowed=ready==1;return p;
 }
-struct Friend {std::string id,nia;};
+struct Friend {std::string id,nia,name;};  // name: codename, for the log only
 // details: the game's own received-gift record, kept only when pinning (CreatePostcard takes it).
 // pinnable=false when the gift already has a pinned postcard or is sponsored. postcard: the
 // postcard this pass created, deleted again before the gift is opened.
@@ -199,7 +199,8 @@ void discover(){
   }
   require(++session.scanned<=2000,"Friend list exceeded bound");Root f=current(session.enumerator);require(bool(f),"Friend identity");
   require(std::string(fn<const char*(*)(void*)>(exp("class_get_name"))(klass(f.get())))=="FriendProto","Friend identity");
-  Friend next{string(field<void*>(f.get(),"playerId_","System.String")),string(field<void*>(f.get(),"niaAccountId_","System.String"))};
+  Friend next{string(field<void*>(f.get(),"playerId_","System.String")),string(field<void*>(f.get(),"niaAccountId_","System.String")),
+   string(field<void*>(f.get(),"codename_","System.String"))};
   if(!next.id.empty()&&next.id!=session.account&&session.seen_friends.insert(next.id).second){session.recipients.push_back(next);received_from(next);}
  }
 }
@@ -270,12 +271,20 @@ void poll(){
   if(session.canceled)finish("stopped","Batch stopped");
   return;
  }
- if(session.stage==SEND_CHECK){
-  if(ok){session.send_authorized=true;session.stage=SEND;}
-  else{++session.skipped;++session.friend_cursor;}
- }else if(session.stage==SEND){
-  if(ok){++session.sent;++session.gift_cursor;}else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;}
-  ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
+ std::string message=ok?"Gift action confirmed":"Skipped: "+reason;
+ if(session.stage==SEND_CHECK||session.stage==SEND){
+  const std::string &name=session.friend_cursor<session.recipients.size()?session.recipients[session.friend_cursor].name:std::string();
+  std::string who=name.empty()||name=="<non-ascii>"?"a friend":name;
+  if(session.stage==SEND_CHECK){
+   // The check's "unopened gift" answer stands: sends tried past it were refused the same way (0 of 75
+   // on 2026-12-09), so the friend is skipped and named.
+   if(ok){session.send_authorized=true;session.stage=SEND;message="Sending to "+who;}
+   else{++session.skipped;++session.friend_cursor;message="Skipped "+who+": "+reason;}
+  }else{
+   if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who;}
+   else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
+   ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
+  }
  }else{
   if(ok)++session.opened;else ++session.skipped;
   ++session.open_cursor;
@@ -290,7 +299,7 @@ void poll(){
   }
  }
  session.next=clock_ms()+kGiftPauseMs;
- event("running",ok?"Gift action confirmed":"Skipped: "+reason);
+ event("running",message);
  if(session.canceled)finish("stopped","Batch stopped");
 }
 bool manual_request_pending(){
@@ -313,15 +322,23 @@ bool gift_pending(const Friend &f){
 void advance(){
  if(session.stage==DISCOVER){discover();return;}
  if(session.stage==SEND_CHECK&&session.gift_cursor<session.sendable.size()){
-  unsigned passed=0;
-  while(session.friend_cursor<session.recipients.size()&&passed<64&&gift_pending(session.recipients[session.friend_cursor])){++session.friend_cursor;++session.skipped;++passed;}
+  unsigned passed=0;std::string names;
+  while(session.friend_cursor<session.recipients.size()&&passed<64&&gift_pending(session.recipients[session.friend_cursor])){
+   const std::string &name=session.recipients[session.friend_cursor].name;
+   if(passed<12)names+=(passed?", ":"")+(name.empty()?std::string("?"):name);
+   ++session.friend_cursor;++session.skipped;++passed;
+  }
+  // One event per pass (each emit is a transport message; a failed emit cancels the batch).
+  if(passed)event("running","Skipped (your gift unopened): "+names+(passed>12?" and "+std::to_string(passed-12)+" more":""));
   if(passed==64)return;  // long list: continue on the next tick
  }
  if(session.stage==SEND_CHECK||session.stage==SEND){
   if(session.friend_cursor>=session.recipients.size()||session.gift_cursor>=session.sendable.size()){session.stage=OPEN;event("running","Opening received gifts");return;}
   auto &f=session.recipients[session.friend_cursor];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));
   Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((f.nia.empty()?f.id:f.nia).c_str()));
-  if(session.stage==SEND_CHECK){void *args[]={nia.get()};submit(SEND_CHECK,session.rpc.get(),"CheckGiftingStatus",1,args);}
+  // The friend profile checks with the player id (FriendProfileInfoPanel.UpdateGiftingStatusAndButton reads
+  // PlayerSummaryProto.playerId_); with the Nia account id the server answers ErrorPlayerHasUnopenedGift.
+  if(session.stage==SEND_CHECK){void *args[]={id.get()};submit(SEND_CHECK,session.rpc.get(),"CheckGiftingStatus",1,args);}
   else{require(session.send_authorized,"Missing gift eligibility");bool override_stamp=false;uint64_t gift=session.sendable[session.gift_cursor];void *args[]={&gift,id.get(),nia.get(),nullptr,&override_stamp};submit(SEND,session.rpc.get(),"SendGift",5,args);}
   return;
  }

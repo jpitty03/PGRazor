@@ -263,6 +263,14 @@
       "sha256": "3a23e019b75ac461b9f59a13c14b9fcaf7bf7a8a4e40deca6d94b104e48bd7ee",
       "upstream_blob_sha": "cc068862de90c744d90f7f54d5e2dcefe96f915a",
       "bytes": 43036
+    },
+    {
+      "source": "Images/Friends/pogo_trading_icon.png",
+      "name": "auto-trade.png",
+      "purpose": "Automation list: Trade (trading screen art).",
+      "sha256": "1418c602090a064872b27b685d7823ff717596b9ae423c59ac44afd41f634ef1",
+      "upstream_blob_sha": "af180e6c65eeae8c9499a9824f75ecf41a6c15b8",
+      "bytes": 37818
     }
   ],
   "species_names": {

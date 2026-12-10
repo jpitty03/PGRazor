@@ -4,7 +4,52 @@
 
 ### New features
 
+- **Trade** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
+
+### Improvements & fixes
+
+- **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).
+- **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
+
+## v0.3.17
+
+[Full release notes](docs/releases/v0.3.17.md)
+
+### New features
+
+- **Hot raids** (Feeds): The busiest raids worldwide or near you, with player counts and quick tier filters. They combine the public hot raids feed with raids PGRazor users see while sharing on the live map. Tap a raid to teleport. Needs the Discord sign-in.
+- **Import favorites:** Add places from a CSV, TSV, KML or GPX file, or a plain list of coordinates (Favorites or World map library > Import). Header names, column order and folders are recognized.
+
+### Improvements & fixes
+
+- **Shiny Sniper** (was Shundo Sniper): A new Min IV setting (100%, 90%, 80% or any) also hunts shinies below 100% IV.
+- **Live map sharing:** Also reports raids on your map and Auto-Raid lobby sizes for Hot raids.
+- **Send & Open Gifts:** Skipped friends are named in the log, with the reason.
+- **Friends:** Prune no longer stops with "managed call failed", and every friend's details are read before the review.
+- **Gym automation:** Places a defender as soon as a gym's team lockout ends, and shows Gym locked or Gym full while it waits.
+- **Cooldown:** A defender you place in a gym yourself now counts toward the cooldown.
+
+## v0.3.16
+
+[Full release notes](docs/releases/v0.3.16.md)
+
+### New features
+
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
+- **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. It retries a lost round and stops after 3 lost rounds in a row.
+- **Block non-shiny** (Catching > Throws): A wild, lure or incense Pokémon you tap on the map is checked first. If it isn't shiny, the encounter stays closed and a crossed-out ✨ appears above it.
+
+### Improvements & fixes
+
+- VGP+ retries a failed PokéStop spin after a few seconds instead of skipping that stop for 5 minutes.
+- VGP+ no longer passes PokéStops by while it cleans the item bag, and a spun PokéStop no longer stays blue.
+- VGP+ auto off: a catch or encounter limit now pauses only catching, and a PokéStop limit only spinning (each used to turn off all of VGP+). The VGP+ button shows a Poké Ball and a PokéStop, and grays out the one that is paused.
+- **Shundo Sniper:** When the map stops loading, the sniper now starts again by itself after 5–10 minutes.
+- **Shundo Sniper:** Redesigned on-map card with clearer counts.
+- **Proximity pocket mode:** The screen now turns off only after the sensor has been covered for 5 seconds.
+- **Auto-Raid:** Set a raid limit for each chosen boss. Auto-Raid skips a boss once it reaches its limit.
+- **Auto-Raid:** The boss list opens on the current raid lineup for your chosen tiers, plus bosses arriving in the next 3 days. The lineup is loaded from LeekDuck data each time the list opens.
+- **Accounts:** Each account shows its trainer name and level (filled in the next time you play on it). Drag accounts into any order. Rename, Make main and Delete moved to a hamburger menu.
 
 ## v0.3.15
 
