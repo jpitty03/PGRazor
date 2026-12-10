@@ -47,7 +47,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();Friends.reset();Trade.reset();
+        GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
@@ -1230,7 +1230,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();Friends.reset();Trade.reset();
+        GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
@@ -1380,7 +1380,7 @@ public final class Control {
         AutoMax.reset();
         AutoGym.reset();
         StampRally.reset();
-        GiftBatchSettings.reset();Friends.reset();Trade.reset();
+        GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
