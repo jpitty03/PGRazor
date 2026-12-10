@@ -7,7 +7,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Date;
 import java.util.Iterator;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -21,6 +20,9 @@ final class DefenderStore {
     private JSONObject saved;
     private JSONObject pending=new JSONObject();
     private String batch="";
+    private boolean scanning,inventoryChanged;
+    private long lastInventory;
+    private java.util.Map<String,NearbyItem.Fort> scanGyms;
 
     DefenderStore(File file) throws IOException,JSONException {
         this.file=file;
@@ -36,24 +38,79 @@ final class DefenderStore {
     static synchronized void receive(Context c,JSONObject event){
         if(c==null)return;
         String phase=event.optString("phase");
-        if(!("defender".equals(phase)||"inventory".equals(phase)||"placement".equals(phase)))return;
+        if(!("scanning".equals(phase)||"defender".equals(phase)||"inventory".equals(phase)||"placement".equals(phase)))return;
         try{
+            DefenderStore store=open(c);
             String name="";
+            if("scanning".equals(phase))store.scanGyms=null;
             if("defender".equals(phase)){
-                String gym=event.getString("gym");
-                for(NearbyItem item:Control.nearby.view(Control.engine.latitude,Control.engine.longitude,
-                        NearbyItem.parseGame(Control.mapPoiSnapshot())).items){
-                    NearbyItem.Fort fort=item.fort;
-                    if(fort!=null&&fort.type==NearbyItem.Fort.Type.GYM&&gym.equals(fort.id)&&!fort.name.isEmpty()){name=fort.name;break;}
-                }
+                if(store.scanGyms==null)store.scanGyms=knownGyms();
+                name=enrich(event,store.scanGyms);
             }
-            open(c).accept(event,name);
-        }catch(Exception e){android.util.Log.w("PGRazorGym","Could not update defender inventory",e);}
+            store.accept(event,name);
+        }
+        catch(Exception e){android.util.Log.w("PGRazorGym","Could not update defender inventory",e);}
+    }
+
+    private static java.util.Map<String,NearbyItem.Fort> knownGyms(){
+        java.util.Map<String,NearbyItem.Fort> gyms=new java.util.HashMap<>();
+        for(NearbyItem item:Control.nearby.view(Control.engine.latitude,Control.engine.longitude,
+                NearbyItem.parseGame(Control.mapPoiSnapshot())).items){
+            NearbyItem.Fort f=item.fort;
+            if(f!=null&&f.type==NearbyItem.Fort.Type.GYM)gyms.put(f.id,f);
+        }
+        return gyms;
+    }
+
+    private static String enrich(JSONObject event,java.util.Map<String,NearbyItem.Fort> gyms) throws JSONException {
+        NearbyItem.Fort fort=gyms.get(event.getString("gym"));
+        if(fort==null)return "";
+        if(!event.has("lat"))event.put("lat",fort.lat).put("lon",fort.lon);
+        return fort.name;
+    }
+
+    static synchronized GymBattleRequest request(Context c,String id,long install,long now) throws IOException,JSONException {
+        DefenderStore store=open(c);
+        JSONObject row=store.saved.optJSONObject(id);
+        if(row==null)throw new IllegalArgumentException("This defender has returned.");
+        long seen=Math.max(store.lastInventory,row.optLong("confirmed"));
+        if(seen<=0||now-seen>120_000L)throw new IllegalArgumentException("Wait for a fresh defender read before sharing.");
+        return GymBattleRequest.create(row,install,seen);
+    }
+
+    static synchronized JSONObject snapshot(Context c) throws IOException,JSONException {return open(c).rows();}
+
+    static synchronized void placed(Context c,String detail){
+        if(c==null)return;
+        try{
+            JSONObject event=new JSONObject(detail);
+            open(c).recordPlacement(event,enrich(event,knownGyms()));
+        }catch(Exception e){android.util.Log.w("PGRazorGym","Could not save confirmed placement",e);}
+    }
+
+    private static void coordinates(JSONObject row,JSONObject source) throws JSONException {
+        double lat=source.optDouble("lat"),lon=source.optDouble("lon");
+        if(CooldownState.valid(lat,lon))row.put("lat",lat).put("lon",lon);
+    }
+
+    void recordPlacement(JSONObject event,String name) throws JSONException,IOException {
+        String id=event.getString("id"),gym=event.getString("gym");
+        long at=event.getLong("at");int species=event.getInt("species");
+        if(id.isEmpty()||gym.isEmpty()||at<=0||species<=0)return;
+        JSONObject copy=new JSONObject(saved.toString());
+        JSONObject row=copy.optJSONObject(id);
+        if(row!=null&&row.optLong("at")>at)return;
+        if(row==null||!gym.equals(row.optString("gym")))row=new JSONObject();
+        if(!name.isEmpty())row.put("name",name);
+        coordinates(row,event);
+        copy.put(id,row.put("gym",gym).put("species",species).put("at",at).put("confirmed",System.currentTimeMillis()));
+        persist(copy);
+        if(scanning)inventoryChanged=true;
     }
 
     void accept(JSONObject event,String name) throws JSONException,IOException {
         String token=event.getString("token"),phase=event.getString("phase");
-        if(!token.equals(batch)){batch=token;pending=new JSONObject();}
+        if(!token.equals(batch)){batch=token;pending=new JSONObject();scanning=true;inventoryChanged=false;}
         String id=event.optString("id"),gym=event.optString("gym");
         JSONObject old=saved.optJSONObject(id);
         boolean same=old!=null&&gym.equals(old.optString("gym"));
@@ -61,10 +118,16 @@ final class DefenderStore {
             JSONObject row=new JSONObject().put("gym",gym).put("species",event.getInt("species"))
                 .put("name",name.isEmpty()&&same?old.optString("name"):name)
                 .put("at",same?old.optLong("at"):0);
-            pending.put(id,row);
-        }else if("inventory".equals(phase)&&event.getInt("count")==pending.length()){
-            persist(pending);
-        }else if("placement".equals(phase)&&same&&pending.has(id)){
+            if(same)coordinates(row,old);
+            coordinates(row,event);pending.put(id,row);
+        }else if("inventory".equals(phase)){
+            scanning=false;
+            if(!inventoryChanged&&event.getInt("count")==pending.length()){
+                if(!file.exists()||!pending.toString().equals(saved.toString()))persist(pending);
+                lastInventory=System.currentTimeMillis();
+            }
+            scanGyms=null;
+        }else if("placement".equals(phase)&&same&&!inventoryChanged&&pending.has(id)){
             long at=event.getLong("at");
             if(at>0&&at<=System.currentTimeMillis()&&at!=old.optLong("at")){
                 JSONObject copy=new JSONObject(saved.toString());
@@ -83,31 +146,26 @@ final class DefenderStore {
         }finally{Files.deleteIfExists(tmp);}
     }
 
-    static synchronized String summary(Context c){
-        try{
-            long install=c.getPackageManager().getPackageInfo(c.getPackageName(),0).firstInstallTime;
-            return open(c).describe(System.currentTimeMillis(),install,dex->ShundoSniper.speciesName(dex,"#"+dex));
-        }catch(Exception e){return "Defender inventory unavailable";}
+    static String age(long at,long install,long now){
+        if(at<=0||at<install||at>now)return "age unknown";
+        long seconds=(now-at)/1000;
+        return String.format(java.util.Locale.US,"%dh %02dm %02ds",seconds/3600,seconds/60%60,seconds%60);
     }
 
-    String describe(long now,long install,java.util.function.IntFunction<String> species) throws JSONException {
-        if(!file.exists())return "Defenders · Refresh to read your placements.";
-        if(saved.length()==0)return "No defenders in the last completed gym read.";
-        StringBuilder out=new StringBuilder("Defenders at last gym read");
+    JSONObject rows(){return saved;}
+
+    static String timer(JSONObject row,long install,long now){
+        long at=row.optLong("at");
+        return age(at,install,now)+" · estimated coins "+(at>0&&at>=install&&at<=now?
+            Long.toString(Math.min(DAILY_CAP,(now-at)/COIN_MS)):"unknown");
+    }
+
+    static long estimatedReturn(JSONObject rows,long install,long now){
         long total=0;
-        for(Iterator<String> it=saved.keys();it.hasNext();){
-            JSONObject row=saved.getJSONObject(it.next());
-            long at=row.optLong("at");int dex=row.getInt("species");
-            String name=row.optString("name");
-            out.append("\n\n").append(name.isEmpty()?"Gym name unknown":name).append(" · ").append(row.getString("gym"))
-                .append("\n").append(species.apply(dex));
-            if(at<=0||at<install||at>now){out.append(" · age unknown · coin estimate unknown");continue;}
-            long age=now-at,coins=Math.min(DAILY_CAP,age/COIN_MS);
-            out.append(" · placed ").append(new Date(at)).append(" · age ").append(age/3_600_000).append("h ")
-                .append(age/60_000%60).append("m · estimated coins ").append(coins);
-            total+=coins;
+        for(Iterator<String> it=rows.keys();it.hasNext();){
+            long at=rows.optJSONObject(it.next()).optLong("at");
+            if(at>0&&at>=install&&at<=now)total+=Math.min(DAILY_CAP,(now-at)/COIN_MS);
         }
-        return out.append("\n\nEstimated coins if all return today (known ages): ").append(Math.min(DAILY_CAP,total))
-            .append(". Daily cap 50 across defenders, before coins already received today.").toString();
+        return Math.min(DAILY_CAP,total);
     }
 }

@@ -65,6 +65,8 @@ public final class AutomationPanel {
         task(ui, body, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walks a straight line while Daily Adventure Incense is active",
             OneShotAutomation.incenseRunning(), () -> showIncense(activity));
         category(ui, body, "Gyms, Friends & Pokémon", recolor);
+        task(ui, body, holder, recolor, "gym.png", false, "My gym defenders", "Placement timers, estimated coins and battle requests",
+            false, () -> DefenderPanel.show(activity));
         task(ui, body, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
         task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
@@ -216,7 +218,10 @@ public final class AutomationPanel {
         TextView status = new TextView(ui); status.setText(OneShotAutomation.remoteFeedStatus()); body.addView(status);
         Button read = new Button(ui); read.setText("Refresh defenders only"); read.setAllCaps(false); body.addView(read);
         read.setOnClickListener(v->{try{OneShotAutomation.readDefenders();}catch(IllegalStateException e){toast(activity,e.getMessage());}});
-        TextView defenders = new TextView(ui); body.addView(defenders);
+        Button defenders=new Button(ui);defenders.setAllCaps(false);defenders.setText("My gym defenders");body.addView(defenders);
+        defenders.setOnClickListener(v->DefenderPanel.show(activity));
+        Button slotter=new Button(ui);slotter.setAllCaps(false);slotter.setText("Nearby feeding & auto-placement settings");body.addView(slotter);
+        slotter.setOnClickListener(v->GymAutomationSettings.show(activity));
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start feed"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop feed"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -226,7 +231,6 @@ public final class AutomationPanel {
         Runnable update = () -> {
             boolean running = OneShotAutomation.remoteFeedRunning();
             read.setEnabled(!running);
-            defenders.setText(DefenderStore.summary(activity));
             SettingsUi.enabled(nanab, !running); SettingsUi.enabled(razz, !running); pinap.setEnabled(!running);
             SettingsUi.enabled(pinapReserve, !running && pinap.isChecked());
             start.setEnabled(!running); stop.setEnabled(running);

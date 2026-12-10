@@ -11,7 +11,11 @@ public final class OneShotAutomation {
     private static boolean incense,remote,hold;
     private static int nanab,razz,pinapReserve;
     private static boolean pinap,inventoryOnly;
-    public static synchronized void readDefenders(){startRemoteFeed(0,0,false,0);inventoryOnly=true;}
+    public static synchronized void readDefenders(){
+        ready();token++;inventoryOnly=true;remote=true;
+        remoteDeadline=SystemClock.elapsedRealtime()+60_000L;
+        remoteMessage="Reading defender inventory";
+    }
     private static String incenseMessage="Activate Daily Adventure Incense in game, then start a session.",remoteMessage="Ready";
     public static synchronized boolean incenseRunning(){return incense;}
     public static synchronized boolean remoteFeedRunning(){return remote;}

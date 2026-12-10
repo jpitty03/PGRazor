@@ -154,11 +154,18 @@ bool gym_valid(Root &gym,const Permission &p,std::string *why=nullptr,double *me
  if(raid){int64_t start=0,end=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(raid.get(),h(H_MP_BATTLE),&start);fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(raid.get(),h(H_MP_END),&end);auto wall=int64_t(clock_ms(CLOCK_REALTIME));if(start<=wall&&end>wall)return reject("active raid");}
  return true;
 }
-struct Pending {Root gym,promise,keeper,reflection,details,enumerator,bag,gm,buddy;std::string id,config;uint64_t since=0,defender=0;int phase=0,scanned=0,last_item=0,stock_before=0;bool canceled=false,await_stock=false,stock_seen=false;std::vector<uint64_t> tags;std::vector<Defender> candidates;};
+struct Pending {Root gym,promise,keeper,reflection,details,enumerator,bag,gm,buddy;std::string id,config;uint64_t since=0,defender=0;int defender_species=0,phase=0,scanned=0,last_item=0,stock_before=0;bool canceled=false,await_stock=false,stock_seen=false;std::vector<uint64_t> tags;std::vector<Defender> candidates;};
 Pending pending;
 // Defenders already counted for the cooldown (placed by automation, or seen by the manual watcher).
-std::set<uint64_t> placed;
-void note_placed(uint64_t id){if(placed.size()>=256)placed.clear();placed.insert(id);}
+struct PlacementSeen {std::string gym;int64_t at;};
+std::map<uint64_t,PlacementSeen> placed;
+bool already_placed(uint64_t id,const std::string &gym,int64_t at){
+ auto it=placed.find(id);return it!=placed.end()&&it->second.gym==gym&&at<=it->second.at;
+}
+void note_placed(uint64_t id,const std::string &gym,int64_t at){
+ if(placed.size()>=256&&!placed.count(id))placed.clear();
+ placed[id]={gym,at};
+}
 Defender candidate(Root&);
 // The typed SendRpc uses the game's RPC handler. Inventory is re-read before
 // each action; no synthetic removal, berry decrement or reward is applied.
@@ -306,7 +313,7 @@ void issue_deploy(uint64_t id,const Permission &p){
  if(choose({d},species,p.settings.fallback)!=id||!snapshot_valid(p))return;
  Root req=request("GymDeployProto");Root fid(fn<void*(*)(const char*)>(boot.runtime.string_new)(pending.id.c_str()));
  putref(req.get(),"FortId","System.String",fid.get());put(req.get(),"PokemonId","System.UInt64",id);put(req.get(),"PlayerLatDegrees","System.Double",p.lat);put(req.get(),"PlayerLngDegrees","System.Double",p.lon);
- if(!history.deploy_attempt(pending.id,clock_ms()))return;pending.phase=2;pending.since=clock_ms();pending.defender=id;note_placed(id);
+ if(!history.deploy_attempt(pending.id,clock_ms()))return;pending.phase=2;pending.since=clock_ms();pending.defender=id;pending.defender_species=d.species;
  pending.promise=send(req,"GymDeployOutProto","GymDeploy",pending.reflection);require(bool(pending.promise),"deployment outcome unknown");event("Deploying defender");
 }
 // quiet: a placement reason is on show, so reaching the reserves is not announced over it.
@@ -328,6 +335,21 @@ bool issue_feed(const Permission &p,bool quiet=false){
  // The game may update its cache synchronously, before a badge/reward UI opens.
  try{int after=boxed<int>(call(bag.get(),"GetItemCount",1,stock_args),"System.Int32");pgr_gym_feed::observe_stock(pending.stock_seen,current,after);}catch(...){}
  event("Feeding gym defender");return true;
+}
+// Optional telemetry after the game accepts a placement. Never changes the action or its retry state.
+void report_placement(const std::string &gym,uint64_t id,int species,int64_t at,void *fort_data=nullptr){
+ if(gym.empty()||!id||species<=0||at<=0)return;
+ std::string escaped;
+ for(unsigned char c:gym){if(c<32)return;if(c=='"'||c=='\\')escaped+='\\';escaped+=char(c);}
+ std::string body="{\"gym\":\""+escaped+"\",\"id\":\""+std::to_string(id)+"\",\"species\":"+std::to_string(species)+",\"at\":"+std::to_string(at);
+ if(fort_data){
+  double lat=field<double>(fort_data,"Latitude","System.Double"),lon=field<double>(fort_data,"Longitude","System.Double");
+  if(std::isfinite(distance(lat,lon,lat,lon)))body+=",\"lat\":"+std::to_string(lat)+",\"lon\":"+std::to_string(lon);
+ }
+ body+="}";
+ auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
+ PgrRuntimeTransportString args[]={{"gym-placement",13},{body.c_str(),uint32_t(body.size())}};
+ if(tr)tr->emit(19,nullptr,0,args,2);
 }
 void cooldown(const char *label){const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));PgrRuntimeTransportString s{label,uint32_t(strlen(label))};if(t&&t->emit(17,nullptr,0,&s,1)!=0)paused=true;}
 void act(const Permission &p){
@@ -463,7 +485,12 @@ void poll(const Permission &p){
  bool ok=success(response.get());int result=result_value(response.get());int dust=pending.phase==3?field<int>(response.get(),"StardustAwarded","System.Int32"):0;
  if(pending.phase==2){
   note_deploy(pending.id,ok?1:-1);
-  if(ok){event("Defender deployed",result);cooldown("Gym defender deployed");}
+  if(ok){
+   auto at=int64_t(clock_ms(CLOCK_REALTIME));note_placed(pending.defender,pending.id,at);
+   event("Defender deployed",result);cooldown("Gym defender deployed");
+   try{Root f=fort(pending.gym);report_placement(pending.id,pending.defender,pending.defender_species,at,f.get());}
+   catch(const Failure&){report_placement(pending.id,pending.defender,pending.defender_species,at);}
+  }
   else{
    // What this attempt was based on, so a refusal shows whether the gym read was out of date.
    std::string seen;try{seen=", saw "+std::to_string(defenders().size())+" defenders";const int open=open_slots(pending.gym);if(open>=0)seen+=", map showed "+std::to_string(open)+" free";}catch(const Failure&){}
@@ -555,12 +582,15 @@ void watch_manual(){
    Root motivated(field<void*>(row.get(),"MotivatedPokemon","Holoholo.Rpc.MotivatedPokemonProto"));if(!motivated)continue;
    const int64_t at=field<int64_t>(motivated.get(),"DeployMs","System.Int64");if(at<=0||at>wall+60000||wall-at>180000)continue;
    Root pokemon(field<void*>(motivated.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));if(!pokemon)continue;
-   uint64_t id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");if(!id||placed.count(id))continue;
+   uint64_t id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");if(!id)continue;
+   auto gym=string(call(rc.get(),"get_FortId"));if(already_placed(id,gym,at))continue;
    if(!bag){bag=resolve("Niantic.Holoholo","IPokemonBag");if(!bag)return;}
    void *args[]={&id};if(!call(bag.get(),"GetPokemon",1,args))continue;  // someone else's defender
-   note_placed(id);
+   note_placed(id,gym,at);
    __android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual defender placement recorded (placed %llds ago)",(long long)((wall-at)/1000));
    cooldown("Gym defender deployed");
+   try{report_placement(gym,id,field<int>(pokemon.get(),"pokemonId_","System.Int32"),at);}
+   catch(const Failure&){/* Optional panel data must not disable the manual cooldown watcher. */}
   }
  }catch(const Failure &f){manual_off=true;__android_log_print(ANDROID_LOG_WARN,"PGRazorGym","Manual placement watch off: %s",f.where);}
 }

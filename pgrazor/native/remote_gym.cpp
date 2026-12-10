@@ -218,16 +218,21 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.active=true;session.command=p.command;session.started=clock_ms();session.account=player();require(!session.account.empty(),"Account identity unavailable");
    session.bag=resolve("Niantic.Holoholo","IPokemonBag");require(bool(session.bag),"Pokemon bag unavailable");
    Root all(call(session.bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon collection unavailable");
-   session.enumerator=Root(virtual_call(all,h(H_INC_M_ENUMERATE)));require(bool(session.enumerator),"Pokemon enumerator unavailable");event("running","Finding deployed defenders");
+   session.enumerator=Root(virtual_call(all,h(H_INC_M_ENUMERATE)));require(bool(session.enumerator),"Pokemon enumerator unavailable");event("scanning","Finding deployed defenders");
   }
-  pgr_gym_remote_hold(true);
+  if(session.command.mode==1)pgr_gym_remote_hold(true);
   if(!p.valid||!p.allowed||p.command.mode!=session.command.mode||p.command.token!=session.command.token||clock_ms()-session.started>=1800000)session.canceled=true;
   if(player()!=session.account){finish("stopped","Account changed; any submitted feed is not retried");return;}
+  if(session.command.mode==2){
+   if(session.canceled)finish("stopped","Defender inventory read stopped");
+   else if(session.enumerator)discover();
+   else finish("done","Defender inventory updated");
+   return;
+  }
   auto history=pgr_gym_remote_history(session.account);if(!history)return;
   if(session.promise){poll(*history);return;}
   if(session.canceled){finish("stopped","Batch stopped");return;}
   if(session.enumerator){discover();return;}
-  if(session.command.mode==2){finish("done","Defender inventory updated");return;}
   if(session.await_stock){
    if(stock(session.berry)>=session.stock){if(clock_ms()-session.since>15000)finish("error","Waiting for inventory update; batch stopped");return;}
    session.await_stock=false;
