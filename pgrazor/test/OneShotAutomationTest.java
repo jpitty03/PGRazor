@@ -82,6 +82,9 @@ public final class OneShotAutomationTest {
         }
         GymAutomationSettings.active=true;rejects(IllegalStateException.class,()->OneShotAutomation.startRemoteFeed(0,0,false,0));GymAutomationSettings.active=false;
         SmartCatchSettings.active=true;rejects(IllegalStateException.class,()->OneShotAutomation.startRemoteFeed(0,0,false,0));SmartCatchSettings.active=false;
+        OneShotAutomation.readDefenders();
+        require(OneShotAutomation.config().split("\\|")[2].equals("2"),"inventory refresh requests read-only mode");
+        OneShotAutomation.stopRemoteFeed();
         OneShotAutomation.startRemoteFeed(0,1000,true,1000);String remote=token();
         require(OneShotAutomation.config().equals("1|"+remote+"|1|0|1000|1|1000|0"),"remote config preserves limits and choice");
         rejects(IllegalStateException.class,()->OneShotAutomation.startIncense(0));
