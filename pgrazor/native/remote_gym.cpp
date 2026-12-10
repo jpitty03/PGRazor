@@ -262,7 +262,7 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   }
   // A manual batch has the gyms to itself. An automatic pass holds Gym automation only while one of its own feeds is
   // open, so placing a defender never waits for a pass to end.
-  pgr_gym_remote_hold(!session.automatic()||session.promise||session.await_stock);
+  pgr_gym_remote_hold(session.command.mode==1&&(!session.automatic()||session.promise||session.await_stock));
   if(session.automatic()){
    if(!p.valid&&!session.promise)return;  // the settings are being replaced right now
    if(p.valid&&p.automatic)session.command=p.command;  // the reserves can change during a pass
@@ -271,11 +271,16 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   // An automatic pass can last minutes: it checks once a second, and again right before each feed.
   const bool check=!session.automatic()||clock_ms()>=session.account_at;if(check)session.account_at=clock_ms()+1000;
   if(check&&player()!=session.account){finish("stopped","Account changed; any submitted feed is not retried");return;}
+  if(session.command.mode==2){
+   if(session.canceled)finish("stopped","Defender inventory read stopped");
+   else if(session.enumerator)discover();
+   else finish("done","Defender inventory updated");
+   return;
+  }
   auto history=pgr_gym_remote_history(session.account);if(!history)return;
   if(session.promise){poll(*history);return;}
   if(session.canceled){finish("stopped","Batch stopped");return;}
   if(session.enumerator){discover();return;}
-  if(session.command.mode==2){finish("done","Defender inventory updated");return;}
   if(session.await_stock){
    if(stock(session.berry)>=session.stock){if(clock_ms()-session.since>15000)finish("error","Waiting for inventory update; batch stopped");return;}
    session.await_stock=false;
