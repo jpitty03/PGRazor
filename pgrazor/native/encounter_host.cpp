@@ -59,6 +59,7 @@
 #include "remote_gym.h"
 #include "gift_batch.h"
 #include "friends.h"
+#include "trade.h"
 #include "dailies.h"
 #include "auto_raid.h"
 #include "auto_rocket.h"
@@ -2763,6 +2764,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"gift_batch");
     pgr_friends_tick(os_tid, &g_md);
   PGR_LAP(lap,"friends");
+    pgr_trade_tick(os_tid, &g_md);
+  PGR_LAP(lap,"trade");
     pgr_dailies_tick(os_tid, &g_md);
   PGR_LAP(lap,"dailies");
     pgr_research_tick(os_tid, &g_md);
@@ -2860,6 +2863,7 @@ static int api_stop(uint64_t proven_tid) {
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       pgr_gift_batch_stop();
       pgr_friends_stop();
+      pgr_trade_stop();
       pgr_dailies_stop();
       pgr_research_stop();
       pgr_route_gift_stop();

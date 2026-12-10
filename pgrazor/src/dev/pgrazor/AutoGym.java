@@ -44,7 +44,7 @@ public final class AutoGym {
     public static void start(AutoGymPreferences value){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
+        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
             throw new IllegalStateException("Stop the current automation before starting Auto Gym.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         configure(value);

@@ -69,8 +69,10 @@ public final class AutomationPanel {
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
         task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
             GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-gifts.png", false, "Friends", "Add or prune friends",
+        task(ui, body, holder, recolor, "auto-friends.png", false, "Friends", "Add or prune friends",
             Friends.running(), () -> FriendsDialog.show(activity));
+        task(ui, body, holder, recolor, "auto-trade.png", false, "Trade", "Trades tagged Pokémon between your accounts",
+            Trade.running(), () -> TradeDialog.show(activity));
         task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -133,7 +135,8 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
-        if (EzDailies.running()) EzDailiesDialog.show(activity);
+        if (Trade.overlayVisible()) TradeDialog.show(activity);
+        else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
         else if (AutoMax.running()) AutoMaxDialog.show(activity);

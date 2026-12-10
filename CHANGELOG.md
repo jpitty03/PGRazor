@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Trade** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
+
 ### Improvements & fixes
 
 - **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).

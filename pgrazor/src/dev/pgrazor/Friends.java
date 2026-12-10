@@ -252,7 +252,7 @@ public final class Friends {
 
     private static boolean otherAutomation() {
         return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running()
-            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled();
+            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled() || Trade.running();
     }
 
     private static void checkCanStart() {
