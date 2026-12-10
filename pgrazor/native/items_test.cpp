@@ -88,6 +88,9 @@ static Data g_inv[512] = { {&c_data, 101, 50, 1}, {&c_data, 202, 5, 1} };
 static int32_t g_list_count = 2;
 static int g_list_calls = 0, g_get_calls = 0, g_quantity_calls = 0;
 static int32_t g_list_context = -1;  // the InventoryGuiContext the hooked list target last received
+// A narrower item picker's filter (berries, potions...): its listing hides the over-cap item 101.
+static Box g_picker_filter;
+static void *g_list_filter = nullptr;  // the first filter the hooked list target last received
 static int32_t g_quantity_ids[4096]{};
 
 // ---- fake il2cpp primitives ------------------------------------------------------
@@ -130,7 +133,7 @@ static void field_get(void *o, void *f, void *out) {
 #define PGR_NOP8() asm volatile("nop; nop; nop; nop; nop; nop; nop; nop;")
 __attribute__((noinline)) void target_init(void *self, void *method) { PGR_NOP8(); (void)self; (void)method; }
 __attribute__((noinline)) void *target_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, int32_t context, void *method) {
-    PGR_NOP8(); (void)self; (void)p0; (void)p1; (void)p2; (void)p3; (void)p4; (void)method; g_list_context = context; return &g_list;
+    PGR_NOP8(); (void)self; (void)p0; (void)p1; (void)p2; (void)p3; (void)p4; (void)method; g_list_context = context; g_list_filter = p0; return &g_list;
 }
 __attribute__((noinline)) void *target_recycle(void *self, void *data, int32_t count, void *expiry, void *method) {
     PGR_NOP8(); ++g_recycle_calls; g_last_recycle_id = data ? static_cast<Data*>(data)->id : 0;
@@ -172,7 +175,7 @@ static void *runtime_invoke(void *method, void *obj, void **params, void **exc) 
         int32_t context = params && params[5] ? *static_cast<int32_t *>(params[5]) : -1;
         return call_list(obj, p0, p1, p2, p3, p4, context, &m_list);  // re-enter the hooked list target
     }
-    if (method == &m_count)    { g_box.klass = &c_int; g_box.v.i = g_list_count; return &g_box; }
+    if (method == &m_count)    { g_box.klass = &c_int; g_box.v.i = g_list_filter == &g_picker_filter ? 0 : g_list_count; return &g_box; }
     if (method == &m_get) {
         ++g_get_calls;
         int32_t i = params ? *static_cast<int32_t *>(params[0]) : 0;
@@ -267,7 +270,7 @@ static void pump_events() {
 // ---- scenarios -------------------------------------------------------------------
 static int scenario(int which) {
     const uint64_t tid = static_cast<uint64_t>(gettid());
-    pgrazor_items_config_v1 cfg = make_config(true);
+    pgrazor_items_config_v1 cfg = make_config(which != 34);  // 34 runs without lookup bindings
     if (g_api->install(&cfg) != PGR_ITEMS_OK) return 90;
 
     switch (which) {
@@ -655,6 +658,44 @@ static int scenario(int which) {
         if(g_quantity_calls!=expected+(which==31?1:0)||g_list_calls||g_get_calls)return 5;
         g_api->clear(tid);if(g_roots||g_bad_free)return 6;return 0;
     }
+    case 33: { // a game item picker's listing never narrows the cleanup listing; the main bag's does
+        g_sync_result = true; g_current = 8;
+        auto r = make_rules(true, 1);
+        g_api->tick(&r, 0, 2500, tid); pump_events();      // lookup builds the bag filters; no excess
+        if (g_list_calls || g_recycle_calls) return 1;
+        // The game lists items for a Pokemon-info picker (context 6) with its own narrow filter.
+        call_list(&g_service, &g_picker_filter, 0, &g_picker_filter, nullptr, nullptr, 6, &m_list);
+        g_current = 50;                                    // a reward pushed 101 over its cap
+        g_api->tick(&r, 1, 2500, tid); pump_events();
+        if (g_list_filter != &g_delegate0) return 2;       // cleanup still lists with the bag filters
+        if (g_recycle_calls != 1 || g_last_recycle_id != 101 || ev_con != 1) return 3;
+        // The main bag listing (context 1) still supplies the filters the cleanup adopts.
+        call_list(&g_service, &g_picker_filter, 0, &g_picker_filter, nullptr, nullptr, 1, &m_list);
+        g_list_filter = nullptr;
+        const int lists = g_list_calls;
+        g_api->tick(&r, 1, 2500, tid); pump_events();
+        if (g_list_calls != lists + 1 || g_list_filter != &g_picker_filter || g_recycle_calls != 1) return 4;
+        g_api->clear(tid);
+        if (g_roots || g_bad_free) return 5;
+        return 0;
+    }
+    case 34: { // without lookup bindings, only the main bag listing supplies the cleanup filters
+        g_sync_result = true; g_current = 50;
+        auto r = make_rules(true, 1);
+        g_api->tick(&r, 0, 2500, tid);                     // latch the Unity thread
+        const uint64_t bag_ready = snap().bag_ready_serial;
+        call_list(&g_service, &g_picker_filter, 0, &g_picker_filter, nullptr, nullptr, 6, &m_list);
+        if (snap().bag_ready_serial == bag_ready) return 5; // a picker listing still captures the service
+        g_api->tick(&r, 1, 2500, tid); pump_events();
+        if (g_list_calls || g_recycle_calls) return 1;     // service known, but no bag filters yet
+        call_list(&g_service, &g_delegate0, 0, &g_delegate1, nullptr, nullptr, 1, &m_list);
+        g_api->tick(&r, 1, 2500, tid); pump_events();
+        if (g_list_calls != 1 || g_list_filter != &g_delegate0) return 2;
+        if (g_recycle_calls != 1 || g_last_recycle_id != 101 || ev_con != 1) return 3;
+        g_api->clear(tid);
+        if (g_roots || g_bad_free) return 4;
+        return 0;
+    }
     default: return 0;
     }
 }
@@ -684,7 +725,7 @@ int main(int argc, char **argv) {
     bad = c; bad.result_address = bad.error_address;
     if (g_api->install(&bad) != PGR_ITEMS_ERR_DUP_HOOK) { std::puts("FAIL dup"); return 5; }
 
-    const int cases = 33;
+    const int cases = 35;
     for (int i = 0; i < cases; ++i) {
         if (i == 14 && !slow) continue;
         pid_t pid = fork();
@@ -701,6 +742,7 @@ int main(int argc, char **argv) {
                 "+ uncertain quarantine across generation, result failure block + generation "
                 "clear, reentrant clear + reentrant disable, nested new-epoch revoke, result "
                 "identity mismatch, stop-during-callback no confirm, scoped service acquire, "
+                "item-picker listings keep the bag filters, "
                 "foreign-thread no steal, root balance, immutable rebind, static/instance ABI, "
                 "config validation%s\n",
                 slow ? " + confirmation timeout" : " (timeout skipped; pass 'slow' to run it)");

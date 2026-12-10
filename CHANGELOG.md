@@ -13,6 +13,7 @@
 - **Item cleanup:** An item whose discard was refused or interrupted is tried again after 3 minutes. Before, that item was left alone until the game restarted, so it could pile up past its limit.
 - **Shiny Sniper:** Zorua is now skipped. A wild Zorua copies your buddy's look, so with a shiny buddy it showed as shiny and an ordinary one was caught.
 - **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
+- **Auto item transfer:** Items above their limits are now transferred even after you open a berry or potion menu. This fixes party challenge rewards getting stuck in the item bag. Thanks to weng and Faker for reporting this on Discord.
 
 ## v0.3.17
 

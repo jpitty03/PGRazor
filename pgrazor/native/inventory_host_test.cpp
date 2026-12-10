@@ -49,7 +49,7 @@ void *type(void *p){return p;}void *type_obj(void*){return &map_type;}void class
 void *virtual_method(void*,void *m){return m;}int string_length(void*){return 0;}const uint16_t *string_chars(void*){return nullptr;}
 #define PAD asm volatile("nop; nop; nop; nop; nop; nop; nop; nop":::"memory")
 __attribute__((noinline)) void init(void*,void*){PAD;++original_calls;}
-__attribute__((noinline)) void *list(void*,void*,int32_t,void*,void*,void*,void*){PAD;++original_calls;return nullptr;}
+__attribute__((noinline)) void *list(void*,void*,int32_t,void*,void*,void*,int32_t,void*){PAD;++original_calls;return nullptr;}
 __attribute__((noinline)) void *recycle(void*,void*,int32_t,void*,void*){PAD;++original_calls;return nullptr;}
 __attribute__((noinline)) void result(void*,void*,void*){PAD;++original_calls;}
 __attribute__((noinline)) void error(void*,void*,void*){PAD;++original_calls;asm volatile("nop");}
@@ -91,7 +91,7 @@ int inventory_run(int argc,char **argv){
  item_box.klass=const_cast<void*>(md.opt_classes[OC_INT]);item_response.klass=const_cast<void*>(md.opt_classes[OC_IRESPONSE]);
  p.incubator_enabled=p.incubator_allowed=0;p.item_enabled=p.item_allowed=1;p.lease_ms=2500;
  assert(api->update(&p)==0);
- decltype(&list) volatile list_call=&list;list_call(&item_service,nullptr,0,nullptr,nullptr,nullptr,nullptr);
+ decltype(&list) volatile list_call=&list;list_call(&item_service,nullptr,0,nullptr,nullptr,nullptr,1,nullptr); // the bag's own listing (MainMenu)
  item_quantity=0;auto empty=cleanup->request();assert(empty&&cleanup->pending(empty));
  assert(api->tick(gettid())==0);assert(!cleanup->pending(empty)&&item_lists==0&&!item_recycles);
  // A second unchanged empty pass must independently satisfy its new ticket.
