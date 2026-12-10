@@ -778,7 +778,8 @@ public final class Control {
     public static String catchChanceConfig(){
         Application app=hostApplication;
         boolean safari=app!=null&&dev.pgrazor.events.EventSettings.wildAutoBallSafari(app);
-        long cooldownMs=Math.max(0,Cooldown.remaining());
+        // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
+        long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
         return "C6|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its

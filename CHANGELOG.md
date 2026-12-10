@@ -12,6 +12,7 @@
 - **Auto Gym:** New options to place your lowest-CP Pokémon when none are tagged #Gym, and to feed berries to your defenders in gyms it comes near.
 - **Item cleanup:** An item whose discard was refused or interrupted is tried again after 3 minutes. Before, that item was left alone until the game restarted, so it could pile up past its limit.
 - **Shiny Sniper:** Zorua is now skipped. A wild Zorua copies your buddy's look, so with a shiny buddy it showed as shiny and an ordinary one was caught.
+- **PokéStop Tour:** Reward Pokémon are now caught while the teleport cooldown is running. Before, the catch waited for the cooldown and the Pokémon was left behind.
 - **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
 - **Item cleanup:** Items above their limits are now discarded even after you open a berry or potion menu.
 - **Export owned Pokémon:** The export now also lists each Pokémon's Dynamax or Gigantamax state, location background, tags, origin events and showcase entry. A new `pokemon-tags.json` lists your tags.
