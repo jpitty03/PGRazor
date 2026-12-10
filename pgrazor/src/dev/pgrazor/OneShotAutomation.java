@@ -10,7 +10,8 @@ public final class OneShotAutomation {
     private static double previousSpeed,incenseMeters=2625;
     private static boolean incense,remote,hold;
     private static int nanab,razz,pinapReserve;
-    private static boolean pinap;
+    private static boolean pinap,inventoryOnly;
+    public static synchronized void readDefenders(){startRemoteFeed(0,0,false,0);inventoryOnly=true;}
     private static String incenseMessage="Activate Daily Adventure Incense in game, then start a session.",remoteMessage="Ready";
     public static synchronized boolean incenseRunning(){return incense;}
     public static synchronized boolean remoteFeedRunning(){return remote;}
@@ -65,13 +66,13 @@ public final class OneShotAutomation {
         if(n<0||r<0||pr<0||n>1000||r>1000||pr>1000)throw new IllegalArgumentException("Reserves must be 0–1000.");
         ready();
         if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and VGP+ gym spinning before starting this batch.");
-        token++;nanab=n;razz=r;pinap=p;pinapReserve=pr;remote=true;remoteDeadline=SystemClock.elapsedRealtime()+1800000;
+        token++;inventoryOnly=false;nanab=n;razz=r;pinap=p;pinapReserve=pr;remote=true;remoteDeadline=SystemClock.elapsedRealtime()+1800000;
         remoteMessage="Finding your deployed defenders";
     }
     public static synchronized void stopRemoteFeed(){remote=false;remoteMessage="Stopping; any submitted feed will finish once.";}
     public static synchronized String config(){
         tick(false);
-        return "1|"+token+"|"+(remote?1:0)+"|"+nanab+"|"+razz+"|"+(pinap?1:0)+"|"+pinapReserve+"|"+(incense?1:0);
+        return "1|"+token+"|"+(remote?(inventoryOnly?2:1):0)+"|"+nanab+"|"+razz+"|"+(pinap?1:0)+"|"+pinapReserve+"|"+(incense?1:0);
     }
     public static synchronized void tick(boolean manual){
         if(incense){
@@ -88,6 +89,7 @@ public final class OneShotAutomation {
             JSONObject data=new JSONObject(detail);
             if(!Long.toString(token).equals(data.optString("token")))return;
             if("remote-gym".equals(kind)){
+                if(remote)DefenderStore.receive(Control.application(),data);
                 remoteMessage=data.optString("message","Waiting");
                 String phase=data.optString("phase");
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase))remote=false;

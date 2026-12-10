@@ -115,14 +115,14 @@ struct Session {
 Session session;
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 // Progress that is not a feed. An automatic pass only logs it: its status line belongs to Gym automation.
-void event(const char *phase,const std::string &message);
+void event(const char *phase,const std::string &message,const std::string &fields="{}");
 void note(const std::string &message){
  if(session.automatic())__android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Remote gyms: %s",message.c_str());
  else event("running",message);
 }
-void event(const char *phase,const std::string &message){
+void event(const char *phase,const std::string &message,const std::string &fields){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
- std::string json="{\"kind\":\"remote-gym\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"berries\":"+std::to_string(session.berries)+",\"dust\":"+std::to_string(session.dust)+",\"gyms\":"+std::to_string(session.visited.size())+"}";
+ std::string json="{\"kind\":\"remote-gym\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"berries\":"+std::to_string(session.berries)+",\"dust\":"+std::to_string(session.dust)+",\"gyms\":"+std::to_string(session.visited.size())+fields+"}";
  PgrRuntimeTransportString strings[]={{"remote-gym",10},{json.c_str(),uint32_t(json.size())}};
  if(tr->emit(19,nullptr,0,strings,2)!=0)session.canceled=true;
 }
@@ -175,7 +175,9 @@ void discover(){
  for(unsigned i=0;i<64;i++){
   if(!boxed<bool>(virtual_call(session.enumerator,h(H_INC_M_MOVE)),"System.Boolean")){
    virtual_call(session.enumerator,h(H_INC_M_DISPOSE));session.enumerator.reset();
-   note("Found "+std::to_string(session.targets.size())+" deployed defenders");return;
+   if(session.automatic()){note("Found "+std::to_string(session.targets.size())+" deployed defenders");return;}
+   event("inventory","Found "+std::to_string(session.targets.size())+" deployed defenders",
+         ",\"count\":"+std::to_string(session.targets.size()));return;
   }
   require(++session.scanned<=50000,"Pokemon inventory exceeded bound");
   Root pokemon(virtual_call(session.enumerator,h(H_INC_M_CURRENT)));if(!pokemon)continue;
@@ -183,6 +185,8 @@ void discover(){
   std::string gym=string(field<void*>(pokemon.get(),"deployedFortId_","System.String"));if(gym.empty())continue;
   uint64_t id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");if(!id)continue;
   require(session.targets.size()<100,"Deployed defender bound exceeded");session.targets.push_back({gym,id,id});
+  int species=field<int>(pokemon.get(),"pokemonId_","System.Int32");
+  event("defender","Reading deployed defenders",",\"gym\":"+quote(gym)+",\"id\":"+quote(std::to_string(id))+",\"species\":"+std::to_string(species));
  }
 }
 void expand_defenders(void *response,pgr_gym::History &history){
@@ -199,6 +203,10 @@ void expand_defenders(void *response,pgr_gym::History &history){
   Root motivated(field<void*>(row.get(),"MotivatedPokemon","Holoholo.Rpc.MotivatedPokemonProto"));if(!motivated)continue;
   Root pokemon(field<void*>(motivated.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));if(!pokemon)continue;
   uint64_t id=field<uint64_t>(pokemon.get(),"id_","System.UInt64");if(!id)continue;
+  if(id==anchor.anchor){
+   auto deployed=field<int64_t>(motivated.get(),"DeployMs","System.Int64");
+   event("placement","Read defender placement",",\"gym\":"+quote(anchor.gym)+",\"id\":"+quote(std::to_string(id))+",\"at\":"+std::to_string(deployed));
+  }
   if(field<int64_t>(motivated.get(),"FeedCooldownDurationMillis","System.Int64")>0)history.refuse(id,clock_ms());
   bool found=false;for(const auto &target:session.targets)if(target.id==id){found=true;break;}
   if(!found){require(session.targets.size()<256,"Defender batch bound");session.targets.push_back({anchor.gym,anchor.anchor,id});}
@@ -243,7 +251,7 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   // Turning it on (or starting Gym automation again) starts a pass at once.
   if(p.valid&&p.automatic!=auto_on){auto_on=p.automatic;auto_next=0;auto_errors=0;auto_skip.clear();}
   if(!session.active){
-   if(!p.valid||!p.allowed||p.command.mode!=1||p.command.token==finished_token)return;
+   if(!p.valid||!p.allowed||!(p.command.mode==1||p.command.mode==2)||p.command.token==finished_token)return;
    if(p.automatic&&clock_ms()<auto_next)return;
    owner=tid;md=metadata;require(md,"Shared metadata unavailable");
    auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");
@@ -259,7 +267,7 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    if(!p.valid&&!session.promise)return;  // the settings are being replaced right now
    if(p.valid&&p.automatic)session.command=p.command;  // the reserves can change during a pass
   }
-  if((!p.valid&&!session.automatic())||(p.valid&&!p.allowed)||(p.valid&&p.command.mode!=1)||(p.valid&&p.command.token!=session.command.token)||clock_ms()-session.started>=1800000)session.canceled=true;
+  if((!p.valid&&!session.automatic())||(p.valid&&!p.allowed)||(p.valid&&p.command.mode!=session.command.mode)||(p.valid&&p.command.token!=session.command.token)||clock_ms()-session.started>=1800000)session.canceled=true;
   // An automatic pass can last minutes: it checks once a second, and again right before each feed.
   const bool check=!session.automatic()||clock_ms()>=session.account_at;if(check)session.account_at=clock_ms()+1000;
   if(check&&player()!=session.account){finish("stopped","Account changed; any submitted feed is not retried");return;}
@@ -267,6 +275,7 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(session.promise){poll(*history);return;}
   if(session.canceled){finish("stopped","Batch stopped");return;}
   if(session.enumerator){discover();return;}
+  if(session.command.mode==2){finish("done","Defender inventory updated");return;}
   if(session.await_stock){
    if(stock(session.berry)>=session.stock){if(clock_ms()-session.since>15000)finish("error","Waiting for inventory update; batch stopped");return;}
    session.await_stock=false;
