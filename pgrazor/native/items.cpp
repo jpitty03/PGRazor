@@ -153,11 +153,12 @@ struct State {
     bool     have_generation = false;
     uint64_t rules_generation = 0;
     bool     invoking = false;                   // true while WE invoke list/recycle
-    // Definite game rejections: paused until a settings/generation change (JS parity).
+    // Definite game rejections: paused until a settings/generation change or kTimeoutRetryMs.
     int32_t  blocked[kMaxBlocked];
+    uint64_t blocked_until[kMaxBlocked];         // boottime ms the pause lifts
     int      blocked_count = 0;
     // UNCERTAIN outcomes (timeout / manual interference / managed exception / clear-with-pending):
-    // quarantined for the process lifetime, NEVER cleared by a generation change.
+    // quarantined for kTimeoutRetryMs, NEVER cleared by a generation change.
     int32_t  quar[kMaxQuar];
     uint64_t quar_until[kMaxQuar];               // 0 = for the process; else boottime ms it lifts
     int      quar_count = 0;
@@ -296,15 +297,18 @@ void set_has_candidate(bool v) { g_has_candidate.store(v ? 1u : 0u, std::memory_
 // --- quarantine sets (Unity thread) -----------------------------------------------
 // blocked[]: definite game rejections, cleared on a config generation change (JS parity).
 // quar[]:    uncertain outcomes, NEVER cleared by a generation change (fail-safe quarantine).
+// Both lift after kTimeoutRetryMs. One refused or interrupted recycle used to pause that item until
+// the game restarted, so a busy item such as Poke Balls piled up far past its limit.
 // Either set overflowing latches g_st.fail_closed so no further recycle is ever issued -- a full
 // quarantine set must never silently permit the next request.
 bool blocked_contains(int32_t id) {
     for (int i = 0; i < g_st.blocked_count; ++i) if (g_st.blocked[i] == id) return true;
     return false;
 }
-void blocked_add(int32_t id) {
+void blocked_add(int32_t id, uint64_t until) {
     if (id <= 0 || blocked_contains(id)) return;
     if (g_st.blocked_count >= kMaxBlocked) { g_st.fail_closed = true; note_fault(); return; }
+    g_st.blocked_until[g_st.blocked_count] = until;
     g_st.blocked[g_st.blocked_count++] = id;
 }
 void blocked_clear() { g_st.blocked_count = 0; }
@@ -319,11 +323,17 @@ void quar_add(int32_t id, uint64_t until = 0) {
     g_st.quar_until[g_st.quar_count] = until;
     g_st.quar[g_st.quar_count++] = id;
 }
-// A timeout's quarantine lifts after kTimeoutRetryMs: by then the game's request has long been
-// answered or dropped, and the next selection re-reads the bag count, so an amount that did go
-// through is not recycled again. Other uncertain outcomes stay quarantined for the process.
+// A pause lifts after kTimeoutRetryMs: by then the game's request has long been answered or
+// dropped, and the next selection re-reads the bag count, so an amount that did go through is not
+// recycled again.
 void quar_expire(uint64_t now) {
     int kept = 0;
+    for (int i = 0; i < g_st.blocked_count; ++i) {
+        if (g_st.blocked_until[i] && now >= g_st.blocked_until[i]) continue;
+        g_st.blocked[kept] = g_st.blocked[i]; g_st.blocked_until[kept] = g_st.blocked_until[i]; ++kept;
+    }
+    g_st.blocked_count = kept;
+    kept = 0;
     for (int i = 0; i < g_st.quar_count; ++i) {
         if (g_st.quar_until[i] && now >= g_st.quar_until[i]) continue;
         g_st.quar[kept] = g_st.quar[i]; g_st.quar_until[kept] = g_st.quar_until[i]; ++kept;
@@ -350,11 +360,11 @@ void release_filters() {
     for (int i = 0; i < 3; ++i) { void *h = g_st.filter_handles[i]; g_st.filter_handles[i] = nullptr; gc_free(h); }
     g_st.have_filters = false;
 }
-// Resolve the pending request: detach then free its bag root. quarantine=true permanently pins the
-// id (uncertain outcome) so a restart can never resubmit it; a reused bag address cannot confirm a
-// different RPC because the id is also quarantined and the old root is gone.
+// Resolve the pending request: detach then free its bag root. quarantine=true pins the id (uncertain
+// outcome) for kTimeoutRetryMs so a restart cannot resubmit it at once; a reused bag address cannot
+// confirm a different RPC because the id is also quarantined and the old root is gone.
 void clear_pending(bool quarantine) {
-    if (quarantine && g_st.pending.active) quar_add(g_st.pending.id);
+    if (quarantine && g_st.pending.active) quar_add(g_st.pending.id, boottime_ms() + kTimeoutRetryMs);
     void *h = g_st.pending.bag_handle;
     g_st.pending.bag_handle = nullptr;
     g_st.pending.active = false;
@@ -948,7 +958,7 @@ void *hook_recycle(void *self, void *data, int32_t count, void *expiry, void *me
     if (unity != 0 && current_tid() == unity && !g_st.invoking &&
         !g_stopping.load(std::memory_order_acquire)) {
         // Manual recycle by the player while a request is in flight: the outcome of OUR request is
-        // now UNKNOWN. Permanently quarantine the id and drop attribution (free the bag root) so no
+        // now UNKNOWN. Quarantine the id for kTimeoutRetryMs and drop attribution (free the bag root) so no
         // later callback and no restart can attribute or resubmit it, then back off.
         if (g_st.pending.active) { clear_pending(true); refresh_root_count(); }
         g_st.next_ms = boottime_ms() + kBackoffMs;
@@ -981,7 +991,7 @@ void hook_result(void *self, void *response, void *method) {
         g_st.pending.active && g_st.pending.gen == gen) {
         int32_t id = g_st.pending.id, amount = g_st.pending.amount;
         g_st.next_ms = g_st.scan_handle ? 0 : boottime_ms() + kSettleMs;
-        if (!ok) { clear_pending(false); blocked_add(id); emit_error(PGR_ITEMS_REASON_REJECTED, id, amount); }
+        if (!ok) { clear_pending(false); blocked_add(id, boottime_ms() + kTimeoutRetryMs); emit_error(PGR_ITEMS_REASON_REJECTED, id, amount); }
         else { clear_pending(false); emit_confirm(id, amount); }
         refresh_root_count();
     }
@@ -1005,7 +1015,7 @@ void hook_error(void *self, void *str, void *method) {
         int32_t id = g_st.pending.id, amount = g_st.pending.amount;
         g_st.next_ms = g_st.scan_handle ? 0 : boottime_ms() + kSettleMs;
         clear_pending(false);                              // definite game error -> settings-scoped
-        blocked_add(id);
+        blocked_add(id, boottime_ms() + kTimeoutRetryMs);
         emit_error(PGR_ITEMS_REASON_REJECTED, id, amount);
         refresh_root_count();
     }
