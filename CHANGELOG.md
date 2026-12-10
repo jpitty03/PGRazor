@@ -13,7 +13,13 @@
 - **Item cleanup:** An item whose discard was refused or interrupted is tried again after 3 minutes. Before, that item was left alone until the game restarted, so it could pile up past its limit.
 - **Shiny Sniper:** Zorua is now skipped. A wild Zorua copies your buddy's look, so with a shiny buddy it showed as shiny and an ordinary one was caught.
 - **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
-- **Auto item transfer:** Items above their limits are now transferred even after you open a berry or potion menu. This fixes party challenge rewards getting stuck in the item bag. Thanks to weng and Faker for reporting this on Discord.
+- **Item cleanup:** Items above their limits are now discarded even after you open a berry or potion menu.
+- **Export owned Pokémon:** The export now also lists each Pokémon's Dynamax or Gigantamax state, location background, tags, origin events and showcase entry. A new `pokemon-tags.json` lists your tags.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the item cleanup fix ([#61](https://github.com/jpitty03/PGRazor/pull/61)) and the export additions ([#41](https://github.com/jpitty03/PGRazor/pull/41)).
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the test fixes ([#66](https://github.com/jpitty03/PGRazor/pull/66)).
 
 ## v0.3.17
 
@@ -44,8 +50,6 @@
 - **Block non-shiny** (Catching > Throws): A wild, lure or incense Pokémon you tap on the map is checked first. If it isn't shiny, the encounter stays closed and a crossed-out ✨ appears above it.
 
 ### Improvements & fixes
-
-- **Export owned Pokémon:** `pokemon-dump.json` now also lists each Pokémon's Dynamax or Gigantamax state, location background, tag IDs, origin events, whether it is entered in a showcase, and whether the game marks it as strong. A new `pokemon-tags.json` lists your tags with their names and colors. If the game does not provide a detail, it is written as `null` or an empty list and the export message names it. The PvPoke CSV is unchanged.
 
 - VGP+ retries a failed PokéStop spin after a few seconds instead of skipping that stop for 5 minutes.
 - VGP+ no longer passes PokéStops by while it cleans the item bag, and a spun PokéStop no longer stays blue.
