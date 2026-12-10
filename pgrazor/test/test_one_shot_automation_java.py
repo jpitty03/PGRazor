@@ -41,6 +41,7 @@ public class JSONObject {
 }''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
     'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
+    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/GymAutomationSettings.java': 'package dev.pgrazor; public class GymAutomationSettings {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/SmartCatchSettings.java': 'package dev.pgrazor; public class SmartCatchSettings {public static boolean active;public static boolean gymSpinActive(){return active;}}',
     'dev/pgrazor/Control.java': '''package dev.pgrazor;
