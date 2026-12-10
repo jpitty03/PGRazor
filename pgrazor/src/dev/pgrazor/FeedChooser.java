@@ -19,7 +19,10 @@ final class FeedChooser {
                 else if (which == 2) PogoFeedDialog.show(activity); else HotRaidsDialog.show(activity);
             });
         DialogLifecycle.bind(activity, choose, null);
-        choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+        // The full dialog styling, not just the button colours: it is what gives the window its
+        // rounded surface. Without it the chooser opened on the platform's grey dialog background,
+        // alone among the map dialogs, which all sit on the app surface.
+        choose.setOnShowListener(d -> FeedTheme.styleButtons(choose));
         choose.show();
     }
 }
