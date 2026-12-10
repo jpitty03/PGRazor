@@ -326,7 +326,7 @@ public final class Control {
         return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
     }
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
-    public static String gymAutomationConfig(){return AutoGym.deploys()&&Cooldown.remaining()<=0?GymAutomationSettings.deployConfig():GymAutomationSettings.config();}
+    public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
     public static boolean automationReady(){return hostLive()&&active()&&itemAccessAllowed();}
     /** For automations that walk or teleport: they need Location spoofing. */

@@ -50,7 +50,7 @@ public final class GymAutomationSettings {
     public static void write(Properties p){preferences.write(p);}
     public static String config(){stopForCooldown();return preferences.config(SmartCatchSettings.gymSpinActive());}
     /** Defender placement for Auto Gym; the caller checks the cooldown. */
-    public static String deployConfig(){return preferences.deployOnlyConfig(SmartCatchSettings.gymSpinActive());}
+    public static String autoGymConfig(boolean deploy,boolean feed){return preferences.autoGymConfig(deploy,feed,SmartCatchSettings.gymSpinActive());}
     public static boolean enabled(){stopForCooldown();return (preferences.running()&&(preferences.deploy()||preferences.feed()))||SmartCatchSettings.gymSpinActive();}
     public static boolean running(){stopForCooldown();return preferences.running();}
     public static boolean feedEnabled(){stopForCooldown();return preferences.effectiveFeed();}
@@ -91,6 +91,9 @@ public final class GymAutomationSettings {
             guardReason="";status=backendStatus.startsWith("Paused:")?backendStatus:"Waiting for gym";return true;
         }
     }
+    /** Auto Gym shares the defender choice: #Gym-tagged first, lowest CP only when this is on. */
+    public static boolean fallback(){synchronized(lock){return preferences.fallback();}}
+    public static void setFallback(boolean on){set("Fallback",on);}
     private static void set(String key,Object value){
         synchronized(lock){
             boolean wasRunning=preferences.running();preferences.set(key,String.valueOf(value));

@@ -75,8 +75,8 @@ public class SettingsBackupRulesTest {
             JSONObject badRaid=valid();badRaid.getJSONObject("settings").put(invalid[0],invalid[1]);rejects(badRaid);
         }
         JSONObject gym=valid();gym.getJSONObject("settings").put("autoGymRadiusM","500").put("autoGymMaxGyms","0")
-            .put("autoGymWalk","false").put("autoGymDeploy","true");SettingsBackupRules.validate(gym);
-        for(String[] invalid:new String[][]{{"autoGymRadiusM","300"},{"autoGymMaxGyms","1001"},{"autoGymWalk","yes"},{"autoGymDeploy","1"}}){
+            .put("autoGymWalk","false").put("autoGymDeploy","true").put("autoGymFeed","true");SettingsBackupRules.validate(gym);
+        for(String[] invalid:new String[][]{{"autoGymRadiusM","300"},{"autoGymMaxGyms","1001"},{"autoGymWalk","yes"},{"autoGymDeploy","1"},{"autoGymFeed","on"}}){
             JSONObject badGym=valid();badGym.getJSONObject("settings").put(invalid[0],invalid[1]);rejects(badGym);
         }
         JSONObject buddyOrder=valid();buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","708,703,701");SettingsBackupRules.validate(buddyOrder);
