@@ -10,6 +10,14 @@ int main(){
  const char *v2="2;0;0;0;50;50;1";assert(parse(v2,strlen(v2),s)&&s.spin&&!s.deploy&&!s.feed);
  for(auto bad:{"2;0;0;0;50;50;2","1;0;0;0;50;50;1","2;0;0;0;50;50;1;0"})assert(!parse(bad,strlen(bad),s)&&!s.spin);
  assert(parse(p,strlen(p),s)&&!s.spin);assert(berry(51,100,s)==703);assert(berry(50,11,s)==701);assert(!berry(50,10,s));
+ {Settings t;auto read=[&](const std::string &text){return parse(text.data(),text.size(),t);};
+  assert(read("2;1;1;0;50;50;0")&&t.tag=="Gym"&&!t.remote);
+  assert(read("3;1;1;0;50;60;1;1;#trash")&&t.deploy&&t.feed&&!t.fallback&&t.nanab==50&&t.razz==60&&t.spin&&t.remote&&t.tag=="#trash");
+  assert(read("3;0;0;0;50;50;0;0;a;b \xc3\xa9")&&t.tag=="a;b \xc3\xa9"&&!t.remote);
+  assert(read("3;1;1;1;1000;1000;1;1;"+std::string(64,'x'))&&t.tag.size()==64);
+  for(const std::string bad:{std::string("3;1;1;0;50;50;0;1"),std::string("3;1;1;0;50;50;0;1;"),std::string("3;1;1;0;50;50;0;2;Gym"),std::string("3;1;1;0;50;50;0;10;Gym"),
+      std::string("3;1;1;0;50;50;0;;Gym"),std::string("3;1;1;0;50;50;1;Gym"),std::string("3;1;1;0;50;1001;0;1;Gym"),std::string("3;1;1;0;50;50;2;1;Gym"),std::string("3;1;1;0;50;50;0;1;a|b"),
+      std::string("3;1;1;0;50;50;0;1;a\nb"),std::string("3;1;1;0;50;50;0;1;\xc3"),"3;1;1;0;50;50;0;1;"+std::string(65,'x'),std::string("3;"),std::string("3;;;;;;;;x")})assert(!read(bad)&&!t.deploy&&!t.remote);}
  Settings d;d.deploy=true;assert(deploy_first(d,1,true)&&deploy_first(d,6,true));
  for(int slots:{-1,0,7})assert(!deploy_first(d,slots,true));assert(!deploy_first(d,3,false));d.deploy=false;assert(!deploy_first(d,3,true));
  std::vector<Defender> c={{1,1,10,true,false,false},{2,2,20,true,true,false},{3,3,5,false,true,false},{4,4,1,true,false,true}};

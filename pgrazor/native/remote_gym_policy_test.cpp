@@ -19,5 +19,8 @@ int main(){using namespace pgr_remote_gym;Command c;
  assert(!h.feed_attempt(42,11));assert(h.feed_allowed(42,10+FeedHistory::kWindowMs));
  h=FeedHistory{};for(unsigned i=1;i<=10;i++)assert(h.feed_attempt(i,100));assert(!h.feed_attempt(11,100));
  h.refuse(1,101);assert(!h.feed_allowed(1,102));assert(h.feed_allowed(1,101+FeedHistory::kWindowMs));
+ // Automatic passes: errors back off, declined defenders rest.
+ assert(error_gap(0)==60000&&error_gap(1)==60000&&error_gap(2)==120000&&error_gap(6)==1920000&&error_gap(1000)==1920000);
+ assert(decline_gap("Defender is full")==1800000&&decline_gap("Feeding limit reached")==1800000&&decline_gap("Active raid")==600000&&decline_gap(nullptr)==600000);
  std::puts("PASS remote_gym policy: command bounds, reserves, berry order, attempt limits");
 }

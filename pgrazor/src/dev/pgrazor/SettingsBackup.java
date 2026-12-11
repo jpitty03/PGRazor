@@ -68,10 +68,16 @@ final class SettingsBackup {
             String message;
             try{
                 if(request==EXPORT){
-                    byte[] bytes=snapshot(activity).toString(2).getBytes(StandardCharsets.UTF_8);
-                    if(bytes.length>LIMIT)throw new IOException("Backup is too large");
-                    try(OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot open destination");out.write(bytes);}
-                    message="Settings exported.";
+                    boolean written=false;
+                    try{
+                        JSONObject backup=snapshot(activity);List<String> skipped=SettingsBackupRules.removeInvalid(backup);SettingsBackupRules.validate(backup);
+                        byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
+                        if(bytes.length>LIMIT)throw new IOException("Backup is too large");
+                        try(OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot open destination");out.write(bytes);}
+                        written=true;
+                        message=skipped.isEmpty()?"Settings exported.":"Settings exported, except: "+String.join(", ",skipped);
+                        if(!skipped.isEmpty())Control.event("settings-backup","skipped "+String.join(",",skipped));
+                    }finally{if(!written)discard(uri);}
                 }else{
                     JSONObject document;
                     try(InputStream in=activity.getContentResolver().openInputStream(uri)){
@@ -82,11 +88,17 @@ final class SettingsBackup {
                     }
                     restore(activity,document);message="Settings restored. Return to the game to use them. VGP is off.";
                 }
-            }catch(Exception e){message="Backup failed: "+(e.getMessage()==null?"Invalid file or storage unavailable":e.getMessage());}
+            }catch(Exception e){Control.event("settings-backup","failed: "+e);message="Backup failed: "+(e.getMessage()==null?"Invalid file or storage unavailable":e.getMessage());}
             final String text=message;activity.runOnUiThread(()->{busy=false;if(activity.isFinishing()||activity.isDestroyed())return;status.setText(text);export.setEnabled(true);restore.setEnabled(true);back.setEnabled(true);});
         },"pgrazor-settings-backup").start();
     }
+    /** The picker has already created the file: a failed export must not leave an empty one that looks like a backup. */
+    private void discard(Uri uri){
+        if(!"content".equals(uri.getScheme()))return;
+        try{android.provider.DocumentsContract.deleteDocument(activity.getContentResolver(),uri);}catch(Exception kept){}
+    }
     boolean isBusy(){return busy;}
+    /** The current settings as they are, unchecked: an import also uses this to undo itself. */
     private static synchronized JSONObject snapshot(Context context)throws Exception{
         JSONObject result=new JSONObject();result.put("format","PGRazor settings");result.put("version",1);result.put("speedKmh",Control.engine.speedKmh);
         JSONObject settings=new JSONObject();Properties p=Control.exportSettings();
@@ -94,7 +106,7 @@ final class SettingsBackup {
         JSONObject prefs=new JSONObject();for(int i=0;i<SCOPES.length;i++){
             Map<String,?> all=AccountProfiles.preferences(context,SCOPES[i]).getAll();JSONObject group=new JSONObject();
             for(String key:KEYS[i])if(all.containsKey(key))group.put(key,all.get(key));prefs.put(SCOPES[i],group);
-        }result.put("preferences",prefs);SettingsBackupRules.validate(result);return result;
+        }result.put("preferences",prefs);return result;
     }
     private static void writeGroup(Context c,String scope,JSONObject data,String[] keys)throws Exception{
         SharedPreferences.Editor edit=AccountProfiles.preferences(c,scope).edit();for(String key:keys)edit.remove(key);
