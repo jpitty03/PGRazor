@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
+- **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
+- **Quick menu:** the floating menu widens with the screen, scrolls within the safe area, and keeps the walk speed readable at large font sizes.
+- Settings search and every existing setting keep their current behavior and layout contracts.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)
@@ -115,11 +122,6 @@
 - Thanks to [@7sarus](https://github.com/7sarus) for the VGP status overlay switch ([#46](https://github.com/jpitty03/PGRazor/pull/46)), joystick size ([#32](https://github.com/jpitty03/PGRazor/pull/32)) and the Root installer status and log ([#54](https://github.com/jpitty03/PGRazor/pull/54)).
 - Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the joystick redesign ([#48](https://github.com/jpitty03/PGRazor/pull/48)).
 - Thanks to [@voidfrz](https://github.com/voidfrz) for the VGP+ auto off/on triggers ([#37](https://github.com/jpitty03/PGRazor/pull/37)).
-
-- **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
-- **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
-- **Quick menu:** the floating menu widens with the screen, scrolls within the safe area, and keeps the walk speed readable at large font sizes.
-- Settings search and every existing setting keep their current behavior and layout contracts.
 
 ## v0.3.14
 
