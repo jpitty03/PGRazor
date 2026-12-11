@@ -2742,7 +2742,9 @@ static int api_tick(uint64_t proven_tid) {
   pump_transfer_events(os_tid, 0);
   PGR_LAP(lap,"transfer_events");
   // Publish exclusive ownership before the bird guard can invoke OnTap.
-  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_block||max_block);
+  // A walking automation's travel between stops leaves map taps to the player, as it does VGP+.
+  const bool travel_window=(rocket_block||max_block)&&!rocket_vgp_block;
+  pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_vgp_block,travel_window);
   PGR_LAP(lap,"map_auto_throw");
   tick_map_catch_marker(os_tid, now, rem_lease);
   PGR_LAP(lap,"map_catch_marker");

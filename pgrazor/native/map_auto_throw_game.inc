@@ -13,7 +13,11 @@ bool map_vgp_busy(){
     PgrVgpControllerSample sample{};sample.version=1;sample.size=sizeof(sample);
     return api->sample(&sample)!=0||sample.phase!=PGR_VGC_PH_NONE;
 }
+// A walking Auto Rocket, Auto Max or Auto Gym session holds the command slot for its whole run, but
+// between its stops the map is free (the same window VGP+ catches in): a tap is caught on the map then.
+bool map_window=false;
 bool map_command_free(){
+    if(map_window)return true;
     auto tr=transport();char command[1280]{};uint32_t n=0;
     return tr&&tr->get_string(12,command,sizeof(command),&n)==0&&n<sizeof(command)&&map_command_idle(command,n);
 }
