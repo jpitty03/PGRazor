@@ -2,7 +2,6 @@
 #include "pulse_perf.h"
 #include "scene_cache.h"
 #include "auto_throw.h"
-#include "map_auto_throw.h"
 #include "vgp_controller.h"
 extern int pgrazor_hook(void*,void*,void**);
 #include "auto_throw_values.h"
@@ -37,12 +36,15 @@ extern int pgrazor_hook(void*,void*,void**);
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
 // auto_rocket.cpp (weak: a build without Auto Rocket has no session keeping its catches).
 extern "C" int pgr_auto_rocket_keeps_catches() __attribute__((weak));
+// map_catch.cpp: hands a confirmed catch to the transfer rules (1 handed off, 0 not yet, -1 kept).
+extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid) __attribute__((weak));
 
 // Auto-Raid runs on the proven Unity main thread. Java owns explicit session tokens,
 // settings and movement; this controller owns discovery, authorized local pass selection,
 // lobby decisions and confirmed battle/catch outcomes. Transport/account/lifecycle loss
 // revokes game work. Managed objects are rooted only for the active session.
-// Game adapters live in auto_raid_game_map.inc and auto_raid_game_catch.inc.
+// Game adapters live in auto_raid_game_map.inc and auto_raid_game_catch.inc; il2cpp helpers in
+// managed_helpers.inc and the capture/berry primitives in catch_helpers.inc (both shared with map_catch.cpp).
 // auto_throw_game.inc shares the capture primitive with the separately controlled
 // manual encounter loop in auto_throw_controller.inc, using these same rooted helpers.
 // fixture tests replace those adapters and do not establish live binding correctness.
@@ -51,27 +53,14 @@ namespace {
 
 using namespace pgr_shared_meta;
 
-struct Failure {
-    std::string where;
-};
+#include "managed_helpers.inc"
 
-void require(bool ok, const char* where) {
-    if (!ok) throw Failure{where};
-}
-
-template <class F>
-F fn(const void* p) {
-    require(p != nullptr, "missing runtime export");
-    return reinterpret_cast<F>(const_cast<void*>(p));
-}
-
-PgrBootBinding boot{};
-const PgrSharedMetadataOutput* md = nullptr;
 uint64_t owner = 0;
 bool busy = false;
 bool boot_ready = false;
 
 constexpr int64_t kHeartbeatIntervalMs    = 4500;  // <= 5000ms so Java never expires 45s silence
+constexpr int64_t kRaidLobbyReportMs      = 15000; // lobby size for the live map (Java sends on changes, at most once a minute otherwise)
 constexpr int64_t kDiscoveryScanMs        = 1500;
 constexpr int64_t kVerifyPassStepMs       = 100;
 constexpr int64_t kActionStepMs           = 500;
@@ -95,75 +84,11 @@ constexpr int64_t kThrowCadenceMs         = 1200;
 constexpr int     kMaxRaidThrows          = 24;
 constexpr int     kMaxPassCurrencyCycles  = 4;
 
-int64_t test_clock_override_ms = 0;
-
-int64_t clock_ms() {
-    if (test_clock_override_ms > 0) return test_clock_override_ms;
-    timespec t{};
-    if (clock_gettime(CLOCK_BOOTTIME, &t) != 0) {
-        clock_gettime(CLOCK_MONOTONIC, &t);
-    }
-    return static_cast<int64_t>(t.tv_sec) * 1000LL + static_cast<int64_t>(t.tv_nsec) / 1000000LL;
-}
-
 int64_t wall_clock_ms() {
     if (test_clock_override_ms > 0) return test_clock_override_ms;
     timespec t{};
     if (clock_gettime(CLOCK_REALTIME, &t) != 0) return clock_ms();
     return static_cast<int64_t>(t.tv_sec) * 1000LL + static_cast<int64_t>(t.tv_nsec) / 1000000LL;
-}
-
-// RAII GC root wrapper — never retain raw managed pointers across ticks or safepoints.
-struct Root {
-    uintptr_t h = 0;
-    Root() = default;
-    explicit Root(void* v) {
-        if (v) {
-            h = fn<uintptr_t (*)(void*, int)>(boot.runtime.gchandle_new)(v, 0);
-            require(h != 0, "GC root allocation failed");
-        }
-    }
-    Root(const Root&) = delete;
-    Root& operator=(const Root&) = delete;
-    Root(Root&& r) noexcept : h(r.h) { r.h = 0; }
-    Root& operator=(Root&& r) noexcept {
-        if (this != &r) {
-            reset();
-            h = r.h;
-            r.h = 0;
-        }
-        return *this;
-    }
-    ~Root() { reset(); }
-    void reset() {
-        if (h) {
-            uintptr_t old = h;
-            h = 0;
-            if (boot.runtime.gchandle_free) {
-                reinterpret_cast<void (*)(uintptr_t)>(boot.runtime.gchandle_free)(old);
-            }
-        }
-    }
-    void* get() const {
-        return (h && boot.runtime.gchandle_get_target)
-                   ? reinterpret_cast<void* (*)(uintptr_t)>(boot.runtime.gchandle_get_target)(h)
-                   : nullptr;
-    }
-    explicit operator bool() const { return get() != nullptr; }
-};
-
-const PgrRuntimeTransportApi* transport() {
-    return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
-}
-
-std::string json_quote(const std::string& s) {
-    std::string out = "\"";
-    for (unsigned char c : s) {
-        if (c == '"' || c == '\\') out += '\\';
-        if (c >= 32) out += static_cast<char>(c);
-    }
-    out += '"';
-    return out;
 }
 
 void emit_raw_event(const std::string& json) {
@@ -180,7 +105,7 @@ struct TransportPermission {
     bool snapshot_coherent = false; // sample A and Z both fresh, non-faulted, equal seq
     bool retry_snapshot = false; // Fresh host update overlapped the read; do no game work this tick.
     bool empty_command = false;     // coherent snapshot with empty slot-12 command (revoked)
-    bool valid = false;             // coherent snapshot + valid R1/R2/R3 command
+    bool valid = false;             // coherent snapshot + valid R1..R4 command
     bool foreground = false;        // bool 3: app active in foreground
     bool item_access = false;       // bool 16: map itemAccessReady
     bool has_coords = false;        // valid player coordinates in doubles 0, 1
@@ -198,7 +123,7 @@ TransportPermission read_permission() {
     PgrRuntimeTransportSample a{}, z{};
     if (tr->sample(&a) != 0 || !a.snapshot_fresh || a.fault) return p;
 
-    char raw[1280]{};
+    char raw[pgr_auto_raid::kMaxCommandBytes + 128]{};
     uint32_t raw_len = 0;
     if (tr->get_string(12, raw, sizeof(raw), &raw_len) != 0 || raw_len >= sizeof(raw)) {
         return p;
@@ -305,6 +230,8 @@ struct ActiveSession {
     int64_t last_dialogue_tap_ms = 0;
     int64_t last_tap_ms = 0;
     int64_t last_heartbeat_ms = 0;
+    int64_t last_raid_lobby_ms = 0;  // its own clock: the general heartbeat is also reset between lobby polls
+    std::string raid_lobby_key;      // the raid (target_key) whose lobby size was last reported
     int64_t lobby_entered_ms = 0;
     int64_t promise_started_ms = 0;
     int throws_made = 0;
@@ -357,6 +284,8 @@ struct ActiveSession {
         last_dialogue_tap_ms = 0;
         last_tap_ms = 0;
         last_heartbeat_ms = 0;
+        last_raid_lobby_ms = 0;
+        raid_lobby_key.clear();
         lobby_entered_ms = 0;
         promise_started_ms = 0;
         throws_made = 0;
@@ -387,6 +316,21 @@ void emit_status(uint64_t token, const char* phase, const std::string& message, 
         session.last_message = message;
         session.last_heartbeat_ms = clock_ms();
     }
+}
+
+// The lobby's player count for the live map's raid list (LiveShare reports it only while sharing).
+bool emit_raid_lobby(int players) {
+    const pgr_auto_raid::RaidCandidate& t = session.target;
+    const PgrRuntimeTransportApi* tr = transport();
+    if (!tr || !tr->emit || t.fort_id.empty() || players <= 0 || t.end_ms <= 0) return false;
+    char buf[192]{};
+    std::snprintf(buf, sizeof(buf), ",\"lat\":%.7f,\"lon\":%.7f,\"battle\":%lld,\"end\":%lld,\"boss\":%d,\"players\":%d}",
+                  t.latitude, t.longitude, static_cast<long long>(t.battle_ms), static_cast<long long>(t.end_ms),
+                  t.boss_pokemon_id, players);
+    const std::string json = "{\"fort\":" + json_quote(t.fort_id) + buf;
+    PgrRuntimeTransportString strs[2] = {{"raid-lobby", 10}, {json.c_str(), static_cast<uint32_t>(json.size())}};
+    tr->emit(19, nullptr, 0, strs, 2);
+    return true;
 }
 
 void emit_travel(uint64_t token, uint64_t travel_seq, double lat, double lon, const std::string& message, int completed) {
@@ -494,260 +438,11 @@ struct RuntimeAdapter {
 
 RuntimeAdapter* g_test_adapter = nullptr;
 
-// --- Real IL2CPP Reflection Implementation ---
-void* exp_sym(const char* name) {
-    std::string full = std::string("il2cpp_") + name;
-    void* p = boot.handle ? dlsym(boot.handle, full.c_str()) : nullptr;
-    require(p != nullptr, name);
-    return p;
-}
-
-void* obj_klass(void* o) {
-    require(o != nullptr, "null managed object");
-    return fn<void* (*)(void*)>(boot.runtime.object_get_class)(o);
-}
-
-std::string klass_name_of(void* k) {
-    require(k != nullptr, "null class");
-    const char* s = fn<const char* (*)(void*)>(exp_sym("class_get_name"))(k);
-    return s ? std::string(s) : std::string();
-}
-
-std::string obj_class_name(void* o) {
-    return klass_name_of(obj_klass(o));
-}
-
-void* resolve_class_optional(const char* ns, const char* name) {
-    static std::map<std::string, void*> cache;
-    const std::string key = std::string(ns ? ns : "") + "." + (name ? name : "");
-    auto it = cache.find(key);
-    if (it != cache.end()) return it->second;
-
-    const auto* api = static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));
-    require(api != nullptr, "metadata API unavailable");
-    PgrMetaClassQuery q{};
-    q.version = 1;
-    q.size = sizeof(q);
-    q.name_space = ns;
-    q.name = name;
-    q.canonical_match = PGR_MD_MATCH_EXACT;
-    PgrMetaClassResult out{};
-    if (api->resolve_class(&q, &out) != 0 || !out.klass) {
-        return nullptr;
-    }
-    void* k = const_cast<void*>(out.klass);
-    cache[key] = k;
-    return k;
-}
-
-void* resolve_class(const char* ns, const char* name) {
-    void* k = resolve_class_optional(ns, name);
-    if(!k)throw Failure{std::string(ns)+"."+name+" class unavailable"};
-    return k;
-}
-
 void* resolve_raid_class(const char* name) {
     if (void* k = resolve_class_optional("Niantic.Holoholo.Raid", name)) return k;
     if (void* k = resolve_class_optional("Niantic.Holoholo.Raid.Internal", name)) return k;
     require(false, name);
     return nullptr;
-}
-
-std::string type_name_of(const void* type) {
-    require(type != nullptr, "null type");
-    char* p = fn<char* (*)(const void*)>(boot.meta.type_get_name)(type);
-    require(p != nullptr, "type_get_name failed");
-    std::string s(p);
-    fn<void (*)(void*)>(boot.meta.mem_free)(p);
-    return s;
-}
-
-void* find_method_in_hierarchy(void* k, const char* name, int argc) {
-    auto get_m = fn<void* (*)(void*, const char*, int)>(boot.meta.class_get_method_from_name);
-    auto get_p = fn<void* (*)(void*)>(exp_sym("class_get_parent"));
-    for (int depth = 0; k && depth < 16; ++depth, k = get_p(k)) {
-        if (void* m = get_m(k, name, argc)) {
-            if (fn<unsigned (*)(void*)>(boot.meta.method_get_param_count)(m) == static_cast<unsigned>(argc)) {
-                return m;
-            }
-        }
-    }
-    return nullptr;
-}
-
-void* require_method(void* k, const char* name, int argc) {
-    void* m = find_method_in_hierarchy(k, name, argc);
-    if(!m)throw Failure{klass_name_of(k)+"."+name+" ("+std::to_string(argc)+" arguments) unavailable"};
-    return m;
-}
-
-void* invoke_method(void* m, void* obj, void** args = nullptr) {
-    require(m != nullptr, "null method");
-    void* ex = nullptr;
-    void* res = fn<void* (*)(void*, void*, void**, void**)>(boot.runtime.runtime_invoke)(m, obj, args, &ex);
-    if(ex){
-        Root exception(ex);
-        const char* name=fn<const char*(*)(void*)>(boot.meta.method_get_name)(m);
-        void* declaring=fn<void*(*)(void*)>(boot.meta.method_get_class)(m);
-        char detail[512]{};
-        auto format=reinterpret_cast<void(*)(void*,char*,int)>(dlsym(boot.handle,"il2cpp_format_exception"));
-        if(format)format(exception.get(),detail,sizeof(detail));
-        throw Failure{klass_name_of(declaring)+"."+(name?name:"?")+" threw: "+(detail[0]?detail:"managed exception")};
-    }
-    return res;
-}
-
-void* call_obj(void* obj, const char* name, int argc = 0, void** args = nullptr) {
-    return invoke_method(require_method(obj_klass(obj), name, argc), obj, args);
-}
-
-template <class T>
-T unbox_val(void* boxed) {
-    require(boxed != nullptr, "null boxed value");
-    void* klass=obj_klass(boxed);int alignment=0;
-    require(fn<bool(*)(void*)>(boot.meta.class_is_valuetype)(klass) &&
-            fn<int(*)(void*,int*)>(boot.meta.class_value_size)(klass,&alignment)==sizeof(T),"Boxed return type size mismatch");
-    void* p = fn<void* (*)(void*)>(boot.runtime.object_unbox)(boxed);
-    require(p != nullptr, "object_unbox failed");
-    T v{};
-    std::memcpy(&v, p, sizeof(T));
-    return v;
-}
-
-std::string read_managed_string(void* str_obj) {
-    if (!str_obj) return {};
-    require(obj_klass(str_obj) == resolve_class("System", "String"), "expected System.String");
-    int len = fn<int (*)(void*)>(exp_sym("string_length"))(str_obj);
-    require(len >= 0 && len <= 1024, "string length out of bounds");
-    const uint16_t* chars = fn<const uint16_t* (*)(void*)>(boot.runtime.string_chars)(str_obj);
-    std::string out;
-    out.reserve(static_cast<size_t>(len));
-    for (int i = 0; i < len; ++i) {
-        uint32_t c = chars[i];
-        if (c >= 0xd800 && c < 0xdc00 && i + 1 < len && chars[i + 1] >= 0xdc00 && chars[i + 1] < 0xe000) {
-            c = 0x10000 + ((c - 0xd800) << 10) + (chars[i + 1] - 0xdc00);
-            ++i;
-        } else if (c >= 0xd800 && c < 0xe000) {
-            c = 0xfffd;
-        }
-        if (c < 0x80) {
-            out += static_cast<char>(c);
-        } else if (c < 0x800) {
-            out += static_cast<char>(0xc0 | (c >> 6));
-            out += static_cast<char>(0x80 | (c & 63));
-        } else if (c < 0x10000) {
-            out += static_cast<char>(0xe0 | (c >> 12));
-            out += static_cast<char>(0x80 | ((c >> 6) & 63));
-            out += static_cast<char>(0x80 | (c & 63));
-        } else {
-            out += static_cast<char>(0xf0 | (c >> 18));
-            out += static_cast<char>(0x80 | ((c >> 12) & 63));
-            out += static_cast<char>(0x80 | ((c >> 6) & 63));
-            out += static_cast<char>(0x80 | (c & 63));
-        }
-    }
-    return out;
-}
-
-void* find_field_by_type_and_offset(void* k, const char* expected_type, size_t expected_offset = 0) {
-    const std::string owner_name=klass_name_of(k);
-    auto get_fields = fn<void* (*)(void*, void**)>(exp_sym("class_get_fields"));
-    auto get_flags  = fn<int (*)(void*)>(boot.meta.field_get_flags);
-    auto get_type   = fn<void* (*)(void*)>(boot.meta.field_get_type);
-    auto get_offset = fn<size_t (*)(void*)>(boot.meta.field_get_offset);
-    auto get_parent = fn<void* (*)(void*)>(exp_sym("class_get_parent"));
-
-    void* matched = nullptr;
-    int match_count = 0;
-    for (int depth = 0; k && depth < 12; ++depth, k = get_parent(k)) {
-        void* iter = nullptr;
-        while (void* f = get_fields(k, &iter)) {
-            if (get_flags(f) & 0x10) continue; // skip static fields
-            const std::string tname = type_name_of(get_type(f));
-            if (tname != expected_type) continue;
-            if (expected_offset != 0 && get_offset(f) != expected_offset) continue;
-            matched = f;
-            ++match_count;
-        }
-        if (match_count == 1) return matched;
-    }
-    if(match_count!=1||!matched)throw Failure{owner_name+" field type "+expected_type+" at offset "+std::to_string(expected_offset)+" unavailable or ambiguous"};
-    return matched;
-}
-
-void* find_field_by_name_checked(void* k, const char* field_name, const char* expected_type = nullptr) {
-    const std::string owner_name=klass_name_of(k);
-    auto get_field  = fn<void* (*)(void*, const char*)>(boot.meta.class_get_field_from_name);
-    auto get_flags  = fn<int (*)(void*)>(boot.meta.field_get_flags);
-    auto get_type   = fn<void* (*)(void*)>(boot.meta.field_get_type);
-    auto get_parent = fn<void* (*)(void*)>(exp_sym("class_get_parent"));
-
-    for (int depth = 0; k && depth < 12; ++depth, k = get_parent(k)) {
-        if (void* f = get_field(k, field_name)) {
-            require((get_flags(f) & 0x10) == 0, field_name);
-            if (expected_type) {
-                const auto actual=type_name_of(get_type(f));
-                if(actual!=expected_type)throw Failure{owner_name+"."+field_name+" type mismatch: expected "+expected_type+", got "+actual};
-            }
-            return f;
-        }
-    }
-    throw Failure{owner_name+"."+field_name+" field unavailable"};
-    return nullptr;
-}
-
-template <class T>
-T read_field_val(void* obj, void* field_info) {
-    require(obj != nullptr && field_info != nullptr, "null field read");
-    T v{};
-    fn<void (*)(void*, void*, void*)>(boot.runtime.field_get_value)(obj, field_info, &v);
-    return v;
-}
-
-int read_enum_literal(void* enum_klass, const char* literal_name) {
-    void* f = fn<void* (*)(void*, const char*)>(boot.meta.class_get_field_from_name)(enum_klass, literal_name);
-    require(f != nullptr, literal_name);
-    require((fn<int (*)(void*)>(boot.meta.field_get_flags)(f) & 0x8050) == 0x8050, literal_name);
-    int v = 0;
-    fn<void (*)(void*, void*)>(boot.runtime.field_static_get_value)(f, &v);
-    return v;
-}
-
-bool unity_obj_alive(void* obj) {
-    if (!obj) return false;
-    Root rooted(obj);
-    void* unity_class=resolve_class("UnityEngine","Object");
-    if (!fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(unity_class,obj_klass(rooted.get()))) return false;
-    void* alive_m = (md && md->methods[5])
-                        ? const_cast<void*>(md->methods[5])
-                        : require_method(resolve_class("UnityEngine", "Object"), "op_Implicit", 1);
-    void* args[] = {rooted.get()};
-    return unbox_val<bool>(invoke_method(alive_m, nullptr, args));
-}
-
-Root type_object_of(void* klass) {
-    void* t = fn<void* (*)(void*)>(boot.meta.class_get_type)(klass);
-    require(t != nullptr, "class_get_type");
-    return Root(fn<void* (*)(void*)>(exp_sym("type_get_object"))(t));
-}
-
-Root resolve_di_service(const char* ns, const char* name) {
-    require(md != nullptr, "shared metadata unavailable");
-    void* map_k   = const_cast<void*>(md->opt_handles[H_IL_MAP]);
-    void* find_m  = const_cast<void*>(md->opt_handles[H_IL_FIND_M]);
-    void* cont_m  = const_cast<void*>(md->opt_handles[H_IL_CONTAINER_M]);
-    void* res_m   = const_cast<void*>(md->opt_handles[H_IL_RESOLVE_M]);
-    require(map_k && find_m && cont_m && res_m, "DI container lookup handles missing");
-
-    Root map_ctx(pgr_scene_map(map_k, find_m));
-    if (!map_ctx || !unity_obj_alive(map_ctx.get())) return {};
-
-    Root container(invoke_method(cont_m, map_ctx.get()));
-    if (!container) return {};
-
-    Root target_type = type_object_of(resolve_class(ns, name));
-    void* res_args[] = {target_type.get()};
-    return Root(invoke_method(res_m, container.get(), res_args));
 }
 
 Root find_live_unity_object(void* klass) {
@@ -797,6 +492,7 @@ Root find_tick_encounter_gui() {
 void real_validate_catch_bindings();
 // Live map catch record for a confirmed capture (defined below, after the catch controllers).
 void live_catch_record(void* response,void* target,const char* kind=nullptr);
+#include "catch_helpers.inc"
 #include "auto_raid_game_map.inc"
 #include "auto_throw_game.inc"
 #include "auto_raid_game_catch.inc"
@@ -851,7 +547,8 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
 }
 
 void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, int64_t now_ms) {
-    const auto cont = tracker.record_completion(session.command, session.target_key, caught_shiny);
+    const auto cont = tracker.record_completion(session.command, session.target_key, caught_shiny,
+                                                session.target.boss_pokemon_id);
     session.release_roots();
     session.target = pgr_auto_raid::RaidCandidate{};
     session.target_key.clear();
@@ -868,6 +565,10 @@ void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, i
     if (cont == pgr_auto_raid::SessionContinuation::DoneMaxRaids) {
         finish_session("done", "Completed maximum configured raids (" +
                                    std::to_string(tracker.completed_raids) + ")");
+        return;
+    }
+    if (cont == pgr_auto_raid::SessionContinuation::DoneBossLimits) {
+        finish_session("done", "Reached every boss limit (" + std::to_string(tracker.completed_raids) + " raids)");
         return;
     }
     if (session.stop_requested) {
@@ -988,7 +689,8 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
             size_t active=0, eggs=0, complete=0, eligible=0;
             for(const auto& c:candidates){
                 active+=c.is_raid_boss_active;eggs+=c.is_raid_egg_active;complete+=c.is_complete;
-                eligible+=pgr_auto_raid::is_raid_candidate_eligible(c,session.command,game_now_ms);
+                eligible+=pgr_auto_raid::is_raid_candidate_eligible(c,session.command,game_now_ms)&&
+                          !tracker.boss_done(session.command,c.boss_pokemon_id);
             }
             const std::string message="Scanning: "+std::to_string(candidates.size())+" gyms, "+
                         std::to_string(active)+" active raids, "+std::to_string(eggs)+" eggs, "+
@@ -1235,12 +937,16 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
+    // The window's flag only says that one of the raid's entry costs is Max Particles (item 1410, offered
+    // by Mega Enhanced raids). It does not describe the selected cost, so it must not veto a selected
+    // pass: the selected cost itself is checked (one allowed pass, held in the bag), and a Max Particle
+    // or any other cost is still refused there.
     if (pgr_auto_raid::verify_modal_selected_cost(
             session.command,
             session.pass_decision.expected_cost_kind,
             modal_cost,
             session.target.is_free,
-            coin_flag)) {
+            false)) {
         session.uncertain_action = true;
         adapter().confirm_modal_ticket(session.ticket_modal.get());
         session.lobby_entered_ms = now_ms;
@@ -1248,7 +954,7 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
-    if (!coin_flag && session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
+    if (session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
         ++session.modal_cycle_attempts;
         adapter().cycle_modal_currency(session.ticket_modal.get());
         return;
@@ -1256,7 +962,8 @@ void step_confirm_modal_pass(int64_t now_ms) {
 
     adapter().dismiss_modal_ticket(session.ticket_modal.get());
     adapter().exit_raid_or_gym(session.approach_ui.get(), session.raid_state.get(), session.gym_root_state.get());
-    finish_session("error", "UseRaidTicketGuiController selected unauthorized or coin pass; aborted");
+    finish_session("error", coin_flag ? "The allowed raid pass could not be selected (raid also takes Max Particles); aborted"
+                                    : "The allowed raid pass could not be selected; aborted");
 }
 
 void step_lobby(int64_t now_ms) {
@@ -1321,6 +1028,12 @@ void step_lobby(int64_t now_ms) {
         case pgr_auto_raid::LobbyDecision::WaitForPlayers:
         case pgr_auto_raid::LobbyDecision::StayReady:
         default:
+            // At once for a new raid's lobby, then every kRaidLobbyReportMs; the clock starts only once one was sent.
+            if ((session.raid_lobby_key != session.target_key || now_ms - session.last_raid_lobby_ms >= kRaidLobbyReportMs)
+                && emit_raid_lobby(current_players)) {
+                session.last_raid_lobby_ms = now_ms;
+                session.raid_lobby_key = session.target_key;
+            }
             if (now_ms - session.last_heartbeat_ms >= kHeartbeatIntervalMs) {
                 emit_status(session.command.token, "lobby",
                             "Lobby players: " + std::to_string(current_players) + "/" +
@@ -1680,8 +1393,7 @@ bool step_controller(uint64_t tid) {
 }
 
 #include "auto_throw_controller.inc"
-#include "map_auto_throw_controller.inc"
-#include "map_auto_throw_game.inc"
+int map_real_transfer(void* raw_response,uint64_t tid){return pgr_map_catch_transfer?pgr_map_catch_transfer(raw_response,tid):-1;}
 
 } // namespace
 
@@ -2015,6 +1727,8 @@ void pgr_auto_throw_exit(void* interaction) {
 void pgr_auto_throw_stop() {
     if(owner&&owner==static_cast<uint64_t>(gettid())){++manual_throw_generation;manual_throw=ManualThrowSession{};}
 }
+// map_catch.cpp: its tap hook leaves taps made by these ticks to the game, as when it lived here.
+extern "C" bool pgr_auto_raid_busy(){return busy;}
 bool pgr_auto_throw_pending() {return manual_throw.uncertain&&!manual_throw.blocked;}
 // catch_observers.cpp: a Max Battle catch thrown by hand, confirmed caught; handed to the transfer rules
 // on the next Auto throw tick, like Auto throw's own Max catches.
@@ -2023,18 +1737,3 @@ extern "C" void pgr_queue_caught_transfer(void* response) {
     try{if(queue_caught_transfer(response,clock_ms()))throw_event("transfer","Max Battle catch queued for the transfer rules");}
     catch(...){}
 }
-
-void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool blocked) {
-    if(!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid)||busy)return;
-    owner=tid;md=metadata;map_gate=!blocked;
-    struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
-    try{
-        if(!boot_ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);if(!api||api->snapshot(&boot)!=0)return;boot_ready=true;}
-        if(map_mode_on(map_permission()))map_install_hook();
-        step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
-    }catch(const Failure& f){map_block(f.where);}catch(...){map_block("Unexpected native failure; not retried");}
-}
-bool pgr_map_auto_throw_active(){return map_tap_active();}
-// After the catch the target is gone; the marker is hidden while the transfer hand-off finishes.
-void* pgr_map_auto_throw_target(){return owner==uint64_t(gettid())&&map_tap_active()&&map_tap.phase!=MapTapTransfer?map_tap.target.get():nullptr;}
-void pgr_map_auto_throw_stop(){if(owner==uint64_t(gettid())){map_gate=false;if(map_tap.target)map_block("Runtime stopped; no retry");}}

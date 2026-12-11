@@ -1,6 +1,6 @@
 package dev.pgrazor;
 
-/** Shundo Sniper's timing and stop decisions, kept free of Android so they can be tested on their own. */
+/** Shiny Sniper's timing and stop decisions, kept free of Android so they can be tested on their own. */
 final class ShundoPacing {
     private ShundoPacing() {}
 

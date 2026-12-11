@@ -480,7 +480,39 @@ bool has_background(void *pokemon){
   return unbox<bool>(call(display,"get_HasLocationCard"))||unbox<bool>(call(display,"get_IsNaturalArtPokemon"));
  }catch(...){return false;}
 }
-const PgrIvPanelHooks kHooks={&available,&show,&hide,&has_background};
+// The details screen's action menu (the round menu button) is a full-screen layer in the screen's own
+// canvas, and the panel's nested canvas is drawn above that canvas: so the panel is switched off (its
+// canvas, not the object, which the placement keeps active) while the menu shows. The menu's entries sit
+// under a CanvasGroup that fades from 0 to 1 as it opens and back as it closes (seen on 0.441.0).
+void menu_sync(void *cp_text){
+ if(!ready||faulted||busy||!cp_text)return;
+ struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ static void *in_parent=nullptr,*gui_class=nullptr,*entry_field=nullptr;static bool tried=false;
+ try{
+  if(!tried){
+   tried=true;
+   in_parent=overload("UnityEngine","Component","GetComponentInParent","System.Type");
+   gui_class=class_of("Niantic.Holoholo.UI.Pokemon","PokemonInfoGuiController");
+   void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(gui_class,"actionMenuItemsButton");
+   if(f&&!(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)&&typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))=="UnityEngine.GameObject")entry_field=f;
+   if(!entry_field)status("menu","action menu state unavailable");
+  }
+  if(!entry_field)return;
+  void *name=name_label(cp_text);if(!name)return;
+  const Line l=find_line(name,cp_text);if(!l.panel)return;
+  void *canvas_type[]={class_type("UnityEngine","Canvas")};
+  void *canvas=invoke(get_component,call(l.panel,"get_transform"),canvas_type);if(!canvas)return;
+  void *type_args[]={fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(gui_class))};
+  void *gui=invoke(in_parent,cp_text,type_args);if(!gui||klass(gui)!=gui_class)return;
+  void *entry=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,entry_field,&entry);if(!entry)return;
+  void *group_type[]={class_type("UnityEngine","CanvasGroup")};
+  void *group=invoke(in_parent,call(entry,"get_transform"),group_type);if(!group)return;
+  const bool open=unbox<float>(call(group,"get_alpha"))>0.02f;
+  if(unbox<bool>(call(canvas,"get_enabled"))==open)set_bool(canvas,"set_enabled",!open);
+ }catch(const Failure &f){entry_field=nullptr;status("menu",std::string("action menu check stopped: ")+f.where);}
+ catch(...){entry_field=nullptr;status("menu","action menu check stopped: native failure");}
+}
+const PgrIvPanelHooks kHooks={&available,&show,&hide,&has_background,&menu_sync};
 __attribute__((constructor)) void register_panel(){pgr_iv_display_set_panel_hooks(&kHooks);}
 }  // namespace
 

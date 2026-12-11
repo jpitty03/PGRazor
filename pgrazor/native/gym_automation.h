@@ -37,6 +37,18 @@ struct History {
 void pgr_gym_tick(uint64_t,const PgrSharedMetadataOutput*);
 void pgr_gym_stop(uint64_t);
 
+// Auto Gym (auto_gym.cpp) places defenders through this automation. While a session runs, a neutral gym
+// (one it just defeated) counts as a deploy target too; otherwise only the player's team's gyms do.
+void pgr_gym_allow_neutral(bool);
+// The gym Auto Gym just won ("" for none). Its map data (IsInBattle, lockout timers) is not checked:
+// it still shows the battle for a while, and whether the timers hold back the battle winner is unclear,
+// so the server decides, and Auto Gym waits the lock out if it refuses.
+void pgr_gym_battle_won(const char *fort_id);
+// The last deployment outcome seen, for Auto Gym: the gym, 1 deployed / -1 declined or failed / -2 no
+// eligible defender, and when (boot clock ms). outcome 0 when there was none.
+struct PgrGymDeployNote {std::string fort;int outcome=0;uint64_t at=0;};
+PgrGymDeployNote pgr_gym_last_deploy();
+
 // Unity-owner arbitration and shared attempt ledger for one-shot remote feeding.
 void pgr_gym_remote_hold(bool);
 pgr_gym::History *pgr_gym_remote_history(const std::string &player);

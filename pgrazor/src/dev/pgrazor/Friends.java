@@ -21,7 +21,7 @@ import org.json.JSONObject;
  *
  * <p>Native (friends.cpp) runs one action per slot-12 command ({@code F1|token|enabled|op|arg}) through the
  * game's own friend service; this class keeps the queue and waits a few seconds between requests. The pool
- * lives on the PGRazor Live server ({@link FriendPool}) behind the Shundo Sniper Discord sign-in, and taking
+ * lives on the PGRazor Live server ({@link FriendPool}) behind the Shiny Sniper Discord sign-in, and taking
  * codes from it requires sharing your own. Everything here is device-local: the share choice is consent tied to
  * the Discord sign-in, so it is not part of the settings backup.
  */
@@ -251,8 +251,8 @@ public final class Friends {
     static boolean stopPending() { synchronized (LOCK) { return stopping; } }
 
     private static boolean otherAutomation() {
-        return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running()
-            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled();
+        return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running()
+            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled() || Trade.running();
     }
 
     private static void checkCanStart() {

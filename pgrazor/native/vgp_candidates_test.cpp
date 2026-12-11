@@ -371,6 +371,7 @@ int main(int argc, char **argv) {
     else g_stop.cooling = true;
     PgrVgpCandidateRequest r = make_request(PGR_VC_ACTION_SPIN, &g_stop, nullptr, 0, 0, tid, 2000);
     assert(api->inspect(&r, &out) == PGR_VC_NOT && out.reason == PGR_VC_REASON_INELIGIBLE && out.fort_handle == 0);
+    assert(out.reserved == uint32_t(which + 1));  // which predicate, for the spin trace
   }
   assert(g_handles.empty());
 

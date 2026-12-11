@@ -375,6 +375,76 @@ def patch_manifest(data):
     return result
 
 
+PIP_ATTR, PIP_ATTR_ID = 'supportsPictureInPicture', 0x010104f7
+
+
+def add_picture_in_picture(data, activity_suffix='.UnityMainActivity'):
+    """Declare android:supportsPictureInPicture="true" on the game's main activity.
+
+    A manifest without an activity whose name ends with activity_suffix (the preview app) or
+    that already declares the attribute there is returned unchanged; two such activities are
+    rejected. The attribute is inserted
+    in resource-id order, as the platform's attribute lookup requires. Nothing else changes.
+    """
+    header_size, chunks, pool, maps, resources = _parse(data)
+    targets = [(i, attrs) for i, event, name, attrs, depth in _walk(chunks, pool)
+               if event == 'start' and name == 'activity' and depth == 2
+               and str(attrs.get((ANDROID_NS, 'name')) or '').endswith(activity_suffix)]
+    if not targets: return data
+    if len(targets) != 1: raise ValueError('Expected one main activity')
+    index, attrs = targets[0]
+    if (ANDROID_NS, PIP_ATTR) in attrs:
+        if attrs[(ANDROID_NS, PIP_ATTR)] is not True: raise ValueError('Main activity disables picture-in-picture')
+        return data
+    ns = pool.add(ANDROID_NS)
+    key = next((i for i, value in enumerate(pool.strings)
+                if value == PIP_ATTR and i < len(resources) and resources[i] == PIP_ATTR_ID), None)
+    if key is None:
+        key = len(pool.strings)
+        pool.strings.append(PIP_ATTR)
+        resources.extend([0]*(key+1-len(resources)))
+        resources[key] = PIP_ATTR_ID
+    raw = bytearray(chunks[index][1])
+    header = _u16(raw, 2)
+    start, size, count, id_index, class_index, style_index = struct.unpack_from('<HHHHHH', raw, header+8)
+    if size != 20: raise ValueError('Unexpected attribute size')
+    first = header+start
+    position = count
+    for n in range(count):
+        name_index = _u32(raw, first+n*size+4)
+        resource = resources[name_index] if name_index < len(resources) else 0
+        # Attributes without a resource id sort after all that have one.
+        if resource == 0 or resource > PIP_ATTR_ID:
+            position = n
+            break
+    attribute = struct.pack('<IIIHBBI', ns, key, NO_INDEX, 8, 0, 0x12, 0xffffffff)
+    raw[first+position*size:first+position*size] = attribute
+    def shifted(one_based): return one_based+1 if one_based > position else one_based
+    struct.pack_into('<HHHHHH', raw, header+8, start, size, count+1, shifted(id_index), shifted(class_index), shifted(style_index))
+    struct.pack_into('<I', raw, 4, len(raw))
+    map_bytes = struct.pack('<HHI', 0x180, 8, 8+4*len(resources))+struct.pack('<'+'I'*len(resources), *resources)
+    output = []
+    for i, (kind, chunk) in enumerate(chunks):
+        if i == 0:
+            output.append(pool.build())
+            if not maps: output.append(map_bytes)
+        elif kind == 0x180: output.append(map_bytes)
+        elif i == index: output.append(bytes(raw))
+        else: output.append(chunk)
+    outer = bytearray(data[:header_size])
+    body = b''.join(output)
+    struct.pack_into('<I', outer, 4, len(outer)+len(body))
+    result = bytes(outer)+body
+    inspect_manifest(result)
+    _, verified_chunks, verified_pool, _, _ = _parse(result)
+    confirmed = [attrs for _, event, name, attrs, depth in _walk(verified_chunks, verified_pool)
+                 if event == 'start' and name == 'activity'
+                 and str(attrs.get((ANDROID_NS, 'name')) or '').endswith(activity_suffix)]
+    if len(confirmed) != 1 or confirmed[0].get((ANDROID_NS, PIP_ATTR)) is not True:
+        raise ValueError('Picture-in-picture verification failed')
+    return result
+
+
 INSTALL_PERMISSIONS = ('android.permission.REQUEST_INSTALL_PACKAGES',
                        'android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION')
 

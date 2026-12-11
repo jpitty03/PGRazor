@@ -1764,6 +1764,11 @@ int api_tick(uint64_t proven_tid, int stopping) {
     bool en = check_apply_gate(rc);
     if (rc.ok) render(g_owned_recs[i], en, rc);
     if (rc.ok && en) relayout(g_owned_recs[i], now);
+    if (rc.ok && en && g_owned_recs[i].panel && g_owned_recs[i].applied) {
+      const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
+      void *label = g_owned_recs[i].text ? gc_get()(g_owned_recs[i].text) : nullptr;
+      if (ph != nullptr && ph->menu_sync != nullptr && label != nullptr) ph->menu_sync(label);
+    }
     g_apply_scope = ApplyScope{};
     if (!rc.ok) {
       publish_owned_unavailable(rc.reason ? rc.reason : PGR_IV_REASON_RENDER, tid);

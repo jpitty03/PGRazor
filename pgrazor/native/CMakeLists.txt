@@ -145,8 +145,10 @@ add_library(pgrazor_core SHARED
   menu_visibility.cpp
   gift_batch.cpp
   friends.cpp
+  trade.cpp
   dailies.cpp
   auto_raid.cpp
+  map_catch.cpp
   research.cpp
   session_stats.cpp
   scene_cache.cpp
@@ -162,9 +164,11 @@ add_library(pgrazor_core SHARED
   heal.cpp
   auto_boost.cpp
   egg_preview.cpp
+  trainer_level.cpp
   nearby_snapshot.cpp
   auto_rocket.cpp
   auto_max.cpp
+  auto_gym.cpp
   stamp_rally.cpp
   shundo.cpp
   shiny_scan.cpp
@@ -183,7 +187,7 @@ add_library(pgrazor_core SHARED
 
 target_sources(pgrazor_core PRIVATE events/event_collector.cpp)
 set_source_files_properties(events/event_collector.cpp evolve_transfer.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
-set_source_files_properties(auto_raid.cpp gift_batch.cpp friends.cpp dailies.cpp research.cpp session_stats.cpp route_gift.cpp storage_iv.cpp iv_panel.cpp ar_values.cpp catch_chance.cpp cutscene_skip.cpp rocket_swap.cpp smart_battle.cpp max_orbs.cpp heal.cpp auto_boost.cpp egg_preview.cpp nearby_snapshot.cpp auto_rocket.cpp auto_max.cpp stamp_rally.cpp shundo.cpp shiny_scan.cpp battery.cpp remote_gym.cpp incense_guard.cpp batch_evolution.cpp conceal_username.cpp pokemon_dump.cpp gym_runtime.cpp gym_repeat.cpp buddy_emotion.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
+set_source_files_properties(auto_raid.cpp map_catch.cpp gift_batch.cpp friends.cpp trade.cpp dailies.cpp research.cpp session_stats.cpp route_gift.cpp storage_iv.cpp iv_panel.cpp ar_values.cpp catch_chance.cpp cutscene_skip.cpp rocket_swap.cpp smart_battle.cpp max_orbs.cpp heal.cpp auto_boost.cpp egg_preview.cpp trainer_level.cpp nearby_snapshot.cpp auto_rocket.cpp auto_max.cpp auto_gym.cpp stamp_rally.cpp shundo.cpp shiny_scan.cpp battery.cpp remote_gym.cpp incense_guard.cpp batch_evolution.cpp conceal_username.cpp pokemon_dump.cpp gym_runtime.cpp gym_repeat.cpp buddy_emotion.cpp PROPERTIES COMPILE_OPTIONS "-fexceptions")
 
 target_include_directories(pgrazor_core PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR}

@@ -2,9 +2,86 @@
 
 ## Unreleased
 
+## v0.3.19
+
+[Full release notes](docs/releases/v0.3.19.md)
+
+### New features
+
+- **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
+
+### Improvements & fixes
+
+- **Game update:** Supports Pokémon GO 0.441.1.
+- **Updates:** Tapping an available update now shows what's new in it before it installs ([#59](https://github.com/jpitty03/PGRazor/issues/59)).
+- **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
+- **Catch on map:** Tapping a Pokémon now catches it on the map while a walking Auto Gym, Auto Rocket or Auto Max run travels to its next stop. Before, the tap opened the normal encounter.
+- **Auto-Raid:** Raids that can also be entered with Max Particles (Mega Enhanced raids) ended the run with "selected unauthorized or coin pass". Auto-Raid now switches to your allowed raid pass there; this is not yet confirmed on a live raid. Max Particles are still never spent.
+- **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
+
+## v0.3.18
+
+[Full release notes](docs/releases/v0.3.18.md)
+
+### New features
+
+- **Trade (Experimental)** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
+
+### Improvements & fixes
+
+- **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).
+- **Auto Gym:** New options to place your lowest-CP Pokémon when none are tagged #Gym, and to feed berries to your defenders in gyms it comes near.
+- **Item cleanup:** An item whose discard was refused or interrupted is tried again after 3 minutes. Before, that item was left alone until the game restarted, so it could pile up past its limit.
+- **Shiny Sniper:** Zorua is now skipped. A wild Zorua copies your buddy's look, so with a shiny buddy it showed as shiny and an ordinary one was caught.
+- **PokéStop Tour:** Reward Pokémon are now caught while the teleport cooldown is running. Before, the catch waited for the cooldown and the Pokémon was left behind.
+- **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
+- **Item cleanup:** Items above their limits are now discarded even after you open a berry or potion menu.
+- **Export owned Pokémon:** The export now also lists each Pokémon's Dynamax or Gigantamax state, location background, tags, origin events and showcase entry. A new `pokemon-tags.json` lists your tags.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the item cleanup fix ([#61](https://github.com/jpitty03/PGRazor/pull/61)) and the export additions ([#41](https://github.com/jpitty03/PGRazor/pull/41)).
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the test fixes ([#66](https://github.com/jpitty03/PGRazor/pull/66)).
+
+## v0.3.17
+
+[Full release notes](docs/releases/v0.3.17.md)
+
+### New features
+
+- **Hot raids** (Feeds): The busiest raids worldwide or near you, with player counts and quick tier filters. They combine the public hot raids feed with raids PGRazor users see while sharing on the live map. Tap a raid to teleport. Needs the Discord sign-in.
+- **Import favorites:** Add places from a CSV, TSV, KML or GPX file, or a plain list of coordinates (Favorites or World map library > Import). Header names, column order and folders are recognized.
+
+### Improvements & fixes
+
+- **Shiny Sniper** (was Shundo Sniper): A new Min IV setting (100%, 90%, 80% or any) also hunts shinies below 100% IV.
+- **Live map sharing:** Also reports raids on your map and Auto-Raid lobby sizes for Hot raids.
+- **Send & Open Gifts:** Skipped friends are named in the log, with the reason.
+- **Friends:** Prune no longer stops with "managed call failed", and every friend's details are read before the review.
+- **Gym automation:** Places a defender as soon as a gym's team lockout ends, and shows Gym locked or Gym full while it waits.
+- **Cooldown:** A defender you place in a gym yourself now counts toward the cooldown.
+
+## v0.3.16
+
+[Full release notes](docs/releases/v0.3.16.md)
+
 ### New features
 
 - **Friends:** Bulk add friends by code, or from the PGRazor pool once you share yours. Can auto-accept requests, and prune inactive friends after a review.
+- **Auto Gym:** Battles enemy gyms within a set distance of where you start, then places a defender in each one it takes down. It also fills open slots in nearby gyms. It retries a lost round and stops after 3 lost rounds in a row.
+- **Block non-shiny** (Catching > Throws): A wild, lure or incense Pokémon you tap on the map is checked first. If it isn't shiny, the encounter stays closed and a crossed-out ✨ appears above it.
+
+### Improvements & fixes
+
+- VGP+ retries a failed PokéStop spin after a few seconds instead of skipping that stop for 5 minutes.
+- VGP+ no longer passes PokéStops by while it cleans the item bag, and a spun PokéStop no longer stays blue.
+- VGP+ auto off: a catch or encounter limit now pauses only catching, and a PokéStop limit only spinning (each used to turn off all of VGP+). The VGP+ button shows a Poké Ball and a PokéStop, and grays out the one that is paused.
+- **Shundo Sniper:** When the map stops loading, the sniper now starts again by itself after 5–10 minutes.
+- **Shundo Sniper:** Redesigned on-map card with clearer counts.
+- **Proximity pocket mode:** The screen now turns off only after the sensor has been covered for 5 seconds.
+- **Auto-Raid:** Set a raid limit for each chosen boss. Auto-Raid skips a boss once it reaches its limit.
+- **Auto-Raid:** The boss list opens on the current raid lineup for your chosen tiers, plus bosses arriving in the next 3 days. The lineup is loaded from LeekDuck data each time the list opens.
+- **Accounts:** Each account shows its trainer name and level (filled in the next time you play on it). Drag accounts into any order. Rename, Make main and Delete moved to a hamburger menu.
 
 ## v0.3.15
 

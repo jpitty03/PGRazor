@@ -19,7 +19,7 @@ extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const c
 #include <time.h>
 #include <unistd.h>
 #include <sys/system_properties.h>
-// Shundo Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
+// Shiny Sniper: one teleported-to spawn at a time (see shundo.h). Every call goes through the game's
 // own objects: WildMapPokemon.SendEncounterRequest for the encounter, the encounter response the game
 // keeps on the map Pokemon for shiny and IVs, the RPC handler for the berry and MapPokemon.TryCapture
 // for each throw. Only while the game is active and the map is showing.
@@ -159,6 +159,11 @@ void event(const char *phase,const std::string &extra=""){
 }
 // A berry or a throw counts toward the cooldown estimate; the encounter itself does not.
 void cooldown(const char *action){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{action,uint32_t(std::strlen(action))}};tr->emit(17,nullptr,0,s,1);}
+// A wild Zorua is shown as the player's buddy and copies its look, shiny flag included, so the encounter
+// cannot say whether the Zorua itself is shiny (a shiny buddy made the sniper catch an ordinary one).
+// Java keeps Zorua out of the queue; this catches one that arrives under another species.
+constexpr int kZorua=570;
+bool disguised(int species,bool spot,int dex){return species==kZorua||(spot&&dex>0&&species!=dex);}
 void reset(){st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.probe.reset();st.probe_since=0;st.probes=0;st.probe_off=false;st.token.clear();st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
 void finish(const char *phase,const std::string &message,const std::string &extra=""){
  event(phase,",\"message\":"+quote(message)+extra);st.promise.reset();st.target.reset();st.step=DONE;
@@ -269,6 +274,7 @@ void read_encounter(){
  const std::string facts=",\"ms\":"+std::to_string(clock_ms()-st.started)+",\"refreshes\":"+std::to_string(st.refreshes)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
  // A spot was matched by species and place only: make sure it really is the 100% IV one.
  if(st.spot&&(a!=15||d!=15||s!=15)){finish("not-hundo","Not 100% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
+ if(disguised(st.species,st.spot,st.dex)){finish("checked","Zorua disguise: shiny can't be checked",facts);return;}
  if(!shiny){finish("checked","Not shiny",facts);return;}
  // Optional: a game version without the flag just keeps the ordinary balls.
  try{st.mighty=field<uint8_t>(display.get(),"IsStrongPokemon","System.Boolean")!=0;}catch(const Failure&){st.mighty=false;}
@@ -306,7 +312,7 @@ void feed_berry(uint64_t now){
  put<int>(request.get(),"Item","Holoholo.Rpc.Item",berry);put<uint64_t>(request.get(),"EncounterId","System.UInt64",st.id);
  put_object(request.get(),"SpawnPointGuid","System.String",st.spawn.get());
  st.promise=send(sender,"UseItemEncounter",request.get());require(bool(st.promise),"berry not sent");
- cooldown("Shundo Sniper berry");st.step=BERRY_WAIT;st.since=now;
+ cooldown("Shiny Sniper berry");st.step=BERRY_WAIT;st.since=now;
 }
 // One excellent curveball with the best ball on hand: Ultra, Great, then Poke Ball (never a Master Ball).
 // A Mighty Pokemon gets a Safari Ball first while there are any.
@@ -334,7 +340,7 @@ void throw_ball(uint64_t now){
  }
  require(bool(st.promise),"throw not sent");
  if(safari&&ball!=st.last_ball)event("safari-ball",",\"ball\":"+std::to_string(ball));
- st.last_ball=ball;cooldown("Shundo Sniper throw");++st.throws;st.step=THROW_WAIT;st.since=now;
+ st.last_ball=ball;cooldown("Shiny Sniper throw");++st.throws;st.step=THROW_WAIT;st.since=now;
 }
 void read_catch(Root &response,uint64_t now){
  void *k=nullptr;const int v=enum_field(response.get(),"Status",&k);const std::string name=literal_name(k,v);
@@ -451,6 +457,7 @@ bool probe_read(void *response,uint64_t now){
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  const std::string facts=",\"direct\":true,\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
  event("probe",extra+facts+",\"spawn\":"+quote(managed_text(real_spawn.get())));
+ if(disguised(st.species,st.spot,st.dex)){finish("checked","Zorua disguise: shiny can't be checked",",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
  if(!shiny){finish("checked","Not shiny",",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
  try{st.mighty=field<uint8_t>(display.get(),"IsStrongPokemon","System.Boolean")!=0;}catch(const Failure&){st.mighty=false;}
  st.rpc=Root(probe_rpc.get());
@@ -607,8 +614,8 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!c.active&&st.step!=ENCOUNTER&&st.step!=BERRY_WAIT&&st.step!=THROW_WAIT)return;
   step(c,now);
  }catch(const Failure &f){
-  finish("error",std::string("Shundo Sniper: ")+f.where);
- }catch(...){faulted=true;st.promise.reset();st.target.reset();event("error",",\"message\":\"Shundo Sniper stopped after an unexpected error\"");}
+  finish("error",std::string("Shiny Sniper: ")+f.where);
+ }catch(...){faulted=true;st.promise.reset();st.target.reset();event("error",",\"message\":\"Shiny Sniper stopped after an unexpected error\"");}
 }
 void pgr_shundo_stop(uint64_t tid){
  blocking.store(false,std::memory_order_release);

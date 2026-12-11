@@ -26,6 +26,9 @@ public final class GymAutomationSettings {
         if(!preferences.running())return "Off";
         String raw=status.toLowerCase(java.util.Locale.US);
         if(raw.contains("paused")||raw.contains("failure"))return "Paused";
+        if(raw.contains("lockout"))return "Gym locked";
+        if(raw.contains("gym full"))return "Gym full";
+        if(raw.contains("no placement"))return "Waiting for gym";
         if(raw.contains("bag full")||raw.contains("item bag full"))return "Bag full";
         if(raw.contains("deploying"))return "Deploying defender";
         if(raw.contains("deployed"))return "Defender deployed";
@@ -38,7 +41,6 @@ public final class GymAutomationSettings {
         if(raw.contains("inventory update"))return "Waiting for inventory";
         if(raw.contains("waiting")||raw.contains("nearby")||raw.contains("nearest")
             ||raw.contains("eligible"))return "Waiting for gym";
-        if(raw.contains("gym full"))return "Gym full";
         if(raw.contains("deployment declined"))return "Deploy declined";
         if(raw.contains("rejected")||raw.contains("declined"))return "Action declined";
         return "Starting";
@@ -47,6 +49,8 @@ public final class GymAutomationSettings {
     public static void read(Properties p){synchronized(lock){preferences.read(p);guardReason="";backendStatus="";status="Gym automation off";}}
     public static void write(Properties p){preferences.write(p);}
     public static String config(){stopForCooldown();return preferences.config(SmartCatchSettings.gymSpinActive());}
+    /** Defender placement for Auto Gym; the caller checks the cooldown. */
+    public static String autoGymConfig(boolean deploy,boolean feed){return preferences.autoGymConfig(deploy,feed,SmartCatchSettings.gymSpinActive());}
     public static boolean enabled(){stopForCooldown();return (preferences.running()&&(preferences.deploy()||preferences.feed()))||SmartCatchSettings.gymSpinActive();}
     public static boolean running(){stopForCooldown();return preferences.running();}
     public static boolean feedEnabled(){stopForCooldown();return preferences.effectiveFeed();}
@@ -70,6 +74,7 @@ public final class GymAutomationSettings {
         if(on&&AutoRaid.running()){guardReason="Stop Auto-Raid before starting Gym automation.";return false;}
         if(on&&AutoRocket.running()){guardReason="Stop Auto Rocket before starting Gym automation.";return false;}
         if(on&&AutoMax.running()){guardReason="Stop Auto Max before starting Gym automation.";return false;}
+        if(on&&AutoGym.running()){guardReason="Stop Auto Gym before starting Gym automation.";return false;}
         if(on&&StampRally.running()){guardReason="Stop PokéStop Tour before starting Gym automation.";return false;}
         stopForCooldown();
         boolean cooldownActive=Cooldown.remaining()>0;
@@ -86,6 +91,9 @@ public final class GymAutomationSettings {
             guardReason="";status=backendStatus.startsWith("Paused:")?backendStatus:"Waiting for gym";return true;
         }
     }
+    /** Auto Gym shares the defender choice: #Gym-tagged first, lowest CP only when this is on. */
+    public static boolean fallback(){synchronized(lock){return preferences.fallback();}}
+    public static void setFallback(boolean on){set("Fallback",on);}
     private static void set(String key,Object value){
         synchronized(lock){
             boolean wasRunning=preferences.running();preferences.set(key,String.valueOf(value));

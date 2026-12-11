@@ -349,6 +349,8 @@ struct PgrIvPanelHooks {
   // Whether a caller-rooted Holoholo.Rpc.PokemonProto has a background (the game's own
   // PokemonDisplayProto.HasLocationCard / IsNaturalArtPokemon); false when unreadable.
   bool (*has_background)(void *pokemon);
+  // Every tick, for a shown details-screen panel: hides it while the screen's action menu covers the card.
+  void (*menu_sync)(void *text_obj);
 };
 void pgr_iv_display_set_panel_hooks(const PgrIvPanelHooks *hooks);
 #endif

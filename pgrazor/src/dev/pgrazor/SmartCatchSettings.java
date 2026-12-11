@@ -34,7 +34,7 @@ public final class SmartCatchSettings {
     public static void write(Properties p){preferences.write(p);triggers.write(p);}
     public static String config(){return preferences.config();}
     /** Gym-disc spinning follows VGP's actual run/cooldown gate, not catch availability. */
-    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&!vgpHeld();}
+    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&(vgpHeldLanes()&VgpTriggerPreferences.LANE_SPIN)==0;}
     public static String normalizeSpecies(String value){return SmartCatchPreferences.normalizeSpecies(value);}
     static int speed(){return preferences.speed();}
     static boolean shinyOnly(){return preferences.shinyOnly();}
@@ -75,9 +75,9 @@ public final class SmartCatchSettings {
         }
         String logged=null;boolean result;
         synchronized(TRIGGER_LOCK){
-            boolean previous=holdTracker.isHeld();
+            int previous=holdTracker.lanes();
             result=holdTracker.evaluate(triggers,true,counts,fresh);
-            if(result!=previous){
+            if(holdTracker.lanes()!=previous){
                 int hitM=holdTracker.triggeredMetric(),hitW=holdTracker.triggeredWindow();
                 if(hitM>=0)logged="OFF: "+triggers.describe(hitM,hitW,holdTracker.triggeredCount())+" (off at "+triggers.off(hitM,hitW)+", on below "+triggers.on(hitM,hitW)+")";
                 else if(!result&&!holdTracker.isStale())logged="ON: all enabled counts below threshold";
@@ -87,8 +87,19 @@ public final class SmartCatchSettings {
         if(logged!=null)Control.event("vgp-trigger",logged);
         return result;
     }
+    /** The VGP+ lanes (vgpOptions bits 1 and 2) an auto off trigger holds now; 0 when none. */
+    static int vgpHeldLanes(){if(!vgpHeld())return 0;synchronized(TRIGGER_LOCK){return holdTracker.lanes();}}
     /** The VGP status while the trigger holds it off, otherwise empty. */
     static String vgpHeldStatus(){synchronized(TRIGGER_LOCK){return holdTracker.status();}}
+    /** As above, for the lanes the user has on (vgpOptions bits): "Spinning only: …" while the other lane runs. */
+    static String vgpHeldStatus(int wanted){
+        String status;int lanes;
+        synchronized(TRIGGER_LOCK){status=holdTracker.status();lanes=holdTracker.lanes();}
+        int running=wanted&3&~lanes;
+        if(status.isEmpty()||running==0)return status;
+        String reason=status.startsWith("Paused: ")?status.substring(8):status;
+        return (running==VgpTriggerPreferences.LANE_SPIN?"Spinning only: ":"Catching only: ")+reason;
+    }
     private static String formatCovered(long coveredMs){
         if(coveredMs>=SessionStatsHistory.DAY_MS)return (coveredMs/SessionStatsHistory.DAY_MS)+" d";
         if(coveredMs>=SessionStatsHistory.HOUR_MS)return (coveredMs/SessionStatsHistory.HOUR_MS)+" h";
@@ -164,7 +175,7 @@ public final class SmartCatchSettings {
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
         CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
-        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Turns VGP off once any enabled count below reaches its off value, and back on once all held counts fall below their on values (0 keeps it off). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
+        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] offLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] onLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];

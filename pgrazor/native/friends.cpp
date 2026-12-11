@@ -54,7 +54,18 @@ void *field_info(void *k,const char *name,const char *type){
 }
 template<class T>T field(void *o,const char *name,const char *type){T value{};auto f=field_info(klass(o),name,type);fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&value);return value;}
 void *method(void *k,const char *name,int count){void *m=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(k,name,count);require(m,name);require(fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==unsigned(count),name);return m;}
-void *invoke(void *m,void *o,void **args=nullptr){void *ex=nullptr;void *v=fn<void*(*)(void*,void*,void**,void**)>(boot.runtime.runtime_invoke)(m,o,args,&ex);require(!ex,"managed call failed");return v;}
+// The game's exception text for the last managed call that threw (shown with "managed call failed").
+std::string managed_detail;
+void *invoke(void *m,void *o,void **args=nullptr){
+ void *ex=nullptr;void *v=fn<void*(*)(void*,void*,void**,void**)>(boot.runtime.runtime_invoke)(m,o,args,&ex);
+ if(ex){
+  const char *name=fn<const char*(*)(void*)>(boot.meta.method_get_name)(m);char detail[384]{};
+  if(auto format=reinterpret_cast<void(*)(void*,char*,int)>(dlsym(boot.handle,"il2cpp_format_exception")))format(ex,detail,sizeof(detail));
+  managed_detail=std::string(name?name:"?")+": "+(detail[0]?detail:"managed exception");
+  throw Failure{"managed call failed"};
+ }
+ return v;
+}
 void *call(void *o,const char *name,int n=0,void **args=nullptr){return invoke(method(klass(o),name,n),o,args);}
 template<class T>T boxed(void *o,const char *type){require(o&&typename_of(fn<void*(*)(void*)>(boot.meta.class_get_type)(klass(o)))==type,type);T v{};auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(o);require(p,"boxed value");memcpy(&v,p,sizeof(v));return v;}
 std::string string(void *o){if(!o)return {};require(klass(o)==cls("System","String"),"string identity");int n=fn<int(*)(void*)>(exp("string_length"))(o);require(n>=0&&n<=512,"string bound");auto p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(o);std::string s;for(int i=0;i<n;i++){if(p[i]>127)return "<non-ascii>";s+=char(p[i]);}return s;}
@@ -131,13 +142,16 @@ Permission permission(){
 struct Invite {std::string id,nia,name;};
 // One friend for Prune. level / last: the game's FriendshipLevelMilestone / LastPlayedDateRange names ("" unknown).
 struct Row {std::string id,name,level,last;int64_t created=0;bool lucky=false,nick=false,detailed=false;};
-enum Stage {IDLE,MY_CODE_WAIT,FIND,SEND,INCOMING,ACCEPT,LIST_WAIT,DETAILS,DETAILS_WAIT,REMOVE_WAIT};
-constexpr size_t kDetailsChunk=50;
+enum Stage {IDLE,MY_CODE_WAIT,FIND,SEND,INCOMING,ACCEPT,LIST_WAIT,DETAILS,DETAILS_WAIT,DETAILS_READ,REMOVE_WAIT};
+constexpr unsigned kDetailsReads=9;     // reads of one details list, 600 ms apart, while the game fills it in
+constexpr size_t kDetailsChunk=25;
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
  Root player,friends,promise;Stage stage=IDLE;uint64_t since=0,next=0,started=0;
  std::string player_id,name;std::vector<Invite> invites;size_t cursor=0;unsigned accepted=0,failed=0;
  std::vector<Row> rows;
+ unsigned details_retries=0;  // re-requests of one details chunk whose list changed while read
+ Root details;unsigned details_reads=0;  // the game's list for the current chunk, and how often it was read
 };
 Session session;bool busy=false;
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
@@ -203,10 +217,26 @@ void friendship(void *details,Row &r){
   Root level=reference(data.get(),"FriendshipLevelData");if(level)r.level=enum_name(level.get(),"CurrentFriendshipMilestone");
  }catch(const Failure&){}
 }
+unsigned details_seen=0;  // entries in the last details list read (log only)
 void collect_details(Root &list){
- Root it=enumerate(list);unsigned n=0;
- try{while(move(it)){
-  require(++n<=kDetailsChunk*2,"Friend details bound");Root d=current(it);require(d&&class_name(d.get())=="FriendDetailsProto","Friend details identity");
+ // The game keeps adding to the returned List after the request completes (friends whose details were not
+ // cached yet), so its enumerator throws "Collection was modified". A List is read by index instead, which
+ // has no such check: whatever is there now is taken, and friends still missing stay undetailed.
+ std::vector<Root> items;
+ if(class_name(list.get())=="List`1"){
+  int count=boxed<int32_t>(call(list.get(),"get_Count"),"System.Int32");
+  require(count>=0&&count<=int(kDetailsChunk*2),"Friend details bound");
+  void *item=method(klass(list.get()),"get_Item",1);
+  for(int32_t i=0;i<count;i++){void *args[]={&i};items.emplace_back(invoke(item,list.get(),args));}
+ }else{
+  Root it=enumerate(list);unsigned n=0;
+  try{while(move(it)){require(++n<=kDetailsChunk*2,"Friend details bound");items.push_back(current(it));}
+   virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){try{virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){}throw;}
+ }
+ details_seen=unsigned(items.size());
+ for(Root &d:items){
+  if(!d)continue;
+  require(class_name(d.get())=="FriendDetailsProto","Friend details identity");
   Root player=reference(d.get(),"player_");if(!player)continue;
   std::string id=string(field<void*>(player.get(),"playerId_","System.String"));
   for(auto &r:session.rows)if(r.id==id&&!r.detailed){
@@ -214,7 +244,7 @@ void collect_details(Root &list){
    int64_t created=field<int64_t>(d.get(),"createdMs_","System.Int64");if(created>0)r.created=created;
    friendship(d.get(),r);break;
   }
- }virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){try{virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){}throw;}
+ }
 }
 // Rows as one string field: id,name,createdMs,level,last,lucky,nick,detailed per friend, ';' between friends.
 // Player ids, codenames and enum names hold no ',' or ';'.
@@ -253,10 +283,9 @@ void poll(){
   event("running","Found",std::to_string(session.rows.size())+" friends");return;
  }
  if(session.stage==DETAILS_WAIT){
-  size_t from=session.cursor,to=std::min(session.rows.size(),from+kDetailsChunk);
-  collect_details(result);
-  event("running","Details",std::to_string(to)+"/"+std::to_string(session.rows.size()),"",rows_field(from,to));
-  session.cursor=to;session.stage=DETAILS;session.next=clock_ms()+500;return;
+  // The request completes before the game has filled the list in (friends whose details were not cached):
+  // it is read now and again until this chunk is complete (DETAILS_READ).
+  session.details=std::move(result);session.details_reads=0;session.stage=DETAILS_READ;session.next=0;return;
  }
  if(session.stage==REMOVE_WAIT){
   require(class_name(result.get())=="RemoveFriendOutProto","Remove response identity");
@@ -307,6 +336,27 @@ void advance(){
   if(session.command.op==REMOVE){Root id=text(session.command.arg);void *args[]={id.get()};submit(REMOVE_WAIT,"RemoveFriend",1,args);return;}
   submit(INCOMING,"GetIncomingFriendRequests");return;
  }
+ if(session.stage==DETAILS_READ){
+  size_t from=session.cursor,to=std::min(session.rows.size(),from+kDetailsChunk);
+  try{collect_details(session.details);}
+  catch(const Failure&){
+   // A list that is not a List is enumerated, which throws while the game is still changing it.
+   if(managed_detail.find("Collection was modified")==std::string::npos)throw;
+   managed_detail.clear();
+   if(++session.details_reads<kDetailsReads){session.next=clock_ms()+600;return;}
+   if(session.details_retries<3){
+    ++session.details_retries;session.details.reset();session.stage=DETAILS;session.next=clock_ms()+1500;
+    event("running","Retry","(retrying)");return;
+   }
+   throw Failure{"Friend details kept changing"};
+  }
+  size_t missing=0;for(size_t i=from;i<to;i++)if(!session.rows[i].detailed)++missing;
+  if(missing&&++session.details_reads<kDetailsReads){session.next=clock_ms()+600;return;}
+  session.details.reset();session.details_retries=0;
+  event("running","Details",std::to_string(to)+"/"+std::to_string(session.rows.size()),"",
+   ",\"seen\":"+std::to_string(details_seen)+",\"missing\":"+std::to_string(missing)+",\"reads\":"+std::to_string(session.details_reads)+rows_field(from,to));
+  session.cursor=to;session.stage=DETAILS;session.next=clock_ms()+500;return;
+ }
  if(session.stage==DETAILS){
   if(session.cursor>=session.rows.size()){finish("done","Success",std::to_string(session.rows.size())+" friends");return;}
   size_t to=std::min(session.rows.size(),session.cursor+kDetailsChunk);
@@ -344,7 +394,11 @@ void pgr_friends_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(session.canceled){finish("stopped","Stopped","Stopped");return;}
   if(clock_ms()<session.next)return;
   advance();
- }catch(const Failure &e){finish("error","Error",e.where);}catch(...){finish("error","Error","Friends stopped: native failure");}
+ }catch(const Failure &e){
+  std::string why=e.where;
+  if(why=="managed call failed"&&!managed_detail.empty())why+=" ("+managed_detail+")";
+  managed_detail.clear();finish("error","Error",why);
+ }catch(...){finish("error","Error","Friends stopped: native failure");}
 }
 void pgr_friends_stop(){
  if(owner&&owner!=uint64_t(gettid()))return;

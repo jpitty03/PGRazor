@@ -112,7 +112,7 @@ def main(argv=None):
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/source.name.replace('_runtime_test.cpp','.cpp'))
             if source.stem in ('auto_raid_runtime_test','auto_raid_policy_test'):
                 names=['auto_raid_policy.h']
-                if source.stem=='auto_raid_runtime_test': names+=['auto_raid_game_map.inc','auto_raid_game_catch.inc','auto_throw_game.inc','auto_throw_controller.inc','map_auto_throw_controller.inc','map_auto_throw_game.inc','safari_ball_policy.h']
+                if source.stem=='auto_raid_runtime_test': names+=['auto_raid_game_map.inc','auto_raid_game_catch.inc','auto_throw_game.inc','auto_throw_controller.inc','managed_helpers.inc','catch_helpers.inc','safari_ball_policy.h']
                 entry['included_contract_sha256']={name:native_build.sha256(root/'native'/name) for name in names}
             if source.stem == 'gym_repeat_runtime_test':
                 vendor = native_build.ensure_dobby(root, download=False)
@@ -169,11 +169,11 @@ def main(argv=None):
                 extra_flags = ['-fexceptions', '-I'+str(vendor/'include'), dobby, '-llog']
                 entry['dobby_sha256'] = native_build.sha256(dobby)
                 if source.stem == 'encounter_host_test':
-                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp',
+                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'map_catch.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp',
                                     'gym_runtime.cpp', 'gym_automation.cpp', 'batch_evolution.cpp', 'evolve_transfer.cpp',
                                     'buddy_emotion.cpp', 'profile_scroll.cpp', 'menu_visibility.cpp', 'vgp_controller.cpp', 'smart_catch.cpp',
                                     'smart_catch_binding.cpp', 'vgp_discovery.cpp', 'research.cpp', 'session_stats.cpp', 'scene_cache.cpp', 'route_gift.cpp', 'storage_iv.cpp',
-                                    'ar_values.cpp', 'ar_throw.cpp', 'catch_chance.cpp', 'cutscene_skip.cpp', 'catch_presentation.cpp', 'rocket_swap.cpp', 'smart_battle.cpp', 'rocket_combat.cpp', 'heal.cpp', 'auto_boost.cpp', 'egg_preview.cpp', 'auto_rocket.cpp', 'auto_max.cpp', 'stamp_rally.cpp', 'shundo.cpp', 'shiny_scan.cpp', 'nearby_snapshot.cpp', 'battery.cpp', 'pokemon_dump.cpp', 'conceal_username.cpp')
+                                    'ar_values.cpp', 'ar_throw.cpp', 'catch_chance.cpp', 'cutscene_skip.cpp', 'catch_presentation.cpp', 'rocket_swap.cpp', 'smart_battle.cpp', 'rocket_combat.cpp', 'heal.cpp', 'auto_boost.cpp', 'egg_preview.cpp', 'trainer_level.cpp', 'auto_rocket.cpp', 'auto_max.cpp', 'auto_gym.cpp', 'stamp_rally.cpp', 'shundo.cpp', 'shiny_scan.cpp', 'nearby_snapshot.cpp', 'battery.cpp', 'pokemon_dump.cpp', 'conceal_username.cpp')
                     extra_flags[:0] = [root/'native'/name for name in dependencies]
                     entry['linked_sources_sha256'] = {name: native_build.sha256(root/'native'/name)
                                                      for name in dependencies}

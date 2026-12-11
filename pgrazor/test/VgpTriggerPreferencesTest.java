@@ -51,6 +51,7 @@ public final class VgpTriggerPreferencesTest {
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=1000;
         eq(true,tracker.evaluate(multi,true,counts,fresh));
         eq(VgpTriggerPreferences.ENCOUNTERS,tracker.triggeredMetric());
+        eq(VgpTriggerPreferences.LANE_CATCH,tracker.lanes());  // an encounter limit pauses catching only
         // Encounters drops to 950 (still >= 900) and Catches hits 500 -> held; then Encounters drops below 900 while Catches stays >= 400 -> STILL held by Catches.
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=950;
         counts[VgpTriggerPreferences.CATCHES][VgpTriggerPreferences.WEEK]=500;
@@ -71,6 +72,7 @@ public final class VgpTriggerPreferencesTest {
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=0;
         eq(true,tracker.evaluate(multi,true,counts,fresh));
         eq("Paused: waiting for the game's counts",tracker.status());
+        eq(VgpTriggerPreferences.LANE_CATCH|VgpTriggerPreferences.LANE_SPIN,tracker.lanes());
         fresh[VgpTriggerPreferences.DAY]=true;
         counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=950;
         eq(true,tracker.evaluate(multi,true,counts,fresh));
@@ -82,6 +84,17 @@ public final class VgpTriggerPreferencesTest {
         eq(VgpTriggerPreferences.ENCOUNTERS,tracker.triggeredMetric());
         // Editing Encounters itself resets its hold so 950 < 1000 releases it.
         multi.set(VgpTriggerPreferences.ENCOUNTERS,VgpTriggerPreferences.DAY,"On","850");
+        eq(false,tracker.evaluate(multi,true,counts,fresh));
+        eq(0,tracker.lanes());
+        // A PokéStop limit pauses spinning only; with the encounter limit too, both lanes.
+        counts[VgpTriggerPreferences.STOPS][VgpTriggerPreferences.HOUR]=100;
+        eq(true,tracker.evaluate(multi,true,counts,fresh));
+        eq(VgpTriggerPreferences.LANE_SPIN,tracker.lanes());
+        counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=1000;
+        eq(true,tracker.evaluate(multi,true,counts,fresh));
+        eq(VgpTriggerPreferences.LANE_CATCH|VgpTriggerPreferences.LANE_SPIN,tracker.lanes());
+        counts[VgpTriggerPreferences.STOPS][VgpTriggerPreferences.HOUR]=0;
+        counts[VgpTriggerPreferences.ENCOUNTERS][VgpTriggerPreferences.DAY]=0;
         eq(false,tracker.evaluate(multi,true,counts,fresh));
 
         p.set(VgpTriggerPreferences.CATCHES,VgpTriggerPreferences.DAY,"Enabled","true");

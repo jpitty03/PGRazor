@@ -8,7 +8,7 @@ public final class ControlWildEventTest {
         dev.pgrazor.events.EventSettings.vgpSafari=true;
         dev.pgrazor.events.EventSettings.autoSafari=true;
         check(Control.smartCatchConfig().split(";",-1)[14].equals("0"));
-        check(Control.catchChanceConfig().endsWith("|0|1")); // onMap off, Catch preview on by default
+        check(Control.catchChanceConfig().endsWith("|0|1|0")); // onMap off, Catch preview on, Block non-shiny off by default
         host.set(null,new android.app.Application());
         for(int mask=0;mask<4;mask++) {
             dev.pgrazor.events.EventSettings.vgpSafari=(mask&1)!=0;
@@ -18,7 +18,7 @@ public final class ControlWildEventTest {
             check(smart.length==20&&smart[0].equals("11")&&smart[1].equals("0")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
             check(smart[14].equals((mask&1)!=0?"1":"0"));
             check(smart[18].equals("1")&&smart[19].equals("1"));
-            check(manual.length==10&&manual[0].equals("C5")&&manual[2].equals("0"));
+            check(manual.length==11&&manual[0].equals("C6")&&manual[2].equals("0")&&manual[10].equals("0"));
             check(manual[5].equals((mask&2)!=0?"1":"0"));
         }
         check(!Control.autoThrow()&&!Control.autoThrowOnMap());
@@ -35,7 +35,8 @@ public final class ControlWildEventTest {
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
         Control.setQuickMenuVisible(8192,true);check(Control.quickMenuHidden()==16385);
-        Control.setQuickMenuVisible(262144,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(524288,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(262144,false);check(Control.quickMenuHidden()==278529);Control.setQuickMenuVisible(262144,true);
         Control.setQuickMenuVisible(131072,false);check(Control.quickMenuHidden()==147457);Control.setQuickMenuVisible(131072,true);
         Control.setQuickMenuVisible(65536,false);check(Control.quickMenuHidden()==81921);Control.setQuickMenuVisible(65536,true);
         Control.setQuickMenuVisible(1,true);Control.setQuickMenuVisible(16384,true);check(Control.quickMenuHidden()==0);
@@ -47,11 +48,11 @@ public final class ControlWildEventTest {
         Control.setEvolveTransferMaxCandy(25);check(Control.evolveTransferConfig().startsWith("2|0|0|1|25|"));
         Control.setEvolveTransferMaxCandy(30);check(Control.evolveTransferMaxCandy()==25);
         Control.setEvolveTransferMaxCandy(0);
-        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17};
+        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
         check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setQuickMenuOrder(new int[]{14,3,3,99,-1,0});
-        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13,15,16,17}));
-        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17}));
+        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13,15,16,17,18}));
+        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}));
         Control.setQuickMenuOrder(null);check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setAutoThrowOnMap(true);
         String[] wire=Control.catchChanceConfig().split("\\|",-1);

@@ -31,7 +31,7 @@ public final class EzDailies {
     public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.STAMP, Step.LEADER, Step.ROUTE};
     /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb. */
     private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8;
-    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 30000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
+    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
 
     private static final Object LOCK = new Object();
     private static int steps = ALL, doneMask;
@@ -89,8 +89,8 @@ public final class EzDailies {
     public static void start(int mask) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running() || OneShotAutomation.enabled()
-            || GiftBatchSettings.running()||Friends.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
+        if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
+            || GiftBatchSettings.running()||Friends.running()||Trade.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation first.");
         synchronized (LOCK) {
             if (running) return;
@@ -239,7 +239,7 @@ public final class EzDailies {
                 } else tryStart = true;
             } else if (!walking) {
                 boolean done = routeStatus != null && routeStatus.startsWith("Done: 1 ");
-                finishStep(Step.ROUTE, done ? "Completed a Route" : "Stopped: " + routeStatus, done);
+                finishStep(Step.ROUTE, done ? "Completed a Route" : routeStatus != null && routeStatus.startsWith("Stopped") ? routeStatus : "Stopped: " + routeStatus, done);
             } else if (age > ROUTE_LIMIT_MS) {
                 finishStep(Step.ROUTE, "Error: the Route took too long", false);
                 release = true; stopRoute = true;

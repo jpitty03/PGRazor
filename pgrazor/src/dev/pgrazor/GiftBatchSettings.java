@@ -114,7 +114,7 @@ public final class GiftBatchSettings {
         // Do not hold our lock while consulting another automation's synchronized state.
         if (!Control.giftsAllowed())
             throw new IllegalStateException("Wait until the game is ready and gifts are available.");
-        if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || StampRally.running() || OneShotAutomation.enabled() || BatchEvolutionSettings.enabled() || Friends.running())
+        if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled() || BatchEvolutionSettings.enabled() || Friends.running()||Trade.running())
             throw new IllegalStateException("Finish or stop the current Automation task first.");
         boolean changed;
         synchronized (LOCK) {

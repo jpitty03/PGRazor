@@ -68,10 +68,16 @@ public class SettingsBackupRulesTest {
             .put("autoRaidFreePass","true").put("autoRaidPremiumPass","false")
             .put("autoRaidRazzBerry","true").put("autoRaidGoldenRazzBerry","false").put("autoRaidMaxDistanceKm","5");SettingsBackupRules.validate(raids);
         raids.getJSONObject("settings").put("autoRaidRazzBerry","false").put("autoRaidGoldenRazzBerry","true");SettingsBackupRules.validate(raids);
+        raids.getJSONObject("settings").put("autoRaidBossLimits","150:2,384:1");SettingsBackupRules.validate(raids);
         for(String[] invalid:new String[][]{{"autoRaidTierMask","128"},{"autoRaidBosses","0"},{"autoRaidMaxRaids","0"},
                 {"autoRaidMinPlayers","21"},{"autoRaidMaxDistanceKm","3"},{"autoRaidWaitSeconds","121"},{"autoRaidPremiumPass","yes"},
-                {"autoRaidRazzBerry","yes"},{"autoRaidGoldenRazzBerry","701"},{"autoRaidRunning","true"}}){
+                {"autoRaidRazzBerry","yes"},{"autoRaidGoldenRazzBerry","701"},{"autoRaidRunning","true"},{"autoRaidBossLimits","150:0"},{"autoRaidBossLimits","150"},{"autoRaidBossLimits","150:2,150:3"}}){
             JSONObject badRaid=valid();badRaid.getJSONObject("settings").put(invalid[0],invalid[1]);rejects(badRaid);
+        }
+        JSONObject gym=valid();gym.getJSONObject("settings").put("autoGymRadiusM","500").put("autoGymMaxGyms","0")
+            .put("autoGymWalk","false").put("autoGymDeploy","true").put("autoGymFeed","true");SettingsBackupRules.validate(gym);
+        for(String[] invalid:new String[][]{{"autoGymRadiusM","300"},{"autoGymMaxGyms","1001"},{"autoGymWalk","yes"},{"autoGymDeploy","1"},{"autoGymFeed","on"}}){
+            JSONObject badGym=valid();badGym.getJSONObject("settings").put(invalid[0],invalid[1]);rejects(badGym);
         }
         JSONObject buddyOrder=valid();buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","708,703,701");SettingsBackupRules.validate(buddyOrder);
         for(String bad:new String[]{"703,703","707","703,","1201"}){buddyOrder.getJSONObject("settings").put("buddyEmotionBerries",bad);rejects(buddyOrder);}
@@ -80,8 +86,8 @@ public class SettingsBackupRulesTest {
         if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
         if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
-        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","262143");SettingsBackupRules.validate(quickMenu);
-        quickMenu.getJSONObject("settings").put("quickMenuHidden","262144");rejects(quickMenu);
+        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
+        quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
         for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
         for(String order:new String[]{"0,0","18","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         JSONObject premium=valid();premium.getJSONObject("settings").put("smartCatchPremium","false").put("smartCatchPremiumIv","true");SettingsBackupRules.validate(premium);
@@ -168,6 +174,8 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"-1","51","x",""}){v=valid();v.getJSONObject("settings").put("transferKeepLevel",bad);rejects(v);}
         for(String ok:new String[]{"0","1","25","500"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"2","-1","1000","","5km"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",bad);rejects(v);}
+        for(String ok:new String[]{"100","90","80","0"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
