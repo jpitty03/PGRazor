@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.19
+
+[Full release notes](docs/releases/v0.3.19.md)
+
 ### New features
 
 - **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
