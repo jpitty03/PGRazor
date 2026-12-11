@@ -2,12 +2,30 @@
 
 ## Unreleased
 
+### New features
+
+- **VGP+ Nearby Power Spots:** A new VGP option collects Max Particles from Power Spots within 30 m, without opening them.
+
 ### Improvements & fixes
 
-- **Responsive settings:** the settings panel now adapts to phones, foldables and tablets, with wider content caps and a two-column home on larger screens. Landscape phones hide the version line and community footer so the list keeps room.
-- **More legible text:** a larger, consistent type scale (22/16/15/13/12 sp), stronger `faint` contrast in both themes, and rows that grow with the system font scale instead of clipping.
-- **Quick menu:** the floating menu widens with the screen, scrolls within the safe area, and keeps the walk speed readable at large font sizes.
-- Settings search and every existing setting keep their current behavior and layout contracts.
+- **Settings:** Larger, easier-to-read text, and a layout that fits tablets and foldables.
+
+## v0.3.20
+
+[Full release notes](docs/releases/v0.3.20.md)
+
+### New features
+
+- **Feed remote Gyms** (Gym Slotter & Berry Feeder): Also feeds the Gyms you defend elsewhere.
+- **Defender tag:** Choose your own tag for gym defenders instead of #Gym. Auto Gym uses it too.
+
+### Improvements & fixes
+
+- **Catch on map:** Much faster. Tap as many Pokémon as you like and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching.
+- **Auto-Raid:** Starts again on Pokémon GO 0.441.1 (v0.3.19 stopped with a "type mismatch" error).
+- **Auto-Raid:** No longer walks off toward raids that end before your cooldown does. A lost raid should now move on to the next one instead of ending the run (not yet confirmed on a live raid).
+- **Settings backup:** Export and import work again (v0.3.19 saved an empty file).
+- **Settings:** Trade, EZ Button Dailies and Auto Gym are now under Settings > Automation too, so search finds them.
 
 ## v0.3.19
 

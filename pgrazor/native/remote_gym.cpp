@@ -7,6 +7,7 @@
 #include "runtime_bootstrap.h"
 #include "runtime_transport.h"
 #include "vgp_results.h"
+#include <android/log.h>
 #include <dlfcn.h>
 #include <unistd.h>
 #include <time.h>
@@ -23,6 +24,10 @@ void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 uint64_t owner=0,finished_token=0;
+// Automatic passes, driven by Gym automation's settings: no manual token can have this value.
+constexpr uint64_t kAutomatic=std::numeric_limits<uint64_t>::max();
+uint64_t auto_next=0;unsigned auto_errors=0;bool auto_on=false;
+std::map<uint64_t,uint64_t> auto_skip;  // declined defenders, until when
 uint64_t clock_ms(clockid_t c=CLOCK_BOOTTIME){timespec t{};clock_gettime(c,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 void *exp(const char *name){std::string n="il2cpp_";n+=name;void *p=dlsym(boot.handle,n.c_str());require(p,name);return p;}
 struct Root {
@@ -78,16 +83,24 @@ std::string decline_reason(void *o){
 int count(Root &list,int cap){int n=boxed<int>(call(list.get(),"get_Count"),"System.Int32");require(n>=0&&n<=cap,"collection bound");return n;}
 Root item(Root &list,int index){void *args[]={&index};return Root(call(list.get(),"get_Item",1,args));}
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
-struct Permission {Command command;double lat=0,lon=0;bool allowed=false,valid=false;};
+struct Permission {Command command;double lat=0,lon=0;bool allowed=false,valid=false,automatic=false;};
 Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
  PgrRuntimeTransportSample before{},after{};if(tr->sample(&before)||!before.snapshot_fresh||before.fault)return p;
- char text[97]{};uint32_t len=0;int active=0,ready=0,has=0;
- if(tr->get_string(12,text,sizeof(text),&len)||!parse(text,len,p.command))return p;
+ char text[97]{};uint32_t len=0;int active=0,ready=0,has=0,map=1;
+ const bool manual=tr->get_string(12,text,sizeof(text),&len)==0&&parse(text,len,p.command);
+ if(!manual||p.command.mode!=1){
+  pgr_gym::Settings gym;char config[pgr_gym::kMaxConfig+1]{};uint32_t size=0;
+  if(tr->get_string(8,config,sizeof(config),&size)==0&&pgr_gym::parse(config,size,gym)&&gym.feed&&gym.remote){
+   p.automatic=true;p.command=Command{};p.command.token=kAutomatic;p.command.mode=1;
+   p.command.nanab_reserve=gym.nanab;p.command.razz_reserve=gym.razz;
+   map=0;tr->get_bool(38,&map);  // like the rest of Gym automation: on the map screen only
+  }else if(!manual)return p;
+ }
  tr->get_bool(3,&active);tr->get_bool(16,&ready);
  bool coords=tr->get_double(0,&p.lat,&has)==0&&has;has=0;coords=tr->get_double(1,&p.lon,&has)==0&&has&&coords;
  if(tr->sample(&after)||!after.snapshot_fresh||after.fault||before.snapshot_seq!=after.snapshot_seq)return p;
- p.valid=true;p.allowed=active&&ready&&coords&&std::isfinite(p.lat)&&std::isfinite(p.lon)&&std::abs(p.lat)<=90&&std::abs(p.lon)<=180;return p;
+ p.valid=true;p.allowed=active&&ready&&map&&coords&&std::isfinite(p.lat)&&std::isfinite(p.lon)&&std::abs(p.lat)<=90&&std::abs(p.lon)<=180;return p;
 }
 struct Target {std::string gym;uint64_t anchor=0,id=0;};
 struct Session {
@@ -95,24 +108,43 @@ struct Session {
  std::vector<Target> targets;std::set<std::string> visited;
  size_t cursor=0;unsigned scanned=0,berries=0,declined=0;int64_t dust=0;
  std::string last_decline;
- uint64_t since=0,next=0,started=0;int berry=0,stock=0;
+ uint64_t since=0,next=0,started=0,account_at=0;int berry=0,stock=0;
  bool active=false,canceled=false,await_stock=false,uncertain=false,stock_seen=false;
+ bool automatic()const{return command.token==kAutomatic;}
 };
 Session session;
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
+// Progress that is not a feed. An automatic pass only logs it: its status line belongs to Gym automation.
+void event(const char *phase,const std::string &message);
+void note(const std::string &message){
+ if(session.automatic())__android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Remote gyms: %s",message.c_str());
+ else event("running",message);
+}
 void event(const char *phase,const std::string &message){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
  std::string json="{\"kind\":\"remote-gym\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"berries\":"+std::to_string(session.berries)+",\"dust\":"+std::to_string(session.dust)+",\"gyms\":"+std::to_string(session.visited.size())+"}";
  PgrRuntimeTransportString strings[]={{"remote-gym",10},{json.c_str(),uint32_t(json.size())}};
  if(tr->emit(19,nullptr,0,strings,2)!=0)session.canceled=true;
 }
+// When the next automatic pass may start, and what the last one did.
+void finish_automatic(const char *phase,const std::string &message){
+ const bool error=!strcmp(phase,"error"),done=!strcmp(phase,"done");
+ auto_errors=error?auto_errors+1:done?0:auto_errors;
+ auto_next=clock_ms()+(error?error_gap(auto_errors):done?kPassGapMs:kPassResumeMs);
+ note(message);
+ if(error)pgr_gym_remote_status("Remote gyms: "+message,0,false);
+ else if(session.berries)pgr_gym_remote_status("Remote gyms: "+std::to_string(session.berries)+" berries fed",0,false);
+}
 void finish(const char *phase,const std::string &message){
  if(session.uncertain&&session.cursor<session.targets.size()){
   auto history=pgr_gym_remote_history(session.account);
   if(history)history->refuse(session.targets[session.cursor].id,clock_ms());
  }
- event(phase,message+" ("+std::to_string(session.berries)+" berries, "+std::to_string(session.dust)+" dust)");
- finished_token=session.command.token;
+ if(session.automatic())finish_automatic(phase,message);
+ else{
+  event(phase,message+" ("+std::to_string(session.berries)+" berries, "+std::to_string(session.dust)+" dust)");
+  finished_token=session.command.token;
+ }
  if(session.enumerator){try{virtual_call(session.enumerator,h(H_INC_M_DISPOSE));}catch(...){}}
  session=Session{};pgr_gym_remote_hold(false);
 }
@@ -135,14 +167,15 @@ void send(const Permission &,pgr_gym::History &history){
  void *args[]={&session.berry,&pokemon,id.get()};
  session.promise=Root(invoke(feed,bag.get(),args));require(bool(session.promise),"Feed outcome unknown; batch stopped");
  try{pgr_gym_feed::observe_stock(session.stock_seen,session.stock,stock(session.berry));}catch(...){}
- event("running","Feeding remote gym");
+ if(session.automatic()){pgr_gym_remote_hold(true);pgr_gym_remote_status("Feeding remote gym",0,true);}
+ else event("running","Feeding remote gym");
 }
 void discover(){
  // Enumerate incrementally; never block Unity on a large inventory.
  for(unsigned i=0;i<64;i++){
   if(!boxed<bool>(virtual_call(session.enumerator,h(H_INC_M_MOVE)),"System.Boolean")){
    virtual_call(session.enumerator,h(H_INC_M_DISPOSE));session.enumerator.reset();
-   event("running","Found "+std::to_string(session.targets.size())+" deployed defenders");return;
+   note("Found "+std::to_string(session.targets.size())+" deployed defenders");return;
   }
   require(++session.scanned<=50000,"Pokemon inventory exceeded bound");
   Root pokemon(virtual_call(session.enumerator,h(H_INC_M_CURRENT)));if(!pokemon)continue;
@@ -185,13 +218,15 @@ void poll(pgr_gym::History &history){
   session.await_stock=!session.stock_seen;session.since=now;session.next=now+1500;
   int64_t deadline=field<int64_t>(response.get(),"CooldownComplete","System.Int64"),wall=int64_t(clock_ms(CLOCK_REALTIME));
   if(deadline>wall){require(deadline-wall<=1800000,"Invalid feed deadline");session.next=std::max(session.next,now+uint64_t(deadline-wall));}
-  event("running","Berry accepted: "+std::to_string(session.berries)+" berries, "+std::to_string(session.dust)+" dust");
+  if(session.automatic())pgr_gym_remote_status("Remote berry accepted",dust,true);
+  else event("running","Berry accepted: "+std::to_string(session.berries)+" berries, "+std::to_string(session.dust)+" dust");
  }else{
   // A definite rejection consumed no berry. Skip it for this batch, while
   // retaining the attempted-request count. A new manual batch may try again
   // after a temporary raid/closure ends; uncertain outcomes stay quarantined.
   session.uncertain=false;++session.declined;session.last_decline=decline_reason(response.get());
-  ++session.cursor;session.next=now+1500;event("running","Skipped: "+session.last_decline);
+  if(session.automatic())auto_skip[session.targets[session.cursor].id]=now+decline_gap(session.last_decline.c_str());
+  ++session.cursor;session.next=now+1500;note("Skipped: "+session.last_decline);
  }
  session.uncertain=false;
  // Accepted responses supply the other defenders in this
@@ -202,20 +237,32 @@ void poll(pgr_gym::History &history){
 }
 void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
+ Permission p;
  try{
-  auto p=permission();
+  p=permission();
+  // Turning it on (or starting Gym automation again) starts a pass at once.
+  if(p.valid&&p.automatic!=auto_on){auto_on=p.automatic;auto_next=0;auto_errors=0;auto_skip.clear();}
   if(!session.active){
    if(!p.valid||!p.allowed||p.command.mode!=1||p.command.token==finished_token)return;
+   if(p.automatic&&clock_ms()<auto_next)return;
    owner=tid;md=metadata;require(md,"Shared metadata unavailable");
    auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");
    session.active=true;session.command=p.command;session.started=clock_ms();session.account=player();require(!session.account.empty(),"Account identity unavailable");
    session.bag=resolve("Niantic.Holoholo","IPokemonBag");require(bool(session.bag),"Pokemon bag unavailable");
    Root all(call(session.bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon collection unavailable");
-   session.enumerator=Root(virtual_call(all,h(H_INC_M_ENUMERATE)));require(bool(session.enumerator),"Pokemon enumerator unavailable");event("running","Finding deployed defenders");
+   session.enumerator=Root(virtual_call(all,h(H_INC_M_ENUMERATE)));require(bool(session.enumerator),"Pokemon enumerator unavailable");note("Finding deployed defenders");
   }
-  pgr_gym_remote_hold(true);
-  if(!p.valid||!p.allowed||p.command.mode!=1||p.command.token!=session.command.token||clock_ms()-session.started>=1800000)session.canceled=true;
-  if(player()!=session.account){finish("stopped","Account changed; any submitted feed is not retried");return;}
+  // A manual batch has the gyms to itself. An automatic pass holds Gym automation only while one of its own feeds is
+  // open, so placing a defender never waits for a pass to end.
+  pgr_gym_remote_hold(!session.automatic()||session.promise||session.await_stock);
+  if(session.automatic()){
+   if(!p.valid&&!session.promise)return;  // the settings are being replaced right now
+   if(p.valid&&p.automatic)session.command=p.command;  // the reserves can change during a pass
+  }
+  if((!p.valid&&!session.automatic())||(p.valid&&!p.allowed)||(p.valid&&p.command.mode!=1)||(p.valid&&p.command.token!=session.command.token)||clock_ms()-session.started>=1800000)session.canceled=true;
+  // An automatic pass can last minutes: it checks once a second, and again right before each feed.
+  const bool check=!session.automatic()||clock_ms()>=session.account_at;if(check)session.account_at=clock_ms()+1000;
+  if(check&&player()!=session.account){finish("stopped","Account changed; any submitted feed is not retried");return;}
   auto history=pgr_gym_remote_history(session.account);if(!history)return;
   if(session.promise){poll(*history);return;}
   if(session.canceled){finish("stopped","Batch stopped");return;}
@@ -225,13 +272,19 @@ void pgr_remote_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.await_stock=false;
   }
   if(clock_ms()<session.next)return;
-  while(session.cursor<session.targets.size()&&(!history->feed_allowed(session.targets[session.cursor].id,clock_ms())||!still_deployed(session.targets[session.cursor])))++session.cursor;
+  auto skipped=[](uint64_t id){
+   if(!session.automatic())return false;
+   auto it=auto_skip.find(id);if(it==auto_skip.end())return false;
+   if(it->second>clock_ms())return true;
+   auto_skip.erase(it);return false;
+  };
+  while(session.cursor<session.targets.size()&&(skipped(session.targets[session.cursor].id)||!history->feed_allowed(session.targets[session.cursor].id,clock_ms())||!still_deployed(session.targets[session.cursor])))++session.cursor;
   if(session.cursor==session.targets.size()){
    finish("done",session.targets.empty()?"No deployed defenders found":session.declined?"Batch complete; "+std::to_string(session.declined)+" skipped. Last: "+session.last_decline:"Batch complete; defender limits reached");return;
   }
   session.berry=select_berry(session.command,stock(703),stock(701),session.command.pinap_enabled?stock(705):0);
   if(!session.berry){finish("done","Berry reserves reached");return;}
   send(p,*history);
- }catch(const Failure &e){if(!session.command.token)session.command=permission().command;finish("error",e.where);}catch(...){finish("error","Remote feeding failed; batch stopped");}
+ }catch(const Failure &e){if(!session.command.token)session.command=p.command;finish("error",e.where);}catch(...){if(!session.command.token)session.command=p.command;finish("error","Remote feeding failed; batch stopped");}
 }
 void pgr_remote_gym_stop(uint64_t tid){if(owner&&owner==tid&&tid==uint64_t(gettid()))finish("stopped","Runtime stopped; submitted requests are not retried");}

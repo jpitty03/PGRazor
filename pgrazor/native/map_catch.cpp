@@ -18,11 +18,14 @@ extern int pgrazor_hook(void*,void*,void**);
 #include "vgp_marker.h"
 #include "vgp_aux.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <deque>
 #include <dlfcn.h>
+#include <list>
 #include <map>
 #include <set>
 #include <string>
@@ -44,8 +47,9 @@ using namespace pgr_shared_meta;
 #include "managed_helpers.inc"
 #include "catch_helpers.inc"
 
-// The same request timeout and throw cadence as Auto-Raid's catches.
-constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=1200;
+// The same request timeout as Auto-Raid's catches. After a break-free the Pokemon stands on the map for the
+// throw cadence, then the next ball follows.
+constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=350;
 
 uint64_t owner = 0;
 bool busy = false;
@@ -78,10 +82,22 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
         if(!boot_ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);if(!api||api->snapshot(&boot)!=0)return;boot_ready=true;}
         {const auto p=map_permission();if(map_mode_on(p)||gate_on(p))map_install_hook();}
         if(map_hook_ready)try{shiny_gate_tick(tid,blocked);}catch(const Failure& f){gate_event("failed",f.where);}
+        map_ghost_tick();
         step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
-    }catch(const Failure& f){map_block(f.where);}catch(...){map_block("Unexpected native failure; not retried");}
+    }catch(const Failure& f){map_block_all(f.where);}catch(...){map_block_all("Unexpected native failure; not retried");}
 }
 bool pgr_map_auto_throw_active(){return map_tap_active();}
-// After the catch the target is gone; the marker is hidden while the transfer hand-off finishes.
-void* pgr_map_auto_throw_target(){return owner==uint64_t(gettid())&&map_tap_active()&&map_tap.phase!=MapTapTransfer?map_tap.target.get():nullptr;}
-void pgr_map_auto_throw_stop(){if(owner==uint64_t(gettid())){map_gate=false;gate_live=false;gate_checks.clear();gate_marks.clear();if(map_tap.target)map_block("Runtime stopped; no retry");}}
+// map_tap.cpp: ground taps between two quick catches are misses, not a place to walk to.
+extern "C" bool pgr_map_catch_stray(){return owner==uint64_t(gettid())&&map_stray_tap(clock_ms());}
+// The marker shows the longest-running catch, and only once it takes a while: most end before it would show.
+void* pgr_map_auto_throw_target(){
+    if(owner!=uint64_t(gettid()))return nullptr;
+    for(const auto& s:map_taps)
+        if(!s.ended&&s.phase!=MapTapTransfer&&s.phase!=MapTapWaiting&&clock_ms()-s.tap_ms>=1500)return s.target.get();
+    return nullptr;
+}
+void pgr_map_auto_throw_stop(){
+    if(owner!=uint64_t(gettid()))return;
+    map_gate=false;gate_live=false;gate_checks.clear();gate_marks.clear();map_block_all("Runtime stopped; no retry");
+    if(!busy)map_prune();
+}

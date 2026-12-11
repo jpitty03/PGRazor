@@ -11,6 +11,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <limits>
 #include <map>
 
@@ -102,6 +103,24 @@ inline int reserve_for(const Command& c, int berry) {
         case ITEM_PINAP: return c.pinap_reserve;
         default:         return std::numeric_limits<int>::max();
     }
+}
+
+// Automatic passes (Gym automation's "Feed remote gyms"): a pass goes over every deployed defender once, then
+// waits. All times are milliseconds.
+constexpr uint64_t kPassGapMs = 5ULL * 60 * 1000;    // after a pass that ran to its end
+constexpr uint64_t kPassResumeMs = 10ULL * 1000;     // after one that was cut short (a screen opened)
+
+// After an error, e.g. an unconfirmed feed: one minute, doubling to 32 while errors follow each other.
+inline uint64_t error_gap(unsigned errors_in_a_row) {
+    const unsigned doublings = errors_in_a_row > 1 ? errors_in_a_row - 1 : 0;
+    return 60000ULL << (doublings > 5 ? 5 : doublings);
+}
+
+// How long a defender that was declined is left alone: what takes hours to change waits longest.
+inline uint64_t decline_gap(const char* reason) {
+    for (const char* slow : {"Defender is full", "Feeding limit reached", "Remote feeding unavailable"})
+        if (reason && std::strcmp(reason, slow) == 0) return 30ULL * 60 * 1000;
+    return 10ULL * 60 * 1000;
 }
 
 // Per-run feed accounting mirroring the server's limits (10 berries per defender per 30 minutes) plus
