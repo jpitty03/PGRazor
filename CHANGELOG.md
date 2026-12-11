@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
+- **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
+
 ## v0.3.18
 
 [Full release notes](docs/releases/v0.3.18.md)
