@@ -2,9 +2,14 @@
 
 ## Unreleased
 
+### New features
+
+- **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
+
 ### Improvements & fixes
 
 - **Game update:** Supports Pokémon GO 0.441.1.
+- **Updates:** Tapping an available update now shows what's new in it before it installs ([#59](https://github.com/jpitty03/PGRazor/issues/59)).
 - **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
 - **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
 

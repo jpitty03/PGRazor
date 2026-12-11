@@ -68,7 +68,7 @@ public final class SettingsBackupRules {
             if(key.equals("autoRaidMinPlayers")){require(n>=1&&n<=20,"Invalid raid players");continue;}
             if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");continue;}
             if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");continue;}
-            if(key.equals("quickMenuHidden")){require(n>=0&&n<=262143,"Invalid quick menu visibility");continue;}
+            if(key.equals("quickMenuHidden")){require(n>=0&&n<=524287,"Invalid quick menu visibility");continue;}
             if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");continue;}
             if(key.equals("joystickRadius")){require(n==0||(n>=32&&n<=96),"Invalid joystick radius");continue;}
             if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707,"Invalid berry");continue;}

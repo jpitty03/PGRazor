@@ -70,6 +70,31 @@ final class UpdateRules {
         return url != null && url.startsWith("https://github.com/jpitty03/PGRazor/releases/download/");
     }
 
+    /**
+     * A release's notes as plain text for the "What's new" window: the title line, the download links and
+     * the footer are dropped, headings stand alone, bullets become dots, and bold and link markup is
+     * removed. Empty when there is nothing to show.
+     */
+    static String notes(String body) {
+        if (body == null) return "";
+        StringBuilder out = new StringBuilder();
+        for (String raw : body.split("\n", -1)) {
+            String line = raw.trim();
+            if (line.equals("---")) break;
+            if (line.isEmpty() || line.startsWith("# ") || line.startsWith("[Non-root APK]")) continue;
+            boolean heading = line.startsWith("#");
+            if (heading) line = line.replaceFirst("^#+\\s*", "");
+            else if (line.startsWith("- ") || line.startsWith("* ")) line = "• " + line.substring(2).trim();
+            line = line.replaceAll("\\[([^\\]]*)\\]\\([^)]*\\)", "$1").replace("**", "").replace("`", "");
+            if (heading && out.length() > 0) out.append('\n');
+            out.append(line).append('\n');
+            if (heading) out.append('\n');
+            if (out.length() > MAX_NOTES) { out.setLength(MAX_NOTES); out.append("…"); break; }
+        }
+        return out.toString().trim();
+    }
+    static final int MAX_NOTES = 6000;
+
     static boolean sizeAllowed(long bytes) { return bytes > 0 && bytes <= MAX_BYTES; }
 
     /** "186 MB" for the menu row. */
