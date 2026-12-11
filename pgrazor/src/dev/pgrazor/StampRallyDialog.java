@@ -25,7 +25,6 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
 
 /** "PokéStop Tour" dialog in Automation: imported GPX tours, their progress, and Start/Stop. */
@@ -52,7 +51,6 @@ public final class StampRallyDialog {
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
         TextView empty = new TextView(ui); empty.setText("No tours yet."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
-        Button importEvent = button(body, "Import Event Map (KML / GeoJSON)");
         Button stop = button(body, "Stop");
 
         final String[] shown = {null};
@@ -71,7 +69,6 @@ public final class StampRallyDialog {
             SettingsUi.enabled(catchRewards, !running && store.stampStops());  // rewards come from stamps
             SettingsUi.enabled(spinStops, !running);
             SettingsUi.enabled(importButton, !running);
-            SettingsUi.enabled(importEvent, !running);
             stop.setEnabled(running);
             List<StampRallyData> rallies = store.list();
             boolean open = store.listOpen();
@@ -117,20 +114,6 @@ public final class StampRallyDialog {
             };
             GpxDocuments.openMultiple(activity, new GpxDocuments.Callback() {
                 public void onPicked(Uri uri) { importGpx(activity, store, uri, update[0]); back.run(); }
-                public void onCancelled() { back.run(); }
-            });
-        });
-        // KML/GeoJSON event maps become one tour. The picker pauses the game and closes the dialog,
-        // which the preview step reopens when it is done.
-        importEvent.setOnClickListener(v -> {
-            final boolean[] reopened = {false};
-            final Runnable back = () -> {
-                if (reopened[0]) return;
-                reopened[0] = true;
-                MAIN.post(() -> { if (alive(activity) && (self[0] == null || !self[0].isShowing())) show(activity); });
-            };
-            GpxDocuments.open(activity, new GpxDocuments.Callback() {
-                public void onPicked(Uri uri) { importEventMap(activity, store, uri, back); }
                 public void onCancelled() { back.run(); }
             });
         });
@@ -223,78 +206,6 @@ public final class StampRallyDialog {
             final String message = result;
             MAIN.post(() -> { if (alive(activity)) { toast(activity, message); update.run(); } });
         }, "pgrazor-stamp-import").start();
-    }
-
-    private static void importEventMap(Activity activity, StampRallyStore store, Uri uri, Runnable done) {
-        if (!alive(activity)) return;
-        new Thread(() -> {
-            StampRallyImport.Result parsed = null;
-            String failure = null;
-            try {
-                String name = displayName(activity, uri);
-                InputStream in = activity.getContentResolver().openInputStream(uri);
-                if (in == null) throw new IOException("Could not open the selected file.");
-                String text;
-                try { text = StampRallyImport.read(in); } finally { in.close(); }
-                parsed = StampRallyImport.parse(text, name);
-            } catch (IOException | RuntimeException e) {
-                failure = e.getMessage() == null || e.getMessage().isEmpty() ? "Could not read that event map." : e.getMessage();
-            }
-            final StampRallyImport.Result result = parsed;
-            final String error = failure;
-            MAIN.post(() -> {
-                if (!alive(activity)) return;
-                if (error != null) { toast(activity, error); done.run(); return; }
-                previewEventMap(activity, store, result, done);
-            });
-        }, "pgrazor-stamp-map-import").start();
-    }
-
-    /** Shows what was found before anything is written; Cancel leaves the store untouched. */
-    private static void previewEventMap(Activity activity, StampRallyStore store, StampRallyImport.Result result, Runnable done) {
-        Context ui = MapTheme.wrap(activity);
-        StringBuilder detail = new StringBuilder();
-        detail.append(result.size()).append(result.size() == 1 ? " stop" : " stops").append(" found");
-        if (result.skipped > 0) detail.append(" (").append(result.skipped).append(" skipped)");
-        detail.append(".\n\n");
-        int shown = Math.min(5, result.size());
-        for (int i = 0; i < shown; i++) {
-            StampRallyImport.Stop stop = result.stops.get(i);
-            detail.append("• ").append(stop.name).append("  ")
-                .append(String.format(Locale.US, "%.5f, %.5f", stop.latitude, stop.longitude)).append('\n');
-        }
-        if (result.size() > shown) detail.append("…\n");
-        detail.append("\nImport as \"").append(result.name).append("\"?");
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Import Event Map").setMessage(detail.toString())
-            .setPositiveButton("Import", null).setNegativeButton("Cancel", null).create();
-        final boolean[] importing = {false};
-        DialogLifecycle.bind(activity, d, () -> { if (!importing[0]) done.run(); });
-        d.setOnShowListener(x -> {
-            MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                importing[0] = true;
-                d.dismiss();
-                saveEventMap(activity, store, result, done);
-            });
-        });
-        d.show();
-    }
-
-    private static void saveEventMap(Activity activity, StampRallyStore store, StampRallyImport.Result result, Runnable done) {
-        new Thread(() -> {
-            String message;
-            try {
-                StampRallyData added = store.addImported(result.name, result.points());
-                message = added == null
-                    ? "That event map is already imported."
-                    : "Imported " + added.name() + " (" + added.size() + (added.size() == 1 ? " stop)" : " stops)");
-            } catch (IOException | RuntimeException e) {
-                message = e.getMessage() == null || e.getMessage().isEmpty() ? "Could not import that event map." : e.getMessage();
-            }
-            final String text = message;
-            MAIN.post(() -> { if (alive(activity)) toast(activity, text); done.run(); });
-        }, "pgrazor-stamp-map-save").start();
     }
 
     private static String displayName(Activity activity, Uri uri) {

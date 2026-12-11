@@ -1,4 +1,4 @@
-"""Run the PoGoAPI nesting-pool and stats clients against Android's org.json, offline.
+"""Run the PoGoAPI stats client against Android's org.json, offline.
 
 Uses the installed SDK sources; only Android annotation imports/annotations are
 removed in a temporary copy so the same JSON implementation runs on the JVM.
@@ -18,7 +18,7 @@ FIXTURES = ROOT / 'test' / 'fixtures'
 
 
 class PogoApiJavaTests(unittest.TestCase):
-    def test_nesting_pool_and_stats_datasets(self):
+    def test_stats_datasets(self):
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
         candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
         if not candidates:
@@ -35,9 +35,7 @@ class PogoApiJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources += [
-                ROOT / 'src/dev/pgrazor/PogoApiNesting.java',
                 ROOT / 'src/dev/pgrazor/PogoApiStats.java',
-                ROOT / 'test/PogoApiNestingTest.java',
                 ROOT / 'test/PogoApiStatsTest.java',
             ]
             result = subprocess.run(
@@ -45,7 +43,6 @@ class PogoApiJavaTests(unittest.TestCase):
                 capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             runs = [
-                ('dev.pgrazor.PogoApiNestingTest', [str(FIXTURES / 'nesting_pokemon.json')]),
                 ('dev.pgrazor.PogoApiStatsTest', [
                     str(FIXTURES / 'pogoapi_stats.json'),
                     str(FIXTURES / 'pogoapi_moves.json'),

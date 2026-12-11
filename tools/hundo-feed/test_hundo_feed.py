@@ -36,10 +36,12 @@ def start_feed_server(state):
     return server, thread
 
 
-def feed_request(server, method, path, body=None, token=None):
+def feed_request(server, method, path, body=None, token=None, content_length=None):
     headers = {"Content-Type": "application/json"}
     if token is not None:
         headers["Authorization"] = "Bearer " + token
+    if content_length is not None:
+        headers["Content-Length"] = str(content_length)
     request = urllib.request.Request("http://127.0.0.1:%d%s" % (server.server_address[1], path),
                                      data=body, method=method, headers=headers)
     try:
@@ -531,7 +533,10 @@ class FeedTests(unittest.TestCase):
                 self.assertEqual(feed_request(server, 'POST', '/', b'{bad', token='s3cret')[0], 400)
                 status, ignored = feed_request(server, 'POST', '/', json.dumps({'type': 'pokemon'}).encode(), token='s3cret')
                 self.assertEqual((status, ignored['ignored']), (202, True))
-                self.assertEqual(feed_request(server, 'POST', '/', b'x' * (feed.GOLBAT_MAX_BODY + 1), token='s3cret')[0], 413)
+                # The server rejects the declared size before reading the body. Sending the whole
+                # payload races that response against a broken pipe on the client.
+                self.assertEqual(feed_request(server, 'POST', '/', token='s3cret',
+                                              content_length=feed.GOLBAT_MAX_BODY + 1)[0], 413)
                 saved = json.loads(Path(out).read_text())
                 self.assertEqual((saved['v'], saved['source'], saved['interval_s']), (1, 'golbat-raid', 30))
                 self.assertEqual(saved['raids'][0]['id'], json.loads(body)['message']['raid']['gym_id'] + '#'

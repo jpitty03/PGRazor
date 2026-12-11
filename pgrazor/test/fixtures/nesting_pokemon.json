@@ -1,9 +1,0 @@
-[
-  {"pokemon_id": 16, "pokemon_name": "Pidgey"},
-  {"pokemon_id": "19", "pokemon_name": "Rattata"},
-  {"pokemon_id": 133, "pokemon_name": "Eevee"},
-  {"pokemon_id": 16, "pokemon_name": "Pidgey"},
-  {"pokemon_id": 2001, "pokemon_name": "OutOfRange"},
-  {"pokemon_id": "not-a-dex"},
-  {"name": "No id"}
-]

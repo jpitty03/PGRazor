@@ -18,7 +18,9 @@ public final class RaidLineupTest {
         long now = 1796263200000L; // 2026-12-03T00:00:00Z
         Map<String, Integer> names = new HashMap<>();
         names.put("skarmory", 227); names.put("mewtwo", 150);
-        String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"image\":\"https://x/pm895.icon.png\"},"
+        String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"canBeShiny\":true,"
+            + "\"combatPower\":{\"normal\":{\"min\":1614,\"max\":1699},\"boosted\":{\"min\":2017,\"max\":2124}},"
+            + "\"image\":\"https://x/pm895.icon.png\"},"
             + "{\"name\":\"Alolan Diglett\",\"tier\":\"1-Star Raids\",\"image\":\"https://x/pm50.fALOLA.icon.png\"},"
             + "{\"name\":\"Mega Slowbro\",\"tier\":\"Mega Raids\",\"image\":\"https://x/pm80.fMEGA.icon.png\"},"
             + "{\"name\":\"Shadow Dialga\",\"tier\":\"5-Star Raids\",\"image\":\"https://x/pm483.icon.png\"},"
@@ -41,6 +43,7 @@ public final class RaidLineupTest {
 
         List<RaidLineup.Boss> five = result.forTiers(AutoRaidPreferences.TIER_FIVE_STAR);
         eq(3, five.size());
+        eq("shiny, CP 1614–1699 (2017–2124 boosted)", RaidLineup.detail(five.get(0)));
         eq(895, five.get(0).dex); eq(0L, five.get(0).from);                     // now first
         eq(380, five.get(1).dex); eq(381, five.get(2).dex);                     // Dec 4, within 3 days
         eq(1796364000000L, five.get(1).from);                                     // 2026-12-04T06:00Z
@@ -60,51 +63,7 @@ public final class RaidLineupTest {
         eq(0, RaidLineup.tier("Max Battles", "Gigantamax Pikachu"));
         eq(6, RaidLineup.dex("Mega Charizard X", "", n -> n.equals("charizard") ? 6 : null));
         eq(0, RaidLineup.dex("Nobody", "https://x/none.png", n -> null));
-        localMergeTest(now, utc);
         System.out.println("RaidLineup: " + checks + " checks passed");
-    }
-
-    /** Offline check: a local Golbat-shaped feed is merged with the ScrapedDuck global bosses. */
-    static void localMergeTest(long now, TimeZone utc) throws Exception {
-        Map<String, Integer> names = new HashMap<>();
-        names.put("regidrago", 895); names.put("lugia", 249); names.put("larvitar", 246);
-        String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"canBeShiny\":true,"
-            + "\"combatPower\":{\"normal\":{\"min\":1614,\"max\":1699},\"boosted\":{\"min\":2017,\"max\":2124}},"
-            + "\"image\":\"https://x/pm895.icon.png\"}]";
-        String local = "{\"v\":1,\"fetched_ms\":" + now + ",\"interval_s\":60,\"source\":\"golbat-raid\",\"raids\":["
-            + localRaid("local-regidrago", 895, "Regidrago", 5, now - 60_000, now + 3_600_000) + ","
-            + localRaid("local-lugia", 249, "Lugia", 5, now - 60_000, now + 3_600_000) + ","
-            + localRaid("local-egg", 0, "", 5, now + 600_000, now + 3_600_000) + ","
-            + localRaid("local-ended", 249, "Lugia", 5, now - 3_600_000, now - 1_000) + ","
-            + localRaid("local-shadow", 246, "Shadow Larvitar", 12, now - 60_000, now + 3_600_000)
-            + "]}";
-        eq(3, RaidLineup.parseLocal(local, now).size());   // egg, ended and unknown rows are left out
-        RaidLineup.Result result = new RaidLineup.Result(
-            RaidLineup.parse(raids, "[]", local, now, utc, names::get), now, true, 3, null);
-        List<RaidLineup.Boss> five = result.forTiers(AutoRaidPreferences.TIER_FIVE_STAR);
-        eq(2, five.size());
-        eq(249, five.get(0).dex); eq("Lugia", five.get(0).name);                       // now, alphabetical
-        eq(true, five.get(0).shiny); eq(true, five.get(0).local);
-        eq(1749, five.get(0).cpNormal[0]); eq(2279, five.get(0).cpBoosted[1]);
-        eq(895, five.get(1).dex);                                                      // local start + global metadata
-        eq(true, five.get(1).shiny); eq(true, five.get(1).local);
-        eq(2017, five.get(1).cpBoosted[0]);
-        eq(AutoRaidPreferences.TIER_SHADOW, result.forTiers(AutoRaidPreferences.TIER_SHADOW).get(0).tierMask);
-        eq(246, result.forTiers(AutoRaidPreferences.TIER_SHADOW).get(0).dex);           // egg and ended row left out
-        eq(3, result.localCount);
-        eq("https://example.com/raids.json", LocalRaidFeedData.normalizeUrl(" https://example.com/raids.json "));
-        for (String bad : new String[] {"ftp://example.com/r.json", "https:///r.json", "https://x/y z"}) {
-            boolean rejected = false;
-            try { LocalRaidFeedData.normalizeUrl(bad); } catch (IllegalArgumentException expected) { rejected = true; }
-            eq(true, rejected);
-        }
-    }
-
-    static String localRaid(String id, int dex, String name, int level, long battleAt, long endsAt) {
-        return "{\"id\":\"" + id + "\",\"lat\":40.0,\"lon\":-70.0,\"level\":" + level + ",\"dex\":" + dex
-            + ",\"name\":\"" + name + "\",\"hatch_at\":" + (battleAt - 300_000) + ",\"battle_at\":" + battleAt
-            + ",\"ends_at\":" + endsAt + ",\"shiny\":true,\"cp_normal\":[1749,1823],\"cp_boosted\":[2186,2279],"
-            + "\"moveset\":{\"fast\":1,\"charged\":2}}";
     }
 
     static String ev(String type, String name, String start, String end, String bosses) {

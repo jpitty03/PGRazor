@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,17 +21,8 @@ import org.json.JSONObject;
  *
  * <p>No value here is a service guarantee. Ranges such as the PvP rank cap are validated purely as an
  * app-side guard against nonsensical input; the server decides what it actually returns.
- *
- * <p>{@link #isNestEligibleOnly()} is an app-only display choice for the world map's park-nest layer.
- * It is kept out of {@link #toViewportJson()} and {@link #toShiniesJson()} so the two captured wire
- * shapes stay exactly as observed; {@link #toStoredJson()} adds it for local persistence only.
  */
 public final class PogoFeedFilters {
-    /** Local preferences scope and key used by the PoGoCoordinates dialog and the Nests filter. */
-    public static final String PREFS = "pgrazor-pogofeed";
-    public static final String STORED_KEY = "filters_v1";
-    /** App-only: draw only park nests whose species are in the current PoGoAPI nesting pool. */
-    public static final String NEST_ELIGIBLE_ONLY = "nests_eligible_only";
     /** The only two species-filter modes observed; any other value is rejected. */
     public static final String MODE_OFF = "off";
     public static final String MODE_ALLOWLIST = "allowlist";
@@ -54,13 +44,12 @@ public final class PogoFeedFilters {
     private final boolean showPvpGreat, showPvpUltra, showPvpLittle;
     private final int pvpMaxRank;
     private final boolean showMyShinies, shinyOnly, showMyBackgrounds, backgroundOnly;
-    private final boolean nestEligibleOnly;
 
     /** Broad/off defaults: nothing filtered out, every "always show" and feature toggle disabled. */
     public PogoFeedFilters() {
         this(false, IV_MIN, IV_MAX, LEVEL_MIN, LEVEL_MAX, false, false, false, false, false, false,
                 MODE_OFF, Collections.<Integer>emptyList(), false, false, false, DEFAULT_PVP_MAX_RANK,
-                false, false, false, false, false);
+                false, false, false, false);
     }
 
     private PogoFeedFilters(boolean showAll, int minIv, int maxIv, int minLevel, int maxLevel,
@@ -68,7 +57,7 @@ public final class PogoFeedFilters {
                             boolean alwaysShowSize, boolean filterXxs, boolean filterXxl, String speciesMode,
                             List<Integer> speciesList, boolean showPvpGreat, boolean showPvpUltra,
                             boolean showPvpLittle, int pvpMaxRank, boolean showMyShinies, boolean shinyOnly,
-                            boolean showMyBackgrounds, boolean backgroundOnly, boolean nestEligibleOnly) {
+                            boolean showMyBackgrounds, boolean backgroundOnly) {
         this.showAll = showAll;
         this.minIv = minIv;
         this.maxIv = maxIv;
@@ -90,7 +79,6 @@ public final class PogoFeedFilters {
         this.shinyOnly = shinyOnly;
         this.showMyBackgrounds = showMyBackgrounds;
         this.backgroundOnly = backgroundOnly;
-        this.nestEligibleOnly = nestEligibleOnly;
     }
 
     /**
@@ -126,12 +114,11 @@ public final class PogoFeedFilters {
         boolean shinyOnly = boolField(o, "shiny_only", false);
         boolean showMyBackgrounds = boolField(o, "show_my_backgrounds", false);
         boolean backgroundOnly = boolField(o, "background_only", false);
-        boolean nestEligibleOnly = boolField(o, NEST_ELIGIBLE_ONLY, false);
 
         return new PogoFeedFilters(showAll, minIv, maxIv, minLevel, maxLevel, alwaysShowPerfect,
                 alwaysShowZero, alwaysShowRare, alwaysShowSize, filterXxs, filterXxl, speciesMode,
                 speciesList, showPvpGreat, showPvpUltra, showPvpLittle, pvpMaxRank, showMyShinies,
-                shinyOnly, showMyBackgrounds, backgroundOnly, nestEligibleOnly);
+                shinyOnly, showMyBackgrounds, backgroundOnly);
     }
 
     /** Full 21-key display-filter object for {@code POST /api/map/viewport}. */
@@ -175,13 +162,6 @@ public final class PogoFeedFilters {
         return f;
     }
 
-    /** The 21 wire keys plus the app-only park-nest choice, for local persistence only. */
-    public JSONObject toStoredJson() throws JSONException {
-        JSONObject f = toViewportJson();
-        f.put(NEST_ELIGIBLE_ONLY, nestEligibleOnly);
-        return f;
-    }
-
     public boolean isShinyOnly() { return shinyOnly; }
     public boolean isShowMyShinies() { return showMyShinies; }
     public boolean isFilterXxs() { return filterXxs; }
@@ -196,23 +176,6 @@ public final class PogoFeedFilters {
     public int getMaxLevel() { return maxLevel; }
     public String getSpeciesMode() { return speciesMode; }
     public List<Integer> getSpeciesList() { return speciesList; }
-    public boolean isNestEligibleOnly() { return nestEligibleOnly; }
-
-    /** Same filters with the app-only park-nest choice replaced; the service payload is unaffected. */
-    public PogoFeedFilters withNestEligibleOnly(boolean eligibleOnly) {
-        return new PogoFeedFilters(showAll, minIv, maxIv, minLevel, maxLevel, alwaysShowPerfect,
-                alwaysShowZero, alwaysShowRare, alwaysShowSize, filterXxs, filterXxl, speciesMode,
-                speciesList, showPvpGreat, showPvpUltra, showPvpLittle, pvpMaxRank, showMyShinies,
-                shinyOnly, showMyBackgrounds, backgroundOnly, eligibleOnly);
-    }
-
-    /**
-     * Whether a nest of {@code dex} should be drawn. With the nest filter off every species is
-     * allowed; with it on only species from {@code eligible} (the PoGoAPI nesting pool) are shown.
-     */
-    public boolean allowsNest(int dex, Set<Integer> eligible) {
-        return !nestEligibleOnly || (eligible != null && eligible.contains(dex));
-    }
 
     private JSONArray speciesJson() {
         JSONArray array = new JSONArray();

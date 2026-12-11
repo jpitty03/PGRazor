@@ -162,7 +162,7 @@ public final class PogoFeedDialog {
 
         Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            prefs = AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
+            prefs = AccountProfiles.preferences(activity,"pgrazor-pogofeed");
             mode = PogoFeedModes.Mode.byName(prefs.getString("feedMode", "POKEMON"));
             if (prefs.contains("radiusKm")) {
                 radiusKm = Math.max(0, prefs.getFloat("radiusKm", 0f));
@@ -190,8 +190,6 @@ public final class PogoFeedDialog {
                 try {
                     PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
                     PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
-                    PogoApiNesting.install(new java.io.File(activity.getCacheDir(), "pgrazor-nesting"));
-                    PogoApiNesting.nestingDex();
                 } catch (Exception ignored) { }
             });
             net.execute(() -> {
@@ -424,56 +422,6 @@ public final class PogoFeedDialog {
                     captureJwt(found -> { if (found && showingLogin && !closed) enterFeed(); });
                 }, i * 750L);
             }
-        }
-
-        /**
-         * Fallback sign-in: paste the site's session token from a browser where the Discord login
-         * works (pogocoordinates.com keeps it in localStorage["jwt"]).
-         */
-        private void askForToken() {
-            if (closed) return;
-            LinearLayout box = new LinearLayout(ui);
-            box.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(18);
-            box.setPadding(pad, dp(8), pad, 0);
-            TextView help = label("1. In Chrome (PC or phone) sign in at pogocoordinates.com with Discord.\n"
-                + "2. PC: press F12 → Console and run:  copy(localStorage.jwt)\n"
-                + "   Phone: in the address bar type  javascript:prompt('token',localStorage.jwt)  and copy the text.\n"
-                + "3. Paste it below.", 12);
-            box.addView(help);
-            EditText input = new EditText(ui);
-            input.setHint("eyJ…");
-            input.setSingleLine(true);
-            input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
-            noAutofill(input);
-            box.addView(input);
-            AlertDialog ask = new AlertDialog.Builder(ui)
-                .setTitle("Sign in with a token")
-                .setView(box)
-                .setPositiveButton("Use token", null)
-                .setNegativeButton("Cancel", null)
-                .create();
-            trackOwn(ask);
-            ask.setOnShowListener(d -> {
-                FeedTheme.style(box); FeedTheme.styleGameButtons(box); FeedTheme.styleButtons(ask);
-                ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    String token = input.getText().toString().trim().replaceAll("^\"|\"$", "");
-                    if (!token.startsWith("eyJ") || token.split("\\.").length != 3) { input.setError("That doesn't look like a token (it starts with eyJ…)."); return; }
-                    net.execute(() -> {
-                        boolean ok;
-                        try { client.saveSession(token); ok = true; } catch (Exception e) { ok = false; }
-                        final boolean saved = ok;
-                        main.post(() -> {
-                            if (closed) return;
-                            if (!saved) { toast("Couldn't save the token."); return; }
-                            ask.dismiss(); suppressAutoLogin = false;
-                            toast("Signed in with token.");
-                            enterFeed();
-                        });
-                    });
-                });
-            });
-            ask.show();
         }
 
         /** True while the sign-in page is open: a pause must not close the dialog mid-login. */
@@ -824,7 +772,7 @@ public final class PogoFeedDialog {
             if (mode != PogoFeedModes.Mode.POKEMON) { openModeFilters(mode); return; }
             org.json.JSONObject working;
             try {
-                working = filters.toStoredJson(); // a fresh, mutable copy the modal edits in place
+                working = filters.toViewportJson(); // a fresh, mutable copy the modal edits in place
             } catch (org.json.JSONException e) { toast("Couldn't open the filters."); return; }
             PogoFeedFilterDialog.show(activity, ui, false, working, speciesNames, prefs,
                 this::trackOwn, this::applyFilters);
@@ -881,7 +829,7 @@ public final class PogoFeedDialog {
 
         private PogoFeedFilters loadFilters() {
             try {
-                String stored = prefs.getString(PogoFeedFilters.STORED_KEY, null);
+                String stored = prefs.getString("filters_v1", null);
                 if (stored != null) return PogoFeedFilters.fromJson(new org.json.JSONObject(stored));
                 int legacy = clamp(prefs.getInt("minIv", 0), 0, 3);
                 org.json.JSONObject initial = new PogoFeedFilters().toViewportJson();
@@ -893,7 +841,7 @@ public final class PogoFeedDialog {
 
         private void saveFilters() {
             try {
-                prefs.edit().putString(PogoFeedFilters.STORED_KEY, filters.toStoredJson().toString()).apply();
+                prefs.edit().putString("filters_v1", filters.toViewportJson().toString()).apply();
             } catch (org.json.JSONException ignored) { }
         }
 

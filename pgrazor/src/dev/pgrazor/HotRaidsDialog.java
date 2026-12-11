@@ -15,19 +15,15 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
 import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.util.ArrayList;
@@ -39,9 +35,8 @@ import org.json.JSONObject;
 /**
  * Feeds > Hot raids: raids with the most players, from the PGRazor Live server, which combines the public
  * hot raids feed with raids PGRazor users report while sharing on the live map. Needs the Shiny Sniper
- * Discord sign-in (the same members-only access). An optional self-hosted local raid feed can be shown
- * alongside it without signing in. Quick filters pick a tier group and near/worldwide; tap a raid to
- * teleport there.
+ * Discord sign-in (the same members-only access). Quick filters pick a tier group and near/worldwide;
+ * tap a raid to teleport there.
  */
 final class HotRaidsDialog {
     private HotRaidsDialog() {}
@@ -61,9 +56,7 @@ final class HotRaidsDialog {
         final double lat, lon, distanceKm;
         final int dex, level, players, reports;
         final String name, kind;
-        final boolean hot, ours, local;
-        final boolean shiny;
-        final int[] cpNormal, cpBoosted;
+        final boolean hot, ours;
         final long startsAt, endsAt;
         Raid(JSONObject o) {
             lat = o.optDouble("lat", Double.NaN); lon = o.optDouble("lon", Double.NaN);
@@ -76,33 +69,11 @@ final class HotRaidsDialog {
             JSONArray s = o.optJSONArray("sources");
             boolean h = false, p = false;
             for (int i = 0; s != null && i < s.length(); i++) { String v = s.optString(i); h |= "raisel".equals(v); p |= "pgrazor".equals(v); }
-            hot = h || !p; ours = p; local = false; shiny = false; cpNormal = null; cpBoosted = null;
+            hot = h || !p; ours = p;
             startsAt = millis(o.optLong("starts_at", 0)); endsAt = millis(o.optLong("ends_at", 0));
         }
-        Raid(LocalRaidFeedData.Raid raid, double playerLat, double playerLon) {
-            lat = raid.lat; lon = raid.lon;
-            distanceKm = Double.isFinite(playerLat) && Double.isFinite(playerLon)
-                ? distanceKm(playerLat, playerLon, lat, lon) : Double.NaN;
-            dex = raid.dex; level = raid.level; players = 0; reports = 0;
-            name = raid.name != null && !raid.name.isEmpty() ? raid.name
-                : dex > 0 ? ShundoSniper.speciesName(dex, "#" + dex) : "Egg";
-            kind = "raid"; hot = false; ours = false; local = true;
-            shiny = Boolean.TRUE.equals(raid.shiny); cpNormal = raid.cpNormal; cpBoosted = raid.cpBoosted;
-            startsAt = millis(raid.battleAt); endsAt = millis(raid.endsAt);
-        }
         boolean valid(long now) { return CooldownState.valid(lat, lon) && endsAt > now; }
-        String sources() {
-            if (local) return "Local feed";
-            return ours && hot ? "Hot raids + PGRazor" : ours ? "PGRazor" : "Hot raids";
-        }
-    }
-
-    private static double distanceKm(double lat1, double lon1, double lat2, double lon2) {
-        double p1 = Math.toRadians(lat1), p2 = Math.toRadians(lat2);
-        double dp = p2 - p1, dl = Math.toRadians(lon2 - lon1);
-        double a = Math.sin(dp / 2) * Math.sin(dp / 2)
-            + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) * Math.sin(dl / 2);
-        return 2 * 6_371_000 * Math.asin(Math.min(1, Math.sqrt(a))) / 1000;
+        String sources() { return ours && hot ? "Hot raids + PGRazor" : ours ? "PGRazor" : "Hot raids"; }
     }
 
     // The server's times are epoch seconds or milliseconds; both become milliseconds.
@@ -176,8 +147,7 @@ final class HotRaidsDialog {
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        // The self-hosted local feed is independent of Discord: keep its setup reachable when signed out.
-        if (!SniperAccess.signedIn(activity) && LocalRaidFeed.read(activity).url.isEmpty()) {
+        if (!SniperAccess.signedIn(activity)) {
             AlertDialog ask = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Hot raids")
                 .setMessage("Sign in to Shiny Sniper with Discord first.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
@@ -206,18 +176,13 @@ final class HotRaidsDialog {
         private final Adapter adapter = new Adapter();
         private final Runnable load = this::load;
         private List<Raid> all = new ArrayList<>(), shown = new ArrayList<>();
-        private List<Raid> hot = new ArrayList<>(), localRaids = new ArrayList<>();
-        private boolean closed, loading, again, loaded, hotLoaded, localLoaded;
-        private String failure, localError;
-        private int localCount;
-        private LocalRaidFeed.Config local;
-        private TextView status, empty, localStatus;
+        private boolean closed, loading, again, loaded;
+        private String failure;
+        private TextView status, empty;
         private Button[] groupButtons, whereButtons;
-        private CheckBox localCheck;
 
         Screen(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            this.local = LocalRaidFeed.read(activity);
             icons = new LiveFeedIcons(activity);
         }
 
@@ -246,32 +211,6 @@ final class HotRaidsDialog {
                 whereButtons[i].setOnClickListener(v -> { if (closed || near == n) return; near = n; highlight(); load(); });
             }
             root.addView(row(whereButtons));
-            LinearLayout localRow = new LinearLayout(ui);
-            localRow.setOrientation(LinearLayout.HORIZONTAL);
-            localRow.setGravity(Gravity.CENTER_VERTICAL);
-            localCheck = new CheckBox(ui); localCheck.setText("Local raids"); localCheck.setTextSize(12.5f);
-            localCheck.setChecked(local.configured());
-            localCheck.setOnClickListener(v -> {
-                if (closed) return;
-                if (localCheck.isChecked() && !local.hasUrl()) {
-                    localCheck.setChecked(false);
-                    openLocalSettings();
-                    return;
-                }
-                local.enabled = localCheck.isChecked();
-                LocalRaidFeed.save(activity, local);
-                localError = null;
-                updateLocalStatus();
-                load();
-            });
-            localRow.addView(localCheck, new LinearLayout.LayoutParams(0, -2, 1));
-            Button setup = button("Local feed…");
-            setup.setOnClickListener(v -> { if (!closed) openLocalSettings(); });
-            localRow.addView(setup, new LinearLayout.LayoutParams(-2, dp(36)));
-            root.addView(localRow);
-            localStatus = new TextView(ui); localStatus.setTextSize(11); localStatus.setPadding(dp(2), 0, 0, dp(2));
-            root.addView(localStatus);
-            updateLocalStatus();
             status = new TextView(ui); status.setTextSize(12); status.setPadding(dp(2), dp(6), 0, dp(4));
             status.setText("Loading…");
             root.addView(status);
@@ -316,13 +255,9 @@ final class HotRaidsDialog {
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
             boolean nearNow = near;
             Context app = activity.getApplicationContext();
-            LocalRaidFeed.Config config = local.copy();
             Thread t = new Thread(() -> {
-                List<Raid> hotRaids = new ArrayList<>();
-                String error = null;
-                if (!SniperAccess.signedIn(app)) {
-                    error = "Sign in to Shiny Sniper for hot raids.";
-                } else try {
+                List<Raid> raids = new ArrayList<>(); String error = null;
+                try {
                     JSONObject body = new JSONObject().put("limit", 300);
                     if (CooldownState.valid(lat, lon)) { body.put("lat", lat).put("lon", lon); if (nearNow) body.put("radius_km", NEAR_KM); }
                     JSONArray list = new JSONObject(SniperAccess.call(app, "/v1/raids", body.toString())).optJSONArray("raids");
@@ -331,44 +266,18 @@ final class HotRaidsDialog {
                         JSONObject o = list.optJSONObject(i);
                         if (o == null) continue;
                         Raid r = new Raid(o);
-                        if (r.valid(now)) hotRaids.add(r);
+                        if (r.valid(now)) raids.add(r);
                     }
                 } catch (SniperAccess.Denied d) { error = d.notMember ? "Discord: you are no longer in the PGRazor Discord server." : "Discord: sign in again under Shiny Sniper."; }
                 catch (SniperAccess.Status s) { error = s.code == 404 ? "Hot raids aren't available yet." : s.code == 429 ? "Too many refreshes; try again in a minute." : "Server error " + s.code + "."; }
                 catch (Exception e) { error = "No connection."; }
-                List<Raid> localResult = new ArrayList<>();
-                String localFailure = null;
-                if (config.configured()) {
-                    try {
-                        LocalRaidFeedData.Feed feed = LocalRaidFeedData.fetch(config.url, config.token);
-                        long now = System.currentTimeMillis();
-                        for (LocalRaidFeedData.Raid source : feed.raids) {
-                            Raid r = new Raid(source, lat, lon);
-                            if (r.valid(now)) localResult.add(r);
-                        }
-                    } catch (Exception unavailable) { localFailure = "offline"; }
-                }
-                String err = error, localErr = localFailure;
-                boolean configured = config.configured();
+                String err = error;
                 main.post(() -> {
                     loading = false;
                     if (closed) return;
-                    // Stale: the user changed the filters or the feed while this request was running.
-                    if (again || nearNow != near || configured != local.configured()
-                        || !config.url.equals(local.url) || !config.token.equals(local.token)) {
-                        again = false; load(); return;
-                    }
+                    if (again || nearNow != near) { again = false; load(); return; }   // stale: load the current choice
                     failure = err;
-                    if (err == null) { hot = hotRaids; hotLoaded = true; }
-                    if (configured) {
-                        localError = localErr;
-                        if (localErr == null) { localRaids = localResult; localLoaded = true; }
-                    } else {
-                        localError = null; localRaids = new ArrayList<>(); localLoaded = false;
-                    }
-                    localCount = localRaids.size();
-                    loaded = hotLoaded || localLoaded;
-                    updateLocalStatus();
+                    if (err == null) { all = raids; loaded = true; }
                     render();
                     main.postDelayed(load, REFRESH_MS);
                 });
@@ -376,133 +285,18 @@ final class HotRaidsDialog {
             t.setDaemon(true); t.start();
         }
 
-        private void updateLocalStatus() {
-            if (localStatus == null) return;
-            if (!local.hasUrl()) localStatus.setText("Local raids: not set up");
-            else if (!local.enabled) localStatus.setText("Local raids: off");
-            else if (localError != null) localStatus.setText("Local raids: " + localError + (localCount > 0 ? " (showing last list)" : ""));
-            else localStatus.setText("Local raids: " + localCount + " from your feed");
-        }
-
-        /** Own prefs and a Test Connection that runs off the UI thread. */
-        private void openLocalSettings() {
-            LocalRaidFeed.Config draft = local.copy();
-            LinearLayout body = new LinearLayout(ui);
-            body.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(14);
-            body.setPadding(pad, dp(8), pad, 0);
-            TextView help = new TextView(ui); help.setTextSize(12);
-            help.setText("Reads your self-hosted raid feed (hundo_feed.py --source golbat-raid). "
-                + "The token is optional and is only sent to this URL.");
-            body.addView(help);
-            CheckBox enabled = new CheckBox(ui); enabled.setText("Show local raids"); enabled.setChecked(draft.enabled);
-            body.addView(enabled);
-            EditText url = new EditText(ui); url.setHint("https://example.com/pgrazor/raids.json");
-            url.setSingleLine(true); url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-            url.setText(draft.url);
-            body.addView(url);
-            EditText token = new EditText(ui); token.setHint("Bearer token (optional)");
-            token.setSingleLine(true); token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            token.setText(draft.token);
-            body.addView(token);
-            TextView testStatus = new TextView(ui); testStatus.setTextSize(12); testStatus.setPadding(0, dp(4), 0, dp(4));
-            body.addView(testStatus);
-            Button test = new Button(ui); test.setText("Test Connection"); test.setAllCaps(false);
-            body.addView(test);
-            ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Local raid feed").setView(scroll)
-                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-            DialogLifecycle.bind(activity, d, null);
-            d.setOnShowListener(x -> {
-                MapTheme.style(body); MapTheme.styleButtons(d);
-                d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));
-                test.setOnClickListener(v -> {
-                    String address, bearer;
-                    try {
-                        address = LocalRaidFeedData.normalizeUrl(url.getText().toString());
-                        bearer = LocalRaidFeedData.normalizeToken(token.getText().toString());
-                        if (address.isEmpty()) throw new IllegalArgumentException("Enter a feed URL first.");
-                    } catch (IllegalArgumentException invalid) {
-                        testStatus.setText(invalid.getMessage());
-                        return;
-                    }
-                    test.setEnabled(false); testStatus.setText("Testing…");
-                    final String target = address, secret = bearer;
-                    new Thread(() -> {
-                        String message;
-                        try {
-                            LocalRaidFeedData.Feed feed = LocalRaidFeedData.fetch(target, secret);
-                            message = "Connected: " + feed.raids.size() + " raid" + (feed.raids.size() == 1 ? "" : "s") + ".";
-                        } catch (Exception unavailable) {
-                            message = "Failed: no connection or not a v1 raid feed.";
-                        }
-                        final String shown = message;
-                        main.post(() -> {
-                            if (!d.isShowing()) return;
-                            testStatus.setText(shown);
-                            test.setEnabled(true);
-                        });
-                    }, "pgrazor-local-raids-test").start();
-                });
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    try {
-                        draft.enabled = enabled.isChecked();
-                        draft.url = LocalRaidFeedData.normalizeUrl(url.getText().toString());
-                        draft.token = LocalRaidFeedData.normalizeToken(token.getText().toString());
-                        LocalRaidFeed.save(activity, draft);
-                    } catch (IllegalArgumentException invalid) {
-                        Toast.makeText(activity, invalid.getMessage(), Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    local = draft;
-                    localCheck.setChecked(draft.enabled);
-                    localError = null;
-                    updateLocalStatus();
-                    d.dismiss();
-                    load();
-                });
-            });
-            d.show();
-        }
-
         private void render() {
             if (closed || status == null) return;
-            all = combined();
             List<Raid> next = new ArrayList<>();
-            for (Raid r : all) {
-                if (!shows(r, group)) continue;
-                if (near && r.local && (!Double.isFinite(r.distanceKm) || r.distanceKm > NEAR_KM)) continue;
-                next.add(r);
-            }
+            for (Raid r : all) if (shows(r, group)) next.add(r);
             shown = next;
             adapter.notifyDataSetChanged();
             String where = near ? " within " + (int) NEAR_KM + " km" : "";
             String what = group == ALL ? "raids" : GROUP_LABELS[group] + " raids";
-            String localNote = local.configured()
-                ? localError != null ? " · local feed offline" : localCount > 0 ? " · " + localCount + " local" : ""
-                : "";
-            String hotNote = failure != null ? " · hot raids offline" : "";
-            if (!loaded) status.setText(failure != null ? failure : "Loading…");
-            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where
-                + " · tap to teleport" + hotNote + localNote);
-            empty.setText(!loaded ? "" : "No " + what + where + " right now.");
-        }
-
-        /** Local raids first, then the worldwide list without a local feed's duplicate of the same gym raid. */
-        private List<Raid> combined() {
-            List<Raid> out = new ArrayList<>(localRaids);
-            for (Raid r : hot) {
-                boolean duplicate = false;
-                for (Raid local : localRaids) if (sameRaid(r, local)) { duplicate = true; break; }
-                if (!duplicate) out.add(r);
-            }
-            return out;
-        }
-
-        private static boolean sameRaid(Raid a, Raid b) {
-            return Double.isFinite(a.lat) && Double.isFinite(a.lon) && Double.isFinite(b.lat) && Double.isFinite(b.lon)
-                && Math.abs(a.endsAt - b.endsAt) <= 5 * 60_000L
-                && distanceKm(a.lat, a.lon, b.lat, b.lon) <= 0.1;
+            if (failure != null) status.setText(failure);
+            else if (!loaded) status.setText("Loading…");
+            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where + " · tap to teleport");
+            empty.setText(failure != null || !loaded ? "" : "No " + what + where + " right now.");
         }
 
         private void teleport(Raid r) {
@@ -547,13 +341,7 @@ final class HotRaidsDialog {
             h.time.setText(when(r, now));
             h.time.setTextColor(upcoming ? MapTheme.accent() : r.endsAt - now <= SOON_MS ? 0xffe5534b : MapTheme.ink());
             String km = distance(r.distanceKm);
-            String place = (km != null ? km + " · " : "") + r.sources();
-            if (r.shiny) place += " · Shiny available";
-            if (r.cpNormal != null) {
-                place += " · CP " + r.cpNormal[0] + "–" + r.cpNormal[1];
-                if (r.cpBoosted != null) place += " (" + r.cpBoosted[0] + "–" + r.cpBoosted[1] + " boosted)";
-            }
-            h.place.setText(place);
+            h.place.setText((km != null ? km + " · " : "") + r.sources());
             h.place.setTextColor(r.ours ? MapTheme.accent() : MapTheme.muted());
         }
 

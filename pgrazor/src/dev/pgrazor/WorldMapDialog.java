@@ -20,6 +20,11 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
+import android.view.GestureDetector;
+import android.widget.FrameLayout;
+import android.widget.PopupWindow;
+import android.widget.ScrollView;
+import android.widget.OverScroller;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
@@ -30,17 +35,11 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -93,276 +92,218 @@ public final class WorldMapDialog {
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
-        Context ui = MapTheme.wrap(activity); // themed chrome; the map view itself keeps the real Activity
-        ResponsiveLayout layout = new ResponsiveLayout(activity);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 12);
-        layout.setPadding(pad, pad, pad, pad);
-        TextView hint = label(ui, "Blue dot: you. Red pin: destination. Drag to pan; pinch to zoom.", 13);
-        layout.addView(hint);
-        TextView selected = label(ui, "", 15);
-        selected.setPadding(0, dp(activity, 8), 0, dp(activity, 8));
-        LinearLayout selectionRow = new LinearLayout(ui);
-        selectionRow.setGravity(Gravity.CENTER_VERTICAL);
-        layout.addView(selected);
-        Button saved = button(ui, "Favorites");
-        selectionRow.addView(saved, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
-        Button hotspots = button(ui, "Hotspots");
-        selectionRow.addView(hotspots, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
-        Button routeMode = button(ui, "Route"); routeMode.setContentDescription("Open route builder");
-        routeMode.setVisibility(route == null ? View.GONE : View.VISIBLE);
-        selectionRow.addView(routeMode,new LinearLayout.LayoutParams(dp(activity, 64),dp(activity, 48)));
-        layout.addView(selectionRow);
-        TextView attribution = label(ui, "", 12);
-        attribution.setGravity(Gravity.RIGHT);
-        attribution.setPadding(0, 0, 0, dp(activity, 6));
-        attribution.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a>", Html.FROM_HTML_MODE_LEGACY));
-        attribution.setMovementMethod(LinkMovementMethod.getInstance());
-        layout.addView(attribution);
-        TextView status = label(ui, "Loading map…", 12);
-        SharedPreferences nestPreferences=AccountProfiles.preferences(activity,FletchlingClient.PREFS);
-        SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
-        PogoApiNesting.install(new File(activity.getCacheDir(),"pgrazor-nesting"));
+        Context ui = MapTheme.wrap(activity);
+        FrameLayout layout = new FrameLayout(ui);
+        TextView selected = label(ui, "", 15), status = label(ui, "Loading map…", 13);
+        selected.setMaxLines(3);
+        selected.setEllipsize(android.text.TextUtils.TruncateAt.END);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
-        SharedPreferences reactMapPreferences=AccountProfiles.preferences(activity,ReactMapClient.SCOPE);
-        map.setReactMapConfig(reactMapPreferences.getString(ReactMapClient.PREF_URL,""),
-            reactMapPreferences.getString(ReactMapClient.PREF_TOKEN,""));
-        final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null}, reactMapDialog = {null};
-        hotspots.setOnClickListener(v -> {
-            if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
-            hotspotsDialog[0]=HotspotsDialog.show(activity,spot->{map.select(spot.latitude,spot.longitude);});
-        });
-        Button search = button(ui, "Search places, addresses or coordinates");
-        layout.addView(search, new LinearLayout.LayoutParams(-1, dp(activity, 48)));
-        final AlertDialog[] searchDialog = {null};
-        search.setOnClickListener(v -> {
-            if(searchDialog[0]!=null && searchDialog[0].isShowing()) return;
-            searchDialog[0]=MapSearchDialog.show(activity, MapProjection.latitude(map.centerY),
-                MapProjection.longitude(map.centerX), (lat,lon) -> map.select(lat,lon));
-        });
-        LinearLayout layers=new LinearLayout(ui);
-        SharedPreferences preferences=AccountProfiles.preferences(activity,"pgrazor-map");
-        String[] names={"Stops","Gyms","Raids"};
-        for(int i=0;i<names.length;i++){
-            final int bit=1<<i;CheckBox toggle=new CheckBox(ui);toggle.setText(names[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(names[i],false);if(enabled)map.setPoiLayer(bit,true);toggle.setChecked(enabled);
-            final String key=names[i];toggle.setOnCheckedChangeListener((b,on)->{map.setPoiLayer(bit,on);preferences.edit().putBoolean(key,on).apply();map.refreshPois();});
-            layers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
-        }
-        CheckBox nests=new CheckBox(ui);nests.setText("Nests");nests.setTextSize(13);
-        nests.setContentDescription("Show park nest polygons from the Fletchling service");
-        boolean nestsEnabled=preferences.getBoolean("Nests",false);nests.setChecked(nestsEnabled);
-        nests.setOnCheckedChangeListener((b,on)->{preferences.edit().putBoolean("Nests",on).apply();applyOverlay(map,"nests",on);});
-        layers.addView(nests,new LinearLayout.LayoutParams(0,-2,1));
-        layout.addView(layers);
-        LinearLayout nestTools=new LinearLayout(ui);nestTools.setGravity(Gravity.CENTER_VERTICAL);
-        Button nestSource=button(ui,"Nest source");
-        nestSource.setContentDescription("Set the Fletchling nest service URL and token");
-        nestTools.addView(nestSource,new LinearLayout.LayoutParams(dp(activity,112),dp(activity,44)));
-        TextView nestStatus=label(ui,"Nests off",12);
-        nestTools.addView(nestStatus,new LinearLayout.LayoutParams(0,-2,1));
-        layout.addView(nestTools);
-        map.setNestStatus(nestStatus);
-        applyOverlay(map,"nests",nestsEnabled);
-        nestSource.setOnClickListener(v -> FletchlingSettings.show(activity,ui,map,nestPreferences,map::refreshNests));
-        LinearLayout mapLayers=new LinearLayout(ui);
-        String[] overlayNames={"S2 L14","S2 L17","Parks","ReactMap"};
-        String[] overlayKeys={"s2l14","s2l17","parks","reactmap"};
-        for(int i=0;i<overlayNames.length;i++){
-            CheckBox toggle=new CheckBox(ui);toggle.setText(overlayNames[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(overlayNames[i],false);applyOverlay(map,overlayKeys[i],enabled);toggle.setChecked(enabled);
-            final String key=overlayNames[i];
-            final String overlayKey=overlayKeys[i];
-            toggle.setOnCheckedChangeListener((b,on)->{
-                if(on&&"reactmap".equals(overlayKey)&&ReactMapClient.normalizeUrl(reactMapPreferences.getString(ReactMapClient.PREF_URL,""))==null){
-                    Toast.makeText(activity,"Set a ReactMap URL in ReactMap settings.",Toast.LENGTH_LONG).show();
-                }
-                preferences.edit().putBoolean(key,on).apply();applyOverlay(map,overlayKey,on);
-            });
-            mapLayers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
-        }
-        layout.addView(mapLayers);
-        Button reactMapSettings=button(ui,"ReactMap settings");
-        reactMapSettings.setContentDescription("Configure the ReactMap URL and token");
-        reactMapSettings.setOnClickListener(v -> {
-            if(reactMapDialog[0]!=null&&reactMapDialog[0].isShowing())return;
-            reactMapDialog[0]=showReactMapSettings(activity,ui,map);
-        });
-        layout.addView(reactMapSettings,new LinearLayout.LayoutParams(-1,dp(activity,44)));
-        TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
-        map.refreshPois();
+        layout.addView(map, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout bar = panel(ui, false);
+        Button search = button(ui, "Search map");
+        search.setContentDescription("Search places, addresses or coordinates");
+        bar.addView(search, new LinearLayout.LayoutParams(dp(ui, 92), dp(ui, 48), 1));
+        View saved = icon(bar, MenuIcon.FAVORITES, "Favorites");
+        View hotspots = icon(bar, MenuIcon.MAP, "Hotspots");
+        View routeMode = route == null ? null : icon(bar, MenuIcon.ROUTES, "Open route builder");
+        Button layers = button(ui, "Layers");
+        bar.addView(layers, new LinearLayout.LayoutParams(dp(ui, 60), dp(ui, 48)));
+        android.widget.HorizontalScrollView toolbar = new android.widget.HorizontalScrollView(ui);
+        toolbar.setHorizontalScrollBarEnabled(false);
+        toolbar.setFillViewport(true);
+        toolbar.addView(bar);
+        layout.addView(toolbar, floating(ui, Gravity.TOP));
+
+        LinearLayout bottom = new LinearLayout(ui);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(bottom, floating(ui, Gravity.BOTTOM));
+        LinearLayout card = panel(ui, true);
+        bottom.addView(card);
+        LinearLayout heading = new LinearLayout(ui);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        card.addView(heading);
+        heading.addView(selected, new LinearLayout.LayoutParams(0, -2, 1));
+        Button details = button(ui, "Details");
+        heading.addView(details, new LinearLayout.LayoutParams(dp(ui, 64), dp(ui, 48)));
+        details.setOnClickListener(v -> map.poiLayer.showPoiDetails(map.selectedPoi));
+        LinearLayout actions = new LinearLayout(ui);
+        card.addView(actions);
+        Button save = action(actions, "Save favorite"), jump = action(actions, "Teleport");
+        save.setContentDescription("Save to Favorites");
+        Button walkHere = walk == null ? null : action(actions, "Walk");
+        card.setVisibility(View.GONE);
+
+        TextView hint = label(ui, "", 13);
+        LinearLayout editor = panel(ui, true);
+        bottom.addView(editor);
+        editor.setVisibility(View.GONE);
+        status.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 8, SettingsUi.border()));
+        status.setPadding(dp(ui, 8), dp(ui, 4), dp(ui, 8), dp(ui, 4));
+        status.setOnClickListener(v -> map.retry());
+        bottom.addView(status, new LinearLayout.LayoutParams(-2, -2));
+        TextView credit = label(ui, "", 11);
+        credit.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a> · © <a href=\"https://carto.com/attributions\">CARTO</a>", Html.FROM_HTML_MODE_LEGACY));
+        credit.setMovementMethod(LinkMovementMethod.getInstance());
+        credit.setBackgroundColor(MapTheme.surface());
+        credit.setPadding(dp(ui, 4), dp(ui, 2), dp(ui, 4), dp(ui, 2));
+        bottom.addView(credit, new LinearLayout.LayoutParams(-2, -2));
+
         PlaceUi places = new PlaceUi(activity, ui, map, saved);
         saved.setOnClickListener(v -> places.openLibrary());
-        layout.map = map;
-        // The map fills the space left by the controls (see ResponsiveLayout); this is only a baseline height.
-        layout.addView(map, new LinearLayout.LayoutParams(-1, dp(activity, 240)));
-        CheckBox loop = new CheckBox(ui); loop.setText("Loop route"); loop.setTextSize(13);
-        loop.setContentDescription("Repeat the route from the first stop after the last"); loop.setVisibility(View.GONE);
-        LinearLayout routeTools = new LinearLayout(ui);
-        routeTools.setGravity(Gravity.CENTER_VERTICAL);
-        routeTools.addView(loop,new LinearLayout.LayoutParams(0,dp(activity,48),1));
-        Button clearRoute=button(ui,"Clear route");
-        clearRoute.setContentDescription("Clear all stops from the route draft");
-        clearRoute.setVisibility(View.GONE);
-        routeTools.addView(clearRoute,new LinearLayout.LayoutParams(dp(activity,112),dp(activity,48)));
-        layout.addView(routeTools);
-        // Each centers the map on its location and copies the coordinates.
-        LinearLayout copyRow = new LinearLayout(ui);
-        Button current=button(ui,"Copy my location"), pin=button(ui,"Copy pin location");
-        current.setContentDescription("Center the map on your current in-game location and copy its coordinates");
-        pin.setContentDescription("Center the map on the red pin and copy its coordinates");
-        current.setOnClickListener(v -> {
-            map.centerCurrentLocation();
-            CoordinateClipboard.copy(activity, Control.engine.latitude, Control.engine.longitude, "Your location copied");
-        });
-        pin.setOnClickListener(v -> { map.centerSelection(); CoordinateClipboard.copy(activity, map.latitude, map.longitude, "Pin location copied"); });
-        copyRow.addView(current, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
-        copyRow.addView(pin, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
-        layout.addView(copyRow);
-        LinearLayout actions = new LinearLayout(ui);
-        Button globe = button(ui, "World"), center = button(ui, "Selected"), retry = button(ui, "Retry");
-        // The GPX menu button only exists when the route builder is available, and stays hidden until route mode.
-        Button gpx = route == null ? null : button(ui, "GPX");
-        if (gpx != null) { gpx.setContentDescription("Save, import, or export a GPX route"); gpx.setVisibility(View.GONE); }
-        Button[] row = gpx == null ? new Button[] {globe, center, retry} : new Button[] {globe, center, retry, gpx};
-        for (Button b : row) actions.addView(b, new LinearLayout.LayoutParams(0, dp(activity, 48), 1));
-        globe.setOnClickListener(v -> map.worldView());
-        center.setOnClickListener(v -> map.centerSelection()); retry.setOnClickListener(v -> map.retry());
-        layout.addView(actions);
-        layout.addView(status);
-        RouteUi routes = route == null ? null : new RouteUi(activity,ui,map,routeMode,hint,globe,center,retry,gpx,clearRoute,loop,route,walk != null);
-        if(routes!=null){routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);routes.teleport=listener;}
-        AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("World map").setView(layout)
-            .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
-        if (walk != null) builder.setNeutralButton("Walk here", null);
-        AlertDialog dialog = builder.create();
+        save.setOnClickListener(v -> places.showSave(null));
+        final AlertDialog[] hotspotDialog = {null}, searchDialog = {null}, confirmation = {null};
+        hotspots.setOnClickListener(v -> hotspotDialog[0] = HotspotsDialog.show(activity,
+            spot -> map.select(spot.latitude, spot.longitude, spot.name)));
+        search.setOnClickListener(v -> searchDialog[0] = MapSearchDialog.show(activity,
+            MapProjection.latitude(map.centerY), MapProjection.longitude(map.centerX), new MapSearchDialog.Selection() {
+                public void select(double lat, double lon) { map.select(lat, lon); }
+                public void select(double lat, double lon, String name) { map.select(lat, lon, name); }
+            }));
+
+        AlertDialog dialog = new AlertDialog.Builder(ui).setView(layout).create();
         places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
         if (walk != null) places.walk = (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
-        map.poiLayer.setDestinationActions(walk == null ? null : (lat, lon) -> {
-            if (!walk.onDestination(lat, lon)) return false;
-            dialog.dismiss(); return true;
-        }, (latitudePoi, longitudePoi) -> {
-            if (cooldownDialog[0] != null && cooldownDialog[0].isShowing()) return false;
-            cooldownDialog[0] = TeleportDialog.confirm(activity, latitudePoi, longitudePoi, (lat, lon) -> {
-                if (!listener.onDestination(lat, lon)) return false;
-                dialog.dismiss(); return true;
-            });
-            return false; // Keep details visible if the cooldown confirmation is cancelled.
+        DestinationListener confirm = (lat, lon) -> {
+            if (confirmation[0] == null || !confirmation[0].isShowing())
+                confirmation[0] = TeleportDialog.confirm(activity, lat, lon, places.teleport::teleport);
+            return false;
+        };
+        jump.setOnClickListener(v -> confirm.onDestination(map.latitude, map.longitude));
+        if (walkHere != null) walkHere.setOnClickListener(v -> places.walk.teleport(map.latitude, map.longitude));
+        map.poiLayer.setDestinationActions(walk == null ? null : places.walk::teleport, confirm);
+
+        RouteUi routes = route == null ? null : new RouteUi(activity, ui, map, routeMode, editor, hint, route);
+        if (routes != null) {
+            routes.reopen = () -> WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, listener, walk, route);
+            routes.teleport = listener;
+            routes.onMode = () -> card.setVisibility(!routes.editing && map.hasSelection ? View.VISIBLE : View.GONE);
+        }
+        map.onSelection = () -> {
+            details.setVisibility(map.selectedPoi == null ? View.GONE : View.VISIBLE);
+            card.setVisibility(routes == null || !routes.editing ? View.VISIBLE : View.GONE);
+        };
+        PopupWindow menu = layersMenu(activity, ui, map);
+        layers.setOnClickListener(v -> {
+            menu.setHeight(Math.min(menu.getMaxAvailableHeight(toolbar), menuHeight(menu)));
+            menu.showAsDropDown(toolbar, 0, 0, Gravity.RIGHT);
         });
-        DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(reactMapDialog[0]!=null)reactMapDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
+        DialogLifecycle.bind(activity, dialog, () -> {
+            menu.dismiss();
+            for (AlertDialog child : new AlertDialog[]{hotspotDialog[0], searchDialog[0], confirmation[0]})
+                if (child != null) child.dismiss();
+            if (routes != null) routes.close();
+            places.close();
+            map.close();
+        });
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
-            if(routes!=null)routes.attach(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                if(routes!=null && routes.editing) { routes.start(); return; }
-                if(cooldownDialog[0]!=null && cooldownDialog[0].isShowing())return;
-                cooldownDialog[0]=TeleportDialog.confirm(activity,map.latitude,map.longitude,(lat,lon)->{
-                    if(!listener.onDestination(lat,lon))return false;
-                    dialog.dismiss();return true;
-                });
-            });
-            if (walk != null) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                if (walk.onDestination(map.latitude, map.longitude)) dialog.dismiss();
-            });
+            MapTheme.fullScreen(dialog);
+            MapTheme.style(layout);
+            if (routes != null) routes.attach(dialog);
         });
         dialog.show();
         return dialog;
+    }
+
+    private static int menuHeight(PopupWindow menu) {
+        View view = menu.getContentView();
+        view.measure(View.MeasureSpec.makeMeasureSpec(menu.getWidth(), View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        return view.getMeasuredHeight();
+    }
+
+    private static PopupWindow layersMenu(Activity activity, Context ui, MapView map) {
+        LinearLayout list = panel(ui, true);
+        ScrollView scroll = new ScrollView(ui);
+        scroll.addView(list);
+        PopupWindow menu = new PopupWindow(scroll, Math.min(dp(ui, 272), ui.getResources().getDisplayMetrics().widthPixels), -2, true);
+        menu.setBackgroundDrawable(SettingsUi.shape(ui, MapTheme.surface(), 12, SettingsUi.border()));
+        menu.setElevation(dp(ui, 6));
+        menu.setOutsideTouchable(true);
+
+        SharedPreferences prefs = AccountProfiles.preferences(activity, "pgrazor-map");
+        String[] keys = {"Stops", "Gyms", "Raids", "S2 L14", "S2 L17"};
+        for (int i = 0; i < keys.length; i++) {
+            final int layer = i;
+            final String key = keys[i];
+            CheckBox box = new CheckBox(ui);
+            box.setText(i == 0 ? "PokéStops" : key);
+            boolean enabled = prefs.getBoolean(key, false);
+            box.setChecked(enabled);
+            if (enabled) map.setLayer(layer, true);
+            box.setOnCheckedChangeListener((b, on) -> {
+                map.setLayer(layer, on);
+                if (layer < 3) map.refreshPois();
+                prefs.edit().putBoolean(key, on).apply();
+            });
+            list.addView(box);
+        }
+        TextView coverage = label(ui, "", 12);
+        list.addView(coverage);
+        map.setPoiStatus(coverage);
+        map.refreshPois();
+        LinearLayout nav = new LinearLayout(ui);
+        list.addView(nav);
+        action(nav, "World").setOnClickListener(v -> { map.worldView(); menu.dismiss(); });
+        action(nav, "Show pin").setOnClickListener(v -> { map.centerSelection(); menu.dismiss(); });
+        action(nav, "Retry").setOnClickListener(v -> map.retry());
+        LinearLayout copy = new LinearLayout(ui);
+        list.addView(copy);
+        action(copy, "Copy my location").setOnClickListener(v -> {
+            map.centerCurrentLocation();
+            CoordinateClipboard.copy(activity, Control.engine.latitude, Control.engine.longitude, "Your location copied");
+            menu.dismiss();
+        });
+        action(copy, "Copy pin").setOnClickListener(v -> {
+            map.centerSelection();
+            CoordinateClipboard.copy(activity, map.latitude, map.longitude, "Pin location copied");
+            menu.dismiss();
+        });
+        MapTheme.style(scroll);
+        return menu;
+    }
+
+    private static LinearLayout panel(Context ui, boolean vertical) {
+        LinearLayout panel = new LinearLayout(ui);
+        panel.setOrientation(vertical ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        panel.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 12, SettingsUi.border()));
+        int inset = dp(ui, vertical ? 8 : 4);
+        panel.setPadding(inset, inset, inset, inset);
+        panel.setElevation(dp(ui, 3));
+        panel.setClickable(true);
+        return panel;
+    }
+
+    private static FrameLayout.LayoutParams floating(Context ui, int gravity) {
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2, gravity);
+        int edge = dp(ui, 8);
+        lp.setMargins(edge, edge, edge, edge);
+        return lp;
+    }
+
+    private static View icon(LinearLayout bar, int kind, String description) {
+        Context ui = bar.getContext();
+        FrameLayout target = new FrameLayout(ui);
+        target.setBackground(MapTheme.buttonBackground(ui));
+        target.setContentDescription(description);
+        target.setTooltipText(description);
+        target.setFocusable(true);
+        target.addView(new MenuIcon(ui, kind), new FrameLayout.LayoutParams(dp(ui, 24), dp(ui, 24), Gravity.CENTER));
+        bar.addView(target, new LinearLayout.LayoutParams(dp(ui, 48), dp(ui, 48)));
+        return target;
+    }
+
+    private static Button action(LinearLayout row, String title) {
+        Button b = button(row.getContext(), title);
+        row.addView(b, new LinearLayout.LayoutParams(0, dp(row.getContext(), 48), 1));
+        return b;
     }
 
     private static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
 
-    /** The opt-in overlays share the persisted quick-toggle row but not the game POI bitmask. */
-    private static void applyOverlay(MapView map, String key, boolean on) {
-        if (key == null) return;
-        switch (key) {
-            case "s2l14": map.setS2Layer(14, on); break;
-            case "s2l17": map.setS2Layer(17, on); break;
-            case "parks": map.setParksLayer(on); break;
-            case "reactmap": map.setReactMapLayer(on); break;
-            case "nests": map.setNestsEnabled(on); break;
-            default: break;
-        }
-    }
-
-    /** ReactMap URL/token entry with validation and an off-thread connection test. */
-    private static AlertDialog showReactMapSettings(Activity activity, Context ui, MapView map) {
-        SharedPreferences preferences = AccountProfiles.preferences(activity, ReactMapClient.SCOPE);
-        LinearLayout form = new LinearLayout(ui);
-        form.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 12);
-        form.setPadding(pad, pad, pad, pad);
-        TextView help = label(ui, "ReactMap base URL. HTTPS is required except on this device (localhost)."
-            + " The map reads PokéStops, Gyms, spawnpoints, routes and Power Spots from /graphql.", 12);
-        form.addView(help, new LinearLayout.LayoutParams(-1, -2));
-        EditText urlField = new EditText(ui);
-        urlField.setHint("https://map.example.com");
-        urlField.setSingleLine(true);
-        urlField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        urlField.setFilters(new InputFilter[] {new InputFilter.LengthFilter(2048)});
-        urlField.setText(preferences.getString(ReactMapClient.PREF_URL, ""));
-        form.addView(urlField, new LinearLayout.LayoutParams(-1, -2));
-        EditText tokenField = new EditText(ui);
-        tokenField.setHint("Bearer token (optional)");
-        tokenField.setSingleLine(true);
-        tokenField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        tokenField.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4096)});
-        tokenField.setText(preferences.getString(ReactMapClient.PREF_TOKEN, ""));
-        form.addView(tokenField, new LinearLayout.LayoutParams(-1, -2));
-        final AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("ReactMap")
-            .setView(form).setNegativeButton("Cancel", null)
-            .setPositiveButton("Save", null).setNeutralButton("Test connection", null).create();
-        dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog);
-            MapTheme.style(form);
-            MapTheme.styleButtons(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                String url = ReactMapClient.normalizeUrl(urlField.getText().toString());
-                if (url == null) {
-                    Toast.makeText(activity, "Enter a valid HTTPS URL (HTTP is allowed only for localhost).", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                String token = ReactMapClient.normalizeToken(tokenField.getText().toString());
-                if (token == null) {
-                    Toast.makeText(activity, "The token contains invalid characters.", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                preferences.edit().putString(ReactMapClient.PREF_URL, url)
-                    .putString(ReactMapClient.PREF_TOKEN, token).apply();
-                map.setReactMapConfig(url, token);
-                dialog.dismiss();
-            });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                final String url = ReactMapClient.normalizeUrl(urlField.getText().toString());
-                if (url == null) {
-                    Toast.makeText(activity, "Enter a valid HTTPS URL (HTTP is allowed only for localhost).", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                final String token = ReactMapClient.normalizeToken(tokenField.getText().toString());
-                if (token == null) {
-                    Toast.makeText(activity, "The token contains invalid characters.", Toast.LENGTH_LONG).show();
-                    return;
-                }
-                final Button test = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
-                test.setEnabled(false);
-                test.setText("Testing…");
-                new Thread(() -> {
-                    final String message = ReactMapClient.testConnection(url, token);
-                    activity.runOnUiThread(() -> {
-                        if (activity.isFinishing() || activity.isDestroyed()) return;
-                        test.setEnabled(true);
-                        test.setText("Test connection");
-                        Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
-                    });
-                }, "pgrazor-reactmap-test").start();
-            });
-        });
-        dialog.show();
-        return dialog;
-    }
-
-    /** Route mode reuses the map toolbar and dialog action rather than consuming another row. */
+    /** Route editing uses a floating panel above the map. */
     private static final class RouteUi {
         /** Manual builder cap; imported GPX routes may be larger, up to {@link #MAX}. */
         static final int LIMIT=50;
@@ -370,11 +311,13 @@ public final class WorldMapDialog {
         final Activity activity;
         final Context ui;
         final MapView map;
-        final Button mode,add,undo,stops,gpx,clearRoute;
+        final View mode;
+        final LinearLayout editor, tools, options;
+        final Button add,undo,stops,start;
+        Runnable onMode;
         final TextView hint;
         final CheckBox loop;
         final RouteListener listener;
-        final boolean hasWalk;
         final List<double[]> draft=new ArrayList<>();
         final List<AlertDialog> dialogs=new ArrayList<>();
         AlertDialog parent;
@@ -389,15 +332,21 @@ public final class WorldMapDialog {
         /** Redraws the route being walked (progress) while the map is open outside the builder. */
         private final android.os.Handler ticker=new android.os.Handler(android.os.Looper.getMainLooper());
         private final Runnable progress=new Runnable(){public void run(){if(closed)return;if(!editing)refresh();ticker.postDelayed(this,2000);}};
-        RouteUi(Activity activity,Context ui,MapView map,Button mode,TextView hint,Button add,Button undo,Button stops,Button gpx,Button clearRoute,CheckBox loop,RouteListener listener,boolean hasWalk) {
-            this.activity=activity;this.ui=ui;this.map=map;this.mode=mode;this.hint=hint;this.loop=loop;
-            this.add=add;this.undo=undo;this.stops=stops;this.gpx=gpx;this.clearRoute=clearRoute;this.listener=listener;this.hasWalk=hasWalk;
-            clearRoute.setOnClickListener(v -> clearDraft());
+        RouteUi(Activity activity, Context ui, MapView map, View mode, LinearLayout editor, TextView hint, RouteListener listener) {
+            this.activity=activity; this.ui=ui; this.map=map; this.mode=mode; this.editor=editor;
+            this.hint=hint; this.listener=listener;
+            editor.addView(hint);
+            tools=new LinearLayout(ui); editor.addView(tools);
+            add=action(tools,"Add stop"); undo=action(tools,"Undo"); stops=action(tools,"Stops");
+            Button gpx=action(tools,"GPX");
+            options=new LinearLayout(ui); editor.addView(options);
+            loop=new CheckBox(ui); loop.setText("Loop"); options.addView(loop);
+            Button clear=action(options,"Clear"); start=action(options,"Start route");
+            clear.setOnClickListener(v -> clearDraft()); start.setOnClickListener(v -> start());
             mode.setOnClickListener(v -> {editing=!editing;if(editing)maybeLoadPending();refresh();});
-            add.setOnClickListener(v -> {if(editing)addStop();else map.worldView();});
-            undo.setOnClickListener(v -> {if(editing)undo();else map.centerSelection();});
-            stops.setOnClickListener(v -> {if(editing)showStops();else map.retry();});
-            gpx.setOnClickListener(v -> {if(editing)GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen);});
+            add.setOnClickListener(v -> addStop()); undo.setOnClickListener(v -> undo());
+            stops.setOnClickListener(v -> showStops());
+            gpx.setOnClickListener(v -> GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen));
         }
         void attach(AlertDialog parent) {
             this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
@@ -409,29 +358,20 @@ public final class WorldMapDialog {
         void refresh() {
             if(draft.isEmpty())imported=false;
             boolean big=draft.size()>LIMIT;
-            mode.setText(editing ? "Map" : "Route");
+            mode.setSelected(editing);
             mode.setContentDescription(editing ? "Leave route builder without starting" : "Open route builder");
             MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
             hint.setText(walked!=null ? walkedText(walked)
                 : !editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
                 : big ? "GPX route: "+draft.size()+" stops. Tap Start to walk it in order."
                 : "Route: "+draft.size()+"/"+LIMIT+" stops. Tap map, then Add stop.");
-            add.setText(editing ? "Add stop" : "World"); add.setContentDescription(editing ? "Add selected destination as next route stop" : "Show world map");
-            undo.setText(editing ? "Undo" : "Selected"); undo.setContentDescription(editing ? "Undo last route stop" : "Center selected destination");
-            stops.setText(editing ? "Stops ("+draft.size()+")" : "Retry"); stops.setContentDescription(editing ? "View ordered route stops and clear route" : "Retry map tiles");
-            gpx.setText("GPX"); gpx.setVisibility(editing ? View.VISIBLE : View.GONE);
-            clearRoute.setVisibility(editing ? View.VISIBLE : View.GONE);clearRoute.setEnabled(!draft.isEmpty());
-            add.setEnabled(!editing || draft.size()<LIMIT);undo.setEnabled(!editing || !draft.isEmpty());
-            loop.setVisibility(editing ? View.VISIBLE : View.GONE); // route-only toggle; defaults to stopping at the last stop
-            if(parent!=null) {
-                parent.setTitle(editing ? "Build route" : "World map");
-                Button action=parent.getButton(AlertDialog.BUTTON_POSITIVE);
-                action.setText(editing ? "Start route" : "Teleport");
-                action.setContentDescription(editing ? "Start route in numbered stop order" : "Teleport to selected destination");
-                action.setEnabled(!editing || (draft.size()>=(imported?1:2) && draft.size()<=MAX));
-                Button walk=parent.getButton(AlertDialog.BUTTON_NEUTRAL);
-                if(walk!=null && hasWalk)walk.setVisibility(editing ? View.GONE : View.VISIBLE);
-            }
+            editor.setVisibility(editing || walked!=null ? View.VISIBLE : View.GONE);
+            tools.setVisibility(editing ? View.VISIBLE : View.GONE);
+            options.setVisibility(editing ? View.VISIBLE : View.GONE);
+            stops.setText("Stops ("+draft.size()+")");
+            add.setEnabled(draft.size()<LIMIT); undo.setEnabled(!draft.isEmpty());
+            start.setEnabled(draft.size()>=(imported?1:2) && draft.size()<=MAX);
+            onMode.run();
             if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(draft);
         }
         /** "Route: 12 of 140 stops done · next stop 13 · 2.3 km left" for the route being walked. */
@@ -546,7 +486,7 @@ public final class WorldMapDialog {
         final Activity activity;
         final Context ui;
         final MapView map;
-        final Button opener;
+        final View opener;
         final Handler main = new Handler(Looper.getMainLooper());
         final ThreadPoolExecutor storage = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>(8));
         final List<AlertDialog> dialogs = new ArrayList<>();
@@ -554,7 +494,7 @@ public final class WorldMapDialog {
         boolean closed;
         // Set once the map dialog exists: they apply a favorite and close the map, like its own buttons.
         QuickLocationDialogs.TeleportTarget teleport, walk;
-        PlaceUi(Activity activity, Context ui, MapView map, Button opener) { this.activity = activity; this.ui = ui; this.map = map; this.opener = opener; }
+        PlaceUi(Activity activity, Context ui, MapView map, View opener) { this.activity = activity; this.ui = ui; this.map = map; this.opener = opener; }
         private SavedPlaces store() { if (places == null) places = new SavedPlaces(activity); return places; }
         private void show(AlertDialog dialog) {
             if (closed) return;
@@ -587,7 +527,7 @@ public final class WorldMapDialog {
             else {
                 ChoiceList.attach(holder[0] = builder.create(), QuickLocationDialogs.favoriteLabels(activity, snapshot), which ->
                     QuickLocationDialogs.favoriteActions(activity, snapshot.entries.get(which), teleport, walk,
-                        entry -> map.select(entry.latitude, entry.longitude), () -> { if (!closed) openLibrary(); }));
+                        entry -> map.select(entry.latitude, entry.longitude, entry.name), () -> { if (!closed) openLibrary(); }));
             }
             if (holder[0] == null) holder[0] = builder.create();
             holder[0].setOnShowListener(d -> holder[0].getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> showSave(holder[0])));
@@ -602,6 +542,7 @@ public final class WorldMapDialog {
             EditText name = new EditText(ui); name.setHint("Place name (up to 40 characters)"); name.setSingleLine(true);
             name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SavedPlaces.NAME_LIMIT)});
+            if (map.placeName != null) name.setText(map.placeName);
             form.addView(name);
             AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Add to Favorites").setView(form)
                 .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
@@ -615,7 +556,9 @@ public final class WorldMapDialog {
                         store().add(entry);
                         main.post(() -> {
                             if (!closed && dialog.isShowing()) {
-                                dialog.dismiss(); library.dismiss(); Toast.makeText(activity, "Added " + entry.name + " to Favorites", Toast.LENGTH_SHORT).show(); openLibrary();
+                                dialog.dismiss();
+                                Toast.makeText(activity, "Added " + entry.name + " to Favorites", Toast.LENGTH_SHORT).show();
+                                if (library != null) { library.dismiss(); openLibrary(); }
                             }
                         });
                     } catch (IOException | RuntimeException e) {
@@ -633,47 +576,23 @@ public final class WorldMapDialog {
         }
     }
 
-    /** Give the map the space left after controls, rather than guessing from physical screen orientation. */
-    private static final class ResponsiveLayout extends LinearLayout {
-        View map;
-        final int maximumMapHeight;
-        ResponsiveLayout(Activity activity) { super(activity); maximumMapHeight = dp(activity, 420); }
-        protected void onMeasure(int widthSpec, int heightSpec) {
-            if (map != null) {
-                int reserved = getPaddingTop() + getPaddingBottom();
-                for (int i = 0; i < getChildCount(); i++) {
-                    View child = getChildAt(i);
-                    if (child == map || child.getVisibility() == View.GONE) continue;
-                    measureChildWithMargins(child, widthSpec, 0, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED), 0);
-                    LinearLayout.LayoutParams params = (LinearLayout.LayoutParams)child.getLayoutParams();
-                    reserved += child.getMeasuredHeight() + params.topMargin + params.bottomMargin;
-                }
-                // Fill the space left by the controls so the actions stay visible; never a fixed height that pushes them off screen.
-                int mode = MeasureSpec.getMode(heightSpec);
-                int available;
-                if (mode == MeasureSpec.UNSPECIFIED) available = maximumMapHeight;
-                else {
-                    available = Math.max(0, MeasureSpec.getSize(heightSpec) - reserved);
-
-                }
-                map.getLayoutParams().height = available;
-            }
-            super.onMeasure(widthSpec, heightSpec);
-        }
-    }
-
     private static final class MapView extends View {
         private final TextView selectionLabel;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final int tileSize, slop;
         private final MapTileSource tiles;
         private final MapPoiLayer poiLayer;
-        private final NestLayer nestLayer;
-        private final OverpassParkOverlay parks;
-        private final ReactMapClient reactMap;
-        private volatile List<Long> s2Level14 = Collections.emptyList();
-        private volatile List<Long> s2Level17 = Collections.emptyList();
-        private boolean s2Layer14, s2Layer17;
+        private final OverScroller fling;
+        private final GestureDetector gestures;
+        private int flingX, flingY;
+        private boolean s2Layer14, s2Layer17, gridLoading, hasSelection;
+        private String placeName;
+        private JSONObject selectedPoi;
+        private Runnable onSelection;
+        private final java.util.concurrent.ExecutorService gridWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private final Runnable gridRequest = this::loadGrid;
+        private int gridRevision;
+        private Grid grid;
         private List<double[]> route = Collections.emptyList();
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
@@ -695,16 +614,13 @@ public final class WorldMapDialog {
 
         MapView(Activity activity, double latitude, double longitude, TextView selection, TextView status) {
             super(activity);
-            SharedPreferences nestPreferences=AccountProfiles.preferences(activity,FletchlingClient.PREFS);
-            SharedPreferences feedPreferences=AccountProfiles.preferences(activity,PogoFeedFilters.PREFS);
             this.latitude = latitude; this.longitude = longitude;
             centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
             selectionLabel = selection;
             tileSize = dp(activity, 256); slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             tiles = new MapTileSource(new MapTileSource.Host() {
-                public int zoom() { return zoom; }
-                public void onTilesChanged() { invalidate(); }
-            }, status, new File(activity.getCacheDir(), "pgrazor-map-tiles-v1"));
+                public void onTilesChanged() { postInvalidateOnAnimation(); }
+            }, status, new File(activity.getCacheDir(), "pgrazor-carto-tiles"), MapTheme.dark());
             poiLayer = new MapPoiLayer(activity, MapTheme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
@@ -714,22 +630,25 @@ public final class WorldMapDialog {
                 public void setOpen(boolean open) { Control.setMapPoiOpen(open); }
                 public String read() { return Control.mapPoiSnapshot(); }
             }, this::invalidate);
-            nestLayer = new NestLayer(activity, MapTheme.wrap(activity), new MapPoiLayer.Projector() {
-                public float screenX(double lon) { return projectX(lon); }
-                public float screenY(double lat) { return projectY(lat); }
-                public int width() { return getWidth(); }
-                public int height() { return getHeight(); }
-            }, nestPreferences, feedPreferences, this::invalidate);
-            parks = new OverpassParkOverlay(new File(activity.getCacheDir(), "pgrazor-parks-v1"),
-                this::post, this::invalidate);
-            reactMap = new ReactMapClient(this::post, this::invalidate);
+            fling = new OverScroller(activity);
+            gestures = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
+                public boolean onDown(MotionEvent e) { return true; }
+                public boolean onFling(MotionEvent down, MotionEvent up, float vx, float vy) {
+                    if (multiTouch || !dragged || zoom == 0) return false;
+                    flingX = flingY = 0;
+                    fling.fling(0, 0, -(int)vx, -(int)vy, Integer.MIN_VALUE, Integer.MAX_VALUE, Integer.MIN_VALUE, Integer.MAX_VALUE);
+                    postInvalidateOnAnimation();
+                    return true;
+                }
+            });
+            gestures.setIsLongpressEnabled(false);
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
                 public boolean onScaleBegin(ScaleGestureDetector detector){multiTouch=true;return true;}
                 public boolean onScale(ScaleGestureDetector detector){
                     double old=world(),minimum=Math.max(1,Math.min(getWidth(),getHeight()));
-                    double next=Math.max(minimum,Math.min(tileSize*Math.pow(2,19),old*detector.getScaleFactor()));
+                    double next=Math.max(minimum,Math.min(Math.scalb((double)tileSize,21),old*detector.getScaleFactor()));
                     double dx=detector.getFocusX()-getWidth()/2.0,dy=detector.getFocusY()-getHeight()/2.0;
                     double anchorX=MapProjection.offsetX(centerX,dx,old),anchorY=MapProjection.offsetY(centerY,dy,old);
                     zoom=Math.max(0,Math.min(19,(int)Math.floor(Math.log(next/tileSize)/Math.log(2))));
@@ -738,81 +657,62 @@ public final class WorldMapDialog {
                     viewportChanged();return true;
                 }
             });
-            updateSelection();
         }
 
-        void setPoiLayer(int bit, boolean on) { poiLayer.setLayer(bit, on); }
+        void setLayer(int index, boolean on) {
+            if (index < 3) { poiLayer.setLayer(1 << index, on); return; }
+            if (index == 3) s2Layer14 = on; else s2Layer17 = on;
+            grid = null;
+            scheduleGrid();
+            invalidate();
+        }
         void setPoiStatus(TextView view) { poiLayer.setStatusView(view); }
         void refreshPois() { poiLayer.refresh(); }
-        void setNestsEnabled(boolean on) { nestLayer.setEnabled(on); }
-        void setNestStatus(TextView view) { nestLayer.setStatusView(view); }
-        void refreshNests() { nestLayer.refresh(); }
-        void testNestConnection(String url, String token, NestLayer.TestCallback callback) {
-            nestLayer.testConnection(url, token, latitude, longitude, callback);
-        }
-
-        /** The visible map rectangle as {south, west, north, east}; longitudes widen for a dateline view. */
-        private double[] visibleBounds() {
-            double pixels = world();
-            if (pixels <= 0 || getWidth() <= 0 || getHeight() <= 0) return null;
-            double left = centerX - getWidth() / 2.0 / pixels;
-            double right = centerX + getWidth() / 2.0 / pixels;
-            double top = centerY - getHeight() / 2.0 / pixels;
-            double bottom = centerY + getHeight() / 2.0 / pixels;
-            double west, east;
-            if (right - left >= 1) {
-                west = -180; east = 180;
-            } else {
-                west = MapProjection.longitude(left);
-                east = MapProjection.longitude(right);
-                if (west > east) { west = -180; east = 180; } // crosses the dateline: ask for the whole band
+        // Build both paths off the UI thread, relative to a nearby origin to preserve float precision.
+        // While panning, the last paths follow the viewport until the replacement is ready.
+        private static final class Grid {
+            final double x, y, pixels;
+            final Path coarse, fine;
+            Grid(double x, double y, double pixels, double[] bounds, boolean l14, boolean l17) {
+                this.x=x; this.y=y; this.pixels=pixels;
+                coarse=l14 ? path(14,bounds) : null;
+                fine=l17 ? path(17,bounds) : null;
             }
-            double north = MapProjection.latitude(MapProjection.clampY(top));
-            double south = MapProjection.latitude(MapProjection.clampY(bottom));
-            return new double[]{south, west, north, east};
-        }
-
-        void setS2Layer(int level, boolean on) {
-            if (level == 14) s2Layer14 = on; else if (level == 17) s2Layer17 = on; else return;
-            if (!on) {
-                if (level == 14) s2Level14 = Collections.emptyList();
-                else s2Level17 = Collections.emptyList();
-                invalidate();
-            } else {
-                refreshS2(bounds());
-            }
-        }
-
-        void setParksLayer(boolean on) {
-            parks.setEnabled(on);
-            if (on) { double[] b = bounds(); if (b != null) parks.setViewport(b[0], b[1], b[2], b[3]); }
-        }
-
-        void setReactMapLayer(boolean on) {
-            reactMap.setEnabled(on);
-            if (on) { double[] b = bounds(); if (b != null) reactMap.setViewport(b[0], b[1], b[2], b[3]); }
-        }
-
-        void setReactMapConfig(String url, String token) {
-            reactMap.configure(url, token);
-            double[] b = bounds();
-            if (b != null) reactMap.setViewport(b[0], b[1], b[2], b[3]);
-        }
-
-        /** S2 cells for the viewport, cached until the next pan/zoom rather than rebuilt per frame. */
-        private void refreshS2(double[] bounds) {
-            List<Long> level14 = Collections.emptyList(), level17 = Collections.emptyList();
-            if (!closed && bounds != null) {
-                try {
-                    if (s2Layer14) level14 = S2CellGrid.cells(14, bounds[0], bounds[1], bounds[2], bounds[3]);
-                    if (s2Layer17) level17 = S2CellGrid.cells(17, bounds[0], bounds[1], bounds[2], bounds[3]);
-                } catch (RuntimeException ignored) {
-                    // Bad projection bounds: draw no grid rather than fail the map.
+            private Path path(int level, double[] bounds) {
+                Path path = new Path();
+                for (long cell : S2CellGrid.cells(level,bounds[0],bounds[1],bounds[2],bounds[3])) {
+                    double[][] ring = S2CellGrid.polygon(cell);
+                    for (int i=0;i<ring.length;i++) {
+                        float px=(float)(MapProjection.deltaX(MapProjection.x(ring[i][1]),x)*pixels);
+                        float py=(float)((MapProjection.y(ring[i][0])-y)*pixels);
+                        if (i==0) path.moveTo(px,py); else path.lineTo(px,py);
+                    }
+                    path.close();
                 }
+                return path;
             }
-            s2Level14 = level14;
-            s2Level17 = level17;
-            invalidate();
+        }
+        private void scheduleGrid() {
+            gridRevision++;
+            removeCallbacks(gridRequest);
+            if (!gridLoading && (s2Layer14 || s2Layer17)) postDelayed(gridRequest, 75);
+        }
+        private void loadGrid() {
+            double[] bounds = bounds();
+            if (closed || bounds == null || (!s2Layer14 && !s2Layer17)) return;
+            int revision = gridRevision;
+            boolean coarse = s2Layer14, fine = s2Layer17;
+            double x = centerX, y = centerY, pixels = world();
+            gridLoading = true;
+            gridWorker.execute(() -> {
+                Grid result = new Grid(x,y,pixels,bounds,coarse,fine);
+                post(() -> {
+                    gridLoading = false;
+                    if (closed) return;
+                    if (revision == gridRevision) { grid=result; invalidate(); }
+                    else scheduleGrid();
+                });
+            });
         }
 
         /** Viewport in {south, west, north, east}; west/east may cross the antimeridian. */
@@ -824,24 +724,31 @@ public final class WorldMapDialog {
             double north = MapProjection.latitude(MapProjection.offsetY(centerY, -getHeight() / 2.0, pixels));
             double south = MapProjection.latitude(MapProjection.offsetY(centerY, getHeight() / 2.0, pixels));
             if (!(south < north)) return null;
-            return new double[] {south, west, north, east};
+            return getWidth() >= pixels ? new double[]{south,-180,north,180} : new double[]{south,west,north,east};
         }
 
         private void updateSelection() {
-            selectionLabel.setText(String.format(Locale.US, "Selected: %.6f, %.6f", latitude, longitude));
+            hasSelection = true;
+            String coords = String.format(Locale.US, "%.6f, %.6f", latitude, longitude);
+            selectionLabel.setText(placeName == null || placeName.isEmpty() ? coords : placeName + "\n" + coords);
+            if (onSelection != null) onSelection.run();
         }
         private double displayedTileSize() { return (zoom == 0 ? Math.max(1, Math.min(getWidth(), getHeight())) : tileSize)*zoomScale; }
         private double world() { return MapProjection.worldPixels(zoom, displayedTileSize()); }
-        void zoom(int amount) { int next = Math.max(0, Math.min(19, zoom + amount)); if (next != zoom) { zoom = next; viewportChanged(); } }
-        void worldView() { zoomScale=1; zoom = 0; centerX = .5; centerY = .5; viewportChanged(); }
+        void worldView() { fling.forceFinished(true); zoomScale=1; zoom = 0; centerX = .5; centerY = .5; viewportChanged(); }
         void centerCurrentLocation() {
+            fling.forceFinished(true);
             double lat=Control.engine.latitude,lon=Control.engine.longitude;
             if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
             zoomScale=1;if(zoom==0)zoom=14;
             centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);viewportChanged();
         }
-        void centerSelection() { zoomScale=1; if (zoom == 0) zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude); viewportChanged(); }
-        void select(double latitude, double longitude) {
+        void centerSelection() { fling.forceFinished(true); zoomScale=1; if (zoom == 0) zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude); viewportChanged(); }
+        void select(double latitude, double longitude) { select(latitude, longitude, null); }
+        void select(double latitude, double longitude, String name) {
+            placeName = name;
+            selectedPoi = null;
+            fling.forceFinished(true);
             this.latitude = latitude; this.longitude = longitude;
             zoomScale=1; zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
             updateSelection(); viewportChanged();
@@ -871,127 +778,59 @@ public final class WorldMapDialog {
             int right = zoom == 0 ? 0 : (int)Math.floor((originX + getWidth() - 1) / pixels), bottom = (int)Math.floor((originY + getHeight() - 1) / pixels);
             List<MapTileSource.Tile> placed = new ArrayList<>();
             for (int y = Math.max(0, top); y <= Math.min(count - 1, bottom); y++) {
-                for (int x = left; x <= right && placed.size() < 32; x++) {
+                for (int x = left; x <= right; x++) {
                     placed.add(new MapTileSource.Tile(zoom, Math.floorMod(x, count), y, (float)(x * pixels - originX), (float)(y * pixels - originY)));
                 }
             }
             tiles.setViewport(placed);
-            nestLayer.viewportChanged(visibleBounds());
-            double[] bounds = bounds();
-            if (bounds != null) {
-                parks.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
-                reactMap.setViewport(bounds[0], bounds[1], bounds[2], bounds[3]);
-            }
-            if (s2Layer14 || s2Layer17) refreshS2(bounds);
+            if (s2Layer14 || s2Layer17) scheduleGrid();
             invalidate();
         }
 
         protected void onDraw(Canvas canvas) {
-            canvas.drawColor(Color.rgb(225, 231, 234));
+            canvas.drawColor(MapTheme.dark() ? 0xff262626 : 0xffebebe8);
+            paint.setColor(Color.WHITE);
             paint.setStyle(Paint.Style.FILL);
             for (MapTileSource.Tile tile : tiles.tiles()) {
                 Bitmap bitmap = tiles.bitmap(tile.key);
                 float pixels = (float)displayedTileSize();
                 RectF bounds = new RectF(tile.left, tile.top, tile.left + pixels, tile.top + pixels);
                 if (bitmap != null) canvas.drawBitmap(bitmap, null, bounds, paint);
-                else if(!drawParent(canvas,tile,bounds)) {
-                    paint.setColor(Color.rgb(202, 211, 216)); paint.setStyle(Paint.Style.STROKE); canvas.drawRect(bounds, paint); paint.setStyle(Paint.Style.FILL);
-                }
+                else drawFallback(canvas, tile, bounds);
             }
-            drawParks(canvas);
-            drawS2(canvas, s2Level14, true);
-            drawS2(canvas, s2Level17, false);
-            drawReactMap(canvas);
+            drawGrid(canvas);
             poiLayer.draw(canvas);
-            nestLayer.draw(canvas);
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
             float markerY = (float)(getHeight() / 2.0 + (MapProjection.y(latitude) - centerY) * world());
             float radius = Math.max(8, tileSize / 28f);
-            paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius + 3, paint);
-            paint.setColor(Color.rgb(197, 35, 52)); canvas.drawCircle(markerX, markerY, radius, paint);
-            paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius / 3, paint);
+            if (hasSelection) {
+                paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius + 3, paint);
+                paint.setColor(Color.rgb(197, 35, 52)); canvas.drawCircle(markerX, markerY, radius, paint);
+                paint.setColor(Color.WHITE); canvas.drawCircle(markerX, markerY, radius / 3, paint);
+            }
             drawRoute(canvas,true);
             drawCurrentLocation(canvas);
         }
 
-        /** Optional OpenStreetMap park/grass polygons, below the game markers. */
-        private void drawParks(Canvas canvas) {
-            List<double[][]> areas = parks.polygons();
-            if (areas.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
+        private void drawGrid(Canvas canvas) {
+            if (grid == null) return;
             int saved = canvas.save();
+            float scale = (float)(world()/grid.pixels);
+            canvas.translate((float)(getWidth()/2.0+MapProjection.deltaX(grid.x,centerX)*world()),
+                (float)(getHeight()/2.0+(grid.y-centerY)*world()));
+            canvas.scale(scale,scale);
+            paint.setStyle(Paint.Style.STROKE);
+            if (grid.coarse!=null) {
+                paint.setStrokeWidth(Math.max(1.5f,tileSize/150f)/scale); paint.setColor(0x994a90d9);
+                canvas.drawPath(grid.coarse,paint);
+            }
+            if (grid.fine!=null) {
+                paint.setStrokeWidth(Math.max(1f,tileSize/260f)/scale); paint.setColor(0x774a90d9);
+                canvas.drawPath(grid.fine,paint);
+            }
+            canvas.restoreToCount(saved);
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(0x3340a85a);
-            for (double[][] ring : areas) {
-                Path path = mapPath(ring, true);
-                if (path != null) canvas.drawPath(path, paint);
-            }
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, tileSize / 220f));
-            paint.setColor(0x7740a85a);
-            for (double[][] ring : areas) {
-                Path path = mapPath(ring, true);
-                if (path != null) canvas.drawPath(path, paint);
-            }
-            canvas.restoreToCount(saved);
-        }
-
-        private void drawS2(Canvas canvas, List<Long> cells, boolean level14) {
-            if (cells.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
-            int saved = canvas.save();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(level14 ? Math.max(1.5f, tileSize / 150f) : Math.max(1f, tileSize / 260f));
-            paint.setColor(level14 ? 0x884a90d9 : 0x554a90d9);
-            for (Long id : cells) {
-                Path path = mapPath(S2CellGrid.polygon(id), true);
-                if (path != null) canvas.drawPath(path, paint);
-            }
-            canvas.restoreToCount(saved);
-        }
-
-        /** ReactMap points of interest and route polylines, above the ordinary tiles and POIs. */
-        private void drawReactMap(Canvas canvas) {
-            List<ReactMapClient.Poi> pois = reactMap.pois();
-            if (pois.isEmpty() || getWidth() <= 0 || getHeight() <= 0) return;
-            int saved = canvas.save();
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(2f, tileSize / 100f));
-            paint.setColor(0xbbee8b2d);
-            for (ReactMapClient.Poi poi : pois) {
-                if (poi.path != null) {
-                    Path path = mapPath(poi.path, false);
-                    if (path != null) canvas.drawPath(path, paint);
-                }
-            }
-            paint.setStyle(Paint.Style.FILL);
-            float radius = Math.max(3f, tileSize / 64f);
-            for (ReactMapClient.Poi poi : pois) {
-                float x = projectX(poi.longitude), y = projectY(poi.latitude);
-                if (x < -radius * 2 || x > getWidth() + radius * 2 || y < -radius * 2 || y > getHeight() + radius * 2) continue;
-                int color;
-                switch (poi.kind) {
-                    case "gym": color = 0xffc53030; break;
-                    case "spawnpoint": color = 0xff718096; break;
-                    case "route": color = 0xffee8b2d; break;
-                    case "station": color = 0xffd69e2e; break;
-                    default: color = 0xff2f80ed; break;
-                }
-                paint.setColor(Color.WHITE);
-                canvas.drawCircle(x, y, radius + 1.5f, paint);
-                paint.setColor(color);
-                canvas.drawCircle(x, y, radius, paint);
-            }
-            canvas.restoreToCount(saved);
-        }
-
-        /** Projected ring; closes the polygon when requested. */
-        private Path mapPath(double[][] ring, boolean close) {
-            if (ring == null || ring.length == 0) return null;
-            Path path = new Path();
-            path.moveTo(projectX(ring[0][1]), projectY(ring[0][0]));
-            for (int i = 1; i < ring.length; i++) path.lineTo(projectX(ring[i][1]), projectY(ring[i][0]));
-            if (close) path.close();
-            return path;
         }
 
         /** Independent of the destination: selecting or searching never changes this position. */
@@ -1011,11 +850,27 @@ public final class WorldMapDialog {
             if(!closed){removeCallbacks(locationRefresh);post(locationRefresh);}
         }
 
-        private boolean drawParent(Canvas canvas,MapTileSource.Tile tile,RectF bounds){
-            for(int z=tile.zoom-1;z>=Math.max(0,tile.zoom-5);z--){int factor=1<<(tile.zoom-z);Bitmap parent=tiles.bitmap(z+"-"+(tile.x/factor)+"-"+(tile.y/factor));if(parent==null)continue;
-                int size=256/factor,x=(tile.x%factor)*size,y=(tile.y%factor)*size;
-                canvas.drawBitmap(parent,new Rect(x,y,x+size,y+size),bounds,paint);return true;
-            }return false;
+        private void drawFallback(Canvas canvas, MapTileSource.Tile tile, RectF target) {
+            for (int z=tile.zoom-1; z>=0; z--) {
+                int factor=1 << (tile.zoom-z);
+                Bitmap parent=tiles.bitmap(z+"-"+(tile.x/factor)+"-"+(tile.y/factor));
+                if (parent==null) continue;
+                int width=parent.getWidth(), height=parent.getHeight();
+                int left=(tile.x%factor)*width/factor, top=(tile.y%factor)*height/factor;
+                Rect source=new Rect(left,top,left+Math.max(1,width/factor),top+Math.max(1,height/factor));
+                canvas.drawBitmap(parent,source,target,paint);
+                break;
+            }
+            // On a zoom-out the four children may already cover all or part of the target in detail.
+            int next=tile.zoom+1;
+            if (next>19) return;
+            float half=target.width()/2;
+            for (int y=0;y<2;y++) for (int x=0;x<2;x++) {
+                Bitmap child=tiles.bitmap(next+"-"+(tile.x*2+x)+"-"+(tile.y*2+y));
+                if (child==null) continue;
+                float left=target.left+half*x, top=target.top+half*y;
+                canvas.drawBitmap(child,null,new RectF(left,top,left+half,top+half),paint);
+            }
         }
         private float projectX(double lon){return (float)(getWidth()/2.0+MapProjection.deltaX(MapProjection.x(lon),centerX)*world());}
         private float projectY(double lat){return (float)(getHeight()/2.0+(MapProjection.y(lat)-centerY)*world());}
@@ -1060,11 +915,16 @@ public final class WorldMapDialog {
         }
 
         public boolean onTouchEvent(MotionEvent event) {
+            if (event.getActionMasked()==MotionEvent.ACTION_DOWN) {
+                dragged = !fling.isFinished();
+                fling.forceFinished(true);
+            }
+            gestures.onTouchEvent(event);
             pinch.onTouchEvent(event);
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
                     getParent().requestDisallowInterceptTouchEvent(true);
-                    downX = previousX = event.getX(); downY = previousY = event.getY(); dragged = false; multiTouch = false; return true;
+                    downX = previousX = event.getX(); downY = previousY = event.getY(); multiTouch = false; return true;
                 case MotionEvent.ACTION_POINTER_DOWN: multiTouch = true; return true;
                 case MotionEvent.ACTION_MOVE:
                     if (multiTouch) return true;
@@ -1079,19 +939,36 @@ public final class WorldMapDialog {
                 case MotionEvent.ACTION_UP:
                     boolean insideWorld = zoom != 0 || (Math.abs(event.getX() - getWidth() / 2.0) <= world() / 2 && Math.abs(event.getY() - getHeight() / 2.0) <= world() / 2);
                     if (!dragged && !multiTouch) {
-                        // Browsing marker details never moves the destination; movement needs an explicit action.
+                        // A tap selects the marker. Movement still requires an explicit action.
                         List<JSONObject> hits = poiLayer.hasLayers() ? poiLayer.hits(event.getX(), event.getY()) : Collections.<JSONObject>emptyList();
-                        if (!hits.isEmpty()) { performClick(); poiLayer.openDetails(hits); getParent().requestDisallowInterceptTouchEvent(false); return true; }
+                        if (!hits.isEmpty()) {
+                            performClick();
+                            poiLayer.choose(hits, point -> {
+                                latitude=point.optDouble("lat"); longitude=point.optDouble("lon");
+                                selectedPoi=point; placeName=point.optString("name", "");
+                                if (placeName.isEmpty()) placeName=poiLayer.poiShortLabel(point);
+                                updateSelection(); invalidate();
+                            });
+                            getParent().requestDisallowInterceptTouchEvent(false); return true;
+                        }
                         if (insideWorld) {
                             longitude = MapProjection.longitude(MapProjection.offsetX(centerX, event.getX() - getWidth() / 2.0, world()));
                             latitude = MapProjection.latitude(MapProjection.offsetY(centerY, event.getY() - getHeight() / 2.0, world()));
-                            updateSelection(); invalidate(); performClick();
+                            selectedPoi=null; placeName=null; updateSelection(); invalidate(); performClick();
                         }
                     }
                     getParent().requestDisallowInterceptTouchEvent(false); return true;
                 case MotionEvent.ACTION_CANCEL: getParent().requestDisallowInterceptTouchEvent(false); return true;
                 default: return true;
             }
+        }
+        public void computeScroll() {
+            if (closed || !fling.computeScrollOffset()) return;
+            int x=fling.getCurrX(), y=fling.getCurrY();
+            centerX=MapProjection.offsetX(centerX,x-flingX,world());
+            centerY=MapProjection.offsetY(centerY,y-flingY,world());
+            flingX=x; flingY=y;
+            viewportChanged(); postInvalidateOnAnimation();
         }
         public boolean performClick() { super.performClick(); return true; }
 
@@ -1100,323 +977,11 @@ public final class WorldMapDialog {
             if (closed) return;
             closed = true;
             poiLayer.close();
-            nestLayer.close();
-            parks.close();
-            reactMap.close();
+            fling.forceFinished(true);
+            removeCallbacks(gridRequest); gridWorker.shutdownNow();
             tiles.close();
         }
         protected void onDetachedFromWindow() { close(); super.onDetachedFromWindow(); }
     }
 
-    /**
-     * Draws park nest polygons from an optional Fletchling server. The layer owns one worker so panning
-     * never queues a burst of requests; off-screen/short-lived results are dropped by generation. The
-     * arrow functions never run on the UI thread; every result is posted back to the main thread.
-     */
-    private static final class NestLayer {
-        interface TestCallback { void done(FletchlingClient.Snapshot snapshot); }
-
-        private static final long VIEW_DEBOUNCE_MS = 600L;
-
-        private final Activity activity;
-        private final Context ui;
-        private final MapPoiLayer.Projector projector;
-        private final SharedPreferences nestPrefs;
-        private final SharedPreferences feedPrefs;
-        private final Runnable invalidate;
-        private final FletchlingClient client = new FletchlingClient();
-        private final Handler main = new Handler(Looper.getMainLooper());
-        private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
-            new LinkedBlockingQueue<Runnable>(4));
-        private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint labelPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint labelHalo = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final List<FletchlingClient.Nest> nests = new ArrayList<>();
-        private final Runnable debounce = this::refresh;
-        private TextView statusView;
-        private Map<String, String> speciesNames;
-        private boolean namesLoaded;
-        private double[] bounds;
-        private boolean enabled, closed, inFlight, pending;
-        private int generation;
-        private PogoFeedFilters filters = new PogoFeedFilters();
-        private Set<Integer> eligible = Collections.emptySet();
-
-        NestLayer(Activity activity, Context ui, MapPoiLayer.Projector projector, SharedPreferences nestPrefs,
-                  SharedPreferences feedPrefs, Runnable invalidate) {
-            this.activity = activity; this.ui = ui; this.projector = projector;
-            this.nestPrefs = nestPrefs; this.feedPrefs = feedPrefs; this.invalidate = invalidate;
-            fill.setStyle(Paint.Style.FILL); fill.setColor(0x2e2f9e6a);
-            stroke.setStyle(Paint.Style.STROKE); stroke.setStrokeJoin(Paint.Join.ROUND);
-            stroke.setStrokeWidth(dp(1.5f)); stroke.setColor(0xcc1c7a52);
-            labelPaint.setTextAlign(Paint.Align.CENTER); labelPaint.setFakeBoldText(true);
-            labelPaint.setColor(0xff123b2a);
-            labelHalo.setTextAlign(Paint.Align.CENTER); labelHalo.setFakeBoldText(true);
-            labelHalo.setStyle(Paint.Style.STROKE); labelHalo.setColor(Color.WHITE);
-        }
-
-        void setStatusView(TextView view) { statusView = view; }
-
-        void setEnabled(boolean on) {
-            if (on == enabled) return;
-            enabled = on;
-            main.removeCallbacks(debounce);
-            if (!on) {
-                generation++;
-                nests.clear();
-                setStatus("Nests off");
-                invalidate.run();
-                return;
-            }
-            refresh();
-        }
-
-        void viewportChanged(double[] visible) {
-            if (!enabled || closed || visible == null) return;
-            bounds = visible;
-            main.removeCallbacks(debounce);
-            main.postDelayed(debounce, VIEW_DEBOUNCE_MS);
-        }
-
-        void refresh() {
-            if (!enabled || closed || bounds == null) return;
-            final String base = FletchlingClient.baseUrl(nestPrefs);
-            if (base.isEmpty()) {
-                nests.clear();
-                setStatus("Add a Fletchling URL in Nest source");
-                invalidate.run();
-                return;
-            }
-            if (inFlight) { pending = true; return; }
-            final int run = ++generation;
-            final double[] area = bounds.clone();
-            final String token = FletchlingClient.token(nestPrefs);
-            final PogoFeedFilters activeFilters = feedFilters(feedPrefs);
-            final boolean poolOnly = activeFilters.isNestEligibleOnly();
-            inFlight = true;
-            setStatus("Loading nests…");
-            try {
-                worker.execute(() -> {
-                    Set<Integer> pool = poolOnly ? PogoApiNesting.nestingDex() : Collections.<Integer>emptySet();
-                    final FletchlingClient.Snapshot snapshot =
-                        client.fetch(base, token, area[0], area[1], area[2], area[3]);
-                    main.post(() -> {
-                        inFlight = false;
-                        if (closed || run != generation) {
-                            if (pending) { pending = false; refresh(); }
-                            return;
-                        }
-                        filters = activeFilters;
-                        eligible = pool;
-                        if (snapshot.ok()) {
-                            nests.clear();
-                            nests.addAll(snapshot.nests);
-                            String suffix = poolOnly ? " · nesting pool" : "";
-                            setStatus(snapshot.nests.isEmpty() ? "No park nests in view"
-                                : snapshot.nests.size() + (snapshot.nests.size() == 1 ? " park nest" : " park nests") + suffix);
-                        } else {
-                            setStatus(snapshot.error);
-                        }
-                        invalidate.run();
-                        if (pending) { pending = false; refresh(); }
-                    });
-                });
-            } catch (RuntimeException busy) {
-                inFlight = false;
-                setStatus("The nest layer is busy. Pan to try again.");
-            }
-        }
-
-        void testConnection(String url, String token, double latitude, double longitude, TestCallback callback) {
-            final double south = Math.max(-85, latitude - 0.01), north = Math.min(85, latitude + 0.01);
-            final double west = longitude - 0.01, east = longitude + 0.01;
-            final double minLon = west < -180 ? -180 : west, maxLon = east > 180 ? 180 : east;
-            try {
-                worker.execute(() -> {
-                    final FletchlingClient.Snapshot snapshot =
-                        client.fetch(url, token, south, minLon, north, maxLon);
-                    main.post(() -> { if (!closed && callback != null) callback.done(snapshot); });
-                });
-            } catch (RuntimeException busy) {
-                if (callback != null) callback.done(FletchlingClient.Snapshot.error("The nest layer is busy. Try again."));
-            }
-        }
-
-        void draw(Canvas canvas) {
-            if (!enabled || closed || nests.isEmpty() || projector.width() <= 0) return;
-            float width = projector.width();
-            for (FletchlingClient.Nest nest : nests) {
-                List<Integer> shown = new ArrayList<>();
-                for (int dex : nest.species) if (filters.allowsNest(dex, eligible)) shown.add(dex);
-                if (filters.isNestEligibleOnly() && shown.isEmpty()) continue;
-                Path path = new Path();
-                double sumLat = 0, sumLon = 0;
-                float lastX = 0;
-                for (int i = 0; i < nest.polygon.length; i++) {
-                    double[] point = nest.polygon[i];
-                    float x = projector.screenX(point[1]), y = projector.screenY(point[0]);
-                    if (i == 0) path.moveTo(x, y);
-                    else if (Math.abs(x - lastX) > width / 2f) path.moveTo(x, y); // dateline seam
-                    else path.lineTo(x, y);
-                    lastX = x;
-                    sumLat += point[0]; sumLon += point[1];
-                }
-                path.close();
-                canvas.drawPath(path, fill);
-                canvas.drawPath(path, stroke);
-                float labelX = projector.screenX(sumLon / nest.polygon.length);
-                float labelY = projector.screenY(sumLat / nest.polygon.length);
-                if (labelX < -width || labelX > width * 2 || labelY < -dp(12) || labelY > projector.height() + dp(12)) continue;
-                String label = nestLabel(nest, shown);
-                float size = dp(11);
-                labelPaint.setTextSize(size); labelHalo.setTextSize(size);
-                labelHalo.setStrokeWidth(Math.max(2, size / 5f));
-                canvas.drawText(label, labelX, labelY, labelHalo);
-                canvas.drawText(label, labelX, labelY, labelPaint);
-            }
-        }
-
-        private String nestLabel(FletchlingClient.Nest nest, List<Integer> shown) {
-            StringBuilder text = new StringBuilder();
-            if (!nest.name.isEmpty()) text.append(nest.name);
-            int count = Math.min(shown.size(), 3);
-            for (int i = 0; i < count; i++) {
-                if (text.length() > 0) text.append(" · ");
-                text.append(speciesName(shown.get(i)));
-            }
-            if (shown.size() > count) text.append(" +").append(shown.size() - count);
-            if (text.length() == 0) text.append("Nest");
-            if (nest.spawnRate > 0) text.append(' ').append(Math.round(nest.spawnRate * 100)).append('%');
-            return text.length() > 64 ? text.substring(0, 63) + "…" : text.toString();
-        }
-
-        private String speciesName(int dex) {
-            if (!namesLoaded) {
-                namesLoaded = true;
-                speciesNames = loadSpeciesNames();
-            }
-            String name = speciesNames == null ? null : speciesNames.get(Integer.toString(dex));
-            return name == null || name.isEmpty() ? "#" + dex : name;
-        }
-
-        private Map<String, String> loadSpeciesNames() {
-            try (InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = in.read(buffer)) != -1) {
-                    if (out.size() + count > 2 * 1024 * 1024) return null;
-                    out.write(buffer, 0, count);
-                }
-                JSONObject json = new JSONObject(out.toString("UTF-8"));
-                Map<String, String> map = new HashMap<>();
-                for (Iterator<String> keys = json.keys(); keys.hasNext(); ) {
-                    String key = keys.next(), value = json.optString(key, "");
-                    if (!value.isEmpty()) map.put(key, value);
-                }
-                return map;
-            } catch (Exception e) {
-                return null;
-            }
-        }
-
-        private void setStatus(String message) {
-            if (statusView != null) statusView.setText(message);
-        }
-
-        void close() {
-            if (closed) return;
-            closed = true;
-            generation++;
-            main.removeCallbacksAndMessages(null);
-            worker.shutdownNow();
-            client.close();
-            nests.clear();
-        }
-
-        private int dp(float value) {
-            return Math.round(value * ui.getResources().getDisplayMetrics().density);
-        }
-
-        private static PogoFeedFilters feedFilters(SharedPreferences prefs) {
-            try {
-                String stored = prefs == null ? null : prefs.getString(PogoFeedFilters.STORED_KEY, null);
-                if (stored != null) return PogoFeedFilters.fromJson(new JSONObject(stored));
-            } catch (Exception ignored) {
-                // A corrupt local filter set falls back to the broad default.
-            }
-            return new PogoFeedFilters();
-        }
-    }
-
-    /** URL/token entry plus a bounded reachability check for the optional Fletchling server. */
-    private static final class FletchlingSettings {
-        static void show(Activity activity, Context ui, MapView map, SharedPreferences prefs, Runnable onSaved) {
-            LinearLayout form = new LinearLayout(ui);
-            form.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(activity, 18);
-            form.setPadding(pad, dp(4), pad, dp(4));
-            TextView caption = label(ui, "Base URL of your Fletchling server. HTTPS is required; HTTP is allowed only for localhost or 127.0.0.1.", 12);
-            form.addView(caption);
-            EditText url = new EditText(ui);
-            url.setSingleLine(true);
-            url.setHint("https://nests.example.com");
-            url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-            url.setText(FletchlingClient.baseUrl(prefs));
-            form.addView(url);
-            EditText token = new EditText(ui);
-            token.setSingleLine(true);
-            token.setHint("Bearer token (optional)");
-            token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-            token.setText(FletchlingClient.token(prefs));
-            form.addView(token);
-            TextView status = label(ui, "", 12);
-            status.setPadding(0, dp(8), 0, 0);
-            form.addView(status);
-            AlertDialog dialog = new AlertDialog.Builder(ui)
-                .setTitle("Fletchling nests")
-                .setView(form)
-                .setPositiveButton("Save", null)
-                .setNeutralButton("Test connection", null)
-                .setNegativeButton("Close", null)
-                .create();
-            dialog.setOnShowListener(d -> {
-                MapTheme.style(form);
-                MapTheme.styleButtons(dialog);
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                    String raw = url.getText().toString().trim();
-                    if (!raw.isEmpty()) {
-                        try { FletchlingClient.normalizeBaseUrl(raw); }
-                        catch (IOException invalid) { url.setError(invalid.getMessage()); return; }
-                    }
-                    FletchlingClient.save(prefs, raw, token.getText().toString());
-                    if (onSaved != null) onSaved.run();
-                    Toast.makeText(activity, raw.isEmpty() ? "Nest URL cleared" : "Fletchling settings saved",
-                        Toast.LENGTH_SHORT).show();
-                    dialog.dismiss();
-                });
-                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                    String raw = url.getText().toString().trim();
-                    try { FletchlingClient.normalizeBaseUrl(raw); }
-                    catch (IOException invalid) { url.setError(invalid.getMessage()); return; }
-                    status.setText("Testing…");
-                    dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(false);
-                    map.testNestConnection(raw, token.getText().toString(), snapshot -> {
-                        if (!dialog.isShowing()) return;
-                        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(true);
-                        status.setText(snapshot.ok()
-                            ? "Connected · " + snapshot.nests.size() + (snapshot.nests.size() == 1 ? " nest" : " nests") + " in view"
-                            : snapshot.error);
-                    });
-                });
-            });
-            DialogLifecycle.bind(activity, dialog, null);
-            dialog.show();
-        }
-
-        private static int dp(Context context, float value) {
-            return Math.round(value * context.getResources().getDisplayMetrics().density);
-        }
-    }
 }

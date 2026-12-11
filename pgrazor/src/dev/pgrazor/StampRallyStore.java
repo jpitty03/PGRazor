@@ -78,51 +78,6 @@ public final class StampRallyStore {
             return r;
         }
     }
-
-    /**
-     * Adds an imported event-map tour unless the same set of stops is already stored, in which case
-     * it returns null and changes nothing. A repeated name gets a numbered suffix; the write is atomic.
-     */
-    public StampRallyData addImported(String name, double[][] points) throws IOException {
-        synchronized (LOCK) {
-            if (points == null || points.length == 0) throw new IOException("No rally stops were found in that file.");
-            List<double[]> unique = new ArrayList<>();
-            java.util.Set<String> seen = new java.util.HashSet<>();
-            for (double[] point : points) {
-                if (point == null || point.length != 2) continue;
-                if (seen.add(StampRallyImport.pointKey(point[0], point[1]))) unique.add(point);
-            }
-            if (unique.isEmpty()) throw new IOException("No rally stops were found in that file.");
-            double[][] stops = unique.toArray(new double[0][]);
-            for (StampRallyData existing : rallies) if (sameStops(existing, stops)) return null;
-            if (rallies.size() >= MAX_RALLIES) throw new IOException("You can keep at most " + MAX_RALLIES + " tours. Delete one first.");
-            String chosen = StampRallyData.validName(name);
-            for (int suffix = 2; nameTaken(chosen); suffix++) chosen = suffixed(StampRallyData.validName(name), suffix);
-            StampRallyData r = new StampRallyData(UUID.randomUUID().toString(), chosen, stops, "", 0);
-            rallies.add(r);
-            try { save(); } catch (IOException e) { rallies.remove(r); throw e; }
-            return r;
-        }
-    }
-
-    private static boolean sameStops(StampRallyData rally, double[][] stops) {
-        if (rally.size() != stops.length) return false;
-        double[][] existing = new double[rally.size()][];
-        for (int i = 0; i < existing.length; i++) existing[i] = new double[]{rally.latitude(i), rally.longitude(i)};
-        return StampRallyImport.samePoints(existing, stops);
-    }
-
-    private boolean nameTaken(String name) {
-        for (StampRallyData rally : rallies) if (rally.name().equalsIgnoreCase(name)) return true;
-        return false;
-    }
-
-    private static String suffixed(String name, int suffix) {
-        String tail = " (" + suffix + ")";
-        int room = StampRallyData.NAME_LIMIT - tail.length();
-        String base = name.length() > room ? name.substring(0, room).trim() : name;
-        return base + tail;
-    }
     public void rename(String id, String name) throws IOException { synchronized (LOCK) { StampRallyData r = need(id); r.rename(name); save(); } }
     public void reset(String id) throws IOException { synchronized (LOCK) { need(id).reset(); save(); } }
     public void delete(String id) throws IOException { synchronized (LOCK) { rallies.remove(need(id)); save(); } }

@@ -86,21 +86,6 @@ public final class PogoFeedFiltersTest {
         check(tolerant.toViewportJson().getInt("min_iv") == 50, "unknown keys ignored, known key applied");
         check(PogoFeedFilters.fromJson(null).toViewportJson().length() == 21, "null argument yields defaults");
 
-        // --- app-only park-nest filter never changes the captured wire shapes ---
-        PogoFeedFilters nests = PogoFeedFilters.fromJson(new JSONObject().put(PogoFeedFilters.NEST_ELIGIBLE_ONLY, true));
-        check(nests.isNestEligibleOnly(), "nest filter is read from the stored filters");
-        check(nests.toViewportJson().length() == 21 && nests.toShiniesJson().length() == 8,
-                "the nest choice stays out of both wire payloads");
-        check(nests.toStoredJson().length() == 22 && nests.toStoredJson().getBoolean(PogoFeedFilters.NEST_ELIGIBLE_ONLY),
-                "the stored shape carries the nest choice");
-        java.util.Set<Integer> pool = new java.util.HashSet<>(java.util.Arrays.asList(16, 19));
-        check(nests.allowsNest(16, pool) && !nests.allowsNest(25, pool),
-                "eligible-only drops species outside the nesting pool");
-        check(new PogoFeedFilters().allowsNest(25, java.util.Collections.<Integer>emptySet()),
-                "with the filter off every species is allowed");
-        check(!nests.withNestEligibleOnly(false).isNestEligibleOnly(), "the nest choice can be turned off");
-        expectReject(new JSONObject().put(PogoFeedFilters.NEST_ELIGIBLE_ONLY, "yes"), "nest flag given a string");
-
         System.out.println("PASS: live feed filters defaults, validation, de-duplication and 21/8-key serialisation");
     }
 }

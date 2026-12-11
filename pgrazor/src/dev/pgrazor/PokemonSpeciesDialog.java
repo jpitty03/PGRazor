@@ -208,9 +208,7 @@ final class PokemonSpeciesDialog {
         private void loadLineup() {
             new Thread(() -> {
                 JSONObject table = readNames(activity);
-                LocalRaidFeed.Config local = LocalRaidFeed.read(activity);
-                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table),
-                    local.enabled ? local.url : null, local.token);
+                RaidLineup.Result result = RaidLineup.load(activity.getCacheDir(), RaidLineup.nameLookup(table));
                 activity.runOnUiThread(() -> {
                     if (closed || activity.isFinishing() || activity.isDestroyed()) return;
                     java.util.LinkedHashMap<Integer, RaidLineup.Boss> map = new java.util.LinkedHashMap<>();
@@ -220,8 +218,6 @@ final class PokemonSpeciesDialog {
                         : map.isEmpty() ? "No bosses for these tiers."
                         : result.live ? "Raids now and in the next 3 days."
                         : "Offline: lineup from " + day(result.fetchedMs) + ".";
-                    if (result != null && result.localError != null) lineupNote += " " + result.localError + ".";
-                    else if (result != null && result.localCount > 0) lineupNote += " Includes local raids.";
                     if (category == LINEUP) categoryHelp.setText(lineupNote);
                     refreshShown();
                 });

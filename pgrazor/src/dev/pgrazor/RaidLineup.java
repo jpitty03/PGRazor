@@ -23,9 +23,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Current and upcoming raid bosses from ScrapedDuck (a public LeekDuck mirror on GitHub), optionally
- * combined with a self-hosted local raid feed. Fetched when the Auto-Raid boss picker opens; nothing
- * about the user is sent. The last good copy is kept for offline use.
+ * Current and upcoming raid bosses from ScrapedDuck (a public LeekDuck mirror on GitHub).
+ * Fetched when the Auto-Raid boss picker opens; nothing about the user is sent. The last good copy is kept for offline use.
  */
 final class RaidLineup {
     private RaidLineup() {}
@@ -39,14 +38,10 @@ final class RaidLineup {
     /** One boss in one tier; {@code from} is 0 when it is in raids now, else when it starts. */
     static final class Boss {
         final int dex, tierMask; final String name; final long from;
-        final boolean shiny, local; final int[] cpNormal, cpBoosted;
-        Boss(int dex, int tierMask, String name, long from) {
-            this(dex, tierMask, name, from, false, null, null, false);
-        }
-        Boss(int dex, int tierMask, String name, long from, boolean shiny, int[] cpNormal, int[] cpBoosted,
-             boolean local) {
+        final boolean shiny; final int[] cpNormal, cpBoosted;
+        Boss(int dex, int tierMask, String name, long from, boolean shiny, int[] cpNormal, int[] cpBoosted) {
             this.dex = dex; this.tierMask = tierMask; this.name = name; this.from = from;
-            this.shiny = shiny; this.local = local;
+            this.shiny = shiny;
             this.cpNormal = cpNormal; this.cpBoosted = cpBoosted;
         }
     }
@@ -54,13 +49,8 @@ final class RaidLineup {
     /** A loaded lineup; {@code fetchedMs} says when its data was downloaded, {@code live} if just now. */
     static final class Result {
         final List<Boss> bosses; final long fetchedMs; final boolean live;
-        final int localCount; final String localError;
         Result(List<Boss> bosses, long fetchedMs, boolean live) {
-            this(bosses, fetchedMs, live, 0, null);
-        }
-        Result(List<Boss> bosses, long fetchedMs, boolean live, int localCount, String localError) {
             this.bosses = bosses; this.fetchedMs = fetchedMs; this.live = live;
-            this.localCount = localCount; this.localError = localError;
         }
         /** Bosses for the chosen tiers (0 = any), one entry per Dex id, earliest start first kept. */
         List<Boss> forTiers(int mask) {
@@ -76,14 +66,13 @@ final class RaidLineup {
         }
     }
 
-    /** The earlier of two entries for one Dex id, with shiny/CP metadata from either and local source noted. */
+    /** The earlier of two entries for one Dex id, with shiny/CP metadata from either. */
     private static Boss combine(Boss a, Boss b) {
         Boss first = b.from < a.from ? b : a, other = first == b ? a : b;
         String name = first.name == null || first.name.isEmpty() ? other.name : first.name;
         int tier = first.tierMask != 0 ? first.tierMask : other.tierMask;
         return new Boss(first.dex, tier, name == null ? "" : name, first.from, a.shiny || b.shiny,
-            a.cpNormal != null ? a.cpNormal : b.cpNormal, a.cpBoosted != null ? a.cpBoosted : b.cpBoosted,
-            a.local || b.local);
+            a.cpNormal != null ? a.cpNormal : b.cpNormal, a.cpBoosted != null ? a.cpBoosted : b.cpBoosted);
     }
 
     /** A compact suffix for the picker: shiny availability and the weather-boosted catch-CP range. */
@@ -96,66 +85,35 @@ final class RaidLineup {
             if (boss.cpBoosted != null) out.append(" (").append(boss.cpBoosted[0]).append("–")
                 .append(boss.cpBoosted[1]).append(" boosted)");
         }
-        if (boss.local) {
-            if (out.length() > 0) out.append(", ");
-            out.append("local");
-        }
         return out.toString();
     }
 
     /** Worker thread only: downloads the lineup, falling back to the cached copy. Null when neither works. */
     static Result load(File cacheDir, Function<String, Integer> dexByName) {
-        return load(cacheDir, dexByName, null, null);
-    }
-
-    /**
-     * Worker thread only: ScrapedDuck plus an optional self-hosted local raid feed. A local failure never
-     * hides ScrapedDuck: the last good local copy is used, or the global list alone when there is none.
-     */
-    static Result load(File cacheDir, Function<String, Integer> dexByName, String localUrl, String localToken) {
         long now = System.currentTimeMillis();
         File cache = new File(cacheDir, CACHE);
-        boolean localConfigured = localUrl != null && !localUrl.trim().isEmpty();
         JSONObject saved = null;
         try (InputStream in = new FileInputStream(cache)) { saved = new JSONObject(read(in)); }
         catch (Exception ignored) {}
-        String local = null, localError = null;
-        if (localConfigured) {
-            try { local = LocalRaidFeedData.download(localUrl.trim(), localToken); }
-            catch (Exception unavailable) {
-                localError = "Local raids offline";
-                local = saved == null ? null : saved.optString("local", "");
-                if (local != null && local.isEmpty()) local = null;
-            }
-        }
         try {
             Fetched fetchedRaids = get(RAIDS_URL, saved == null ? "" : saved.optString("raidsEtag", ""));
             Fetched fetchedEvents = get(EVENTS_URL, saved == null ? "" : saved.optString("eventsEtag", ""));
             String raids = fetchedRaids.notModified ? saved.getString("raids") : fetchedRaids.body;
             String events = fetchedEvents.notModified ? saved.getString("events") : fetchedEvents.body;
-            List<Boss> parsed = parse(raids, events, local, now, TimeZone.getDefault(), dexByName);
+            List<Boss> parsed = parse(raids, events, now, TimeZone.getDefault(), dexByName);
             try (FileOutputStream out = new FileOutputStream(cache)) {
                 JSONObject data = new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
                     .put("raidsEtag", fetchedRaids.etag).put("eventsEtag", fetchedEvents.etag);
-                if (local != null) data.put("local", local);
                 out.write(data.toString().getBytes("UTF-8"));
             } catch (Exception ignored) {}
-            return new Result(parsed, now, true, localBosses(local, now), localError);
+            return new Result(parsed, now, true);
         } catch (Exception offline) {
             if (saved == null) return null;
             try {
-                String cachedLocal = local != null ? local : localConfigured ? saved.optString("local", "") : null;
-                if (cachedLocal != null && cachedLocal.isEmpty()) cachedLocal = null;
-                return new Result(parse(saved.getString("raids"), saved.getString("events"), cachedLocal, now,
-                    TimeZone.getDefault(), dexByName), saved.getLong("fetched"), false,
-                    localBosses(cachedLocal, now), localError);
+                return new Result(parse(saved.getString("raids"), saved.getString("events"), now,
+                    TimeZone.getDefault(), dexByName), saved.getLong("fetched"), false);
             } catch (Exception ignored) { return null; }
         }
-    }
-
-    private static int localBosses(String localJson, long now) {
-        if (localJson == null) return 0;
-        try { return parseLocal(localJson, now).size(); } catch (Exception ignored) { return 0; }
     }
 
     /** One conditional ScrapedDuck download; a 304 answer reuses the cached body instead of re-reading it. */
@@ -198,12 +156,6 @@ final class RaidLineup {
      */
     static List<Boss> parse(String raidsJson, String eventsJson, long now, TimeZone zone,
                             Function<String, Integer> dexByName) throws Exception {
-        return parse(raidsJson, eventsJson, null, now, zone, dexByName);
-    }
-
-    /** As above, with an optional normalized local raid feed merged in. */
-    static List<Boss> parse(String raidsJson, String eventsJson, String localJson, long now, TimeZone zone,
-                            Function<String, Integer> dexByName) throws Exception {
         List<Boss> out = new ArrayList<>();
         JSONArray raids = new JSONArray(raidsJson);
         for (int i = 0; i < raids.length(); i++) {
@@ -213,7 +165,7 @@ final class RaidLineup {
             int tier = tier(r.optString("tier", ""), name);
             int dex = dex(name, r.optString("image", ""), dexByName);
             if (tier != 0 && dex > 0) out.add(new Boss(dex, tier, name, 0, r.optBoolean("canBeShiny", false),
-                cp(r, "normal"), cp(r, "boosted"), false));
+                cp(r, "normal"), cp(r, "boosted")));
         }
         JSONArray events = new JSONArray(eventsJson);
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
@@ -240,10 +192,9 @@ final class RaidLineup {
                 int dex = dex(name, b.optString("image", ""), dexByName);
                 if (tier != 0 && dex > 0) out.add(new Boss(dex, tier, title.toLowerCase(Locale.US).contains("shadow")
                     && !name.startsWith("Shadow ") ? "Shadow " + name : name, start <= now ? 0 : start,
-                    b.optBoolean("canBeShiny", false), cp(b, "normal"), cp(b, "boosted"), false));
+                    b.optBoolean("canBeShiny", false), cp(b, "normal"), cp(b, "boosted")));
             }
         }
-        out.addAll(parseLocal(localJson, now));
         return out;
     }
 
@@ -254,20 +205,6 @@ final class RaidLineup {
         if (range == null) return null;
         int min = range.optInt("min", 0), max = range.optInt("max", 0);
         return min > 0 && max >= min ? new int[] {min, max} : null;
-    }
-
-    /** Bosses from the normalized local feed (hatched or starting within the horizon). */
-    static List<Boss> parseLocal(String json, long now) throws Exception {
-        List<Boss> out = new ArrayList<>();
-        if (json == null || json.trim().isEmpty()) return out;
-        LocalRaidFeedData.Feed feed = LocalRaidFeedData.parse(json, now);
-        for (LocalRaidFeedData.Raid raid : feed.raids) {
-            int tier = raid.tierMask();
-            if (raid.dex <= 0 || tier == 0 || raid.battleAt > now + HORIZON_MS) continue;
-            out.add(new Boss(raid.dex, tier, raid.name == null ? "" : raid.name, raid.battleAt <= now ? 0 : raid.battleAt,
-                Boolean.TRUE.equals(raid.shiny), raid.cpNormal, raid.cpBoosted, true));
-        }
-        return out;
     }
 
     /** Auto-Raid tier bit for a ScrapedDuck tier or event title plus the boss name; 0 when unknown. */
