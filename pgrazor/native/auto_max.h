@@ -27,8 +27,9 @@ bool pgr_auto_max_between_battles();
 // True while a walking session is between Power Spots and VGP+ may catch and spin; it closes on arrival
 // once VGP+ is idle, so VGP+ never acts while a Power Spot is opened or a battle runs.
 bool pgr_auto_max_vgp_window();
-// VGP+ "Nearby Power Spots": opens a Power Spot within reach that shows Max Particles and closes it once
-// they land, the way an Auto Max session collects them. Call every tick while no Auto Max session runs;
-// `enabled` false finishes a visit under way. Returns true while a Power Spot screen is ours, so VGP+ waits.
-// Unity owner thread only.
-bool pgr_vgp_max_particles_tick(uint64_t tid, bool enabled);
+// VGP+ "Nearby Power Spots": collects the Max Particles of a Power Spot within reach with the game's own
+// BreadRpcService.LootStationRpc, without opening its screen. Call every tick. `armed`: the option and
+// VGP+ are on (turning either off and on clears a pause or a failure wait). `act`: nothing else owns the
+// map now, so a new request may go out; an answer already on its way is read either way. Returns true
+// while a request waits for its answer. Unity owner thread only.
+bool pgr_vgp_max_particles_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata, bool armed, bool act);

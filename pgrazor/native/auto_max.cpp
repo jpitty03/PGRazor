@@ -4,7 +4,10 @@
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
+#include "scene_cache.h"
+#include "shared_metadata.h"
 #include "vgp_controller.h"
+#include "vgp_results.h"
 #include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
@@ -27,6 +30,7 @@
 // rooted only within a tick.
 namespace {
 using namespace pgr_auto_max;
+using namespace pgr_shared_meta;
 
 struct Failure {std::string where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
@@ -77,8 +81,8 @@ void *field_of_type(void *k,const char *type_name){
 int enum_literal(void *k,const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);require(f,name);require((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)==0x8050,name);int n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&n);return n;}
 int enum_literal_or(void *k,const char *name,int fallback){try{return enum_literal(k,name);}catch(const Failure&){return fallback;}}
 // A managed string as UTF-8 (dialog titles carry "Pokémon").
-std::string text(void *s){
- if(!s)return {};const int n=fn<int(*)(void*)>(exp("string_length"))(s);if(n<=0||n>256)return {};
+std::string text(void *s,int max=256){
+ if(!s)return {};const int n=fn<int(*)(void*)>(exp("string_length"))(s);if(n<=0||n>max)return {};
  const uint16_t *p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(s);std::string out;
  for(int i=0;i<n;++i){
   uint32_t c=p[i];
@@ -100,6 +104,11 @@ void *type_object(void *k){return fn<void*(*)(void*)>(exp("type_get_object"))(fn
 Root find_active(void *k){
  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
  void *args[]={type_object(k)};return Root(invoke(find,nullptr,args));
+}
+// The loaded objects of a class: the unsorted search from scene_cache.h when the game has it.
+Root list_of(void *k){
+ if(void *fast=pgr_scene_find_all_method()){int32_t unsorted=0;void *args[]={type_object(k),&unsorted};return Root(invoke(fast,nullptr,args));}
+ return find_active(k);
 }
 size_t array_length(void *a){return a?fn<size_t(*)(void*)>(exp("array_length"))(a):0;}
 void *element(void *a,size_t i){return reinterpret_cast<void**>(static_cast<char*>(a)+32)[i];}
@@ -306,7 +315,7 @@ bool read_battle(void *proto,int64_t wall,Candidate &c){
 // `want_station`, returns that Power Spot whatever it shows.
 Root scan(std::vector<Candidate> *out,const std::string *want,int *spots=nullptr,std::vector<MpSpot> *mp=nullptr,const std::string *want_station=nullptr){
  StationFields &sf=station_fields();  // a binding that no longer resolves is an error, not "no battles"
- Root arr=find_active(cls("Niantic.Holoholo.Map","MapStation"));if(!arr)return Root();
+ Root arr=list_of(cls("Niantic.Holoholo.Map","MapStation"));if(!arr)return Root();
  const int64_t wall=wall_ms();const size_t n=array_length(arr.get());
  for(size_t i=0;i<n&&i<400;++i){
   Root station(element(arr.get(),i));
@@ -338,20 +347,18 @@ Root station_screen(){return screen(cls("Niantic.Holoholo.Station","StationInter
 Root lobby_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadLobbyGuiController"),true);}
 Root battle_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadBattleGuiController"),true);}
 Root resolve_screen(){return screen(cls("Niantic.Holoholo.Bread","BreadBattleResolveGuiController"),true);}
-// The Max Particle totals an open Power Spot screen shows.
-struct MpTotals {
- int total=0,capacity=0,today=0,limit=0;
- bool daily_done()const{return limit>0&&today>=limit;}
- bool full()const{return capacity>0&&total>=capacity;}
- std::string text()const{return "have "+std::to_string(total)+" of "+std::to_string(capacity)+", today "+std::to_string(today)+" of "+std::to_string(limit);}
-};
-MpTotals mp_totals(void *gui){
- static void *mp_f=nullptr;if(!mp_f)mp_f=field_of_type(cls("Niantic.Holoholo.Station","StationInteractionGuiController"),"Niantic.Holoholo.Bread.IBreadMpService");
- void *mp=read<void*>(gui,mp_f);require(mp,"Max Particle service");
+// The Max Particle totals an IBreadMpService reports.
+MpTotals mp_totals_of(void *mp){
+ require(mp,"Max Particle service");
  MpTotals t;
  t.total=unbox<int32_t>(call(mp,"get_TotalMp"));t.capacity=unbox<int32_t>(call(mp,"get_MpCapacity"));
  t.today=unbox<int32_t>(call(mp,"get_MpCollectedToday"));t.limit=unbox<int32_t>(call(mp,"get_MpDailyLimit"));
  return t;
+}
+// The totals an open Power Spot screen shows.
+MpTotals mp_totals(void *gui){
+ static void *mp_f=nullptr;if(!mp_f)mp_f=field_of_type(cls("Niantic.Holoholo.Station","StationInteractionGuiController"),"Niantic.Holoholo.Bread.IBreadMpService");
+ return mp_totals_of(read<void*>(gui,mp_f));
 }
 bool vgp_busy(){
  auto api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));
@@ -816,70 +823,192 @@ void step(const Permission &p,int64_t now){
 bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal;}
 
 // --- VGP+ Max Particles ---------------------------------------------------------------------
-// VGP+ "Nearby Power Spots": a Power Spot in reach that shows Max Particles is opened and closed again
-// once they land, exactly as an Auto Max session collects them (step_open, then step_station's
-// collecting branch, then step_leave). It shares the visit quarantine with Auto Max. Only one Power Spot
-// screen is open at a time and nothing else is pressed on it.
-constexpr double kVgpMpReachM=kArriveM;              // the distance Auto Max opens a Power Spot from
-constexpr int64_t kVgpMpLimitPauseMs=3600000;        // after the daily limit or a full MP bag
-enum class VgpMpStage {Idle,Open,Station,Leave};
-struct VgpMp {VgpMpStage stage=VgpMpStage::Idle;std::string station;int64_t stage_ms=0,last_tap=0,last_scan=0,pause_until=0;int taps=0;};
-VgpMp vgp_mp;
-void vgp_mp_status(const std::string &message){emit("{\"message\":"+quote(message)+"}","vgp-max-particles");}
-void vgp_mp_enter(VgpMpStage s,int64_t now){vgp_mp.stage=s;vgp_mp.stage_ms=now;vgp_mp.taps=0;vgp_mp.last_tap=0;}
-void vgp_mp_skip(int64_t now,int64_t ms){if(!vgp_mp.station.empty())mp_quarantine[vgp_mp.station]=now+ms;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);}
-void vgp_mp_step(bool enabled,const Permission &p,int64_t now){
- switch(vgp_mp.stage){
-  case VgpMpStage::Idle:{
-   if(!enabled||!p.map_ready||!p.coords||now<vgp_mp.pause_until||now-vgp_mp.last_scan<kScanMs||vgp_busy())return;
-   vgp_mp.last_scan=now;
-   std::vector<MpSpot> mp;scan(nullptr,nullptr,nullptr,&mp);
-   for(auto it=mp_quarantine.begin();it!=mp_quarantine.end();)if(it->second<=now)it=mp_quarantine.erase(it);else ++it;
-   // Within reach of the player: the player is the anchor and the reach is the radius.
-   Command reach;reach.radius_m=int64_t(kVgpMpReachM);
-   const int pick=select_mp_spot(mp,p.lat,p.lon,reach,mp_quarantine,now,true,p.lat,p.lon);
-   if(pick<0)return;
-   vgp_mp.station=mp[size_t(pick)].station_id;vgp_mp_enter(VgpMpStage::Open,now);
-   vgp_mp_status("Collecting Max Particles at a nearby Power Spot");
-   return;
-  }
-  case VgpMpStage::Open:{
-   if(station_screen()){vgp_mp_enter(VgpMpStage::Station,now);return;}
-   if(!enabled||now-vgp_mp.stage_ms>kOpenTimeoutMs){vgp_mp_skip(now,kSkipMs);return;}
-   if(vgp_mp.taps>=3||(vgp_mp.taps>0&&now-vgp_mp.last_tap<kTapRetryMs)||!p.map_ready)return;
-   Root spot=scan(nullptr,nullptr,nullptr,nullptr,&vgp_mp.station);
-   if(!spot){vgp_mp_skip(now,kSkipMs);return;}
-   void *args[]={nullptr,nullptr};call(spot.get(),"OnTap",2,args);
-   ++vgp_mp.taps;vgp_mp.last_tap=now;return;
-  }
-  case VgpMpStage::Station:{
-   Root gui=station_screen();
-   if(!gui){vgp_mp_skip(now,kMpVisitSkipMs);return;}  // closed by the player
-   // The Max Particles land as the screen opens; give them a moment, note the totals, close.
-   if(enabled&&now-vgp_mp.stage_ms<kCollectSettleMs)return;
-   mp_quarantine[vgp_mp.station]=now+kMpVisitSkipMs;
-   std::string message="Collected Max Particles";
-   try{
-    const MpTotals t=mp_totals(gui.get());message+=" ("+t.text()+")";
-    if(t.daily_done()||t.full()){
-     vgp_mp.pause_until=now+kVgpMpLimitPauseMs;
-     message=t.daily_done()?"Daily Max Particle limit reached; Power Spots paused for an hour":"Max Particles full; Power Spots paused for an hour";
-    }
-   }catch(const Failure &f){message+=std::string(" (totals unavailable: ")+f.where+")";}
-   vgp_mp_status(message);
-   call(gui.get(),"ReturnToMap");vgp_mp.last_tap=now;vgp_mp.stage=VgpMpStage::Leave;vgp_mp.stage_ms=now;return;
-  }
-  case VgpMpStage::Leave:{
-   Root s=station_screen();
-   if(!s&&p.map_ready){vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);return;}
-   if(now-vgp_mp.stage_ms>kLeaveTimeoutMs){
-    if(s)vgp_mp_status("Could not close the Power Spot screen; check the game");
-    vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);return;
-   }
-   if(s&&now-vgp_mp.last_tap>=kTapRetryMs){call(s.get(),"ReturnToMap");vgp_mp.last_tap=now;}
-   return;
-  }
+// VGP+ "Nearby Power Spots": a Power Spot in reach that shows Max Particles is collected with the game's
+// own BreadRpcService.LootStationRpc(stationId) (0.441.0 metadata), with the station id scan() reads.
+// No screen opens, so the collection is as silent as a VGP+ spin and never covers another feature's
+// screen. One request at a time; a Power Spot is not asked again for kMpVisitSkipMs (shared with Auto
+// Max). A full bag or the daily limit pauses it until the totals show room again; a failure waits
+// 1, 2, 4, 8, then 15 minutes. Turning the option or VGP+ off and on clears either wait.
+constexpr double kVgpMpReachM=kArriveM;           // the distance Auto Max opens a Power Spot from
+constexpr int64_t kVgpMpResponseMs=15000;         // a request with no answer by then has failed
+constexpr int64_t kVgpMpRecheckMs=30000;          // while full or at the daily limit: re-read the totals
+constexpr int64_t kVgpMpVerifyMs=3000;            // after a collection: look at the Power Spot and totals again
+const PgrSharedMetadataOutput *md=nullptr;
+void *h(unsigned id){return md?const_cast<void*>(md->opt_handles[id]):nullptr;}
+// A game service from the map scene's container (the lookup auto_gym.cpp uses).
+Root service(const char *ns,const char *name){
+ void *mh=h(H_IL_MAP),*fm=h(H_IL_FIND_M),*cm=h(H_IL_CONTAINER_M),*rm=h(H_IL_RESOLVE_M);
+ require(mh&&fm&&cm&&rm,"service container bindings");
+ Root map(pgr_scene_map(mh,fm));if(!map)return Root();
+ Root container(invoke(cm,map.get()));if(!container)return Root();
+ void *args[]={type_object(cls(ns,name))};return Root(invoke(rm,container.get(),args));
+}
+// The name of an enum value, or the number when the enum has no such literal.
+std::string enum_name(void *k,int32_t value){
+ void *iter=nullptr;
+ while(void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
+  if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;
+  int32_t n=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&n);
+  if(n==value){const char *name=fn<const char*(*)(void*)>(exp("field_get_name"))(f);if(name&&*name)return name;}
  }
+ return std::to_string(value);
+}
+
+enum class VgpMpStage {Idle,Request,Verify};
+struct VgpMp {
+ VgpMpStage stage=VgpMpStage::Idle;
+ bool armed=false;    // the option and VGP+ were both on at the last tick
+ bool limited=false;  // the bag is full or today's limit is reached: waiting for room
+ std::string station;Root promise;
+ int64_t stage_ms=0,last_scan=0,retry_at=0,last_recheck=0;int failures=0;
+ bool scanned=false;double scan_lat=0,scan_lon=0;
+ bool have_before=false;MpTotals before;
+};
+VgpMp vgp_mp;
+void vgp_mp_emit(const std::string &message,const char *phase="",const std::string &detail=""){
+ std::string json="{\"message\":"+quote(message);
+ if(*phase)json+=",\"phase\":"+quote(phase)+",\"detail\":"+quote(detail);
+ emit(json+"}","vgp-max-particles");
+}
+// A log line only; the VGP+ status keeps what it shows.
+void vgp_mp_detail(const char *phase,const std::string &detail){vgp_mp_emit("",phase,detail);}
+// The player's totals from the game's Max Particle service; false when it cannot be read.
+bool vgp_mp_totals(MpTotals *out){
+ try{
+  Root mp=service("Niantic.Holoholo.Bread","IBreadMpService");if(!mp)return false;
+  *out=mp_totals_of(mp.get());return true;
+ }catch(const Failure &f){
+  static bool told=false;if(!told){told=true;vgp_mp_detail("totals","Max Particle totals unreadable: "+f.where);}
+  return false;
+ }
+}
+void vgp_mp_idle(int64_t now){vgp_mp.stage=VgpMpStage::Idle;vgp_mp.stage_ms=now;vgp_mp.station.clear();vgp_mp.promise=Root();vgp_mp.have_before=false;}
+void vgp_mp_limit(const MpTotals &t,int64_t now){
+ vgp_mp.limited=true;vgp_mp.last_recheck=now;
+ vgp_mp_emit(t.daily_done()?"Daily Max Particle limit reached; Power Spots wait until it resets":"Max Particles full; Power Spots wait until there is room","totals",t.text());
+}
+void vgp_mp_fail(int64_t now,const std::string &why){
+ if(!vgp_mp.station.empty()){int64_t &q=mp_quarantine[vgp_mp.station];if(q<now+kSkipMs)q=now+kSkipMs;}
+ ++vgp_mp.failures;const int64_t wait=vgp_mp_retry_ms(vgp_mp.failures);vgp_mp.retry_at=now+wait;
+ vgp_mp_emit("Power Spot collection failed ("+why+"); trying again in "+std::to_string(wait/60000)+" min","failure",why);
+ vgp_mp_idle(now);
+}
+// LootStationRpc(System.String) -> IPromise<LootStationOutProto>, checked before every use.
+void *loot_station_method(void *rpc){
+ void *m=method(klass(rpc),"LootStationRpc",1);
+ require(typename_of(fn<void*(*)(void*,unsigned)>(boot.meta.method_get_param)(m,0))=="System.String","LootStationRpc parameter");
+ const std::string r=typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(m));
+ require(r.rfind("Niantic.Promises.IPromise",0)==0&&r.find("LootStationOutProto")!=std::string::npos,"LootStationRpc return type");
+ return m;
+}
+Root bread_rpc(){
+ for(const char *name:{"IBreadRpcService","BreadRpcService"}){
+  try{Root s=service("Niantic.Holoholo.Bread",name);if(s)return s;}catch(const Failure&){}
+ }
+ return Root();
+}
+void vgp_mp_send(const MpSpot &spot,int64_t now){
+ Root rpc=bread_rpc();require(bool(rpc),"Max Battle service");
+ void *m=loot_station_method(rpc.get());
+ Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(spot.station_id.c_str()));require(bool(id),"station id");
+ vgp_mp.station=spot.station_id;
+ // Asked once whatever the answer: a Power Spot that keeps showing Max Particles is not asked again.
+ mp_quarantine[spot.station_id]=now+kMpVisitSkipMs;
+ void *args[]={id.get()};vgp_mp.promise=Root(invoke(m,rpc.get(),args));
+ require(bool(vgp_mp.promise),"no request");
+ vgp_mp.stage=VgpMpStage::Request;vgp_mp.stage_ms=now;
+ vgp_mp_emit("Collecting Max Particles at a nearby Power Spot");
+}
+// The answer: Status, then the reply as the game prints it (Loot, BonusLoot, SpawnedEncounterId ...).
+void vgp_mp_answer(void *resp,int64_t now){
+ void *k=klass(resp);
+ const char *kn=fn<const char*(*)(void*)>(exp("class_get_name"))(k);
+ require(kn&&std::strstr(kn,"LootStationOutProto"),"unexpected answer");
+ void *sf=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,"Status");require(sf,"answer Status");
+ void *ek=field_class(sf);require(fn<bool(*)(void*)>(boot.meta.class_is_enum)(ek),"answer Status enum");
+ const int32_t st=read<int32_t>(resp,sf);
+ const std::string st_name=enum_name(ek,st);
+ const bool ok=st==enum_literal_or(ek,"Success",-1);
+ std::string body;try{Root s(call(resp,"ToString"));body=text(s.get(),65536);}catch(const Failure&){}
+ if(body.size()>4000){body.resize(4000);body+="...";}
+ vgp_mp_detail("answer","status "+st_name+(body.empty()?"":"; "+body));
+ // The reply names an encounter it spawned; log it on its own line so a device check can follow it.
+ if(void *ef=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,"SpawnedEncounterId")){
+  try{
+   const std::string t=typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(ef));
+   if(t=="System.UInt64"||t=="System.Int64"){const uint64_t e=read<uint64_t>(resp,ef);if(e)vgp_mp_detail("encounter","spawned encounter id "+std::to_string(e));}
+  }catch(const Failure&){}
+ }
+ if(!ok){
+  MpTotals t;
+  if(vgp_mp_totals(&t)&&!t.room()){vgp_mp_limit(t,now);vgp_mp_idle(now);return;}
+  vgp_mp_fail(now,"the Power Spot answered "+st_name);return;
+ }
+ vgp_mp.failures=0;
+ MpTotals after;std::string message="Collected Max Particles";
+ if(vgp_mp_totals(&after)){
+  if(vgp_mp.have_before&&after.total>vgp_mp.before.total)message="Collected "+std::to_string(after.total-vgp_mp.before.total)+" Max Particles";
+  message+=" ("+after.text()+")";
+ }
+ vgp_mp_emit(message);
+ vgp_mp.stage=VgpMpStage::Verify;vgp_mp.stage_ms=now;vgp_mp.promise=Root();
+}
+// A few seconds later: does the Power Spot still show Max Particles, and did the totals move? Logged
+// for the device check; a full bag or the daily limit now pauses collection.
+void vgp_mp_verify(int64_t now){
+ std::string seen="not loaded";
+ try{
+  Root spot=scan(nullptr,nullptr,nullptr,nullptr,&vgp_mp.station);
+  if(spot)seen=unbox<bool>(call(spot.get(),"get_MpAvailable"))?"still shows Max Particles":"no longer shows Max Particles";
+ }catch(const Failure &f){seen="unreadable ("+f.where+")";}
+ MpTotals after;const bool known=vgp_mp_totals(&after);
+ std::string totals=known?after.text():"unreadable";
+ if(known&&vgp_mp.have_before)totals="before "+vgp_mp.before.text()+"; after "+after.text()+(after.total==vgp_mp.before.total&&after.today==vgp_mp.before.today?" (unchanged)":"");
+ vgp_mp_detail("verify","Power Spot "+seen+"; totals "+totals);
+ if(known&&!after.room())vgp_mp_limit(after,now);
+ vgp_mp_idle(now);
+}
+// `armed`: the option and VGP+ are on. `act`: nothing else owns the map now, so a new request may go out.
+void vgp_mp_step(bool armed,bool act,const Permission &p,int64_t now){
+ if(armed!=vgp_mp.armed){  // toggled: start over without the pause or the failure wait
+  vgp_mp.armed=armed;vgp_mp.limited=false;vgp_mp.failures=0;vgp_mp.retry_at=0;vgp_mp.last_scan=0;vgp_mp.scanned=false;
+ }
+ switch(vgp_mp.stage){
+  case VgpMpStage::Request:{  // an answer already on its way is read even after the option is turned off
+   auto vr=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(vr&&vr->poll,"answer reader");
+   PgrVgpResultsResult out{};const int rc=vr->poll(vgp_mp.promise.get(),PGR_VR_PHASE_ENCOUNTER,owner,&out);
+   if(rc==PGR_VR_PENDING){if(now-vgp_mp.stage_ms>kVgpMpResponseMs)vgp_mp_fail(now,"no answer");return;}
+   Root resp;resp.h=out.value_handle;vgp_mp.promise=Root();
+   if(rc!=PGR_VR_DONE||!resp){vgp_mp_fail(now,rc==PGR_VR_REJECTED?"request refused":"answer unreadable ("+std::to_string(rc)+")");return;}
+   vgp_mp_answer(resp.get(),now);return;
+  }
+  case VgpMpStage::Verify:{
+   if(now-vgp_mp.stage_ms<kVgpMpVerifyMs)return;
+   if(!pgr_scene_claim())return;  // another scene search ran this frame: next frame
+   vgp_mp_verify(now);return;
+  }
+  case VgpMpStage::Idle:break;
+ }
+ if(!armed||!act||!p.map_ready||!p.coords||now<vgp_mp.retry_at)return;
+ if(vgp_mp.limited){  // re-read the totals instead of waiting a fixed time
+  if(now-vgp_mp.last_recheck<kVgpMpRecheckMs)return;
+  vgp_mp.last_recheck=now;MpTotals t;
+  if(vgp_mp_totals(&t)&&!t.room())return;
+  vgp_mp.limited=false;vgp_mp_emit("Room for Max Particles again; Power Spots resumed","totals",t.text());
+ }
+ const double moved=vgp_mp.scanned?distance_m(vgp_mp.scan_lat,vgp_mp.scan_lon,p.lat,p.lon):kVgpMpMovedM;
+ if(now-vgp_mp.last_scan<vgp_mp_scan_interval_ms(moved)||vgp_busy())return;
+ if(!pgr_scene_claim())return;  // another scene search ran this frame: next frame
+ vgp_mp.last_scan=now;vgp_mp.scanned=true;vgp_mp.scan_lat=p.lat;vgp_mp.scan_lon=p.lon;
+ std::vector<MpSpot> mp;scan(nullptr,nullptr,nullptr,&mp);
+ for(auto it=mp_quarantine.begin();it!=mp_quarantine.end();)if(it->second<=now)it=mp_quarantine.erase(it);else ++it;
+ // Within reach of the player: the player is the anchor and the reach is the radius.
+ Command reach;reach.radius_m=int64_t(kVgpMpReachM);
+ const int pick=select_mp_spot(mp,p.lat,p.lon,reach,mp_quarantine,now,true,p.lat,p.lon);
+ if(pick<0)return;
+ vgp_mp.have_before=vgp_mp_totals(&vgp_mp.before);
+ if(vgp_mp.have_before&&!vgp_mp.before.room()){vgp_mp_limit(vgp_mp.before,now);return;}
+ vgp_mp_send(mp[size_t(pick)],now);
 }
 
 }  // namespace
@@ -895,7 +1024,7 @@ bool pgr_auto_max_tick(uint64_t tid,const PgrSharedMetadataOutput*){
  if(!session.active){
   if(!p.valid||!p.command.running||p.command.token<=finished_token)return false;
   if(!p.foreground||!p.coords)return false;
-  if(vgp_mp.stage!=VgpMpStage::Idle)return false;  // a VGP+ Power Spot visit finishes first
+  if(vgp_mp.stage==VgpMpStage::Request)return false;  // a VGP+ Power Spot request is answered first
   session=Session{};session.active=true;session.command=p.command;enter(Stage::Scan,now);
   session.has_anchor=true;session.anchor_lat=p.lat;session.anchor_lon=p.lon;
   status("scanning","Looking for Max Battles");
@@ -926,26 +1055,21 @@ bool pgr_auto_max_between_battles(){
 bool pgr_auto_max_vgp_window(){
  return pgr_auto_max_between_battles()&&session.command.walk&&!session.vgp_closed;
 }
-bool pgr_vgp_max_particles_tick(uint64_t tid,bool enabled){
- const bool owning=vgp_mp.stage!=VgpMpStage::Idle;
- if(busy||!tid||tid!=uint64_t(gettid()))return owning;
- if(owner&&owner!=tid)return owning;
- if(!enabled&&!owning)return false;
+bool pgr_vgp_max_particles_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata,bool armed,bool act){
+ const bool requesting=vgp_mp.stage!=VgpMpStage::Idle;
+ if(busy||!tid||tid!=uint64_t(gettid()))return requesting;
+ if(owner&&owner!=tid)return requesting;
+ if(!armed&&!requesting&&!vgp_mp.armed)return false;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
- owner=tid;
+ owner=tid;if(metadata)md=metadata;
  const Permission p=read_permission();
- if(!p.coherent)return owning;
+ if(!p.coherent)return requesting;
  const int64_t now=clock_ms();
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
-  vgp_mp_step(enabled&&p.foreground,p,now);
- }catch(const Failure &f){
-  vgp_mp_status("Power Spot collection paused for an hour: "+f.where);
-  vgp_mp.pause_until=now+kVgpMpLimitPauseMs;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);
- }catch(...){
-  vgp_mp_status("Power Spot collection paused for an hour: native failure");
-  vgp_mp.pause_until=now+kVgpMpLimitPauseMs;vgp_mp.station.clear();vgp_mp_enter(VgpMpStage::Idle,now);
- }
+  vgp_mp_step(armed,act&&p.foreground,p,now);
+ }catch(const Failure &f){vgp_mp_fail(now,f.where);
+ }catch(...){vgp_mp_fail(now,"native failure");}
  return vgp_mp.stage!=VgpMpStage::Idle;
 }
 size_t pgr_auto_max_nearby_stations(uint64_t tid,PgrNearbyStation* out,size_t max_out){

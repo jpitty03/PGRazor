@@ -197,7 +197,8 @@ static char g_last_berry_prio_str[128] = {};
 static char g_last_keep_species_str[10000] = {};
 static bool g_last_vgp_enabled = false;
 static uint32_t g_last_vgp_mask = 0;
-// VGP+ option bit 8: collect Max Particles at Power Spots in reach (auto_max.h).
+// VGP+ option bit 8 with VGP+ on: collect Max Particles at Power Spots in reach (auto_max.h). Kept from
+// the last fresh transport sample, so a dropped sample is not read as the option being turned off.
 static bool g_vgp_max_particles = false;
 static int32_t g_keep_species[2000] = {};
 static uint32_t g_keep_species_count = 0;
@@ -1645,9 +1646,8 @@ static void sync_from_transport(uint64_t tid) {
     next_opts.lease_remaining_ms = 0ULL;
     g_opts = next_opts;
     g_lease_deadline_ms = 0ULL;
-    g_vgp_max_particles = false;
   } else {
-    g_vgp_max_particles = pending_max_particles;
+    g_vgp_max_particles = pending_max_particles && next_opts.vgp_enabled;
     if(policy_valid){
       if(g_keep_species_count!=pending_count || memcmp(g_keep_species,pending_ids,pending_count*sizeof(int32_t))){
         memcpy(g_keep_species,pending_ids,pending_count*sizeof(int32_t));g_keep_species_count=pending_count;++g_transfer_epoch;
@@ -2759,12 +2759,12 @@ static int api_tick(uint64_t proven_tid) {
   pump_berry_events_and_resume(os_tid, 0);
   PGR_LAP(lap,"pump_berry_events_and_resume");
 
-  // 2. VGP+ Max Particles at Power Spots in reach, then the VGP controller tick & transfer handoff.
-  // While a Power Spot screen is open for its Max Particles, VGP+ waits.
+  // 2. VGP+ Max Particles at Power Spots in reach (a request, no screen), then the VGP controller tick &
+  // transfer handoff.
   const bool mp_free=!map_block&&!raid_block&&!rocket_block&&!max_block&&!bird_block&&!pgr_map_auto_throw_active();
-  const bool mp_visit=pgr_vgp_max_particles_tick(os_tid,mp_free&&g_vgp_max_particles&&g_opts.vgp_allowed&&g_opts.vgp_enabled);
+  pgr_vgp_max_particles_tick(os_tid,&g_md,g_vgp_max_particles,mp_free&&g_opts.vgp_allowed&&g_opts.vgp_enabled);
   PGR_LAP(lap,"vgp_max_particles");
-  if(!map_block&&!mp_visit&&!pgr_map_auto_throw_active())tick_vgp_controller(os_tid, now, rem_lease);
+  if(!map_block&&!pgr_map_auto_throw_active())tick_vgp_controller(os_tid, now, rem_lease);
   PGR_LAP(lap,"vgp_controller");
 
   // 3. MapPOI snapshot scan

@@ -4,7 +4,7 @@
 
 ### New features
 
-- **VGP+ Nearby Power Spots:** Optionally collect Max Particles from nearby Power Spots.
+- **VGP+ Nearby Power Spots:** A new VGP option collects Max Particles from Power Spots within 30 m, without opening them.
 
 ## v0.3.20
 

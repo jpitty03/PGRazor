@@ -96,6 +96,37 @@ int main() {
         q["reach"] = 5000;
         assert(select_mp_spot(m, 1.0, 1.0, reach, q, 1000, true, 1.0, 1.0) == -1);
     }
+    // VGP+ Nearby Power Spots: room for more Max Particles.
+    {
+        MpTotals t;
+        assert(t.room());  // unknown capacity and limit do not block
+        t.total = 800; t.capacity = 1000; t.today = 400; t.limit = 800;
+        assert(t.room());
+        t.total = 1000;
+        assert(t.full() && !t.room());
+        t.total = 600;  // spent in a Max Battle: room again
+        assert(t.room());
+        t.today = 800;
+        assert(t.daily_done() && !t.room());
+        t.today = 0;  // a new day
+        assert(t.room());
+    }
+    // VGP+ Nearby Power Spots: the wait after failures in a row doubles up to 15 minutes.
+    {
+        assert(vgp_mp_retry_ms(0) == 60000);
+        assert(vgp_mp_retry_ms(1) == 60000);
+        assert(vgp_mp_retry_ms(2) == 120000);
+        assert(vgp_mp_retry_ms(4) == 480000);
+        assert(vgp_mp_retry_ms(5) == 900000);
+        assert(vgp_mp_retry_ms(50) == 900000);
+    }
+    // VGP+ Nearby Power Spots: standing still scans less often.
+    {
+        assert(vgp_mp_scan_interval_ms(0.0) == kVgpMpScanStillMs);
+        assert(vgp_mp_scan_interval_ms(4.9) == kVgpMpScanStillMs);
+        assert(vgp_mp_scan_interval_ms(5.0) == kVgpMpScanMovingMs);
+        assert(kVgpMpScanMovingMs < kVgpMpScanStillMs);
+    }
     std::puts("auto_max_policy_test: ok");
     return 0;
 }

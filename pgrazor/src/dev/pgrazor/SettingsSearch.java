@@ -199,7 +199,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby Pokémon", "Let Virtual Go Plus catch nearby Pokémon.");
         put(DESCRIPTIONS, "Nearby PokéStops", "Let Virtual Go Plus spin nearby PokéStops.");
         put(DESCRIPTIONS, "Push notifications", "Notify when Virtual Go Plus acts.");
-        put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Virtual Go Plus collect Max Particles at Power Spots within 30 m.");
+        put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Virtual Go Plus collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Virtual Go Plus during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
