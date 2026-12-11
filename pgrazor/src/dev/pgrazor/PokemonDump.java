@@ -3,6 +3,7 @@ package dev.pgrazor;
 import java.text.Normalizer;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,14 +19,17 @@ public final class PokemonDump {
     /** The fields after nickname, in pokemon-dump.json order. */
     static final List<String> DETAIL_FIELDS = Arrays.asList(
         "id", "shiny", "lucky", "purified", "form", "costume", "gender", "size",
-        "caughtAt", "tradedAt", "favorite", "deployed");
-    private static final List<String> TEXT_FIELDS = Arrays.asList("id", "form", "costume", "gender", "size");
+        "caughtAt", "tradedAt", "favorite", "deployed",
+        "max", "background", "tags", "originEvents", "inContest", "strong");
+    private static final List<String> TEXT_FIELDS = Arrays.asList("id", "form", "costume", "gender", "size", "max", "background");
     private static final List<String> NUMBER_FIELDS = Arrays.asList("caughtAt", "tradedAt");
+    /** Lists of text; a missing or null list is written as []. */
+    private static final List<String> LIST_FIELDS = Arrays.asList("tags", "originEvents");
 
     /**
      * One owned Pokemon. levelHalf is twice the level, plus one for a half level; -1 when the level is unknown.
-     * details follows DETAIL_FIELDS: a String, Boolean, Long or null. missing names the fields the game build
-     * did not supply; they are null too.
+     * details follows DETAIL_FIELDS: a String, Boolean, Long, List of String, or null. missing names the fields
+     * the game build did not supply; they are null, or an empty list for list fields.
      */
     static final class Entry {
         final int dex, cp, levelHalf, atk, def, hp;
@@ -59,7 +63,8 @@ public final class PokemonDump {
             for (int k = 0; k < details.length; k++) {
                 String key = DETAIL_FIELDS.get(k);
                 if (!r.has(key)) missing.add(key);
-                else if (!r.isNull(key)) details[k] = TEXT_FIELDS.contains(key) ? r.optString(key)
+                if (LIST_FIELDS.contains(key)) details[k] = texts(r.optJSONArray(key));
+                else if (r.has(key) && !r.isNull(key)) details[k] = TEXT_FIELDS.contains(key) ? r.optString(key)
                     : NUMBER_FIELDS.contains(key) ? (Object) r.optLong(key) : (Object) r.optBoolean(key);
             }
             out.add(new Entry(dex, name, r.optBoolean("shadow"), r.optInt("cp"), r.optInt("levelHalf", -1),
@@ -68,6 +73,31 @@ public final class PokemonDump {
                 r.optString("nickname"), details, missing));
         }
         return out;
+    }
+
+    private static List<String> texts(JSONArray array) {
+        if (array == null) return Collections.emptyList();
+        List<String> out = new ArrayList<>(array.length());
+        for (int i = 0; i < array.length(); i++) out.add(array.optString(i));
+        return Collections.unmodifiableList(out);
+    }
+
+    /**
+     * The pokemon-tags.json array from the native tag list: [{"id":"...","name":"...","color":"BLUE"}].
+     * ids stay text so 64-bit values are exact; a missing color is null.
+     */
+    static String tagsJson(JSONArray tags) {
+        StringBuilder out = new StringBuilder("[");
+        for (int i = 0; i < tags.length(); i++) {
+            JSONObject t = tags.optJSONObject(i);
+            if (t == null) continue;
+            if (out.length() > 1) out.append(',');
+            out.append("{\"id\":").append(jsonString(t.optString("id")))
+                .append(",\"name\":").append(jsonString(t.optString("name")))
+                .append(",\"color\":").append(t.isNull("color") ? "null" : jsonString(t.optString("color")))
+                .append('}');
+        }
+        return out.append(']').toString();
     }
 
     // shortcut: base species only, forms not mapped (Alola, Mega, Gigantamax), upgrade to the pvp snapshot ids in pgrazor/native/schema/pvp/snapshot.json when forms are needed.
@@ -116,12 +146,24 @@ public final class PokemonDump {
                 .append(",\"nickname\":").append(jsonString(e.nickname));
             for (int k = 0; k < e.details.length; k++) {
                 Object v = e.details[k];
-                out.append(",\"").append(DETAIL_FIELDS.get(k)).append("\":")
-                    .append(v instanceof String ? jsonString((String) v) : String.valueOf(v));
+                out.append(",\"").append(DETAIL_FIELDS.get(k)).append("\":");
+                if (v instanceof String) out.append(jsonString((String) v));
+                else if (v instanceof List) appendTexts(out, (List<?>) v);
+                else if (v == null && LIST_FIELDS.contains(DETAIL_FIELDS.get(k))) out.append("[]");
+                else out.append(v);
             }
             out.append('}');
         }
         return out.append(']').toString();
+    }
+
+    private static void appendTexts(StringBuilder out, List<?> values) {
+        out.append('[');
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) out.append(',');
+            out.append(jsonString(String.valueOf(values.get(i))));
+        }
+        out.append(']');
     }
 
     static String jsonString(String s) {
@@ -152,12 +194,15 @@ public final class PokemonDump {
         return counts;
     }
 
-    static String summary(int count, String location, int withoutLevel, boolean named, Map<String, Integer> missing) {
+    /** tagsProblem is null when pokemon-tags.json was written, else why it was not. */
+    static String summary(int count, String location, int withoutLevel, boolean named, Map<String, Integer> missing,
+                          String tagsProblem) {
         StringBuilder out = new StringBuilder("Exported " + count + " Pokemon to " + location + ".");
         if (withoutLevel > 0) out.append(' ').append(withoutLevel).append(" without a known level are left out of the CSV.");
         if (!named) out.append(" Move names unavailable; move ids were written.");
+        if (tagsProblem != null) out.append(" Tag names not written: ").append(tagsProblem).append('.');
         if (!missing.isEmpty()) {
-            out.append(" Not available, written as null:");
+            out.append(" Not available, written as null or []:");
             String separator = " ";
             for (Map.Entry<String, Integer> m : missing.entrySet()) {
                 out.append(separator).append(m.getKey()).append(" (").append(m.getValue()).append(" Pokemon)");

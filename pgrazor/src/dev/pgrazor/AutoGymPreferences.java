@@ -22,6 +22,8 @@ public final class AutoGymPreferences {
     public boolean walk = true;
     /** Place a defender in defeated gyms and in nearby gyms with a free slot. */
     public boolean deploy = true;
+    /** Feed berries to the player's defenders in gyms it comes near (the slotter's berry reserves apply). */
+    public boolean feed = false;
 
     public static boolean validRadius(int m) {
         for (int choice : RADIUS_CHOICES_M) if (choice == m) return true;
@@ -31,7 +33,7 @@ public final class AutoGymPreferences {
 
     public synchronized AutoGymPreferences copy() {
         AutoGymPreferences c = new AutoGymPreferences();
-        c.radiusM = radiusM; c.maxGyms = maxGyms; c.walk = walk; c.deploy = deploy;
+        c.radiusM = radiusM; c.maxGyms = maxGyms; c.walk = walk; c.deploy = deploy; c.feed = feed;
         return c;
     }
 
@@ -57,6 +59,7 @@ public final class AutoGymPreferences {
         maxGyms = number(p, "MaxGyms", 0, MAX_GYMS_MIN, MAX_GYMS_MAX);
         walk = flag(p, "Walk", true);
         deploy = flag(p, "Deploy", true);
+        feed = flag(p, "Feed", false);
     }
 
     public synchronized void write(Properties p) {
@@ -64,5 +67,6 @@ public final class AutoGymPreferences {
         p.setProperty("autoGymMaxGyms", String.valueOf(maxGyms));
         p.setProperty("autoGymWalk", String.valueOf(walk));
         p.setProperty("autoGymDeploy", String.valueOf(deploy));
+        p.setProperty("autoGymFeed", String.valueOf(feed));
     }
 }

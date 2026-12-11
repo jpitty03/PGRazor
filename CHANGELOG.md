@@ -2,14 +2,46 @@
 
 ## Unreleased
 
+## v0.3.19
+
+[Full release notes](docs/releases/v0.3.19.md)
+
 ### New features
 
-- **Trade** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
+- **Mini window** (quick menu): Puts the game in Android's picture-in-picture window, where PGRazor keeps running. Double-tap the window to go back to full screen. Not available in PGRazor Root.
+
+### Improvements & fixes
+
+- **Game update:** Supports Pokémon GO 0.441.1.
+- **Updates:** Tapping an available update now shows what's new in it before it installs ([#59](https://github.com/jpitty03/PGRazor/issues/59)).
+- **IV display:** The IV line on a Pokémon's stats screen is now hidden while that screen's menu is open.
+- **Catch on map:** Tapping a Pokémon now catches it on the map while a walking Auto Gym, Auto Rocket or Auto Max run travels to its next stop. Before, the tap opened the normal encounter.
+- **Auto-Raid:** Raids that can also be entered with Max Particles (Mega Enhanced raids) ended the run with "selected unauthorized or coin pass". Auto-Raid now switches to your allowed raid pass there; this is not yet confirmed on a live raid. Max Particles are still never spent.
+- **Auto Gym:** Stop now ends the run at once while it is only waiting for a locked gym or the cooldown ([#67](https://github.com/jpitty03/PGRazor/issues/67)).
+
+## v0.3.18
+
+[Full release notes](docs/releases/v0.3.18.md)
+
+### New features
+
+- **Trade (Experimental)** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.
 
 ### Improvements & fixes
 
 - **Auto-Raid:** The raid limit, overall and per boss, now goes up to 300 (was 100).
+- **Auto Gym:** New options to place your lowest-CP Pokémon when none are tagged #Gym, and to feed berries to your defenders in gyms it comes near.
+- **Item cleanup:** An item whose discard was refused or interrupted is tried again after 3 minutes. Before, that item was left alone until the game restarted, so it could pile up past its limit.
+- **Shiny Sniper:** Zorua is now skipped. A wild Zorua copies your buddy's look, so with a shiny buddy it showed as shiny and an ordinary one was caught.
+- **PokéStop Tour:** Reward Pokémon are now caught while the teleport cooldown is running. Before, the catch waited for the cooldown and the Pokémon was left behind.
 - **Routes:** Only Routes that start within 3 km are picked, so the Daily Route no longer walks back to where you were before a teleport.
+- **Item cleanup:** Items above their limits are now discarded even after you open a berry or potion menu.
+- **Export owned Pokémon:** The export now also lists each Pokémon's Dynamax or Gigantamax state, location background, tags, origin events and showcase entry. A new `pokemon-tags.json` lists your tags.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the item cleanup fix ([#61](https://github.com/jpitty03/PGRazor/pull/61)) and the export additions ([#41](https://github.com/jpitty03/PGRazor/pull/41)).
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the test fixes ([#66](https://github.com/jpitty03/PGRazor/pull/66)).
 
 ## v0.3.17
 

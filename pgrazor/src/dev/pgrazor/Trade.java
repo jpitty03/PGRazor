@@ -1,10 +1,6 @@
 package dev.pgrazor;
 
-import android.app.Activity;
-import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Handler;
-import android.os.Looper;
 import android.os.SystemClock;
 import org.json.JSONObject;
 
@@ -12,7 +8,8 @@ import org.json.JSONObject;
  * Trade: trades every Pokémon with a tag (default #trade) between two of the user's saved accounts on this
  * device. Only one account is signed in at a time, so each turn native (trade.cpp, slot-12 {@code T1|…})
  * moves the trade as far as this account can (open or join, offer the next tagged Pokémon, confirm) and
- * reports "Wait"; this class then switches to the other account (a game restart) and carries on there.
+ * reports "Wait"; this class then switches to the other account ({@link AccountSwitcher}, a game restart)
+ * and carries on there.
  * If the two accounts are not friends yet, it reads both friend codes, sends a request from one and accepts it
  * on the other first.
  *
@@ -23,13 +20,12 @@ public final class Trade {
 
     static final int STEP = 1, CANCEL = 2, CODE = 3, ADD = 4, ACCEPT = 5;
     private static final Object LOCK = new Object();
-    private static final String PREFS = "pgrazor-trade-v1";
+    private static final String PREFS = "pgrazor-trade-v1", OWNER = "trade";
     private static final long ACK_TIMEOUT_MS = 150_000, RUN_LIMIT_MS = 12L * 3600 * 1000;
     private static final int STUCK_VISITS = 3, MAX_ERRORS = 4;
-    private static final Handler main = new Handler(Looper.getMainLooper());
 
     // Saved run (device-wide).
-    private static boolean loaded, running, stopping, ending, switching;
+    private static boolean loaded, running, stopping, ending;
     // Read without the lock by other automations (which may hold their own locks): no lock-order cycle.
     private static volatile boolean busyFlag, stopFlag;
     private static String a = "", b = "", tag = "trade", requestFrom = "", lastPartner = "";
@@ -42,15 +38,12 @@ public final class Trade {
 
     // The command native is working on (0 = none); not saved.
     private static long nextToken = Math.max(1, System.currentTimeMillis());
-    private static long cmdToken, cmdSince, nextAt, switchAt, endedAt;
+    private static long cmdToken, cmdSince, nextAt, endedAt;
     private static final long OVERLAY_HOLD_MS = 30_000;
     private static int cmdOp;
     private static String cmdA = "", cmdB = "";
 
-    private static SharedPreferences prefs() {
-        Context app = Control.application();
-        return app == null ? null : app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
-    }
+    private static SharedPreferences prefs() { return AccountSwitcher.runStore(PREFS); }
 
     private static void load() {
         if (loaded) return;
@@ -107,28 +100,15 @@ public final class Trade {
         synchronized (LOCK) {
             load();
             if (!running && !stopping) return status();
-            String who = trainer(AccountProfiles.currentId());
+            String who = trainer(AccountSwitcher.current());
             return (who.isEmpty() ? "" : who + ": ") + message + " · " + traded + " traded";
         }
     }
 
     /** The saved accounts other than the current one that have signed in at least once. */
-    static java.util.List<AccountProfileStore.Profile> partners() {
-        java.util.List<AccountProfileStore.Profile> out = new java.util.ArrayList<>();
-        AccountProfileStore store = AccountProfiles.store();
-        if (store == null) return out;
-        String cur = AccountProfiles.currentId();
-        for (AccountProfileStore.Profile p : store.list()) if (!p.id.equals(cur) && p.bound() && !p.trainer.isEmpty()) out.add(p);
-        return out;
-    }
+    static java.util.List<AccountProfileStore.Profile> partners() { return AccountSwitcher.others(); }
 
-    private static AccountProfileStore.Profile profile(String id) {
-        AccountProfileStore store = AccountProfiles.store();
-        return store == null ? null : store.get(id);
-    }
-
-    private static String trainer(String id) { AccountProfileStore.Profile p = profile(id); return p == null ? "" : p.trainer; }
-
+    private static String trainer(String id) { return AccountSwitcher.trainer(id); }
 
     static boolean validTag(String value) {
         if (value == null) return false;
@@ -151,15 +131,14 @@ public final class Trade {
         synchronized (LOCK) {
             load();
             if (running || stopping) throw new IllegalStateException("Trade is already running.");
-            if (!Control.giftsAllowed() || !AccountProfiles.canSwitch()) throw new IllegalStateException("Game not ready.");
-            if (!AccountProfiles.globalLocation()) throw new IllegalStateException("Turn on Sync location in Accounts first.");
+            if (!Control.giftsAllowed()) throw new IllegalStateException("Game not ready.");
             if (!validTag(tagName)) throw new IllegalArgumentException("Enter a tag name.");
-            AccountProfileStore.Profile partner = profile(partnerId), me = profile(AccountProfiles.currentId());
-            if (partner == null || !partner.bound() || partner.trainer.isEmpty()) throw new IllegalArgumentException("Sign in to that account once first.");
-            if (me == null || me.trainer.isEmpty()) throw new IllegalStateException("Game not ready.");
+            // Trading needs both accounts in the same place, so Sync location must be on.
+            String blocker = AccountSwitcher.blocker(partnerId, true);
+            if (blocker != null) throw new IllegalStateException(blocker);
             String t = tagName.trim(); if (t.startsWith("#")) t = t.substring(1);
-            a = me.id; b = partner.id; tag = t; lastPartner = partner.id;
-            running = true; stopping = ending = switching = false; traded = errors = noProgress = friendStage = acceptTries = 0;
+            a = AccountSwitcher.current(); b = partnerId; tag = t; lastPartner = partnerId;
+            running = true; stopping = ending = false; AccountSwitcher.cancel(OWNER); traded = errors = noProgress = friendStage = acceptTries = 0;
             requestFrom = ""; lastSig = ""; startedWall = System.currentTimeMillis();
             phase = "running"; message = "Starting"; cmdToken = 0; nextAt = 0;
             save();
@@ -176,10 +155,10 @@ public final class Trade {
     }
 
     /** In-memory command state only: the saved run carries on after an account switch or restart. */
-    public static void reset() { synchronized (LOCK) { cmdToken = 0; switching = false; } }
+    public static void reset() { synchronized (LOCK) { cmdToken = 0; AccountSwitcher.cancel(OWNER); } }
 
     private static void endRun(String endPhase, String text) {
-        running = false; stopping = false; ending = false; switching = false; cmdToken = 0;
+        running = false; stopping = false; ending = false; AccountSwitcher.cancel(OWNER); cmdToken = 0;
         phase = endPhase; message = text; endedAt = SystemClock.elapsedRealtime(); save();
         Control.event("trade-run", endPhase + ": " + text + " (" + traded + " traded)");
     }
@@ -202,15 +181,12 @@ public final class Trade {
             }
             if (stopping) { endRun("stopped", "Stopped"); return null; }
             if (System.currentTimeMillis() - startedWall > RUN_LIMIT_MS) { endRun("done", "Time limit reached"); return null; }
-            String cur = AccountProfiles.currentId();
+            String cur = AccountSwitcher.current();
             if (!cur.equals(a) && !cur.equals(b)) { fail("Signed in to another account"); return null; }
             String partner = cur.equals(a) ? b : a;
-            if (switching) {
-                // The game restarts to switch; until then nothing else is sent.
-                if (now >= switchAt) switchTo(partner);
-                return null;
-            }
-            if (!Control.giftsAllowed() || !AccountProfiles.canSwitch()) { return null; }
+            // The game restarts to switch; until then nothing else is sent.
+            if (AccountSwitcher.pending(OWNER)) { AccountSwitcher.tick(); return null; }
+            if (!Control.giftsAllowed() || !AccountSwitcher.ready()) { return null; }
             if (now < nextAt) return null;
             String partnerName = trainer(partner);
             if (partnerName.isEmpty()) { fail("Sign in to the other account once first"); return null; }
@@ -238,17 +214,9 @@ public final class Trade {
     private static String command() { return "T1|" + cmdToken + "|1|" + cmdOp + "|" + cmdA + "|" + cmdB; }
 
     private static void beginSwitch(String partner, String text) {
-        switching = true; switchAt = 0; message = text; save();
+        message = text; save();
         Control.event("trade-run", text + " (" + traded + " traded)");
-        switchTo(partner);
-    }
-
-    private static void switchTo(String partner) {
-        switchAt = SystemClock.elapsedRealtime() + 10_000;  // retried until the game restarts
-        main.post(() -> {
-            Activity activity = Control.accountActivity();
-            if (activity != null && AccountProfiles.canSwitch()) AccountProfiles.switchTo(activity, partner);
-        });
+        if (!AccountSwitcher.request(OWNER, partner)) fail("Couldn't switch accounts");
     }
 
     /** A "trade" event from native. */
@@ -268,7 +236,7 @@ public final class Trade {
                 int op = cmdOp; cmdToken = 0;
                 if (!running) return;
                 if (stopping) { endRun("stopped", "Stopped"); return; }
-                String cur = AccountProfiles.currentId(), partner = cur.equals(a) ? b : a, partnerName = trainer(partner);
+                String cur = AccountSwitcher.current(), partner = cur.equals(a) ? b : a, partnerName = trainer(partner);
                 long now = SystemClock.elapsedRealtime();
                 if ("error".equals(ePhase) || "stopped".equals(ePhase)) {
                     if (++errors >= MAX_ERRORS) fail(text.isEmpty() ? "Trade stopped" : text);

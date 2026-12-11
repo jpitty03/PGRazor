@@ -34,7 +34,7 @@ public final class AutoGymDialog {
 
         TextView description = new TextView(ui);
         description.setText("Battles enemy gyms around where you press Start, then places a defender. "
-            + "Skips gyms with a raid boss. Uses your gym team, healing and defender settings.");
+            + "Skips gyms with a raid boss. Uses your gym team and healing settings. Places #Gym-tagged Pokémon.");
         body.addView(description);
         TextView status = new TextView(ui); body.addView(status);
 
@@ -43,12 +43,16 @@ public final class AutoGymDialog {
         final TextView maxGyms = button(body, "");
         final CheckBox deploy = new CheckBox(ui);
         deploy.setText("Place defenders (also fills open gyms)"); body.addView(deploy);
+        final CheckBox fallback = new CheckBox(ui);
+        fallback.setText("No #Gym-tagged Pokémon: place lowest CP"); body.addView(fallback);
+        final CheckBox feed = new CheckBox(ui);
+        feed.setText("Feed berries to your defenders"); body.addView(feed);
 
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {area, travel, maxGyms, deploy};
+        final View[] config = {area, travel, maxGyms, deploy, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoGym.running();
@@ -57,7 +61,10 @@ public final class AutoGymDialog {
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
             maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
             deploy.setChecked(draft.deploy);
+            fallback.setChecked(GymAutomationSettings.fallback());
+            feed.setChecked(draft.feed);
             for (View v : config) SettingsUi.enabled(v, !running);
+            if (!draft.deploy) SettingsUi.enabled(fallback, false);
             start.setEnabled(!running);
             stop.setEnabled(running);
             refreshing[0] = false;
@@ -77,6 +84,8 @@ public final class AutoGymDialog {
         maxGyms.setOnClickListener(v -> intInput(activity, draft, update, "Gyms to take down (0 = no limit)",
             AutoGymPreferences.MAX_GYMS_MIN, AutoGymPreferences.MAX_GYMS_MAX, draft.maxGyms, n -> draft.maxGyms = n));
         deploy.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.deploy = on; apply(activity, draft, update); } });
+        feed.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.feed = on; apply(activity, draft, update); } });
+        fallback.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { GymAutomationSettings.setFallback(on); update.run(); } });
 
         start.setOnClickListener(v -> {
             try { AutoGym.start(draft); }

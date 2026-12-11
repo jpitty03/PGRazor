@@ -67,9 +67,12 @@ extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid){
     try{return map_real_transfer(response,tid);}catch(const Failure&){return -1;}catch(...){return -1;}
 }
 
-void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool blocked) {
+void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool blocked,bool window) {
     if(!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid)||busy)return;
     owner=tid;md=metadata;map_gate=!blocked;
+    // A running map catch pauses the automation's own tick, so its window is not reported then: keep the
+    // window the catch started in until the catch ends.
+    if(!map_tap_active())map_window=window&&!blocked;
     struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
     try{
         if(!boot_ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);if(!api||api->snapshot(&boot)!=0)return;boot_ready=true;}

@@ -19,6 +19,8 @@ public final class Pad {
     private final FrameLayout overlays;
     private View unhideWatcher;
     private boolean overlaysHidden;
+    /** The game is in the picture-in-picture window: every overlay is hidden until it is full screen again. */
+    private boolean pip;
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
@@ -476,6 +478,14 @@ public final class Pad {
         public void run() {
             if (closed) return;
             Control.checkLease();
+            boolean small = PipMode.active(activity);
+            if (small != pip) {
+                pip = small;
+                if (small) { stick.release(true); if (quickMenu != null && quickMenu.isShowing()) quickMenu.hide(); }
+                overlays.setVisibility(small || overlaysHidden ? View.GONE : View.VISIBLE);
+                Control.event("pip", small ? "small" : "full");
+                if (small) PipMode.watch(activity, true);
+            } else if (small) PipMode.watch(activity, false);
             long now = SystemClock.elapsedRealtime();
             refreshJoystickVisibility();
             stick.applyMotion(now);
@@ -549,7 +559,7 @@ public final class Pad {
         if(closed||overlaysHidden==hidden)return;
         overlaysHidden=hidden;Control.setOverlaysHidden(hidden);
         if(hidden){stick.release(true);if(quickMenu!=null&&quickMenu.isShowing())quickMenu.hide();}
-        overlays.setVisibility(hidden?View.GONE:View.VISIBLE);
+        overlays.setVisibility(hidden||pip?View.GONE:View.VISIBLE);
         Control.event("overlays",hidden?"hidden":"shown");
         if(!hidden){Toast.makeText(activity,"PGRazor overlay shown",Toast.LENGTH_SHORT).show();refresh();}
     }

@@ -71,7 +71,7 @@ void real_validate_catch_bindings() {
            "Niantic.Promises.IPromise<Holoholo.Rpc.CatchPokemonOutProto>");
     require(type_name_of(catch_method_param_type(capture,0))=="Niantic.Holoholo.Encounter.PokeballThrow", "TryCapture throw type");
     require(type_name_of(catch_method_param_type(capture,1))=="Holoholo.Rpc.ARPlusEncounterValuesProto", "TryCapture AR type");
-    find_field_by_name_checked(raidpk_k,"enpe","Holoholo.Rpc.RaidEncounterProto");
+    find_field_by_name_checked(raidpk_k,"enpi","Holoholo.Rpc.RaidEncounterProto");
     void* proto=resolve_class("Holoholo.Rpc","RaidEncounterProto");
     find_field_by_name_checked(proto,"FortId","System.String");
     find_field_by_name_checked(proto,"EncounterId","System.Int64");
@@ -112,7 +112,7 @@ bool real_poll_raid_encounter(Root& io_state, Root& io_pokemon, bool& shiny, int
        !unbox_val<bool>(call_obj(state.get(),"get_EncounterStrategyReady",0))) return false;
     Root pokemon(call_obj(state.get(),"get_MapPokemon",0));
     if(!pokemon || obj_class_name(pokemon.get())!="RaidMapPokemon" || !unity_obj_alive(pokemon.get())) return false;
-    Root proto(read_field_val<void*>(pokemon.get(),find_field_by_name_checked(obj_klass(pokemon.get()),"enpe","Holoholo.Rpc.RaidEncounterProto")));
+    Root proto(read_field_val<void*>(pokemon.get(),find_field_by_name_checked(obj_klass(pokemon.get()),"enpi","Holoholo.Rpc.RaidEncounterProto")));
     require(bool(proto),"Raid catch identity unavailable");
     Root fort(read_field_val<void*>(proto.get(),find_field_by_name_checked(obj_klass(proto.get()),"FortId","System.String")));
     require(!session.target.fort_id.empty() && read_managed_string(fort.get())==session.target.fort_id,

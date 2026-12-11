@@ -35,6 +35,7 @@ public final class AutoGym {
     public static boolean running(){synchronized(LOCK){return running||stopping;}}
     /** Placing defenders for the session; Gym automation's own switches still apply otherwise. */
     public static boolean deploys(){synchronized(LOCK){return (running||stopping)&&session!=null&&session.deploy;}}
+    public static boolean feeds(){synchronized(LOCK){return running&&session!=null&&session.feed;}}
     /** VGP+ stays off for a teleporting session; a walking one may catch and spin between gyms. */
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
     public static String status(){synchronized(LOCK){

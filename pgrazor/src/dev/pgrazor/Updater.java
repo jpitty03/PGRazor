@@ -1,6 +1,7 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.DownloadManager;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
@@ -11,6 +12,8 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -18,6 +21,10 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.Settings;
+import android.text.SpannableStringBuilder;
+import android.text.style.StyleSpan;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import android.widget.Toast;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -62,7 +69,7 @@ final class Updater {
     private static final Object LOCK = new Object();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static volatile int state = NONE;
-    private static volatile String tag = "", pageUrl = "", apkUrl = "", sumsUrl = "", note = "";
+    private static volatile String tag = "", pageUrl = "", apkUrl = "", sumsUrl = "", note = "", notes = "";
     // The release file this build updates from.
     private static volatile String asset = UpdateRules.assetName(false);
     private static volatile long size, received;
@@ -102,7 +109,7 @@ final class Updater {
                     : "Tap to open PGRazor " + tag + " in Downloads and install it";
             default:
                 String megabytes = UpdateRules.megabytes(size);
-                String what = PgAssets.rooted() ? "Tap to download the Root installer" : installsHere && !viaDownloads ? "Tap to download and install" : "Tap to download";
+                String what = !notes.isEmpty() && state == AVAILABLE ? "Tap to see what's new" : PgAssets.rooted() ? "Tap to download the Root installer" : installsHere && !viaDownloads ? "Tap to download and install" : "Tap to download";
                 return megabytes.isEmpty() ? what : what + " (" + megabytes + ")";
         }
     }
@@ -148,6 +155,7 @@ final class Updater {
                 // A release still uploading its files is offered on a later check.
                 if (apk.isEmpty()) return;
                 tag = latest; pageUrl = page; apkUrl = apk; sumsUrl = sums; size = bytes; note = ""; asset = wanted;
+                notes = UpdateRules.notes(release.optString("body", ""));
                 if (state == NONE || state == AVAILABLE || state == FAILED) state = AVAILABLE;
                 Control.event("update", "available " + latest + " installed=" + BuildVersion.NAME + " file=" + wanted + " inApp=" + installsHere);
                 changed();
@@ -177,6 +185,38 @@ final class Updater {
             catch (Exception unavailable) { Toast.makeText(activity, "Open your Downloads to install " + asset, Toast.LENGTH_LONG).show(); }
             return;
         }
+        // The first tap on a new release shows what changed; Update there goes on.
+        if (now == AVAILABLE && !notes.isEmpty()) { showNotes(activity); return; }
+        start(activity);
+    }
+
+    /** "What's new" for the offered release, with Update and Later. */
+    private static void showNotes(Activity activity) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        Context ui = MapTheme.wrap(activity);
+        // Section headings (the lines that are not bullets) in bold.
+        SpannableStringBuilder shown = new SpannableStringBuilder(notes);
+        for (int at = 0; at < shown.length(); ) {
+            int end = notes.indexOf('\n', at); if (end < 0) end = shown.length();
+            if (end > at && notes.charAt(at) != '•') shown.setSpan(new StyleSpan(Typeface.BOLD), at, end, 0);
+            at = end + 1;
+        }
+        TextView text = new TextView(ui); text.setText(shown);
+        int pad = MapTheme.dp(ui, 16); text.setPadding(pad, pad / 2, pad, pad / 2);
+        ScrollView scroll = new ScrollView(ui); scroll.addView(text);
+        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("What's new in " + tag).setView(scroll)
+            .setPositiveButton("Update", (d, w) -> start(activity)).setNegativeButton("Later", null).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(d -> {
+            MapTheme.style(text); MapTheme.styleButtons(dialog);
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        });
+        dialog.show();
+    }
+
+    private static void start(Activity activity) {
+        int now = state;
+        if (now != AVAILABLE && now != FAILED) return;
         // Android only lets an app install packages after the player allows it once in system settings.
         boolean inApp = installsHere && !viaDownloads;
         if (inApp && !activity.getPackageManager().canRequestPackageInstalls()) {

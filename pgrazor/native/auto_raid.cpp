@@ -937,12 +937,16 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
+    // The window's flag only says that one of the raid's entry costs is Max Particles (item 1410, offered
+    // by Mega Enhanced raids). It does not describe the selected cost, so it must not veto a selected
+    // pass: the selected cost itself is checked (one allowed pass, held in the bag), and a Max Particle
+    // or any other cost is still refused there.
     if (pgr_auto_raid::verify_modal_selected_cost(
             session.command,
             session.pass_decision.expected_cost_kind,
             modal_cost,
             session.target.is_free,
-            coin_flag)) {
+            false)) {
         session.uncertain_action = true;
         adapter().confirm_modal_ticket(session.ticket_modal.get());
         session.lobby_entered_ms = now_ms;
@@ -950,7 +954,7 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
-    if (!coin_flag && session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
+    if (session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
         ++session.modal_cycle_attempts;
         adapter().cycle_modal_currency(session.ticket_modal.get());
         return;
@@ -958,7 +962,8 @@ void step_confirm_modal_pass(int64_t now_ms) {
 
     adapter().dismiss_modal_ticket(session.ticket_modal.get());
     adapter().exit_raid_or_gym(session.approach_ui.get(), session.raid_state.get(), session.gym_root_state.get());
-    finish_session("error", "UseRaidTicketGuiController selected unauthorized or coin pass; aborted");
+    finish_session("error", coin_flag ? "The allowed raid pass could not be selected (raid also takes Max Particles); aborted"
+                                    : "The allowed raid pass could not be selected; aborted");
 }
 
 void step_lobby(int64_t now_ms) {

@@ -282,8 +282,10 @@ public final class ShundoSniper {
             return new ArrayList<>(ids.subList(i * chunk, Math.min(ids.size(), (i + 1) * chunk)));
         }
     }
+    /** A wild Zorua copies the buddy's look, shiny flag included, so its own shininess can't be checked. */
+    static final int ZORUA = 570;
     // Under LOCK: whether a spawn of this species is wanted (an unknown species is not, once a list is set).
-    private static boolean wanted(int dex) { return species.isEmpty() || species.contains(dex); }
+    private static boolean wanted(int dex) { return dex != ZORUA && (species.isEmpty() || species.contains(dex)); }
     // Under LOCK: the idle line, naming the species filter when one is set.
     private static String looking() {
         String within = maxKm > 0 ? " within " + maxKm + " km" : "";

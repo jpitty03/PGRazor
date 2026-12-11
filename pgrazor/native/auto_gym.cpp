@@ -735,7 +735,7 @@ void step_deploy(const Permission &p,int64_t now){
   const std::string &id=session.target.fort_id;
   if(note.outcome==-2){
    session.no_defender_until=now+kNoDefenderMs;skip(id,now+kDeployDeclinedSkipMs);
-   next(now,"No Pokémon to place; battling only for now");return;
+   next(now,"No #Gym Pokémon to place; battling only");return;
   }
   if(note.fort==id&&note.outcome!=1&&session.won&&session.winner_lock>wall){
    // Refused inside the winner window: it is a lock for this player too after all; wait it out.
@@ -787,7 +787,8 @@ void step(const Permission &p,int64_t now){
 }
 // Stop is honoured right away while only looking or travelling; at a gym its screens are closed before a
 // battle starts, and a battle (with its repeated rounds) or a defender being placed finishes first.
-bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal;}
+// Waiting to place (a locked gym, the cooldown) is on the map with nothing in flight, so a stop ends there too.
+bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal||(session.stage==Stage::Deploy&&!session.deploy_started);}
 // Stop leaves the gym at once, mid-battle too.
 bool stop_leaves(){return session.stage==Stage::Open||session.stage==Stage::Approach||session.stage==Stage::Prep||session.stage==Stage::Battle;}
 
