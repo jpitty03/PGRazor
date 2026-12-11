@@ -10,7 +10,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
-import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -303,50 +302,7 @@ final class FeedTheme {
     // ---------------------------------------------------------------------------------------
     /** A dialog-themed context so nested AlertDialogs follow the chosen dark/light appearance. */
     static Context wrap(Activity activity) {
-        return new FirstFrameGate(activity, dark()
-            ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-    }
-    /**
-     * PGRazorX: a dialog is drawn once before its OnShowListener restyles it, so for a frame the stock Material
-     * dialog showed through. Every dialog built on this context (its layout is inflated through it) holds back that
-     * first frame until the show listener has run; at most a few frames are held, so a dialog is never left blank.
-     */
-    private static final class FirstFrameGate extends ContextThemeWrapper {
-        private static final java.util.Map<View, Boolean> SEEN = new java.util.WeakHashMap<>();
-        private android.view.LayoutInflater inflater;
-        FirstFrameGate(Context base, int theme) { super(base, theme); }
-        @Override public Object getSystemService(String name) {
-            if (!LAYOUT_INFLATER_SERVICE.equals(name)) return super.getSystemService(name);
-            if (inflater == null) {
-                android.view.LayoutInflater li = android.view.LayoutInflater.from(getBaseContext()).cloneInContext(this);
-                try {
-                    li.setFactory2(new android.view.LayoutInflater.Factory2() {
-                        public View onCreateView(View parent, String tag, Context c, android.util.AttributeSet attrs) { if (parent != null) watch(parent); return null; }
-                        public View onCreateView(String tag, Context c, android.util.AttributeSet attrs) { return null; }
-                    });
-                } catch (RuntimeException alreadySet) { /* another factory owns this inflater: no gate */ }
-                inflater = li;
-            }
-            return inflater;
-        }
-        private static void watch(View parent) {
-            if (SEEN.put(parent, Boolean.TRUE) != null) return;
-            parent.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                public void onViewAttachedToWindow(View v) { v.removeOnAttachStateChangeListener(this); hold(v.getRootView()); }
-                public void onViewDetachedFromWindow(View v) {}
-            });
-        }
-        private static void hold(View root) {
-            if (SEEN.put(root, Boolean.TRUE) != null) return;
-            final boolean[] ready = {false}; final int[] held = {0};
-            root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                public boolean onPreDraw() {
-                    if (!ready[0] && held[0]++ == 0) root.post(() -> { ready[0] = true; root.invalidate(); });
-                    if (ready[0] || held[0] > 6) { root.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
-                    return false;
-                }
-            });
-        }
+        return SettingsUi.dialogContext(activity);
     }
 
     /** Recolours a content tree: transparent root over the page gradient, inked text, themed controls. */
