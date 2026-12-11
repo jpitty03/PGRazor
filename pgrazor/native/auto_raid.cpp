@@ -670,9 +670,24 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
     const int64_t game_now_ms = adapter().read_game_time_ms();
     double dist_m = 0.0;
     size_t beyond = 0;
+    // A raid that ends before the cooldown does cannot be entered, so it is not worth walking to.
+    const int64_t min_remaining_ms = std::max(pgr_auto_raid::kDefaultMinRemainingRaidMs, perm.cooldown_ms);
     const int idx = pgr_auto_raid::select_nearest_raid(
         candidates, session.command, tracker, perm.latitude, perm.longitude, game_now_ms, &dist_m,
-        pgr_auto_raid::kDefaultMinRemainingRaidMs, now_ms, session.anchor_lat, session.anchor_lon, &beyond);
+        min_remaining_ms, now_ms, session.anchor_lat, session.anchor_lon, &beyond);
+    if (idx < 0 && perm.cooldown_ms > 0 &&
+        pgr_auto_raid::select_nearest_raid(
+            candidates, session.command, tracker, perm.latitude, perm.longitude, game_now_ms, nullptr,
+            pgr_auto_raid::kDefaultMinRemainingRaidMs, now_ms, session.anchor_lat, session.anchor_lon) >= 0) {
+        const std::string message = "Cooldown " + std::to_string((perm.cooldown_ms + 59999) / 60000) +
+                                    " min: raids here end sooner";
+        if (session.last_message != message) {
+            emit_status(session.command.token, "scanning", message, tracker.completed_raids);
+        } else {
+            maybe_emit_heartbeat(now_ms);
+        }
+        return;
+    }
 
     if (idx < 0 || static_cast<size_t>(idx) >= candidates.size()) {
         // The game only loads gyms around the player, so look again from the start point once
@@ -1046,6 +1061,15 @@ void step_lobby(int64_t now_ms) {
 
 void step_resolve(int64_t now_ms);
 
+// True when the raid was lost, and then it is already handled. Reading a loss closes its results
+// screen, so whoever reads one must act on it: the next poll finds nothing.
+bool take_raid_loss(int battle_status, int64_t now_ms) {
+    const bool timed_out = battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT;
+    if (!timed_out && battle_status != pgr_auto_raid::BATTLE_STATUS_DEFEAT) return false;
+    handle_raid_loss(timed_out ? "timed out" : "defeat", now_ms);
+    return true;
+}
+
 void step_battle(int64_t now_ms) {
     if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
         finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
@@ -1062,7 +1086,7 @@ void step_battle(int64_t now_ms) {
     bool advanced = false;
     if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
         transition_stage(RaidStage::Resolve, now_ms, "rewards", "Raid battle finished; resolving outcome");
-        step_resolve(now_ms);
+        if (!take_raid_loss(battle_status, now_ms)) step_resolve(now_ms);
         return;
     }
 
@@ -1123,12 +1147,7 @@ void step_resolve(int64_t now_ms) {
         return;
     }
 
-    if (battle_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT ||
-        battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
-        handle_raid_loss(battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT ? "timed out" : "defeat",
-                         now_ms);
-        return;
-    }
+    if (take_raid_loss(battle_status, now_ms)) return;
     if (advanced) {
         session.resolve_confirmed = true;
     }
