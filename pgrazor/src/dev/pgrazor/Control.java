@@ -242,8 +242,12 @@ public final class Control {
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
     public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
-    /** The VGP+ lanes running now (bit 1 catching, bit 2 spinning): none while VGP+ is off or paused. */
-    public static int vgpRunningLanes(){return vgpAllowed()?vgpOptions()&3:0;}
+    /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
+    public static final int VGP_POWER_SPOTS=8;
+    /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
+    public static final int VGP_LANES=3|VGP_POWER_SPOTS;
+    /** The VGP+ lanes running now (bit 1 catching, bit 2 spinning, bit 8 Power Spots): none while VGP+ is off or paused. */
+    public static int vgpRunningLanes(){return vgpAllowed()?vgpOptions()&VGP_LANES:0;}
     /** The user's VGP+ options, for Settings. */
     public static int vgpOptionsSetting(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
@@ -258,7 +262,7 @@ public final class Control {
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
      */
     public static void setVgpStopOnCooldown(boolean value){vgp.setStopOnCooldown(value);}
-    public static void setVgpOptions(int value){vgpOptions=value&7;saveSettings();}
+    public static void setVgpOptions(int value){vgpOptions=value&15;saveSettings();}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
@@ -280,8 +284,9 @@ public final class Control {
     public static float vgpTargetY(){return vgp.targetY();}
     public static boolean vgpTargetSpin(){return vgp.targetSpin();}
 
-    // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning).
-    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&3&~held)==0;}
+    // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
+    // and Power Spots, which no trigger holds, keep collecting).
+    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
     public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
@@ -1462,7 +1467,7 @@ public final class Control {
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
-                try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&7;}catch(NumberFormatException ignored){vgpOptions=3;}
+                try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
                 int legacyBerry;try{legacyBerry=Integer.parseInt(p.getProperty("autoBerry","0"));}catch(NumberFormatException ignored){legacyBerry=0;}
@@ -1798,6 +1803,9 @@ public final class Control {
         if("gym-automation".equals(kind))GymAutomationSettings.publish(detail);
         if("gym-spin".equals(kind)&&SmartCatchSettings.gymSpinActive()){
             try{setVgpStatus(new org.json.JSONObject(detail).optString("message","Waiting for gym disc"));}catch(Exception ignored){}
+        }
+        if("vgp-max-particles".equals(kind)){  // a line with no message is only logged
+            try{String message=new org.json.JSONObject(detail).optString("message","");if(!message.isEmpty())setVgpStatus(message);}catch(Exception ignored){}
         }
         if("buddy-emotion".equals(kind))BuddyEmotionSettings.publish(detail);
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);

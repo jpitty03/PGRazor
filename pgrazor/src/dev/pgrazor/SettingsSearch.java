@@ -199,6 +199,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby Pokémon", "Let Virtual Go Plus catch nearby Pokémon.");
         put(DESCRIPTIONS, "Nearby PokéStops", "Let Virtual Go Plus spin nearby PokéStops.");
         put(DESCRIPTIONS, "Push notifications", "Notify when Virtual Go Plus acts.");
+        put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Virtual Go Plus collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Virtual Go Plus during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
@@ -292,6 +293,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Storage list IV display", "iv overlay storage list");
         put(SYNONYMS, "VGP overlay", "go plus virtual vgp button");
         put(SYNONYMS, "VGP status overlay", "banner hide status pill virtual go plus");
+        put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
