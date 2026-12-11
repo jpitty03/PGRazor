@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **VGP+ Nearby Power Spots:** Optionally collect Max Particles from nearby Power Spots.
+
 ## v0.3.20
 
 [Full release notes](docs/releases/v0.3.20.md)
