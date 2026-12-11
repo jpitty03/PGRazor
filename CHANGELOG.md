@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Calmer openings:** every feature dialog now fades in on the themed surface instead of the platform scale-in, and its stock first frame is held until the show listener has styled it, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically, and floating dialogs keep their rounded card.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)
@@ -115,8 +119,6 @@
 - Thanks to [@7sarus](https://github.com/7sarus) for the VGP status overlay switch ([#46](https://github.com/jpitty03/PGRazor/pull/46)), joystick size ([#32](https://github.com/jpitty03/PGRazor/pull/32)) and the Root installer status and log ([#54](https://github.com/jpitty03/PGRazor/pull/54)).
 - Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for the joystick redesign ([#48](https://github.com/jpitty03/PGRazor/pull/48)).
 - Thanks to [@voidfrz](https://github.com/voidfrz) for the VGP+ auto off/on triggers ([#37](https://github.com/jpitty03/PGRazor/pull/37)).
-
-- **Calmer openings:** every feature dialog now fades in on the themed surface instead of the platform scale-in, and its stock first frame is held until the show listener has styled it, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically, and floating dialogs keep their rounded card.
 
 ## v0.3.14
 
