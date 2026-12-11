@@ -210,12 +210,16 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
         put(DESCRIPTIONS, "Healing items", "Use smart potion choices or heal fully.");
         put(DESCRIPTIONS, "Revive fainted Pokémon", "Revive fainted Pokémon during Smart healing.");
-        put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place defenders and feed gyms automatically.");
+        put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place tagged defenders and feed gyms, nearby or remote.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
+        put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
+        put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
+        put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
+        put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto charged attack", "Use charged attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto Max attack", "Use Max attacks automatically in Dynamax battles.");
@@ -271,6 +275,10 @@ final class SettingsSearch {
         put(SYNONYMS, "World map", "map place search pin route");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
+        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak");
+        put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
+        put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Auto ball", "ball pokeball great ultra catch rate");
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");

@@ -5,6 +5,10 @@
 ### Improvements & fixes
 
 - **Catch on map:** Much faster. Tap as many Pokémon as you like, as fast as you can: each one vanishes as you tap it and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching, and caught Pokémon no longer come back onto the map.
+- **Gym Slotter & Berry Feeder:** New **Feed remote Gyms** choice: also feeds the Gyms you defend elsewhere. Choose your own defender tag instead of #Gym (Auto Gym uses it too).
+- **Auto-Raid:** Starts again on Pokémon GO 0.441.1 (v0.3.19 stopped with a "type mismatch" error). It no longer walks off toward raids that end before your cooldown does: it waits and shows the cooldown. A lost raid should now move on to the next one instead of ending the run (not yet confirmed on a live raid).
+- **Settings:** Trade, EZ Button Dailies and Auto Gym are now under Settings > Automation too, so search finds them.
+- **Settings backup:** Export and import work again (v0.3.19 saved an empty file). A setting that cannot be saved no longer stops the whole backup.
 
 ## v0.3.19
 
