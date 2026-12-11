@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Catch on map:** Much faster. Tap as many Pokémon as you like, as fast as you can: each one vanishes as you tap it and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching, and caught Pokémon no longer come back onto the map.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)

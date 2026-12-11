@@ -75,6 +75,15 @@ public final class ControlWildEventTest {
         badge.event("tap",0,31000);check(badge.label(31000).equals("CATCH")&&badge.catching(31000));
         badge.event("gone",0,31500);check(!badge.catching(31600));
         badge.event("queued",0,40000);check(badge.label(48100).isEmpty()); // a lost event cannot leave WAIT up
+        // Several catches at once: each finishes on its own, and quick catches are counted.
+        badge.clear();for(String id:new String[]{"a","b","c"})badge.event(id,"tap",0,50000);
+        badge.event("a","catch-result",1,50300);check(badge.label(50300).equals("CAUGHT")&&badge.catching(50300)&&badge.streak(50300)==1);
+        badge.event("a","caught",0,50400);check(badge.label(51900).equals("CATCH"));
+        badge.event("b","catch-result",1,52000);check(badge.label(52000).equals("×2"));
+        badge.event("c","catch-result",2,52100);check(badge.label(52200).equals("×2")&&badge.catching(52200));
+        badge.event("c","catch-result",1,53000);check(badge.label(53000).equals("×3")&&!badge.catching(53000));
+        check(badge.label(55600).isEmpty()&&badge.streak(57001)==0);
+        badge.event("d","catch-result",1,60000);check(badge.label(60000).equals("CAUGHT"));
         System.out.println("PASS Go Wild independent wire flags; base features remain off");
     }
 }

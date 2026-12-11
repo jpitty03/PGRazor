@@ -955,7 +955,12 @@ public final class Control {
      * display gate are owned by {@link CatchOutcomeController}. A newer outcome or any OFF,
      * readiness, background or connection change discards queued work via {@link #invalidateQuickBallOutcome()}.
      */
-    public static boolean quickBallOutcome(String outcome) { return catchOutcome.request(outcome); }
+    public static boolean quickBallOutcome(String outcome) {
+        // One "Transferred" per catch would keep replacing the count of a run of quick map catches.
+        long now=SystemClock.elapsedRealtime();
+        if("transferred".equals(outcome)&&(mapCatchStatus.streak(now)>=2||mapCatchStatus.catching(now)))return true;
+        return catchOutcome.request(outcome);
+    }
     private static void invalidateQuickBallOutcome() { catchOutcome.invalidate(); mapThrowOutcome.invalidate(); mapCatchStatus.clear(); }
     public static void configureInteractionDiagnostics(boolean configured) {
         interactionDiagnosticsConfigured=configured; interactionDiagnosticRunning=false;
@@ -1778,11 +1783,14 @@ public final class Control {
         if("stamp-rally".equals(kind))StampRally.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
-                mapCatchStatus.event(result.optString("phase"),result.optInt("value"),android.os.SystemClock.elapsedRealtime());
+                long caughtAt=android.os.SystemClock.elapsedRealtime();
+                mapCatchStatus.event(result.optString("encounterId"),result.optString("phase"),result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){
                     int status=result.optInt("value");
-                    if(status==1)mapThrowOutcome.request("caught");
-                    else if(status==2)mapThrowOutcome.request("broke-free");
+                    int streak=mapCatchStatus.streak(caughtAt);
+                    if(status==1)mapThrowOutcome.request("caught",streak);
+                    // During a streak the count stays up; the Pokemon pops back onto the map by itself.
+                    else if(status==2&&streak<2)mapThrowOutcome.request("broke-free");
                     else if(status==3)mapThrowOutcome.request("fled");
                 }
             }catch(Exception ignored){}

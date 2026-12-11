@@ -47,8 +47,10 @@ final class CatchOutcomeController {
     private boolean outcomeAllowed(String outcome) {
         return ("transferred".equals(outcome)||"transfer-error".equals(outcome)) ? transferActive.getAsBoolean() : ballActive.getAsBoolean();
     }
-    boolean request(String outcome) {
-        final String message=text(outcome);
+    boolean request(String outcome) { return request(outcome,1); }
+    /** {@code count}: how many catches in a row this one ends, shown from the second on. */
+    boolean request(String outcome,int count) {
+        final String plain=text(outcome),message=plain!=null&&count>1?plain+" ×"+count:plain;
         if(message==null) { log.accept("suppressed; unsupported outcome"); return false; }
         final long queued;
         synchronized(lock) { queued=outcomeAllowed(outcome) ? ++token : -1; }
