@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
  * other text is its name and the next is its folder.</li>
  * <li>Any other line holding "lat, lng" (for example "Home: 34.04, -117.92" or a map link): the rest
  * of the line is the name.</li>
- * <li>GPX waypoints ({@code <wpt lat lon><name>}) and KML placemarks (their {@code <Folder>} name
+ * <li>GPX waypoints (route points when the file has no waypoints) and KML placemarks (their {@code <Folder>} name
  * becomes the folder).</li>
  * </ul>
  * <p>Names and folders are cut to {@link #TEXT_LIMIT} characters; a row without a name gets
@@ -195,7 +195,12 @@ final class FavoritesImport {
     // ---------------------------------------------------------------- GPX and KML
 
     // A self-closing <wpt .../> first, so it can never open a pair that runs on to the next waypoint's </wpt>.
-    private static final Pattern WPT = Pattern.compile("<wpt\\b((?:[^>/]|/(?!>))*)/>|<wpt\\b([^>]*)>(.*?)</wpt>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    private static final Pattern WPT = pointPattern("wpt");
+    private static final Pattern RTEPT = pointPattern("rtept");
+    private static Pattern pointPattern(String tag) {
+        return Pattern.compile("<" + tag + "\\b([^>]*?)/>|<" + tag + "\\b([^>]*)>(.*?)</" + tag + "\\s*>",
+            Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
+    }
     private static final Pattern ATTR_LAT = Pattern.compile("\\blat\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern ATTR_LON = Pattern.compile("\\blon\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
     private static final Pattern NAME = Pattern.compile("<name>(.*?)</name>", Pattern.DOTALL | Pattern.CASE_INSENSITIVE);
@@ -204,6 +209,7 @@ final class FavoritesImport {
         List<Row> rows = new ArrayList<>();
         int skipped = 0;
         Matcher m = WPT.matcher(text);
+        if (m.find()) m.reset(); else m = RTEPT.matcher(text);
         while (m.find() && rows.size() < MAX_ROWS) {
             String attrs = m.group(1) != null ? m.group(1) : m.group(2), body = m.group(3) == null ? "" : m.group(3);
             Matcher la = ATTR_LAT.matcher(attrs), lo = ATTR_LON.matcher(attrs);
@@ -293,7 +299,10 @@ final class FavoritesImport {
         StringBuilder b = new StringBuilder(value.length());
         for (int i = 0; i < value.length(); i++) { char c = value.charAt(i); b.append(Character.isISOControl(c) ? ' ' : c); }
         String v = b.toString().replaceAll("\\s+", " ").trim();
-        if (v.length() > TEXT_LIMIT) v = v.substring(0, TEXT_LIMIT).trim();
+        if (v.length() > TEXT_LIMIT) {
+            int end = Character.isHighSurrogate(v.charAt(TEXT_LIMIT - 1)) ? TEXT_LIMIT - 1 : TEXT_LIMIT;
+            v = v.substring(0, end).trim();
+        }
         return v;
     }
 }

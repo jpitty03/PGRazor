@@ -121,7 +121,11 @@ final class SettingsBackup {
         SettingsBackupRules.validate(document);JSONObject previous=snapshot(context),prefs=document.getJSONObject("preferences");
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
         try{
-            for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i]))writeGroup(context,SCOPES[i],prefs.getJSONObject(SCOPES[i]),KEYS[i]);
+            for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i])){
+                JSONObject group=prefs.getJSONObject(SCOPES[i]);
+                if(AccountProfiles.FAVORITES_SCOPE.equals(SCOPES[i])&&!group.has("places"))continue;
+                writeGroup(context,SCOPES[i],group,KEYS[i]);
+            }
             Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
         }catch(Exception error){
             JSONObject old=previous.getJSONObject("preferences");for(int i=0;i<SCOPES.length;i++)try{writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),KEYS[i]);}catch(Exception rollback){error.addSuppressed(rollback);}

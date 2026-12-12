@@ -10,7 +10,10 @@ class SettingsSearchTests(unittest.TestCase):
         """Settings search only finds what the settings panel lists; Trade was in the quick menu only."""
         source = {name: (ROOT / f'src/dev/pgrazor/{name}.java').read_text(encoding='utf-8')
                   for name in ('AutomationPanel', 'SettingsPanel', 'SettingsSearch')}
-        menu = {t.rstrip('*') for t in re.findall(r'task\(ui, body, holder, recolor, "[^"]+", (?:true|false), "([^"]+)"', source['AutomationPanel'])}
+        names = re.findall(r'new Task\("[^"]+","[^"]+",(?:true|false),(?:true|false),"([^"]+)"',
+                           source['AutomationPanel'])
+        menu = set(names)
+        self.assertEqual(len(names), len(menu))
         page = source['SettingsPanel'].split('private void buildAutomationPage()')[1].split('private void ')[0]
         listed = {t.replace(' (Experimental)', ''): t for t in re.findall(r'(?:travel|launch)\(tasks, "([^"]+)"', page)}
         self.assertGreater(len(menu), 12)

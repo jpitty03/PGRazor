@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Favorites now supports searching by name, folder or coordinates, sorting by distance, copying coordinates and undoing a deletion. You can organize places even when location spoofing is off.
+- Review file imports before adding places. Favorites shows duplicate names, unreadable rows and the number of places over the limit.
+- Fixed lost edits when several Favorites windows save at once. Importing settings without a saved list now leaves your favorites alone.
+
 - The R menu now opens as an icon grid. Hold an icon for its name or hold the Settings gear to reorder shortcuts, hide them or switch to a labeled list.
 - Open **Running now** in Settings to see active tasks and their progress. The Automation panel also has a **Running only** filter.
 - Going back from a Settings search result keeps the query and your place in the list.

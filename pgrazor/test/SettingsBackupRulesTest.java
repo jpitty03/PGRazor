@@ -230,6 +230,14 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("nearby.fx",0.5).put("nearby.fy",0.25));SettingsBackupRules.validate(v);
         String places="[{\"id\":\"a\",\"name\":\"Home\",\"latitude\":40,\"longitude\":-70}]";
         v=valid();v.getJSONObject("preferences").put("pgrazor-saved-places-v1",new JSONObject().put("places",places));SettingsBackupRules.validate(v);
+        JSONArray saved=new JSONArray(places);
+        JSONObject favorites=v.getJSONObject("preferences").getJSONObject("pgrazor-saved-places-v1");
+        saved.getJSONObject(0).put("folder","Parks 🌳");
+        favorites.put("places",saved.toString());SettingsBackupRules.validate(v);
+        for(Object bad:new Object[]{123,"x".repeat(41),"a\nb",JSONObject.NULL}){
+            saved.getJSONObject(0).put("folder",bad);
+            favorites.put("places",saved.toString());rejects(v);
+        }
         v.getJSONObject("preferences").getJSONObject("pgrazor-saved-places-v1").put("places",places.replace("40","400"));rejects(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","false");SettingsBackupRules.validate(v);

@@ -47,7 +47,13 @@ public final class FavoritesImportTest {
         r = FavoritesImport.parse("name,lat,lng\nBad,95,10\nZero,0,0\n" + "x".repeat(60) + ",1.5,2.5\n,3.5,4.5\n");
         check(r.rows.size() == 2 && r.skipped == 2, "invalid rows " + r.rows.size() + "/" + r.skipped);
         check(only(r, 0).name.length() == FavoritesImport.TEXT_LIMIT, "name cut");
+        check(FavoritesImport.text("x".repeat(39) + "🌳").equals("x".repeat(39)), "do not split an emoji");
         check(only(r, 1).name.equals("Place 2"), "empty name gets a default");
+
+        r = FavoritesImport.parse("<gpx><rte><rtept lat='1' lon='2'/><rtept lat='3' lon='4'><name>Station</name></rtept></rte></gpx>");
+        check(r.rows.size() == 2 && only(r, 1).name.equals("Station"), "route point fallback");
+        r = FavoritesImport.parse("<gpx><rtept lat='1' lon='2'/><wpt lat='3' lon='4'/></gpx>");
+        check(r.rows.size() == 1 && near(only(r, 0).latitude, 3), "prefer waypoints in mixed files");
 
         // GPX waypoints.
         r = FavoritesImport.parse("<?xml version=\"1.0\"?><gpx><wpt lat=\"34.1\" lon=\"-117.2\"><name>Gym &amp; Stop</name></wpt>"

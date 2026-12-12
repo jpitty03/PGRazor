@@ -31,7 +31,7 @@ public final class QuickMenu {
         AUTOWALK("Autowalk",MenuIcon.AUTOWALK,true),
         ROUTES("In-game Routes",MenuIcon.ROUTES,true),
         FEEDS("Feeds",MenuIcon.FEEDS),
-        FAVORITES("Favorites",MenuIcon.FAVORITES,true),
+        FAVORITES("Favorites",MenuIcon.FAVORITES),
         HOTSPOTS("Hotspots",MenuIcon.HOTSPOTS,true),
         TELEPORT("Teleport",MenuIcon.TELEPORT,true),
         ACCOUNTS("Switch account",MenuIcon.ACCOUNTS),

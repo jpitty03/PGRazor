@@ -169,6 +169,19 @@ public final class SettingsBackupRules {
     }
     private static void places(String value)throws JSONException{
         require(value.length()<=65536,"Too many favorites");JSONArray list=new JSONArray(value);require(list.length()<=50,"Too many favorites");Set<String> ids=new HashSet<>(),names=new HashSet<>();
-        for(int i=0;i<list.length();i++){JSONObject p=list.getJSONObject(i);String id=p.getString("id"),name=p.getString("name");require(!id.isEmpty()&&id.length()<=64&&ids.add(id),"Invalid favorite ID");require(!name.trim().isEmpty()&&name.length()<=40&&names.add(name.trim().toLowerCase(Locale.ROOT)),"Invalid favorite name");number(p.get("latitude"),-90,90,"favorite latitude");number(p.get("longitude"),-180,180,"favorite longitude");}
+        for(int i=0;i<list.length();i++){
+            JSONObject p=list.getJSONObject(i);
+            require(p.get("id") instanceof String&&p.get("name") instanceof String,"Invalid favorite");
+            String id=p.getString("id"),name=p.getString("name").trim();
+            require(!id.isEmpty()&&id.length()<=64&&ids.add(id),"Invalid favorite ID");
+            require(!name.isEmpty()&&names.add(name.toLowerCase(Locale.ROOT)),"Invalid favorite name");
+            require(!p.has("folder")||p.get("folder") instanceof String,"Invalid favorite folder");
+            for(String text:new String[]{name,p.optString("folder","").trim()}){
+                require(text.length()<=40,"Favorite name or folder too long");
+                for(int j=0;j<text.length();j++)require(!Character.isISOControl(text.charAt(j)),"Invalid favorite text");
+            }
+            number(p.get("latitude"),-90,90,"favorite latitude");
+            number(p.get("longitude"),-180,180,"favorite longitude");
+        }
     }
 }
