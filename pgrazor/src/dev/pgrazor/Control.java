@@ -1359,6 +1359,11 @@ public final class Control {
         StringBuilder s=new StringBuilder();for(int id:quickMenuOrder){if(s.length()>0)s.append(',');s.append(id);}
         return s.toString();
     }
+    // Display only: the quick menu stays a vertical list either way; this hides the labels.
+    // Default false (icons + labels) so a fresh install shows every entry by name.
+    private static volatile boolean quickMenuIconsOnly;
+    public static boolean quickMenuIconsOnly(){return quickMenuIconsOnly;}
+    public static void setQuickMenuIconsOnly(boolean value){quickMenuIconsOnly=value;saveSettings();}
     private static volatile int uiScalePercent=100;
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
@@ -1421,7 +1426,7 @@ public final class Control {
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
-            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");quickMenuIconsOnly=false;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
@@ -1455,6 +1460,7 @@ public final class Control {
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
+                quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
@@ -1644,6 +1650,7 @@ public final class Control {
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
+        p.setProperty("quickMenuIconsOnly",String.valueOf(quickMenuIconsOnly));
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));

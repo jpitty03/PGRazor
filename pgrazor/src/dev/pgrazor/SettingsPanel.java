@@ -64,6 +64,7 @@ final class SettingsPanel {
     private final java.util.List<String> pageTitles=new java.util.ArrayList<>();
     private final java.util.List<TextView> pageSummaries=new java.util.ArrayList<>(), homeNames=new java.util.ArrayList<>();
     private final java.util.List<MenuIcon> homeIcons=new java.util.ArrayList<>();
+    private final java.util.List<MenuIcon> menuIcons=new java.util.ArrayList<>();
     private HomeList homeTarget;
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
@@ -96,7 +97,7 @@ final class SettingsPanel {
     private boolean joystickRadiusDragging;
     private BerryPriorityPicker berryPicker;
     private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
-    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
+    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch, iconsOnlySwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
     private CheckBox vgpStatusToggle, vgpCooldownStop;
@@ -1024,6 +1025,12 @@ final class SettingsPanel {
         proximityPocketSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.proximityPocketMode()){ Control.setProximityPocketMode(checked); host.refresh(); } });
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
+        LinearLayout display = group(page, "Quick menu display mode");
+        iconsOnlySwitch = switchRow(display, "Icons only");
+        iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
+        iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
+        caption(display, "Hides the labels and narrows the menu to icons; long-press an icon for its name.");
+
         LinearLayout menu = group(page,"Quick menu entries");
         caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
@@ -1032,7 +1039,9 @@ final class SettingsPanel {
             final int bit=1<<i;
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
             DragReorder.Grip grip=new DragReorder.Grip(activity,QuickMenu.CUSTOMIZABLE[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
-            CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            MenuIcon preview=new MenuIcon(activity,QuickMenu.iconFor(i));preview.accent=true;menuIcons.add(preview);
+            row.addView(preview,new LinearLayout.LayoutParams(dp(24),dp(24)));
+            CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);box.setPadding(dp(12),0,0,0);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
             box.setChecked(Control.quickMenuVisible(bit));quickMenuChoices[i]=box;quickMenuRows[i]=row;quickMenuGrips.add(grip);
             box.setOnClickListener(v->{Control.setQuickMenuVisible(bit,box.isChecked());host.refresh();});
         }
@@ -1346,6 +1355,7 @@ final class SettingsPanel {
         if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         for(MenuIcon icon:homeIcons)icon.invalidate();
+        for(MenuIcon icon:menuIcons)icon.invalidate();
         if(backIcon!=null)backIcon.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
         if(themeIcon!=null){themeIcon.setContentDescription(Control.darkTheme()?"Switch to light theme":"Switch to dark theme");themeIcon.invalidate();}
@@ -1572,6 +1582,7 @@ final class SettingsPanel {
     }
     private void refreshLocationOptions() {
         for(int i=0;i<quickMenuChoices.length;i++)quickMenuChoices[i].setChecked(Control.quickMenuVisible(1<<i));
+        if(iconsOnlySwitch!=null)iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
         if(!quickMenuDrag.dragging())arrangeQuickMenuList();
         if(joystickRadiusSlider!=null&&!joystickRadiusDragging){
             int progress=displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN;

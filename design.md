@@ -155,6 +155,32 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 - Dialogs are rounded surface cards on a dimmed backdrop. Full-screen dialogs (accounts, logs,
   backups) reuse the same header, title and card treatment as the settings pages.
 
+### Quick menu display mode
+
+- The quick menu is always a **single vertical column**. It never becomes a horizontal grid, at any
+  window size or font scale; a long entry wraps inside its row instead.
+- **Icons + Labels is the default** and is what a fresh install shows: every row is the feature's
+  `MenuIcon` followed by its name (the walk row also carries the live speed in mono), in the
+  responsive 200–248 dp card with 48–56 dp rows.
+- **Quick menu display mode → Icons only** is an opt-in switch on Display & Performance. It turns
+  the same rows into a slim sidebar: the card narrows to **48 dp** (a 24 dp glyph plus an even 12 dp
+  gutter), each row drops to **44 dp**, every glyph is centred, and the label space is removed
+  entirely. Hairlines run the full width with no inset, and the card loses its top/bottom padding.
+- The name of each icon-only row remains a tooltip (hover on a pointer, long-press on touch) and its
+  `contentDescription`, so the glyphs stay identifiable without labels.
+- The choice is stored in the settings file (`quickMenuIconsOnly`, default `false`) and applied on
+  the next refresh, so toggling it needs no restart. `QuickMenu.applyMode()` resizes the existing
+  rows and card in place instead of rebuilding the menu; `Control.setQuickMenuIconsOnly` persists it.
+- The saved entry order and visibility are untouched by the display mode, and the Settings entry
+  still stays last. The settings entries list shows each entry's glyph beside its name so the
+  icon-only sidebar stays recognisable.
+- With labels hidden, stateful rows report their new value in a brief pill at the bottom of the
+  overlay, because the label that carries that state is not visible: the walk row reports its speed
+  (`Walk 9.3 km/h` or `Walk paused`) and the Auto throw, Game map tap, Only shinies and Transfer
+  catches rows report the state the switch or cycle just moved to. All five share the one pill view,
+  not a system `Toast`, so each tap replaces the reading at once and it clears after 800 ms instead
+  of queueing. With labels shown the pill stays silent, since the row text already carries the state.
+
 ## 7. Components
 
 | Component | Behavior |
@@ -167,7 +193,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
+| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons + Labels is the default**: each row shows the glyph, its name and (for walking) the live speed in a 200–248 dp card with 48–56 dp rows. **Quick menu display mode → Icons only** collapses it to a slim 48 dp sidebar of 44 dp rows: labels are removed, each 24 dp glyph is centred, and hairlines span the full width. The name stays available as a tooltip. The walk row and the Auto throw, Game map tap, Only shinies and Transfer catches rows keep the menu open and report their new value in the shared status pill while labels are hidden. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
