@@ -19,7 +19,7 @@ public final class SavedPlaces {
     public static final int LIMIT = 50;
     public static final int NAME_LIMIT = 40;
     private static final int JSON_LIMIT = 64 * 1024;
-    private static final Object LOCK = new Object();
+    static final Object LOCK = new Object();
     private final SharedPreferences preferences;
 
     public static final class Entry {

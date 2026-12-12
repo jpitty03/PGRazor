@@ -25,6 +25,14 @@ public final class SettingsBackupRules {
             require(id>=0&&id<QUICK_MENU_ENTRIES&&!seen[id],"Invalid quick menu order");seen[id]=true;
         }
     }
+    static Object parse(String text)throws JSONException{
+        JSONTokener reader=new JSONTokener(text);
+        Object result;
+        try{result=reader.nextValue();}
+        catch(StackOverflowError malformed){throw new JSONException("Backup nesting is too deep");}
+        require(reader.nextClean()==0 && text.indexOf(0)<0,"Unexpected data after backup");
+        return result;
+    }
     public static void validate(JSONObject root)throws JSONException{
         require("PGRazor settings".equals(root.optString("format")),"Unsupported settings backup");
         require(number(root.get("version"),1,1,"backup version")==1,"Unsupported settings backup");
@@ -126,7 +134,7 @@ public final class SettingsBackupRules {
         require(n>=0&&n<=max,"Invalid "+key);
     }
     private static void preference(String scope,String key,Object value)throws JSONException{
-        if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
+        if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids","S2 L14","S2 L17").contains(key),"Unknown map setting");bool(value,key);}
         else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
         else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
         else if(key.equals("category"))integer(value,5,key);
@@ -142,7 +150,7 @@ public final class SettingsBackupRules {
         else if(key.matches("nearbyOverlay[WH][12]"))integer(value,4000,key);
         else if(key.equals("filters_v1")||key.equals("filter_presets_v1")){
             require(value instanceof String&&((String)value).length()<=150000,"Invalid feed filters");
-            Object parsed=new JSONTokener((String)value).nextValue();require(parsed instanceof JSONObject||parsed instanceof JSONArray,"Invalid feed filters");
+            Object parsed=parse((String)value);require(parsed instanceof JSONObject||parsed instanceof JSONArray,"Invalid feed filters");
             require(parsed instanceof JSONObject,"Invalid feed filters");
             if(key.equals("filters_v1"))LiveFeedFilters.fromJson((JSONObject)parsed);
             else{
@@ -167,8 +175,9 @@ public final class SettingsBackupRules {
         require(value.length()<=30000,"Item limits too large");Set<Integer> ids=new HashSet<>();
         for(String row:value.split(";")){if(row.isEmpty())continue;require(row.matches("[0-9]{1,7}:[0-9]{1,6}"),"Invalid item limit");String[] pair=row.split(":");int id=Integer.parseInt(pair[0]),cap=Integer.parseInt(pair[1]);require(id>0&&cap<=100000&&ids.add(id),"Invalid item limit");}
     }
-    private static void places(String value)throws JSONException{
-        require(value.length()<=65536,"Too many favorites");JSONArray list=new JSONArray(value);require(list.length()<=50,"Too many favorites");Set<String> ids=new HashSet<>(),names=new HashSet<>();
+    static final int PLACE_LIMIT=50, PLACE_CHARS=65536;
+    static void places(String value)throws JSONException{
+        require(value.length()<=PLACE_CHARS,"Too many favorites");Object parsed=parse(value);require(parsed instanceof JSONArray,"Invalid favorites");JSONArray list=(JSONArray)parsed;require(list.length()<=PLACE_LIMIT,"Too many favorites");Set<String> ids=new HashSet<>(),names=new HashSet<>();
         for(int i=0;i<list.length();i++){
             JSONObject p=list.getJSONObject(i);
             require(p.get("id") instanceof String&&p.get("name") instanceof String,"Invalid favorite");
