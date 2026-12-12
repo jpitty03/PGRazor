@@ -85,15 +85,6 @@ final class HudStatsOverlay extends LinearLayout {
             if (!local.contentEquals(time.getText())) time.setText(local);
         }
 
-        boolean toggleEnabled() {
-            enabled = !enabled;
-            preferences.edit().putBoolean(VISIBLE_KEY, enabled).apply();
-            if (!enabled) setVisibility(View.GONE);
-            return enabled;
-        }
-
-        boolean isEnabled() { return enabled; }
-
         long version = SessionStats.version();
         if (elapsed - statsAt >= 5_000 || version != statsVersion) {
             statsAt = elapsed;
@@ -108,6 +99,15 @@ final class HudStatsOverlay extends LinearLayout {
             }
         }
     }
+
+    boolean toggleEnabled() {
+        enabled = !enabled;
+        preferences.edit().putBoolean(VISIBLE_KEY, enabled).apply();
+        if (!enabled) setVisibility(View.GONE);
+        return enabled;
+    }
+
+    boolean isEnabled() { return enabled; }
 
     void applyTheme() {
         setBackground(SettingsUi.shape(activity, SettingsUi.overlaySurface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
