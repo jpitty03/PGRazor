@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Open **PokéStop Tour → Stamp rallies** to find rallies by location or reward. The GO Dex catalog works offline and checks for updates in the background. No import or account is needed to browse.
+- Choose a Poké Lid prefecture to compare its full tour with the shortest two-stop trip from your map position. Reopening the same set of stops restores the saved tour.
+- **Saved routes → Route library** in Auto-walk and the World Map includes community routes, a path preview and distance in listed order. Loading a route leaves travel stopped.
+
 - Search Nearby for a Pokémon, Pokédex number or place. Tap **Nearest** to switch to **Ending soon**. Sightings with unknown end times appear last. The overlay keeps its distance order.
 - **Filters** groups categories, minimum IV and overlay controls. **Sources** shows map and feed updates. The list has more room in landscape.
 - Nearby details update while open. When a result disappears or goes stale, its movement buttons turn off. A late feed failure from a previous session no longer blocks fresh requests.

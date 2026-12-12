@@ -688,6 +688,23 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'stamp-rallies',
+    title: 'Stamp rallies and route library',
+    category: 'Automation',
+    summary: 'Find a rally by city or reward, choose stops and keep your tour progress.',
+    where: 'Automation > PokéStop Tour > Stamp rallies.',
+    steps: [
+      'Search for a place or Pokémon. The GO Dex catalog shows rallies within their listed dates, followed by community routes. Check the game for actual availability.',
+      'For Poké Lids, choose a prefecture. If it has more than two stops, Closest pair compares two-stop trips from your map position within that prefecture. Distances are straight lines. The pair can include stops you already stamped.',
+      'Review the selection. The same stop coordinates reopen the saved tour. Check your travel mode and tap Start when ready.',
+      'For a walking draft, open Saved routes > Route library in Auto-walk or the World Map GPX menu. Review the outline and distance before loading. You can still use your own GPX files.',
+    ],
+    notes: [
+      'The app includes an offline copy of the community-maintained GO Dex rally list. Opening the library checks for updates when the last successful check is at least 12 hours old. Failed checks keep the last valid copy.',
+      'The catalog request uses a public file on GitHub. Distance calculations stay on the device. Tours track visits locally. The game decides which stamps and rewards count.',
+    ],
+  },
+  {
     id: 'nearby',
     title: 'Nearby',
     category: 'Feeds',

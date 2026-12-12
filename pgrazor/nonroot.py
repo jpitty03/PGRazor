@@ -297,6 +297,7 @@ def package(source, *,research_runtime=False,panel_only=False,download=False,pre
     # POI marker art loaded by the Java map via AssetManager at pgrazor/map-icons/<name>.
     for icon_name,icon_path in build.map_icon_assets().items(): assets['assets/pgrazor/map-icons/'+icon_name]=icon_path
     for icon_name,icon_path in build.feed_icon_assets().items(): assets['assets/pgrazor/feed-icons/pokemon/'+icon_name]=icon_path
+    for icon_name,icon_path in build.tour_assets().items(): assets['assets/pgrazor/tours/'+icon_name]=icon_path
     certificates=[]
     for path,_ in rows:
         verified=command(build.TOOLS/'apksigner.bat','verify','--print-certs',path,capture=True)

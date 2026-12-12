@@ -177,13 +177,16 @@ public final class GpxRouteDialog {
     private static void showList(Activity activity, List<GpxStore.Entry> entries, Selection selection) {
         AlertDialog.Builder builder = new AlertDialog.Builder(MapTheme.wrap(activity))
             .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
-        if (entries.isEmpty()) { builder.setMessage("No saved routes yet. Import a GPX file, or save a route you build on the map."); present(activity, builder.create()); return; }
-        String[] rows = new String[entries.size()];
-        for (int i = 0; i < rows.length; i++) {
+        String[] rows = new String[entries.size() + 1];
+        rows[0] = "Route library\nStamp rallies and community routes";
+        for (int i = 0; i < entries.size(); i++) {
             GpxStore.Entry e = entries.get(i);
-            rows[i] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
+            rows[i + 1] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
         }
-        present(activity, ChoiceList.attach(builder.create(), rows, which -> showEntry(activity, entries.get(which), selection)));
+        present(activity, ChoiceList.attach(builder.create(), rows, which -> {
+            if (which == 0) RallyBrowser.show(activity, true, selection);
+            else showEntry(activity, entries.get(which - 1), selection);
+        }));
     }
 
     private static void showEntry(Activity activity, GpxStore.Entry entry, Selection selection) {

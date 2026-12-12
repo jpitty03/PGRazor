@@ -26,11 +26,15 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /** "PokéStop Tour" dialog in Automation: imported GPX tours, their progress, and Start/Stop. */
 public final class StampRallyDialog {
     private StampRallyDialog() {}
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static final ExecutorService IO = Executors.newSingleThreadExecutor();
 
     public static void show(Activity activity) {
         if (!alive(activity)) return;
@@ -39,7 +43,12 @@ public final class StampRallyDialog {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
+        Button browse = SettingsUi.button(ui, "Stamp rallies");
+        body.addView(browse);
+        TextView source = SettingsUi.caption(ui, "Opening offline routes…");
+        source.setPadding(0, pad / 3, 0, pad); body.addView(source);
         TextView status = new TextView(ui); body.addView(status);
+        Button stop = button(body, "Stop");
         Button travel = button(body, "");
         CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
@@ -49,15 +58,15 @@ public final class StampRallyDialog {
         TextView header = new TextView(ui); header.setTextSize(16); header.setPadding(0, pad / 2, 0, pad / 2);
         header.setClickable(true); body.addView(header);
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
-        TextView empty = new TextView(ui); empty.setText("No tours yet."); empty.setGravity(Gravity.CENTER);
+        TextView empty = new TextView(ui); empty.setText("Choose a rally above to save a tour."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
-        Button stop = button(body, "Stop");
 
         final String[] shown = {null};
         final Runnable[] update = {null};
         update[0] = () -> {
             boolean running = StampRally.running();
-            status.setText(running ? StampRally.status() : "Not running");
+            status.setVisibility(running ? View.VISIBLE : View.GONE);
+            if (running) status.setText(StampRally.status());
             travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
             SettingsUi.enabled(travel, !running);
             refreshing[0] = true;
@@ -69,7 +78,8 @@ public final class StampRallyDialog {
             SettingsUi.enabled(catchRewards, !running && store.stampStops());  // rewards come from stamps
             SettingsUi.enabled(spinStops, !running);
             SettingsUi.enabled(importButton, !running);
-            stop.setEnabled(running);
+            SettingsUi.enabled(browse, !running);
+            stop.setVisibility(running ? View.VISIBLE : View.GONE);
             List<StampRallyData> rallies = store.list();
             boolean open = store.listOpen();
             header.setText((open ? "▾  " : "▸  ") + "Tours (" + rallies.size() + ")");
@@ -105,6 +115,18 @@ public final class StampRallyDialog {
         // The file picker pauses the game, which closes this dialog; it opens again once the picker returns
         // (once for a multi-file pick, which reports each file separately).
         final AlertDialog[] self = {null};
+        browse.setOnClickListener(v -> RallyBrowser.show(activity, false, route -> IO.execute(() -> {
+            try {
+                StampRallyData picked = store.useRoute(route);
+                MAIN.post(() -> {
+                    if (!alive(activity) || !self[0].isShowing()) return;
+                    update[0].run();
+                    options(activity, store, picked, update[0]);
+                });
+            } catch (IOException | RuntimeException failed) {
+                MAIN.post(() -> { if (alive(activity)) toast(activity, failed.getMessage()); });
+            }
+        })));
         importButton.setOnClickListener(v -> {
             final boolean[] reopened = {false};
             final Runnable back = () -> {
@@ -127,7 +149,8 @@ public final class StampRallyDialog {
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update[0].run(); MAIN.postDelayed(this, 1000); } }
         };
-        DialogLifecycle.bind(activity, dialog, () -> MAIN.removeCallbacks(refresh));
+        Runnable unsubscribe = RallyLibrary.watch(activity, edition -> source.setText(edition.label()));
+        DialogLifecycle.bind(activity, dialog, () -> { MAIN.removeCallbacks(refresh); unsubscribe.run(); });
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
@@ -183,7 +206,7 @@ public final class StampRallyDialog {
 
     private static void importGpx(Activity activity, StampRallyStore store, Uri uri, Runnable update) {
         if (!alive(activity)) return;
-        new Thread(() -> {
+        IO.execute(() -> {
             String result;
             try {
                 String name = displayName(activity, uri);
@@ -205,7 +228,7 @@ public final class StampRallyDialog {
             }
             final String message = result;
             MAIN.post(() -> { if (alive(activity)) { toast(activity, message); update.run(); } });
-        }, "pgrazor-stamp-import").start();
+        });
     }
 
     private static String displayName(Activity activity, Uri uri) {
