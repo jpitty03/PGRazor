@@ -29,15 +29,15 @@ public final class QuickMenu {
         void onTeleport();
         void onAccounts();
         void onSettings();
-        /** Asks to hide every PGRazor overlay (three fingers on screen show them again). */
-        void onHideOverlays();
+        /** Shows or hides the PGRazor HUD. */
+        void onHudVisibilityChanged(boolean visible);
     }
 
     static final int MAP = MenuIcon.MAP, WALK = MenuIcon.WALK, AUTOWALK = MenuIcon.AUTOWALK, FEEDS = MenuIcon.FEEDS, FAVORITES = MenuIcon.FAVORITES, TELEPORT = MenuIcon.TELEPORT,
         ACCOUNTS = MenuIcon.ACCOUNTS, SETTINGS = MenuIcon.SETTINGS, EVENTS = MenuIcon.EVENTS, AUTOMATION = MenuIcon.AUTOMATION, HIDE = MenuIcon.HIDE, ROUTES = MenuIcon.ROUTES, RESEARCH = MenuIcon.RESEARCH;
 
     // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
-    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Catch only shinies", "Transfer catches", "Mini window"};
+    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "HUD", "Auto throw", "Game map tap", "Send & Open Gifts", "Catch only shinies", "Transfer catches", "Mini window"};
     private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
     /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
     private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
@@ -54,6 +54,7 @@ public final class QuickMenu {
     private final LinearLayout card;
     private final ScrollView viewport;
     private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
+    private Switch hudSwitch;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
@@ -92,7 +93,7 @@ public final class QuickMenu {
         row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
         row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
         row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
-        row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096);
+        row(HIDE, "HUD", true, null, 4096);
         LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
         }, AUTO_THROW_BIT);
@@ -153,7 +154,23 @@ public final class QuickMenu {
         } else {
             r.addView(t, labelParams);
         }
-        if (enabled && action != null) {
+        if (visibilityBit == 4096) {
+            hudSwitch = new Switch(activity);
+            hudSwitch.setContentDescription("Show PGRazor HUD");
+            hudSwitch.setChecked(!Control.overlaysHidden());
+            SettingsUi.styleTree(activity, hudSwitch);
+            hudSwitch.setOnCheckedChangeListener((button, checked) -> {
+                button.setContentDescription(checked ? "Hide PGRazor HUD" : "Show PGRazor HUD");
+                boolean visible = !Control.overlaysHidden();
+                if (checked == visible) return;
+                listener.onHudVisibilityChanged(checked);
+            });
+            r.addView(hudSwitch, new LinearLayout.LayoutParams(-2, -2));
+            r.setClickable(true); r.setFocusable(true);
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null,
+                SettingsUi.rounded(activity, 0xffffffff, 8)));
+            r.setOnClickListener(v -> hudSwitch.setChecked(!hudSwitch.isChecked()));
+        } else if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
             r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
             r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
@@ -175,6 +192,9 @@ public final class QuickMenu {
     }
 
     private void updateControls() {
+        boolean hudVisible = !Control.overlaysHidden();
+        if (hudSwitch != null && hudSwitch.isChecked() != hudVisible) hudSwitch.setChecked(hudVisible);
+        if (hudSwitch != null) hudSwitch.setContentDescription(hudVisible ? "Hide PGRazor HUD" : "Show PGRazor HUD");
         boolean dim=!Control.desiredEnabled();
         if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
         String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
@@ -250,6 +270,7 @@ public final class QuickMenu {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? SettingsUi.ink() : SettingsUi.muted());
             rowIcons.get(i).invalidate();
         }
+        if (hudSwitch != null) SettingsUi.styleTree(activity, hudSwitch);
         if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
     }
 

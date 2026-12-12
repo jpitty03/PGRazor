@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
@@ -60,11 +61,27 @@ public final class MapTheme {
         root.setBackgroundColor(Color.TRANSPARENT);
         recolor(root);
     }
+
+    /** Applies the shared surface and typography to an ordinary modal and its custom content. */
+    static void styleDialog(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        Window window = dialog.getWindow();
+        View content = window.findViewById(android.R.id.content);
+        if (content == null) {
+            int customId = dialog.getContext().getResources().getIdentifier("custom", "id", "android");
+            content = customId == 0 ? null : window.findViewById(customId);
+        }
+        style(content);
+        styleButtons(dialog);
+    }
+
     private static void recolor(View view) {
         if (view instanceof SettingsUi.RowButton) ((SettingsUi.RowButton) view).applyTheme();
         else if (view instanceof TextView) {
             TextView t = (TextView) view;
             t.setTextColor(SettingsUi.textColors());
+            t.setTypeface(Typeface.create(view instanceof Button || view instanceof CompoundButton
+                ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
             t.setLinkTextColor(accent()); // keep the OpenStreetMap attribution link legible and tappable
             if (view instanceof android.widget.EditText) t.setHintTextColor(SettingsUi.faint());
         }
@@ -105,6 +122,16 @@ public final class MapTheme {
                 attributes.dimAmount = 0.14f;
                 window.setAttributes(attributes);
             }
+            int titleId = dialog.getContext().getResources().getIdentifier("alertTitle", "id", "android");
+            View title = titleId == 0 ? null : window.findViewById(titleId);
+            if (title instanceof TextView) {
+                TextView text = (TextView) title;
+                text.setTextColor(ink());
+                text.setTypeface(SettingsUi.medium());
+                text.setAllCaps(false);
+            }
+            View message = window.findViewById(android.R.id.message);
+            if (message instanceof TextView) ((TextView) message).setTextColor(ink());
         }
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
             Button b = dialog.getButton(which);
@@ -113,7 +140,7 @@ public final class MapTheme {
     }
 
     /**
-     * Makes an AlertDialog fill the screen on a solid surface, while padding its title, content and
+     * Makes an AlertDialog fill the screen on a translucent surface, while padding its title, content and
      * action buttons clear of the status/navigation bars, display cutout and IME so nothing is clipped.
      */
     static void fullScreen(AlertDialog dialog) {

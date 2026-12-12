@@ -29,6 +29,8 @@ final class SettingsPanel {
         void releaseJoystick(boolean preserveWalk);
         /** Persist the joystick-visible choice and reflect it on the overlay Pad owns. */
         void setJoystickVisible(boolean visible);
+        /** Show or hide the game HUD and its PGRazor overlays. */
+        void setHudVisible(boolean visible);
         /** Open the shared World map (also used by the quick menu). */
         void openMap();
         /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
@@ -48,6 +50,7 @@ final class SettingsPanel {
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
     private Switch darkSwitch;
+    private Switch hudSwitch;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -996,6 +999,13 @@ final class SettingsPanel {
     private void buildDisplayPage() {
         LinearLayout page = page(MenuIcon.SETTINGS, "Display & Performance");
         LinearLayout look = group(page, "Interface");
+        hudSwitch = switchRow(look, "Show PGRazor HUD");
+        hudSwitch.setChecked(!Control.overlaysHidden());
+        hudSwitch.setOnCheckedChangeListener((v, checked) -> {
+            if (checked == !Control.overlaysHidden()) return;
+            host.setHudVisible(checked);
+        });
+        caption(look, "When hidden, tap the screen with three fingers to show the HUD again.");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
@@ -1403,6 +1413,7 @@ final class SettingsPanel {
     void refresh() {
         Updater.check(activity);
         refreshHome();
+        hudSwitch.setChecked(!Control.overlaysHidden());
         darkSwitch.setChecked(Control.darkTheme());
         refreshLocationStatus();
         refreshDiagnostics();

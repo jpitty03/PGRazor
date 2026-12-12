@@ -4,7 +4,7 @@
 
 ### Improvements
 
-- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, and newer feature dialogs now use a shared translucent surface and consistent controls.
+- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, and feature submenus share translucent surfaces, cleaner controls, and consistent typography. Show or hide the HUD from Settings or the quick menu; three-finger tap restores it.
 
 ## v0.3.21
 

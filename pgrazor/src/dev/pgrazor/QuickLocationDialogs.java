@@ -257,7 +257,7 @@ public final class QuickLocationDialogs {
     private static void show(Activity activity,AlertDialog dialog){
         DialogLifecycle.bind(activity,dialog,null);
         dialog.show();
-        MapTheme.style(dialog.findViewById(android.R.id.content));
+        MapTheme.style(dialog.getWindow().findViewById(android.R.id.content));
         MapTheme.styleButtons(dialog);
     }
 

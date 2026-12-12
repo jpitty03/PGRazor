@@ -14,14 +14,13 @@ import java.util.Locale;
 public final class Pad {
     final Activity activity;
     private final FrameLayout parent;
-    // Every on-screen overlay lives in this full-screen layer so "Hide overlay" can hide them all at once;
+    // Every on-screen overlay lives in this full-screen layer so the HUD switch can hide them all at once;
     // the three-finger watcher brings them back.
     private final FrameLayout overlays;
     private View unhideWatcher;
-    private boolean overlaysHidden;
+    private boolean overlaysHidden=Control.overlaysHidden();
     /** The game is in the picture-in-picture window: every overlay is hidden until it is full screen again. */
     private boolean pip;
-    private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
     // The full-screen settings body (switches, captions, sections) owns its own construction/refresh.
@@ -136,6 +135,7 @@ public final class Pad {
             public void applyTheme(){ Pad.this.applyTheme(); }
             public void releaseJoystick(boolean preserveWalk){ stick.release(preserveWalk); }
             public void setJoystickVisible(boolean visible){ stick.release(true); Control.setJoystickVisible(visible); refreshJoystickVisibility(); }
+            public void setHudVisible(boolean visible) { setOverlaysHidden(!visible); }
             public void openMap(){ openWorldMap(); }
             public void editLocation(){ edit(); }
         });
@@ -241,7 +241,7 @@ public final class Pad {
             public void onHotspots(){stick.release(true);HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
-            public void onHideOverlays(){confirmHideOverlays();}
+            public void onHudVisibilityChanged(boolean visible){setOverlaysHidden(!visible);}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
@@ -556,19 +556,6 @@ public final class Pad {
             } catch (IllegalArgumentException error) { speed.setError("Enter valid coordinates and speed (0.5–30)."); }
         })); dialog.show();styleTree(form);
     }
-    /** "Hide overlay": confirm first, naming the three-finger tap that shows the overlays again. */
-    void confirmHideOverlays() {
-        if(closed||overlaysHidden||activity.isFinishing()||activity.isDestroyed()||hideOverlaysDialog!=null)return;
-        AlertDialog dialog=new AlertDialog.Builder(dialogContext())
-            .setTitle("Hide overlay?")
-            .setMessage("All PGRazor buttons, status bars, messages and in-game IV text will be hidden so the game looks stock. To show them again, tap the screen with three fingers at once.")
-            .setNegativeButton("Cancel",null)
-            .setPositiveButton("Hide",(d,w)->setOverlaysHidden(true)).create();
-        hideOverlaysDialog=dialog;
-        DialogLifecycle.bind(activity,dialog,()->{if(hideOverlaysDialog==dialog)hideOverlaysDialog=null;});
-        dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));
-        dialog.show();
-    }
     private void setOverlaysHidden(boolean hidden){
         if(closed||overlaysHidden==hidden)return;
         overlaysHidden=hidden;Control.setOverlaysHidden(hidden);
@@ -707,7 +694,7 @@ public final class Pad {
         if(nearbyDrag!=null){nearbyDrag.detach();nearbyDrag=null;}if(nearbyOverlay!=null){nearbyOverlay.close();overlays.removeView(nearbyOverlay);nearbyOverlay=null;}
         if(gymAutomationStatus!=null){overlays.removeView(gymAutomationStatus);gymAutomationStatus=null;}
         if(gymFeedOverlay!=null){gymFeedOverlay.close();overlays.removeView(gymFeedOverlay);gymFeedOverlay=null;}
-        settings.close();if(hideOverlaysDialog!=null)hideOverlaysDialog.dismiss();
+        settings.close();
         handler.removeCallbacks(hideStickBanner);if(stickBanner!=null){overlays.removeView(stickBanner);stickBanner=null;}
         parent.removeView(settings.view());overlays.removeView(launcher);overlays.removeView(joystickOverlay);if(encounterBerry!=null){encounterBerry.close();overlays.removeView(encounterBerry);}if(cooldownTimer!=null)overlays.removeView(cooldownTimer);if(vgpToggle!=null)overlays.removeView(vgpToggle);if(vgpActivity!=null)overlays.removeView(vgpActivity);if(vgpMarker!=null)overlays.removeView(vgpMarker);if(mapCatchBadge!=null){overlays.removeView(mapCatchBadge);mapCatchBadge=null;}if(transferToggle!=null)overlays.removeView(transferToggle);if(gameRoutesOverlay!=null){gameRoutesOverlay.close();overlays.removeView(gameRoutesOverlay);}
         parent.removeView(overlays);if(unhideWatcher!=null)parent.removeView(unhideWatcher);

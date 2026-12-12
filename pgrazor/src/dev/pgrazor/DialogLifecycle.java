@@ -1,9 +1,12 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.Application;
 import android.app.Dialog;
 import android.os.Bundle;
+import android.view.View;
+import android.view.ViewGroup;
 
 /** Keeps quick-menu dialogs and their polling scoped to the foreground activity. */
 final class DialogLifecycle {
@@ -25,6 +28,36 @@ final class DialogLifecycle {
             public void onActivitySaveInstanceState(Activity a,Bundle b){}
         };
         app.registerActivityLifecycleCallbacks(callbacks);
-        dialog.setOnDismissListener(d->{app.unregisterActivityLifecycleCallbacks(callbacks);if(cleanup!=null)cleanup.run();});
+        final View decor;
+        final View.OnAttachStateChangeListener styleWhenAttached;
+        if (dialog instanceof AlertDialog && dialog.getWindow() != null) {
+            AlertDialog alert = (AlertDialog) dialog;
+            decor = alert.getWindow().getDecorView();
+            styleWhenAttached = new View.OnAttachStateChangeListener() {
+                public void onViewAttachedToWindow(View view) {
+                    view.removeOnAttachStateChangeListener(this);
+                    view.post(() -> styleIfModal(alert));
+                }
+                public void onViewDetachedFromWindow(View view) {}
+            };
+            decor.addOnAttachStateChangeListener(styleWhenAttached);
+            if (alert.isShowing()) decor.post(() -> styleIfModal(alert));
+        } else {
+            decor = null;
+            styleWhenAttached = null;
+        }
+        dialog.setOnDismissListener(d->{
+            if (decor != null && styleWhenAttached != null) decor.removeOnAttachStateChangeListener(styleWhenAttached);
+            app.unregisterActivityLifecycleCallbacks(callbacks);
+            if(cleanup!=null)cleanup.run();
+        });
+    }
+
+    private static void styleIfModal(AlertDialog alert) {
+        if (!alert.isShowing() || alert.getWindow() == null) return;
+        ViewGroup.LayoutParams params = alert.getWindow().getAttributes();
+        if (params.width == ViewGroup.LayoutParams.MATCH_PARENT
+            && params.height == ViewGroup.LayoutParams.MATCH_PARENT) return;
+        MapTheme.styleDialog(alert);
     }
 }

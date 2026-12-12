@@ -680,7 +680,7 @@ public final class Control {
     }
     // IV/level overlay preferences. The stored choice is surfaced to the UI and the
     // agent; the agent itself fails closed when owned-details metadata is absent.
-    // "Hide overlay" (Pad) makes the game look stock: the in-game IV text is off while it is set. These
+    // The HUD visibility switch makes the game look stock: in-game IV text is off while it is set. These
     // getters feed the native transport; the saved preferences are unchanged.
     private static volatile boolean overlaysHidden;
     public static boolean overlaysHidden(){return overlaysHidden;}
