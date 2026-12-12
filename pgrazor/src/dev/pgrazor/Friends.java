@@ -33,7 +33,9 @@ public final class Friends {
     private static final String PREFS = "pgrazor-friends-v1";
     private static final int MAX_CODES = 200, POOL_BATCH = 25, ACCEPT_MAX = 50;
     private static final long SHARE_EVERY_MS = 3L * 24 * 3600 * 1000, SHARE_RETRY_MS = 10L * 60 * 1000,
-        ACCEPT_EVERY_MS = 30L * 60 * 1000, ACK_TIMEOUT_MS = 90_000, RUN_LIMIT_MS = 60L * 60 * 1000;
+        // Requests are looked for every 5 minutes; a check that fails or gets no answer is retried after 1 (it
+        // used to wait 30 minutes either way, so requests seemed to be accepted only after a toggle).
+        ACCEPT_EVERY_MS = 5L * 60 * 1000, ACCEPT_RETRY_MS = 60_000, ACK_TIMEOUT_MS = 90_000, RUN_LIMIT_MS = 60L * 60 * 1000;
     private static final String IDLE_MESSAGE = "";
     private static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{4})[ \\t-]?(\\d{4})[ \\t-]?(\\d{4})(?!\\d)");
     private static final Random random = new Random();
@@ -417,6 +419,7 @@ public final class Friends {
     private static void lost() {
         boolean forRun = cmdForRun; int op = cmdOp;
         cmdToken = 0; cmdForRun = false;
+        if (op == ACCEPT && !forRun) acceptAt = SystemClock.elapsedRealtime() + ACCEPT_RETRY_MS;
         if (!forRun || !running) return;
         if (op == ADD) { failed++; nextAt = SystemClock.elapsedRealtime() + pause(); }
         if (++errorsInRow >= 3) endRun("error", "No answer from the game; stopped");
@@ -450,6 +453,7 @@ public final class Friends {
                 } else if (op == ACCEPT) {
                     accepted += Math.max(0, e.optLong("accepted", 0));
                     if (forRun) message = text;
+                    else if (!"done".equals(ePhase)) acceptAt = SystemClock.elapsedRealtime() + ACCEPT_RETRY_MS;
                 } else if (op == ADD && forRun) {
                     report = addResult(ePhase, result, text, arg);
                 } else if (op == LIST && forRun) {

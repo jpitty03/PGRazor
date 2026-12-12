@@ -353,6 +353,13 @@ public final class Control {
     private static volatile String cooldownEncounter="";
     public static boolean cooldownOverlay(){return cooldownOverlay;}
     public static void setCooldownOverlay(boolean value){cooldownOverlay=value;saveSettings();}
+    // Minutes added to every cooldown estimate (overlay, teleport dialog, Shiny Sniper, automations).
+    static final int[] COOLDOWN_EXTRA_CHOICES={0,1,2,3,5};
+    private static volatile int cooldownExtraMin;
+    public static int cooldownExtraMin(){return cooldownExtraMin;}
+    public static long cooldownExtraMs(){return cooldownExtraMin*60000L;}
+    static boolean validCooldownExtra(int minutes){for(int c:COOLDOWN_EXTRA_CHOICES)if(c==minutes)return true;return false;}
+    public static void setCooldownExtraMin(int minutes){if(!validCooldownExtra(minutes)||minutes==cooldownExtraMin)return;cooldownExtraMin=minutes;saveSettings();event("cooldown-extra",minutes+" min");}
     // Skip the teleport cooldown confirmation: teleports start right away (a toast shows the cooldown).
     private static volatile boolean skipTeleportConfirm;
     public static boolean skipTeleportConfirm(){return skipTeleportConfirm;}
@@ -1455,6 +1462,8 @@ public final class Control {
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
+                try{cooldownExtraMin=Integer.parseInt(p.getProperty("cooldownExtraMin","0"));}catch(NumberFormatException invalid){cooldownExtraMin=0;}
+                if(!validCooldownExtra(cooldownExtraMin))cooldownExtraMin=0;
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
@@ -1645,7 +1654,7 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("cooldownExtraMin",String.valueOf(cooldownExtraMin));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));

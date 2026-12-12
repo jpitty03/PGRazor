@@ -71,7 +71,7 @@ final class SettingsPanel {
     private Button uiScale;
     private TextView incubatorStatus, eggPreviewStatus;
     // Primary action and cycle/dialog rows.
-    private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
+    private Button mapTap, cooldownExtra, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
     // Evolve-before-transfer rows: enable switch, stages cycle, selection-mode cycle, selected-species picker.
     private Switch evolveTransferSwitch;
     private Button evolveTransferStages, evolveTransferMaxCandy, evolveTransferMode, evolveTransferList;
@@ -544,6 +544,8 @@ final class SettingsPanel {
         LinearLayout overlays = group(loc, "Cooldown & time");
         cooldownSwitch = switchRow(overlays, "Cooldown overlay"); cooldownSwitch.setChecked(Control.cooldownOverlay());
         cooldownSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.cooldownOverlay())return; Control.setCooldownOverlay(cooldownSwitch.isChecked()); host.refresh(); });
+        cooldownExtra = button("Cooldown extra time: None"); overlays.addView(cooldownExtra);
+        cooldownExtra.setOnClickListener(v -> { int[] c = Control.COOLDOWN_EXTRA_CHOICES; int i = 0; while (i < c.length && c[i] != Control.cooldownExtraMin()) i++; Control.setCooldownExtraMin(c[(i + 1) % c.length]); host.refresh(); });
         launch(overlays, "Cooldown history", () -> Cooldown.show(activity));
         skipTeleportSwitch = switchRow(overlays, "Skip teleport confirmation"); skipTeleportSwitch.setChecked(Control.skipTeleportConfirm());
         skipTeleportSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipTeleportConfirm())return; Control.setSkipTeleportConfirm(checked); });
@@ -1578,6 +1580,7 @@ final class SettingsPanel {
             if(joystickScaleCheck!=null)joystickScaleCheck.setChecked(Control.joystickScalesWithUi());
         }
         idleWalkSwitch.setChecked(Control.idleWalking());idleWalkSwitch.setEnabled(Control.desiredEnabled());idleWalkSwitch.setAlpha(Control.desiredEnabled()?1f:.45f);
+        set(cooldownExtra,"Cooldown extra time: "+(Control.cooldownExtraMin()==0?"None":"+"+Control.cooldownExtraMin()+" min"));
         set(mapTap,"Game map tap: "+new String[]{"Do nothing","Walk","Teleport","Walk / double tap teleport"}[Control.mapTapMode()]);
         mapTap.setEnabled(Control.quickBallConfigured());
         spawnSwitch.setChecked(Control.spawnBooster());spawnSwitch.setEnabled(Control.spawnAllowed());status(spawnStatus,Control.spawnStatus());

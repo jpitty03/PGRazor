@@ -562,17 +562,26 @@ void discover(const Permission &p){
 // open, its defenders are read once a second; one of the player's own whose DeployMs is under 3 minutes
 // old and that was not placed by automation is recorded once. Opening a gym that already holds an older
 // defender of the player's records nothing.
-bool manual_off=false;uint64_t manual_at=0;
+// While a gym is still loading, get_GymDefenders hands back an empty array instead of its list. Reading
+// that as a list failed and switched this off for the session, so only the first placement counted (user
+// report, and the Pixel log of 2026-12-09). A failure now pauses the watch for 30 s instead, and is logged.
+uint64_t manual_at=0,manual_retry=0;
+void manual_log(const std::string &message){
+ const auto *tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
+ static const char kind[]="gym-manual";PgrRuntimeTransportString strings[]={{kind,uint32_t(sizeof(kind)-1)},{message.c_str(),uint32_t(message.size())}};tr->emit(19,nullptr,0,strings,2);
+}
 void watch_manual(){
- const uint64_t now=clock_ms();if(manual_off||(manual_at&&now>=manual_at&&now-manual_at<1000))return;
+ const uint64_t now=clock_ms();if(now<manual_retry||(manual_at&&now>=manual_at&&now-manual_at<1000))return;
  if(!pgr_scene_claim())return;manual_at=now;
  try{
   Root rc=resolve("Niantic.Holoholo.Gym","IGymRootController");
   if(!rc||!boxed<bool>(call(rc.get(),"get_IsActive"),"System.Boolean"))return;
   Root list(call(rc.get(),"get_GymDefenders"));if(!list)return;
-  const int n=count(list,6);const int64_t wall=int64_t(clock_ms(CLOCK_REALTIME));Root bag;
+  const bool array=!fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(klass(list.get()),"get_Count",0);
+  int n=0;if(array){const size_t len=fn<size_t(*)(void*)>(exp("array_length"))(list.get());require(len<=6,"collection bound");n=int(len);}else n=count(list,6);
+  const int64_t wall=int64_t(clock_ms(CLOCK_REALTIME));Root bag;
   for(int i=0;i<n;i++){
-   Root row=item(list,i);if(!row)continue;require(klass(row.get())==cls("Holoholo.Rpc","GymDefenderProto"),"gym defender identity");
+   Root row=array?Root(*reinterpret_cast<void**>(static_cast<char*>(list.get())+32+size_t(i)*8)):item(list,i);if(!row)continue;require(klass(row.get())==cls("Holoholo.Rpc","GymDefenderProto"),"gym defender identity");
    Root motivated(field<void*>(row.get(),"MotivatedPokemon","Holoholo.Rpc.MotivatedPokemonProto"));if(!motivated)continue;
    const int64_t at=field<int64_t>(motivated.get(),"DeployMs","System.Int64");if(at<=0||at>wall+60000||wall-at>180000)continue;
    Root pokemon(field<void*>(motivated.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));if(!pokemon)continue;
@@ -582,8 +591,13 @@ void watch_manual(){
    note_placed(id);
    __android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual defender placement recorded (placed %llds ago)",(long long)((wall-at)/1000));
    cooldown("Gym defender deployed");
+   manual_log("Placement counted for cooldown ("+std::to_string((wall-at)/1000)+" s ago)");
   }
- }catch(const Failure &f){manual_off=true;__android_log_print(ANDROID_LOG_WARN,"PGRazorGym","Manual placement watch off: %s",f.where);}
+ }catch(const Failure &f){
+  manual_retry=now+30000;
+  __android_log_print(ANDROID_LOG_WARN,"PGRazorGym","Manual placement watch paused: %s",f.where);
+  manual_log(std::string("Placement check paused 30 s: ")+f.where);
+ }
 }
 }
 void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){

@@ -340,6 +340,9 @@ void render(void *cell,void *pokemon){
  if(!l.panel)return;
  bool show=m!=0&&pokemon;void *active[]={&show};call(l.panel,"SetActive",1,active);
  if(!show)return;
+ // The game tints some cells' CP text red, and a label copied from one then stayed red for every Pokemon the
+ // reused cell showed later: always the cells' ordinary ink.
+ float ink[4]={68/255.f,105/255.f,108/255.f,1.f};void *ink_args[]={ink};call(l.text,"set_color",1,ink_args);
  const int atk=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALATTACK__NAME,"System.Int32");
  const int def=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALDEFENSE__NAME,"System.Int32");
  const int sta=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALSTAMINA__NAME,"System.Int32");

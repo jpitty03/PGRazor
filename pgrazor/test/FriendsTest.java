@@ -133,15 +133,26 @@ public final class FriendsTest {
         check(FriendPool.unshared.contains("999988887777") && FriendPool.unshared.contains("111100002222") && !Friends.codeShared(), "unshared");
         refuses(Friends::startPool, IllegalStateException.class, "pool after unsharing");
 
-        // Accepting requests runs on its own, at most every 30 minutes.
+        // Accepting requests runs on its own every 5 minutes; a failed check is retried after 1.
         Friends.setAutoAccept(true);
         c = cmd();
         check(c != null && c[3].equals("3") && c[4].equals("50"), "accept command");
         answer(c, "done", "Success", "");
-        check(cmd() == null, "accept waits 30 minutes");
-        later(30L * 60 * 1000 + 1);
+        check(cmd() == null, "accept waits 5 minutes");
+        later(4L * 60 * 1000);
+        check(cmd() == null, "accept still waiting");
+        later(60L * 1000 + 1);
         c = cmd();
         check(c != null && c[3].equals("3"), "accept again");
+        answer(c, "error", "ErrorUnknown", "");
+        later(60L * 1000 + 1);
+        c = cmd();
+        check(c != null && c[3].equals("3"), "failed accept retried after 1 minute");
+        later(90_000L + 1);
+        check(cmd() == null, "unanswered accept dropped");
+        later(60L * 1000 + 1);
+        c = cmd();
+        check(c != null && c[3].equals("3"), "unanswered accept retried after 1 minute");
         Friends.setAutoAccept(false);
         answer(c, "done", "Success", "");
 

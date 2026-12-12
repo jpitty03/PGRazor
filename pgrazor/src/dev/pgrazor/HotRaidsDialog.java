@@ -36,7 +36,7 @@ import org.json.JSONObject;
  * Feeds > Hot raids: raids with the most players, from the PGRazor Live server, which combines the public
  * hot raids feed with raids PGRazor users report while sharing on the live map. Needs the Shiny Sniper
  * Discord sign-in (the same members-only access). Quick filters pick a tier group and near/worldwide;
- * tap a raid to teleport there.
+ * tap a raid to walk or teleport there.
  */
 final class HotRaidsDialog {
     private HotRaidsDialog() {}
@@ -145,6 +145,14 @@ final class HotRaidsDialog {
         return km < 10 ? String.format(Locale.US, "%.1f km", km) : String.format(Locale.US, "%,.0f km", km);
     }
 
+    /** How long a straight walk takes ("8 min", "3 h"); null when it can't be told. */
+    static String walkTime(double km, double speedKmh) {
+        double minutes = km / speedKmh * 60;
+        if (!Double.isFinite(minutes) || minutes < 0) return null;
+        if (minutes < 90) return Math.max(1, (long) Math.ceil(minutes)) + " min";
+        return String.format(Locale.US, "%,d h", Math.round(minutes / 60));
+    }
+
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
@@ -225,7 +233,7 @@ final class HotRaidsDialog {
             holder.addView(list, new FrameLayout.LayoutParams(-1, -1));
             holder.addView(empty, new FrameLayout.LayoutParams(-1, -2));
             list.setEmptyView(empty);
-            list.setOnItemClickListener((parent, view, position, id) -> { if (position >= 0 && position < shown.size()) teleport(shown.get(position)); });
+            list.setOnItemClickListener((parent, view, position, id) -> { if (position >= 0 && position < shown.size()) choose(shown.get(position)); });
             root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
         }
 
@@ -295,17 +303,40 @@ final class HotRaidsDialog {
             String what = group == ALL ? "raids" : GROUP_LABELS[group] + " raids";
             if (failure != null) status.setText(failure);
             else if (!loaded) status.setText("Loading…");
-            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where + " · tap to teleport");
+            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where + " · tap to go");
             empty.setText(failure != null || !loaded ? "" : "No " + what + where + " right now.");
         }
 
-        private void teleport(Raid r) {
-            if (!r.valid(System.currentTimeMillis())) { Toast.makeText(activity, "That raid has ended.", Toast.LENGTH_SHORT).show(); return; }
-            TeleportDialog.confirm(activity, r.lat, r.lon, (lat, lon) -> {
-                if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready.", Toast.LENGTH_SHORT).show(); return false; }
-                Control.teleport(lat, lon); dialog.dismiss(); return true;
-            });
+        /** A tapped raid: walk or teleport there. */
+        private void choose(Raid r) {
+            if (!open(r)) return;
+            long now = System.currentTimeMillis();
+            double km = CooldownState.distance(Control.engine.latitude, Control.engine.longitude, r.lat, r.lon);
+            String walk = walkTime(km, Control.engine.speedKmh), away = distance(km);
+            AlertDialog ask = new AlertDialog.Builder(ui).setTitle(r.name + " · " + tier(r.kind, r.level))
+                .setMessage("Raid " + when(r, now) + (away == null ? "" : "\n" + away + " away" + (walk == null ? "" : ", " + walk + " walk")))
+                .setNegativeButton("Cancel", null).setNeutralButton("Walk here", (d, w) -> go(r, false))
+                .setPositiveButton("Teleport", (d, w) -> {
+                    if (open(r)) TeleportDialog.confirm(activity, r.lat, r.lon, (lat, lon) -> go(r, true));
+                }).create();
+            DialogLifecycle.bind(activity, ask, null);
+            ask.setOnShowListener(d -> MapTheme.styleButtons(ask));
+            ask.show();
         }
+
+        private boolean open(Raid r) {
+            if (r.valid(System.currentTimeMillis())) return true;
+            toast("That raid has ended."); return false;
+        }
+
+        private boolean go(Raid r, boolean teleport) {
+            if (!open(r)) return false;
+            if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; }
+            if (teleport) Control.teleport(r.lat, r.lon); else { Control.walkTo(r.lat, r.lon); toast("Walking to " + r.name + "."); }
+            dialog.dismiss(); return true;
+        }
+
+        private void toast(String text) { Toast.makeText(activity, text, Toast.LENGTH_SHORT).show(); }
 
         void close() {
             if (closed) return;

@@ -89,25 +89,26 @@ double distance_m(double lat1,double lon1,double lat2,double lon2){
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));}
 
-struct Config {uint64_t request=0,id=0;int dex=0;double lat=0,lon=0;bool go=false,running=false,active=false,map=false;};
-// "S1|<request>|<encounter id>|<go>|<running>", or for a spawn a feed lists without an encounter id (a
-// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>": that species' wild Pokemon nearest the point.
+struct Config {uint64_t request=0,id=0;int dex=0,keep=-1;double lat=0,lon=0;bool go=false,running=false,active=false,map=false;};
+// "S1|<request>|<encounter id>|<go>|<running>|<keep>", or for a spawn a feed lists without an encounter id (a
+// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>": that species' wild Pokemon nearest the point.
+// keep is -1 to catch shinies only, else the lowest IV percent (0..100) at which a non-shiny is caught too.
 // request 0 means no spawn to check (running still says whether the sniper is on, for the tap block);
 // anything malformed or stale means off. go turns 1 once a found shiny can be caught without cooldown;
 // until then the encounter is held.
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(19,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- s[n]=0;unsigned long long request=0,id=0;int go=0,running=0,dex=0;double lat=0,lon=0;char tail=0;
- if(std::sscanf(s,"S1|%llu|%llu|%d|%d%c",&request,&id,&go,&running,&tail)==4){
+ s[n]=0;unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1;double lat=0,lon=0;char tail=0;
+ if(std::sscanf(s,"S1|%llu|%llu|%d|%d|%d%c",&request,&id,&go,&running,&keep,&tail)==5){
   if(!id)request=0;
- }else if(std::sscanf(s,"S2|%llu|%d|%lf|%lf|%d|%d%c",&request,&dex,&lat,&lon,&go,&running,&tail)==6){
+ }else if(std::sscanf(s,"S2|%llu|%d|%lf|%lf|%d|%d|%d%c",&request,&dex,&lat,&lon,&go,&running,&keep,&tail)==7){
   if(dex<=0||dex>2000||!(lat>=-90&&lat<=90)||!(lon>=-180&&lon<=180))request=0;
  }else return c;
- if((go!=0&&go!=1)||(running!=0&&running!=1))return c;
+ if((go!=0&&go!=1)||(running!=0&&running!=1)||keep<-1||keep>100)return c;
  c.running=running==1;if(!request)return c;
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- c.request=request;c.id=id;c.dex=dex;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
+ c.request=request;c.id=id;c.dex=dex;c.keep=keep;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
 }
 
 constexpr uint64_t kFindMs=75000,kResponseMs=15000,kBerryMs=10000;
@@ -126,11 +127,14 @@ constexpr int kMaxThrows=10;
 // A spot is the wild Pokemon of its species nearest its point, within this many metres (the feeds give
 // the spawn point to about a metre; this leaves room for rounding and nothing more).
 constexpr double kSpotRadiusM=50;
+constexpr double kMaskedRadiusM=10;constexpr uint64_t kMaskedAfterMs=35000;
 enum Step {IDLE,FIND,ENCOUNTER,HOLD,BERRY,BERRY_WAIT,THROW_WAIT,DONE};
 struct State {
  uint64_t request=0,id=0,started=0,since=0,next=0;Step step=IDLE;
  // A spot: no encounter id until find_target matches species and place (id stays 0 until then).
  bool spot=false;int dex=0;double lat=0,lon=0,matched_m=0;
+ // From the config: whether a non-shiny is caught too, and from which IV percent (-1: shinies only).
+ int keep=-1;
  Root target,promise,items;
  // Kept from the moment a shiny is found, so it can still be caught once its map Pokemon is gone.
  Root rpc,spawn,berry_reflection,catch_reflection;void *berry_method=nullptr,*catch_method=nullptr;
@@ -161,9 +165,13 @@ void event(const char *phase,const std::string &extra=""){
 void cooldown(const char *action){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{action,uint32_t(std::strlen(action))}};tr->emit(17,nullptr,0,s,1);}
 // A wild Zorua is shown as the player's buddy and copies its look, shiny flag included, so the encounter
 // cannot say whether the Zorua itself is shiny (a shiny buddy made the sniper catch an ordinary one).
-// Java keeps Zorua out of the queue; this catches one that arrives under another species.
+// So Java queues Zorua only while non-shinies are caught too, and one is never reported as shiny here; this
+// also recognises one that arrives under another species.
 constexpr int kZorua=570;
 bool disguised(int species,bool spot,int dex){return species==kZorua||(spot&&dex>0&&species!=dex);}
+// Whether a Pokemon that is not (known to be) shiny is caught: only when asked to, at or above the IV floor.
+constexpr bool keeps(int floor,int a,int d,int s){return floor>=0&&(a+d+s)*100>=floor*45;}
+static_assert(!keeps(-1,15,15,15)&&keeps(0,0,0,0)&&keeps(100,15,15,15)&&!keeps(100,15,15,14)&&keeps(90,15,15,11)&&!keeps(90,15,15,10));
 void reset(){st.promise.reset();st.target.reset();st.spawn.reset();st.step=IDLE;st.throws=0;st.species=0;st.mighty=st.safari_refused=false;st.last_ball=0;st.scans=st.seen=0;st.sample.clear();st.next_refresh=0;st.refreshes=0;st.probe.reset();st.probe_since=0;st.probes=0;st.probe_off=false;st.token.clear();st.before.clear();st.have_before=false;st.fresh_at=st.first_fresh=st.early_ms=0;st.fresh=st.early=0;}
 void finish(const char *phase,const std::string &message,const std::string &extra=""){
  event(phase,",\"message\":"+quote(message)+extra);st.promise.reset();st.target.reset();st.step=DONE;
@@ -203,6 +211,10 @@ bool find_target(uint64_t now){
  static void *get_dex=nullptr,*get_location=nullptr;
  if(st.spot&&!get_dex){get_dex=method(wild,"get_PokemonId",0);get_location=method(wild,"get_Location",0);}
  void *best=nullptr;uint64_t best_id=0;double best_m=kSpotRadiusM;
+ // A Zorua spot may be listed on the map under the buddy's species: once the area's spawns have had time to
+ // arrive, the Pokemon right at the point counts if none there is called Zorua.
+ const bool masked=st.spot&&st.dex==kZorua&&now-st.started>=kMaskedAfterMs;
+ void *other=nullptr;uint64_t other_id=0;double other_m=kMaskedRadiusM;
  // The report's ids are the fresh ones when there are any: Java compares them across misses to notice a
  // game that stopped following teleports, and the area left behind can still be listed for a while.
  unsigned seen=0,fresh=0;std::string sample,fresh_sample;
@@ -211,10 +223,12 @@ bool find_target(uint64_t now){
   void *p=at<void*>(list.get(),0x20+i*8);if(!p||klass(p)!=wild)continue;
   const uint64_t id=unbox<uint64_t>(invoke(get_id,p));
   if(!st.spot&&id==st.id){st.target=Root(p);return true;}
-  if(st.spot&&id&&unbox<int32_t>(invoke(get_dex,p))==st.dex){
+  const bool named=st.spot&&id&&unbox<int32_t>(invoke(get_dex,p))==st.dex;
+  if(named||(masked&&id)){
    struct LatLng{double lat,lon;};const LatLng at_=unbox<LatLng>(invoke(get_location,p));
    const double m=distance_m(st.lat,st.lon,at_.lat,at_.lon);
-   if(m<=best_m){best=p;best_id=id;best_m=m;}
+   if(named){if(m<=best_m){best=p;best_id=id;best_m=m;}}
+   else if(m<=other_m){other=p;other_id=id;other_m=m;}
   }
   ++seen;if(seen<=6)add(sample,id);
   if(!st.have_before||now-st.started<kServerHoldMs){
@@ -222,6 +236,7 @@ bool find_target(uint64_t now){
   }
   else if(!st.before.count(id)&&++fresh<=6)add(fresh_sample,id);
  }
+ if(!best&&other){best=other;best_id=other_id;best_m=other_m;}
  if(best){
   st.target=Root(best);st.id=best_id;st.matched_m=best_m;
   event("matched",",\"id\":\""+std::to_string(best_id)+"\",\"meters\":"+std::to_string(int(best_m+0.5)));
@@ -256,6 +271,8 @@ int count(int item){void *a[]={&item};const int n=unbox<int32_t>(call(st.items.g
 int item_id(const char *name){return literal(cls("Holoholo.Rpc","Item"),name);}
 
 void throw_ball(uint64_t now);
+// Why a spawn is left: shinies only, or its IV is below the floor for a non-shiny.
+const char *passed_over(bool zorua){return st.keep>=0?"Below Min IV":zorua?"Zorua disguise: shiny can't be checked":"Not shiny";}
 void read_encounter(){
  Root response(encounter_response(st.target.get()));require(bool(response),"encounter response missing");
  void *k=nullptr;const int status=enum_field(response.get(),"Status",&k);const std::string name=literal_name(k,status);
@@ -274,14 +291,14 @@ void read_encounter(){
  const std::string facts=",\"ms\":"+std::to_string(clock_ms()-st.started)+",\"refreshes\":"+std::to_string(st.refreshes)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
  // A spot was matched by species and place only: make sure it really is the 100% IV one.
  if(st.spot&&(a!=15||d!=15||s!=15)){finish("not-hundo","Not 100% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
- if(disguised(st.species,st.spot,st.dex)){finish("checked","Zorua disguise: shiny can't be checked",facts);return;}
- if(!shiny){finish("checked","Not shiny",facts);return;}
+ const bool zorua=disguised(st.species,st.spot,st.dex),found=shiny&&!zorua;
+ if(!found&&!keeps(st.keep,a,d,s)){finish("checked",passed_over(zorua),facts);return;}
  // Optional: a game version without the flag just keeps the ordinary balls.
  try{st.mighty=field<uint8_t>(display.get(),"IsStrongPokemon","System.Boolean")!=0;}catch(const Failure&){st.mighty=false;}
- // A shiny is held in its encounter until Java says a catch needs no cooldown (go).
+ // It is held in its encounter until Java says a catch needs no cooldown (go).
  st.rpc=Root(field<void*>(st.target.get(),"rpcHandler","Niantic.Holoholo.Rpc.IRpcHandler"));st.spawn=Root(call(st.target.get(),"get_SpawnPointId"));
  require(st.rpc&&st.spawn,"RPC unavailable");
- event("shiny",facts+",\"mighty\":"+(st.mighty?"true":"false"));st.step=HOLD;
+ event(found?"shiny":"keep",facts+",\"mighty\":"+(st.mighty?"true":"false")+",\"zorua\":"+(zorua?"true":"false"));st.step=HOLD;
 }
 // The game's typed RPC handler closed over one request/response pair, made once per pair.
 void *rpc_sender(const char *request,const char *response,Root &reflection,void *&closed_method){
@@ -432,7 +449,7 @@ void probe_send(uint64_t now,int level){
  st.probe=Root(invoke(probe_method,probe_rpc.get(),args));require(bool(st.probe),"probe not sent");
  ++st.probes;st.probe_since=now;
 }
-// True when the probe settled the spawn (finished or holding a shiny).
+// True when the probe settled the spawn (finished or holding it for the catch).
 bool probe_read(void *response,uint64_t now){
  void *k=nullptr;const int status=enum_field(response,"Status",&k);const std::string name=literal_name(k,status);
  char place[96];std::snprintf(place,sizeof(place),",\"lat\":%.6f,\"lon\":%.6f",st.player_lat,st.player_lon);
@@ -457,13 +474,13 @@ bool probe_read(void *response,uint64_t now){
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  const std::string facts=",\"direct\":true,\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
  event("probe",extra+facts+",\"spawn\":"+quote(managed_text(real_spawn.get())));
- if(disguised(st.species,st.spot,st.dex)){finish("checked","Zorua disguise: shiny can't be checked",",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
- if(!shiny){finish("checked","Not shiny",",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
+ const bool zorua=disguised(st.species,st.spot,st.dex),found=shiny&&!zorua;
+ if(!found&&!keeps(st.keep,a,d,s)){finish("checked",passed_over(zorua),",\"ms\":"+std::to_string(now-st.started)+facts);return true;}
  try{st.mighty=field<uint8_t>(display.get(),"IsStrongPokemon","System.Boolean")!=0;}catch(const Failure&){st.mighty=false;}
  st.rpc=Root(probe_rpc.get());
  st.spawn=real_spawn?Root(real_spawn.get()):Root(fn<void*(*)(const char*)>(exp("string_new"))(st.token.c_str()));
  require(st.rpc&&st.spawn,"RPC unavailable");st.target.reset();
- event("shiny",",\"ms\":"+std::to_string(now-st.started)+facts+",\"mighty\":"+(st.mighty?"true":"false"));st.step=HOLD;return true;
+ event(found?"shiny":"keep",",\"ms\":"+std::to_string(now-st.started)+facts+",\"mighty\":"+(st.mighty?"true":"false")+",\"zorua\":"+(zorua?"true":"false"));st.step=HOLD;return true;
 }
 // One probe at a time, at these times after the teleport, while the map search goes on as usual.
 bool probe_step(uint64_t now){
@@ -609,6 +626,7 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
    st.step=FIND;st.started=now;st.next=0;event("looking");
   }
+  st.keep=c.keep;
   if(st.step==DONE||st.step==IDLE)return;
   // A throw already sent is followed to its answer; nothing new starts off the map or in the background.
   if(!c.active&&st.step!=ENCOUNTER&&st.step!=BERRY_WAIT&&st.step!=THROW_WAIT)return;
