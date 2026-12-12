@@ -6,6 +6,16 @@
 
 - **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, Hotspots, and account switching share translucent surfaces, cleaner controls, and consistent typography. The quick-menu HUD toggle switches the draggable translucent live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
 
+## v0.3.22
+
+[Full release notes](docs/releases/v0.3.22.md)
+
+### Improvements & fixes
+
+- **Cooldown estimate:** Back to the v0.3.20 estimate. v0.3.21 gave up to a minute of cooldown after walking a few steps, which stopped VGP+ and Catch on map.
+- **Shiny Sniper:** Waits 2 minutes past the cooldown estimate before catching, as a safety margin. Change it with **Extra wait after cooldown** in Shiny Sniper. It replaces Cooldown extra time, which no longer changes the cooldown shown elsewhere.
+- **Quick menu:** Back to its v0.3.20 size.
+
 ## v0.3.21
 
 [Full release notes](docs/releases/v0.3.21.md)

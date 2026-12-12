@@ -106,6 +106,8 @@ public class SettingsBackupRulesTest {
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
         for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}
+        for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("shundoExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}
+        for(String extra:new String[]{"-1","4","bad"}){JSONObject padded=valid();padded.getJSONObject("settings").put("shundoExtraMin",extra);rejects(padded);}
         for(String extra:new String[]{"-1","4","6","1.5","bad"}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",extra);rejects(padded);}
         for(int radius:new int[]{0,32,56,96}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",String.valueOf(radius));SettingsBackupRules.validate(sized);}
         for(String radius:new String[]{"-1","1","31","97","56.5","bad"}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",radius);rejects(sized);}

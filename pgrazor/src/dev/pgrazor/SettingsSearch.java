@@ -145,7 +145,6 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
         put(DESCRIPTIONS, "Cooldown overlay", "Show the estimated catch cooldown timer on the map.");
         put(DESCRIPTIONS, "Skip teleport confirmation", "Teleport right away without the cooldown dialog.");
-        put(DESCRIPTIONS, "Cooldown extra time", "Add minutes to every cooldown wait, Shiny Sniper included.");
         put(DESCRIPTIONS, "Cooldown history", "Review recent cooldown actions and locations.");
         put(DESCRIPTIONS, "Show local time", "Show the wall-clock time at the spoofed coordinates.");
         put(DESCRIPTIONS, "Count encounters", "Count wild encounters for this account in a rolling 24 hours.");
