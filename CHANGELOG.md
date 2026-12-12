@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The running task label now covers Friends, Send & Open Gifts and Mass Evolve. Tap it for details or tap **View all** to see multiple active tasks. A recent trade result no longer hides a new task.
+- Dragged overlays stay within the available screen when the window or UI scale changes. Canceling a Nearby resize restores its previous size.
+- Open **Display & Performance > Interface > Overlay positions** to reset one moved overlay or all of them for the current profile. Undo is available until you close the panel.
+
 - Review a settings backup before restoring. Select feature settings, speed, map layers, overlay positions and feed preferences separately. Missing values stay unchanged.
 - Keep your Favorites, add new places without overwriting matches, or confirm a full replacement. Restoring Favorites alone leaves an active walk alone.
 - Backups now include both S2 map layers. On Root, exports write a temporary file before replacing the previous backup.

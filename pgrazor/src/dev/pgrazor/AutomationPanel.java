@@ -36,7 +36,10 @@ import android.widget.Toast;
 public final class AutomationPanel {
     private AutomationPanel() {}
 
+    private enum Display { SHARED, DEDICATED, TRADE, INCENSE }
+
     private static final class Task {
+        final Display display;
         final String group,icon,name,about;
         final boolean tint,travel;
         final BooleanSupplier running;
@@ -44,6 +47,11 @@ public final class AutomationPanel {
         final Consumer<Activity> open;
         Task(String group,String icon,boolean tint,boolean travel,String name,String about,
              BooleanSupplier running,Supplier<String> status,Consumer<Activity> open){
+            this(group,icon,tint,travel,name,about,running,status,open,Display.SHARED);
+        }
+        Task(String group,String icon,boolean tint,boolean travel,String name,String about,
+             BooleanSupplier running,Supplier<String> status,Consumer<Activity> open,Display display){
+            this.display=display;
             this.group=group;this.icon=icon;this.tint=tint;this.travel=travel;this.name=name;this.about=about;
             this.running=running;this.status=status;this.open=open;
         }
@@ -54,9 +62,9 @@ public final class AutomationPanel {
         new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
             EzDailies::running,EzDailies::status,EzDailiesDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Experimental · teleports to spawns and catches the shiny ones",
-            ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show),
+            ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
         new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",
-            ShinyScanner::enabled,ShinyScanner::status,ShinyScanner::show),
+            ShinyScanner::enabled,ShinyScanner::status,ShinyScanner::show,Display.DEDICATED),
         new Task("Battles","auto-raid.png",false,true,"Auto-Raid","Joins nearby raids of the tiers and bosses you pick",
             AutoRaid::running,AutoRaid::status,AutoRaidDialog::show),
         new Task("Battles","auto-rocket.png",false,true,"Auto Rocket","Battles Team GO Rocket at nearby PokéStops",
@@ -68,7 +76,7 @@ public final class AutomationPanel {
         new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
             StampRally::running,StampRally::status,StampRallyDialog::show),
         new Task("Exploring","auto-incense.png",false,true,"Daily Incense Session","Walks a straight line while Daily Adventure Incense is active",
-            OneShotAutomation::incenseRunning,OneShotAutomation::incenseStatus,AutomationPanel::showIncense),
+            OneShotAutomation::incenseRunning,OneShotAutomation::incenseStatus,AutomationPanel::showIncense,Display.INCENSE),
         new Task("Gyms, Friends & Pokémon","auto-gym-feed.png",false,false,"Remote Gym Feeding","Feeds the gyms you defend with surplus berries",
             OneShotAutomation::remoteFeedRunning,OneShotAutomation::remoteFeedStatus,AutomationPanel::showRemoteFeed),
         new Task("Gyms, Friends & Pokémon","auto-gifts.png",false,false,"Send & Open Gifts","Sends gifts to friends, then opens the ones you received",
@@ -76,7 +84,7 @@ public final class AutomationPanel {
         new Task("Gyms, Friends & Pokémon","auto-friends.png",false,false,"Friends","Add or prune friends",
             Friends::running,Friends::status,FriendsDialog::show),
         new Task("Gyms, Friends & Pokémon","auto-trade.png",false,false,"Trade","Trades tagged Pokémon between your accounts",
-            Trade::running,Trade::status,TradeDialog::show),
+            Trade::running,Trade::status,TradeDialog::show,Display.TRADE),
         new Task("Gyms, Friends & Pokémon","auto-evolve.png",false,false,"Mass Evolve","Evolves a tagged group of Pokémon",
             BatchEvolutionSettings::running,BatchEvolutionSettings::progress,BatchEvolutionSettings::show)
     };
@@ -211,18 +219,36 @@ public final class AutomationPanel {
         };
     }
 
-    /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
-    public static void showRunning(Activity activity) {
-        if (Trade.overlayVisible()) TradeDialog.show(activity);
-        else if (EzDailies.running()) EzDailiesDialog.show(activity);
-        else if (AutoRaid.running()) AutoRaidDialog.show(activity);
-        else if (AutoRocket.running()) AutoRocketDialog.show(activity);
-        else if (AutoMax.running()) AutoMaxDialog.show(activity);
-        else if (AutoGym.running()) AutoGymDialog.show(activity);
-        else if (StampRally.running()) StampRallyDialog.show(activity);
-        else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
-        else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
-        else show(activity);
+    /** Keep the tap target with the text that was actually shown, including a just-finished task. */
+    static final class Status {
+        final String text;
+        private final Consumer<Activity> action;
+        Status(String text,Consumer<Activity> action){this.text=text;this.action=action;}
+        void open(Activity activity){
+            if(!activity.isFinishing()&&!activity.isDestroyed())action.accept(activity);
+        }
+    }
+
+    static Status overlay(){
+        Task first=null,recent=null;
+        int count=0;
+        for(Task task:TASKS){
+            if(task.running.getAsBoolean()){
+                count++;
+                if(first==null && task.display!=Display.DEDICATED)first=task;
+            }else if(task.display==Display.TRADE && Trade.overlayVisible())recent=task;
+            else if(task.display==Display.INCENSE && OneShotAutomation.idleBlocked())recent=task;
+        }
+        if(first==null){
+            if(recent==null)return null;
+            first=recent;
+        }
+        String detail=first.display==Display.TRADE?Trade.overlayStatus():
+            first.display==Display.INCENSE?OneShotAutomation.overlayStatus():first.status.get();
+        String title=first.name;
+        if(detail!=null&&!detail.trim().isEmpty())title+=" · "+detail;
+        if(count>1 && first!=recent)return new Status(count+" running · View all\n"+title,AutomationPanel::showActive);
+        return new Status(title,first.open);
     }
 
     public static void showIncense(Activity activity) {
