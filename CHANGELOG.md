@@ -6,6 +6,7 @@
 
 - **Catch non-shiny too** (Shiny Sniper): Catch every match, shiny or not. Pick your species to snipe just those. Zorua can be sniped this way too.
 - **Nearby Power Spots** (VGP+): Collects Max Particles from Power Spots within 30 m, without opening them.
+- **Quick menu:** New **Icons only** display option.
 
 ### Improvements & fixes
 
