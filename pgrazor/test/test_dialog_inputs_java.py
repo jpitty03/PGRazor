@@ -46,7 +46,23 @@ class DialogInputTests(unittest.TestCase):
             'android/app/Dialog.java': '''package android.app; public class Dialog {
                 public boolean showing=true;public interface Listener{void dismiss(Dialog d);}private Listener listener;
                 public boolean isShowing(){return showing;}public void setOnDismissListener(Listener l){listener=l;}
+                public android.view.Window getWindow(){return new android.view.Window();}
                 public void dismiss(){if(showing){showing=false;listener.dismiss(this);}}}''',
+            'android/app/AlertDialog.java': '''package android.app; public class AlertDialog extends Dialog {
+                public android.content.Context getContext(){return new android.content.Context();}}''',
+            'android/view/View.java': '''package android.view; public class View {
+                public interface OnAttachStateChangeListener{void onViewAttachedToWindow(View v);void onViewDetachedFromWindow(View v);}
+                public void addOnAttachStateChangeListener(OnAttachStateChangeListener l){}
+                public void removeOnAttachStateChangeListener(OnAttachStateChangeListener l){}
+                public boolean post(Runnable r){r.run();return true;}}''',
+            'android/view/ViewGroup.java': '''package android.view; public class ViewGroup extends View {
+                public static class LayoutParams {public static final int MATCH_PARENT=-1;public int width,height;}}''',
+            'android/view/Window.java': '''package android.view; public class Window {
+                public View getDecorView(){return new View();}
+                public ViewGroup.LayoutParams getAttributes(){return new ViewGroup.LayoutParams();}
+                public View findViewById(int id){return null;}}''',
+            'dev/pgrazor/MapTheme.java': '''package dev.pgrazor; class MapTheme {
+                static void styleDialog(android.app.AlertDialog dialog){}}''',
             'dev/pgrazor/DialogInputsTest.java': '''package dev.pgrazor;
                 import android.app.*;
                 public class DialogInputsTest {
