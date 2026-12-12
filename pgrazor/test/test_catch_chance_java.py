@@ -5,12 +5,12 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
-from test_control_java import java_tools
+from test_control_java import android_sdk_path, java_tools
 ROOT = Path(__file__).resolve().parents[1]
 class CatchChanceJavaTests(unittest.TestCase):
     def test_overlay_text(self):
         compiler, runtime = java_tools()
-        sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
+        sdk = android_sdk_path()
         json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
         if not json_sources:
             self.skipTest('Android SDK JSON sources unavailable')
