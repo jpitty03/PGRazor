@@ -5,6 +5,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
@@ -56,6 +57,8 @@ final class MapTheme {
             TextView t = (TextView)view;
             t.setTextColor(new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{muted(), ink()}));
             t.setLinkTextColor(accent()); // keep the OpenStreetMap attribution link legible and tappable
+            t.setTypeface(Typeface.create(view instanceof Button || view instanceof CompoundButton
+                ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
         }
         if (view instanceof Button && !(view instanceof CompoundButton)) {
             view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x2845e1ba), rounded(c, dark() ? 0xff202b39 : 0xffedf2f6, 9), null));
@@ -73,7 +76,10 @@ final class MapTheme {
     static void styleButtons(AlertDialog dialog) {
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
             Button b = dialog.getButton(which);
-            if (b != null) { b.setTextColor(accent()); b.setAllCaps(false); }
+            if (b != null) {
+                b.setTextColor(accent()); b.setAllCaps(false);
+                b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            }
         }
     }
 

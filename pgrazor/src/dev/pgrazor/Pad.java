@@ -36,7 +36,7 @@ public final class Pad {
     // Boolean settings use proper switches.
     private Switch locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, spawnSwitch, autoTransferSwitch,
         quickSpinSwitch, berrySwitch, quickSummarySwitch, curveSwitch, arSwitch, ivCatchSwitch, ivOwnedSwitch;
-    private TextView quickSummaryLabel, vgpStatus;
+    private TextView quickSummaryLabel, vgpStatus, panelTitle;
     private final CheckBox[] vgpChoices=new CheckBox[3];
     private CheckBox vgpCooldownStop;
     // Status / caption lines (muted, readiness driven).
@@ -66,6 +66,7 @@ public final class Pad {
     private void styleTree(View view){
         if(view instanceof TextView){TextView t=(TextView)view;
             t.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{muted(),ink()}));
+            t.setTypeface(Typeface.create(view instanceof Button||view instanceof CompoundButton?"sans-serif-medium":"sans-serif",Typeface.NORMAL));
             if(!(view instanceof Button))t.setPadding(dp(4),dp(3),dp(4),dp(3));
         }
         if(view instanceof Button){TextView t=(TextView)view;t.setTextSize(14);t.setMinHeight(dp(48));t.setPadding(dp(10),dp(6),dp(10),dp(6));t.setGravity(Gravity.CENTER_VERTICAL|Gravity.START);
@@ -80,7 +81,8 @@ public final class Pad {
     }
     private void applyTheme(){
         panel.setBackgroundColor(surface());styleTree(panel);
-        for(TextView head:sectionHeads){head.setTextColor(accent());head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);}
+        for(TextView head:sectionHeads){head.setTextColor(accent());head.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));}
+        if(panelTitle!=null)panelTitle.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));
         for(TextView c:captions)c.setTextColor(muted());
         for(LinearLayout card:sectionCards){
             GradientDrawable bg=rounded(Control.darkTheme()?0xff101e38:0xffedf3f8,16);
@@ -211,9 +213,9 @@ public final class Pad {
         // Full-screen settings header with theme and close controls.
         LinearLayout header = new LinearLayout(host); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout heading = new LinearLayout(host); heading.setOrientation(LinearLayout.VERTICAL);
-        TextView title = text("Menu y Opciones", 25, accent()); title.setTypeface(Typeface.DEFAULT,Typeface.BOLD); title.setPadding(dp(4), dp(4), 0, 0); sectionHeads.add(title);
+        panelTitle = text("Menu y Opciones", 25, accent()); panelTitle.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL)); panelTitle.setPadding(dp(4), dp(4), 0, 0); sectionHeads.add(panelTitle);
         TextView subtitle = text("Ajustes del Port, Mods y Herramientas", 12, muted()); subtitle.setPadding(dp(4), dp(2), 0, dp(6)); captions.add(subtitle);
-        heading.addView(title); heading.addView(subtitle);
+        heading.addView(panelTitle); heading.addView(subtitle);
         header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         themeIcon = new ThemeIcon(host); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());applyTheme();});

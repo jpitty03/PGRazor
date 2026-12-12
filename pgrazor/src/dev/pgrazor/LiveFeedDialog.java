@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
@@ -267,10 +269,11 @@ public final class LiveFeedDialog {
 
             LinearLayout toolbar = new LinearLayout(ui);
             toolbar.setOrientation(LinearLayout.HORIZONTAL);
+            toolbar.setPadding(0, dp(3), 0, dp(5));
             Button logout = button("Log out"), refresh = button("Refresh"), filterBtn = button("Filters");
-            toolbar.addView(logout, new LinearLayout.LayoutParams(0, dp(44), 1));
-            toolbar.addView(refresh, new LinearLayout.LayoutParams(0, dp(44), 1));
-            toolbar.addView(filterBtn, new LinearLayout.LayoutParams(0, dp(44), 1));
+            addToolbarButton(toolbar, logout);
+            addToolbarButton(toolbar, refresh);
+            addToolbarButton(toolbar, filterBtn);
             root.addView(toolbar);
             logout.setOnClickListener(v -> logout());
             refresh.setOnClickListener(v -> requestFetch());
@@ -279,13 +282,17 @@ public final class LiveFeedDialog {
             // Feed source tabs: Nearby viewport vs the account's My Shinies list.
             LinearLayout tabRow = new LinearLayout(ui);
             tabRow.setOrientation(LinearLayout.HORIZONTAL);
+            tabRow.setPadding(dp(4), dp(4), dp(4), dp(4));
+            tabRow.setBackground(rounded(MapTheme.dark() ? 0xff101e38 : 0xffe6edf2, 14));
             final String[] tabs = {"Nearby", "My Shinies"};
             tabButtons = new Button[2];
             for (int i = 0; i < 2; i++) {
                 final boolean shinies = i == 1;
                 Button b = segButton(tabs[i]);
                 b.setOnClickListener(v -> selectTab(shinies));
-                tabRow.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
+                LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(0, dp(42), 1);
+                tabLp.setMargins(dp(2), 0, dp(2), 0);
+                tabRow.addView(b, tabLp);
                 tabButtons[i] = b;
             }
             root.addView(tabRow);
@@ -296,7 +303,9 @@ public final class LiveFeedDialog {
                 root.addView(caption);
             } else {
                 TextView around = label("Around current location", 13);
-                around.setPadding(0, dp(6), 0, dp(2));
+                around.setTextSize(14);
+                around.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                around.setPadding(dp(2), dp(12), 0, dp(5));
                 root.addView(around);
 
                 // Categories: a compact horizontally scrollable segmented control.
@@ -304,12 +313,15 @@ public final class LiveFeedDialog {
                 catScroll.setHorizontalScrollBarEnabled(false);
                 LinearLayout catRow = new LinearLayout(ui);
                 catRow.setOrientation(LinearLayout.HORIZONTAL);
+                catRow.setPadding(0, dp(2), 0, dp(3));
                 catButtons = new Button[CATEGORIES.length];
                 for (int i = 0; i < CATEGORIES.length; i++) {
                     final int index = i;
                     Button b = segButton(CATEGORIES[i]);
                     b.setOnClickListener(v -> selectCategory(index));
-                    catRow.addView(b, new LinearLayout.LayoutParams(-2, dp(40)));
+                    LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(-2, dp(38));
+                    chipLp.setMargins(0, 0, dp(6), 0);
+                    catRow.addView(b, chipLp);
                     catButtons[i] = b;
                 }
                 catScroll.addView(catRow);
@@ -318,13 +330,17 @@ public final class LiveFeedDialog {
                 LinearLayout radiusRow = new LinearLayout(ui);
                 radiusRow.setOrientation(LinearLayout.HORIZONTAL);
                 radiusRow.setGravity(Gravity.CENTER_VERTICAL);
-                radiusRow.addView(label("Radius", 13), new LinearLayout.LayoutParams(dp(58), -2));
+                TextView radiusLabel = label("Radius", 13);
+                radiusLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                radiusRow.addView(radiusLabel, new LinearLayout.LayoutParams(dp(58), -2));
                 radiusButtons = new Button[RADII.length];
                 for (int i = 0; i < RADII.length; i++) {
                     final int index = i;
                     Button b = segButton(RADIUS_LABELS[i]);
                     b.setOnClickListener(v -> selectRadius(index));
-                    radiusRow.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
+                    LinearLayout.LayoutParams radiusLp = new LinearLayout.LayoutParams(0, dp(38), 1);
+                    radiusLp.setMargins(dp(3), 0, dp(3), 0);
+                    radiusRow.addView(b, radiusLp);
                     radiusButtons[i] = b;
                 }
                 root.addView(radiusRow);
@@ -336,6 +352,9 @@ public final class LiveFeedDialog {
 
             FrameLayout listHolder = new FrameLayout(ui);
             ListView list = new ListView(ui);
+            list.setBackgroundColor(MapTheme.surface());
+            list.setDivider(new ColorDrawable(MapTheme.surface()));
+            list.setDividerHeight(dp(7));
             list.setAdapter(adapter);
             list.setOnItemClickListener((parent, view, pos, id) -> {
                 if (pos >= 0 && pos < visible.size()) openDetails(visible.get(pos));
@@ -438,14 +457,13 @@ public final class LiveFeedDialog {
             if (buttons == null) return;
             for (int i = 0; i < buttons.length; i++) {
                 boolean on = i == selected;
-                buttons[i].setTextColor(on ? MapTheme.accent() : MapTheme.ink());
-                buttons[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
-                GradientDrawable bg = new GradientDrawable();
-                bg.setCornerRadius(dp(11));
-                bg.setColor(on ? 0xff142441 : 0xff0b1731);
-                bg.setStroke(dp(on ? 1 : 1), on ? MapTheme.accent() : 0xff496078);
+                boolean sourceTab = buttons == tabButtons;
+                buttons[i].setTextColor(on ? (MapTheme.dark() ? 0xff071226 : Color.WHITE) : MapTheme.ink());
+                buttons[i].setTypeface(Typeface.create(on || sourceTab ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
+                GradientDrawable bg = rounded(on ? MapTheme.accent()
+                    : sourceTab ? Color.TRANSPARENT : (MapTheme.dark() ? 0xff172844 : 0xfff1f5f8), 11);
                 buttons[i].setBackground(new RippleDrawable(
-                    ColorStateList.valueOf(0x3345beeb), bg, new GradientDrawable()));
+                    ColorStateList.valueOf(0x3345beeb), bg, rounded(MapTheme.accent(), 11)));
             }
         }
 
@@ -637,8 +655,12 @@ public final class LiveFeedDialog {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            int pad = dp(10);
+            int pad = dp(12);
             row.setPadding(pad, pad, pad, pad);
+            GradientDrawable rowBackground = rounded(MapTheme.dark() ? 0xff101e38 : 0xfff1f5f8, 14);
+            rowBackground.setStroke(dp(1), MapTheme.dark() ? 0xff223754 : 0xffdfe7ee);
+            row.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x2245beeb), rowBackground, rounded(MapTheme.accent(), 14)));
             // A 44dp aspect-fit icon; a lettered oval sits behind it and only shows when the bundled
             // asset is missing, so a recycled row never leaks the previous entry's glyph or sprite.
             FrameLayout iconHolder = new FrameLayout(context);
@@ -660,9 +682,13 @@ public final class LiveFeedDialog {
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
             h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
+            h.title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
+            h.subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             text.addView(h.title); text.addView(h.subtitle);
-            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
+            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1);
+            textLp.rightMargin = dp(4);
+            row.addView(text, textLp);
             row.setTag(h);
             h.view = row;
             return h;
@@ -804,17 +830,24 @@ public final class LiveFeedDialog {
         // ------------------------------------------------------------------ view helpers
 
         private int dp(float v) { return Math.round(v * activity.getResources().getDisplayMetrics().density); }
-        private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); return v; }
-        private Button button(String text) { Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13.5f); return b; }
+        private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); return v; }
+        private Button button(String text) { Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13.5f); b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return b; }
+        private void addToolbarButton(LinearLayout toolbar, Button button) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
+            lp.setMargins(dp(3), 0, dp(3), 0);
+            toolbar.addView(button, lp);
+        }
+        private GradientDrawable rounded(int color, int radius) {
+            GradientDrawable d = new GradientDrawable();
+            d.setColor(color); d.setCornerRadius(dp(radius)); return d;
+        }
         private Button segButton(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13);
-            b.setPadding(dp(10), 0, dp(10), 0); b.setMinWidth(dp(52)); b.setMinHeight(dp(40));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(11));
-            bg.setColor(0xff0b1731);
-            bg.setStroke(dp(1), 0xff496078);
+            b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            b.setPadding(dp(12), 0, dp(12), 0); b.setMinWidth(dp(52)); b.setMinHeight(dp(38));
+            GradientDrawable bg = rounded(MapTheme.dark() ? 0xff172844 : 0xfff1f5f8, 11);
             b.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x3345beeb), bg, new GradientDrawable()));
+                ColorStateList.valueOf(0x3345beeb), bg, rounded(MapTheme.accent(), 11)));
             b.setTextColor(MapTheme.ink());
             return b;
         }
