@@ -137,7 +137,7 @@ public final class WorldMapDialog {
         AlertDialog dialog = builder.create();
         DialogLifecycle.bind(activity, dialog, () -> { if(routes!=null)routes.close(); places.close(); map.close(); });
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
+            MapTheme.fullScreen(dialog, true); MapTheme.styleOverlay(layout); MapTheme.styleButtons(dialog);
             if(routes!=null)routes.attach(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if(routes!=null && routes.editing) { routes.start(); return; }
@@ -148,6 +148,7 @@ public final class WorldMapDialog {
             });
         });
         dialog.show();
+        MapTheme.styleTranslucentDialog(activity, dialog);
         return dialog;
     }
 
@@ -224,6 +225,7 @@ public final class WorldMapDialog {
                 clear.setOnClickListener(v -> {draft.clear();refresh();dialog.dismiss();});
             });
             dialog.show();
+            MapTheme.styleTranslucentDialog(activity, dialog);
         }
         void start() {
             if(draft.size()<2 || draft.size()>LIMIT)return;
@@ -252,6 +254,7 @@ public final class WorldMapDialog {
             dialogs.add(dialog);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
             dialog.show();
+            MapTheme.styleTranslucentDialog(activity, dialog);
         }
         void openLibrary() {
             if (closed) return;
@@ -678,7 +681,7 @@ public final class WorldMapDialog {
             String[] labels=new String[hits.size()];for(int i=0;i<labels.length;i++)labels[i]=poiShortLabel(hits.get(i));
             AlertDialog chooser=new AlertDialog.Builder(dialogContext).setTitle("Nearby here ("+hits.size()+")")
                 .setItems(labels,(d,which)->showPoiDetails(hits.get(which))).setNegativeButton("Close",null).create();
-            registerPoiDialog(chooser);chooser.show();
+            registerPoiDialog(chooser);chooser.show();MapTheme.styleTranslucentDialog((Activity)getContext(),chooser);
         }
         private String poiShortLabel(JSONObject point){
             long now=System.currentTimeMillis();
@@ -704,7 +707,7 @@ public final class WorldMapDialog {
                 main.postDelayed(refresh[0],1000);
             };
             dialog.setOnDismissListener(d->{poiDialogs.remove(dialog);main.removeCallbacks(refresh[0]);});
-            poiDialogs.add(dialog);dialog.show();refresh[0].run();
+            poiDialogs.add(dialog);dialog.show();MapTheme.styleTranslucentDialog((Activity)getContext(),dialog);refresh[0].run();
         }
         private JSONObject findPoi(String id){
             for(int i=0;i<pois.length();i++){JSONObject point=pois.optJSONObject(i);if(point!=null&&id.equals(point.optString("id")))return point;}

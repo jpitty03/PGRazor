@@ -3,6 +3,7 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.text.InputType;
 import android.view.ContextThemeWrapper;
 import android.widget.EditText;
@@ -71,12 +72,17 @@ public final class QuickLocationDialogs {
     }
 
     private static void show(Activity activity,AlertDialog dialog){
-        DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        DialogLifecycle.bind(activity,dialog,null);
+        dialog.show();
+        MapTheme.styleTranslucentDialog(activity, dialog);
     }
 
     private static EditText input(Context ctx, String hint) {
         EditText e = new EditText(ctx); e.setSingleLine(true); e.setHint(hint);
         e.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL | InputType.TYPE_NUMBER_FLAG_SIGNED);
+        e.setTextColor(MapTheme.ink());
+        e.setHintTextColor(MapTheme.muted());
+        e.setBackgroundTintList(ColorStateList.valueOf(MapTheme.accent()));
         return e;
     }
     private static Context themed(Activity a) {

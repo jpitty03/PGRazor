@@ -104,12 +104,13 @@ public final class LiveFeedFilterDialog {
                 .create();
             if (sink != null) sink.track(dialog);
             dialog.setOnShowListener(d -> {
-                MapTheme.style(scroll); MapTheme.styleButtons(dialog);
+                MapTheme.styleContent(scroll); MapTheme.styleButtons(dialog);
                 refreshSpeciesMode();
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> onApplyClicked());
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> onResetClicked());
             });
             dialog.show();
+            MapTheme.styleTranslucentDialog(activity, dialog);
         }
 
         // ------------------------------------------------------------------ content
@@ -138,7 +139,7 @@ public final class LiveFeedFilterDialog {
                 pvpSection();
                 shiniesSection();
             }
-            MapTheme.style(content);
+            MapTheme.styleContent(content);
             refreshSpeciesMode();
         }
 
@@ -340,8 +341,9 @@ public final class LiveFeedFilterDialog {
                 .setNegativeButton("Cancel", null)
                 .create();
             if (sink != null) sink.track(picker);
-            picker.setOnShowListener(d -> { MapTheme.style(body); MapTheme.styleButtons(picker); });
+            picker.setOnShowListener(d -> { MapTheme.styleContent(body); MapTheme.styleButtons(picker); });
             picker.show();
+            MapTheme.styleTranslucentDialog(activity, picker);
         }
 
         private final class SpeciesAdapter extends BaseAdapter {
@@ -453,8 +455,9 @@ public final class LiveFeedFilterDialog {
                 } catch (JSONException e) { toast("Couldn't save that preset."); }
             });
 
-            manager.setOnShowListener(d -> { MapTheme.style(body); MapTheme.styleButtons(manager); rebuild[0].run(); });
+            manager.setOnShowListener(d -> { MapTheme.styleContent(body); MapTheme.styleButtons(manager); rebuild[0].run(); });
             manager.show();
+            MapTheme.styleTranslucentDialog(activity, manager);
         }
 
         private JSONObject readPresets() {

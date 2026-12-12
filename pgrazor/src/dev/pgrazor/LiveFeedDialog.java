@@ -139,7 +139,7 @@ public final class LiveFeedDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            MapTheme.fullScreen(dialog, true);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             render();
@@ -154,7 +154,7 @@ public final class LiveFeedDialog {
             root.removeAllViews();
             feedStatus = null; catButtons = radiusButtons = tabButtons = null;
             if (showingLogin) buildLogin(); else buildFeed();
-            MapTheme.style(root);
+            MapTheme.styleOverlay(root);
             if (!showingLogin) highlightAll();
         }
 
@@ -352,6 +352,7 @@ public final class LiveFeedDialog {
 
             FrameLayout listHolder = new FrameLayout(ui);
             ListView list = new ListView(ui);
+            list.setBackgroundColor(Color.TRANSPARENT);
             list.setBackgroundColor(MapTheme.surface());
             list.setDivider(new ColorDrawable(MapTheme.surface()));
             list.setDividerHeight(dp(7));
@@ -733,12 +734,13 @@ public final class LiveFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                MapTheme.style(body); MapTheme.styleButtons(detail);
+                MapTheme.styleContent(body); MapTheme.styleButtons(detail);
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
                 teleport.setOnClickListener(v -> applyMove(e, true, detail));
             });
             detail.show();
+            MapTheme.styleTranslucentDialog(activity, detail);
         }
 
         /** Walk/Teleport only after a fresh validity, readiness and foreground check. */

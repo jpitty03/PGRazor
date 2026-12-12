@@ -61,6 +61,7 @@ public final class Pad {
     private int ink(){return Control.darkTheme()?Color.rgb(235,241,246):Color.rgb(25,35,47);}
     private int muted(){return Control.darkTheme()?Color.rgb(137,158,184):Color.rgb(88,105,121);}
     private int surface(){return Control.darkTheme()?Color.rgb(7,18,38):Color.rgb(249,251,253);}
+    private int overlaySurface(){return Control.darkTheme()?0xd9071226:0xe6f9fbfd;}
     private int accent(){return Control.darkTheme()?Color.rgb(69,190,235):Color.rgb(0,116,92);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private void styleTree(View view){
@@ -80,7 +81,7 @@ public final class Pad {
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)styleTree(group.getChildAt(i));}
     }
     private void applyTheme(){
-        panel.setBackgroundColor(surface());styleTree(panel);
+        panel.setBackgroundColor(overlaySurface());styleTree(panel);
         for(TextView head:sectionHeads){head.setTextColor(accent());head.setTypeface(Typeface.create("sans-serif-medium",Typeface.NORMAL));}
         if(panelTitle!=null)panelTitle.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));
         for(TextView c:captions)c.setTextColor(muted());
@@ -194,7 +195,7 @@ public final class Pad {
         TextView status=new TextView(activity);status.setText(Control.itemStatus());form.addView(status);
         AlertDialog dialog=new AlertDialog.Builder(dialogContext()).setTitle("Auto-transfer inventory items").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save & apply",null).create();
         final Runnable[] poll=new Runnable[1];poll[0]=()->{if(!dialog.isShowing())return;populate.run();status.setText(Control.itemStatus());handler.postDelayed(poll[0],1000);};
-        dialog.setOnDismissListener(d->handler.removeCallbacks(poll[0]));dialog.show();styleTree(form);handler.post(poll[0]);
+        dialog.setOnDismissListener(d->handler.removeCallbacks(poll[0]));dialog.show();styleTree(form);MapTheme.styleTranslucentDialog(activity,dialog);handler.post(poll[0]);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{StringBuilder rules=new StringBuilder(),all=new StringBuilder();for(java.util.Map.Entry<Integer,EditText> e:inputs.entrySet()){int cap;try{cap=Integer.parseInt(e.getValue().getText().toString().trim());if(cap<0||cap>100000)throw new NumberFormatException();}catch(NumberFormatException invalid){e.getValue().setError("Enter 0 to 100000");return;}String rule=e.getKey()+":"+cap+";";all.append(rule);if(boxes.get(e.getKey()).isChecked())rules.append(rule);}
             Control.saveItemRules(enabled.isChecked(),rules.toString(),all.toString());dialog.dismiss();refresh();});
     }
@@ -573,7 +574,7 @@ public final class Pad {
                 Control.saveState();
                 Control.event("coordinates-set", check.latitude + "," + check.longitude + " speed=" + check.speedKmh); refresh(); dialog.dismiss();
             } catch (IllegalArgumentException error) { speed.setError("Enter valid coordinates and speed (0.5–30)."); }
-        })); dialog.show();styleTree(form);
+        })); dialog.show();styleTree(form);MapTheme.styleTranslucentDialog(activity,dialog);
     }
     /** Shared World map handler for both the settings list and the quick menu Map row. */
     private void openWorldMap() {

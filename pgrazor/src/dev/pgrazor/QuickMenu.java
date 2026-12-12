@@ -118,14 +118,14 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        card.setBackground(rounded(surface(), 18));
+        card.setBackground(rounded(Control.darkTheme() ? 0xd909122a : 0xe6f9fbfd, 18));
         for (int i = 0; i < rowViews.size(); i++) {
             GradientDrawable base = rounded(rowEnabled.get(i)
                 ? (Control.darkTheme() ? 0xff172844 : 0xffedf3f8)
                 : (Control.darkTheme() ? 0xff101e33 : 0xffe7edf2), 12);
             base.setStroke(dp(1), rowEnabled.get(i) ? accent() : muted());
             rowViews.get(i).setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x3345e1ba), base, rounded(accent(), 12)));
+                ColorStateList.valueOf(0x3345beeb), base, rounded(accent(), 12)));
             LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowViews.get(i).getLayoutParams();
             lp.setMargins(0, dp(i == 0 ? 0 : 5), 0, 0);
         }
@@ -137,7 +137,7 @@ public final class QuickMenu {
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }
     private int ink() { return Control.darkTheme() ? Color.rgb(235, 241, 246) : Color.rgb(25, 35, 47); }
-    private int muted() { return Control.darkTheme() ? Color.rgb(154, 171, 187) : Color.rgb(88, 105, 121); }
+    private int muted() { return Control.darkTheme() ? Color.rgb(137, 158, 184) : Color.rgb(88, 105, 121); }
     private int accent() { return Control.darkTheme() ? Color.rgb(69, 190, 235) : Color.rgb(0, 116, 92); }
     private int surface() { return Control.darkTheme() ? Color.rgb(9, 18, 42) : Color.rgb(249, 251, 253); }
     private GradientDrawable rounded(int color, int radius) {
