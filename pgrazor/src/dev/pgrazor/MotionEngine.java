@@ -247,7 +247,7 @@ public final class MotionEngine {
         return 0;
     }
 
-    private static double[] unit(double latitude, double longitude) {
+    static double[] unit(double latitude, double longitude) {
         double lat = Math.toRadians(latitude), lon = Math.toRadians(longitude), cosine = Math.cos(lat);
         return new double[]{cosine*Math.cos(lon), cosine*Math.sin(lon), Math.sin(lat)};
     }

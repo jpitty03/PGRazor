@@ -39,13 +39,6 @@ import java.util.Locale;
 /** In-activity map picker. Merely browsing/selecting does not change location. */
 public final class WorldMapDialog {
     /**
-     * A GPX route imported or picked for the route builder. The system file picker pauses the host
-     * and dismisses this dialog, so the choice is stashed here and restored as the draft when the
-     * route builder is reopened. Cleared when the route is started or the draft is cleared.
-     */
-    static volatile GpxRoute pendingRoute;
-
-    /**
      * How the walking route's stops are numbered on the map: a GPX route started part-way keeps its own
      * stop numbers. Valid only for the engine route generation it was noted for.
      */
@@ -82,6 +75,11 @@ public final class WorldMapDialog {
     }
 
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
+        return show(activity,latitude,longitude,listener,walk,route,null);
+    }
+
+    private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
+                                    DestinationListener walk,RouteListener route,GpxRoute incoming) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = MapTheme.wrap(activity);
@@ -193,14 +191,15 @@ public final class WorldMapDialog {
         if (walkHere != null) walkHere.setOnClickListener(v -> places.walk.teleport(map.latitude, map.longitude));
         map.poiLayer.setDestinationActions(walk == null ? null : places.walk::teleport, confirm);
 
-        RouteUi routes = route == null ? null : new RouteUi(activity, ui, map, routeMode, editor, hint, route);
+        RouteUi routes = route == null ? null : new RouteUi(activity, ui, map, routeMode, navigation, editor, hint, route);
         if (routes != null) {
-            routes.reopen = () -> WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, listener, walk, route);
+            routes.reopen = chosen -> WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, listener, walk, route, chosen);
             routes.teleport = listener;
             routes.onMode = () -> card.setVisibility(!routes.editing && map.hasSelection ? View.VISIBLE : View.GONE);
         }
         map.onSelection = () -> {
             details.setVisibility(map.selectedPoi == null ? View.GONE : View.VISIBLE);
+            if (routes != null) routes.updateAdd();
             previous.setVisibility(map.history.isEmpty() ? View.GONE : View.VISIBLE);
             card.setVisibility(map.hasSelection && (routes == null || !routes.editing) ? View.VISIBLE : View.GONE);
         };
@@ -220,7 +219,7 @@ public final class WorldMapDialog {
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog);
             MapTheme.style(layout);
-            if (routes != null) routes.attach(dialog);
+            if (routes != null) routes.attach(dialog,incoming);
         });
         dialog.show();
         return dialog;
@@ -333,149 +332,302 @@ public final class WorldMapDialog {
 
     /** Route editing uses a floating panel above the map. */
     private static final class RouteUi {
-        /** Manual builder cap; imported GPX routes may be larger, up to {@link #MAX}. */
-        static final int LIMIT=50;
-        static final int MAX=GpxCodec.MAX_POINTS;
+        private static final int UNDO_LIMIT=20;
+        private static final java.util.concurrent.ExecutorService IO=java.util.concurrent.Executors.newSingleThreadExecutor();
         final Activity activity;
         final Context ui;
         final MapView map;
-        final View mode;
-        final LinearLayout editor, tools, options;
-        final Button add,undo,stops,start;
+        final View mode,navigation;
+        final LinearLayout editor,tools,options;
+        final Button add,undo,stops,start,clear,gpx,nearest;
+        boolean sorting;
         Runnable onMode;
         final TextView hint;
         final CheckBox loop;
         final RouteListener listener;
-        final List<double[]> draft=new ArrayList<>();
         final List<AlertDialog> dialogs=new ArrayList<>();
+        final java.util.ArrayDeque<RouteDraft> history=new java.util.ArrayDeque<>();
+        RouteDraft draft=RouteDraft.EMPTY;
+        RouteDraftStore store;
         AlertDialog parent;
-        boolean editing;
-        /** The current draft came from a GPX import/selection, so it may exceed the manual LIMIT. */
-        boolean imported;
-        String routeName="Route";
-        Runnable reopen;
-        /** The map's own teleport, used by "Teleport to the beginning". */
+        boolean editing,loading,loaded,closed;
+        String saveStatus="";
+        volatile int revision;
+        java.util.function.Consumer<GpxRoute> reopen;
         DestinationListener teleport;
-        boolean closed;
-        /** Redraws the route being walked (progress) while the map is open outside the builder. */
-        private final android.os.Handler ticker=new android.os.Handler(android.os.Looper.getMainLooper());
-        private final Runnable progress=new Runnable(){public void run(){if(closed)return;if(!editing)refresh();ticker.postDelayed(this,2000);}};
-        RouteUi(Activity activity, Context ui, MapView map, View mode, LinearLayout editor, TextView hint, RouteListener listener) {
-            this.activity=activity; this.ui=ui; this.map=map; this.mode=mode; this.editor=editor;
-            this.hint=hint; this.listener=listener;
-            editor.addView(hint);
-            tools=new LinearLayout(ui); editor.addView(tools);
-            add=action(tools,"Add stop"); undo=action(tools,"Undo"); stops=action(tools,"Stops");
-            Button gpx=action(tools,"GPX");
-            options=new LinearLayout(ui); editor.addView(options);
-            loop=new CheckBox(ui); loop.setText("Loop"); options.addView(loop);
-            Button clear=action(options,"Clear"); start=action(options,"Start route");
-            clear.setOnClickListener(v -> clearDraft()); start.setOnClickListener(v -> start());
-            mode.setOnClickListener(v -> {editing=!editing;if(editing)maybeLoadPending();refresh();});
-            add.setOnClickListener(v -> addStop()); undo.setOnClickListener(v -> undo());
+        final android.os.Handler ticker=new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable progress=new Runnable(){public void run(){if(closed)return;if(!editing)refresh();ticker.postDelayed(this,2000);}};
+
+        RouteUi(Activity activity, Context ui, MapView map, View mode, View navigation, LinearLayout editor, TextView hint, RouteListener listener) {
+            this.activity=activity;this.ui=ui;this.map=map;this.mode=mode;this.navigation=navigation;this.editor=editor;
+            this.hint=hint;this.listener=listener;
+            LinearLayout summary=new LinearLayout(ui);summary.setGravity(Gravity.CENTER_VERTICAL);
+            editor.addView(summary);summary.addView(hint,new LinearLayout.LayoutParams(0,-2,1));
+            nearest=button(ui,"Nearest next");
+            summary.addView(nearest,new LinearLayout.LayoutParams(dp(ui,104),dp(ui,48)));
+            nearest.setOnClickListener(v->suggestOrder());
+            tools=new LinearLayout(ui);editor.addView(tools);
+            add=action(tools,"Add stop");undo=action(tools,"Undo");stops=action(tools,"Stops");gpx=action(tools,"GPX");
+            options=new LinearLayout(ui);editor.addView(options);
+            loop=new CheckBox(ui);loop.setText("Loop");options.addView(loop);
+            clear=action(options,"Clear");start=action(options,"Start route");
+            clear.setOnClickListener(v -> confirmClear());start.setOnClickListener(v -> start());
+            mode.setOnClickListener(v -> {editing=!editing;if(editing&&!loaded&&!loading)load(null);refresh();});
+            add.setOnClickListener(v -> addStop());undo.setOnClickListener(v -> undo());
             stops.setOnClickListener(v -> showStops());
-            gpx.setOnClickListener(v -> GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen));
+            loop.setOnCheckedChangeListener((v,on)->{if(loaded && on!=draft.loop)edit(draft.loop(on));});
+            gpx.setOnClickListener(v -> GpxRouteDialog.menu(activity,draft::route,this::onGpxChosen));
         }
-        void attach(AlertDialog parent) {
-            this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
-            ticker.postDelayed(progress,2000);
-            // A route being walked is brought into view when the map opens on it.
+        void attach(AlertDialog parent,GpxRoute incoming) {
+            this.parent=parent;
+            if(incoming!=null){editing=true;load(incoming);}
+            refresh();ticker.postDelayed(progress,2000);
             MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
             if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}
         }
-        void refresh() {
-            if(draft.isEmpty())imported=false;
-            boolean big=draft.size()>LIMIT;
-            mode.setSelected(editing);
-            mode.setContentDescription(editing ? "Leave route builder without starting" : "Open route builder");
-            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
-            hint.setText(walked!=null ? walkedText(walked)
-                : !editing ? "Blue dot: you. Red pin: destination. Tap to select; drag to pan."
-                : big ? "GPX route: "+draft.size()+" stops. Tap Start to walk it in order."
-                : "Route: "+draft.size()+"/"+LIMIT+" stops. Tap map, then Add stop.");
-            editor.setVisibility(editing || walked!=null ? View.VISIBLE : View.GONE);
-            tools.setVisibility(editing ? View.VISIBLE : View.GONE);
-            options.setVisibility(editing ? View.VISIBLE : View.GONE);
-            stops.setText("Stops ("+draft.size()+")");
-            add.setEnabled(draft.size()<LIMIT); undo.setEnabled(!draft.isEmpty());
-            start.setEnabled(draft.size()>=(imported?1:2) && draft.size()<=MAX);
-            onMode.run();
-            if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(draft);
+        void load(GpxRoute incoming){
+            loading=true;
+            IO.execute(()->{
+                RouteDraft restored=RouteDraft.EMPTY;
+                boolean failed=false;
+                try{
+                    store=new RouteDraftStore(AccountProfiles.file(activity.getApplicationContext(),"pgrazor-gpx-routes-v1"));
+                    restored=store.load();
+                }catch(java.io.IOException|RuntimeException error){failed=true;}
+                RouteDraft result=restored;
+                String state=failed?"Draft unavailable":result.size()>0?"Restored":"";
+                ticker.post(()->{
+                    if(closed)return;
+                    loading=false;loaded=true;draft=result;saveStatus=state;
+                    refresh();
+                    if(incoming!=null)onGpxChosen(incoming);
+                    else if(editing && !map.hasSelection && draft.size()>0)fitDraft();
+                });
+            });
         }
-        /** "Route: 12 of 140 stops done · next stop 13 · 2.3 km left" for the route being walked. */
-        private String walkedText(MotionEngine.RouteSnapshot walked) {
+        void persist(RouteDraft snapshot){
+            int version=++revision;
+            saveStatus="Saving…";
+            IO.execute(()->{
+                if(version!=revision)return;
+                try{
+                    if(store==null)throw new java.io.IOException();
+                    store.save(snapshot);
+                    ticker.post(()->{
+                        if(closed||version!=revision)return;
+                        saveStatus=snapshot.size()==0?"":"Saved";
+                        if(editing)updateHint();
+                    });
+                }catch(java.io.IOException|RuntimeException error){
+                    ticker.post(()->{
+                        if(version!=revision)return;
+                        saveStatus="Not saved";
+                        if(!closed && editing)updateHint();
+                        Toast.makeText(activity.getApplicationContext(),snapshot.size()==0?
+                            "Could not clear the saved draft. It may reappear.":"Could not save this draft. Use GPX to save a copy.",Toast.LENGTH_LONG).show();
+                    });
+                }
+            });
+        }
+        void edit(RouteDraft next){
+            if(closed||!loaded||next==draft)return;
+            if(history.size()==UNDO_LIMIT)history.removeFirst();
+            history.addLast(draft);
+            apply(next);
+        }
+        void apply(RouteDraft next){
+            draft=next;
+            persist(next);
+            refresh();
+        }
+        void undo(){if(!closed && !history.isEmpty())apply(history.removeLast());}
+        void updateHint(){
+            String detail=loading?"Opening draft…":draft.size()==0?"Tap the map to choose a stop."
+                :draft.size()+" "+(draft.size()==1?"stop":"stops")+" · "+RouteStart.distance(draft.meters)+(draft.loop?" per lap":"");
+            hint.setText(saveStatus.isEmpty()?detail:detail+" · "+saveStatus);
+        }
+        void updateAdd(){add.setEnabled(loaded && map.hasSelection && draft.canAdd());}
+        void refresh(){
+            if(closed)return;
+            mode.setSelected(editing);
+            mode.setContentDescription(editing?"Leave route builder without starting":"Open route builder");
+            MotionEngine.RouteSnapshot walked=null;
+            if(editing)updateHint();
+            else synchronized(Control.engine){
+                walked=Control.engine.routeSnapshot();
+                if(walked!=null)hint.setText(walkedText(walked,Control.engine.routeProgress().remainingMeters));
+            }
+            editor.setVisibility(editing || walked!=null?View.VISIBLE:View.GONE);
+            tools.setVisibility(editing?View.VISIBLE:View.GONE);
+            options.setVisibility(editing?View.VISIBLE:View.GONE);
+            nearest.setVisibility(editing && draft.size()>1?View.VISIBLE:View.GONE);
+            nearest.setEnabled(!sorting);
+            loop.setChecked(draft.loop);
+            loop.setEnabled(loaded);gpx.setEnabled(loaded);
+            clear.setEnabled(draft.size()>0);stops.setEnabled(draft.size()>0);
+            updateAdd();undo.setEnabled(!history.isEmpty());start.setEnabled(draft.canStart());
+            onMode.run();
+            if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(editing?draft:RouteDraft.EMPTY);
+        }
+        private String walkedText(MotionEngine.RouteSnapshot walked,double remaining){
             int total=shownTotal(walked),done=walked.visited,first=shownStop(walked,0)-1;
             int doneShown=walked.looping?done:Math.min(total,first+done);
-            String next=walked.visited<walked.points.length?" · next stop "+shownStop(walked,walked.visited):"";
-            return "Walking a route: "+doneShown+" of "+total+" stops done"+next+" · "
-                +RouteStart.distance(Control.engine.routeProgress().remainingMeters)+" left. Gray stops are done.";
+            String next=done<walked.points.length?" · next stop "+shownStop(walked,done):"";
+            return doneShown+" of "+total+" stops done"+next+" · "+RouteStart.distance(remaining)+" left";
         }
-        void addStop() {
-            if(draft.size()>=LIMIT)return;
-            double lat=map.latitude,lon=map.longitude;
-            if(!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
-                Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return;
-            }
-            draft.add(new double[]{lat,lon});refresh();
+        void addStop(){
+            if(!loaded||!map.hasSelection)return;
+            try{edit(draft.add(map.latitude,map.longitude));}
+            catch(IllegalArgumentException invalid){Toast.makeText(activity,invalid.getMessage(),Toast.LENGTH_SHORT).show();}
         }
-        void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
-        void clearDraft() {draft.clear();imported=false;routeName="Route";WorldMapDialog.pendingRoute=null;refresh();}
-        void showStops() {
-            AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
-                .setNegativeButton("Close",null).setPositiveButton("Clear route",null);
-            if(draft.isEmpty())builder.setMessage("Select a destination on the map and tap Add stop. Add at least two stops before starting.");
-            AlertDialog dialog=builder.create();dialogs.add(dialog);
-            if(!draft.isEmpty()){
-                String[] rows=new String[draft.size()];
-                for(int i=0;i<rows.length;i++)rows[i]=String.format(Locale.US,"Stop %d\n%.6f, %.6f",i+1,draft.get(i)[0],draft.get(i)[1]);
-                ChoiceList.attach(dialog,rows,index -> {double[] stop=draft.get(index);map.select(stop[0],stop[1]);});
-            }
-            dialog.setOnDismissListener(d -> dialogs.remove(dialog));
-            dialog.setOnShowListener(d -> {
-                Button clear=dialog.getButton(AlertDialog.BUTTON_POSITIVE);clear.setEnabled(!draft.isEmpty());
-                clear.setOnClickListener(v -> {clearDraft();dialog.dismiss();});
+        void showStop(int index){map.select(draft.lat(index),draft.lon(index));}
+        void fitDraft(){
+            RouteDraft target=draft;
+            map.post(()->{
+                if(closed||!editing||draft!=target||draft.size()==0)return;
+                int[] pos=new int[2],origin=new int[2];
+                editor.getLocationInWindow(pos);map.getLocationInWindow(origin);
+                int top=dp(ui,88),bottom=pos[1]-origin[1]-dp(ui,24);
+                navigation.getLocationInWindow(pos);
+                bottom=Math.min(bottom,pos[1]-origin[1]-dp(ui,24));
+                if(bottom<=top)bottom=map.getHeight()-dp(ui,140);
+                map.fit(target,top,bottom);
             });
+        }
+        void present(AlertDialog dialog){
+            dialogs.add(dialog);
+            dialog.setOnDismissListener(d->dialogs.remove(dialog));
+            dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));
             dialog.show();
         }
-        /** Load a chosen GPX route as the current draft; it stays an explicit Start, never auto-walks. */
-        void onGpxChosen(GpxRoute route) {
-            WorldMapDialog.pendingRoute=route; // survive the picker round-trip / dialog dismissal
+        void confirmClear(){
+            present(new AlertDialog.Builder(ui).setTitle("Clear this draft?")
+                .setMessage("Remove "+draft.size()+" stops from the builder? Saved GPX routes stay in your library.")
+                .setNegativeButton("Keep draft",null).setPositiveButton("Clear",(d,i)->edit(RouteDraft.EMPTY)).create());
+        }
+        void onGpxChosen(GpxRoute route){
             if(route==null)return;
-            if(closed){if(reopen!=null)GpxRouteDialog.whenResumed(activity,reopen);return;}
-            routeName=route.name;
-            if(!editing)editing=true;
-            apply(route.points());
-            refresh();
-            if(!draft.isEmpty())map.select(draft.get(0)[0],draft.get(0)[1]); // bring the route into view
+            if(closed){GpxRouteDialog.whenResumed(activity,()->reopen.accept(route));return;}
+            editing=true;
+            Runnable replace=()->{
+                if(closed)return;
+                edit(RouteDraft.from(route,true,false));fitDraft();
+            };
+            if(draft.size()==0){replace.run();return;}
+            present(new AlertDialog.Builder(ui).setTitle("Replace this draft?")
+                .setMessage("Open “"+route.name+"” ("+route.size()+" stops) in place of your "+draft.size()+" stops? You can undo this change.")
+                .setNegativeButton("Keep draft",null).setPositiveButton("Replace",(d,i)->replace.run()).create());
         }
-        /** Restore an imported/selected route when the builder is reopened, without clobbering a manual draft. */
-        void maybeLoadPending() {
-            GpxRoute pending=WorldMapDialog.pendingRoute;
-            if(pending!=null && draft.isEmpty()){routeName=pending.name;apply(pending.points());if(!draft.isEmpty())map.select(draft.get(0)[0],draft.get(0)[1]);}
+        void suggestOrder(){
+            if(closed||sorting||draft.size()<2)return;
+            final double lat,lon;
+            synchronized(Control.engine){lat=Control.engine.latitude;lon=Control.engine.longitude;}
+            if(!AutoWalkPlanner.valid(lat,lon)){
+                Toast.makeText(activity,"Check your current location.",Toast.LENGTH_SHORT).show();return;
+            }
+            RouteDraft original=draft;
+            int version=revision;
+            sorting=true;nearest.setEnabled(false);nearest.setText("Sorting…");
+            IO.execute(()->{
+                RouteDraft next=original.nearest(lat,lon);
+                ticker.post(()->{
+                    if(closed)return;
+                    sorting=false;nearest.setEnabled(true);nearest.setText("Nearest next");
+                    if(!editing||version!=revision||draft!=original)return;
+                    double before=original.walkMeters(lat,lon),after=next.walkMeters(lat,lon);
+                    String delta=next==original?"Already in nearest order.":Math.abs(before-after)<1?"About the same distance.":
+                        RouteStart.distance(Math.abs(before-after))+(after<before?" shorter.":" longer.");
+                    String detail="Current order    "+RouteStart.distance(before)+"\nNearest next     "+RouteStart.distance(after)
+                        +"\n"+delta+"\n\nIncludes "+RouteStart.distance(after-next.meters)+" to the new first stop"
+                        +(next.loop?" and one full lap.":".")+" Distances are straight lines between stops.";
+                    if(Control.engine.speedKmh==0)detail+="\nWalking is paused at 0 km/h.";
+                    if(Control.engine.walking)detail+="\nWalking this order replaces the current walk.";
+                    AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Nearest next · "+next.size()+" stops")
+                        .setMessage(detail).setNegativeButton("Cancel",null);
+                    if(next!=original)builder.setNeutralButton("Apply",(d,i)->{
+                        if(!closed&&version==revision){edit(next);fitDraft();}
+                    });
+                    builder.setPositiveButton("Walk in order",(d,i)->{
+                        if(closed||version!=revision)return;
+                        edit(next);walk(next.route().points(),next.loop,0,next.size());
+                    });
+                    present(builder.create());
+                });
+            });
         }
-        private void apply(double[][] points) {
-            draft.clear();
-            for(double[] p:points)draft.add(new double[]{p[0],p[1]});
-            imported=true;
-        }
-        /** The current draft offered to the GPX menu for Save/Export; a placeholder name is renamed on Save. */
-        GpxRoute sourceRoute() {
-            if(draft.isEmpty())return null;
-            try {GpxRoute current=new GpxRoute(routeName,toArray());WorldMapDialog.pendingRoute=current;return current;}
-            catch(IllegalArgumentException invalid){return null;}
-        }
-        private double[][] toArray() {
-            double[][] points=new double[draft.size()][2];
-            for(int i=0;i<points.length;i++) {points[i][0]=draft.get(i)[0];points[i][1]=draft.get(i)[1];}
-            return points;
+        void showStops(){
+            LinearLayout content=new LinearLayout(ui);content.setOrientation(LinearLayout.VERTICAL);
+            int pad=dp(ui,12);
+            content.setPadding(pad,0,pad,0);
+            TextView summary=SettingsUi.caption(ui,"");content.addView(summary);
+            android.widget.ListView list=new android.widget.ListView(ui);
+            list.setDivider(null);list.setFastScrollEnabled(true);
+            content.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+            LinearLayout actions=new LinearLayout(ui);content.addView(actions);
+            Button fit=action(actions,"Fit route"),reverse=action(actions,"Reverse"),back=action(actions,"Undo"),done=action(actions,"Done");
+            AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Route stops").setView(content).create();
+            class Rows extends android.widget.BaseAdapter {
+                public int getCount(){return draft.size();}
+                public Object getItem(int i){return i;}
+                public long getItemId(int i){return i;}
+                void update(){
+                    summary.setText(draft.name+" · "+getCount()+" stops · "+RouteStart.distance(draft.meters)+(draft.loop?" per lap":""));
+                    fit.setEnabled(getCount()>0);back.setEnabled(!history.isEmpty());reverse.setEnabled(getCount()>1);
+                    notifyDataSetChanged();
+                }
+                void change(RouteDraft next){edit(next);update();}
+                public View getView(int i,View recycled,android.view.ViewGroup group){
+                    LinearLayout row=(LinearLayout)recycled;
+                    if(row==null){
+                        row=new LinearLayout(ui);row.setGravity(Gravity.CENTER_VERTICAL);
+                        row.setPadding(0,dp(ui,3),0,dp(ui,3));
+                        TextView title=label(ui,"",13);title.setTextColor(MapTheme.ink());
+                        title.setBackground(SettingsUi.rowBackground(ui));title.setGravity(Gravity.CENTER_VERTICAL);
+                        title.setPadding(pad,pad,pad,pad);title.setFocusable(true);
+                        row.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+                        for(String text:new String[]{"↑","↓","×"}){
+                            Button button=button(ui,text);button.setTextSize(20);
+                            button.setTextColor(SettingsUi.textColors());button.setBackground(MapTheme.buttonBackground(ui));
+                            row.addView(button,new LinearLayout.LayoutParams(dp(ui,48),dp(ui,48)));
+                        }
+                    }
+                    TextView title=(TextView)row.getChildAt(0);
+                    RouteDraft bound=draft;
+                    String distance=i==0?"Start":RouteStart.distance(draft.leg(i-1,i));
+                    String heading="Stop "+(i+1)+"  ·  "+distance;
+                    android.text.SpannableString label=new android.text.SpannableString(heading+String.format(Locale.US,"\n%.6f, %.6f",draft.lat(i),draft.lon(i)));
+                    label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,heading.length(),0);
+                    label.setSpan(new android.text.style.ForegroundColorSpan(MapTheme.muted()),heading.length(),label.length(),0);
+                    label.setSpan(new android.text.style.RelativeSizeSpan(.92f),heading.length(),label.length(),0);
+                    title.setText(label);
+                    title.setContentDescription("Show stop "+(i+1)+" on map, "+title.getText());
+                    title.setOnClickListener(v->{if(bound==draft && !closed){dialog.dismiss();showStop(i);}});
+                    View up=row.getChildAt(1),down=row.getChildAt(2),remove=row.getChildAt(3);
+                    up.setEnabled(i>0);down.setEnabled(i+1<getCount());
+                    up.setContentDescription("Move stop "+(i+1)+" up");
+                    down.setContentDescription("Move stop "+(i+1)+" down");
+                    remove.setContentDescription("Remove stop "+(i+1));
+                    up.setOnClickListener(v->{if(bound==draft && i>0)change(draft.move(i,i-1));});
+                    down.setOnClickListener(v->{if(bound==draft && i+1<getCount())change(draft.move(i,i+1));});
+                    remove.setOnClickListener(v->{if(bound==draft)change(draft.remove(i));});
+                    return row;
+                }
+            }
+            Rows rows=new Rows();list.setAdapter(rows);rows.update();
+            fit.setOnClickListener(v->{dialog.dismiss();fitDraft();});
+            reverse.setOnClickListener(v->rows.change(draft.reverse()));
+            back.setOnClickListener(v->{undo();rows.update();});
+            done.setOnClickListener(v->dialog.dismiss());
+            MapTheme.style(content);
+            present(dialog);MapTheme.fullScreen(dialog);
         }
         /**
          * Starts the draft. Away from its first stop it asks first, as Auto-walk does: walk from the closest
          * stop, walk from the beginning, or teleport to the beginning and walk the whole route.
          */
         void start() {
-            if(draft.size()<(imported?1:2) || draft.size()>MAX)return;
-            final double[][] points=toArray();final boolean looping=loop.isChecked();
+            if(closed||!draft.canStart())return;
+            final double[][] points=draft.route().points();final boolean looping=draft.loop;
             final double lat=Control.engine.latitude,lon=Control.engine.longitude;
             final double toStart=RouteStart.meters(lat,lon,points[0][0],points[0][1]);
             if(toStart<=40){walk(points,looping,0,points.length);return;}
@@ -495,7 +647,7 @@ public final class WorldMapDialog {
                     walk(points,looping,0,points.length);return true;
                 });if(confirm!=null)dialogs.add(confirm);});
             }
-            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
+            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+draft.name+"”")
                 .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
             dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
             choose.setOnShowListener(d->MapTheme.styleButtons(choose));
@@ -504,9 +656,9 @@ public final class WorldMapDialog {
         /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
         private void walk(double[][] points,boolean looping,int first,int total) {
             if(closed)return;
-            if(listener.onRoute(points,looping)){noteRouteStart(first,total);WorldMapDialog.pendingRoute=null;parent.dismiss();}
+            if(listener.onRoute(points,looping)){noteRouteStart(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
         }
-        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
+        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
     }
 
     private static final class MapView extends View {
@@ -537,7 +689,11 @@ public final class WorldMapDialog {
         private final Runnable gridRequest = this::loadGrid;
         private int gridRevision;
         private Grid grid;
+        /** Preprojected world coordinates for the visible draft or walk. */
         private List<double[]> route = Collections.emptyList();
+        private final java.util.BitSet occupied=new java.util.BitSet();
+        private RouteDraft displayedDraft;
+        private boolean routeLoop;
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
         private int[] routeLabels;
@@ -729,15 +885,33 @@ public final class WorldMapDialog {
             updateSelection(true); viewportChanged();
         }
         void retry() { tiles.clearFailures(); viewportChanged(); }
-        void setRoute(List<double[]> points) {
-            List<double[]> copy=new ArrayList<>(points.size());
-            for(double[] point:points)copy.add(new double[]{point[0],point[1]});
+        void fit(RouteDraft draft,int top,int bottom){
+            if(getWidth()<=0||getHeight()<=0||bottom<=top)return;
+            RouteBounds bounds=new RouteBounds(draft);
+            double pixels=bounds.pixels(getWidth()-dp(getContext(),48),bottom-top);
+            double minimum=Math.min(getWidth(),getHeight());
+            pixels=Math.max(minimum,Math.min(MapProjection.worldPixels(17,tileSize),pixels));
+            remember();
+            zoom=Math.max(0,(int)Math.floor(Math.log(pixels/tileSize)/Math.log(2)));
+            zoomScale=pixels/MapProjection.worldPixels(zoom,zoom==0?minimum:tileSize);
+            centerX=bounds.centerX;
+            centerY=MapProjection.clampY(bounds.centerY+(getHeight()-top-bottom)/(2*pixels));
+            placeName=null;selectedPoi=null;
+            latitude=MapProjection.latitude(bounds.centerY);longitude=MapProjection.longitude(bounds.centerX);
+            updateSelection(false);viewportChanged();
+        }
+        void setRoute(RouteDraft draft) {
+            if(displayedDraft==draft)return;
+            displayedDraft=draft;routeLoop=draft.loop;
+            List<double[]> copy=new ArrayList<>(draft.size());
+            for(int i=0;i<draft.size();i++)copy.add(new double[]{MapProjection.x(draft.lon(i)),MapProjection.y(draft.lat(i))});
             route=copy;routeVisited=-1;routeLabels=null;invalidate();
         }
         /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */
         void setWalkedRoute(MotionEngine.RouteSnapshot walked) {
+            displayedDraft=null;routeLoop=walked.looping;
             List<double[]> copy=new ArrayList<>(walked.points.length);int[] labels=new int[walked.points.length];
-            for(int i=0;i<walked.points.length;i++){copy.add(walked.points[i]);labels[i]=shownStop(walked,i);}
+            for(int i=0;i<walked.points.length;i++){copy.add(new double[]{MapProjection.x(walked.points[i][1]),MapProjection.y(walked.points[i][0])});labels[i]=shownStop(walked,i);}
             route=copy;routeVisited=walked.visited;routeLabels=labels;invalidate();
         }
         protected void onSizeChanged(int w, int h, int oldw, int oldh) { viewportChanged(); }
@@ -896,18 +1070,21 @@ public final class WorldMapDialog {
             int saved=canvas.save();
             if(zoom==0)canvas.clipRect((float)((getWidth()-pixels)/2),(float)((getHeight()-pixels)/2),(float)((getWidth()+pixels)/2),(float)((getHeight()+pixels)/2));
             paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(Math.max(2,tileSize/90f));
-            for(int i=0;i<route.size();i++) {
-                double[] point=route.get(i);
-                double pointX=MapProjection.x(point[1]);
+            if(markers)occupied.clear();
+            int segments=route.size()+(!markers && routeLoop && route.size()>2?1:0);
+            for(int i=0;i<segments;i++) {
+                double[] point=route.get(i%route.size());
+                double pointX=point[0];
                 double x=getWidth()/2.0+MapProjection.deltaX(pointX,centerX)*pixels;
-                double y=getHeight()/2.0+(MapProjection.y(point[0])-centerY)*pixels;
+                double y=getHeight()/2.0+(point[1]-centerY)*pixels;
                 if(!markers && i>0) {
                     double[] previous=route.get(i-1);
-                    double previousX=MapProjection.x(previous[1]);
+                    double previousX=previous[0];
                     double start=getWidth()/2.0+MapProjection.deltaX(previousX,centerX)*pixels;
                     double end=start+MapProjection.deltaX(pointX,previousX)*pixels;
-                    double startY=getHeight()/2.0+(MapProjection.y(previous[0])-centerY)*pixels;
+                    double startY=getHeight()/2.0+(previous[1]-centerY)*pixels;
                     int first=(int)Math.ceil(-Math.max(start,end)/pixels),last=(int)Math.floor((getWidth()-Math.min(start,end))/pixels);
+                    if(Math.max(startY,y)<0||Math.min(startY,y)>getHeight())continue;
                     paint.setColor(routeVisited>=0&&i<=routeVisited?Color.rgb(154,160,166):Color.rgb(25,103,190));
                     for(int repeat=first;repeat<=last && repeat<first+32;repeat++)canvas.drawLine((float)(start+repeat*pixels),(float)startY,(float)(end+repeat*pixels),(float)y,paint);
                 }
@@ -916,11 +1093,17 @@ public final class WorldMapDialog {
                     for(int repeat=first;repeat<=last && repeat<first+32;repeat++) {
                         float shownX=(float)(x+repeat*pixels),shownY=(float)y;
                         if(shownY < -radius || shownY > getHeight()+radius)continue;
+                        if(route.size()>RouteDraft.MANUAL_LIMIT){
+                            int col=(int)((shownX+radius)/(radius*2)),row=(int)((shownY+radius)/(radius*2));
+                            int cell=row*((int)(getWidth()/(radius*2))+3)+col;
+                            if(occupied.get(cell)&&i!=routeVisited)continue;
+                            occupied.set(cell);
+                        }
                         paint.setColor(Color.WHITE);canvas.drawCircle(shownX,shownY,radius+2,paint);
                         paint.setColor(routeVisited<0?Color.rgb(25,103,190):i<routeVisited?Color.rgb(154,160,166):i==routeVisited?Color.rgb(30,142,62):Color.rgb(25,103,190));
                         canvas.drawCircle(shownX,shownY,radius,paint);
-                        paint.setTextSize(radius*1.1f);paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
                         int label=routeLabels!=null&&i<routeLabels.length?routeLabels[i]:i+1;
+                        paint.setTextSize(radius*(label<100?1.1f:label<1000?.86f:.68f));paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
                         Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(label),shownX,shownY-(font.ascent+font.descent)/2,paint);
                     }
                 }

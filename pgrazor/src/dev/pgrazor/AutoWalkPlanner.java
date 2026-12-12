@@ -77,21 +77,32 @@ public final class AutoWalkPlanner {
         if (count < 1 || count > MAX_STOPS) throw new IllegalArgumentException("Choose between 1 and " + MAX_STOPS + " stops.");
         double[][] pool = filter(points);
         int target = Math.min(count, pool.length);
+        return new Plan(nearestOrder(originLat,originLon,pool,target),count,pool.length);
+    }
+
+    /** Already validated stops. GPX revisits must survive, so only the POI caller filters first. */
+    static double[][] nearestOrder(double originLat,double originLon,double[][] pool,int target) {
+        if (!valid(originLat,originLon)) throw new IllegalArgumentException("Check your current location.");
+        double[][] unit=new double[pool.length][];
+        for(int i=0;i<pool.length;i++)unit[i]=MotionEngine.unit(pool[i][0],pool[i][1]);
+        double[] here=MotionEngine.unit(originLat,originLon);
         double[][] route = new double[target][];
         boolean[] used = new boolean[pool.length];
-        double curLat = originLat, curLon = originLon;
         for (int step = 0; step < target; step++) {
             int best = -1;
             double bestDist = Double.POSITIVE_INFINITY;
             for (int i = 0; i < pool.length; i++) {
                 if (used[i]) continue;
-                double d = meters(curLat, curLon, pool[i][0], pool[i][1]);
+                // Squared chord distance has the same ordering as arc length on a sphere.
+                double[] point=unit[i];
+                double x=point[0]-here[0],y=point[1]-here[1],z=point[2]-here[2];
+                double d=x*x+y*y+z*z;
                 if (d < bestDist) { bestDist = d; best = i; } // strict < keeps the earliest index on ties
             }
             used[best] = true;
             route[step] = new double[]{pool[best][0], pool[best][1]};
-            curLat = pool[best][0]; curLon = pool[best][1];
+            here=unit[best];
         }
-        return new Plan(route, count, pool.length);
+        return route;
     }
 }
