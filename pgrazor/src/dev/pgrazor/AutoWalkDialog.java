@@ -3,11 +3,20 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ContextThemeWrapper;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -43,40 +52,86 @@ public final class AutoWalkDialog {
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 18);
-        layout.setPadding(pad, dp(activity, 8), pad, 0);
+        layout.setPadding(pad, dp(activity, 8), pad, dp(activity, 8));
 
-        layout.addView(label(ctx, "Visit nearby Pok\u00e9Stops and Gyms, nearest first.", 13));
+        TextView description = label(ctx, "Visit nearby Pok\u00e9Stops and Gyms, nearest first.", 14);
+        description.setTextColor(muted());
+        description.setPadding(dp(activity, 2), 0, dp(activity, 2), dp(activity, 8));
+        layout.addView(description);
 
         LinearLayout countRow = new LinearLayout(ctx);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
         countRow.setGravity(Gravity.CENTER_VERTICAL);
-        countRow.setPadding(0, dp(activity, 10), 0, 0);
-        countRow.addView(label(ctx, "Stops (1–" + MotionEngine.MAX_ROUTE_STOPS + "):", 15),
+        countRow.setPadding(dp(activity, 12), dp(activity, 5), dp(activity, 12), dp(activity, 5));
+        countRow.setBackground(shape(activity, Control.darkTheme() ? 0x771b2d49 : 0x99ffffff, 12,
+            Control.darkTheme() ? 0x5545beeb : 0x553f8daa));
+        TextView countLabel = label(ctx, "Stops (1–" + MotionEngine.MAX_ROUTE_STOPS + ")", 14);
+        countLabel.setTextColor(ink());
+        countLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        countRow.addView(countLabel,
             new LinearLayout.LayoutParams(0, -2, 1));
         EditText countField = new EditText(ctx);
         countField.setInputType(InputType.TYPE_CLASS_NUMBER);
         countField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
         countField.setText(String.valueOf(MotionEngine.MAX_ROUTE_STOPS));
         countField.setSingleLine(true);
+        countField.setGravity(Gravity.CENTER);
+        countField.setTextSize(17);
+        countField.setTextColor(ink());
+        countField.setSelectAllOnFocus(true);
+        countField.setPadding(dp(activity, 8), dp(activity, 4), dp(activity, 8), dp(activity, 4));
+        countField.setBackground(shape(activity, Control.darkTheme() ? 0x55101b30 : 0x55ffffff, 9,
+            Control.darkTheme() ? 0x8845beeb : 0x88408ba7));
+        countField.setBackgroundTintList(null);
         countField.setContentDescription("Number of stops to visit, 1 to " + MotionEngine.MAX_ROUTE_STOPS);
-        countRow.addView(countField, new LinearLayout.LayoutParams(dp(activity, 72), -2));
-        layout.addView(countRow);
+        countRow.addView(countField, new LinearLayout.LayoutParams(dp(activity, 68), dp(activity, 44)));
+        LinearLayout.LayoutParams countLp = new LinearLayout.LayoutParams(-1, -2);
+        countLp.bottomMargin = dp(activity, 6);
+        layout.addView(countRow, countLp);
 
         CheckBox loop = new CheckBox(ctx);
         loop.setText("Loop route");
         loop.setTextSize(14);
+        loop.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        loop.setTextColor(ink());
         loop.setChecked(false);
+        loop.setPadding(dp(activity, 2), 0, 0, 0);
+        loop.setButtonTintList(new ColorStateList(
+            new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
+            new int[]{accent(), muted()}));
         layout.addView(loop);
 
+        LinearLayout statusCard = new LinearLayout(ctx);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(dp(activity, 12), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+        statusCard.setBackground(shape(activity, Control.darkTheme() ? 0x66101b30 : 0x77ffffff, 12,
+            Control.darkTheme() ? 0x332c4768 : 0x33408ba7));
         TextView status = label(ctx, "Waiting for nearby game locations…", 13);
-        status.setPadding(0, dp(activity, 10), 0, 0);
-        layout.addView(status);
+        status.setTextColor(muted());
+        statusCard.addView(status);
         TextView running = label(ctx, "", 13);
-        running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
-        layout.addView(running);
+        running.setTextColor(accent());
+        running.setPadding(0, dp(activity, 4), 0, 0);
+        statusCard.addView(running);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(activity, 4);
+        layout.addView(statusCard, statusLp);
+
+        LinearLayout titleBlock = new LinearLayout(ctx);
+        titleBlock.setOrientation(LinearLayout.VERTICAL);
+        titleBlock.setPadding(dp(activity, 20), dp(activity, 16), dp(activity, 20), dp(activity, 4));
+        TextView title = label(ctx, "Auto-walk nearby", 22);
+        title.setTextColor(ink());
+        title.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
+        titleBlock.addView(title);
+        TextView eyebrow = label(ctx, "ROUTE PLANNER", 10);
+        eyebrow.setTextColor(accent());
+        eyebrow.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        eyebrow.setLetterSpacing(0.12f);
+        titleBlock.addView(eyebrow);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
-            .setTitle("Auto-walk nearby")
+            .setCustomTitle(titleBlock)
             .setView(layout)
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop auto-walk", null)
@@ -85,7 +140,10 @@ public final class AutoWalkDialog {
 
         Controller controller = new Controller(activity, dialog, countField, loop, status, running);
         DialogLifecycle.bind(activity,dialog,controller::close);
-        dialog.setOnShowListener(d -> controller.attach());
+        dialog.setOnShowListener(d -> {
+            controller.attach();
+            styleDialog(activity, dialog);
+        });
         dialog.show();
         return dialog;
     }
@@ -234,5 +292,46 @@ public final class AutoWalkDialog {
     }
 
     private static int dp(Activity a, float value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
-    private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
+    private static int ink() { return Control.darkTheme() ? Color.rgb(235, 241, 246) : Color.rgb(25, 35, 47); }
+    private static int muted() { return Control.darkTheme() ? Color.rgb(151, 169, 188) : Color.rgb(88, 105, 121); }
+    private static int accent() { return Control.darkTheme() ? Color.rgb(69, 190, 235) : Color.rgb(0, 116, 92); }
+    private static GradientDrawable shape(Activity activity, int color, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(color);
+        d.setCornerRadius(dp(activity, radius));
+        d.setStroke(dp(activity, 1), stroke);
+        return d;
+    }
+    private static TextView label(Context c, String text, int size) {
+        TextView v = new TextView(c);
+        v.setText(text); v.setTextSize(size);
+        v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        return v;
+    }
+    private static void styleDialog(Activity activity, AlertDialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        WindowManager.LayoutParams attributes = window.getAttributes();
+        attributes.dimAmount = 0.14f;
+        window.setAttributes(attributes);
+        int panelId = activity.getResources().getIdentifier("parentPanel", "id", "android");
+        View panel = panelId == 0 ? null : window.findViewById(panelId);
+        GradientDrawable panelBackground = shape(activity,
+            Control.darkTheme() ? 0xd9101e38 : 0xe6f4f7fa, 18,
+            Control.darkTheme() ? 0x9945beeb : 0x99408ba7);
+        if (panel != null) panel.setBackground(panelBackground);
+        else window.getDecorView().setBackground(panelBackground);
+
+        for (int which : new int[]{AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL, AlertDialog.BUTTON_POSITIVE}) {
+            Button button = dialog.getButton(which);
+            if (button == null) continue;
+            button.setAllCaps(false);
+            button.setTextColor(accent());
+            button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+            button.setTextSize(12);
+            button.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x3345beeb), null, shape(activity, 0x22ffffff, 12, 0x00ffffff)));
+        }
+    }
 }
