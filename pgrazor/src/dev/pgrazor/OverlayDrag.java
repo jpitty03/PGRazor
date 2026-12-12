@@ -119,6 +119,14 @@ public final class OverlayDrag implements View.OnTouchListener {
     void hold(){dragging=true;view.setPressed(false);}
     /** The resize ended: remember the spot it ends at, relative to the new size. */
     void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
+    void fitToBounds(float requested){
+        if(view.getWidth()==0||view.getHeight()==0)return;
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        if(safe.width()<=0||safe.height()<=0)return;
+        float scale=UiViewportPolicy.fit(requested,view.getWidth(),view.getHeight(),safe.width(),safe.height());
+        view.setPivotX(0);view.setPivotY(0);view.setScaleX(scale);view.setScaleY(scale);
+        refreshBounds();
+    }
     static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
     static int visualHeight(View view){return Math.round(view.getHeight()*view.getScaleY());}
     void refreshBounds(){applySaved();view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));positionFollower();}

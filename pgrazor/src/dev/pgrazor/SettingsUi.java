@@ -55,8 +55,8 @@ final class SettingsUi {
     /** Hairline borders on cards, fields and pills. */
     static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
     static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
-    static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
-    static int faint()   { return dark() ? 0xff71828f : 0xff7e8e9c; }
+    static int muted()   { return dark() ? 0xffafbecd : 0xff495e6f; }
+    static int faint()   { return dark() ? 0xff91a2b4 : 0xff586b7a; }
     static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
     /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
     static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }

@@ -19,6 +19,9 @@ final class UiViewportPolicy {
         if(height>0)scale=Math.min(scale,(float)Math.max(1,availableHeight)/height);
         return Math.max(0.01f,scale);
     }
+    static int menuColumns(int available,int minCell,boolean labels){
+        return labels?1:Math.max(1,Math.min(4,available/Math.max(1,minCell)));
+    }
     static int menuExtent(int desired,int available,float scale){
         return Math.max(1,Math.min(desired,(int)Math.floor(Math.max(1,available)/Math.max(.01f,scale))));
     }

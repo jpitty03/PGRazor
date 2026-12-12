@@ -52,6 +52,9 @@ public final class Pad {
     private TextView gymAutomationStatus;
     private TextView automationStatus;
     private OverlayDrag automationDrag;
+    private final View.OnLayoutChangeListener automationSizeChanged=(v,l,t,r,b,ol,ot,or,ob)->{
+        if(r-l!=or-ol||b-t!=ob-ot)fitAutomationStatus();
+    };
     private OverlayDrag gymFeedDrag, shundoDrag, nearbyDrag;
     private VgpMarker vgpMarker;
     private MapCatchBadge mapCatchBadge;
@@ -195,6 +198,7 @@ public final class Pad {
         FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
         overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
         automationStatus.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
+        automationStatus.addOnLayoutChangeListener(automationSizeChanged);
         // Catch chance for the open encounter, under the game's nameplate; drag to move it.
         catchChance=text("",12,ink());catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams catchLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);catchLayout.topMargin=dp(400);
@@ -241,6 +245,7 @@ public final class Pad {
             public void onHotspots(){stick.release(true);HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
+            public void onCustomizeMenu(){openSettings();settings.customizeMenu();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
@@ -362,6 +367,11 @@ public final class Pad {
         if(jp!=null&&jp.width!=size){jp.width=size;joystickOverlay.setLayoutParams(jp);}
         stick.invalidate();
     }
+    // The pill is initially GONE. Its first measurement or a wrapped status can change
+    // its size even when the window and UI scale have not changed.
+    private void fitAutomationStatus(){
+        if(automationDrag!=null)automationDrag.fitToBounds(Control.uiScalePercent()/100f);
+    }
     private void applyMapScale(){
         if(launcher==null||launcher.getWidth()==0||parent.getWidth()==0)return;
         Rect safe=UiViewport.bounds(parent);
@@ -382,6 +392,7 @@ public final class Pad {
             view.setX(UiViewportPolicy.resizePosition(x,previousSafe.left,previousSafe.right,oldWidth,safe.left,safe.right,OverlayDrag.visualWidth(view)));
             view.setY(UiViewportPolicy.resizePosition(y,previousSafe.top,previousSafe.bottom,oldHeight,safe.top,safe.bottom,OverlayDrag.visualHeight(view)));
         }
+        fitAutomationStatus();
         if(radiusChanged)scheduleJoystickClamp();
         if(cooldownDrag!=null)cooldownDrag.refreshBounds();if(localTimeDrag!=null)localTimeDrag.refreshBounds();if(vgpDrag!=null)vgpDrag.refreshBounds();
         if(transferDrag!=null)transferDrag.refreshBounds();
@@ -443,7 +454,7 @@ public final class Pad {
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
         if(catchChance!=null){catchChance.setVisibility(CatchChance.visible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(catchChance,CatchChance.text());}
-        if(automationStatus!=null){automationStatus.setVisibility((Trade.overlayVisible()||OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,Trade.overlayVisible()?"Trade | "+Trade.overlayStatus():EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():AutoGym.running()?"Auto Gym | "+AutoGym.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());automationDrag.refreshBounds();}
+        if(automationStatus!=null){automationStatus.setVisibility((Trade.overlayVisible()||OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,Trade.overlayVisible()?"Trade | "+Trade.overlayStatus():EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():AutoGym.running()?"Auto Gym | "+AutoGym.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());}
         if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"VGP  |  "+Control.vgpStatus());}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}
@@ -683,7 +694,8 @@ public final class Pad {
         if(localTimeDrag!=null){localTimeDrag.detach();localTimeDrag=null;}if(localTime!=null){localTime.close();overlays.removeView(localTime);localTime=null;}
         if(buddyEmotionDrag!=null){buddyEmotionDrag.detach();buddyEmotionDrag=null;}
         if(buddyEmotionStatus!=null)overlays.removeView(buddyEmotionStatus);
-        if(automationStatus!=null){overlays.removeView(automationStatus);automationStatus=null;}
+        if(automationDrag!=null){automationDrag.detach();automationDrag=null;}
+        if(automationStatus!=null){automationStatus.removeOnLayoutChangeListener(automationSizeChanged);overlays.removeView(automationStatus);automationStatus=null;}
         if(catchChanceDrag!=null){catchChanceDrag.detach();catchChanceDrag=null;}if(catchChance!=null){overlays.removeView(catchChance);catchChance=null;}
         if(gymFeedDrag!=null){gymFeedDrag.detach();gymFeedDrag=null;}
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}

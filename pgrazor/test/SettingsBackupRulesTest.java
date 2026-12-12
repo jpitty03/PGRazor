@@ -88,8 +88,10 @@ public class SettingsBackupRulesTest {
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
         JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
-        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
-        for(String order:new String[]{"0,0","18","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        JSONObject labels=valid();labels.getJSONObject("settings").put("quickMenuLabels","true");SettingsBackupRules.validate(labels);
+        labels.getJSONObject("settings").put("quickMenuLabels","1");rejects(labels);
+        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","18,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
+        for(String order:new String[]{"0,0","18,18","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         JSONObject premium=valid();premium.getJSONObject("settings").put("smartCatchPremium","false").put("smartCatchPremiumIv","true");SettingsBackupRules.validate(premium);
         premium.getJSONObject("settings").put("smartCatchPremiumIv","yes");rejects(premium);
         JSONObject rare=valid();rare.getJSONObject("settings").put("smartCatchPremiumRare","false");SettingsBackupRules.validate(rare);

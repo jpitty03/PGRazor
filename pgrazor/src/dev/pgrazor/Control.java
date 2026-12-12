@@ -1308,6 +1308,9 @@ public final class Control {
     }
     private static boolean darkTheme=true, joystickVisible=true;
     // Visibility only. Bits are stable menu-entry IDs, independent of feature settings.
+    private static volatile boolean quickMenuLabels;
+    public static boolean quickMenuLabels(){return quickMenuLabels;}
+    public static void setQuickMenuLabels(boolean value){quickMenuLabels=value;saveSettings();}
     private static volatile int quickMenuHidden;
     public static int quickMenuHidden(){return quickMenuHidden;}
     public static boolean quickMenuVisible(int bit){return (quickMenuHidden&bit)==0;}
@@ -1402,7 +1405,7 @@ public final class Control {
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
-            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            quickMenuLabels=false;quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
@@ -1434,6 +1437,7 @@ public final class Control {
                 ShinyScanner.read(p);
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
+                quickMenuLabels=Boolean.parseBoolean(p.getProperty("quickMenuLabels","false"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
@@ -1621,6 +1625,7 @@ public final class Control {
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
+        p.setProperty("quickMenuLabels",String.valueOf(quickMenuLabels));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));

@@ -11,6 +11,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.view.Gravity;
+import android.view.View;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -30,76 +36,127 @@ import android.widget.Toast;
 public final class AutomationPanel {
     private AutomationPanel() {}
 
-    /**
-     * The Automation list: tasks grouped by category, the way the settings home groups its pages. Each row
-     * carries the game's own icon for the task (bundled PokeMiners art, see assets/map-icons/NOTICE.txt),
-     * a line on what it does, and "Running" while it runs.
-     */
-    public static void show(Activity activity) {
+    private static final class Task {
+        final String group,icon,name,about;
+        final boolean tint,travel;
+        final BooleanSupplier running;
+        final Supplier<String> status;
+        final Consumer<Activity> open;
+        Task(String group,String icon,boolean tint,boolean travel,String name,String about,
+             BooleanSupplier running,Supplier<String> status,Consumer<Activity> open){
+            this.group=group;this.icon=icon;this.tint=tint;this.travel=travel;this.name=name;this.about=about;
+            this.running=running;this.status=status;this.open=open;
+        }
+        boolean blocked(){return travel&&!Control.desiredEnabled()&&!running.getAsBoolean();}
+    }
+
+    private static final Task[] TASKS={
+        new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
+            EzDailies::running,EzDailies::status,EzDailiesDialog::show),
+        new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Experimental · teleports to spawns and catches the shiny ones",
+            ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show),
+        new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",
+            ShinyScanner::enabled,ShinyScanner::status,ShinyScanner::show),
+        new Task("Battles","auto-raid.png",false,true,"Auto-Raid","Joins nearby raids of the tiers and bosses you pick",
+            AutoRaid::running,AutoRaid::status,AutoRaidDialog::show),
+        new Task("Battles","auto-rocket.png",false,true,"Auto Rocket","Battles Team GO Rocket at nearby PokéStops",
+            AutoRocket::running,AutoRocket::status,AutoRocketDialog::show),
+        new Task("Battles","auto-max.png",false,true,"Auto Max","Joins Max Battles at nearby Power Spots",
+            AutoMax::running,AutoMax::status,AutoMaxDialog::show),
+        new Task("Battles","gym.png",false,true,"Auto Gym","Battles gyms in an area and places defenders",
+            AutoGym::running,AutoGym::status,AutoGymDialog::show),
+        new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
+            StampRally::running,StampRally::status,StampRallyDialog::show),
+        new Task("Exploring","auto-incense.png",false,true,"Daily Incense Session","Walks a straight line while Daily Adventure Incense is active",
+            OneShotAutomation::incenseRunning,OneShotAutomation::incenseStatus,AutomationPanel::showIncense),
+        new Task("Gyms, Friends & Pokémon","auto-gym-feed.png",false,false,"Remote Gym Feeding","Feeds the gyms you defend with surplus berries",
+            OneShotAutomation::remoteFeedRunning,OneShotAutomation::remoteFeedStatus,AutomationPanel::showRemoteFeed),
+        new Task("Gyms, Friends & Pokémon","auto-gifts.png",false,false,"Send & Open Gifts","Sends gifts to friends, then opens the ones you received",
+            GiftBatchSettings::running,GiftBatchSettings::status,GiftBatchDialog::show),
+        new Task("Gyms, Friends & Pokémon","auto-friends.png",false,false,"Friends","Add or prune friends",
+            Friends::running,Friends::status,FriendsDialog::show),
+        new Task("Gyms, Friends & Pokémon","auto-trade.png",false,false,"Trade","Trades tagged Pokémon between your accounts",
+            Trade::running,Trade::status,TradeDialog::show),
+        new Task("Gyms, Friends & Pokémon","auto-evolve.png",false,false,"Mass Evolve","Evolves a tagged group of Pokémon",
+            BatchEvolutionSettings::running,BatchEvolutionSettings::progress,BatchEvolutionSettings::show)
+    };
+
+    static int runningCount(){
+        int count=0;
+        for(Task task:TASKS)if(task.running.getAsBoolean())count++;
+        return count;
+    }
+
+    static String runningNames(){
+        StringBuilder names=new StringBuilder();
+        for(Task task:TASKS)if(task.running.getAsBoolean()){
+            if(names.length()>0)names.append(", ");
+            names.append(task.name);
+        }
+        return names.toString();
+    }
+
+    public static void show(Activity activity){show(activity,false);}
+    static void showActive(Activity activity){show(activity,true);}
+
+    private static void show(Activity activity,boolean activeOnly){
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
-        LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, MapTheme.dp(ui, 4), pad, pad);
-        final AlertDialog[] holder = new AlertDialog[1];
-        final java.util.List<Runnable> recolor = new java.util.ArrayList<>();
-        category(ui, body, "Daily", recolor);
-        task(ui, body, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
-            EzDailies.running(), () -> EzDailiesDialog.show(activity));
-        category(ui, body, "Catching", recolor);
-        task(ui, body, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Experimental · teleports to spawns and catches the shiny ones",
-            ShundoSniper.active(), () -> ShundoSniper.show(activity));
-        task(ui, body, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Experimental · checks wild Pokémon within 80 m for shinies",
-            ShinyScanner.enabled(), () -> ShinyScanner.show(activity));
-        category(ui, body, "Battles", recolor);
-        task(ui, body, holder, recolor, "auto-raid.png", false, "Auto-Raid*", "Joins nearby raids of the tiers and bosses you pick",
-            AutoRaid.running(), () -> AutoRaidDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-rocket.png", false, "Auto Rocket*", "Battles Team GO Rocket at nearby PokéStops",
-            AutoRocket.running(), () -> AutoRocketDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-max.png", false, "Auto Max*", "Joins Max Battles at nearby Power Spots",
-            AutoMax.running(), () -> AutoMaxDialog.show(activity));
-        task(ui, body, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
-            AutoGym.running(), () -> AutoGymDialog.show(activity));
-        category(ui, body, "Exploring", recolor);
-        task(ui, body, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
-            StampRally.running(), () -> StampRallyDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walks a straight line while Daily Adventure Incense is active",
-            OneShotAutomation.incenseRunning(), () -> showIncense(activity));
-        category(ui, body, "Gyms, Friends & Pokémon", recolor);
-        task(ui, body, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
-            OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
-        task(ui, body, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
-            GiftBatchSettings.running(), () -> GiftBatchDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-friends.png", false, "Friends", "Add or prune friends",
-            Friends.running(), () -> FriendsDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-trade.png", false, "Trade", "Trades tagged Pokémon between your accounts",
-            Trade.running(), () -> TradeDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
-            BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
-        ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)
-            .setPositiveButton("Close", null).create();
-        holder[0] = dialog;
-        DialogLifecycle.bind(activity, dialog, null);
-        dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
+        Context ui=MapTheme.wrap(activity);
+        int pad=MapTheme.dp(ui,16);
+        LinearLayout panel=new LinearLayout(ui);panel.setOrientation(LinearLayout.VERTICAL);
+        CheckBox filter=new CheckBox(ui);filter.setChecked(activeOnly);filter.setMinHeight(MapTheme.dp(ui,48));
+        LinearLayout.LayoutParams filterParams=new LinearLayout.LayoutParams(-1,-2);filterParams.leftMargin=pad;
+        panel.addView(filter,filterParams);
+        LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(pad,0,pad,pad);
+        ScrollView scroll=new ScrollView(ui);scroll.addView(body);
+        panel.addView(scroll,new LinearLayout.LayoutParams(-1,-2));
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Automation").setView(panel)
+            .setPositiveButton("Close",null).create();
+        List<Runnable> recolor=new ArrayList<>();
+        List<TextView> headings=new ArrayList<>();
+        List<BooleanSupplier> updates=new ArrayList<>();
+        String last=null;
+        for(Task task:TASKS){
+            if(!task.group.equals(last)){
+                TextView heading=SettingsUi.sectionLabel(ui,task.group);
+                heading.setPadding(MapTheme.dp(ui,4),last==null?0:MapTheme.dp(ui,12),0,MapTheme.dp(ui,6));
+                body.addView(heading);headings.add(heading);last=task.group;
+            }
+            updates.add(taskRow(activity,ui,body,dialog,recolor,task,filter));
+        }
+        TextView empty=SettingsUi.caption(ui,"Nothing is running. Clear the filter to see all tasks.");
+        empty.setPadding(0,pad,0,pad);body.addView(empty);
+        Handler handler=new Handler(Looper.getMainLooper());
+        Runnable refresh=new Runnable(){
+            public void run(){
+                handler.removeCallbacks(this);
+                if(!dialog.isShowing())return;
+                boolean only=filter.isChecked();
+                int count=0;
+                for(TextView heading:headings)heading.setVisibility(only?View.GONE:View.VISIBLE);
+                for(BooleanSupplier update:updates)if(update.getAsBoolean())count++;
+                String text="Running only ("+count+")";
+                if(!text.contentEquals(filter.getText()))filter.setText(text);
+                empty.setVisibility(only&&count==0?View.VISIBLE:View.GONE);
+                handler.postDelayed(this,1000);
+            }
+        };
+        filter.setOnCheckedChangeListener((v,on)->{scroll.scrollTo(0,0);refresh.run();});
+        DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
+        dialog.setOnShowListener(d->{
+            MapTheme.style(panel);MapTheme.styleButtons(dialog);
+            for(TextView heading:headings)heading.setTextColor(SettingsUi.accent());
+            for(Runnable r:recolor)r.run();
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            refresh.run();
         });
         dialog.show();
     }
 
-    private static void category(Context ui, LinearLayout body, String label, java.util.List<Runnable> recolor) {
-        TextView t = new TextView(ui); t.setText(label); t.setTextSize(13); t.setTypeface(SettingsUi.medium());
-        t.setPadding(MapTheme.dp(ui, 4), MapTheme.dp(ui, body.getChildCount() == 0 ? 4 : 16), 0, MapTheme.dp(ui, 6));
-        body.addView(t); recolor.add(() -> t.setTextColor(SettingsUi.accent()));
-    }
-
-    /** One task row: icon tile, name, a line about it (or "Running"), chevron; tapping opens its dialog. */
-    private static void task(Context ui, LinearLayout body, AlertDialog[] holder, java.util.List<Runnable> recolor, String icon, boolean tint,
-                             String label, String about, boolean running, Runnable open) {
-        // A trailing * marks a task that walks or teleports: it is shown switched off while Location spoofing is off.
-        final boolean travel = label.endsWith("*"); final String name = travel ? label.substring(0, label.length() - 1) : label;
-        final boolean off = travel && !running && !Control.desiredEnabled();
+    private static BooleanSupplier taskRow(Activity activity,Context ui,LinearLayout body,AlertDialog dialog,
+                                    List<Runnable> recolor,Task task,CheckBox filter){
+        String name=task.name,icon=task.icon;
         LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(MapTheme.dp(ui, 60)); row.setPadding(MapTheme.dp(ui, 10), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8));
         row.setClickable(true); row.setFocusable(true); row.setContentDescription(name);
@@ -110,7 +167,7 @@ public final class AutomationPanel {
         catch (Exception missing) { }
         if (bitmap != null) {
             image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(MapTheme.dp(ui, 28), MapTheme.dp(ui, 28)));
-            if (tint) recolor.add(() -> image.setColorFilter(SettingsUi.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
+            if (task.tint) recolor.add(() -> image.setColorFilter(SettingsUi.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
         } else {
             MenuIcon glyph = new MenuIcon(ui, MenuIcon.AUTOMATION); glyph.accent = true;
             tile.addView(glyph, new LinearLayout.LayoutParams(MapTheme.dp(ui, 20), MapTheme.dp(ui, 20)));
@@ -118,7 +175,7 @@ public final class AutomationPanel {
         row.addView(tile, new LinearLayout.LayoutParams(MapTheme.dp(ui, 40), MapTheme.dp(ui, 40)));
         LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(MapTheme.dp(ui, 12), 0, 0, 0);
         TextView title = new TextView(ui); title.setText(name); title.setTextSize(15); title.setTypeface(SettingsUi.medium()); texts.addView(title);
-        TextView line = new TextView(ui); line.setText(running ? "Running" : off ? "Needs Location spoofing" : about); line.setTextSize(12); line.setMaxLines(2);
+        TextView line = new TextView(ui); line.setTextSize(12); line.setMaxLines(2);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END); texts.addView(line);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(new SettingsUi.Chevron(ui), new LinearLayout.LayoutParams(MapTheme.dp(ui, 24), MapTheme.dp(ui, 24)));
@@ -127,10 +184,31 @@ public final class AutomationPanel {
         recolor.add(() -> {
             row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
             tile.setBackground(SettingsUi.rounded(ui, SettingsUi.accentSoft(), 10));
-            line.setTextColor(running ? SettingsUi.accent() : SettingsUi.muted());
         });
-        if (off) { row.setAlpha(0.45f); row.setOnClickListener(v -> Toast.makeText(ui, Control.NEEDS_SPOOFING, Toast.LENGTH_SHORT).show()); return; }
-        row.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); open.run(); });
+        row.setOnClickListener(v->{
+            if(task.blocked()){toast(activity,Control.NEEDS_SPOOFING);return;}
+            dialog.dismiss();task.open.accept(activity);
+        });
+        return ()->{
+            boolean active=task.running.getAsBoolean();
+            boolean blocked=!active&&task.travel&&!Control.desiredEnabled();
+            row.setVisibility(!filter.isChecked()||active?View.VISIBLE:View.GONE);
+            if(row.getVisibility()==View.GONE)return active;
+            String detail=active?task.status.get():blocked?"Needs Location spoofing":task.about;
+            if(active&&(detail==null||detail.isEmpty()))detail="Running";
+            if(!detail.contentEquals(line.getText())){
+                line.setText(detail);
+            }
+            if(title.isActivated()!=active){
+                title.setActivated(active);title.setText(active?name+" · Running":name);
+            }
+            String description=title.getText()+", "+detail;
+            if(!description.contentEquals(row.getContentDescription()))row.setContentDescription(description);
+            int color=active?SettingsUi.accent():SettingsUi.muted();
+            if(line.getCurrentTextColor()!=color)line.setTextColor(color);
+            row.setAlpha(blocked?.65f:1f);
+            return active;
+        };
     }
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */

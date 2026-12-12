@@ -11,7 +11,8 @@ import android.view.View;
  */
 final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
-        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18;
+        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18,
+        HOTSPOTS = 19, MAP_TAP = 20, GIFTS = 21, SHINY = 22, TRANSFER = 23;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
@@ -19,37 +20,78 @@ final class MenuIcon extends View {
     /** Draws in the theme accent colour instead of ink. */
     boolean accent;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
-    private final Bitmap routeIcon;
+    private final Bitmap artwork;
 
     MenuIcon(Context c, int kind) {
         super(c); this.kind = kind; setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         Bitmap decoded = null;
-        if (kind == ROUTES) {
-            try (java.io.InputStream in = PgAssets.open(c,"pgrazor/map-icons/routes.png")) {
+        String asset=kind==ROUTES?"routes.png":kind==GIFTS?"auto-gifts.png":kind==SHINY?"auto-shiny-scan.png":null;
+        if (asset!=null) {
+            try (java.io.InputStream in = PgAssets.open(c,"pgrazor/map-icons/"+asset)) {
                 decoded = BitmapFactory.decodeStream(in);
             } catch (Exception ignored) { }
         }
-        routeIcon = decoded;
+        artwork = decoded;
+    }
+
+    int tint(){
+        switch(kind){
+            case TELEPORT: case MAP: case WALK: case AUTOWALK: case ROUTES: case HOTSPOTS: case MAP_TAP:
+                return SettingsUi.dark()?0xff96cbff:0xff225c97;
+            case FAVORITES: case EVENTS: case SHINY: case AUTOMATION:
+                return SettingsUi.dark()?0xffffcf7a:0xff905600;
+            case CATCH: case BATTLE: case HEART:
+                return SettingsUi.dark()?0xffffaaa0:0xffa73c41;
+            default:return SettingsUi.accent();
+        }
     }
 
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float scale = Math.min(getWidth(), getHeight()) / 24f; canvas.save(); canvas.scale(scale, scale);
-        paint.setColor(disabled ? SettingsUi.muted() : accent ? SettingsUi.accent() : SettingsUi.ink());
+        paint.setColor(disabled ? SettingsUi.muted() : accent ? tint() : SettingsUi.ink());
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         switch (kind) {
-            case ROUTES: {
-                if (routeIcon != null) {
-                    float ratio = Math.min(22f / routeIcon.getWidth(), 22f / routeIcon.getHeight());
-                    float w = routeIcon.getWidth() * ratio, h = routeIcon.getHeight() * ratio;
-                    paint.setColorFilter(new PorterDuffColorFilter(paint.getColor(), PorterDuff.Mode.SRC_IN));
-                    canvas.drawBitmap(routeIcon, null, new RectF(12-w/2, 12-h/2, 12+w/2, 12+h/2), paint);
+            case ROUTES:
+            case GIFTS:
+            case SHINY: {
+                if (artwork != null) {
+                    float ratio = Math.min(22f / artwork.getWidth(), 22f / artwork.getHeight());
+                    float w = artwork.getWidth() * ratio, h = artwork.getHeight() * ratio;
+                    if(kind!=GIFTS)paint.setColorFilter(new PorterDuffColorFilter(paint.getColor(), PorterDuff.Mode.SRC_IN));
+                    canvas.drawBitmap(artwork, null, new RectF(12-w/2, 12-h/2, 12+w/2, 12+h/2), paint);
                     paint.setColorFilter(null);
                 } else {
-                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.5f);
-                    Path path = new Path(); path.moveTo(7,16); path.lineTo(16,16); path.lineTo(16,8.5f); path.lineTo(8.5f,8.5f);
-                    canvas.drawPath(path,paint); canvas.drawCircle(7,16,1.5f,paint); canvas.drawCircle(8.5f,8.5f,1.5f,paint);
+                    paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.6f);
+                    if(kind==SHINY){
+                        canvas.drawLine(12,3,12,21,paint);canvas.drawLine(3,12,21,12,paint);
+                        canvas.drawLine(7,7,17,17,paint);canvas.drawLine(7,17,17,7,paint);
+                    }else if(kind==GIFTS){
+                        canvas.drawRect(4,9,20,20,paint);canvas.drawRect(3,6,21,9,paint);canvas.drawLine(12,6,12,20,paint);
+                    }else{
+                        Path path = new Path(); path.moveTo(7,16); path.lineTo(16,16); path.lineTo(16,8.5f); path.lineTo(8.5f,8.5f);
+                        canvas.drawPath(path,paint); canvas.drawCircle(7,16,1.5f,paint); canvas.drawCircle(8.5f,8.5f,1.5f,paint);
+                    }
                 }
+                break;
+            }
+            case HOTSPOTS: {
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);
+                Path pin=new Path();pin.moveTo(12,22);pin.cubicTo(10,20,4,14,4,10);
+                pin.arcTo(new RectF(4,2,20,18),180,180);pin.cubicTo(20,14,14,20,12,22);
+                canvas.drawPath(pin,paint);canvas.drawCircle(12,10,3,paint);break;
+            }
+            case MAP_TAP: {
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);
+                canvas.drawArc(new RectF(2,2,14,14),105,240,false,paint);
+                Path tap=new Path();tap.moveTo(8,8);tap.lineTo(21,13);tap.lineTo(16,15);
+                tap.lineTo(14,21);tap.close();canvas.drawPath(tap,paint);break;
+            }
+            case TRANSFER: {
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);
+                canvas.drawArc(new RectF(3,4,17,18),0,360,false,paint);
+                canvas.drawLine(3,11,17,11,paint);canvas.drawCircle(10,11,2,paint);
+                canvas.drawLine(14,20,22,20,paint);canvas.drawLine(19,17,22,20,paint);canvas.drawLine(19,23,22,20,paint);
                 break;
             }
             case EVENTS: {

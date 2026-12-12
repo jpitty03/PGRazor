@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The R menu now opens as an icon grid. Hold an icon for its name or hold the Settings gear to reorder shortcuts, hide them or switch to a labeled list.
+- Open **Running now** in Settings to see active tasks and their progress. The Automation panel also has a **Running only** filter.
+- Going back from a Settings search result keeps the query and your place in the list.
+- Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)
