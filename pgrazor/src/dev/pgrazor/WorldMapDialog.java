@@ -199,7 +199,7 @@ public final class WorldMapDialog {
         });
         DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
+            MapTheme.fullScreen(dialog); SettingsUi.styleTree(ui,layout); MapTheme.style(layout); MapTheme.styleButtons(dialog);
             if(routes!=null)routes.attach(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if(routes!=null && routes.editing) { routes.start(); return; }

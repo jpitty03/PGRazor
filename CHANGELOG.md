@@ -4,7 +4,7 @@
 
 ### Improvements
 
-- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, and feature submenus share translucent surfaces, cleaner controls, and consistent typography. Show or hide the HUD from Settings or the quick menu; three-finger tap restores it.
+- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, Hotspots, and account switching share translucent surfaces, cleaner controls, and consistent typography. The quick-menu HUD page shows local time, stardust, PokéStops spun, and Pokémon caught; show or hide the overlay in Settings, with three-finger tap to restore it.
 
 ## v0.3.21
 

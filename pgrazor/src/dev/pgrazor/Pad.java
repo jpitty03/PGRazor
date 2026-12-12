@@ -241,7 +241,7 @@ public final class Pad {
             public void onHotspots(){stick.release(true);HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
-            public void onHudVisibilityChanged(boolean visible){setOverlaysHidden(!visible);}
+            public void onHudStats(){stick.release(true);HudStatsDialog.show(activity);}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 

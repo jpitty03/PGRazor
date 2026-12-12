@@ -18,15 +18,25 @@ public final class HotspotsDialog {
         Context ui=MapTheme.wrap(activity);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
         int pad=MapTheme.dp(ui,12);root.setPadding(pad,pad,pad,pad);
-        TextView note=new TextView(ui);note.setText("Choose a hotspot. Each shows its local date and time.");note.setTextSize(12);root.addView(note);
-        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
+        TextView note=SettingsUi.caption(ui,"Choose a hotspot. Each shows its local date and time.");root.addView(note);
+        ScrollView scroll=new ScrollView(ui);scroll.setFillViewport(true);
+        LinearLayout rows=new LinearLayout(ui);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Hotspots").setView(root).setNegativeButton("Close",null).create();
         java.util.List<TextView> labels=new java.util.ArrayList<>();
         for(Hotspots.Spot spot:Hotspots.ALL) {
-            TextView row=new TextView(ui);row.setTextSize(15);row.setPadding(pad,pad,pad,pad);
-            row.setClickable(true);row.setFocusable(true);labels.add(row);
-            row.setOnClickListener(v->{dialog.dismiss();selection.select(spot);});rows.addView(row);
+            LinearLayout row=new LinearLayout(ui);row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(pad,pad,pad,pad);row.setBackground(SettingsUi.rowBackground(ui));
+            row.setClickable(true);row.setFocusable(true);
+            TextView name=SettingsUi.text(ui,spot.name,(int)SettingsUi.TYPE_BODY,SettingsUi.ink());name.setTypeface(SettingsUi.medium());
+            TextView place=SettingsUi.caption(ui,spot.city+", "+spot.country);
+            TextView localTime=SettingsUi.text(ui,"",(int)SettingsUi.TYPE_META,SettingsUi.accent());
+            LinearLayout.LayoutParams placeParams=new LinearLayout.LayoutParams(-1,-2);placeParams.topMargin=MapTheme.dp(ui,4);
+            LinearLayout.LayoutParams timeParams=new LinearLayout.LayoutParams(-1,-2);timeParams.topMargin=MapTheme.dp(ui,6);
+            row.addView(name);row.addView(place,placeParams);row.addView(localTime,timeParams);labels.add(localTime);
+            row.setOnClickListener(v->{dialog.dismiss();selection.select(spot);});
+            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);
+            rowParams.topMargin=MapTheme.dp(ui,6);rows.addView(row,rowParams);
         }
         // The local times are refreshed every 30 s while the list is open.
         boolean hours24=android.text.format.DateFormat.is24HourFormat(activity);
@@ -34,12 +44,12 @@ public final class HotspotsDialog {
         tick[0]=()->{
             long now=System.currentTimeMillis();
             for(int i=0;i<labels.size();i++){Hotspots.Spot spot=Hotspots.ALL.get(i);
-                labels.get(i).setText(spot.name+"\n"+spot.city+", "+spot.country+"\n"+spot.local(now,hours24));}
+                labels.get(i).setText(spot.local(now,hours24));}
             if(dialog.isShowing())root.postDelayed(tick[0],30000);
         };
         tick[0].run();
         DialogLifecycle.bind(activity,dialog,()->root.removeCallbacks(tick[0]));
-        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(root);MapTheme.styleButtons(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
+        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);SettingsUi.styleTree(ui,root);MapTheme.style(root);MapTheme.styleButtons(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
         dialog.show();return dialog;
     }
 

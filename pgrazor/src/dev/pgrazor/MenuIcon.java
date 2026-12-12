@@ -11,7 +11,7 @@ import android.view.View;
  */
 final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
-        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18;
+        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18, STATS = 19;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
@@ -145,6 +145,15 @@ final class MenuIcon extends View {
                 canvas.drawPath(eye, paint);
                 canvas.drawCircle(12, 12, 3, paint);
                 paint.setStrokeWidth(2f); canvas.drawLine(5, 19, 19, 5, paint);
+                break;
+            }
+            case STATS: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                canvas.drawLine(4, 20, 20, 20, paint); canvas.drawLine(5, 20, 5, 5, paint);
+                paint.setStyle(Paint.Style.FILL);
+                canvas.drawRoundRect(8, 12, 11, 18, 1, 1, paint);
+                canvas.drawRoundRect(13, 8, 16, 18, 1, 1, paint);
+                canvas.drawRoundRect(18, 4, 21, 18, 1, 1, paint);
                 break;
             }
             case CATCH: {
