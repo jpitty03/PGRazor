@@ -41,6 +41,7 @@ public final class QuickMenu {
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<Icon> rowIcons = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
+    private final List<View> rowViews = new ArrayList<>();
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -50,7 +51,7 @@ public final class QuickMenu {
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
+        card.setPadding(dp(8), dp(8), dp(8), dp(8)); card.setElevation(dp(16));
         card.addView(row(MAP, "Map", true, listener::onMap));
         LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk); walkLabel = (TextView) walkRow.getChildAt(1);
         card.addView(walkRow);
@@ -59,7 +60,7 @@ public final class QuickMenu {
         card.addView(row(FAVORITES, "Favorites", true, listener::onFavorites));
         card.addView(row(TELEPORT, "Teleport", true, listener::onTeleport));
         card.addView(row(SETTINGS, "Settings", true, listener::onSettings));
-        root.addView(card, new FrameLayout.LayoutParams(dp(196), -2));
+        root.addView(card, new FrameLayout.LayoutParams(dp(220), -2));
 
         parent.addView(root, new FrameLayout.LayoutParams(-1, -1));
         root.setVisibility(View.GONE);
@@ -68,17 +69,18 @@ public final class QuickMenu {
 
     private View row(int kind, String label, boolean enabled, Runnable action) {
         LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(14), dp(6), dp(16), dp(6));
+        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(54));
+        r.setPadding(dp(12), dp(7), dp(12), dp(7));
+        r.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
         Icon icon = new Icon(activity, kind); icon.disabled = !enabled;
         r.addView(icon, new LinearLayout.LayoutParams(dp(22), dp(22)));
         TextView t = new TextView(activity); t.setText(label); t.setTextSize(14.5f); t.setPadding(dp(14), 0, 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3345e1ba), null, rounded(0xffffffff, 10)));
             r.setOnClickListener(v -> {if(kind!=WALK)hide();action.run();});
         }
-        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
+        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled); rowViews.add(r);
         return r;
     }
 
@@ -116,7 +118,17 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        card.setBackground(rounded(surface(), 14));
+        card.setBackground(rounded(surface(), 18));
+        for (int i = 0; i < rowViews.size(); i++) {
+            GradientDrawable base = rounded(rowEnabled.get(i)
+                ? (Control.darkTheme() ? 0xff172844 : 0xffedf3f8)
+                : (Control.darkTheme() ? 0xff101e33 : 0xffe7edf2), 12);
+            base.setStroke(dp(1), rowEnabled.get(i) ? accent() : muted());
+            rowViews.get(i).setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x3345e1ba), base, rounded(accent(), 12)));
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) rowViews.get(i).getLayoutParams();
+            lp.setMargins(0, dp(i == 0 ? 0 : 5), 0, 0);
+        }
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? ink() : muted());
             rowIcons.get(i).invalidate();
@@ -126,7 +138,8 @@ public final class QuickMenu {
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }
     private int ink() { return Control.darkTheme() ? Color.rgb(235, 241, 246) : Color.rgb(25, 35, 47); }
     private int muted() { return Control.darkTheme() ? Color.rgb(154, 171, 187) : Color.rgb(88, 105, 121); }
-    private int surface() { return Control.darkTheme() ? Color.rgb(20, 27, 37) : Color.rgb(249, 251, 253); }
+    private int accent() { return Control.darkTheme() ? Color.rgb(69, 190, 235) : Color.rgb(0, 116, 92); }
+    private int surface() { return Control.darkTheme() ? Color.rgb(9, 18, 42) : Color.rgb(249, 251, 253); }
     private GradientDrawable rounded(int color, int radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(radius)); return d;
     }

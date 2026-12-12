@@ -4,9 +4,11 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -438,6 +440,12 @@ public final class LiveFeedDialog {
                 boolean on = i == selected;
                 buttons[i].setTextColor(on ? MapTheme.accent() : MapTheme.ink());
                 buttons[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(11));
+                bg.setColor(on ? 0xff142441 : 0xff0b1731);
+                bg.setStroke(dp(on ? 1 : 1), on ? MapTheme.accent() : 0xff496078);
+                buttons[i].setBackground(new RippleDrawable(
+                    ColorStateList.valueOf(0x3345beeb), bg, new GradientDrawable()));
             }
         }
 
@@ -800,7 +808,15 @@ public final class LiveFeedDialog {
         private Button button(String text) { Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13.5f); return b; }
         private Button segButton(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13);
-            b.setPadding(dp(10), 0, dp(10), 0); b.setMinWidth(dp(52)); return b;
+            b.setPadding(dp(10), 0, dp(10), 0); b.setMinWidth(dp(52)); b.setMinHeight(dp(40));
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(11));
+            bg.setColor(0xff0b1731);
+            bg.setStroke(dp(1), 0xff496078);
+            b.setBackground(new RippleDrawable(
+                ColorStateList.valueOf(0x3345beeb), bg, new GradientDrawable()));
+            b.setTextColor(MapTheme.ink());
+            return b;
         }
         private void noAutofill(View v) {
             if (android.os.Build.VERSION.SDK_INT >= 26) v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);

@@ -55,12 +55,13 @@ public final class Pad {
     private static final String[] BERRY_NAMES={"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"};
     private final java.util.List<TextView> sectionHeads=new java.util.ArrayList<>();
     private final java.util.List<TextView> captions=new java.util.ArrayList<>();
+    private final java.util.List<LinearLayout> sectionCards=new java.util.ArrayList<>();
 
     private Context dialogContext(){return new ContextThemeWrapper(activity,Control.darkTheme()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);}
     private int ink(){return Control.darkTheme()?Color.rgb(235,241,246):Color.rgb(25,35,47);}
-    private int muted(){return Control.darkTheme()?Color.rgb(154,171,187):Color.rgb(88,105,121);}
-    private int surface(){return Control.darkTheme()?Color.rgb(20,27,37):Color.rgb(249,251,253);}
-    private int accent(){return Control.darkTheme()?Color.rgb(69,225,186):Color.rgb(0,116,92);}
+    private int muted(){return Control.darkTheme()?Color.rgb(137,158,184):Color.rgb(88,105,121);}
+    private int surface(){return Control.darkTheme()?Color.rgb(7,18,38):Color.rgb(249,251,253);}
+    private int accent(){return Control.darkTheme()?Color.rgb(69,190,235):Color.rgb(0,116,92);}
     private GradientDrawable rounded(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
     private void styleTree(View view){
         if(view instanceof TextView){TextView t=(TextView)view;
@@ -81,6 +82,14 @@ public final class Pad {
         panel.setBackgroundColor(surface());styleTree(panel);
         for(TextView head:sectionHeads){head.setTextColor(accent());head.setTypeface(Typeface.DEFAULT,Typeface.BOLD);}
         for(TextView c:captions)c.setTextColor(muted());
+        for(LinearLayout card:sectionCards){
+            GradientDrawable bg=rounded(Control.darkTheme()?0xff101e38:0xffedf3f8,16);
+            bg.setStroke(dp(1),accent());
+            card.setBackground(bg);
+            card.setPadding(dp(10),dp(6),dp(10),dp(8));
+            LinearLayout.LayoutParams lp=(LinearLayout.LayoutParams)card.getLayoutParams();
+            if(lp!=null){lp.setMargins(0,dp(5),0,dp(5));}
+        }
         if(coords!=null)coords.setTextColor(ink());
         if(launcher!=null)launcher.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
@@ -94,19 +103,23 @@ public final class Pad {
     private LinearLayout section(LinearLayout owner,String label,boolean open){
         LinearLayout group=new LinearLayout(activity);group.setOrientation(LinearLayout.VERTICAL);
         LinearLayout head=new LinearLayout(activity);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(dp(46));head.setClickable(true);head.setFocusable(true);
-        TextView title=new TextView(activity);title.setText(label);title.setTextSize(14);head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView title=new TextView(activity);title.setText(label);title.setTextSize(15);head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
         TextView chev=new TextView(activity);chev.setTextSize(15);chev.setGravity(Gravity.CENTER);chev.setText(open?"–":"+");head.addView(chev,new LinearLayout.LayoutParams(dp(32),-2));
         LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(dp(6),0,dp(2),dp(8));content.setVisibility(open?View.VISIBLE:View.GONE);
         head.setOnClickListener(v->{boolean o=content.getVisibility()!=View.VISIBLE;content.setVisibility(o?View.VISIBLE:View.GONE);chev.setText(o?"–":"+");});
         group.addView(head);group.addView(content);owner.addView(group);
+        sectionCards.add(group);
         sectionHeads.add(title);sectionHeads.add(chev);
         return content;
     }
     private Switch switchRow(LinearLayout owner,String label){
         LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(44));
+        r.setPadding(dp(8),dp(4),dp(8),dp(4));
+        GradientDrawable rowBg=rounded(Control.darkTheme()?0xff142441:0xfff1f5f8,10);
+        r.setBackground(rowBg);
         TextView t=new TextView(activity);t.setText(label);t.setTextSize(14);r.addView(t,new LinearLayout.LayoutParams(0,-2,1f));
         Switch sw=new Switch(activity);sw.setContentDescription(label);sw.setClickable(true);r.addView(sw,new LinearLayout.LayoutParams(-2,-2));
-        owner.addView(r);return sw;
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(3),0,dp(3));owner.addView(r,lp);return sw;
     }
     private TextView caption(LinearLayout owner,String s){TextView t=new TextView(activity);t.setText(s);t.setTextSize(11);owner.addView(t);captions.add(t);return t;}
     private void draggable(View handle,View target,boolean clickable){
@@ -197,8 +210,11 @@ public final class Pad {
         panel.setBackgroundColor(surface()); panel.setElevation(dp(12));
         // Full-screen settings header with theme and close controls.
         LinearLayout header = new LinearLayout(host); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = text("PGRazor", 19, accent()); title.setTypeface(Typeface.DEFAULT,Typeface.BOLD); title.setPadding(dp(4), dp(8), 0, dp(8)); sectionHeads.add(title);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        LinearLayout heading = new LinearLayout(host); heading.setOrientation(LinearLayout.VERTICAL);
+        TextView title = text("Menu y Opciones", 25, accent()); title.setTypeface(Typeface.DEFAULT,Typeface.BOLD); title.setPadding(dp(4), dp(4), 0, 0); sectionHeads.add(title);
+        TextView subtitle = text("Ajustes del Port, Mods y Herramientas", 12, muted()); subtitle.setPadding(dp(4), dp(2), 0, dp(6)); captions.add(subtitle);
+        heading.addView(title); heading.addView(subtitle);
+        header.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
         themeIcon = new ThemeIcon(host); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());applyTheme();});
         closeIcon = new CloseIcon(host); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
