@@ -19,11 +19,21 @@ public final class Cooldown {
     private static final Handler main=new Handler(Looper.getMainLooper());
     private static final Map<String,String> countries=new ConcurrentHashMap<>();
     private static AtomicFile file; private static long nextId; private static Context context;
-    public static synchronized void init(Context app){context=app.getApplicationContext();file=new AtomicFile(new File(app.getFilesDir(),"cooldown-history.txt"));try{state.decode(new String(file.readFully(),StandardCharsets.UTF_8));for(CooldownState.Entry e:state.rows)nextId=Math.max(nextId,e.id);}catch(IOException ignored){}}
-    private static void save(){final String data=state.encode();final AtomicFile f=file;if(f==null)return;io.execute(()->{FileOutputStream out=null;try{out=f.startWrite();out.write(data.getBytes(StandardCharsets.UTF_8));f.finishWrite(out);}catch(IOException e){if(out!=null)f.failWrite(out);Control.event("cooldown-save-error",e.toString());}});}
+    private static volatile IOException writeFailure;
+    public static synchronized void init(Context app){context=app.getApplicationContext();file=new AtomicFile(AccountProfiles.file(app,"cooldown-history.txt"));try{state.decode(new String(file.readFully(),StandardCharsets.UTF_8));for(CooldownState.Entry e:state.rows)nextId=Math.max(nextId,e.id);}catch(IOException ignored){}}
+    static void flush() throws IOException {
+        try {io.submit(()->{}).get(2500,TimeUnit.MILLISECONDS);if(writeFailure!=null)throw writeFailure;}
+        catch(Exception error){throw new IOException("Cooldown save did not finish",error);}
+    }
+    private static void save(){final String data=state.encode();final AtomicFile f=file;if(f==null)return;io.execute(()->{FileOutputStream out=null;try{out=f.startWrite();out.write(data.getBytes(StandardCharsets.UTF_8));f.finishWrite(out);writeFailure=null;}catch(IOException e){writeFailure=e;if(out!=null)f.failWrite(out);Control.event("cooldown-save-error",e.toString());}});}
     public static synchronized void record(String action){double lat=Control.currentLatitude(),lon=Control.currentLongitude();if(!CooldownState.valid(lat,lon))return;long now=System.currentTimeMillis();if(!state.rows.isEmpty()){CooldownState.Entry last=state.rows.get(0);if(action.equals("Gym battle")&&last.action.equals(action)&&CooldownState.distance(lat,lon,last.lat,last.lon)<0.01&&now-last.time<60000){state.rows.set(0,new CooldownState.Entry(last.id,now,lat,lon,action));if(now/5000!=last.time/5000)save();return;}if(last.action.equals(action)&&now-last.time<1500&&CooldownState.distance(lat,lon,last.lat,last.lon)<0.01)return;}state.add(new CooldownState.Entry(++nextId,now,lat,lon,action));save();}
     public static synchronized long remaining(){if(!Control.locationKnown())return 0;return state.remaining(System.currentTimeMillis(),Control.currentLatitude(),Control.currentLongitude());}
-    public static synchronized String label(){if(!Control.locationKnown())return "Waiting for GPS";if(state.rows.isEmpty())return "History  --:--";long seconds=(remaining()+999)/1000;return String.format(Locale.US,"Est. %d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);}
+    /** remaining() plus extra ms of margin (Shiny Sniper's extra wait); none when there is no cooldown. */
+    public static synchronized long remainingWith(long extra){if(!Control.locationKnown())return 0;return state.remaining(System.currentTimeMillis(),Control.currentLatitude(),Control.currentLongitude(),extra);}
+    /** Read-only destination estimate: never records teleporting as a cooldown action. */
+    public static synchronized long remainingAt(double lat,double lon){return state.remaining(System.currentTimeMillis(),lat,lon);}
+    public static synchronized boolean hasHistory(){return !state.rows.isEmpty();}
+    public static synchronized String label(){if(state.rows.isEmpty())return "Est. 0:00:00";if(!Control.locationKnown())return "Waiting for GPS";long seconds=(remaining()+999)/1000;return String.format(Locale.US,"Est. %d:%02d:%02d",seconds/3600,(seconds/60)%60,seconds%60);}
     private static synchronized ArrayList<CooldownState.Entry> entries(){return new ArrayList<>(state.rows);}
     private static synchronized void remove(long id){state.rows.removeIf(e->e.id==id);save();}
     private static Button button(Context c,String text){Button b=new Button(c);b.setText(text);b.setAllCaps(false);b.setTextSize(12);return b;}
@@ -32,7 +42,7 @@ public final class Cooldown {
         final Context ui=MapTheme.wrap(a); // full-screen, matching the PGRazor dark/light theme
         int unit=(int)(48*a.getResources().getDisplayMetrics().density);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(1);root.setPadding(16,12,16,12);
-        TextView note=new TextView(ui);note.setText("Estimated from recorded actions and current location. Teleporting and walking do not reset it. Automatic: wild encounter throws, encounter berries, spins and gym attacks. Use Add action for gym placement/feeding, accessories or an action performed outside this app. Quest catches are excluded. Deleting history changes only this estimate.");note.setTextSize(12);root.addView(note);
+        TextView note=new TextView(ui);note.setText("Estimated from recorded actions and current location. Teleporting and walking do not reset it. Automatic: throws at wild, raid and Team GO Rocket Pokémon, encounter berries, spins, gym attacks and defender placement. Use Add action for manual gym feeding, accessories or an action performed outside this app. Quest catches are excluded. Deleting history changes only this estimate.");note.setTextSize(12);root.addView(note);
         Button add=button(ui,"Add action at current location");root.addView(add);
         final int[] page={0}; final Runnable[] repaint={null};
         LinearLayout paging=new LinearLayout(ui); paging.setGravity(Gravity.CENTER_VERTICAL);
@@ -43,7 +53,9 @@ public final class Cooldown {
         repaint[0]=render;
         previous.setOnClickListener(v->{if(page[0]>0){page[0]--;repaint[0].run();scroll.scrollTo(0,0);}});
         next.setOnClickListener(v->{page[0]++;repaint[0].run();scroll.scrollTo(0,0);});
-        add.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Record action here").setItems(new String[]{"Catch / ball throw","Berry feeding","Pok\u00e9Stop spin","Gym placement / feeding","Gym battle","Accessory action"},(d,i)->{record(new String[]{"Catch / ball throw","Berry feeding","Pok\u00e9Stop spin","Gym placement / feeding","Gym battle","Accessory action"}[i]);render.run();}).show());render.run();
+        add.setOnClickListener(v->{String[] kinds={"Catch / ball throw","Berry feeding","Pok\u00e9Stop spin","Gym placement / feeding","Gym battle","Accessory action"};
+            AlertDialog pick=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Record action here").setNegativeButton("Cancel",null).create(),kinds,i->{record(kinds[i]);render.run();});
+            pick.setOnShowListener(d->MapTheme.styleButtons(pick));pick.show();});render.run();
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Cooldown history").setView(root).setPositiveButton("Done",null).create();
         dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(root);MapTheme.styleButtons(dialog);});
         DialogLifecycle.bind(a,dialog,null);

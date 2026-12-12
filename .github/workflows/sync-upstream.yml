@@ -1,0 +1,57 @@
+name: Sync upstream
+on:
+  schedule:
+    - cron: '15 8 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: upstream-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Merge upstream main into a review branch
+        id: merge
+        shell: bash
+        run: |
+          git remote add upstream https://github.com/jpitty03/PGRazor.git
+          git fetch upstream main
+          git fetch origin main
+          if git merge-base --is-ancestor upstream/main origin/main; then
+            echo "Upstream is already included in fork main."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -B automation/upstream-sync origin/main
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-ff --no-edit upstream/main
+          if git ls-remote --exit-code origin refs/heads/automation/upstream-sync >/dev/null 2>&1; then
+            git fetch origin +refs/heads/automation/upstream-sync:refs/remotes/origin/automation/upstream-sync
+          fi
+          git push --force-with-lease origin HEAD:refs/heads/automation/upstream-sync
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Open or update upstream pull request
+        if: steps.merge.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          pr_number=$(gh pr list --base main --head "${GITHUB_REPOSITORY_OWNER}:automation/upstream-sync" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$pr_number" ]; then
+            gh pr create \
+              --base main \
+              --head automation/upstream-sync \
+              --title "Sync upstream PGRazor main" \
+              --body "This PR merges the latest \`jpitty03/PGRazor:main\` into this fork for review. It is generated daily and can also be started manually. Review the upstream changes and run Source checks before merging; this workflow does not merge automatically."
+          else
+            echo "Updated existing upstream sync PR #$pr_number."
+          fi

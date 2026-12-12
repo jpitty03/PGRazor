@@ -40,6 +40,13 @@ public class AutoWalkTest {
         near(loop.longitude, 0.1 * DEG, DEG * 1e-3, "Wrap keeps only the frame's unused distance, no extra budget");
         near(meters(0, 0.3 * DEG, loop.latitude, loop.longitude), 0.2, 1e-4, "Exactly the leftover 0.2 m is spent after the wrap");
         check(loop.routeProgress().total == 2 && loop.routeProgress().active, "Loop keeps its two-stop route active");
+        MotionEngine.RouteSnapshot snap = loop.routeSnapshot();
+        check(snap != null && snap.points.length == 2 && snap.looping && snap.visited == loop.routeProgress().visited,
+            "Route snapshot copies the walked route and its progress");
+        snap.points[0][0] = 45;
+        check(loop.routeSnapshot().points[0][0] != 45, "Route snapshot is a copy");
+        MotionEngine single = at(0, 0); single.walkTo(0, 1);
+        check(single.routeSnapshot() == null, "A plain walk is not a planned route");
 
         // Long-run: it never stops on its own and stays bounded within the route span.
         MotionEngine run = at(0, 0); run.walkRoute(new double[][]{{0, 2 * DEG}, {0, 4 * DEG}}, true);
@@ -109,7 +116,7 @@ public class AutoWalkTest {
 
     static void testPlannerCountAndValidation() {
         double[][] pts = {{0, 10 * DEG}, {0, 30 * DEG}, {0, 20 * DEG}}; // A(10m), B(30m), C(20m) east of origin
-        check(AutoWalkPlanner.MAX_STOPS == MotionEngine.MAX_ROUTE_STOPS, "Planner shares the engine route ceiling");
+        check(AutoWalkPlanner.MAX_STOPS == MotionEngine.MAX_ROUTE_STOPS, "Nearby planner supports the route engine capacity");
         rejects(() -> AutoWalkPlanner.plan(0, 0, pts, 0), "Rejects a zero stop count");
         rejects(() -> AutoWalkPlanner.plan(0, 0, pts, AutoWalkPlanner.MAX_STOPS + 1), "Rejects a count above the ceiling");
         rejects(() -> AutoWalkPlanner.plan(Double.NaN, 0, pts, 3), "Rejects a non-finite avatar position");
@@ -168,6 +175,13 @@ public class AutoWalkTest {
         testCoincidentLoopBounded();
         testCancellationClearsLoop();
         testPlannerCountAndValidation();
+        double[][] nearby = new double[512][2];
+        for (int i = 0; i < nearby.length; i++) nearby[i] = new double[]{0, (i + 1) * 2 * DEG};
+        AutoWalkPlanner.Plan all = AutoWalkPlanner.plan(0, 0, nearby, nearby.length);
+        check(all.selected() == nearby.length, "All 512 loaded POIs are included beyond the old 50 limit");
+        for (int i = 0; i < nearby.length; i++) near(all.route[i][1], nearby[i][1], 1e-12, "Every stop visited once in nearest order");
+        MotionEngine full = at(0, 0); full.walkRoute(all.route, false);
+        check(full.routeProgress().total == nearby.length, "Engine accepts the full nearby route");
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "

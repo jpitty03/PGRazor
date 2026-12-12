@@ -34,7 +34,7 @@ public final class OverlayDrag implements View.OnTouchListener {
 
     private OverlayDrag(ViewGroup parent, View view, View follower, String key) {
         this.parent = parent; this.view = view; this.follower = follower; this.key = key;
-        prefs = view.getContext().getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+        prefs = AccountProfiles.preferences(view.getContext().getApplicationContext(),PREFS);
         float density = view.getResources().getDisplayMetrics().density;
         threshold = android.view.ViewConfiguration.get(view.getContext()).getScaledTouchSlop(); gap = Math.round(6 * density);
         view.setOnTouchListener(this);
@@ -77,38 +77,51 @@ public final class OverlayDrag implements View.OnTouchListener {
     /** Pull the saved fraction back onto the current bounds; a no-op until the user first drags. */
     private void applySaved() {
         if (dragging || !prefs.contains(key + ".fx")) return;
-        int w = view.getWidth(), h = view.getHeight();
+        int w = visualWidth(view), h = visualHeight(view);
         if (w == 0 || h == 0 || parent.getWidth() == 0 || parent.getHeight() == 0) return;
-        view.setX(clampX(Math.max(0, parent.getWidth() - w) * clampUnit(prefs.getFloat(key + ".fx", 0f))));
-        view.setY(clampY(Math.max(0, parent.getHeight() - h) * clampUnit(prefs.getFloat(key + ".fy", 0f))));
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        view.setX(clampX(safe.left+Math.max(0,safe.width()-w)*clampUnit(prefs.getFloat(key+".fx",0f))));
+        view.setY(clampY(safe.top+Math.max(0,safe.height()-h)*clampUnit(prefs.getFloat(key+".fy",0f))));
         positionFollower();
     }
 
     private void save() {
-        int trackW = parent.getWidth() - view.getWidth(), trackH = parent.getHeight() - view.getHeight();
-        float fx = trackW > 0 ? clampUnit(view.getX() / trackW) : 0f;
-        float fy = trackH > 0 ? clampUnit(view.getY() / trackH) : 0f;
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        int trackW=safe.width()-visualWidth(view),trackH=safe.height()-visualHeight(view);
+        float fx=trackW>0?clampUnit((view.getX()-safe.left)/trackW):0f;
+        float fy=trackH>0?clampUnit((view.getY()-safe.top)/trackH):0f;
         prefs.edit().putFloat(key + ".fx", fx).putFloat(key + ".fy", fy).apply();
     }
 
     /** Keep the status pill directly below the handle, clamped on-screen, flipped above when there is no room. */
     private void positionFollower() {
         if (follower == null) return;
-        int fw = follower.getWidth(), fh = follower.getHeight();
+        int fw = visualWidth(follower), fh = visualHeight(follower);
         if (fw == 0 || fh == 0) return; // hidden or not yet measured; its own layout listener will catch up
-        float x = view.getX(), y = view.getY() + view.getHeight() + gap;
-        if (y + fh > parent.getHeight()) y = view.getY() - gap - fh;
-        follower.setX(Math.max(0, Math.min(Math.max(0, parent.getWidth() - fw), x)));
-        follower.setY(Math.max(0, Math.min(Math.max(0, parent.getHeight() - fh), y)));
+        float x = view.getX(), y = view.getY() + visualHeight(view) + gap * view.getScaleY();
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        if(y+fh>safe.bottom)y=view.getY()-gap-fh;
+        follower.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,fw));
+        follower.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,fh));
     }
 
-    private float clampX(float x) { return Math.max(0, Math.min(Math.max(0, parent.getWidth() - view.getWidth()), x)); }
-    private float clampY(float y) {
-        android.view.WindowInsets insets = parent.getRootWindowInsets();
-        int top = insets == null ? 0 : insets.getSystemWindowInsetTop();
-        int bottom = insets == null ? 0 : insets.getSystemWindowInsetBottom();
-        return Math.max(top, Math.min(Math.max(top, parent.getHeight() - view.getHeight() - bottom), y));
+    private float clampX(float x){
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        return UiViewportPolicy.clamp(x,safe.left,safe.right,visualWidth(view));
     }
+    private float clampY(float y){
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        return UiViewportPolicy.clamp(y,safe.top,safe.bottom,visualHeight(view));
+    }
+    /** A resize is in progress: keep the view where it is (saved positions are not re-applied) until release(). */
+    /** True once the user has dragged this view somewhere (a saved spot exists). */
+    boolean hasSaved(){return prefs.contains(key+".fx");}
+    void hold(){dragging=true;view.setPressed(false);}
+    /** The resize ended: remember the spot it ends at, relative to the new size. */
+    void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
+    static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
+    static int visualHeight(View view){return Math.round(view.getHeight()*view.getScaleY());}
+    void refreshBounds(){applySaved();view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));positionFollower();}
     private static float clampUnit(float f) { return Float.isFinite(f) ? Math.max(0f, Math.min(1f, f)) : 0f; }
 
     /** Drop the hierarchy listeners when the pad is torn down so the decor view keeps no stale references. */

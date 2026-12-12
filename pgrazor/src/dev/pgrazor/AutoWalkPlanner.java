@@ -12,7 +12,7 @@ import java.util.List;
  * reads coordinates and never moves the avatar.
  */
 public final class AutoWalkPlanner {
-    /** Shares the engine's hard route ceiling so a plan is always walkable. */
+    /** Safety ceiling shared with the route engine; the UI maximum is the loaded POI count. */
     public static final int MAX_STOPS = MotionEngine.MAX_ROUTE_STOPS;
     private static final double EARTH_RADIUS_METERS = 6371008.8;
     /** POIs within this many metres of one already kept are treated as the same stop. */

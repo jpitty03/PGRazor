@@ -135,6 +135,142 @@
       "purpose": "Live feed gym team emblem",
       "sha256": "8e0738ce9be08efe2393e4b2a7ddf919454cbefc97eb494effafe632a36705cf",
       "bytes": 45119
+    },
+    {
+      "source": "Images/Items/Item_0701.png",
+      "name": "berry-701.png",
+      "purpose": "Catch berry priority selector and overlay. Original transparent artwork, aspect-fit at runtime.",
+      "sha256": "3a62b348564b45772c58d01d51368a0cb75e4ae63f5c9d1799a2b635eee7e813",
+      "upstream_blob_sha": "c95f55df85294d7e40d00535a820c90e8346347f",
+      "bytes": 54614
+    },
+    {
+      "source": "Images/Items/Item_0703.png",
+      "name": "berry-703.png",
+      "purpose": "Catch berry priority selector and overlay. Original transparent artwork, aspect-fit at runtime.",
+      "sha256": "4123c2456b00bd0ddcc54b64d1a1c804e90082f74ca3389e0504dd4242a06dd1",
+      "upstream_blob_sha": "e072f425fd7a80e7d3a6cbe99083df62f073bf6c",
+      "bytes": 42308
+    },
+    {
+      "source": "Images/Items/Item_0705.png",
+      "name": "berry-705.png",
+      "purpose": "Catch berry priority selector and overlay. Original transparent artwork, aspect-fit at runtime.",
+      "sha256": "f4389b97a7c8382f5ceb07226b4d1b53f12d914eaf40b745863234681ce87c1b",
+      "upstream_blob_sha": "951bc5a23cce36ab85491d26fb3b546a86ef4bdd",
+      "bytes": 49222
+    },
+    {
+      "source": "Images/Items/Item_0706.png",
+      "name": "berry-706.png",
+      "purpose": "Catch berry priority selector and overlay. Original transparent artwork, aspect-fit at runtime.",
+      "sha256": "42a2126078f1e7f1c586d0c62cfaf20bdf26e941840deaae815ef22f906eddf9",
+      "upstream_blob_sha": "66a562714413c31654d5b376007e50b1c3372ddb",
+      "bytes": 43710
+    },
+    {
+      "source": "Images/Items/Item_0707.png",
+      "name": "berry-707.png",
+      "purpose": "Catch berry priority selector and overlay. Original transparent artwork, aspect-fit at runtime.",
+      "sha256": "61d2aa71303427470b3da83cec836e2d805c9d7dc9adb78a313b44be7b301ae5",
+      "upstream_blob_sha": "70ad98e60cbb284b1c41d6b7af7020b204661551",
+      "bytes": 51721
+    },
+    {
+      "source": "Images/Route Maker/route_icon_gradient.png",
+      "name": "routes.png",
+      "purpose": "Active in-game Route overlay; transparent, aspect-fit, unchanged artwork.",
+      "sha256": "b2da600df5a2a8ddb3a0b235cfc7bd56da739f07ae30282cc558a1bf16836d52",
+      "upstream_blob_sha": "4e25715524b170d5d02f7c9d9b93cd3ff2ca4ab6",
+      "bytes": 3442
+    },
+    {
+      "source": "Images/Menu Icons/icon_shiny_3star.png",
+      "name": "auto-shundo.png",
+      "purpose": "Automation list: Shundo Sniper (shiny sparkles with three stars); white, tinted by the app.",
+      "sha256": "5d96d6589ba99fba713455e365ad41871bcee8546a3fe01dfde6e44299f44e93",
+      "upstream_blob_sha": "56b85ca5cd37d27ffd024f6ef702a7944f62dff6",
+      "bytes": 3576
+    },
+    {
+      "source": "Images/Filters/ic_shiny_white.png",
+      "name": "auto-shiny-scan.png",
+      "purpose": "Automation list: Shiny Scanner (shiny sparkle); white, tinted by the app.",
+      "sha256": "e8f81c826df8501b2ae4349bb0636f3f8addb168ba665086c1fbbc9faf736713",
+      "upstream_blob_sha": "9097683f2bb8ce7f2d75a30f5e09b83f99c110fd",
+      "bytes": 3445
+    },
+    {
+      "source": "Images/Items/Item_1401.png",
+      "name": "auto-raid.png",
+      "purpose": "Automation list: Auto-Raid (Raid Pass item).",
+      "sha256": "e5227f433e143cc29b2e1f9e9778a16a29691d95afdf0bed26f2116547c8720d",
+      "upstream_blob_sha": "2184d5819519bb9148796f957b270a625544f9bd",
+      "bytes": 33407
+    },
+    {
+      "source": "Images/Rocket/teamrocket_r_full.png",
+      "name": "auto-rocket.png",
+      "purpose": "Automation list: Auto Rocket (Team GO Rocket R).",
+      "sha256": "206967982c18626c7166305ab85d4a0218ca1dff8f8d1e6b3cd4487510c43386",
+      "upstream_blob_sha": "d3352da780bdef8e9c3edd274aeb4d61f9ec2529",
+      "bytes": 15650
+    },
+    {
+      "source": "Images/Items/mp_pack.png",
+      "name": "auto-max.png",
+      "purpose": "Automation list: Auto Max (Max Particle pack).",
+      "sha256": "6bda0bc2eb03923361ea6008d5e1b24488ecd84a399019d98eead8a721aa6db7",
+      "upstream_blob_sha": "b4e31a6ad39a160894521c3a15c206e6124c96f1",
+      "bytes": 17424
+    },
+    {
+      "source": "Images/StampRally/StampUiIcon/stamper_icon.png",
+      "name": "auto-tour.png",
+      "purpose": "Automation list: PokéStop Tour (stamp rally stamper).",
+      "sha256": "822373c69ed8361bb3aae48fd2f3699b3ac06460fe9874b41ddf8a68e2c9cc1b",
+      "upstream_blob_sha": "9c711cfa5ad43c57c12f82cba16c7b8216412d14",
+      "bytes": 5251
+    },
+    {
+      "source": "Images/Items/dailyWalking_incense.png",
+      "name": "auto-incense.png",
+      "purpose": "Automation list: Daily Incense Session (Daily Adventure Incense item).",
+      "sha256": "e1785795ab501c6ca01e12f7ca7751a43eb9ba4b80281022ac88cea851a45981",
+      "upstream_blob_sha": "904e80ee474887894732dcfbc77d1c32216b783a",
+      "bytes": 55206
+    },
+    {
+      "source": "Images/Items/Item_0701.png",
+      "name": "auto-gym-feed.png",
+      "purpose": "Automation list: Remote Gym Feeding (Razz Berry item).",
+      "sha256": "3a62b348564b45772c58d01d51368a0cb75e4ae63f5c9d1799a2b635eee7e813",
+      "upstream_blob_sha": "c95f55df85294d7e40d00535a820c90e8346347f",
+      "bytes": 54614
+    },
+    {
+      "source": "Images/Items/GiftBox.png",
+      "name": "auto-gifts.png",
+      "purpose": "Automation list: Send & Open Gifts (gift item).",
+      "sha256": "ae71b759a31db16446c80b3851593a6a5e09703d95620438d2e233077a144db2",
+      "upstream_blob_sha": "49ce7a57918ba9b260bd55a556ca1ed1bdc1698e",
+      "bytes": 56548
+    },
+    {
+      "source": "Images/Items/candy_rgb.png",
+      "name": "auto-evolve.png",
+      "purpose": "Automation list: Mass Evolve (Candy item).",
+      "sha256": "3a23e019b75ac461b9f59a13c14b9fcaf7bf7a8a4e40deca6d94b104e48bd7ee",
+      "upstream_blob_sha": "cc068862de90c744d90f7f54d5e2dcefe96f915a",
+      "bytes": 43036
+    },
+    {
+      "source": "Images/Friends/pogo_trading_icon.png",
+      "name": "auto-trade.png",
+      "purpose": "Automation list: Trade (trading screen art).",
+      "sha256": "1418c602090a064872b27b685d7823ff717596b9ae423c59ac44afd41f634ef1",
+      "upstream_blob_sha": "af180e6c65eeae8c9499a9824f75ecf41a6c15b8",
+      "bytes": 37818
     }
   ],
   "species_names": {
@@ -142,8 +278,113 @@
     "commit": "c2a686eb08ace6e890d8fe3d2134c76988db87b5",
     "source": "Texts/Latest APK/English.txt",
     "source_sha256": "1f9b1ff0b456498e542f1b222df94ae20ab76bc8ce53775c0ca64911b707e79b",
-    "output_sha256": "67c93dea3c31368c64cb2134e8bd421b8bd976311acfcff6f68d24b52224555f",
-    "entries": 1009,
-    "selection": "Exact pokemon_name_NNNN keys; base species only, no inferred forms"
+    "output_sha256": "769d9d90207def665020023acaa134851228d057b31ceafc2ab9aad42f8d3d5c",
+    "entries": 1026,
+    "selection": "Exact pokemon_name_NNNN keys; base species only, no inferred forms; missing Dex 1009-1025 supplemented from the official English Pokedex, cross-checked against Game Master species symbols",
+    "base_output_sha256": "67c93dea3c31368c64cb2134e8bd421b8bd976311acfcff6f68d24b52224555f",
+    "supplemental_names": [
+      {
+        "dex": 1009,
+        "name": "Walking Wake",
+        "url": "https://sg.portal-pokemon.com/pokedex/1009/",
+        "source_sha256": "a0f15fc08c3009d222dd6e6c8c49c6a9deff4ebb3d874a0793e123d828c12b47"
+      },
+      {
+        "dex": 1010,
+        "name": "Iron Leaves",
+        "url": "https://sg.portal-pokemon.com/pokedex/1010/",
+        "source_sha256": "52be46509b446a2888087651b08abf3f38a9f63342bf3ab2389090912d577a27"
+      },
+      {
+        "dex": 1011,
+        "name": "Dipplin",
+        "url": "https://sg.portal-pokemon.com/pokedex/1011/",
+        "source_sha256": "0af7b3a8a4db216f12b1cb558e02660f1658781a88d3915b9e46954269fff78c"
+      },
+      {
+        "dex": 1012,
+        "name": "Poltchageist",
+        "url": "https://sg.portal-pokemon.com/pokedex/1012/",
+        "source_sha256": "79b5a48f47df69ccae57c5881b98f0744e2bd7954f9ae0d06bb5792da9861ad2"
+      },
+      {
+        "dex": 1013,
+        "name": "Sinistcha",
+        "url": "https://sg.portal-pokemon.com/pokedex/1013/",
+        "source_sha256": "9812e8cfee517545fa1f29beab0ffe3cba7e0306c9c2cdd944ceb897faeead3a"
+      },
+      {
+        "dex": 1014,
+        "name": "Okidogi",
+        "url": "https://sg.portal-pokemon.com/pokedex/1014/",
+        "source_sha256": "febc26e154bd09d7a4155b0afde216845103c669c5af52f6d61cab5357b548bd"
+      },
+      {
+        "dex": 1015,
+        "name": "Munkidori",
+        "url": "https://sg.portal-pokemon.com/pokedex/1015/",
+        "source_sha256": "bd1b025a3634251bc098bc543358952240b4c636a5a5391837cf2f23f19ddc3e"
+      },
+      {
+        "dex": 1016,
+        "name": "Fezandipiti",
+        "url": "https://sg.portal-pokemon.com/pokedex/1016/",
+        "source_sha256": "c48eef6d2bce9189567c13a3152a339e16c2d566db96ffd4c0ce46f69d115ecf"
+      },
+      {
+        "dex": 1017,
+        "name": "Ogerpon",
+        "url": "https://sg.portal-pokemon.com/pokedex/1017/",
+        "source_sha256": "7538e84f4984812a4f35d9d86466a4b68d927d37a6c4f9d9a1f0bcb8361145f7"
+      },
+      {
+        "dex": 1018,
+        "name": "Archaludon",
+        "url": "https://sg.portal-pokemon.com/pokedex/1018/",
+        "source_sha256": "785ee900e74ad397cc66d37ca16a38be8106237382bb8f09b196a9ff7a742936"
+      },
+      {
+        "dex": 1019,
+        "name": "Hydrapple",
+        "url": "https://sg.portal-pokemon.com/pokedex/1019/",
+        "source_sha256": "1140fbae9c41c1af5b155a2a55f191cda8d77b3607b802b2d617ce4897725202"
+      },
+      {
+        "dex": 1020,
+        "name": "Gouging Fire",
+        "url": "https://sg.portal-pokemon.com/pokedex/1020/",
+        "source_sha256": "baa79195d74aaab449af9f69a48b9457c13f2d3d77f7f6d3767c22282b19e152"
+      },
+      {
+        "dex": 1021,
+        "name": "Raging Bolt",
+        "url": "https://sg.portal-pokemon.com/pokedex/1021/",
+        "source_sha256": "1bbf0e06e0d3b9e3b3bdcc84d3d5a2200fdcc1b16feb39dd9c255389005fc5ef"
+      },
+      {
+        "dex": 1022,
+        "name": "Iron Boulder",
+        "url": "https://sg.portal-pokemon.com/pokedex/1022/",
+        "source_sha256": "1a6c07ec2f30ab849b7372fcef83bed7e78fb68fb55603b33aa4126d474e1d94"
+      },
+      {
+        "dex": 1023,
+        "name": "Iron Crown",
+        "url": "https://sg.portal-pokemon.com/pokedex/1023/",
+        "source_sha256": "04d742fac2214d9cf2b4610fdf2fa8ce889a8f6668c5e727d834a26c44a4ceb2"
+      },
+      {
+        "dex": 1024,
+        "name": "Terapagos",
+        "url": "https://sg.portal-pokemon.com/pokedex/1024/",
+        "source_sha256": "128a5025718f3c05927adc3877903ff47645aaebe0f581b1bc51cda5f4983efb"
+      },
+      {
+        "dex": 1025,
+        "name": "Pecharunt",
+        "url": "https://sg.portal-pokemon.com/pokedex/1025/",
+        "source_sha256": "0a7ad3db38daf7ed4d29d583c6604cbb3f82a0179ce672185f9bd9f5298b6d72"
+      }
+    ]
   }
 }

@@ -31,9 +31,19 @@ jobs:
       - name: Install Android SDK
         shell: pwsh
         run: sdkmanager "platforms;android-36" "build-tools;36.0.0" "sources;android-36"
+      - name: Prepare pinned DEX test dependencies
+        run: python -c "import sys; sys.path.insert(0, 'pgrazor'); import dex_bridges; dex_bridges.dependencies(download=True)"
       - run: python -B tools/check.py
       - name: Compile Android controls (not a playable game build)
         run: python -B pgrazor/build.py
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: PGRazor-preview-apk
+          path: pgrazor/build/pgrazor-preview.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Compile Root installer (no game input or signing secrets)
+        run: python -B pgrazor/rooted_installer.py --check
       - name: Package source and tools only
         run: python -B tools/source_bundle.py
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
