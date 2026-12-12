@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.21
+
+[Full release notes](docs/releases/v0.3.21.md)
 
 ### New features
 
@@ -10,13 +12,14 @@
 
 ### Improvements & fixes
 
-- **Hot raids:** Tap a raid to walk or teleport there.
-- **IV display:** A storage IV line no longer turns all red for no reason.
-- **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
 - **Stability:** A long Power Spot name (common in Japan) could quietly stop Shiny Sniper, VGP+ and other features until the game was restarted. This should no longer happen.
 - **Cooldown estimate:** Uses the next distance up on the chart instead of averaging between rows, which could come out a few minutes short. New **Cooldown extra time** setting adds 1 to 5 minutes to every wait, Shiny Sniper included.
 - **Gym cooldown:** Every Pokémon you place in a gym yourself now counts toward the cooldown, not just the first.
-- **Lucky Egg on Ultra and Best Friends:** Now presses Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends.
+- **Hot raids:** Tap a raid to walk or teleport there.
+- **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
+- **Lucky Egg on Ultra and Best Friends:** Should now press Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends (not yet confirmed on a live level-up).
+- **Proximity pocket mode:** Should now black out the screen even if a pop-up appears while it waits, and the log shows what the sensor reads.
+- **IV display:** A storage IV line no longer turns all red for no reason.
 - **Settings:** Larger, easier-to-read text, and a layout that fits tablets and foldables.
 
 ## v0.3.20
