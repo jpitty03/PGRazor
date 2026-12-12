@@ -50,10 +50,10 @@ final class SessionStatsCard {
         Page(String name) {
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
-            heading = text(name.toUpperCase(Locale.US), 11, SettingsUi.accent()); heading.setTypeface(SettingsUi.medium());
+            heading = text(name.toUpperCase(Locale.US), (int)SettingsUi.TYPE_MICRO, SettingsUi.accent()); heading.setTypeface(SettingsUi.medium());
             heading.setLetterSpacing(0.08f);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
-            note = text("", 11, SettingsUi.faint()); top.addView(note);
+            note = text("", (int)SettingsUi.TYPE_MICRO, SettingsUi.faint()); top.addView(note);
             view.addView(top);
             for (int row = 0; row < (TILES.length + 1) / 2; row++) {
                 LinearLayout line = new LinearLayout(activity);
@@ -62,8 +62,8 @@ final class SessionStatsCard {
                     int i = row * 2 + col;
                     if (i >= TILES.length) { line.addView(new View(activity), new LinearLayout.LayoutParams(0, 0, 1f)); continue; }
                     LinearLayout tile = new LinearLayout(activity); tile.setOrientation(LinearLayout.VERTICAL);
-                    values[i] = text("–", 20, SettingsUi.ink()); values[i].setTypeface(SettingsUi.medium()); values[i].setSingleLine(true);
-                    labels[i] = text(LABELS[i], 12, SettingsUi.muted()); labels[i].setSingleLine(true);
+                    values[i] = text("–", (int)SettingsUi.TYPE_READOUT, SettingsUi.ink()); values[i].setTypeface(SettingsUi.medium()); values[i].setSingleLine(true);
+                    labels[i] = text(LABELS[i], (int)SettingsUi.TYPE_MICRO, SettingsUi.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
                     tile.addView(values[i]); tile.addView(labels[i]);
                     line.addView(tile, new LinearLayout.LayoutParams(0, -2, 1f));
                 }
@@ -80,11 +80,16 @@ final class SessionStatsCard {
 
         LinearLayout header = new LinearLayout(activity); header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(12), dp(12), dp(12));
-        header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true);
-        title = text("Session stats", 14, SettingsUi.ink()); title.setTypeface(SettingsUi.medium());
+        header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
+        title = text("Session stats", (int)SettingsUi.TYPE_BODY, SettingsUi.ink()); title.setTypeface(SettingsUi.medium());
         header.addView(title);
-        summary = text("", 12, SettingsUi.muted()); summary.setSingleLine(true); summary.setGravity(Gravity.END);
-        summary.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        // Two lines let the XP/dust summary stay readable at large font scales instead of truncating.
+        summary = text("", (int)SettingsUi.TYPE_MICRO, SettingsUi.muted()); summary.setMaxLines(2); summary.setGravity(Gravity.END);
+        summary.setLineSpacing(0, 1.15f);
+        // On a phone at a large font scale the summary column is too narrow for a single word;
+        // the expanded card still shows every number.
+        android.content.res.Configuration config = activity.getResources().getConfiguration();
+        if (config.screenWidthDp < 600 && config.fontScale > 1.3f) summary.setVisibility(View.GONE);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1f); sp.leftMargin = dp(10); sp.rightMargin = dp(8);
         header.addView(summary, sp);
         SettingsUi.Chevron down = new SettingsUi.Chevron(activity); down.open = true; chevron = down;

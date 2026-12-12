@@ -107,11 +107,11 @@ int map_poll_response(void* promise,uint64_t tid,Root& response){
     require(api&&api->poll,"Promise observer unavailable");PgrVgpResultsResult out{};
     int rc=api->poll(hold.get(),PGR_VR_PHASE_ENCOUNTER,tid,&out);response.h=out.value_handle;return rc;
 }
-int map_real_poll_encounter(void* promise,uint64_t tid,Root& response){
-    Root wrapper;int rc=map_poll_response(promise,tid,wrapper);if(rc!=PGR_VR_DONE)return rc;
+int map_real_poll_encounter(void* raw,void* promise,uint64_t tid,Root& response){
+    Root target(raw),wrapper;int rc=map_poll_response(promise,tid,wrapper);if(rc!=PGR_VR_DONE)return rc;
     require(wrapper&&obj_class_name(wrapper.get())=="PokemonEncounterResponse","Unexpected encounter response");
-    const MapKind& kind=map_kind(obj_klass(map_tap.target.get()));require(kind.ok,"Unsupported map Pokemon");
-    response=Root(read_field_val<void*>(map_tap.target.get(),kind.f_response));require(bool(response),"Map encounter response missing");
+    const MapKind& kind=map_kind(obj_klass(target.get()));require(kind.ok,"Unsupported map Pokemon");
+    response=Root(read_field_val<void*>(target.get(),kind.f_response));require(bool(response),"Map encounter response missing");
     const int result=read_field_val<int>(response.get(),kind.f_status);
     if(result!=kind.success){
         map_event("encounter-refused","Server refused map encounter",result);require(false,"Encounter refused (range, storage, or unavailable spawn); no throw sent");
@@ -154,7 +154,7 @@ int map_real_ball(void* raw,void* raw_response,const PgrCatchChanceOptions& cfg,
         Root display(call_obj(target.get(),"get_PokemonDisplay"));
         if(display&&safari>5){
             bool mighty=read_field_val<bool>(display.get(),find_field_by_name_checked(obj_klass(display.get()),"IsStrongPokemon","System.Boolean"));
-            if(mighty&&map_stock(safari)>0&&pgr_catch_chance_offers_ball(response.get(),safari))return safari;
+            if(mighty&&map_stock(safari)>map_balls_in_flight(safari)&&pgr_catch_chance_offers_ball(response.get(),safari))return safari;
         }
     }
     double base[4]{};const bool rates=pgr_catch_chance_base(response.get(),base);
@@ -162,7 +162,7 @@ int map_real_ball(void* raw,void* raw_response,const PgrCatchChanceOptions& cfg,
     // Server probabilities after a berry already include its effect.
     const double mult=(value.bullseye?2.0-value.radius:1.0)*(value.spinning?1.7:1.0);
     for(int item=1;item<=3;item++){
-        if(map_stock(item)<=0)continue;
+        if(map_stock(item)<=map_balls_in_flight(item))continue;
         if(!cfg.autoball)return item;
         if(!rates||base[item]<=0)continue;
         const double chance=1-std::pow(1-base[item],mult);
@@ -207,13 +207,25 @@ void map_real_remove(void* raw){
     invoke_method(destroy,target.get());
     map_event("removed",klass_name_of(obj_klass(target.get()))+" taken off the map");
 }
+// The root of a map Pokemon carries its model, ring, shadow and tap volume.
+struct MapScale{float x,y,z;};
+bool map_real_get_scale(void* raw,float* out){
+    Root target(raw),transform(call_obj(target.get(),"get_transform"));if(!transform)return false;
+    const MapScale v=unbox_val<MapScale>(call_obj(transform.get(),"get_localScale"));
+    if(!std::isfinite(v.x)||!std::isfinite(v.y)||!std::isfinite(v.z)||std::fabs(v.x)<0.01f)return false;
+    out[0]=v.x;out[1]=v.y;out[2]=v.z;return true;
+}
+void map_real_set_scale(void* raw,const float* v){
+    Root target(raw);if(!unity_obj_alive(target.get()))return;
+    Root transform(call_obj(target.get(),"get_transform"));if(!transform)return;
+    MapScale value{v[0],v[1],v[2]};void* args[]={&value};call_obj(transform.get(),"set_localScale",1,args);
+}
 const MapTapAdapter& map_tap_adapter(){
     static const MapTapAdapter adapter{real_read_account_id,map_real_eligible,map_real_id,map_real_alive,map_real_encounter,
         map_real_poll_encounter,map_real_active_berry,map_real_berry,map_real_poll_berry,map_real_value,map_real_ball,
-        map_real_capture,map_real_poll_capture,map_real_remove,map_real_transfer};return adapter;
+        map_real_capture,map_real_poll_capture,map_real_remove,map_real_transfer,map_real_get_scale,map_real_set_scale};return adapter;
 }
 void map_tap_hook(void* self,void* sender,void* event,void* method){
-    if(owner==uint64_t(gettid())&&map_tap.target){map_event("busy","Map catch already in progress; tap ignored");return;}
     if(owner==uint64_t(gettid())&&!map_hook_frame&&!busy&&!(pgr_auto_raid_busy&&pgr_auto_raid_busy())){
         struct Guard{Guard(){map_hook_frame=true;}~Guard(){map_hook_frame=false;}} guard;
         try{
@@ -225,10 +237,59 @@ void map_tap_hook(void* self,void* sender,void* event,void* method){
             if(map_tap_consume(self,map_gate&&map_hook_ready&&command_free,vgp_busy))return;
             if(map_mode_on(map_permission()))map_event("fallback",!map_gate?"Another automation owns the game":!command_free?"Another automation command is active":"Unsupported Pokemon type, cooldown, or map not ready");
         }
-        catch(const Failure& f){map_event("fallback",f.where);if(map_tap.target){map_block(f.where);return;}}
-        catch(...){map_event("fallback","Map tap unavailable; normal encounter retained");if(map_tap.target){map_block("Map tap failed");return;}}
+        catch(const Failure& f){map_event("fallback",f.where);if(map_tap_catching())return;}
+        catch(...){map_event("fallback","Map tap unavailable; normal encounter retained");if(map_tap_catching())return;}
     }
     if(map_original)map_original(self,sender,event,method);
+}
+// A caught Pokemon put back by a map refresh: kept invisible from its first frame and removed on the next tick.
+using MapInitFn=void(*)(void*,void*,void*);
+MapInitFn map_init_original=nullptr;
+std::vector<Root> map_ghosts;
+void map_init_hook(void* self,void* proto,void* method){
+    map_init_original(self,proto,method);
+    if(!self||map_left.empty()||owner!=uint64_t(gettid()))return;
+    try{
+        Root target(self);const uint64_t id=map_real_id(target.get());if(!id)return;
+        bool left=false;for(const auto& f:map_left)if(f.second==id){left=map_left.count({real_read_account_id(),id})>0;break;}
+        if(!left)return;
+        const float none[3]={0.001f,0.001f,0.001f};map_real_set_scale(target.get(),none);
+        map_ghosts.push_back(std::move(target));
+    }catch(...){}  // it only stays visible; a tap on it removes it
+}
+void map_ghost_tick(){
+    if(map_ghosts.empty())return;
+    std::vector<Root> now;now.swap(map_ghosts);
+    for(auto& g:now)try{
+        if(!unity_obj_alive(g.get())||unbox_val<bool>(call_obj(g.get(),"get_Destroyed")))continue;
+        map_event_for(map_real_id(g.get()),0,"returned","Already caught; put back by a map refresh");map_real_remove(g.get());
+    }catch(...){}
+}
+void map_install_init_hook(){
+    void* method=require_map_method(map_wild_class,"Initialize",1,"System.Void","Holoholo.Rpc.WildPokemonProto");
+    void* code=nullptr;std::memcpy(&code,method,sizeof(code));
+    auto api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));
+    PgrMetaCodeQuery query{1,sizeof(query),code,16,nullptr,0,0};require(api&&api->validate_code(&query)==0,"Map spawn code validation failed");
+    require(pgrazor_hook(code,reinterpret_cast<void*>(map_init_hook),reinterpret_cast<void**>(&map_init_original))==0&&map_init_original,"Map spawn hook unavailable");
+}
+// PokeStops, Gyms and Power Spots: OnTap(object sender, EventArgs). The game passes its gesture and event;
+// automations pass neither and always go through.
+using MapPlaceTapFn=void(*)(void*,void*,void*,void*);
+const char* const map_places[]={"MapPokestop","MapGym","MapStation"};
+const char* const map_place_spaces[]={"Niantic.Holoholo.Pokestop","Niantic.Holoholo.Gym","Niantic.Holoholo.Map"};
+MapPlaceTapFn map_place_original[3]{};
+template<int I> void map_place_hook(void* self,void* sender,void* event,void* method){
+    if((sender||event)&&owner==uint64_t(gettid())&&map_stray_tap(clock_ms())){map_event("stray-tap",std::string(map_places[I])+" tapped during map catches; not opened");return;}
+    map_place_original[I](self,sender,event,method);
+}
+template<int I> void map_install_place_hook(){
+    try{
+        void* method=require_map_method(resolve_class(map_place_spaces[I],map_places[I]),"OnTap",2,"System.Void","System.Object","System.EventArgs");
+        void* code=nullptr;std::memcpy(&code,method,sizeof(code));
+        auto api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));
+        PgrMetaCodeQuery query{1,sizeof(query),code,16,nullptr,0,0};require(api&&api->validate_code(&query)==0,"code validation failed");
+        require(pgrazor_hook(code,reinterpret_cast<void*>(map_place_hook<I>),reinterpret_cast<void**>(&map_place_original[I]))==0&&map_place_original[I],"hook unavailable");
+    }catch(const Failure& f){map_event("place-hook",std::string(map_places[I])+": "+f.where);}
 }
 void map_install_hook(){
     if(map_hook_attempted)return;map_hook_attempted=true;
@@ -244,4 +305,7 @@ void map_install_hook(){
     PgrMetaCodeQuery query{1,sizeof(query),code,16,nullptr,0,0};require(api&&api->validate_code(&query)==0,"Map tap code validation failed");
     require(pgrazor_hook(code,reinterpret_cast<void*>(map_tap_hook),reinterpret_cast<void**>(&map_original))==0&&map_original,"Map tap hook unavailable");
     map_hook_ready=true;map_event("ready","Map tap catch hook installed");
+    // Without it, caught Pokemon can come back for a while; catching works the same.
+    try{map_install_init_hook();}catch(const Failure& f){map_event("spawn-hook",f.where);}
+    map_install_place_hook<0>();map_install_place_hook<1>();map_install_place_hook<2>();
 }

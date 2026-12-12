@@ -26,7 +26,8 @@ final class MapCatchBadge extends View {
         canvas.save(); canvas.scale(getWidth()/54f, getHeight()/54f);
         paint.setStyle(Paint.Style.FILL); paint.setColor(SettingsUi.surface());
         canvas.drawRoundRect(1,1,53,53,14,14,paint);
-        int tint = "CAUGHT".equals(label) ? Color.rgb(33,188,125)
+        boolean count = label.startsWith("×");
+        int tint = count || "CAUGHT".equals(label) ? Color.rgb(33,188,125)
             : "FLED".equals(label) || "STOPPED".equals(label) ? Color.rgb(235,126,85) : SettingsUi.accent();
         paint.setColor(tint); canvas.drawCircle(27,21,13,paint);
         paint.setColor(Color.WHITE); paint.setStrokeWidth(2.5f);
@@ -37,9 +38,9 @@ final class MapCatchBadge extends View {
             float rotation = (android.os.SystemClock.uptimeMillis()%1200)*.3f;
             canvas.drawArc(10,4,44,38,rotation,110,false,paint);
         }
-        paint.setStyle(Paint.Style.FILL); paint.setColor(tint); paint.setTextSize(9);
+        paint.setStyle(Paint.Style.FILL); paint.setColor(tint); paint.setTextSize(count ? 13 : 9);
         paint.setTypeface(Typeface.DEFAULT_BOLD); paint.setTextAlign(Paint.Align.CENTER);
-        canvas.drawText(label,27,48,paint);
+        canvas.drawText(label,27,count ? 49 : 48,paint);
         canvas.restore();
     }
 }

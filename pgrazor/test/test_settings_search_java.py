@@ -1,11 +1,23 @@
 """Exercise the production settings-search catalogue without requiring an Android runtime."""
 from pathlib import Path
-import os, shutil, subprocess, tempfile, unittest
+import os, re, shutil, subprocess, tempfile, unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 class SettingsSearchTests(unittest.TestCase):
+    def test_every_automation_is_in_settings(self):
+        """Settings search only finds what the settings panel lists; Trade was in the quick menu only."""
+        source = {name: (ROOT / f'src/dev/pgrazor/{name}.java').read_text(encoding='utf-8')
+                  for name in ('AutomationPanel', 'SettingsPanel', 'SettingsSearch')}
+        menu = {t.rstrip('*') for t in re.findall(r'task\(ui, body, holder, recolor, "[^"]+", (?:true|false), "([^"]+)"', source['AutomationPanel'])}
+        page = source['SettingsPanel'].split('private void buildAutomationPage()')[1].split('private void ')[0]
+        listed = {t.replace(' (Experimental)', ''): t for t in re.findall(r'(?:travel|launch)\(tasks, "([^"]+)"', page)}
+        self.assertGreater(len(menu), 12)
+        self.assertEqual(menu, set(listed))
+        for title in listed.values():
+            self.assertIn(f'put(DESCRIPTIONS, "{title}"', source['SettingsSearch'])
+
     def test_search_catalogue(self):
         home = Path(os.environ.get('JAVA_HOME', '')) / 'bin'
         suffix = '.exe' if os.name == 'nt' else ''

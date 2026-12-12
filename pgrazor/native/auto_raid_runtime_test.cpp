@@ -279,6 +279,11 @@ bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
         world.resolve_open = false;
         world.encounter_open = true;
     }
+    // The game's adapter closes a lost raid's results as it reads them, so they are there only once.
+    if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT ||
+        world.resolve_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
+        world.resolve_open = false;
+    }
     return true;
 }
 
@@ -782,7 +787,8 @@ int main() {
         assert(session.stage == RaidStage::Battle);
 
         world.resolve_open = true;
-        world.resolve_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+        world.resolve_status = loss_num == 1 ? pgr_auto_raid::BATTLE_STATUS_TIMED_OUT
+                                             : pgr_auto_raid::BATTLE_STATUS_DEFEAT;
         test_clock_override_ms += 600;
         const bool cont = pgr_auto_raid_tick(tid, &metadata); // Battle -> Resolve -> Defeat
         if (loss_num == 1) {
@@ -1006,6 +1012,22 @@ int main() {
     test_clock_override_ms+=kApproachTimeoutMs;
     assert(!tick() && !session.active && world.map_ready_calls==2);
     assert(t_events.back().find("map readiness")!=std::string::npos && test_roots.empty());
+    // Raids that end before the cooldown does are waited out where the player is, not walked to.
+    reset_fixture();g_test_adapter=&g_fake_adapter;
+    {
+        auto near=make_active_raid("gym-a",1,37.7790,-122.4194,pgr_auto_raid::RAID_LEVEL_5,150);
+        auto far=make_active_raid("gym-b",2,37.7850,-122.4294,pgr_auto_raid::RAID_LEVEL_5,150);
+        world.gyms={near,far};
+        const int64_t left=std::max(near.end_ms,far.end_ms)-world.game_time_ms;
+        const std::string base="R1|1103|1|0|3|1|45|1|1|0|0||";
+        t_command=base+std::to_string(left+60000);
+        for(int i=0;i<4;++i){assert(tick() && session.stage==RaidStage::Scan);test_clock_override_ms+=kDiscoveryScanMs;}
+        for(const auto& e:t_events)assert(e.find("\"phase\":\"travel\"")==std::string::npos);
+        assert(t_events.back().find("raids here end sooner")!=std::string::npos);
+        t_command=base+"1000";
+        assert(tick() && session.stage==RaidStage::Travel && session.target.fort_id=="gym-a");
+    }
+    pgr_auto_raid_stop(tid);
     // Battle, Resolve and negative dialogue checks throttle scene probes between action intervals.
     reset_fixture();g_test_adapter=&g_fake_adapter;
     t_command="R1|1102|1|0|3|1|45|0|1|0|0||0";

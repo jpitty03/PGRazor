@@ -7,6 +7,45 @@
 - Going back from a Settings search result keeps the query and your place in the list.
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
 
+## v0.3.21
+
+[Full release notes](docs/releases/v0.3.21.md)
+
+### New features
+
+- **Catch non-shiny too** (Shiny Sniper): Catch every match, shiny or not. Pick your species to snipe just those. Zorua can be sniped this way too.
+- **Backgrounds only** (Shiny Sniper): Catch only shinies with a location or special background, or any match with one when Catch non-shiny too is on.
+- **Nearby Power Spots** (VGP+): Collects Max Particles from Power Spots within 30 m, without opening them.
+
+### Improvements & fixes
+
+- **Stability:** A long Power Spot name (common in Japan) could quietly stop Shiny Sniper, VGP+ and other features until the game was restarted. This should no longer happen.
+- **Cooldown estimate:** Uses the next distance up on the chart instead of averaging between rows, which could come out a few minutes short. New **Cooldown extra time** setting adds 1 to 5 minutes to every wait, Shiny Sniper included.
+- **Gym cooldown:** Every Pokémon you place in a gym yourself now counts toward the cooldown, not just the first.
+- **Hot raids:** Tap a raid to walk or teleport there.
+- **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
+- **Lucky Egg on Ultra and Best Friends:** Should now press Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends (not yet confirmed on a live level-up).
+- **Proximity pocket mode:** Should now black out the screen even if a pop-up appears while it waits, and the log shows what the sensor reads.
+- **IV display:** A storage IV line no longer turns all red for no reason.
+- **Settings:** Larger, easier-to-read text, and a layout that fits tablets and foldables.
+
+## v0.3.20
+
+[Full release notes](docs/releases/v0.3.20.md)
+
+### New features
+
+- **Feed remote Gyms** (Gym Slotter & Berry Feeder): Also feeds the Gyms you defend elsewhere.
+- **Defender tag:** Choose your own tag for gym defenders instead of #Gym. Auto Gym uses it too.
+
+### Improvements & fixes
+
+- **Catch on map:** Much faster. Tap as many Pokémon as you like and they are caught side by side, with a counter for your streak. Stray taps on PokéStops, Gyms or the ground are ignored while catching.
+- **Auto-Raid:** Starts again on Pokémon GO 0.441.1 (v0.3.19 stopped with a "type mismatch" error).
+- **Auto-Raid:** No longer walks off toward raids that end before your cooldown does. A lost raid should now move on to the next one instead of ending the run (not yet confirmed on a live raid).
+- **Settings backup:** Export and import work again (v0.3.19 saved an empty file).
+- **Settings:** Trade, EZ Button Dailies and Auto Gym are now under Settings > Automation too, so search finds them.
+
 ## v0.3.19
 
 [Full release notes](docs/releases/v0.3.19.md)

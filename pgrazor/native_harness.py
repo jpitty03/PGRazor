@@ -117,6 +117,10 @@ def main(argv=None):
             if source.stem == 'gym_repeat_runtime_test':
                 vendor = native_build.ensure_dobby(root, download=False)
                 extra_flags += ['-I'+str(vendor/'include')]
+            if source.stem in ('gym_automation_test', 'gym_runtime_test', 'remote_gym_runtime_test'):
+                policy = root / 'native/gym_automation.cpp'
+                extra_flags = [policy, '-fexceptions', '-rdynamic', '-llog']
+                entry['owner_sha256'] = native_build.sha256(policy)
             if source.stem in ('max_orbs_test', 'catch_chance_runtime_test'):
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/('catch_chance.cpp' if source.stem=='catch_chance_runtime_test' else 'max_orbs.cpp'))

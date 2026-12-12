@@ -6,7 +6,12 @@
 #include <vector>
 struct PgrSharedMetadataOutput;
 namespace pgr_gym {
-struct Settings {bool deploy=false,feed=false,fallback=false;int nanab=50,razz=50;bool spin=false;};
+// remote: while feeding is on, also feed the gyms the player defends elsewhere (remote_gym.cpp).
+// tag: the storage tag that marks defenders, without its #.
+struct Settings {bool deploy=false,feed=false,fallback=false;int nanab=50,razz=50;bool spin=false,remote=false;std::string tag="Gym";};
+// "2;deploy;feed;fallback;nanab;razz;spin" or "3;deploy;feed;fallback;nanab;razz;spin;remote;tag" (the tag is last
+// because it may hold any character but | and control characters); "1;..." has no spin.
+constexpr size_t kMaxConfig=96;
 bool parse(const char*,size_t,Settings&);
 double distance(double,double,double,double);
 bool within_interaction_range(double meters);
@@ -52,3 +57,6 @@ PgrGymDeployNote pgr_gym_last_deploy();
 // Unity-owner arbitration and shared attempt ledger for one-shot remote feeding.
 void pgr_gym_remote_hold(bool);
 pgr_gym::History *pgr_gym_remote_history(const std::string &player);
+// What automatic remote feeding is doing, shown as Gym automation's status. While feeding, the status is not
+// overwritten by "nothing to do nearby" messages for a few seconds.
+void pgr_gym_remote_status(const std::string &message,int dust,bool feeding);

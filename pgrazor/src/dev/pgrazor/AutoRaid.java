@@ -12,7 +12,7 @@ public final class AutoRaid {
     private static final Object LOCK=new Object();
     private static final Handler MAIN=new Handler(Looper.getMainLooper());
     private static AutoRaidPreferences preferences=new AutoRaidPreferences(), session;
-    private static long token=System.currentTimeMillis(), lastEvent, route, travelSerial, motionGeneration;
+    private static long token=System.currentTimeMillis(), lastEvent, route, travelSerial, abandonedSerial, motionGeneration;
     private static boolean running,stopping;
     private static String message="Not running";
     private static int completed;
@@ -34,12 +34,12 @@ public final class AutoRaid {
             throw new IllegalStateException("Stop the current automation before starting Auto-Raid.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         configure(value);
-        synchronized(LOCK){session=preferences.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Checking raid support";}
+        synchronized(LOCK){session=preferences.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));
     }
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping; waiting for the current raid action";stopMovement();}}
     private static void stopMovement(){if(route!=0){Control.engine.stopRoute(route);route=0;}}
-    public static void reset(){synchronized(LOCK){stopMovement();running=stopping=false;token++;session=null;travelSerial=0;message="Not running";}}
+    public static void reset(){synchronized(LOCK){stopMovement();running=stopping=false;token++;session=null;travelSerial=abandonedSerial=0;message="Not running";}}
     /** Called by the main movement loop. Manual movement revokes this session's travel. */
     public static void tick(boolean manual){synchronized(LOCK){
         if(!running&&!stopping)return;
@@ -72,6 +72,12 @@ public final class AutoRaid {
                 lastEvent=SystemClock.elapsedRealtime();
                 message=event.optString("message",message);completed=Math.min(session.maxRaids,Math.max(completed,event.optInt("completed",completed)));
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
+                // The raid was given up: stop walking to it, or the walk goes on while the next one is chosen.
+                if("leaving".equals(phase)){
+                    abandonedSerial=travelSerial;
+                    // Our own stop changes the route generation; record it so tick() doesn't read it as manual movement.
+                    if(route!=0){stopMovement();motionGeneration=Control.engine.routeGeneration();}
+                }
                 if("travel".equals(phase)&&running){
                     if(serial<=travelSerial)return;travelSerial=serial;
                     final long sequence=serial;final double latitude=lat,longitude=lon;
@@ -82,7 +88,7 @@ public final class AutoRaid {
     }
     // Control holds its state lock first, matching preference reload/export lock order.
     static void travel(long received,long serial,double lat,double lon){synchronized(LOCK){
-        if(received!=token||!running||serial!=travelSerial)return;
+        if(received!=token||!running||serial!=travelSerial||serial==abandonedSerial)return;
         if(!Control.automationReady()){stop();message="Stopping: game unavailable before travel";return;}
         try{
             if(session.walk){Control.walkRoute(new double[][]{{lat,lon}});route=Control.engine.activeRouteToken();}

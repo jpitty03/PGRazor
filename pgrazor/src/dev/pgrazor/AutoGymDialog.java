@@ -34,7 +34,7 @@ public final class AutoGymDialog {
 
         TextView description = new TextView(ui);
         description.setText("Battles enemy gyms around where you press Start, then places a defender. "
-            + "Skips gyms with a raid boss. Uses your gym team and healing settings. Places #Gym-tagged Pokémon.");
+            + "Skips gyms with a raid boss. Uses your gym team and healing settings. Places Pokémon with your defender tag.");
         body.addView(description);
         TextView status = new TextView(ui); body.addView(status);
 
@@ -43,8 +43,9 @@ public final class AutoGymDialog {
         final TextView maxGyms = button(body, "");
         final CheckBox deploy = new CheckBox(ui);
         deploy.setText("Place defenders (also fills open gyms)"); body.addView(deploy);
+        final TextView tag = GymAutomationSettings.tagButton(activity, body);
         final CheckBox fallback = new CheckBox(ui);
-        fallback.setText("No #Gym-tagged Pokémon: place lowest CP"); body.addView(fallback);
+        fallback.setText("No tagged Pokémon: place lowest CP"); body.addView(fallback);
         final CheckBox feed = new CheckBox(ui);
         feed.setText("Feed berries to your defenders"); body.addView(feed);
 
@@ -52,7 +53,7 @@ public final class AutoGymDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {area, travel, maxGyms, deploy, fallback, feed};
+        final View[] config = {area, travel, maxGyms, deploy, tag, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoGym.running();
@@ -64,7 +65,7 @@ public final class AutoGymDialog {
             fallback.setChecked(GymAutomationSettings.fallback());
             feed.setChecked(draft.feed);
             for (View v : config) SettingsUi.enabled(v, !running);
-            if (!draft.deploy) SettingsUi.enabled(fallback, false);
+            if (!draft.deploy) { SettingsUi.enabled(tag, false); SettingsUi.enabled(fallback, false); }
             start.setEnabled(!running);
             stop.setEnabled(running);
             refreshing[0] = false;

@@ -90,8 +90,16 @@ public class SettingsBackupRulesTest {
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
         JSONObject labels=valid();labels.getJSONObject("settings").put("quickMenuLabels","true");SettingsBackupRules.validate(labels);
         labels.getJSONObject("settings").put("quickMenuLabels","1");rejects(labels);
-        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","18,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
-        for(String order:new String[]{"0,0","18,18","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
+        for(String order:new String[]{"0,0","18,18","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        // One bad value is left out of an export; everything else stays, and the result can be imported.
+        JSONObject partly=valid();partly.getJSONObject("settings").put("quickMenuOrder","0,99").put("grade","x").put("curve","true");
+        partly.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("vgp.fy",7);rejects(partly);
+        java.util.List<String> removed=SettingsBackupRules.removeInvalid(partly);
+        if(removed.size()!=3||!removed.contains("quickMenuOrder")||!removed.contains("grade")||!removed.contains("vgp.fy"))throw new AssertionError("Removed "+removed);
+        SettingsBackupRules.validate(partly);
+        if(!partly.getJSONObject("settings").getString("curve").equals("true")||!partly.getJSONObject("preferences").getJSONObject("pgrazor-overlays").has("vgp.fx"))throw new AssertionError("Dropped valid values");
+        if(!SettingsBackupRules.removeInvalid(valid()).isEmpty())throw new AssertionError("Removed from a valid backup");
         JSONObject premium=valid();premium.getJSONObject("settings").put("smartCatchPremium","false").put("smartCatchPremiumIv","true");SettingsBackupRules.validate(premium);
         premium.getJSONObject("settings").put("smartCatchPremiumIv","yes");rejects(premium);
         JSONObject rare=valid();rare.getJSONObject("settings").put("smartCatchPremiumRare","false");SettingsBackupRules.validate(rare);
@@ -99,6 +107,8 @@ public class SettingsBackupRulesTest {
         tapSetting.getJSONObject("settings").put("mapTap","4");rejects(tapSetting);
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
+        for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}
+        for(String extra:new String[]{"-1","4","6","1.5","bad"}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",extra);rejects(padded);}
         for(int radius:new int[]{0,32,56,96}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",String.valueOf(radius));SettingsBackupRules.validate(sized);}
         for(String radius:new String[]{"-1","1","31","97","56.5","bad"}){JSONObject sized=valid();sized.getJSONObject("settings").put("joystickRadius",radius);rejects(sized);}
         String choices="";
@@ -144,6 +154,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("vgp.fx",1.2));rejects(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationOverlay","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationOverlay","maybe");rejects(v);
+        v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","true").put("gymAutomationTag","g; \u00e9\ud83d\udee1");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","1");rejects(v);
+        for(String tag:new String[]{"","#Gym"," Gym","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("gymAutomationTag",tag);rejects(v);}
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","1");rejects(v);
@@ -178,6 +191,10 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"2","-1","1000","","5km"}){v=valid();v.getJSONObject("settings").put("shundoMaxKm",bad);rejects(v);}
         for(String ok:new String[]{"100","90","80","0"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoCatchAll",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species

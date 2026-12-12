@@ -145,6 +145,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
         put(DESCRIPTIONS, "Cooldown overlay", "Show the estimated catch cooldown timer on the map.");
         put(DESCRIPTIONS, "Skip teleport confirmation", "Teleport right away without the cooldown dialog.");
+        put(DESCRIPTIONS, "Cooldown extra time", "Add minutes to every cooldown wait, Shiny Sniper included.");
         put(DESCRIPTIONS, "Cooldown history", "Review recent cooldown actions and locations.");
         put(DESCRIPTIONS, "Show local time", "Show the wall-clock time at the spoofed coordinates.");
         put(DESCRIPTIONS, "Count encounters", "Count wild encounters for this account in a rolling 24 hours.");
@@ -199,6 +200,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby Pokémon", "Let Virtual Go Plus catch nearby Pokémon.");
         put(DESCRIPTIONS, "Nearby PokéStops", "Let Virtual Go Plus spin nearby PokéStops.");
         put(DESCRIPTIONS, "Push notifications", "Notify when Virtual Go Plus acts.");
+        put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Virtual Go Plus collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Virtual Go Plus during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
@@ -210,12 +212,16 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
         put(DESCRIPTIONS, "Healing items", "Use smart potion choices or heal fully.");
         put(DESCRIPTIONS, "Revive fainted Pokémon", "Revive fainted Pokémon during Smart healing.");
-        put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place defenders and feed gyms automatically.");
+        put(DESCRIPTIONS, "Gym Slotter & Berry Feeder", "Place tagged defenders and feed gyms, nearby or remote.");
         put(DESCRIPTIONS, "Battle until defeated", "Repeat a gym battle until the gym is defeated.");
         put(DESCRIPTIONS, "Remote Gym Feeding", "Feed the gyms you defend once with surplus berries.");
         put(DESCRIPTIONS, "Auto-Raid", "Find and complete nearby raids.");
         put(DESCRIPTIONS, "Auto Rocket", "Walk to Team GO Rocket stops, battle and catch the shadow Pokémon.");
         put(DESCRIPTIONS, "Auto Max", "Go to Power Spots, join Max Battles of the chosen tiers, battle and catch the boss.");
+        put(DESCRIPTIONS, "Auto Gym", "Battle gyms in an area and place defenders.");
+        put(DESCRIPTIONS, "EZ Button Dailies", "Run your daily tasks in one go.");
+        put(DESCRIPTIONS, "Trade", "Trade tagged Pokémon between your accounts.");
+        put(DESCRIPTIONS, "PokéStop Tour", "Visit a GPX list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Use fast attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto charged attack", "Use charged attacks automatically in battles.");
         put(DESCRIPTIONS, "Auto Max attack", "Use Max attacks automatically in Dynamax battles.");
@@ -271,6 +277,10 @@ final class SettingsSearch {
         put(SYNONYMS, "World map", "map place search pin route");
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
+        put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak");
+        put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
+        put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Auto ball", "ball pokeball great ultra catch rate");
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");
@@ -284,6 +294,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Storage list IV display", "iv overlay storage list");
         put(SYNONYMS, "VGP overlay", "go plus virtual vgp button");
         put(SYNONYMS, "VGP status overlay", "banner hide status pill virtual go plus");
+        put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
@@ -306,6 +317,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport");
+        put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport non-shiny zorua species background");
     }
 }

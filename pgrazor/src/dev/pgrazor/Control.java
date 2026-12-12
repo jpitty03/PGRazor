@@ -242,8 +242,12 @@ public final class Control {
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
     public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
-    /** The VGP+ lanes running now (bit 1 catching, bit 2 spinning): none while VGP+ is off or paused. */
-    public static int vgpRunningLanes(){return vgpAllowed()?vgpOptions()&3:0;}
+    /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
+    public static final int VGP_POWER_SPOTS=8;
+    /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
+    public static final int VGP_LANES=3|VGP_POWER_SPOTS;
+    /** The VGP+ lanes running now (bit 1 catching, bit 2 spinning, bit 8 Power Spots): none while VGP+ is off or paused. */
+    public static int vgpRunningLanes(){return vgpAllowed()?vgpOptions()&VGP_LANES:0;}
     /** The user's VGP+ options, for Settings. */
     public static int vgpOptionsSetting(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
@@ -258,7 +262,7 @@ public final class Control {
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
      */
     public static void setVgpStopOnCooldown(boolean value){vgp.setStopOnCooldown(value);}
-    public static void setVgpOptions(int value){vgpOptions=value&7;saveSettings();}
+    public static void setVgpOptions(int value){vgpOptions=value&15;saveSettings();}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
@@ -280,8 +284,9 @@ public final class Control {
     public static float vgpTargetY(){return vgp.targetY();}
     public static boolean vgpTargetSpin(){return vgp.targetSpin();}
 
-    // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning).
-    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&3&~held)==0;}
+    // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
+    // and Power Spots, which no trigger holds, keep collecting).
+    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
     public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
@@ -348,6 +353,13 @@ public final class Control {
     private static volatile String cooldownEncounter="";
     public static boolean cooldownOverlay(){return cooldownOverlay;}
     public static void setCooldownOverlay(boolean value){cooldownOverlay=value;saveSettings();}
+    // Minutes added to every cooldown estimate (overlay, teleport dialog, Shiny Sniper, automations).
+    static final int[] COOLDOWN_EXTRA_CHOICES={0,1,2,3,5};
+    private static volatile int cooldownExtraMin;
+    public static int cooldownExtraMin(){return cooldownExtraMin;}
+    public static long cooldownExtraMs(){return cooldownExtraMin*60000L;}
+    static boolean validCooldownExtra(int minutes){for(int c:COOLDOWN_EXTRA_CHOICES)if(c==minutes)return true;return false;}
+    public static void setCooldownExtraMin(int minutes){if(!validCooldownExtra(minutes)||minutes==cooldownExtraMin)return;cooldownExtraMin=minutes;saveSettings();event("cooldown-extra",minutes+" min");}
     // Skip the teleport cooldown confirmation: teleports start right away (a toast shows the cooldown).
     private static volatile boolean skipTeleportConfirm;
     public static boolean skipTeleportConfirm(){return skipTeleportConfirm;}
@@ -955,7 +967,12 @@ public final class Control {
      * display gate are owned by {@link CatchOutcomeController}. A newer outcome or any OFF,
      * readiness, background or connection change discards queued work via {@link #invalidateQuickBallOutcome()}.
      */
-    public static boolean quickBallOutcome(String outcome) { return catchOutcome.request(outcome); }
+    public static boolean quickBallOutcome(String outcome) {
+        // One "Transferred" per catch would keep replacing the count of a run of quick map catches.
+        long now=SystemClock.elapsedRealtime();
+        if("transferred".equals(outcome)&&(mapCatchStatus.streak(now)>=2||mapCatchStatus.catching(now)))return true;
+        return catchOutcome.request(outcome);
+    }
     private static void invalidateQuickBallOutcome() { catchOutcome.invalidate(); mapThrowOutcome.invalidate(); mapCatchStatus.clear(); }
     public static void configureInteractionDiagnostics(boolean configured) {
         interactionDiagnosticsConfigured=configured; interactionDiagnosticRunning=false;
@@ -1157,6 +1174,8 @@ public final class Control {
             public void onActivitySaveInstanceState(Activity a, Bundle b) {}
         });
     }
+    /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
+    static void openSettings() { if (pad != null) pad.openSettings(); }
     public static void attach(Activity activity) {
         if (activity instanceof LogActivity || activity instanceof GoogleAuthActivity) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;
@@ -1447,6 +1466,8 @@ public final class Control {
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
+                try{cooldownExtraMin=Integer.parseInt(p.getProperty("cooldownExtraMin","0"));}catch(NumberFormatException invalid){cooldownExtraMin=0;}
+                if(!validCooldownExtra(cooldownExtraMin))cooldownExtraMin=0;
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
@@ -1461,7 +1482,7 @@ public final class Control {
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
-                try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&7;}catch(NumberFormatException ignored){vgpOptions=3;}
+                try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
                 int legacyBerry;try{legacyBerry=Integer.parseInt(p.getProperty("autoBerry","0"));}catch(NumberFormatException ignored){legacyBerry=0;}
@@ -1638,7 +1659,7 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("cooldownExtraMin",String.valueOf(cooldownExtraMin));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
@@ -1783,11 +1804,14 @@ public final class Control {
         if("stamp-rally".equals(kind))StampRally.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
-                mapCatchStatus.event(result.optString("phase"),result.optInt("value"),android.os.SystemClock.elapsedRealtime());
+                long caughtAt=android.os.SystemClock.elapsedRealtime();
+                mapCatchStatus.event(result.optString("encounterId"),result.optString("phase"),result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){
                     int status=result.optInt("value");
-                    if(status==1)mapThrowOutcome.request("caught");
-                    else if(status==2)mapThrowOutcome.request("broke-free");
+                    int streak=mapCatchStatus.streak(caughtAt);
+                    if(status==1)mapThrowOutcome.request("caught",streak);
+                    // During a streak the count stays up; the Pokemon pops back onto the map by itself.
+                    else if(status==2&&streak<2)mapThrowOutcome.request("broke-free");
                     else if(status==3)mapThrowOutcome.request("fled");
                 }
             }catch(Exception ignored){}
@@ -1795,6 +1819,9 @@ public final class Control {
         if("gym-automation".equals(kind))GymAutomationSettings.publish(detail);
         if("gym-spin".equals(kind)&&SmartCatchSettings.gymSpinActive()){
             try{setVgpStatus(new org.json.JSONObject(detail).optString("message","Waiting for gym disc"));}catch(Exception ignored){}
+        }
+        if("vgp-max-particles".equals(kind)){  // a line with no message is only logged
+            try{String message=new org.json.JSONObject(detail).optString("message","");if(!message.isEmpty())setVgpStatus(message);}catch(Exception ignored){}
         }
         if("buddy-emotion".equals(kind))BuddyEmotionSettings.publish(detail);
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);

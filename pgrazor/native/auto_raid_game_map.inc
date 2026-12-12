@@ -160,7 +160,7 @@ bool real_ensure_ready() {
     require_map_field(approach_k, "emot", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
     require_map_field(approach_k, "emou", "Niantic.Holoholo.Gym.IGymRootState", 0x3d0);
     require_map_field(approach_k, "emov", "Niantic.Holoholo.Raid.IRaidState", 0x3d8);
-    require_map_field(approach_k, "emqb", "Niantic.Holoholo.IItemBag", 0x4b8);
+    require_map_field(approach_k, "empx", "Niantic.Holoholo.IItemBag", 0x4b8);
     require_map_field(approach_k, "emqb", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d8);
     require_map_field(approach_k, "emqm", "Niantic.Holoholo.UI.Raids.IUseRaidTicketGuiController", 0x530);
     require_map_field(approach_k, "emqr", "System.Boolean", 0x543);
@@ -207,7 +207,7 @@ bool real_ensure_ready() {
     require_map_method(modal_k, "Dismiss", 0, "System.Void");
     require_map_field(modal_k, "eghc", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x1f0);
     require_map_field(modal_k, "eghi", "Holoholo.Rpc.RaidEntryCostProto", 0x210);
-    require_map_field(modal_k, "eghn",
+    require_map_field(modal_k, "eghj",
                       "System.Collections.Generic.List<Niantic.Holoholo.UI.Raids.IUseRaidEntryCostWidget>", 0x218);
     require_map_field(modal_k, "eghn", "System.Boolean", 0x238);
     require_map_method(widget_k, "OnItemTapped", 0, "System.Void");
@@ -553,7 +553,7 @@ bool real_inspect_approach_costs(void* approach_ui,
 
     void* app_k = obj_klass(approach_ui);
     void* f_gym_ctrl    = require_map_field(app_k, "emot", "Niantic.Holoholo.Gym.IGymRootController", 0x3c8);
-    void* f_item_bag    = require_map_field(app_k, "emqb", "Niantic.Holoholo.IItemBag", 0x4b8);
+    void* f_item_bag    = require_map_field(app_k, "empx", "Niantic.Holoholo.IItemBag", 0x4b8);
     void* f_cost_svc    = require_map_field(app_k, "emqb", "Niantic.Holoholo.Services.IRaidEntryCostService", 0x4d8);
     void* f_ticket_used = require_map_field(app_k, "emqr", "System.Boolean", 0x543);
     void* f_remote_used = require_map_field(app_k, "emqt", "System.Boolean", 0x545);
