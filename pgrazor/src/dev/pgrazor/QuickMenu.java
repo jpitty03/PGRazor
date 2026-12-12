@@ -29,7 +29,8 @@ public final class QuickMenu {
         void onTeleport();
         void onAccounts();
         void onSettings();
-        void onHudStats();
+        boolean onToggleHudStats();
+        boolean isHudStatsEnabled();
     }
 
     static final int MAP = MenuIcon.MAP, WALK = MenuIcon.WALK, AUTOWALK = MenuIcon.AUTOWALK, FEEDS = MenuIcon.FEEDS, FAVORITES = MenuIcon.FAVORITES, TELEPORT = MenuIcon.TELEPORT,
@@ -42,6 +43,7 @@ public final class QuickMenu {
     private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
     private boolean dimmed;
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
+    private static final int HUD_STATS_BIT = 4096;
     private final List<View> rows = new ArrayList<>();
     private final List<Integer> visibilityBits = new ArrayList<>();
     private int appliedHidden = -1;
@@ -53,6 +55,7 @@ public final class QuickMenu {
     private final LinearLayout card;
     private final ScrollView viewport;
     private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
+    private TextView hudStatsLabel;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
@@ -91,7 +94,11 @@ public final class QuickMenu {
         row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
         row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
         row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
-        row(MenuIcon.STATS, "HUD", true, listener::onHudStats, 4096);
+        LinearLayout hudRow = (LinearLayout) row(MenuIcon.STATS, "HUD", true, () -> {
+            listener.onToggleHudStats();
+            updateControls();
+        }, HUD_STATS_BIT);
+        hudStatsLabel = (TextView) hudRow.getChildAt(1);
         LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
         }, AUTO_THROW_BIT);
@@ -155,7 +162,7 @@ public final class QuickMenu {
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
             r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
-            r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
+            r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT&&visibilityBit!=HUD_STATS_BIT)hide();action.run();});
         }
         rows.add(r); visibilityBits.add(visibilityBit);
         rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
@@ -180,12 +187,14 @@ public final class QuickMenu {
         String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
         String shinies = "Only shinies: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
         String transfer = "Transfer catches: " + (Control.autoTransferEnabled() ? "On" : "Off");
+        String hud = "HUD: " + (listener.isHudStatsEnabled() ? "On" : "Off");
         boolean changed = !throwing.contentEquals(autoThrowLabel.getText()) || !tapping.contentEquals(mapTapLabel.getText()) || !shinies.contentEquals(shinyOnlyLabel.getText())
-            || !transfer.contentEquals(autoTransferLabel.getText());
+            || !transfer.contentEquals(autoTransferLabel.getText()) || !hud.contentEquals(hudStatsLabel.getText());
         if(!transfer.contentEquals(autoTransferLabel.getText()))autoTransferLabel.setText(transfer);
         if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
         if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
         if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
+        if(!hud.contentEquals(hudStatsLabel.getText()))hudStatsLabel.setText(hud);
         if(changed && isShowing())card.post(this::position);
     }
 

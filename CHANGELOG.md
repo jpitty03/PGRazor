@@ -4,7 +4,7 @@
 
 ### Improvements
 
-- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, Hotspots, and account switching share translucent surfaces, cleaner controls, and consistent typography. The quick-menu HUD page shows recent stats, and a draggable translucent live-stats card appears with the in-game HUD; show or hide the HUD in Settings, with three-finger tap to restore it.
+- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, Hotspots, and account switching share translucent surfaces, cleaner controls, and consistent typography. The quick-menu HUD toggle switches the draggable translucent live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
 
 ## v0.3.21
 

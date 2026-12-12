@@ -1005,7 +1005,7 @@ final class SettingsPanel {
             if (checked == !Control.overlaysHidden()) return;
             host.setHudVisible(checked);
         });
-        caption(look, "The HUD includes a translucent live session-stats card. When hidden, tap the screen with three fingers to show it again.");
+        caption(look, "The quick-menu HUD toggle controls the live stats card. When all overlays are hidden, tap the screen with three fingers to restore them.");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);

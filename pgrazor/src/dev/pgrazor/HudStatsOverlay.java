@@ -1,6 +1,7 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.content.SharedPreferences;
 import android.graphics.Typeface;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
@@ -13,17 +14,21 @@ import java.util.Locale;
 
 /** Compact, draggable live stats card shown with the visible in-game HUD. */
 final class HudStatsOverlay extends LinearLayout {
+    private static final String VISIBLE_KEY = "hud-stats.visible";
     private final Activity activity;
+    private final SharedPreferences preferences;
     private final LocalTimeClock clock = new LocalTimeClock();
     private final TextView title, time;
     private final TextView[] values = new TextView[3];
     private final TextView[] labels = new TextView[3];
     private long clockAt, statsAt, statsVersion = -1;
-    private boolean closed;
+    private boolean closed, enabled;
 
     HudStatsOverlay(Activity activity) {
         super(activity);
         this.activity = activity;
+        preferences = AccountProfiles.preferences(activity.getApplicationContext(), "pgrazor-overlays");
+        enabled = preferences.getBoolean(VISIBLE_KEY, true);
         setOrientation(VERTICAL);
         int pad = SettingsUi.dp(activity, 10);
         setPadding(pad, pad, pad, pad);
@@ -66,9 +71,9 @@ final class HudStatsOverlay extends LinearLayout {
 
     void refresh(boolean allowed) {
         if (closed) return;
-        int visibility = allowed ? View.VISIBLE : View.GONE;
+        int visibility = allowed && enabled ? View.VISIBLE : View.GONE;
         if (getVisibility() != visibility) setVisibility(visibility);
-        if (!allowed || !isShown() || getWindowVisibility() != View.VISIBLE) return;
+        if (!allowed || !enabled || !isShown() || getWindowVisibility() != View.VISIBLE) return;
 
         long elapsed = SystemClock.elapsedRealtime();
         if (elapsed - clockAt >= 1_000) {
@@ -79,6 +84,15 @@ final class HudStatsOverlay extends LinearLayout {
             if ("--:--".equals(local)) local = DateFormat.getTimeFormat(activity).format(new Date(now));
             if (!local.contentEquals(time.getText())) time.setText(local);
         }
+
+        boolean toggleEnabled() {
+            enabled = !enabled;
+            preferences.edit().putBoolean(VISIBLE_KEY, enabled).apply();
+            if (!enabled) setVisibility(View.GONE);
+            return enabled;
+        }
+
+        boolean isEnabled() { return enabled; }
 
         long version = SessionStats.version();
         if (elapsed - statsAt >= 5_000 || version != statsVersion) {

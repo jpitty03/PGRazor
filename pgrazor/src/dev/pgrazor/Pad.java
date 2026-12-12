@@ -249,7 +249,8 @@ public final class Pad {
             public void onHotspots(){stick.release(true);HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
-            public void onHudStats(){stick.release(true);HudStatsDialog.show(activity);}
+            public boolean onToggleHudStats(){boolean enabled=hudStatsOverlay.toggleEnabled();refresh();return enabled;}
+            public boolean isHudStatsEnabled(){return hudStatsOverlay.isEnabled();}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
@@ -481,7 +482,7 @@ public final class Pad {
         // a false gate (settings open, quick menu up, or overlays hidden) stops its clock work entirely.
         if(localTime!=null){localTime.refresh(!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(localTimeDrag!=null&&localTime.getVisibility()==View.VISIBLE)localTimeDrag.refreshBounds();}
         if(hudStatsOverlay!=null){int before=hudStatsOverlay.getVisibility();
-            hudStatsOverlay.refresh(!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
+            hudStatsOverlay.refresh(!overlaysHidden&&!settings.isVisible());
             if(before!=View.VISIBLE&&hudStatsOverlay.getVisibility()==View.VISIBLE&&hudStatsDrag!=null)hudStatsDrag.refreshBounds();}
         if (lastEnabled != Control.engine.enabled) { lastEnabled = Control.engine.enabled; stick.invalidate(); }
         // The launcher's status dot shows whether spoofing is on; redraw it only when that changes.
