@@ -191,6 +191,8 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoCatchAll",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species

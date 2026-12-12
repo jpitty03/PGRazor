@@ -304,8 +304,23 @@ static void transport_emit_op(uint32_t op, const uint64_t *scalars, uint32_t sc_
     st_vals[i].ptr = s;
     st_vals[i].len = static_cast<uint32_t>(strlen(s));
   }
-  if (t->emit(op, sc_cnt ? sc_vals : nullptr, sc_cnt, st_cnt ? st_vals : nullptr, st_cnt) != PGR_TRANSPORT_OK && g_direct_transport)
-    g_stop_requested.store(true,std::memory_order_release);
+  const int rc = t->emit(op, sc_cnt ? sc_vals : nullptr, sc_cnt, st_cnt ? st_vals : nullptr, st_cnt);
+  if (rc == PGR_TRANSPORT_OK || !g_direct_transport) return;
+  // One event the transport refuses for its own content (bad text, too big) is dropped and reported: it
+  // must not stop every feature. A Power Spot name cut mid-character once stopped them all until restart.
+  if (rc == PGR_TRANSPORT_ERR_BAD_UTF8 || rc == PGR_TRANSPORT_ERR_RANGE || rc == PGR_TRANSPORT_ERR_TOO_LARGE) {
+    static uint64_t last_report_ms = 0;
+    const uint64_t now = monotonic_ms();
+    if (last_report_ms && now - last_report_ms < 10000) return;
+    last_report_ms = now;
+    const char *kind = (op == 19 && st_cnt > 0 && strings[0]) ? strings[0] : "";
+    char json[160];
+    snprintf(json, sizeof(json), "{\"op\":%u,\"rc\":%d,\"kind\":\"%.40s\"}", op, rc, kind);
+    PgrRuntimeTransportString report[2] = {{"native-event-dropped", 20}, {json, static_cast<uint32_t>(strlen(json))}};
+    (void)t->emit(19, nullptr, 0, report, 2);
+    return;
+  }
+  g_stop_requested.store(true,std::memory_order_release);
 }
 
 static void emit_event(const char *type, const char *json) {
@@ -1348,6 +1363,25 @@ static size_t utf16_to_escaped_json(const uint16_t *src, uint32_t len, char *dst
   return pos;
 }
 
+// Length of the valid UTF-8 character at p (2..4 bytes), or 0 when it is cut short or malformed. The same
+// rules as the transport's check, which refuses the whole event over one bad byte.
+static size_t utf8_char_len(const unsigned char *p) {
+  const unsigned char c = p[0];
+  size_t extra; uint32_t cp, min_cp;
+  if ((c & 0xE0) == 0xC0) { extra = 1; min_cp = 0x80; cp = c & 0x1F; }
+  else if ((c & 0xF0) == 0xE0) { extra = 2; min_cp = 0x800; cp = c & 0x0F; }
+  else if ((c & 0xF8) == 0xF0) { extra = 3; min_cp = 0x10000; cp = c & 0x07; }
+  else return 0;
+  for (size_t k = 1; k <= extra; ++k) {
+    if ((p[k] & 0xC0) != 0x80) return 0;  // also stops at the terminating NUL
+    cp = (cp << 6) | (p[k] & 0x3F);
+  }
+  if (cp < min_cp || cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF)) return 0;
+  return extra + 1;
+}
+
+// Escapes text for a JSON string. A malformed or cut-off character is left out, and a character that does
+// not fit whole is not started, so the result is always valid UTF-8.
 static size_t utf8_to_escaped_json(const char *src, char *dst, size_t cap) {
   if (!dst || cap == 0) return 0;
   size_t pos = 0;
@@ -1365,6 +1399,11 @@ static size_t utf8_to_escaped_json(const char *src, char *dst, size_t cap) {
       dst[pos++] = '\\'; dst[pos++] = 't';
     } else if (c < 0x20) {
       pos += static_cast<size_t>(snprintf(dst + pos, cap - pos, "\\u%04x", static_cast<unsigned>(c)));
+    } else if (c >= 0x80) {
+      const size_t n = utf8_char_len(p);
+      if (n == 0) continue;
+      if (pos + n + 7 >= cap) break;
+      memcpy(dst + pos, p, n); pos += n; p += n - 1;
     } else {
       dst[pos++] = static_cast<char>(c);
     }

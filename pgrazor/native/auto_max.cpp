@@ -1072,6 +1072,13 @@ bool pgr_vgp_max_particles_tick(uint64_t tid,const PgrSharedMetadataOutput *meta
  }catch(...){vgp_mp_fail(now,"native failure");}
  return vgp_mp.stage!=VgpMpStage::Idle;
 }
+// Copies text into a fixed buffer without cutting a UTF-8 character in half: a long Japanese Power Spot
+// name cut mid-character is invalid text, and the transport refuses an event carrying it.
+static void copy_text(char *dst,size_t cap,const std::string &src){
+ size_t n=src.size()<cap?src.size():cap-1;
+ if(n<src.size())while(n>0&&(static_cast<unsigned char>(src[n])&0xC0)==0x80)--n;
+ std::memcpy(dst,src.data(),n);dst[n]=0;
+}
 size_t pgr_auto_max_nearby_stations(uint64_t tid,PgrNearbyStation* out,size_t max_out){
  if(!out||max_out==0||busy||!tid||tid!=uint64_t(gettid()))return 0;
  if(owner&&owner!=tid)return 0;
@@ -1095,8 +1102,8 @@ size_t pgr_auto_max_nearby_stations(uint64_t tid,PgrNearbyStation* out,size_t ma
    if(!seen.insert(c.station_id).second)continue;
    PgrNearbyStation &dst=out[count++];
    std::memset(&dst,0,sizeof(dst));
-   std::snprintf(dst.id,sizeof(dst.id),"%s",c.station_id.c_str());
-   if(!c.name.empty())std::snprintf(dst.name,sizeof(dst.name),"%s",c.name.c_str());
+   copy_text(dst.id,sizeof(dst.id),c.station_id);
+   if(!c.name.empty())copy_text(dst.name,sizeof(dst.name),c.name);
    dst.lat=c.lat;dst.lon=c.lon;
    dst.level=(c.tier>=TIER_1&&c.tier<=TIER_GIGANTAMAX)?(c.tier+1):0;
    dst.species=c.species>0?c.species:0;

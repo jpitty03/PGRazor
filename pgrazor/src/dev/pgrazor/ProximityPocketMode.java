@@ -14,12 +14,12 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewTreeObserver;
 import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import java.util.Locale;
 
 /**
  * Monitors {@link Sensor#TYPE_PROXIMITY} when enabled and {@link Pad} is active, showing a
@@ -29,6 +29,9 @@ import android.widget.FrameLayout;
 final class ProximityPocketMode implements SensorEventListener {
     /** Covered this long before the screen goes black, so a hand passing over it does not blank it. */
     private static final long COVER_DELAY_MS = 5000L;
+    /** Android's own "near" cut-off: closer than this (or the sensor's range, if smaller) counts as covered. */
+    private static final float NEAR_CM = 5f;
+    private static final int MAX_LOGGED_CHANGES = 40;
 
     private final Activity activity;
     private final FrameLayout parent;
@@ -40,14 +43,13 @@ final class ProximityPocketMode implements SensorEventListener {
     private boolean coverPending;
     private boolean covered;
     private boolean closed;
+    // Last reading. The sensor reports only changes, so a cover that was put off is re-checked from this.
+    private boolean near;
+    private boolean reported;
+    private int loggedChanges;
     private final Runnable applyCover = () -> {
         coverPending = false;
-        if (!closed && registered) setCovered(true);
-    };
-    private final ViewTreeObserver.OnWindowFocusChangeListener focusListener = hasFocus -> {
-        if (!hasFocus && !covered) {
-            cancelPendingCover();
-        }
+        if (!closed && registered && near) setCovered(true);
     };
 
     ProximityPocketMode(Activity activity, FrameLayout parent) {
@@ -56,7 +58,6 @@ final class ProximityPocketMode implements SensorEventListener {
         SensorManager sm = (SensorManager) activity.getSystemService(Context.SENSOR_SERVICE);
         this.sensorManager = sm;
         this.proximitySensor = sm != null ? sm.getDefaultSensor(Sensor.TYPE_PROXIMITY) : null;
-        parent.getViewTreeObserver().addOnWindowFocusChangeListener(focusListener);
     }
 
     /** Registers or unregisters the proximity listener to match the user's current toggle state. */
@@ -67,8 +68,18 @@ final class ProximityPocketMode implements SensorEventListener {
             setCovered(false);
             return;
         }
-        if (!registered && sensorManager != null && proximitySensor != null) {
+        if (proximitySensor == null) {
+            if (!reported) { reported = true; Control.event("pocket-mode", "No proximity sensor on this phone"); }
+            return;
+        }
+        if (!registered && sensorManager != null) {
             registered = sensorManager.registerListener(this, proximitySensor, SensorManager.SENSOR_DELAY_NORMAL);
+            if (!reported) {
+                reported = true;
+                Control.event("pocket-mode", String.format(Locale.US, "%s sensor=%s vendor=%s range=%.2f wakeUp=%b",
+                        registered ? "listening" : "sensor refused", proximitySensor.getName(), proximitySensor.getVendor(),
+                        proximitySensor.getMaximumRange(), proximitySensor.isWakeUpSensor()));
+            }
         }
     }
 
@@ -81,7 +92,12 @@ final class ProximityPocketMode implements SensorEventListener {
             return;
         }
         float distance = event.values[0];
-        boolean near = distance < proximitySensor.getMaximumRange();
+        boolean wasNear = near;
+        near = distance >= 0 && distance < Math.min(proximitySensor.getMaximumRange(), NEAR_CM);
+        if (near != wasNear && loggedChanges < MAX_LOGGED_CHANGES) {
+            loggedChanges++;
+            Control.event("pocket-mode", String.format(Locale.US, "%s (%.2f)", near ? "covered" : "uncovered", distance));
+        }
         if (near) {
             if (!covered && !coverPending) {
                 coverPending = true;
@@ -109,6 +125,7 @@ final class ProximityPocketMode implements SensorEventListener {
         if (covered == near) return;
         covered = near;
         Control.setPocketBlackout(near);
+        Control.event("pocket-mode", near ? "screen black" : "screen restored");
         if (near) {
             showBlackoutDialog();
         } else {
@@ -201,6 +218,7 @@ final class ProximityPocketMode implements SensorEventListener {
             sensorManager.unregisterListener(this);
             registered = false;
         }
+        near = false;
     }
 
     void close() {
@@ -210,8 +228,5 @@ final class ProximityPocketMode implements SensorEventListener {
         unregister();
         setCovered(false);
         dismissBlackoutDialog();
-        if (parent != null) {
-            parent.getViewTreeObserver().removeOnWindowFocusChangeListener(focusListener);
-        }
     }
 }

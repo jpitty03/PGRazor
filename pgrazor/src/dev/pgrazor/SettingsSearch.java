@@ -317,6 +317,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport non-shiny zorua species");
+        put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport non-shiny zorua species background");
     }
 }

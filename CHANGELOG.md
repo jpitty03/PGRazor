@@ -5,6 +5,7 @@
 ### New features
 
 - **Catch non-shiny too** (Shiny Sniper): Catch every match, shiny or not. Pick your species to snipe just those. Zorua can be sniped this way too.
+- **Backgrounds only** (Shiny Sniper): Catch only shinies with a location or special background, or any match with one when Catch non-shiny too is on.
 - **Nearby Power Spots** (VGP+): Collects Max Particles from Power Spots within 30 m, without opening them.
 
 ### Improvements & fixes
@@ -12,6 +13,7 @@
 - **Hot raids:** Tap a raid to walk or teleport there.
 - **IV display:** A storage IV line no longer turns all red for no reason.
 - **Friends:** Auto-accept checks for requests every 5 minutes instead of every 30.
+- **Stability:** A long Power Spot name (common in Japan) could quietly stop Shiny Sniper, VGP+ and other features until the game was restarted. This should no longer happen.
 - **Cooldown estimate:** Uses the next distance up on the chart instead of averaging between rows, which could come out a few minutes short. New **Cooldown extra time** setting adds 1 to 5 minutes to every wait, Shiny Sniper included.
 - **Gym cooldown:** Every Pokémon you place in a gym yourself now counts toward the cooldown, not just the first.
 - **Lucky Egg on Ultra and Best Friends:** Now presses Use on the Lucky Egg screen instead of leaving it open, and no longer applies to Great Friends.
