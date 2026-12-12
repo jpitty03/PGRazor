@@ -688,6 +688,24 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'nearby',
+    title: 'Nearby',
+    category: 'Feeds',
+    summary: 'Find Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops in one list.',
+    where: 'Quick Menu > Feeds > Nearby.',
+    steps: [
+      'Type a species, a place name or a Pokédex number such as #415 for Combee. Tap Clear to see every match for your filters.',
+      'Tap Nearest to switch to Ending soon. Known end times come first. Tap again to return to distance order.',
+      'Open Filters to choose categories and minimum IV for both the list and the overlay. A minimum above zero hides Pokémon with unknown IVs. Reset filters restores the default categories and accepts any IV.',
+      'Tap a result to check its source, distance and remaining time. If it is no longer current, return to the list for a fresh result.',
+      'Under Filters, turn on the overlay and choose what a tap does. A tap starts the selected Walk or Teleport action. Long-press an item for details.',
+    ],
+    notes: [
+      'Open Sources for feed ages and map status. Nearby sends your map location to the feeds it uses. Reports from other players are unverified.',
+      'Search and sort reset when you close Nearby. The overlay always shows the nearest matches.',
+    ],
+  },
+  {
     id: 'livepokemap-feeds',
     title: 'Feeds: LivePokeMap & PoGoCoordinates',
     category: 'Feeds',

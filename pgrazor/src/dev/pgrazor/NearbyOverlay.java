@@ -87,7 +87,7 @@ final class NearbyOverlay extends LinearLayout {
     void refresh(boolean allowed) {
         boolean visible = allowed && feeds.overlay() != NearbyFeeds.OVERLAY_OFF && !Control.overlaysHidden() && Control.nearbyLive();
         setVisibility(visible ? VISIBLE : GONE);
-        if (!visible) { sized = false; return; }  // picks up a size reset when shown again
+        if (!visible) { touching = false; sized = false; return; }  // picks up a size reset when shown again
         if (!sized) {
             sized = true;
             int[] saved = feeds.overlaySize();
@@ -96,7 +96,7 @@ final class NearbyOverlay extends LinearLayout {
         applyColors();
         feeds.tick();
         long now = SystemClock.elapsedRealtime();
-        if (resizing || now - renderedAt < 1000) return;
+        if (resizing || touching || now - renderedAt < 1000) return;
         renderedAt = now;
         render();
     }
@@ -156,9 +156,12 @@ final class NearbyOverlay extends LinearLayout {
         if (MapTheme.dark() && alpha < 80) t.setShadowLayer(dp(2), 0, dp(0.5f), 0xC0000000); else t.setShadowLayer(0, 0, 0, 0);
     }
 
+    private long renderedSession;
+
     private void render() {
         long now = System.currentTimeMillis();
         NearbyController.View view = feeds.view();
+        renderedSession = view.session;
         List<NearbyItem> shown = feeds.shown(view);
         List<NearbyItem> top = shown.subList(0, Math.min(cols * rows, shown.size()));
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')
@@ -240,8 +243,8 @@ final class NearbyOverlay extends LinearLayout {
     /** One tap walks or teleports there (Nearby's "Tap" setting); a long press shows the details. */
     private void tap(NearbyItem item, boolean details) {
         if (item == null) return;
-        if (details) NearbyDetails.show(activity, item, children, null);
-        else NearbyDetails.act(activity, item, feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT);
+        if (details) NearbyDetails.show(activity, item, renderedSession, children, null);
+        else NearbyDetails.act(activity, item, renderedSession, feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT);
     }
 
     private void update(View view, NearbyItem item, long now) {
@@ -285,7 +288,7 @@ final class NearbyOverlay extends LinearLayout {
         for (float k : new float[]{dp(6), dp(11)}) canvas.drawLine(w - inset - k, h - inset, w - inset, h - inset - k, gripPaint);
     }
 
-    private boolean resizing;
+    private boolean resizing, touching;
     private float resizeX, resizeY, resizeLeft, resizeTop;
     private int resizeW, resizeH;
 
@@ -315,7 +318,12 @@ final class NearbyOverlay extends LinearLayout {
             if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
             return true;
         }
-        if (!resizing) return super.dispatchTouchEvent(e);
+        if (!resizing) {
+            boolean handled = super.dispatchTouchEvent(e);
+            if (action == MotionEvent.ACTION_DOWN) touching = handled;
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) touching = false;
+            return handled;
+        }
         if (action == MotionEvent.ACTION_CANCEL || e.getPointerCount() != 1) {
             resizing = false; releaseAfterLayout = false;
             setSize(resizeW, resizeH);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Search Nearby for a Pokémon, Pokédex number or place. Tap **Nearest** to switch to **Ending soon**. Sightings with unknown end times appear last. The overlay keeps its distance order.
+- **Filters** groups categories, minimum IV and overlay controls. **Sources** shows map and feed updates. The list has more room in landscape.
+- Nearby details update while open. When a result disappears or goes stale, its movement buttons turn off. A late feed failure from a previous session no longer blocks fresh requests.
+
 - The running task label now covers Friends, Send & Open Gifts and Mass Evolve. Tap it for details or tap **View all** to see multiple active tasks. A recent trade result no longer hides a new task.
 - Dragged overlays stay within the available screen when the window or UI scale changes. Canceling a Nearby resize restores its previous size.
 - Open **Display & Performance > Interface > Overlay positions** to reset one moved overlay or all of them for the current profile. Undo is available until you close the panel.
