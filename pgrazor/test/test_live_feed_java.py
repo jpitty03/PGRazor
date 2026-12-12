@@ -48,8 +48,11 @@ class LiveFeedJavaTests(unittest.TestCase):
         source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
         count = lambda name: int(re.search(r'QUICK_MENU_ENTRIES=(\d+);', source(name)).group(1))
         names = re.search(r'CUSTOMIZABLE = \{(.*?)\};', source('QuickMenu.java'), re.S).group(1)
+        icons = re.search(r'ENTRY_ICONS = \{(.*?)\};', source('QuickMenu.java'), re.S).group(1)
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
         self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
+        self.assertEqual(len([icon for icon in icons.split(',') if icon.strip()]), count('Control.java'),
+                         'ENTRY_ICONS must hold one glyph per quick-menu entry')
 
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""

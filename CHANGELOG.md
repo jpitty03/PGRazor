@@ -7,6 +7,8 @@
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on.
 
+- **Quick menu:** New **Icons only** display option.
+
 ### Improvements & fixes
 
 - Manual gym disc spins now count toward the cooldown.
