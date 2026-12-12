@@ -1,6 +1,7 @@
 """Offline build using the installed Android SDK and JDK; no Gradle download."""
 from pathlib import Path
 import argparse
+import re
 import os
 import shutil
 import subprocess
@@ -10,6 +11,16 @@ import hashlib
 import json
 
 ROOT = Path(__file__).resolve().parent
+
+def source_fingerprints(root):
+    paths = [*sorted((root/'src').rglob('*.java')), root/'VERSION', root/'AndroidManifest.xml']
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
+
+def release_version(root):
+    version = os.environ.get('PGRAZOR_VERSION', (root/'VERSION').read_text(encoding='utf-8').strip())
+    if not re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', version):
+        raise ValueError('Invalid PGRazor version')
+    return 'v' + version.removeprefix('v')
 
 def map_icon_assets():
     """Bundled POI marker PNGs plus the Pokemon name table for assets/pgrazor/map-icons.
@@ -75,6 +86,8 @@ def main():
     (ROOT / 'input').mkdir(exist_ok=True)
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/MotionEngine.java',ROOT/'test/MotionTest.java',ROOT/'src/dev/pgrazor/RuntimeAbi.java',ROOT/'test/RuntimeAbiTest.java',ROOT/'src/dev/pgrazor/MapProjection.java',ROOT/'test/MapProjectionTest.java')
     run('java','-cp',BUILD/'tests','MotionTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/MotionEngine.java',ROOT/'test/IdleWalkTest.java')
+    run('java','-cp',BUILD/'tests','IdleWalkTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/MotionEngine.java',ROOT/'src/dev/pgrazor/AutoWalkPlanner.java',ROOT/'test/AutoWalkTest.java')
     run('java','-cp',BUILD/'tests','AutoWalkTest')
     run('java','-cp',BUILD/'tests','RuntimeAbiTest')
@@ -85,14 +98,23 @@ def main():
     run('java','-cp',BUILD/'tests','CameraSteeringTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/CameraSteering.java',ROOT/'src/dev/pgrazor/CameraHeadingState.java',ROOT/'test/CameraHeadingStateTest.java')
     run('java','-cp',BUILD/'tests','CameraHeadingStateTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/ShundoPacing.java',ROOT/'test/ShundoPacingTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.ShundoPacingTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/FeedSpots.java',ROOT/'test/FeedSpotsTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.FeedSpotsTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/UpdateRules.java',ROOT/'test/UpdateRulesTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.UpdateRulesTest')
     if args.test_only: return
+    version = release_version(ROOT)
     # Fresh outputs prevent a failed compiler from silently reusing old classes.
     classes=BUILD/('compile-'+uuid.uuid4().hex[:12]); classes.mkdir()
-    run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,*sorted((ROOT/'src').rglob('*.java')))
+    version_source = classes/'BuildVersion.java'
+    version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version + '"; }\n', encoding='utf-8')
+    run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*sorted((ROOT/'src').rglob('*.java')))
     for name in ['PreviewActivity','BootstrapProvider','LogActivity','LogExport','Control','Pad','MotionEngine','RuntimeAbi','MapProjection','WorldMapDialog','SavedPlaces','LocationState','CameraSteering','CameraHeadingState']:
         if not (classes/f'dev/pgrazor/{name}.class').is_file():
             raise RuntimeError(f'Android compilation produced no {name} class. Check SDK access and javac output above.')
-    run('javac','-encoding','UTF-8','-classpath',ANDROID,'-d',BUILD/'tests',ROOT/'src/dev/pgrazor/SavedPlaces.java',ROOT/'test/SavedPlacesValidationTest.java')
+    run('javac','-encoding','UTF-8','-classpath',str(ANDROID)+os.pathsep+str(classes),'-d',BUILD/'tests',ROOT/'src/dev/pgrazor/SavedPlaces.java',ROOT/'test/SavedPlacesValidationTest.java')
     run('java','-cp',BUILD/'tests','SavedPlacesValidationTest')
     jar = BUILD/'controls.jar'
     with zipfile.ZipFile(jar,'w',zipfile.ZIP_DEFLATED) as out:
@@ -109,9 +131,8 @@ def main():
     run(TOOLS/'apksigner.bat','sign',*signing_args(),'--out',apk,BUILD/'preview-aligned.apk')
     run(TOOLS/'apksigner.bat','verify',apk)
     shutil.copyfile(BUILD/'dex/classes.dex',BUILD/'pgrazor.dex')
-    fingerprints={p.relative_to(ROOT).as_posix():hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted((ROOT/'src').rglob('*.java'))}
-    fingerprints['AndroidManifest.xml']=hashlib.sha256((ROOT/'AndroidManifest.xml').read_bytes()).hexdigest()
-    (BUILD/'build-state.json').write_text(json.dumps({'sources':fingerprints,'dex_sha256':hashlib.sha256((BUILD/'pgrazor.dex').read_bytes()).hexdigest()},indent=2),encoding='utf-8')
+    fingerprints=source_fingerprints(ROOT)
+    (BUILD/'build-state.json').write_text(json.dumps({'version':version,'sources':fingerprints,'dex_sha256':hashlib.sha256((BUILD/'pgrazor.dex').read_bytes()).hexdigest()},indent=2),encoding='utf-8')
     print('Built:',apk)
 
 if __name__=='__main__': main()

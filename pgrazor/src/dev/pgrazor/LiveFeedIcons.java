@@ -74,12 +74,16 @@ public final class LiveFeedIcons {
         }
     }
 
+    /** The bundled sprite for a species, or null (used by the Nearby list). */
+    public Bitmap pokemon(int dexId) { return species(dexId); }
+
     private Bitmap species(int dexId) {
         if (dexId < 1 || dexId > MAX_DEX) return null;
         return decode("pgrazor/feed-icons/pokemon/" + dexId + ".png");
     }
 
-    private Bitmap mapIcon(String name) {
+    /** A bundled map icon (pgrazor/map-icons/), or null. */
+    Bitmap mapIcon(String name) {
         return decode("pgrazor/map-icons/" + name);
     }
 
@@ -88,7 +92,7 @@ public final class LiveFeedIcons {
         if (cached != null) return cached == MISSING ? null : cached;
         Bitmap bitmap = null;
         if (context != null) {
-            try (InputStream in = context.getAssets().open(path)) {
+            try (InputStream in = PgAssets.open(context, path)) {
                 BitmapFactory.Options opts = new BitmapFactory.Options();
                 opts.inPreferredConfig = Bitmap.Config.ARGB_8888;
                 bitmap = BitmapFactory.decodeStream(in, null, opts);

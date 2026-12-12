@@ -1,0 +1,112 @@
+package dev.pgrazor;
+
+import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+
+/** A failed pending save must never make reload replace live choices with an older disk snapshot. */
+public final class ControlSettingsReloadTest {
+    public static void main(String[] args) throws Exception {
+        android.app.Application app=new android.app.Application() {
+            public java.io.File getFilesDir(){return new java.io.File(args[0]);}
+        };
+        Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
+        if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
+        if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
+        if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
+        load.setAccessible(true); load.invoke(null,app);
+        Control.setGymRepeatEnabled(true);
+        Control.setLocalTimeOverlay(true);
+        if(!"true".equals(Control.exportSettings().getProperty("localTimeOverlay")))
+            throw new AssertionError("Export missed local clock toggle");
+        if(!"true".equals(Control.exportSettings().getProperty("gymRepeatEnabled")))
+            throw new AssertionError("Export missed gym repeat toggle");
+        Control.setBattleOptions(111); Control.setBattleOptions(981);
+        if(!"981".equals(Control.exportSettings().getProperty("battleOptions")))
+            throw new AssertionError("Export missed latest queued choice");
+        Control.setAutoBerry(705); Control.setBattleOptions(2);
+        java.util.Properties incoming=new java.util.Properties();
+        incoming.setProperty("localTimeOverlay","false");
+        incoming.setProperty("vgpStatusOverlay","false");
+        incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701"); incoming.setProperty("gymRepeatEnabled","false");
+        Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
+        if(Control.idleWalking())throw new AssertionError("Idle walking import did not apply false");
+        if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat import did not apply false");
+        if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
+        if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay import did not apply false");
+        if(Control.battleOptions()!=5 || Control.autoBerry()!=701 || Control.vgpEnabled())
+            throw new AssertionError("Import ordering, legacy berry migration or VGP OFF changed");
+        if(!"5".equals(Control.exportSettings().getProperty("battleOptions")))
+            throw new AssertionError("A queued snapshot overwrote imported choices");
+        // Evolve before transferring: a corrupt persisted mode must fail safe and disable the feature on reload.
+        Control.setAutoTransferEnabled(true);
+        Control.setEvolveTransferEnabled(true); Control.setEvolveTransferMode(1); Control.setEvolveTransferStages(2); Control.setEvolveTransferSpecies("1,4,25");
+        if(!Control.evolveTransferEnabled()||Control.evolveTransferMode()!=1||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))
+            throw new AssertionError("Evolve-before-transfer choices not applied before import");
+        java.util.Properties corruptEvolve=new java.util.Properties(); corruptEvolve.setProperty("evolveTransferMode","9");
+        Control.importSettings(app,corruptEvolve,9.3); Control.flushSettings(5000);
+        if(Control.autoTransferEnabled()||Control.evolveTransferEnabled()||Control.evolveTransferMode()!=0||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))
+            throw new AssertionError("Corrupt evolve-transfer mode did not fail safe to disabled on reload");
+        // Backups from before costume had its own option: "event / costume" on keeps both, off keeps neither.
+        java.util.Properties oldProtect=new java.util.Properties(); oldProtect.setProperty("transferProtect","127");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        // ...and backups from before Keep shadow Pokemon (bit 256) keep shadows.
+        if(Control.transferProtect()!=2047)throw new AssertionError("Old event/costume choice did not keep costumes, shadows and Max Pokemon");
+        oldProtect.setProperty("transferProtect","123");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(123|256|1536))throw new AssertionError("Old event/costume off turned costume keeping on");
+        // A current backup keeps the two choices apart, and the choice survives a reload.
+        oldProtect.setProperty("transferProtect","4"); oldProtect.setProperty("transferProtectSplit","1");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(4|256|1536))throw new AssertionError("Backup from before Keep shadow did not keep shadows");
+        oldProtect.setProperty("transferProtectShadow","1");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=(4|1536))throw new AssertionError("Backup from before Keep Dynamax/Gigantamax did not keep them");
+        oldProtect.setProperty("transferProtectMax","1");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferProtect()!=4)throw new AssertionError("Event-only protection was not preserved");
+        // Importing an old single-trigger backup on top of current settings must convert the old limit and activate it.
+        java.util.Properties oldTrigger=new java.util.Properties();
+        oldTrigger.setProperty("vgpTriggerEnabled","true");
+        oldTrigger.setProperty("vgpTriggerMetric","1");
+        oldTrigger.setProperty("vgpTriggerWindow","0");
+        oldTrigger.setProperty("vgpTriggerOff","300");
+        oldTrigger.setProperty("vgpTriggerOn","200");
+        Control.importSettings(app,oldTrigger,9.3); Control.flushSettings(5000);
+        load.invoke(null,app);
+        java.util.Properties afterTrigger=Control.exportSettings();
+        if(!"true".equals(afterTrigger.getProperty("vgpTriggerEnabled"))
+            || !"true".equals(afterTrigger.getProperty("vgpTriggerCatchesHourEnabled"))
+            || !"300".equals(afterTrigger.getProperty("vgpTriggerCatchesHourOff"))
+            || !"200".equals(afterTrigger.getProperty("vgpTriggerCatchesHourOn"))
+            || !"false".equals(afterTrigger.getProperty("vgpTriggerEncountersDayEnabled"))
+            || afterTrigger.containsKey("vgpTriggerMetric"))
+            throw new AssertionError("Old VGP+ trigger backup did not migrate on import: "+afterTrigger);
+        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / UI scale).
+        for(int validRadius:new int[]{32,96,0}){
+            java.util.Properties radiusProps=new java.util.Properties();
+            radiusProps.setProperty("joystickRadius",String.valueOf(validRadius));
+            Control.importSettings(app,radiusProps,9.3); Control.flushSettings(5000);
+            if(Control.joystickRadius()!=validRadius)throw new AssertionError("Valid joystick radius failed to reload: "+validRadius);
+        }
+        for(String badRadius:new String[]{"-1","31","97","120","abc",""}){
+            Control.setJoystickRadius(96); Control.flushSettings(5000);
+            java.util.Properties badProps=new java.util.Properties();
+            badProps.setProperty("joystickRadius",badRadius);
+            Control.importSettings(app,badProps,9.3); Control.flushSettings(5000);
+            if(Control.joystickRadius()!=0||!Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=56)
+                throw new AssertionError("Bad joystick radius did not fall back to default: "+badRadius);
+        }
+        Control.setDarkTheme(false); Control.flushSettings(5000);
+        Field writer=Control.class.getDeclaredField("settingsWriter"); writer.setAccessible(true);
+        Object original=writer.get(null);
+        writer.set(null,new SettingsWriter(Runnable::run,p->{throw new IOException("disk unavailable");},e->{}));
+        try {
+            Control.setDarkTheme(true);
+            load.invoke(null,app);
+            if(!Control.darkTheme())throw new AssertionError("Failed save allowed stale settings reload");
+        } finally { writer.set(null,original); }
+        System.out.println("PASS: export/import ordering, migration, evolve-transfer corrupt-config fail-safe and failed-save reload isolation");
+    }
+}

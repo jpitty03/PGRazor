@@ -2,64 +2,51 @@
 <h1 align="center">PGRazor</h1>
 <p align="center">A compact Android interface for location controls and Pokémon GO automation.</p>
 
-PGRazor adds an in-game menu, independent joystick, encounter controls, and optional automation. Settings persist across restarts, with light and dark themes.
+PGRazor adds an in-game menu, an independent joystick, encounter controls, and optional automation to Pokémon GO. Settings persist across restarts, with light and dark themes.
 
-Download the installable **PGRazor.apk** from [Releases](https://github.com/jpitty03/PGRazor/releases). Each release includes a changelog, SHA-256 checksum, and build information. Signing keys, original build inputs, and investigation logs are excluded from Git. Selected map artwork includes [third-party notices](THIRD_PARTY.md).
+The settings panel is grouped into Play, Automation and App cards, with an instant search field at the top. Search matches names, descriptions, categories and common synonyms (for example "fake gps" or "light mode"), and tapping a result opens the page, expands any collapsed section, and scrolls straight to that row.
 
-## Install a release
+<p align="center"><img src="website/public/images/main-menu.png" width="320" alt="PGRazor dark-theme main settings menu with feature sections and Discord footer"></p>
 
-1. Open [Releases](https://github.com/jpitty03/PGRazor/releases).
-2. Download **PGRazor.apk**, not a source archive or preview.
-3. Transfer it to your ARM64 Android phone, allow installation from your chosen file manager, and open the APK.
-4. Launch **Pokémon GO** (the installed app name) and tap the small **R** icon to open the quick menu. Choose **Settings** for the full-screen controls.
+## Features and guides
 
-Pre-releases are test candidates; check their release notes for device-validation status. The current game baseline is **Pokémon GO 0.433.1 / 2026101502**. Native hooks are version-specific. A different game version can leave features unavailable.
+The feature list and how-to guides live on the website, so there is one place to keep them current:
 
-The Android package identity stays compatible with the game. An official-store installation uses a different signing certificate and cannot be updated in place with a PGRazor build. This pre-release uses a fresh PGRazor signing key and settings namespace; install it fresh. See [installation and builds](docs/BUILDING.md).
+- **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.
+- **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
+- **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-## Main menu
+## Install
 
-<p align="center"><img src="docs/images/main-menu.png" width="320" alt="PGRazor dark-theme main settings menu with feature sections and Discord footer"></p>
+There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
 
-## Features
+**PGRazor (no root).** One APK for ARM64 Android phones and the MuMu emulator.
 
-| Area | Controls |
-| --- | --- |
-| Map | Optional location spoofing; camera-relative joystick, saved locations, routes, Autowalk, tap-to-walk/teleport, nearby stop/gym/raid layers |
-| Catching | Quick Catch; Nice/Great/Excellent throws; always curveball; optional AR+ flag; optional level and color-graded IV display; berry selector |
-| Inventory | Optional IV/level on Pokémon details; transfer newly caught Pokémon below 90% IV; configurable item limits |
-| Keep rules | Legendary/mythical/Ultra Beasts, shiny, event/costume, background, **XXS**, **XXL**; favorites and eggs always kept |
-| Virtual Go Plus | Nearby wild catches with red balls, nearby stop spins, optional notifications, target marker and activity status |
-| Eggs | Unlimited incubator only; shortest- or longest-distance priority |
-| LivePokeMap | Remote Pokémon, stops, gyms, raids, and stations; requires a LivePokeMap subscription |
-| Battles | Rocket quick/charged attacks, charged minigame and shields; raid/gym/Dynamax attacks, Max attacks and dodging |
-| Other automation | Selectable buddy berry, gift opening/sending with optional stickers, quick spin, local spawn booster |
-| Interface | Quick menu, full-screen settings, separate joystick, cooldown history, light/dark themes, settings export/import |
+1. Open [Releases](https://github.com/jpitty03/PGRazor/releases/latest) and download **PGRazor.apk**, not a source archive.
+2. Open the APK on your device and allow installation from your file manager.
+3. Launch **Pokémon GO** and tap the small **R** icon for the quick menu. Choose **Settings** for the full controls.
 
-**Quick menu:** Map, speed presets (0, 9.3, 16, 30 km/h), Autowalk, Feeds, Favorites, Teleport, and Settings. Favorites shares the map's saved places. Autowalk builds a route through up to 50 nearby loaded stops and gyms, with optional looping. Routes use direct segments between locations. Zero speed pauses travel; selecting another speed resumes the current route. Backgrounding stops routes rather than resuming movement automatically.
+A Play Store install is signed with a different certificate, so PGRazor cannot update it in place; it replaces that copy.
 
-**Auto incubation:** Uses only the unlimited incubator, with shortest- or longest-distance egg priority. Checks while on the game map and starts another egg after the incubator becomes free. Limited-use, Super, and timed incubators are not used.
+**PGRazor Root (experimental).** For rooted devices using the official game. It installs a Zygisk module through Magisk 27+, KernelSU, or APatch and leaves the game's APK untouched. Download **PGRazor-Root.apk** from the same release and follow [the Root guide](docs/ROOTED.md).
 
-**Overlay positions:** Drag the cooldown timer or VGP icon to reposition it. Positions are saved; the VGP status label follows its icon. A tap still opens cooldown history or toggles VGP.
+Each release includes a changelog, SHA-256 checksums, and build information. See [installation and builds](docs/BUILDING.md) for details.
 
-**VGP:** the settings switch shows or hides its overlay. Tap the connected/disconnected device icon to start or stop VGP; ON/OFF labels show its state. VGP starts off and switches off when the app leaves the foreground. Optional **Stop on cooldown (estimated)** also switches it off until you manually restart it. Catch and item automation follow their existing settings and protection rules.
+## Good to know
 
-**LivePokeMap feeds:** Requires an active subscription to [LivePokeMap](https://play.livepokemap.com/), purchased separately from their service. Open **Feeds** and sign in with your own account on the phone. The feed lists remote Pokémon, stops, gyms, raids, and stations around your current location. Configure your friend code on the LivePokeMap website, then open **My Shinies** in Feed. My Shinies has its own 30-second refresh and is not limited by the Nearby radius. **Filters** provides species selection, IV/level ranges, size, always-show exceptions, PvP ranks, and shiny/background controls; My Shinies exposes the subset supported by its endpoint. Filter presets are saved locally. Rows show base-species sprites, gym team emblems, and raid bosses or eggs. Forms and shiny variants share the base-species image. Filter by category, radius, and minimum Pokémon IV; select a result for Map, Walk, or Teleport. The session token is stored encrypted with Android Keystore; the password is never saved. Logout removes the token. Refresh stops when the feed closes or the app leaves the foreground. Remote sightings can expire and are separate from locations loaded by the game. This uses LivePokeMap's observed web interface, which may change; access depends on your account and service availability.
+These are experimental client modifications. Server outcomes are not guaranteed, the cooldown timer is a local estimate, and nothing here prevents account action by the game's publisher.
 
-The map and cooldown history open full screen using the selected PGRazor theme. Select a map pin, then choose Walk here or Teleport. The manual route planner also offers Loop route (off by default). Map tiles retain their original colors.
+## Community
 
-The world map layers show locations currently loaded by the game near your avatar, not remote search results. Markers use bundled game artwork, with gym team-color rings and distinct raid categories. Tap a marker for live gym/raid details; overlapping markers open a chooser. Egg badges identify unhatched raids. Small x/6 labels show gym defenders directly on the map; raid details resolve base-species names from bundled English game text. Unknown species keep their numeric fallback. Layer choices persist. Tile loading uses the [OpenStreetMap tile policy](https://operations.osmfoundation.org/policies/tiles/), including local caching and visible tiles only.
-
-These are experimental client modifications. Server outcomes are not guaranteed. The AR+ option and local spawn-range changes do not prove server-side bonuses. Cooldown is a local estimate. Do not interpret a successful build as device validation.
-
-**Settings backup:** Open **Settings ? Export / import settings** to save a JSON file outside the app and restore it after reinstalling or on another phone. It includes feature preferences, speed, favorites, map layers, Feed filters/presets, and overlay positions. Login tokens, current location, cooldown history, and active routes are excluded. Import leaves VGP off. Ordinary updates signed with the same PGRazor key already preserve app data.
-
-Join the [PGRazor Discord community](https://discord.gg/9QqfkDSQX3). You can also open it from the settings footer.
+Join the [PGRazor Discord](https://discord.gg/9QqfkDSQX3), also linked from the settings footer. If you enjoy PGRazor, you can support development on [Ko-fi](https://ko-fi.com/pgrazor). Donations are optional.
 
 ## Build and contribute
 
 - [Build, signing, release CI, and installation](docs/BUILDING.md)
 - [Architecture and compatibility](docs/ARCHITECTURE.md)
+- [PGRazor Root](docs/ROOTED.md)
+- [Native migration verification and history](docs/NATIVE_MIGRATION.md)
+- [Maintainability review and refactoring priorities](docs/MAINTAINABILITY.md)
 - [Contributing and checks](CONTRIBUTING.md)
 - [Third-party notices](THIRD_PARTY.md)
 
@@ -67,21 +54,23 @@ Join the [PGRazor Discord community](https://discord.gg/9QqfkDSQX3). You can als
 python -B tools/check.py
 ```
 
-Source CI runs device-free checks and compiles the Android controls. Its downloadable artifact contains **source and tools only**, not a playable APK. Playable releases are produced separately by the manually triggered **Playable APK release** workflow. See the [changelog](CHANGELOG.md).
+Source CI runs device-free checks and compiles both the Android controls and the Root installer. Its downloadable artifact contains source and tools only, not a playable APK. Playable releases come from the manually triggered **Android release (non-root and rooted)** workflow. Signing keys, original build inputs, and investigation logs are kept out of Git.
 
 ## Repository layout
 
 ```text
-.github/workflows/       Source CI and APK release workflow
-docs/                    Build and architecture guides
-pgrazor/src/      Android UI and control bridge
-pgrazor/diagnostics/  Version-specific native hooks
-pgrazor/test/     Regression tests
-pgrazor/vendor/   Pinned bridge, provenance, and licenses
-tools/                   Checks, source packaging, release CI setup
+.github/workflows/    Source CI, release, and website workflows
+docs/                 Build, architecture, and release notes
+pgrazor/src/          Android UI and control bridge
+pgrazor/native/       Compiled gameplay runtime and native tests
+pgrazor/art/          Compiled Android runtime bridges
+pgrazor/zygisk/       PGRazor Root loader
+pgrazor/root-installer/  PGRazor Root installer app
+pgrazor/test/         Regression tests
+pgrazor/vendor/       Pinned dependencies, provenance, and licenses
+tools/                Checks, source packaging, release CI setup
+website/              React site and feature guides, deployed to GitHub Pages
 ```
-
-PGRazor uses the `pgrazor/` project directory and `dev.pgrazor` Java namespace. Assets, settings, logs, build outputs, and tooling use the same name. There are no legacy-name aliases or settings migrations.
 
 ## License
 

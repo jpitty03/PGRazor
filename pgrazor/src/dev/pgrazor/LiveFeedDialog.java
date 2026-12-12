@@ -4,13 +4,9 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -53,8 +49,8 @@ public final class LiveFeedDialog {
     private LiveFeedDialog() {}
 
     private static final String[] CATEGORIES = {"All", "Pokémon", "Stops", "Gyms", "Raids", "Power Spots"};
-    private static final double[] RADII = {1, 3, 5};
-    private static final String[] RADIUS_LABELS = {"1 km", "3 km", "5 km"};
+    private static final double[] RADII = {1, 3, 5, LiveFeedClient.GLOBAL};
+    private static final String[] RADIUS_LABELS = {"1 km", "3 km", "5 km", "Global"};
     private static final int DEFAULT_REFRESH_SECONDS = 15;
     /** A 429 always backs off at least this long regardless of a shorter server Retry-After. */
     private static final long MIN_BACKOFF_MS = 30_000L;
@@ -71,7 +67,8 @@ public final class LiveFeedDialog {
             .setNegativeButton("Close", null)
             .create();
         Controller controller = new Controller(activity, ui, dialog, root);
-        DialogLifecycle.bind(activity, dialog, controller::close);
+        DialogLifecycle.bind(activity, dialog, controller::close, ()->controller.showingLogin,
+            controller::pauseLogin,controller::resumeLogin);
         dialog.setOnShowListener(d -> controller.attach());
         dialog.show();
     }
@@ -100,6 +97,7 @@ public final class LiveFeedDialog {
         private final FeedAdapter adapter = new FeedAdapter();
         private boolean closed;
         private boolean showingLogin;
+        private boolean loginPaused, renderOnResume;
         private int generation;               // bumped on radius/min-IV change, logout and close
         private boolean fetchInFlight, loginInFlight;
         private long lastFetchStartedElapsed; // SystemClock.elapsedRealtime
@@ -108,17 +106,15 @@ public final class LiveFeedDialog {
         private int refreshSeconds = DEFAULT_REFRESH_SECONDS;
         private String note = "", lastError;
         private int categoryIndex, radiusIndex = 1;
-        private boolean myShinies;            // false = Nearby viewport, true = My Shinies feed
         private LiveFeedFilters filters;      // immutable; replaced wholesale on Apply
-        private Button[] catButtons, radiusButtons, tabButtons;
+        private Button[] catButtons, radiusButtons;
         private TextView feedStatus;
 
         Controller(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
-            prefs = activity.getSharedPreferences("pgrazor-livefeed", Context.MODE_PRIVATE);
+            prefs = AccountProfiles.preferences(activity,"pgrazor-livefeed");
             categoryIndex = clamp(prefs.getInt("category", 0), 0, CATEGORIES.length - 1);
             radiusIndex = clamp(prefs.getInt("radius", 1), 0, RADII.length - 1);
-            myShinies = prefs.getBoolean("myShinies", false);
             filters = loadFilters();
             // The session constructor must not touch the keystore on the main thread; token use is
             // confined to login()/fetch() which run on the network worker.
@@ -126,7 +122,7 @@ public final class LiveFeedDialog {
             icons = new LiveFeedIcons(activity);
             showingLogin = !client.signedIn();
             net.execute(() -> {
-                try (java.io.InputStream in = activity.getAssets().open("pgrazor/map-icons/pokemon-names.json")) {
+                try (java.io.InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
                     byte[] buffer = new byte[4096]; int count;
                     while ((count = in.read(buffer)) != -1) {
@@ -139,7 +135,7 @@ public final class LiveFeedDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog, true);
+            MapTheme.fullScreen(dialog);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             render();
@@ -148,13 +144,21 @@ public final class LiveFeedDialog {
             main.postDelayed(tick, 1000);
         }
 
+        private void pauseLogin(){loginPaused=true;main.removeCallbacks(tick);}
+        private void resumeLogin(){
+            if(closed||!loginPaused)return;
+            loginPaused=false;
+            if(renderOnResume){renderOnResume=false;render();}
+            main.removeCallbacks(tick);main.postDelayed(tick,1000);
+        }
+
         // ------------------------------------------------------------------ rendering
 
         private void render() {
             root.removeAllViews();
-            feedStatus = null; catButtons = radiusButtons = tabButtons = null;
+            feedStatus = null; catButtons = radiusButtons = null;
             if (showingLogin) buildLogin(); else buildFeed();
-            MapTheme.styleOverlay(root);
+            MapTheme.style(root);
             if (!showingLogin) highlightAll();
         }
 
@@ -176,17 +180,21 @@ public final class LiveFeedDialog {
             username.setHint("Username");
             username.setSingleLine(true);
             username.setInputType(InputType.TYPE_CLASS_TEXT);
-            noAutofill(username);
+            username.setId(View.generateViewId());
+            username.setAutofillHints(View.AUTOFILL_HINT_USERNAME);
+            username.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             username.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NEXT);
             addLoginField(form, username);
             final EditText password = new EditText(ui);
             password.setHint("Password");
             password.setSingleLine(true);
-            // No suggestions store and no autofill so the password is never retained by the system.
+            // Let the user's password manager fill credentials; the app stores only its session.
             password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
             password.setTypeface(android.graphics.Typeface.DEFAULT);
             password.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-            noAutofill(password);
+            password.setId(View.generateViewId());
+            password.setAutofillHints(View.AUTOFILL_HINT_PASSWORD);
+            password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_YES);
             addLoginField(form, password);
             final Button login = button("Log in");
             login.setPadding(0, 0, 0, 0);
@@ -200,10 +208,11 @@ public final class LiveFeedDialog {
                 login.performClick(); return true;
             });
             login.setOnClickListener(v -> {
+                if(loginInFlight||loginPaused)return;
                 String u = username.getText().toString().trim();
                 String p = password.getText().toString();
                 // Clear the password field immediately; it stays only in the local that is handed to
-                // the worker, never logged, saved or auto-filled.
+                // the worker, never logged or saved by PGRazor.
                 password.setText("");
                 if (u.isEmpty() || p.isEmpty()) { status.setText("Enter your username and password."); return; }
                 if (loginInFlight) return;
@@ -243,7 +252,8 @@ public final class LiveFeedDialog {
                         showingLogin = false;
                         lastError = null; note = ""; lastUpdated = 0; backoffUntilElapsed = 0;
                         entries.clear();
-                        render(); // buildFeed() kicks off the first fetch
+                        if(loginPaused)renderOnResume=true;
+                        else render(); // buildFeed() kicks off the first fetch
                     });
                 } catch (LiveFeedClient.FeedException fe) {
                     final String msg = loginError(fe);
@@ -269,43 +279,18 @@ public final class LiveFeedDialog {
 
             LinearLayout toolbar = new LinearLayout(ui);
             toolbar.setOrientation(LinearLayout.HORIZONTAL);
-            toolbar.setPadding(0, dp(3), 0, dp(5));
             Button logout = button("Log out"), refresh = button("Refresh"), filterBtn = button("Filters");
-            addToolbarButton(toolbar, logout);
-            addToolbarButton(toolbar, refresh);
-            addToolbarButton(toolbar, filterBtn);
+            toolbar.addView(logout, new LinearLayout.LayoutParams(0, dp(44), 1));
+            toolbar.addView(refresh, new LinearLayout.LayoutParams(0, dp(44), 1));
+            toolbar.addView(filterBtn, new LinearLayout.LayoutParams(0, dp(44), 1));
             root.addView(toolbar);
             logout.setOnClickListener(v -> logout());
             refresh.setOnClickListener(v -> requestFetch());
             filterBtn.setOnClickListener(v -> openFilters());
 
-            // Feed source tabs: Nearby viewport vs the account's My Shinies list.
-            LinearLayout tabRow = new LinearLayout(ui);
-            tabRow.setOrientation(LinearLayout.HORIZONTAL);
-            tabRow.setPadding(dp(4), dp(4), dp(4), dp(4));
-            tabRow.setBackground(rounded(MapTheme.dark() ? 0xff101e38 : 0xffe6edf2, 14));
-            final String[] tabs = {"Nearby", "My Shinies"};
-            tabButtons = new Button[2];
-            for (int i = 0; i < 2; i++) {
-                final boolean shinies = i == 1;
-                Button b = segButton(tabs[i]);
-                b.setOnClickListener(v -> selectTab(shinies));
-                LinearLayout.LayoutParams tabLp = new LinearLayout.LayoutParams(0, dp(42), 1);
-                tabLp.setMargins(dp(2), 0, dp(2), 0);
-                tabRow.addView(b, tabLp);
-                tabButtons[i] = b;
-            }
-            root.addView(tabRow);
-
-            if (myShinies) {
-                TextView caption = label("My Shinies uses the friend code set up on the LivePokeMap website.", 12);
-                caption.setPadding(0, dp(6), 0, dp(4));
-                root.addView(caption);
-            } else {
+            {
                 TextView around = label("Around current location", 13);
-                around.setTextSize(14);
-                around.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                around.setPadding(dp(2), dp(12), 0, dp(5));
+                around.setPadding(0, dp(6), 0, dp(2));
                 root.addView(around);
 
                 // Categories: a compact horizontally scrollable segmented control.
@@ -313,15 +298,12 @@ public final class LiveFeedDialog {
                 catScroll.setHorizontalScrollBarEnabled(false);
                 LinearLayout catRow = new LinearLayout(ui);
                 catRow.setOrientation(LinearLayout.HORIZONTAL);
-                catRow.setPadding(0, dp(2), 0, dp(3));
                 catButtons = new Button[CATEGORIES.length];
                 for (int i = 0; i < CATEGORIES.length; i++) {
                     final int index = i;
                     Button b = segButton(CATEGORIES[i]);
                     b.setOnClickListener(v -> selectCategory(index));
-                    LinearLayout.LayoutParams chipLp = new LinearLayout.LayoutParams(-2, dp(38));
-                    chipLp.setMargins(0, 0, dp(6), 0);
-                    catRow.addView(b, chipLp);
+                    catRow.addView(b, new LinearLayout.LayoutParams(-2, dp(40)));
                     catButtons[i] = b;
                 }
                 catScroll.addView(catRow);
@@ -330,17 +312,13 @@ public final class LiveFeedDialog {
                 LinearLayout radiusRow = new LinearLayout(ui);
                 radiusRow.setOrientation(LinearLayout.HORIZONTAL);
                 radiusRow.setGravity(Gravity.CENTER_VERTICAL);
-                TextView radiusLabel = label("Radius", 13);
-                radiusLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-                radiusRow.addView(radiusLabel, new LinearLayout.LayoutParams(dp(58), -2));
+                radiusRow.addView(label("Radius", 13), new LinearLayout.LayoutParams(dp(58), -2));
                 radiusButtons = new Button[RADII.length];
                 for (int i = 0; i < RADII.length; i++) {
                     final int index = i;
                     Button b = segButton(RADIUS_LABELS[i]);
                     b.setOnClickListener(v -> selectRadius(index));
-                    LinearLayout.LayoutParams radiusLp = new LinearLayout.LayoutParams(0, dp(38), 1);
-                    radiusLp.setMargins(dp(3), 0, dp(3), 0);
-                    radiusRow.addView(b, radiusLp);
+                    radiusRow.addView(b, new LinearLayout.LayoutParams(0, dp(40), 1));
                     radiusButtons[i] = b;
                 }
                 root.addView(radiusRow);
@@ -352,15 +330,11 @@ public final class LiveFeedDialog {
 
             FrameLayout listHolder = new FrameLayout(ui);
             ListView list = new ListView(ui);
-            list.setBackgroundColor(Color.TRANSPARENT);
-            list.setBackgroundColor(MapTheme.surface());
-            list.setDivider(new ColorDrawable(MapTheme.surface()));
-            list.setDividerHeight(dp(7));
             list.setAdapter(adapter);
             list.setOnItemClickListener((parent, view, pos, id) -> {
                 if (pos >= 0 && pos < visible.size()) openDetails(visible.get(pos));
             });
-            TextView empty = label(myShinies ? "No shinies to show." : "No live results in range.", 14);
+            TextView empty = label("No live results in range.", 14);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, dp(24), 0, 0);
             listHolder.addView(list, new FrameLayout.LayoutParams(-1, -1));
@@ -388,29 +362,17 @@ public final class LiveFeedDialog {
             if (index == radiusIndex) return;
             radiusIndex = index; prefs.edit().putInt("radius", index).apply();
             generation++; highlightAll();
-            rebuildVisible(); adapter.notifyDataSetChanged();
+            rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
             requestFetch();
-        }
-
-        /** Switch feed source. Bumps the generation so any in-flight fetch is dropped and no two
-         *  polling scopes overlap, clears the old scope's rows, and re-renders for the new layout. */
-        private void selectTab(boolean shinies) {
-            if (shinies == myShinies) return;
-            myShinies = shinies; prefs.edit().putBoolean("myShinies", shinies).apply();
-            generation++;
-            entries.clear(); visible.clear(); distCache = new HashMap<>();
-            note = ""; lastError = null; lastUpdated = 0;
-            refreshSeconds = DEFAULT_REFRESH_SECONDS;
-            render(); // buildFeed() kicks off the first fetch for the new scope
         }
 
         private void openFilters() {
             if (closed || showingLogin) return;
             org.json.JSONObject working;
             try {
-                working = filters.toViewportJson(); // a fresh, mutable copy the modal edits in place
+                working = filters.toStoredJson(); // a fresh, mutable copy the modal edits in place
             } catch (org.json.JSONException e) { toast("Couldn't open the filters."); return; }
-            LiveFeedFilterDialog.show(activity, ui, myShinies, working, speciesNames, prefs,
+            LiveFeedFilterDialog.show(activity, ui, working, speciesNames, prefs,
                 this::trackOwn, this::applyFilters);
         }
 
@@ -435,7 +397,7 @@ public final class LiveFeedDialog {
                 String stored = prefs.getString("filters_v1", null);
                 if (stored != null) return LiveFeedFilters.fromJson(new org.json.JSONObject(stored));
                 int legacy = clamp(prefs.getInt("minIv", 0), 0, 3);
-                org.json.JSONObject initial = new LiveFeedFilters().toViewportJson();
+                org.json.JSONObject initial = new LiveFeedFilters().toStoredJson();
                 initial.put("min_iv", new int[]{0,80,90,100}[legacy]);
                 return LiveFeedFilters.fromJson(initial);
             } catch (Exception ignored) { } // fall back to defaults on any corrupt/legacy value
@@ -444,12 +406,11 @@ public final class LiveFeedDialog {
 
         private void saveFilters() {
             try {
-                prefs.edit().putString("filters_v1", filters.toViewportJson().toString()).apply();
+                prefs.edit().putString("filters_v1", filters.toStoredJson().toString()).apply();
             } catch (org.json.JSONException ignored) { }
         }
 
         private void highlightAll() {
-            highlight(tabButtons, myShinies ? 1 : 0);
             highlight(catButtons, categoryIndex);
             highlight(radiusButtons, radiusIndex);
         }
@@ -458,13 +419,8 @@ public final class LiveFeedDialog {
             if (buttons == null) return;
             for (int i = 0; i < buttons.length; i++) {
                 boolean on = i == selected;
-                boolean sourceTab = buttons == tabButtons;
-                buttons[i].setTextColor(on ? (MapTheme.dark() ? 0xff071226 : Color.WHITE) : MapTheme.ink());
-                buttons[i].setTypeface(Typeface.create(on || sourceTab ? "sans-serif-medium" : "sans-serif", Typeface.NORMAL));
-                GradientDrawable bg = rounded(on ? MapTheme.accent()
-                    : sourceTab ? Color.TRANSPARENT : (MapTheme.dark() ? 0xff172844 : 0xfff1f5f8), 11);
-                buttons[i].setBackground(new RippleDrawable(
-                    ColorStateList.valueOf(0x3345beeb), bg, rounded(MapTheme.accent(), 11)));
+                buttons[i].setTextColor(on ? MapTheme.accent() : MapTheme.ink());
+                buttons[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             }
         }
 
@@ -490,16 +446,15 @@ public final class LiveFeedDialog {
             fetchInFlight = true;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
-            final boolean shinies = myShinies;
             final double lat = Control.engine.latitude, lon = Control.engine.longitude;
             final double radiusKm = RADII[radiusIndex];
             final LiveFeedFilters f = filters; // immutable snapshot; safe to hand to the worker
             updateStatus();
             net.execute(() -> {
                 try {
-                    LiveFeedData.Snapshot snap = shinies
-                        ? client.fetchMyShinies(lat, lon, f)
-                        : client.fetch(lat, lon, radiusKm, f);
+                    LiveFeedData.Snapshot snap = client.fetch(lat, lon, radiusKm, f);
+                    if (Double.isInfinite(radiusKm))
+                        Control.event("feed-global", snap.entries.size() + " results");
                     main.post(() -> onSnapshot(g, snap));
                 } catch (LiveFeedClient.FeedException fe) {
                     final int status = fe.status; final long retry = fe.retryAfterMs;
@@ -540,11 +495,15 @@ public final class LiveFeedDialog {
             updateStatus();
         }
 
+        private boolean isGlobalRadius() {
+            return Double.isInfinite(RADII[radiusIndex]);
+        }
+
         /** Repeats every second: drops expired rows against the wall clock, refreshes the relative
-         *  "updated" time, and polls once a refresh interval has elapsed (never while in flight or
-         *  backing off). Keeps the list current between network fetches with no extra requests. */
+         *  "updated" time, and polls once a refresh interval has elapsed (never while in flight,
+         *  backing off, or on Global where continuous polling trips LivePokeMap scraper checks). */
         private void tick() {
-            if (closed) return;
+            if (closed || loginPaused) return;
             if (activity.isFinishing() || activity.isDestroyed()) {
                 if (dialog.isShowing()) dialog.dismiss(); else close();
                 return;
@@ -552,7 +511,7 @@ public final class LiveFeedDialog {
             if (!showingLogin) {
                 rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
                 long nowE = SystemClock.elapsedRealtime();
-                if (!fetchInFlight && nowE >= backoffUntilElapsed
+                if (!isGlobalRadius() && !fetchInFlight && nowE >= backoffUntilElapsed
                     && nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L) requestFetch();
             }
             main.postDelayed(tick, 1000);
@@ -563,7 +522,7 @@ public final class LiveFeedDialog {
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) {
                 long s = (backoffUntilElapsed - nowE + 999) / 1000;
-                feedStatus.setText("Rate limited by LivePokeMap. Retrying in " + s + "s.");
+                feedStatus.setText("Rate limited by LivePokeMap. " + (isGlobalRadius() ? "Try again in " : "Retrying in ") + s + "s.");
                 return;
             }
             StringBuilder sb = new StringBuilder();
@@ -575,6 +534,7 @@ public final class LiveFeedDialog {
                 sb.append(visible.size()).append(visible.size() == 1 ? " result" : " results")
                   .append(" · updated ").append(age).append("s ago");
                 if (fetchInFlight) sb.append(" · refreshing…");
+                else if (isGlobalRadius()) sb.append(" · auto-refresh paused on Global");
             }
             if (note != null && !note.isEmpty()) sb.append('\n').append(note);
             feedStatus.setText(sb.toString());
@@ -589,12 +549,15 @@ public final class LiveFeedDialog {
             List<LiveFeedData.Entry> list = new ArrayList<>();
             for (LiveFeedData.Entry e : entries) {
                 if (e == null || e.expired(now)) continue;               // hide expired every pass
-                // My Shinies has no category or radius scope; the server's filters are authoritative
-                // for both paths, so no client-side IV gate (it would fight the always-show exceptions).
-                if (!myShinies && !categoryMatches(e)) continue;
+                if (!categoryMatches(e)) continue;
+                // The server only partly applies the display filters (not the level range), so
+                // re-check Pokémon the way the LivePokeMap website does.
+                if (e.kind == LiveFeedData.Kind.POKEMON && !filters.matches(e.dexId, e.hasStats ? e.iv : -1,
+                        e.level, e.attrs.size, e.attrs.pvpGreatRank, e.attrs.pvpUltraRank, e.attrs.pvpLittleRank))
+                    continue;
                 if (!Double.isFinite(e.lat) || !Double.isFinite(e.lon)) continue;
                 double meters = distanceMeters(elat, elon, e.lat, e.lon);
-                if (!myShinies && meters > RADII[radiusIndex] * 1000) continue;
+                if (meters > RADII[radiusIndex] * 1000) continue;
                 dist.put(e, meters);
                 list.add(e);
             }
@@ -656,12 +619,8 @@ public final class LiveFeedDialog {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            int pad = dp(12);
+            int pad = dp(10);
             row.setPadding(pad, pad, pad, pad);
-            GradientDrawable rowBackground = rounded(MapTheme.dark() ? 0xff101e38 : 0xfff1f5f8, 14);
-            rowBackground.setStroke(dp(1), MapTheme.dark() ? 0xff223754 : 0xffdfe7ee);
-            row.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x2245beeb), rowBackground, rounded(MapTheme.accent(), 14)));
             // A 44dp aspect-fit icon; a lettered oval sits behind it and only shows when the bundled
             // asset is missing, so a recycled row never leaks the previous entry's glyph or sprite.
             FrameLayout iconHolder = new FrameLayout(context);
@@ -683,13 +642,9 @@ public final class LiveFeedDialog {
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
             h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
-            h.title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
-            h.subtitle.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
             text.addView(h.title); text.addView(h.subtitle);
-            LinearLayout.LayoutParams textLp = new LinearLayout.LayoutParams(0, -2, 1);
-            textLp.rightMargin = dp(4);
-            row.addView(text, textLp);
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             row.setTag(h);
             h.view = row;
             return h;
@@ -734,13 +689,20 @@ public final class LiveFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                MapTheme.styleContent(body); MapTheme.styleButtons(detail);
+                MapTheme.style(body); MapTheme.styleButtons(detail);
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
-                teleport.setOnClickListener(v -> applyMove(e, true, detail));
+                teleport.setOnClickListener(v -> {
+                    if(closed)return;
+                    if(e.expired(System.currentTimeMillis())){toast("That result just expired.");return;}
+                    if(!CooldownState.valid(e.lat,e.lon)){toast("That result has no valid location.");return;}
+                    AlertDialog confirmation=TeleportDialog.confirm(activity,e.lat,e.lon,(lat,lon)->{
+                        applyMove(e,true,detail);return true;
+                    });
+                    if(confirmation!=null&&!children.contains(confirmation))children.add(confirmation);
+                });
             });
             detail.show();
-            MapTheme.styleTranslucentDialog(activity, detail);
         }
 
         /** Walk/Teleport only after a fresh validity, readiness and foreground check. */
@@ -811,7 +773,13 @@ public final class LiveFeedDialog {
 
         private void trackOwn(AlertDialog d) {
             children.add(d);
-            d.setOnDismissListener(x -> children.remove(d));
+            // Keep the child's own dismissal/lifecycle cleanup intact.
+            d.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+                public void onViewAttachedToWindow(View v) {}
+                public void onViewDetachedFromWindow(View v) {
+                    children.remove(d); v.removeOnAttachStateChangeListener(this);
+                }
+            });
         }
 
         private void toast(String message) {
@@ -832,29 +800,11 @@ public final class LiveFeedDialog {
         // ------------------------------------------------------------------ view helpers
 
         private int dp(float v) { return Math.round(v * activity.getResources().getDisplayMetrics().density); }
-        private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); v.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL)); return v; }
-        private Button button(String text) { Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13.5f); b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return b; }
-        private void addToolbarButton(LinearLayout toolbar, Button button) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1);
-            lp.setMargins(dp(3), 0, dp(3), 0);
-            toolbar.addView(button, lp);
-        }
-        private GradientDrawable rounded(int color, int radius) {
-            GradientDrawable d = new GradientDrawable();
-            d.setColor(color); d.setCornerRadius(dp(radius)); return d;
-        }
+        private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); return v; }
+        private Button button(String text) { Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13.5f); return b; }
         private Button segButton(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(13);
-            b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            b.setPadding(dp(12), 0, dp(12), 0); b.setMinWidth(dp(52)); b.setMinHeight(dp(38));
-            GradientDrawable bg = rounded(MapTheme.dark() ? 0xff172844 : 0xfff1f5f8, 11);
-            b.setBackground(new RippleDrawable(
-                ColorStateList.valueOf(0x3345beeb), bg, rounded(MapTheme.accent(), 11)));
-            b.setTextColor(MapTheme.ink());
-            return b;
-        }
-        private void noAutofill(View v) {
-            if (android.os.Build.VERSION.SDK_INT >= 26) v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+            b.setPadding(dp(10), 0, dp(10), 0); b.setMinWidth(dp(52)); return b;
         }
     }
 
