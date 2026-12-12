@@ -70,15 +70,7 @@ public final class QuickMenu {
     private int[] order;
     private long nextCount;
     private double speed=Double.NaN;
-    /** Compact on phones, a little wider on tablets so the same rows keep their single-line shape. */
-    private int cardWidth() {
-        switch (SettingsUi.width(activity)) {
-            case COMPACT: return 200;
-            case MEDIUM:
-            case EXPANDED: return 248;
-            default: return 220;
-        }
-    }
+    private static final int LIST_WIDTH = 208;
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -112,7 +104,7 @@ public final class QuickMenu {
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.setElevation(dp(10));viewport.setClipToOutline(true);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(cardWidth()),-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -268,7 +260,7 @@ public final class QuickMenu {
         android.graphics.Rect safe=UiViewport.bounds(root);
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int desired=Control.quickMenuLabels()?cardWidth():Math.max(CARD_WIDTH,cardWidth());
+        int desired=Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH;
         int width=UiViewportPolicy.menuExtent(dp(desired),safe.width(),scale);
         arrange(width);
         alignCaptions();

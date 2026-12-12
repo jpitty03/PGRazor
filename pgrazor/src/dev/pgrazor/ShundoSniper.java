@@ -95,6 +95,11 @@ public final class ShundoSniper {
     private static int gapSeconds = DEFAULT_GAP;
     private static int maxKm;
     private static int minIv = 100;
+    // Minutes waited past the cooldown estimate before a held catch: the estimate is not the server's timer,
+    // and a catch on the dot fled (Community Day report). Only the sniper uses it.
+    static final int[] EXTRA_MINS = {0, 1, 2, 3, 5};
+    static final int DEFAULT_EXTRA_MIN = 2;
+    private static int extraMin = DEFAULT_EXTRA_MIN;
     // Catch every match, shiny or not; off means shinies only. Zorua is searched for only while this is on.
     private static boolean catchAll;
     // Only a Pokémon with a location or special background is caught: a shiny, or with catchAll any match.
@@ -164,6 +169,7 @@ public final class ShundoSniper {
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
             minIv = minIv(p.getProperty("shundoMinIv", "100"));
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
+            extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
             backgroundsOnly = "true".equals(p.getProperty("shundoBackgrounds"));
             liveIntervalSeconds = ShundoPacing.liveInterval(p.getProperty("shundoLiveInterval", String.valueOf(ShundoPacing.LIVE_DEFAULT_S)));
         }
@@ -178,6 +184,7 @@ public final class ShundoSniper {
             p.setProperty("shundoMaxKm", String.valueOf(maxKm));
             p.setProperty("shundoMinIv", String.valueOf(minIv));
             p.setProperty("shundoCatchAll", String.valueOf(catchAll));
+            p.setProperty("shundoExtraMin", String.valueOf(extraMin));
             p.setProperty("shundoBackgrounds", String.valueOf(backgroundsOnly));
             p.setProperty("shundoLiveInterval", String.valueOf(liveIntervalSeconds));
         }
@@ -212,6 +219,14 @@ public final class ShundoSniper {
             for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return "Max distance from start: " + MAX_KM_LABELS[i];
             return "Max distance from start: " + MAX_KM_LABELS[0];
         }
+    }
+    /** A saved extra wait if it is one of EXTRA_MINS, else the default. */
+    static int extraMin(String raw) {
+        for (int m : EXTRA_MINS) if (String.valueOf(m).equals(raw)) return m;
+        return DEFAULT_EXTRA_MIN;
+    }
+    private static String extraLabel() {
+        synchronized (LOCK) { return "Extra wait after cooldown: " + (extraMin == 0 ? "None" : "+" + extraMin + " min"); }
     }
     private static String gapLabel() {
         synchronized (LOCK) {
@@ -592,7 +607,7 @@ public final class ShundoSniper {
     // reaches zero. An open encounter outlives the spawn timer, so it is held however long that takes.
     private static void hold(long now) {
         if (go) return;
-        long wait = Cooldown.remaining();
+        long wait = Cooldown.remainingWith(extraMin * 60_000L);
         if (wait <= 0) { go = true; targetSince = now; status = held() + " Catching…"; return; }
         long seconds = (wait + 999) / 1000;
         status = String.format(Locale.US, "%s Catching in %d:%02d (cooldown)", held(), seconds / 60, seconds % 60);
@@ -1073,6 +1088,21 @@ public final class ShundoSniper {
                     synchronized (LOCK) { maxKm = MAX_KMS[i]; if (enabled && target == null && !teleporting) status = looking(); }
                     Control.saveSettings(); maxKmButton.setText(maxKmLabel());
                     Control.event("shundo-sniper", "max distance " + (MAX_KMS[i] == 0 ? "off" : MAX_KMS[i] + " km"));
+                });
+            DialogLifecycle.bind(activity, choose, null);
+            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.show();
+        });
+        android.widget.Button extraButton = new android.widget.Button(ui); extraButton.setAllCaps(false);
+        extraButton.setText(extraLabel()); body.addView(extraButton);
+        extraButton.setOnClickListener(v -> {
+            String[] labels = new String[EXTRA_MINS.length];
+            for (int i = 0; i < labels.length; i++) labels[i] = EXTRA_MINS[i] == 0 ? "None" : "+" + EXTRA_MINS[i] + " min";
+            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Extra wait after cooldown")
+                .setNegativeButton("Cancel", null).create(), labels, i -> {
+                    synchronized (LOCK) { extraMin = EXTRA_MINS[i]; }
+                    Control.saveSettings(); extraButton.setText(extraLabel());
+                    Control.event("shundo-sniper", "extra wait " + EXTRA_MINS[i] + " min");
                 });
             DialogLifecycle.bind(activity, choose, null);
             choose.setOnShowListener(d -> MapTheme.styleButtons(choose));

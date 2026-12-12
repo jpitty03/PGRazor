@@ -35,6 +35,16 @@
 - Going back from a Settings search result keeps the query and your place in the list.
 - Fixed restoring menu backups containing Mini window. The draggable automation status now stays inside the visible screen when its size changes.
 
+## v0.3.22
+
+[Full release notes](docs/releases/v0.3.22.md)
+
+### Improvements & fixes
+
+- **Cooldown estimate:** Back to the v0.3.20 estimate. v0.3.21 gave up to a minute of cooldown after walking a few steps, which stopped VGP+ and Catch on map.
+- **Shiny Sniper:** Waits 2 minutes past the cooldown estimate before catching, as a safety margin. Change it with **Extra wait after cooldown** in Shiny Sniper. It replaces Cooldown extra time, which no longer changes the cooldown shown elsewhere.
+- **Quick menu:** Back to its v0.3.20 size.
+
 ## v0.3.21
 
 [Full release notes](docs/releases/v0.3.21.md)

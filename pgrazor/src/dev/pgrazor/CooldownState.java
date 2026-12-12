@@ -1,7 +1,8 @@
 package dev.pgrazor;
 import java.util.*;
-/** Local estimate from PGSharp's published distance chart; not server state. A distance between two rows takes
- * the longer row's wait: averaging between rows came out minutes short (e.g. 90 km: 30 min against 35). */
+/** Local estimate from PGSharp's published distance chart, read between rows; not server state. v0.3.21 took the
+ * next row up instead, which made a few steps' walk cost a full minute (VGP+ and Catch on map stopped): the
+ * player's Cooldown extra time is the safety margin instead. */
 public final class CooldownState {
     public static final long MAX=7200000L;
     private static final double[] KM={0,1,2,3,5,7,9,10,12,18,26,42,65,76,81,100,220,250,350,375,460,500,565,700,800,900,1000,1100,1200,1300,1350};
@@ -13,7 +14,7 @@ public final class CooldownState {
     public final ArrayList<Entry> rows=new ArrayList<>();
     public static boolean valid(double lat,double lon){return Double.isFinite(lat)&&Double.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;}
     public static double distance(double a,double b,double c,double d){double x=Math.toRadians(c-a),y=Math.toRadians(d-b);double h=Math.sin(x/2)*Math.sin(x/2)+Math.cos(Math.toRadians(a))*Math.cos(Math.toRadians(c))*Math.sin(y/2)*Math.sin(y/2);return 6371.0088*2*Math.asin(Math.sqrt(Math.min(1,Math.max(0,h))));}
-    public static long duration(double km){if(!Double.isFinite(km)||km<0)throw new IllegalArgumentException();if(km<0.05)return 0;for(int i=1;i<KM.length;i++)if(km<=KM[i])return (long)MIN[i]*60000;return MAX;}
+    public static long duration(double km){if(!Double.isFinite(km)||km<0)throw new IllegalArgumentException();if(km<0.05)return 0;for(int i=1;i<KM.length;i++)if(km<=KM[i])return (long)Math.ceil((MIN[i-1]+(MIN[i]-MIN[i-1])*(km-KM[i-1])/(KM[i]-KM[i-1]))*60000);return MAX;}
     /** duration plus the player's extra time; no cooldown stays none. */
     public static long duration(double km,long extra){long d=duration(km);return d>0?d+Math.max(0,extra):0;}
     public long remaining(long now,double lat,double lon){return remaining(now,lat,lon,0);}
