@@ -107,7 +107,7 @@ final class HudStatsOverlay extends LinearLayout {
         return enabled;
     }
 
-    boolean isEnabled() { return enabled; }
+    boolean statsEnabled() { return enabled; }
 
     void applyTheme() {
         setBackground(SettingsUi.shape(activity, SettingsUi.overlaySurface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));

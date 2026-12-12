@@ -250,7 +250,7 @@ public final class Pad {
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
             public boolean onToggleHudStats(){boolean enabled=hudStatsOverlay.toggleEnabled();refresh();return enabled;}
-            public boolean isHudStatsEnabled(){return hudStatsOverlay.isEnabled();}
+            public boolean isHudStatsEnabled(){return hudStatsOverlay.statsEnabled();}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
