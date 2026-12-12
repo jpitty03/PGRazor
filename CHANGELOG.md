@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Quick menu:** New **Icons only** display option.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
