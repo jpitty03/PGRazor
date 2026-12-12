@@ -93,33 +93,33 @@ final class MapTheme {
                 b.setTextColor(accent()); b.setAllCaps(false);
                 b.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             }
-
-            /** Gives ordinary child dialogs the same rounded, translucent surface as the Auto-walk panel. */
-            static void styleTranslucentDialog(Activity activity, AlertDialog dialog) {
-                Window window = dialog.getWindow();
-                if (window == null) return;
-                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-                WindowManager.LayoutParams attributes = window.getAttributes();
-                attributes.dimAmount = 0.14f;
-                window.setAttributes(attributes);
-                int id = activity.getResources().getIdentifier("parentPanel", "id", "android");
-                View panel = id == 0 ? null : window.findViewById(id);
-                GradientDrawable background = translucentPanel(activity);
-                if (panel != null) {
-                    panel.setBackground(background);
-                    styleTree(panel);
-                } else {
-                    window.getDecorView().setBackground(background);
-                }
-                styleButtons(dialog);
-            }
-
-            private static GradientDrawable translucentPanel(Context context) {
-                GradientDrawable d = rounded(context, dark() ? 0xd9101e38 : 0xe6f4f7fa, 18);
-                d.setStroke(dp(context, 1), dark() ? 0x9945beeb : 0x99408ba7);
-                return d;
-            }
         }
+    }
+
+    /** Gives ordinary child dialogs the same rounded, translucent surface as the Auto-walk panel. */
+    static void styleTranslucentDialog(Activity activity, AlertDialog dialog) {
+        Window window = dialog.getWindow();
+        if (window == null) return;
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        WindowManager.LayoutParams attributes = window.getAttributes();
+        attributes.dimAmount = 0.14f;
+        window.setAttributes(attributes);
+        int id = activity.getResources().getIdentifier("parentPanel", "id", "android");
+        View panel = id == 0 ? null : window.findViewById(id);
+        GradientDrawable background = translucentPanel(activity);
+        if (panel != null) {
+            panel.setBackground(background);
+            styleTree(panel);
+        } else {
+            window.getDecorView().setBackground(background);
+        }
+        styleButtons(dialog);
+    }
+
+    private static GradientDrawable translucentPanel(Context context) {
+        GradientDrawable d = rounded(context, dark() ? 0xd9101e38 : 0xe6f4f7fa, 18);
+        d.setStroke(dp(context, 1), dark() ? 0x9945beeb : 0x99408ba7);
+        return d;
     }
 
     /**
