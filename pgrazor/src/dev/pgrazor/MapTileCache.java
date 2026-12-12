@@ -38,24 +38,31 @@ final class MapTileCache {
     Bitmap memory(String key) { return MEMORY.get(prefix + key); }
     void remember(String key, Bitmap bitmap) { MEMORY.put(prefix + key, bitmap); }
 
-    void ensureDirectory() throws IOException {
+    private void ensureDirectory() throws IOException {
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) throw new IOException("Cannot create map cache");
     }
 
+    static final class DiskTile {
+        final Bitmap bitmap;
+        final boolean stale;
+        DiskTile(Bitmap bitmap, boolean stale) { this.bitmap = bitmap; this.stale = stale; }
+    }
+
     /** A successful read promotes the tile for least-recently-used disk eviction. */
-    Bitmap readDisk(String key) throws IOException {
+    DiskTile readDisk(String key) {
         File file = new File(directory, key + ".png");
-        if (file.isFile() && System.currentTimeMillis() - file.lastModified() < MAX_AGE) {
+        if (file.isFile()) {
+            long age = System.currentTimeMillis() - file.lastModified();
             try (InputStream stream = new FileInputStream(file)) {
                 Bitmap bitmap = decode(readBounded(stream));
                 // Keep modification time as download time; only access time affects eviction.
                 try {
                     Files.getFileAttributeView(file.toPath(), BasicFileAttributeView.class)
                         .setTimes(null, FileTime.fromMillis(System.currentTimeMillis()), null);
-                } catch (IOException | UnsupportedOperationException ignored) { }
-                return bitmap;
+                } catch (IOException | RuntimeException ignored) { }
+                return new DiskTile(bitmap, age < 0 || age >= MAX_AGE);
             }
-            catch (IOException e) { file.delete(); }
+            catch (IOException e) { if (!Thread.currentThread().isInterrupted()) file.delete(); }
         }
         return null;
     }
@@ -65,14 +72,17 @@ final class MapTileCache {
         File file = new File(directory, key + ".png");
         File temporary = null;
         try {
+            ensureDirectory();
             temporary = File.createTempFile(key, ".part", directory);
             try (FileOutputStream out = new FileOutputStream(temporary)) { out.write(bytes); }
             if (!temporary.renameTo(file)) return;
             // Bound disk use even if the user keeps changing viewport before a batch finishes; listing and
             // sorting the whole directory after every tile slowed loading, so trim periodically.
             if (writes.getAndIncrement() % 16 == 0) trim();
-        } catch (IOException ignored) { }
-        finally { if (temporary != null) temporary.delete(); }
+        } catch (IOException | RuntimeException ignored) { }
+        finally {
+            if (temporary != null) try { temporary.delete(); } catch (SecurityException ignored) { }
+        }
     }
 
     /** Evict the oldest files until within the byte and count ceilings. */

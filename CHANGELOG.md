@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- World Map search now shows nearby Favorites as you type and reads coordinates from map links offline. Tap Search to look up a place online.
+- Return to the previous map view, clear a pin or recenter on your location without copying coordinates.
+- The map keeps older tiles visible while refreshing, retries temporary failures and shows a coordinate grid when imagery is unavailable.
+
 - Favorites now supports searching by name, folder or coordinates, sorting by distance, copying coordinates and undoing a deletion. You can organize places even when location spoofing is off.
 - Review file imports before adding places. Favorites shows duplicate names, unreadable rows and the number of places over the limit.
 - Fixed lost edits when several Favorites windows save at once. Importing settings without a saved list now leaves your favorites alone.

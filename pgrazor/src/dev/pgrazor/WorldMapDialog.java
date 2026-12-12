@@ -97,7 +97,7 @@ public final class WorldMapDialog {
         search.setContentDescription("Search places, addresses or coordinates");
         bar.addView(search, new LinearLayout.LayoutParams(dp(ui, 92), dp(ui, 48), 1));
         View saved = icon(bar, MenuIcon.FAVORITES, "Favorites");
-        View hotspots = icon(bar, MenuIcon.MAP, "Hotspots");
+        View hotspots = icon(bar, MenuIcon.HOTSPOTS, "Hotspots");
         View routeMode = route == null ? null : icon(bar, MenuIcon.ROUTES, "Open route builder");
         Button layers = button(ui, "Layers");
         bar.addView(layers, new LinearLayout.LayoutParams(dp(ui, 60), dp(ui, 48)));
@@ -107,11 +107,25 @@ public final class WorldMapDialog {
         toolbar.addView(bar);
         layout.addView(toolbar, floating(ui, Gravity.TOP));
 
+        LinearLayout controls = new LinearLayout(ui);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        layout.addView(controls, floating(ui, Gravity.BOTTOM));
         LinearLayout bottom = new LinearLayout(ui);
         bottom.setOrientation(LinearLayout.VERTICAL);
-        layout.addView(bottom, floating(ui, Gravity.BOTTOM));
+        LinearLayout tools = new LinearLayout(ui);
+        tools.setOrientation(LinearLayout.VERTICAL);
+        controls.addView(tools);
+        LinearLayout navigation = panel(ui, false);
+        LinearLayout.LayoutParams navParams = new LinearLayout.LayoutParams(-2,-2);
+        navParams.gravity = Gravity.END;
+        navParams.bottomMargin = dp(ui, 6);
+        tools.addView(navigation, navParams);
+        View previous = icon(navigation, MenuIcon.PREVIOUS, "Previous map view");
+        previous.setVisibility(View.GONE);
+        previous.setOnClickListener(v -> map.previousView());
+        icon(navigation, MenuIcon.LOCATE, "Center on my location").setOnClickListener(v -> map.centerCurrentLocation());
         LinearLayout card = panel(ui, true);
-        bottom.addView(card);
+        tools.addView(card);
         LinearLayout heading = new LinearLayout(ui);
         heading.setGravity(Gravity.CENTER_VERTICAL);
         card.addView(heading);
@@ -119,6 +133,7 @@ public final class WorldMapDialog {
         Button details = button(ui, "Details");
         heading.addView(details, new LinearLayout.LayoutParams(dp(ui, 64), dp(ui, 48)));
         details.setOnClickListener(v -> map.poiLayer.showPoiDetails(map.selectedPoi));
+        icon(heading, MenuIcon.CLEAR_PIN, "Clear pin").setOnClickListener(v -> map.clearPin());
         LinearLayout actions = new LinearLayout(ui);
         card.addView(actions);
         Button save = action(actions, "Save favorite"), jump = action(actions, "Teleport");
@@ -128,7 +143,7 @@ public final class WorldMapDialog {
 
         TextView hint = label(ui, "", 13);
         LinearLayout editor = panel(ui, true);
-        bottom.addView(editor);
+        tools.addView(editor);
         editor.setVisibility(View.GONE);
         status.setBackground(SettingsUi.shape(ui, MapTheme.surface(), 8, SettingsUi.border()));
         status.setPadding(dp(ui, 8), dp(ui, 4), dp(ui, 8), dp(ui, 4));
@@ -140,6 +155,19 @@ public final class WorldMapDialog {
         credit.setBackgroundColor(MapTheme.surface());
         credit.setPadding(dp(ui, 4), dp(ui, 2), dp(ui, 4), dp(ui, 2));
         bottom.addView(credit, new LinearLayout.LayoutParams(-2, -2));
+        controls.addView(bottom);
+        controls.setGravity(Gravity.BOTTOM);
+        layout.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob) -> {
+            boolean wide = r-l > b-t && r-l >= dp(ui, 584);
+            if (wide == (controls.getOrientation() == LinearLayout.HORIZONTAL)) return;
+            controls.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
+            controls.removeView(bottom);
+            controls.addView(bottom, wide ? 0 : 1, new LinearLayout.LayoutParams(wide ? 0 : -1, -2, wide ? 1 : 0));
+            tools.setLayoutParams(new LinearLayout.LayoutParams(wide ? Math.min(dp(ui,360),(r-l)/2-dp(ui,18)) : -1,-2));
+            (wide ? tools : bottom).removeView(navigation);
+            navParams.gravity = wide ? Gravity.START : Gravity.END;
+            (wide ? bottom : tools).addView(navigation,0,navParams);
+        });
 
         FavoritesDialog places = new FavoritesDialog(activity,null,null,entry -> map.select(entry.latitude,entry.longitude,entry.name));
         saved.setOnClickListener(v -> places.open(map.latitude,map.longitude,map.placeName));
@@ -173,7 +201,8 @@ public final class WorldMapDialog {
         }
         map.onSelection = () -> {
             details.setVisibility(map.selectedPoi == null ? View.GONE : View.VISIBLE);
-            card.setVisibility(routes == null || !routes.editing ? View.VISIBLE : View.GONE);
+            previous.setVisibility(map.history.isEmpty() ? View.GONE : View.VISIBLE);
+            card.setVisibility(map.hasSelection && (routes == null || !routes.editing) ? View.VISIBLE : View.GONE);
         };
         PopupWindow menu = layersMenu(activity, ui, map);
         layers.setOnClickListener(v -> {
@@ -237,7 +266,8 @@ public final class WorldMapDialog {
         LinearLayout nav = new LinearLayout(ui);
         list.addView(nav);
         action(nav, "World").setOnClickListener(v -> { map.worldView(); menu.dismiss(); });
-        action(nav, "Show pin").setOnClickListener(v -> { map.centerSelection(); menu.dismiss(); });
+        Button showPin = action(nav, "Show pin");
+        showPin.setOnClickListener(v -> { map.centerSelection(); menu.dismiss(); });
         action(nav, "Retry").setOnClickListener(v -> map.retry());
         LinearLayout copy = new LinearLayout(ui);
         list.addView(copy);
@@ -246,7 +276,13 @@ public final class WorldMapDialog {
             CoordinateClipboard.copy(activity, Control.engine.latitude, Control.engine.longitude, "Your location copied");
             menu.dismiss();
         });
-        action(copy, "Copy pin").setOnClickListener(v -> {
+        Button copyPin = action(copy, "Copy pin");
+        map.onPinChanged = () -> {
+            showPin.setEnabled(map.hasSelection);
+            copyPin.setEnabled(map.hasSelection);
+        };
+        map.onPinChanged.run();
+        copyPin.setOnClickListener(v -> {
             map.centerSelection();
             CoordinateClipboard.copy(activity, map.latitude, map.longitude, "Pin location copied");
             menu.dismiss();
@@ -485,7 +521,18 @@ public final class WorldMapDialog {
         private boolean s2Layer14, s2Layer17, gridLoading, hasSelection;
         private String placeName;
         private JSONObject selectedPoi;
-        private Runnable onSelection;
+        private Runnable onSelection, onPinChanged;
+        private final RectF targetRect = new RectF(), childRect = new RectF();
+        private final Rect sourceRect = new Rect();
+        private final java.util.ArrayDeque<Position> history = new java.util.ArrayDeque<>();
+        private static final int HISTORY_LIMIT = 10;
+        private final class Position {
+            final double x=centerX, y=centerY, lat=latitude, lon=longitude, scale=zoomScale;
+            final int level=zoom;
+            final boolean pinned=hasSelection;
+            final String name=placeName;
+            final JSONObject poi=selectedPoi;
+        }
         private final java.util.concurrent.ExecutorService gridWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
         private final Runnable gridRequest = this::loadGrid;
         private int gridRevision;
@@ -502,9 +549,14 @@ public final class WorldMapDialog {
         private float downX, downY, previousX, previousY;
         private boolean dragged, multiTouch;
         private final Runnable locationRefresh = new Runnable() {
+            double lastLat, lastLon;
             public void run() {
                 if(closed) return;
-                invalidate(); // Refresh the live player marker without requesting new tiles.
+                double lat=Control.engine.latitude, lon=Control.engine.longitude;
+                if (lastLat!=lat || lastLon!=lon) {
+                    lastLat=lat; lastLon=lon;
+                    invalidate();
+                }
                 postDelayed(this, 250);
             }
         };
@@ -624,31 +676,57 @@ public final class WorldMapDialog {
             return getWidth() >= pixels ? new double[]{south,-180,north,180} : new double[]{south,west,north,east};
         }
 
-        private void updateSelection() {
-            hasSelection = true;
+        private void remember() {
+            fling.forceFinished(true);
+            if (history.size() == HISTORY_LIMIT) history.removeFirst();
+            history.addLast(new Position());
+        }
+        void previousView() {
+            Position old=history.pollLast();
+            if (old==null) return;
+            fling.forceFinished(true);
+            centerX=old.x; centerY=old.y; zoomScale=old.scale; zoom=old.level;
+            latitude=old.lat; longitude=old.lon; placeName=old.name; selectedPoi=old.poi;
+            updateSelection(old.pinned);
+            viewportChanged();
+        }
+        void clearPin() {
+            remember();
+            placeName=null; selectedPoi=null;
+            latitude=MapProjection.latitude(centerY); longitude=MapProjection.longitude(centerX);
+            updateSelection(false);
+            invalidate();
+        }
+        private void updateSelection(boolean pinned) {
+            hasSelection = pinned;
             String coords = String.format(Locale.US, "%.6f, %.6f", latitude, longitude);
             selectionLabel.setText(placeName == null || placeName.isEmpty() ? coords : placeName + "\n" + coords);
             if (onSelection != null) onSelection.run();
+            if (onPinChanged != null) onPinChanged.run();
         }
         private double displayedTileSize() { return (zoom == 0 ? Math.max(1, Math.min(getWidth(), getHeight())) : tileSize)*zoomScale; }
         private double world() { return MapProjection.worldPixels(zoom, displayedTileSize()); }
-        void worldView() { fling.forceFinished(true); zoomScale=1; zoom = 0; centerX = .5; centerY = .5; viewportChanged(); }
-        void centerCurrentLocation() {
-            fling.forceFinished(true);
-            double lat=Control.engine.latitude,lon=Control.engine.longitude;
-            if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
-            zoomScale=1;if(zoom==0)zoom=14;
-            centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);viewportChanged();
+        void worldView() {
+            remember(); zoomScale=1; zoom=0; centerX=.5; centerY=.5;
+            updateSelection(hasSelection); viewportChanged();
         }
-        void centerSelection() { fling.forceFinished(true); zoomScale=1; if (zoom == 0) zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude); viewportChanged(); }
+        void centerCurrentLocation() { center(Control.engine.latitude, Control.engine.longitude); }
+        void centerSelection() { if (hasSelection) center(latitude,longitude); }
+        private void center(double lat, double lon) {
+            if(!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return;
+            remember();
+            if(zoom<14){zoomScale=1;zoom=14;}
+            centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);
+            updateSelection(hasSelection);viewportChanged();
+        }
         void select(double latitude, double longitude) { select(latitude, longitude, null); }
         void select(double latitude, double longitude, String name) {
+            remember();
             placeName = name;
             selectedPoi = null;
-            fling.forceFinished(true);
             this.latitude = latitude; this.longitude = longitude;
             zoomScale=1; zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
-            updateSelection(); viewportChanged();
+            updateSelection(true); viewportChanged();
         }
         void retry() { tiles.clearFailures(); viewportChanged(); }
         void setRoute(List<double[]> points) {
@@ -688,13 +766,17 @@ public final class WorldMapDialog {
             canvas.drawColor(MapTheme.dark() ? 0xff262626 : 0xffebebe8);
             paint.setColor(Color.WHITE);
             paint.setStyle(Paint.Style.FILL);
+            boolean detailed = false;
+            float pixels = (float)displayedTileSize();
             for (MapTileSource.Tile tile : tiles.tiles()) {
                 Bitmap bitmap = tiles.bitmap(tile.key);
-                float pixels = (float)displayedTileSize();
-                RectF bounds = new RectF(tile.left, tile.top, tile.left + pixels, tile.top + pixels);
-                if (bitmap != null) canvas.drawBitmap(bitmap, null, bounds, paint);
-                else drawFallback(canvas, tile, bounds);
+                targetRect.set(tile.left, tile.top, tile.left + pixels, tile.top + pixels);
+                if (bitmap != null) {
+                    canvas.drawBitmap(bitmap, null, targetRect, paint);
+                    detailed = true;
+                } else detailed |= drawFallback(canvas, tile, targetRect);
             }
+            if (!detailed) drawCoordinates(canvas);
             drawGrid(canvas);
             poiLayer.draw(canvas);
             drawRoute(canvas,false);
@@ -708,6 +790,37 @@ public final class WorldMapDialog {
             }
             drawRoute(canvas,true);
             drawCurrentLocation(canvas);
+        }
+
+        private final Paint coordinatePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final java.text.DecimalFormat degrees = new java.text.DecimalFormat("0.#####°",
+            java.text.DecimalFormatSymbols.getInstance(Locale.US));
+
+        private void drawCoordinates(Canvas canvas) {
+            double size=world();
+            double x0=centerX*size-getWidth()/2.0, y0=centerY*size-getHeight()/2.0;
+            double step=displayedTileSize()/2;
+            while(step>tileSize*.8)step/=2;
+            while(step<tileSize*.4)step*=2;
+            float top=(float)Math.max(0,-y0), bottom=(float)Math.min(getHeight(),size-y0);
+            float left=zoom==0?(float)Math.max(0,-x0):0, right=zoom==0?(float)Math.min(getWidth(),size-x0):getWidth();
+            int ink=MapTheme.dark()?0xffa2afb8:0xff526671;
+            float pad=tileSize/48f;
+            coordinatePaint.setTextSize(tileSize/23f);
+            for(double x=Math.ceil((left+x0)/step)*step-x0;x<right;x+=step) {
+                coordinatePaint.setColor(ink);coordinatePaint.setAlpha(60);
+                canvas.drawLine((float)x,top,(float)x,bottom,coordinatePaint);
+                coordinatePaint.setColor(ink);
+                canvas.drawText(degrees.format(MapProjection.longitude((x0+x)/size)),(float)x+pad,
+                    Math.max(top+pad*3,tileSize*.32f),coordinatePaint);
+            }
+            for(double y=Math.ceil((top+y0)/step)*step-y0;y<bottom;y+=step) {
+                coordinatePaint.setColor(ink);coordinatePaint.setAlpha(60);
+                canvas.drawLine(left,(float)y,right,(float)y,coordinatePaint);
+                coordinatePaint.setColor(ink);
+                if (y>tileSize*.43f)canvas.drawText(degrees.format(MapProjection.latitude((y0+y)/size)),
+                    left+pad,(float)y-pad,coordinatePaint);
+            }
         }
 
         private void drawGrid(Canvas canvas) {
@@ -747,27 +860,31 @@ public final class WorldMapDialog {
             if(!closed){removeCallbacks(locationRefresh);post(locationRefresh);}
         }
 
-        private void drawFallback(Canvas canvas, MapTileSource.Tile tile, RectF target) {
-            for (int z=tile.zoom-1; z>=0; z--) {
-                int factor=1 << (tile.zoom-z);
-                Bitmap parent=tiles.bitmap(z+"-"+(tile.x/factor)+"-"+(tile.y/factor));
+        private boolean drawFallback(Canvas canvas, MapTileSource.Tile tile, RectF target) {
+            boolean covered=false;
+            for (int i=0; i<tile.parents.length; i++) {
+                int factor=1 << (i+1);
+                Bitmap parent=tiles.bitmap(tile.parents[i]);
                 if (parent==null) continue;
                 int width=parent.getWidth(), height=parent.getHeight();
                 int left=(tile.x%factor)*width/factor, top=(tile.y%factor)*height/factor;
-                Rect source=new Rect(left,top,left+Math.max(1,width/factor),top+Math.max(1,height/factor));
-                canvas.drawBitmap(parent,source,target,paint);
+                sourceRect.set(left,top,left+Math.max(1,width/factor),top+Math.max(1,height/factor));
+                canvas.drawBitmap(parent,sourceRect,target,paint);
+                covered=true;
                 break;
             }
             // On a zoom-out the four children may already cover all or part of the target in detail.
-            int next=tile.zoom+1;
-            if (next>19) return;
             float half=target.width()/2;
-            for (int y=0;y<2;y++) for (int x=0;x<2;x++) {
-                Bitmap child=tiles.bitmap(next+"-"+(tile.x*2+x)+"-"+(tile.y*2+y));
+            for (int i=0; i<tile.children.length; i++) {
+                int x=i%2, y=i/2;
+                Bitmap child=tiles.bitmap(tile.children[i]);
                 if (child==null) continue;
                 float left=target.left+half*x, top=target.top+half*y;
-                canvas.drawBitmap(child,null,new RectF(left,top,left+half,top+half),paint);
+                childRect.set(left,top,left+half,top+half);
+                canvas.drawBitmap(child,null,childRect,paint);
+                covered=true;
             }
+            return covered;
         }
         private float projectX(double lon){return (float)(getWidth()/2.0+MapProjection.deltaX(MapProjection.x(lon),centerX)*world());}
         private float projectY(double lat){return (float)(getHeight()/2.0+(MapProjection.y(lat)-centerY)*world());}
@@ -834,24 +951,27 @@ public final class WorldMapDialog {
                     }
                     previousX = x; previousY = y; return true;
                 case MotionEvent.ACTION_UP:
-                    boolean insideWorld = zoom != 0 || (Math.abs(event.getX() - getWidth() / 2.0) <= world() / 2 && Math.abs(event.getY() - getHeight() / 2.0) <= world() / 2);
+                    boolean insideWorld = MapProjection.inside(centerX + (event.getX()-getWidth()/2.0)/world(),
+                        centerY + (event.getY()-getHeight()/2.0)/world(), zoom != 0);
                     if (!dragged && !multiTouch) {
                         // A tap selects the marker. Movement still requires an explicit action.
                         List<JSONObject> hits = poiLayer.hasLayers() ? poiLayer.hits(event.getX(), event.getY()) : Collections.<JSONObject>emptyList();
                         if (!hits.isEmpty()) {
                             performClick();
                             poiLayer.choose(hits, point -> {
+                                remember();
                                 latitude=point.optDouble("lat"); longitude=point.optDouble("lon");
                                 selectedPoi=point; placeName=point.optString("name", "");
                                 if (placeName.isEmpty()) placeName=poiLayer.poiShortLabel(point);
-                                updateSelection(); invalidate();
+                                updateSelection(true); invalidate();
                             });
                             getParent().requestDisallowInterceptTouchEvent(false); return true;
                         }
                         if (insideWorld) {
+                            remember();
                             longitude = MapProjection.longitude(MapProjection.offsetX(centerX, event.getX() - getWidth() / 2.0, world()));
                             latitude = MapProjection.latitude(MapProjection.offsetY(centerY, event.getY() - getHeight() / 2.0, world()));
-                            selectedPoi=null; placeName=null; updateSelection(); invalidate(); performClick();
+                            selectedPoi=null; placeName=null; updateSelection(true); invalidate(); performClick();
                         }
                     }
                     getParent().requestDisallowInterceptTouchEvent(false); return true;

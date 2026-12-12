@@ -16,6 +16,9 @@ public final class MapProjection {
     public static double worldPixels(int zoom, double tilePixels) { return Math.scalb(tilePixels, zoom); }
     public static double offsetX(double center, double pixels, double worldPixels) { return wrap(center + pixels / worldPixels); }
     public static double offsetY(double center, double pixels, double worldPixels) { return clampY(center + pixels / worldPixels); }
+    static boolean inside(double x, double y, boolean wrapLongitude) {
+        return y >= 0 && y <= 1 && (wrapLongitude || x >= 0 && x <= 1);
+    }
     /** Shortest signed world offset so markers remain visible across the dateline. */
     public static double deltaX(double x, double center) { return wrap(x - center + .5) - .5; }
 }

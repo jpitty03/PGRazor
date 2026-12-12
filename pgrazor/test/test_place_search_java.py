@@ -17,6 +17,15 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class PlaceSearchJavaTests(unittest.TestCase):
+    def test_map_resilience(self):
+        compiler, runtime = java_tools()
+        src = ROOT / 'src/dev/pgrazor'
+        sources = [src / (name + '.java') for name in ('CoordinateInput', 'MapQuery', 'MapTileRetry', 'MapProjection')]
+        sources.append(ROOT / 'test/MapResilienceTest.java')
+        with tempfile.TemporaryDirectory(prefix='pgrazor-map-test-') as directory:
+            subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], check=True, timeout=30)
+            subprocess.run([str(runtime), '-cp', directory, 'dev.pgrazor.MapResilienceTest'], check=True, timeout=30)
+
     def test_place_search(self):
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
         candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)

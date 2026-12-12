@@ -12,7 +12,7 @@ import android.view.View;
 final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
         EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18,
-        HOTSPOTS = 19, MAP_TAP = 20, GIFTS = 21, SHINY = 22, TRANSFER = 23;
+        HOTSPOTS = 19, MAP_TAP = 20, GIFTS = 21, SHINY = 22, TRANSFER = 23, LOCATE = 24, PREVIOUS = 25, CLEAR_PIN = 26;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
@@ -103,6 +103,21 @@ final class MenuIcon extends View {
                 canvas.drawLine(8, 18, 10, 18, paint);
                 break;
             }
+            case LOCATE:
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                canvas.drawCircle(12,12,7,paint);
+                canvas.drawLine(12,2,12,5,paint); canvas.drawLine(12,19,12,22,paint);
+                canvas.drawLine(2,12,5,12,paint); canvas.drawLine(19,12,22,12,paint);
+                paint.setStyle(Paint.Style.FILL); canvas.drawCircle(12,12,3,paint);
+                break;
+            case PREVIOUS:
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
+                canvas.drawLine(4,12,20,12,paint); canvas.drawLine(4,12,11,5,paint); canvas.drawLine(4,12,11,19,paint);
+                break;
+            case CLEAR_PIN:
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(2);
+                canvas.drawLine(6,6,18,18,paint); canvas.drawLine(18,6,6,18,paint);
+                break;
             case MAP: {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
                 Path m = new Path(); m.moveTo(4, 6); m.lineTo(10, 4); m.lineTo(16, 6); m.lineTo(20, 4);
