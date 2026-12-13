@@ -139,7 +139,7 @@ public final class QuickMenu {
         }
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, SettingsUi.surface(), 8)));
             r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT&&visibilityBit!=HUD_STATS_BIT)hide();action.run();});
         }
         rows.add(r); visibilityBits.add(visibilityBit);
@@ -233,6 +233,10 @@ public final class QuickMenu {
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? SettingsUi.ink() : SettingsUi.muted());
             rowIcons.get(i).invalidate();
+            if (rows.get(i).isClickable()) {
+                rows.get(i).setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null,
+                    SettingsUi.rounded(activity, SettingsUi.surface(), 8)));
+            }
         }
         if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
     }

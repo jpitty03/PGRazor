@@ -4,7 +4,7 @@
 
 ### Improvements
 
-- **Appearance:** Quick menu, settings, map, feeds, Teleport, Favorites, Hotspots, and account switching share translucent surfaces, cleaner controls, and consistent typography. The quick-menu HUD toggle switches the draggable translucent live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
+- **Appearance:** A darker translucent surface, rose accent, brighter section labels, and consistent cards and controls carry through Settings, menus, feeds, map, and dialogs. The quick-menu HUD toggle switches the draggable live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
 
 ## v0.3.22
 

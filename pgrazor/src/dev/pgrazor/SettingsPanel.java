@@ -216,7 +216,7 @@ final class SettingsPanel {
     /** One titled card of rows: a quiet label above a surface with a hairline border. */
     private LinearLayout group(LinearLayout owner,String label){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
-        TextView head=text(label,(int)SettingsUi.TYPE_SECTION,muted());head.setTypeface(SettingsUi.medium());
+        TextView head=text(label.toUpperCase(Locale.ROOT),(int)SettingsUi.TYPE_META,accent());head.setTypeface(SettingsUi.medium());head.setLetterSpacing(0.12f);
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(20);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
         root.addView(head,headParams);
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setPadding(dp(4),dp(2),dp(4),dp(2));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
@@ -264,7 +264,7 @@ final class SettingsPanel {
     /** Shows the destination theme: golden sun in dark mode, indigo moon in light mode. */
     private final class ThemeIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f;
             // One neutral glyph: the action changes the theme, it is not a second status colour.
             paint.setColor(muted());paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);
@@ -281,7 +281,7 @@ final class SettingsPanel {
     private final class CloseIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         CloseIcon(Context c){super(c);setContentDescription("Close PGRazor settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(8);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(muted());c.drawLine(cx-r,cy-r,cx+r,cy+r,paint);c.drawLine(cx-r,cy+r,cx+r,cy-r,paint);}
     }
 
@@ -289,7 +289,7 @@ final class SettingsPanel {
     private final class BackIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         BackIcon(Context c){super(c);setContentDescription("Back to all settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(7);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(accent());
             Path p=new Path();p.moveTo(cx+r/2,cy-r);p.lineTo(cx-r/2,cy);p.lineTo(cx+r/2,cy+r);c.drawPath(p,paint);}
     }
@@ -464,9 +464,9 @@ final class SettingsPanel {
     }
 
     private HomeList homeGroup(String label){
-        TextView head=text(label,(int)SettingsUi.TYPE_MICRO,SettingsUi.faint());head.setTypeface(SettingsUi.medium());
+        TextView head=text(label.toUpperCase(Locale.ROOT),(int)SettingsUi.TYPE_MICRO,accent());head.setTypeface(SettingsUi.medium());head.setLetterSpacing(0.14f);
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(22);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
-        home.addView(head,headParams);
+        home.addView(head,headParams);groupHeads.add(head);
         HomeList list=new HomeList();home.addView(list);
         return list;
     }
@@ -1335,7 +1335,7 @@ final class SettingsPanel {
     void applyTheme(){
         panel.setBackgroundColor(SettingsUi.overlaySurface());styleTree(panel);
         if(panel.getVisibility()==View.VISIBLE)syncSystemBars();
-        for(TextView head:groupHeads){head.setTextColor(muted());head.setTypeface(SettingsUi.medium());}
+        for(TextView head:groupHeads){head.setTextColor(accent());head.setTypeface(SettingsUi.medium());}
         for(TextView c:captions)c.setTextColor(muted());
         if(coords!=null)coords.setTextColor(ink());
         if(speedReadout!=null)speedReadout.setTextColor(accent());
@@ -1352,11 +1352,15 @@ final class SettingsPanel {
         for(TextView summary:pageSummaries)summary.setTextColor(muted());
         if(searchBar!=null)searchBar.setBackground(SettingsUi.fieldBackground(activity));
         if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
+        if(clearSearch instanceof SettingsUi.ClearGlyph)((SettingsUi.ClearGlyph)clearSearch).applyTheme();
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         for(MenuIcon icon:homeIcons)icon.invalidate();
         if(backIcon!=null)backIcon.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
         if(themeIcon!=null){themeIcon.setContentDescription(Control.darkTheme()?"Switch to light theme":"Switch to dark theme");themeIcon.invalidate();}
+        if(backIcon!=null)backIcon.setBackground(SettingsUi.roundPressable(activity,24));
+        if(closeIcon!=null)closeIcon.setBackground(SettingsUi.roundPressable(activity,24));
+        if(themeIcon!=null)themeIcon.setBackground(SettingsUi.roundPressable(activity,24));
     }
 
     private static int telemetryColor(){

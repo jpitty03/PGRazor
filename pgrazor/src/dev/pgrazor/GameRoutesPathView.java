@@ -40,7 +40,7 @@ final class GameRoutesPathView extends View {
         Context c = getContext();
         int w = getWidth(), h = getHeight();
         float radius = MapTheme.dp(c, 10);
-        fill.setColor(MapTheme.dark() ? 0xff10161f : 0xffeef3f7);
+        fill.setColor(SettingsUi.raised());
         canvas.drawRoundRect(new RectF(0, 0, w, h), radius, radius, fill);
         if (points == null || points.length < 2) return;
 

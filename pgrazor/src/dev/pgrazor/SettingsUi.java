@@ -90,27 +90,27 @@ final class SettingsUi {
     // ---------------------------------------------------------------- palette
     static boolean dark() { return Control.darkTheme(); }
     /** Full-screen backdrop behind cards. */
-    static int bg()      { return dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return dark() ? 0xff090a0f : 0xfff6f3f5; }
     /** Cards, dialogs, menus, floating pills. */
-    static int surface() { return dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return dark() ? 0xe617131a : 0xfafdfbfc; }
     /** Tinted overlay surfaces let the game remain subtly visible without sacrificing contrast. */
-    static int overlaySurface() { return dark() ? 0xd90d131a : 0xe6f3f6f9; }
+    static int overlaySurface() { return dark() ? 0xc9090a10 : 0xe6f6f3f5; }
     /** Fields, action rows and the second surface step. */
-    static int raised()  { return dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return dark() ? 0xd91d171f : 0xfffbf7f9; }
     /** Hairline borders on cards, fields and pills. */
-    static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
-    static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
-    static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
-    static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
-    static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
+    static int border()  { return dark() ? 0x664a3944 : 0xffe8d8df; }
+    static int ink()     { return dark() ? 0xfff7f1f5 : 0xff241820; }
+    static int muted()   { return dark() ? 0xffb7a8b1 : 0xff75636d; }
+    static int faint()   { return dark() ? 0xff95848e : 0xff8c7882; }
+    static int accent()  { return dark() ? 0xffff3b68 : 0xffcf204d; }
     /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
-    static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
+    static int accentFill() { return dark() ? 0xffe91f50 : 0xffc91b48; }
     /** Text drawn on an accent fill. */
-    static int accentInk() { return dark() ? 0xff06231d : 0xffffffff; }
-    static int accentSoft() { return (accent() & 0x00ffffff) | 0x1f000000; }
+    static int accentInk() { return 0xffffffff; }
+    static int accentSoft() { return (accent() & 0x00ffffff) | 0x26000000; }
     static int success() { return dark() ? 0xff4ed8a0 : 0xff0f7b53; }
     static int warn()    { return dark() ? 0xfff2b75e : 0xff9a5b00; }
-    static int danger()  { return dark() ? 0xfff07a72 : 0xffb3261e; }
+    static int danger()  { return dark() ? 0xffff6b7b : 0xffb32642; }
     static int rippleColor() { return (accent() & 0x00ffffff) | 0x33000000; }
 
     static int dp(Context context, float x) { return Math.round(x * context.getResources().getDisplayMetrics().density); }
@@ -175,6 +175,9 @@ final class SettingsUi {
     static Drawable rowBackground(Context context) { return ripple(shape(context, raised(), RADIUS_CONTROL, border())); }
     static Drawable pillBackground(Context context) { return shape(context, surface(), RADIUS_FIELD, border()); }
     static Drawable pressable(Context context) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, null); }
+    static Drawable roundPressable(Context context, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, rounded(context, surface(), radius));
+    }
     static Drawable accentPill(Context context) { return rounded(context, accentSoft(), 8); }
     static Drawable ripple(Drawable content) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, null); }
 
@@ -397,8 +400,9 @@ final class SettingsUi {
             super(context);
             setFocusable(true); setClickable(true);
             setContentDescription("Clear search");
-            setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, rounded(getContext(), 0xffffffff, 20)));
+            applyTheme();
         }
+        void applyTheme() { setBackground(roundPressable(getContext(), 20)); invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = dp(getContext(), 4.5f);
