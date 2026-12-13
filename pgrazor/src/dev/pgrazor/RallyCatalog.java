@@ -172,25 +172,4 @@ final class RallyCatalog {
             throw new IOException("Unreadable rally list.", invalid);
         }
     }
-
-    static List<Tour> community(byte[] bytes) throws IOException {
-        try {
-            JSONArray rows = new JSONArray(new String(bytes, StandardCharsets.UTF_8));
-            List<Tour> tours = new ArrayList<>();
-            for (int i = 0; i < rows.length(); i++) {
-                JSONObject r = rows.getJSONObject(i);
-                JSONArray points = r.getJSONArray("points");
-                check(points.length() > 0 && points.length() <= GpxCodec.MAX_POINTS);
-                List<Stop> stops = new ArrayList<>();
-                for (int j = 0; j < points.length(); j++) {
-                    JSONArray p = points.getJSONArray(j);
-                    stops.add(new Stop("Stop " + (j + 1), "", p.getDouble(0), p.getDouble(1)));
-                }
-                String id = r.getString("id");
-                tours.add(new Tour(id, r.getString("name"), r.getString("place"), id.equals("lake") ? "walk" : "community",
-                    "", null, null, Collections.singletonList(new Group("", stops))));
-            }
-            return Collections.unmodifiableList(tours);
-        } catch (JSONException e) { throw new IOException("Unreadable community routes.", e); }
-    }
 }

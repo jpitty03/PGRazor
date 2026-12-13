@@ -41,16 +41,27 @@ final class RallyBrowser {
     private final AlertDialog dialog;
     private final TextView status, empty;
     private final EditText search;
-    private Runnable unsubscribe;
+    private static final GpxPublisher<SharedRoutes> GPX = new GpxPublisher<>("community",SharedRoutes::update);
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final GpxPublisher<SharedRoutes> publisher;
+    private RallyLibrary.Edition dex;
+    private GpxPublisher.State<SharedRoutes> shared;
+    private LocalDate day;
+    private Runnable unsubscribe, detach;
 
     static void show(Activity activity, boolean walking, GpxRouteDialog.Selection selection) {
+        show(activity,walking,selection,GPX);
+    }
+
+    static void show(Activity activity, boolean walking, GpxRouteDialog.Selection selection, GpxPublisher<SharedRoutes> publisher) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        new RallyBrowser(activity, walking, selection).dialog.show();
+        new RallyBrowser(activity, walking, selection,publisher).dialog.show();
     }
 
     private int dp(int value) { return SettingsUi.dp(ui, value); }
 
-    private RallyBrowser(Activity activity, boolean walking, GpxRouteDialog.Selection selection) {
+    private RallyBrowser(Activity activity, boolean walking, GpxRouteDialog.Selection selection, GpxPublisher<SharedRoutes> publisher) {
+        this.publisher = publisher;
         this.activity = activity; this.walking = walking; this.selection = selection;
         ui = MapTheme.wrap(activity);
         icons = new LiveFeedIcons(activity);
@@ -62,7 +73,7 @@ final class RallyBrowser {
         status = SettingsUi.caption(ui, "Opening offline routes…");
         status.setPadding(0, 0, 0, dp(10)); root.addView(status);
         search = new EditText(ui); search.setSingleLine(true); search.setTextSize(15);
-        search.setHint("Find a place or reward"); search.setBackground(SettingsUi.fieldBackground(ui));
+        search.setHint("Find a stop, place or reward"); search.setBackground(SettingsUi.fieldBackground(ui));
         search.setPadding(dp(12), 0, dp(12), 0);
         search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         search.addTextChangedListener(new TextWatcher() {
@@ -79,24 +90,53 @@ final class RallyBrowser {
         dialog = new AlertDialog.Builder(ui).setView(root).create();
         close.setOnClickListener(v -> dialog.dismiss());
         root.setFocusableInTouchMode(true); root.requestFocus();
-        DialogLifecycle.bind(activity, dialog, () -> { if (unsubscribe != null) unsubscribe.run(); });
+        DialogLifecycle.bind(activity, dialog, () -> {
+            if (unsubscribe != null) unsubscribe.run();
+            if (detach != null) detach.run();
+            main.removeCallbacksAndMessages(null);
+        });
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog); MapTheme.style(root);
             status.setTextColor(MapTheme.muted());
-            unsubscribe = RallyLibrary.watch(activity, this::display);
+            unsubscribe = RallyLibrary.watch(activity, next -> {
+                boolean changed = dex == null || dex.catalog != next.catalog;
+                dex = next; display(changed);
+            });
+            detach = publisher.watch(activity.getApplicationContext(), next -> {
+                boolean changed = shared == null || shared.edition != next.edition;
+                shared = next; display(changed);
+            });
+            tick();
         });
     }
 
-    private void display(RallyLibrary.Edition edition) {
+    private void tick() {
         if (!dialog.isShowing()) return;
+        publisher.check(activity.getApplicationContext());
+        if (!LocalDate.now().equals(day)) display(true);
+        main.postDelayed(this::tick,60000);
+    }
+
+    private void display(boolean changed) {
+        if (!dialog.isShowing()) return;
+        status.setText((dex == null ? "Opening GO Dex…" : dex.label()) + "\nShared GPX · "
+            + (shared == null ? "Opening…" : shared.status));
+        if (!changed) return;
         rows.clear();
-        LocalDate today = LocalDate.now();
-        if (edition.catalog != null) for (Tour tour : edition.catalog.tours)
-            if (tour.listed(today)) rows.add(new Row(tour));
-        for (Tour tour : edition.community) if (walking || !tour.rule.equals("walk")) rows.add(new Row(tour));
+        day = LocalDate.now();
+        if (dex != null && dex.catalog != null) for (Tour tour : dex.catalog.tours)
+            if (tour.listed(day)) rows.add(new Row(tour));
+        if (shared != null && shared.edition != null) for (Tour tour : shared.edition.tours)
+            if (tour.listed(day) && (walking || !tour.rule.equals("walk"))) rows.add(new Row(tour));
         rows.sort(Comparator.comparing((Row r) -> r.tour.community()).thenComparingDouble(r -> r.distance));
-        status.setText(edition.label());
         filter();
+    }
+
+    private boolean current(Tour tour) {
+        if (!dialog.isShowing()) return false;
+        for (Row row : rows) if (row.tour == tour && tour.listed(LocalDate.now())) return true;
+        android.widget.Toast.makeText(activity,"The library changed. Choose the route again.",android.widget.Toast.LENGTH_SHORT).show();
+        return false;
     }
 
     private static String fold(String s) {
@@ -108,7 +148,7 @@ final class RallyBrowser {
         String q = query();
         visible.clear();
         for (Row row : rows) if (row.index.contains(q)) visible.add(row);
-        empty.setText(q.isEmpty() ? "No routes available." : "No matches. Try another place or Pokémon.");
+        empty.setText(dex == null || shared == null ? "Opening routes…" : q.isEmpty() ? "No routes available." : "No matches. Try another place or Pokémon.");
         adapter.notifyDataSetChanged();
     }
 
@@ -166,7 +206,7 @@ final class RallyBrowser {
             if (art == null) art = icons.mapIcon("stop.png");
             h.icon.setImageBitmap(art);
             h.title.setText(t.name); h.place.setText(t.place);
-            h.info.setText((t.community() ? "Community · " : "") + count(t.all) + (located ? " · nearest " + distance(row.distance) : ""));
+            h.info.setText((t.community() ? "GPX · " : "") + count(t.all) + (located ? " · nearest stop " + distance(row.distance) : ""));
             return h.root;
         }
     }
@@ -219,6 +259,128 @@ final class RallyBrowser {
         MapTheme.styleButtons(d);
     }
 
+    /** Selection survives searches. The draft follows GPX order, including repeated walk points. */
+    private final class StopPicker extends BaseAdapter {
+        final List<Stop> nearest, results = new ArrayList<>();
+        final java.util.Set<Stop> chosen = new java.util.HashSet<>();
+        final java.util.Map<Stop,Double> meters = new java.util.HashMap<>();
+        final java.util.Map<Stop,String> index = new java.util.HashMap<>();
+        final AlertDialog picker;
+        final Button add, clear, review;
+        final TextView summary;
+        final EditText find;
+        final ListView list;
+
+        StopPicker(Tour tour,String query,AlertDialog detail) {
+            nearest = new ArrayList<>(tour.all.stops);
+            for (Stop stop : nearest) {
+                meters.put(stop,stop.distance(lat,lon));
+                index.put(stop,fold(stop.name + " " + stop.place));
+            }
+            if (located) nearest.sort(Comparator.comparingDouble(meters::get));
+            LinearLayout root = new LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL);
+            root.setPadding(dp(14),dp(6),dp(14),dp(6));
+            picker = new AlertDialog.Builder(ui).setView(root).create();
+            LinearLayout bar = new LinearLayout(ui); bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.addView(SettingsUi.title(ui,"Choose stops"),new LinearLayout.LayoutParams(0,-2,1));
+            Button back = SettingsUi.button(ui,"Back"); back.setOnClickListener(v -> picker.dismiss());
+            bar.addView(back); root.addView(bar);
+            find = new EditText(ui); find.setSingleLine(true); find.setTextSize(15);
+            find.setHint("Search stops"); find.setText(query);
+            find.setBackground(SettingsUi.fieldBackground(ui)); find.setPadding(dp(12),0,dp(10),0);
+            root.addView(find,-1,dp(48));
+            summary = SettingsUi.caption(ui,""); summary.setPadding(0,dp(6),0,dp(6)); root.addView(summary);
+            list = new ListView(ui); list.setAdapter(this);
+            list.setOnItemClickListener((p,v,i,id) -> {
+                Stop stop = results.get(i);
+                if (!chosen.add(stop)) chosen.remove(stop);
+                update();
+            });
+            root.addView(list,new LinearLayout.LayoutParams(-1,0,1));
+            LinearLayout actions = new LinearLayout(ui);
+            add = SettingsUi.button(ui,"Add shown");
+            add.setOnClickListener(v -> { chosen.addAll(results); update(); });
+            clear = SettingsUi.button(ui,"Clear");
+            clear.setOnClickListener(v -> { chosen.clear(); update(); });
+            review = SettingsUi.button(ui,"Preview");
+            review.setOnClickListener(v -> {
+                if (chosen.isEmpty()) return;
+                List<Stop> selection = new ArrayList<>();
+                for (Stop stop : tour.all.stops) if (chosen.contains(stop)) selection.add(stop);
+                if (!current(tour)) { picker.dismiss(); detail.dismiss(); return; }
+                Group subset = selection.size() == nearest.size() ? tour.all : new Group(selection.size() + " selected",selection);
+                preview(tour,subset,() -> { picker.dismiss(); detail.dismiss(); });
+            });
+            for (Button button : new Button[]{add,clear,review}) {
+                button.setMinWidth(0); button.setPadding(dp(2),0,dp(2),0); button.setTextSize(14);
+                button.setGravity(Gravity.CENTER);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0,dp(48),1);
+                if (button != add) lp.setMarginStart(dp(6));
+                actions.addView(button,lp);
+            }
+            root.addView(actions);
+            find.addTextChangedListener(new TextWatcher() {
+                public void beforeTextChanged(CharSequence s,int a,int b,int c) {}
+                public void onTextChanged(CharSequence s,int a,int b,int c) {}
+                public void afterTextChanged(Editable e) { filterStops(); }
+            });
+            root.setFocusableInTouchMode(true); root.requestFocus();
+            picker.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+                | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+            DialogLifecycle.bind(activity,picker,null);
+            picker.setOnShowListener(d -> { MapTheme.fullScreen(picker); MapTheme.style(root); filterStops(); });
+        }
+
+        void show() { picker.show(); }
+        private void filterStops() {
+            String q = fold(find.getText().toString().trim());
+            results.clear();
+            for (Stop stop : nearest) if (index.get(stop).contains(q)) results.add(stop);
+            update(); list.setSelection(0);
+        }
+        private void update() {
+            summary.setText(results.size() + " shown · " + chosen.size() + " selected · GPX order");
+            add.setEnabled(!results.isEmpty() && !chosen.containsAll(results));
+            clear.setEnabled(!chosen.isEmpty());
+            review.setEnabled(!chosen.isEmpty());
+            review.setTextColor(chosen.isEmpty() ? MapTheme.muted() : MapTheme.accent());
+            notifyDataSetChanged();
+        }
+        public int getCount() { return results.size(); }
+        public Stop getItem(int i) { return results.get(i); }
+        public long getItemId(int i) { return i; }
+        public View getView(int i,View view,ViewGroup parent) {
+            StopHolder h = view == null ? new StopHolder() : (StopHolder)view.getTag();
+            Stop s = results.get(i);
+            boolean selected = chosen.contains(s);
+            h.name.setText(s.name);
+            h.name.setTextColor(selected ? MapTheme.accent() : MapTheme.ink());
+            h.distance.setText(located ? distance(meters.get(s)) : "");
+            h.box.setChecked(selected);
+            h.row.setContentDescription(s.name + ", " + h.distance.getText() + (selected ? ", selected" : ", not selected"));
+            return h.row;
+        }
+
+        private final class StopHolder {
+            final LinearLayout row = new LinearLayout(ui);
+            final TextView name = SettingsUi.text(ui,"",15,MapTheme.ink());
+            final TextView distance = SettingsUi.caption(ui,"");
+            final android.widget.CheckBox box = new android.widget.CheckBox(ui);
+            StopHolder() {
+                row.setTag(this); row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(dp(54));
+                row.setPadding(dp(2),dp(6),0,dp(6));
+                row.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+                distance.setPadding(dp(8),0,dp(4),0); row.addView(distance);
+                box.setClickable(false); box.setFocusable(false);
+                box.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                box.setButtonTintList(new android.content.res.ColorStateList(
+                    new int[][]{new int[]{android.R.attr.state_checked},new int[]{}},
+                    new int[]{MapTheme.accent(),MapTheme.muted()}));
+                row.addView(box);
+            }
+        }
+    }
+
     private final class Trace extends View {
         final android.graphics.Path path = new android.graphics.Path();
         final android.graphics.Paint pen = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
@@ -263,8 +425,10 @@ final class RallyBrowser {
         }
     }
 
-    private void preview(Tour t, Group g) {
-        if (!dialog.isShowing()) return;
+    private void preview(Tour t, Group g) { preview(t,g,null); }
+
+    private void preview(Tour t, Group g, Runnable closePicker) {
+        if (!current(t)) return;
         Group pair = located && t.rule.equals("pairs") && g != t.all && g.stops.size() > 2 ? g.closestPair(lat, lon) : null;
         LinearLayout panel = new LinearLayout(ui); panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(20), dp(10), dp(20), dp(10));
@@ -288,7 +452,7 @@ final class RallyBrowser {
                 + distance(b.distance(a.lat, a.lon)) + " between stops"));
             panel.addView(new View(ui), 1, dp(8));
             Button usePair = SettingsUi.button(ui, "Use these 2 stops");
-            usePair.setOnClickListener(v -> select(detail, t, pair));
+            usePair.setOnClickListener(v -> select(detail,t,pair,null));
             panel.addView(usePair); panel.addView(new View(ui), 1, dp(12));
         } else if (!walking || g.stops.size() == 1) {
             StringBuilder points = new StringBuilder();
@@ -299,8 +463,17 @@ final class RallyBrowser {
             if (g.stops.size() > 4) points.append("+ ").append(g.stops.size() - 4).append(" more\n");
             panel.addView(SettingsUi.caption(ui, points.toString()));
         }
+        if (closePicker == null && t.community() && g == t.all && g.stops.size() > 1) {
+            Button choose = SettingsUi.button(ui,"Choose stops");
+            choose.setOnClickListener(v -> {
+                if (!current(t)) { detail.dismiss(); return; }
+                String q = query();
+                new StopPicker(t,matches(g,q) ? q : "",detail).show();
+            });
+            panel.addView(choose);
+        }
         Button use = SettingsUi.button(ui, (walking ? "Load " : "Review ") + count(g));
-        use.setOnClickListener(v -> select(detail, t, g)); panel.addView(use);
+        use.setOnClickListener(v -> select(detail,t,g,closePicker)); panel.addView(use);
         panel.addView(new View(ui), 1, dp(10));
         panel.addView(SettingsUi.caption(ui, walking ? "Loads a draft. Start walking when ready." : "Saves a tour or opens its existing progress. Travel starts only when you tap Start."));
         ScrollView scroll = new ScrollView(ui); scroll.addView(panel); detail.setView(scroll);
@@ -308,8 +481,10 @@ final class RallyBrowser {
         detail.setOnShowListener(d -> style(detail)); detail.show();
     }
 
-    private void select(AlertDialog detail, Tour t, Group g) {
+    private void select(AlertDialog detail, Tour t, Group g, Runnable closePicker) {
         if (!dialog.isShowing() || !detail.isShowing()) return;
+        if (closePicker != null) closePicker.run();
+        if (!current(t)) { detail.dismiss(); return; }
         GpxRoute route = new GpxRoute(t.routeName(g), g.points());
         detail.dismiss(); dialog.dismiss();
         selection.onRoute(route);

@@ -1,0 +1,1743 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gpx version="1.1" creator="PGRazor" xmlns="http://www.topografix.com/GPX/1/1" xmlns:pg="urn:pgrazor:routes:1">
+  <metadata>
+    <time>2026-12-13T04:50:09Z</time>
+    <extensions>
+      <pg:library routes="4" />
+    </extensions>
+  </metadata>
+  <rte>
+    <name>All Japan</name>
+    <desc>Japan</desc>
+    <type>stamp</type>
+    <extensions>
+      <pg:route id="japan" points="516" />
+    </extensions>
+    <rtept lat="35.67305" lon="139.816435">
+      <name>Koto City Hall</name>
+    </rtept>
+    <rtept lat="35.6748" lon="139.81523">
+      <name>East 21 - Goddess Fountain</name>
+    </rtept>
+    <rtept lat="35.67618" lon="139.81274">
+      <name>Sendaiborigawa Park - Baby Fountain</name>
+    </rtept>
+    <rtept lat="35.679631" lon="139.807406">
+      <name>MOT - Like a Snail B</name>
+    </rtept>
+    <rtept lat="35.6586" lon="139.7454">
+      <name>Tokyo Tower</name>
+    </rtept>
+    <rtept lat="35.667145" lon="139.757414">
+      <name>SL Square - Locomotive C11-292</name>
+    </rtept>
+    <rtept lat="35.665661" lon="139.74612">
+      <name>Former Tomoe Primary School Monument</name>
+    </rtept>
+    <rtept lat="35.666972" lon="139.745476">
+      <name>Edomizaka Slope</name>
+    </rtept>
+    <rtept lat="35.656013" lon="139.749093">
+      <name>Shiba Park Gym Statue</name>
+    </rtept>
+    <rtept lat="34.756795" lon="135.527398">
+      <name>Hamayashiki History &amp; Culture Centre</name>
+    </rtept>
+    <rtept lat="34.796386" lon="135.507569">
+      <name>The Bell Senri-Minami Park</name>
+    </rtept>
+    <rtept lat="34.825308" lon="135.509497">
+      <name>Silver Bird Senri-Kita Park</name>
+    </rtept>
+    <rtept lat="34.806185" lon="135.532263">
+      <name>Monument Expo Park Station</name>
+    </rtept>
+    <rtept lat="34.759428" lon="135.500232">
+      <name>Cultural Property Esaka Park</name>
+    </rtept>
+    <rtept lat="43.067634" lon="141.349245">
+      <name>Pokémon Center Sapporo</name>
+    </rtept>
+    <rtept lat="38.26221" lon="140.881709">
+      <name>Pokémon Center Tohoku</name>
+    </rtept>
+    <rtept lat="36.579381" lon="136.649733">
+      <name>Pokémon Center Kanazawa</name>
+    </rtept>
+    <rtept lat="35.72917" lon="139.71868">
+      <name>Pokémon GO Lab</name>
+    </rtept>
+    <rtept lat="35.729" lon="139.71922">
+      <name>Pokémon Center Mega Tokyo</name>
+    </rtept>
+    <rtept lat="35.710759" lon="139.812655">
+      <name>Pokémon Center Tokyo Skytree</name>
+    </rtept>
+    <rtept lat="35.686812" lon="139.989058">
+      <name>Pokémon Center Tokyo Bay</name>
+    </rtept>
+    <rtept lat="35.680512" lon="139.774291">
+      <name>Pokémon Center Tokyo DX</name>
+    </rtept>
+    <rtept lat="35.662139" lon="139.69843">
+      <name>Pokemon Center Shibuya</name>
+    </rtept>
+    <rtept lat="35.464781" lon="139.624501">
+      <name>Pokémon Center Yokohama</name>
+    </rtept>
+    <rtept lat="35.163786" lon="136.908035">
+      <name>Pokémon Center Nagoya</name>
+    </rtept>
+    <rtept lat="35.003636" lon="135.75833">
+      <name>Pokémon Center Kyoto</name>
+    </rtept>
+    <rtept lat="34.702052" lon="135.496481">
+      <name>Pokémon Center Osaka</name>
+    </rtept>
+    <rtept lat="34.673357" lon="135.500754">
+      <name>Pokemon Center Osaka DX</name>
+    </rtept>
+    <rtept lat="34.397902" lon="132.476122">
+      <name>Pokémon Center Hiroshima</name>
+    </rtept>
+    <rtept lat="34.342503" lon="134.050061">
+      <name>Pokémon Center Kagawa</name>
+    </rtept>
+    <rtept lat="33.589254" lon="130.419321">
+      <name>Pokémon Center Fukuoka</name>
+    </rtept>
+    <rtept lat="26.31408" lon="127.796604">
+      <name>Pokémon Center Okinawa</name>
+    </rtept>
+    <rtept lat="32.752413" lon="129.870713">
+      <name>Nagasaki Stop 1</name>
+    </rtept>
+    <rtept lat="32.749377" lon="129.868491">
+      <name>Nagasaki Stop 2</name>
+    </rtept>
+    <rtept lat="32.74481" lon="129.87348">
+      <name>Nagasaki Stop 3</name>
+    </rtept>
+    <rtept lat="32.7422" lon="129.87577">
+      <name>Nagasaki Stop 4</name>
+    </rtept>
+    <rtept lat="32.7489" lon="129.88073">
+      <name>Nagasaki Stop 5</name>
+    </rtept>
+    <rtept lat="32.752572" lon="129.879411">
+      <name>Nagasaki Stop 6</name>
+    </rtept>
+    <rtept lat="32.741243" lon="129.868746">
+      <name>Nagasaki Stop 7</name>
+    </rtept>
+    <rtept lat="32.759217" lon="129.864802">
+      <name>Nagasaki Stop 8</name>
+    </rtept>
+    <rtept lat="44.021949" lon="144.274423">
+      <name>PokéLid 1</name>
+    </rtept>
+    <rtept lat="43.05125" lon="140.844262">
+      <name>PokéLid 2</name>
+    </rtept>
+    <rtept lat="43.7595958" lon="142.3485094">
+      <name>PokéLid 3</name>
+    </rtept>
+    <rtept lat="43.244229" lon="143.546753">
+      <name>PokéLid 4</name>
+    </rtept>
+    <rtept lat="41.916775" lon="140.216556">
+      <name>PokéLid 5</name>
+    </rtept>
+    <rtept lat="43.533265" lon="145.23697">
+      <name>PokéLid 6</name>
+    </rtept>
+    <rtept lat="43.59198" lon="142.46372">
+      <name>PokéLid 7</name>
+    </rtept>
+    <rtept lat="43.836455" lon="144.105878">
+      <name>PokéLid 8</name>
+    </rtept>
+    <rtept lat="44.021878" lon="143.497131">
+      <name>PokéLid 9</name>
+    </rtept>
+    <rtept lat="42.897132" lon="141.585789">
+      <name>PokéLid 10</name>
+    </rtept>
+    <rtept lat="42.01782" lon="143.14619">
+      <name>PokéLid 11</name>
+    </rtept>
+    <rtept lat="41.755926" lon="140.715684">
+      <name>PokéLid 12</name>
+    </rtept>
+    <rtept lat="43.698404" lon="142.507039">
+      <name>PokéLid 13</name>
+    </rtept>
+    <rtept lat="43.125781" lon="143.613441">
+      <name>PokéLid 14</name>
+    </rtept>
+    <rtept lat="45.040817" lon="141.8612">
+      <name>PokéLid 15</name>
+    </rtept>
+    <rtept lat="43.585848" lon="141.423898">
+      <name>PokéLid 16</name>
+    </rtept>
+    <rtept lat="43.462246" lon="142.479068">
+      <name>PokéLid 17</name>
+    </rtept>
+    <rtept lat="41.808398" lon="140.095409">
+      <name>PokéLid 18</name>
+    </rtept>
+    <rtept lat="44.1000303" lon="142.3593096">
+      <name>PokéLid 19</name>
+    </rtept>
+    <rtept lat="41.678024" lon="140.43558">
+      <name>PokéLid 20</name>
+    </rtept>
+    <rtept lat="43.75359" lon="143.500587">
+      <name>PokéLid 21</name>
+    </rtept>
+    <rtept lat="43.144027" lon="144.14549">
+      <name>PokéLid 22</name>
+    </rtept>
+    <rtept lat="43.2613165" lon="141.9626673">
+      <name>PokéLid 23</name>
+    </rtept>
+    <rtept lat="44.334641" lon="143.372211">
+      <name>PokéLid 24</name>
+    </rtept>
+    <rtept lat="42.108855" lon="140.572941">
+      <name>PokéLid 25</name>
+    </rtept>
+    <rtept lat="42.313837" lon="140.973986">
+      <name>PokéLid 26</name>
+    </rtept>
+    <rtept lat="43.554566" lon="144.969609">
+      <name>PokéLid 27</name>
+    </rtept>
+    <rtept lat="43.335936" lon="145.598194">
+      <name>PokéLid 28</name>
+    </rtept>
+    <rtept lat="42.452786" lon="141.180999">
+      <name>PokéLid 29</name>
+    </rtept>
+    <rtept lat="42.918205" lon="143.202563">
+      <name>PokéLid 30</name>
+    </rtept>
+    <rtept lat="43.195544" lon="140.998285">
+      <name>PokéLid 31</name>
+    </rtept>
+    <rtept lat="43.915555" lon="144.17137">
+      <name>PokéLid 32</name>
+    </rtept>
+    <rtept lat="43.875033" lon="142.471699">
+      <name>PokéLid 33</name>
+    </rtept>
+    <rtept lat="43.467701" lon="143.742721">
+      <name>PokéLid 34</name>
+    </rtept>
+    <rtept lat="42.96615624" lon="141.1669585">
+      <name>PokéLid 35</name>
+    </rtept>
+    <rtept lat="45.329186" lon="142.177267">
+      <name>PokéLid 36</name>
+    </rtept>
+    <rtept lat="44.06884" lon="144.99062">
+      <name>PokéLid 37</name>
+    </rtept>
+    <rtept lat="44.175974" lon="142.392417">
+      <name>PokéLid 38</name>
+    </rtept>
+    <rtept lat="43.082684" lon="142.832927">
+      <name>PokéLid 39</name>
+    </rtept>
+    <rtept lat="43.493037" lon="141.907367">
+      <name>PokéLid 40</name>
+    </rtept>
+    <rtept lat="44.88452" lon="141.74797">
+      <name>PokéLid 41</name>
+    </rtept>
+    <rtept lat="43.17716187" lon="141.4485234">
+      <name>PokéLid 42</name>
+    </rtept>
+    <rtept lat="42.635755" lon="141.61009">
+      <name>PokéLid 43</name>
+    </rtept>
+    <rtept lat="42.566111" lon="140.819072">
+      <name>PokéLid 44</name>
+    </rtept>
+    <rtept lat="45.103245" lon="141.778643">
+      <name>PokéLid 45</name>
+    </rtept>
+    <rtept lat="43.69494344" lon="144.029683">
+      <name>PokéLid 46</name>
+    </rtept>
+    <rtept lat="43.503206" lon="142.005914">
+      <name>PokéLid 47</name>
+    </rtept>
+    <rtept lat="45.417236" lon="141.677095">
+      <name>PokéLid 48</name>
+    </rtept>
+    <rtept lat="44.18466" lon="143.594848">
+      <name>PokéLid 49</name>
+    </rtept>
+    <rtept lat="43.01186" lon="141.78697">
+      <name>PokéLid 50</name>
+    </rtept>
+    <rtept lat="40.537937" lon="141.558034">
+      <name>PokéLid 51</name>
+    </rtept>
+    <rtept lat="40.458437" lon="141.608335">
+      <name>PokéLid 52</name>
+    </rtept>
+    <rtept lat="40.002821" lon="141.885736">
+      <name>PokéLid 53</name>
+    </rtept>
+    <rtept lat="39.87958" lon="141.099388">
+      <name>PokéLid 54</name>
+    </rtept>
+    <rtept lat="39.392034" lon="141.11169">
+      <name>PokéLid 55</name>
+    </rtept>
+    <rtept lat="38.986635" lon="141.108167">
+      <name>PokéLid 56</name>
+    </rtept>
+    <rtept lat="40.406101" lon="141.719531">
+      <name>PokéLid 57</name>
+    </rtept>
+    <rtept lat="40.20885" lon="141.30468">
+      <name>PokéLid 58</name>
+    </rtept>
+    <rtept lat="38.98958" lon="141.25527">
+      <name>PokéLid 59</name>
+    </rtept>
+    <rtept lat="39.86044" lon="141.796532">
+      <name>PokéLid 60</name>
+    </rtept>
+    <rtept lat="39.968579" lon="141.213736">
+      <name>PokéLid 61</name>
+    </rtept>
+    <rtept lat="39.326865" lon="141.887862">
+      <name>PokéLid 62</name>
+    </rtept>
+    <rtept lat="39.200006" lon="141.112971">
+      <name>PokéLid 63</name>
+    </rtept>
+    <rtept lat="40.322649" lon="141.381779">
+      <name>PokéLid 64</name>
+    </rtept>
+    <rtept lat="39.281115" lon="141.122747">
+      <name>PokéLid 65</name>
+    </rtept>
+    <rtept lat="39.27362" lon="141.1282">
+      <name>PokéLid 66</name>
+    </rtept>
+    <rtept lat="40.189742" lon="141.765832">
+      <name>PokéLid 67</name>
+    </rtept>
+    <rtept lat="40.225538" lon="141.781703">
+      <name>PokéLid 68</name>
+    </rtept>
+    <rtept lat="40.24854" lon="141.416759">
+      <name>PokéLid 69</name>
+    </rtept>
+    <rtept lat="39.984472" lon="141.339917">
+      <name>PokéLid 70</name>
+    </rtept>
+    <rtept lat="39.639471" lon="141.969701">
+      <name>PokéLid 71</name>
+    </rtept>
+    <rtept lat="39.846667" lon="141.173111">
+      <name>PokéLid 72</name>
+    </rtept>
+    <rtept lat="39.694005" lon="141.128421">
+      <name>PokéLid 73</name>
+    </rtept>
+    <rtept lat="40.320335" lon="141.318849">
+      <name>PokéLid 74</name>
+    </rtept>
+    <rtept lat="39.31446" lon="140.77649">
+      <name>PokéLid 75</name>
+    </rtept>
+    <rtept lat="40.082726" lon="141.828678">
+      <name>PokéLid 76</name>
+    </rtept>
+    <rtept lat="39.085906" lon="141.710256">
+      <name>PokéLid 77</name>
+    </rtept>
+    <rtept lat="39.138288" lon="141.137353">
+      <name>PokéLid 78</name>
+    </rtept>
+    <rtept lat="39.357255" lon="141.90316">
+      <name>PokéLid 79</name>
+    </rtept>
+    <rtept lat="39.01675" lon="141.628694">
+      <name>PokéLid 80</name>
+    </rtept>
+    <rtept lat="39.554641" lon="141.158293">
+      <name>PokéLid 81</name>
+    </rtept>
+    <rtept lat="39.706964" lon="140.874287">
+      <name>PokéLid 82</name>
+    </rtept>
+    <rtept lat="39.242903" lon="141.68432">
+      <name>PokéLid 83</name>
+    </rtept>
+    <rtept lat="39.734" lon="141.07829">
+      <name>PokéLid 84</name>
+    </rtept>
+    <rtept lat="39.916682" lon="141.938688">
+      <name>PokéLid 85</name>
+    </rtept>
+    <rtept lat="39.330638" lon="141.528872">
+      <name>PokéLid 86</name>
+    </rtept>
+    <rtept lat="39.6135292" lon="141.1498184">
+      <name>PokéLid 87</name>
+    </rtept>
+    <rtept lat="39.464186" lon="141.951043">
+      <name>PokéLid 88</name>
+    </rtept>
+    <rtept lat="38.379414" lon="141.15671">
+      <name>PokéLid 89</name>
+    </rtept>
+    <rtept lat="38.433844" lon="141.303041">
+      <name>PokéLid 90</name>
+    </rtept>
+    <rtept lat="38.105296" lon="140.866325">
+      <name>PokéLid 91</name>
+    </rtept>
+    <rtept lat="37.968694" lon="140.807077">
+      <name>PokéLid 92</name>
+    </rtept>
+    <rtept lat="38.57215" lon="140.72859">
+      <name>PokéLid 93</name>
+    </rtept>
+    <rtept lat="38.177534" lon="140.643653">
+      <name>PokéLid 94</name>
+    </rtept>
+    <rtept lat="38.905694" lon="141.574667">
+      <name>PokéLid 95</name>
+    </rtept>
+    <rtept lat="38.794479" lon="140.844403">
+      <name>PokéLid 96</name>
+    </rtept>
+    <rtept lat="37.913873" lon="140.762531">
+      <name>PokéLid 97</name>
+    </rtept>
+    <rtept lat="38.368987" lon="141.061207">
+      <name>PokéLid 98</name>
+    </rtept>
+    <rtept lat="38.717061" lon="141.52115">
+      <name>PokéLid 99</name>
+    </rtept>
+    <rtept lat="38.489061" lon="141.133053">
+      <name>PokéLid 100</name>
+    </rtept>
+    <rtept lat="38.119071" lon="140.717821">
+      <name>PokéLid 101</name>
+    </rtept>
+    <rtept lat="38.17213" lon="140.954044">
+      <name>PokéLid 102</name>
+    </rtept>
+    <rtept lat="38.0485032" lon="140.738089">
+      <name>PokéLid 103</name>
+    </rtept>
+    <rtept lat="38.46943814" lon="140.8902292">
+      <name>PokéLid 104</name>
+    </rtept>
+    <rtept lat="38.445695" lon="141.44623">
+      <name>PokéLid 105</name>
+    </rtept>
+    <rtept lat="38.571356" lon="140.967465">
+      <name>PokéLid 106</name>
+    </rtept>
+    <rtept lat="38.424016" lon="140.992673">
+      <name>PokéLid 107</name>
+    </rtept>
+    <rtept lat="38.329512" lon="140.975248">
+      <name>PokéLid 108</name>
+    </rtept>
+    <rtept lat="38.311641" lon="140.983236">
+      <name>PokéLid 109</name>
+    </rtept>
+    <rtept lat="38.258587" lon="140.872666">
+      <name>PokéLid 110</name>
+    </rtept>
+    <rtept lat="38.182602" lon="140.956528">
+      <name>PokéLid 111</name>
+    </rtept>
+    <rtept lat="38.059143" lon="140.768239">
+      <name>PokéLid 112</name>
+    </rtept>
+    <rtept lat="38.304315" lon="141.083342">
+      <name>PokéLid 113</name>
+    </rtept>
+    <rtept lat="37.982523" lon="140.46662">
+      <name>PokéLid 114</name>
+    </rtept>
+    <rtept lat="38.530136" lon="140.86142">
+      <name>PokéLid 115</name>
+    </rtept>
+    <rtept lat="38.318226" lon="141.023075">
+      <name>PokéLid 116</name>
+    </rtept>
+    <rtept lat="38.002511" lon="140.61735">
+      <name>PokéLid 117</name>
+    </rtept>
+    <rtept lat="38.291943" lon="141.007158">
+      <name>PokéLid 118</name>
+    </rtept>
+    <rtept lat="38.437364" lon="140.885648">
+      <name>PokéLid 119</name>
+    </rtept>
+    <rtept lat="38.616649" lon="141.235491">
+      <name>PokéLid 120</name>
+    </rtept>
+    <rtept lat="38.398336" lon="140.8875">
+      <name>PokéLid 121</name>
+    </rtept>
+    <rtept lat="38.5392702" lon="141.1267433">
+      <name>PokéLid 122</name>
+    </rtept>
+    <rtept lat="38.04217" lon="140.915724">
+      <name>PokéLid 123</name>
+    </rtept>
+    <rtept lat="37.923988" lon="140.900996">
+      <name>PokéLid 124</name>
+    </rtept>
+    <rtept lat="38.123663" lon="140.577192">
+      <name>PokéLid 125</name>
+    </rtept>
+    <rtept lat="39.752642" lon="140.061295">
+      <name>PokéLid 126</name>
+    </rtept>
+    <rtept lat="40.181213" lon="140.785474">
+      <name>PokéLid 127</name>
+    </rtept>
+    <rtept lat="39.88201" lon="139.84772">
+      <name>PokéLid 128</name>
+    </rtept>
+    <rtept lat="39.699992" lon="140.662631">
+      <name>PokéLid 129</name>
+    </rtept>
+    <rtept lat="39.293561" lon="140.545941">
+      <name>PokéLid 130</name>
+    </rtept>
+    <rtept lat="38.072713" lon="139.73128">
+      <name>PokéLid 131</name>
+    </rtept>
+    <rtept lat="38.611083" lon="140.169653">
+      <name>PokéLid 132</name>
+    </rtept>
+    <rtept lat="38.363842" lon="140.26637">
+      <name>PokéLid 133</name>
+    </rtept>
+    <rtept lat="38.721151" lon="139.684635">
+      <name>PokéLid 134</name>
+    </rtept>
+    <rtept lat="38.248477" lon="140.325854">
+      <name>PokéLid 135</name>
+    </rtept>
+    <rtept lat="37.56046" lon="139.821186">
+      <name>PokéLid 136</name>
+    </rtept>
+    <rtept lat="37.455169" lon="139.840297">
+      <name>PokéLid 137</name>
+    </rtept>
+    <rtept lat="37.461098" lon="139.927545">
+      <name>PokéLid 138</name>
+    </rtept>
+    <rtept lat="37.0802942" lon="140.4146001">
+      <name>PokéLid 139</name>
+    </rtept>
+    <rtept lat="37.760799" lon="140.691402">
+      <name>PokéLid 140</name>
+    </rtept>
+    <rtept lat="37.80441" lon="140.41091">
+      <name>PokéLid 141</name>
+    </rtept>
+    <rtept lat="37.092891" lon="140.529308">
+      <name>PokéLid 142</name>
+    </rtept>
+    <rtept lat="37.45745" lon="141.02692">
+      <name>PokéLid 143</name>
+    </rtept>
+    <rtept lat="37.262128" lon="140.547538">
+      <name>PokéLid 144</name>
+    </rtept>
+    <rtept lat="37.23297" lon="141.0018">
+      <name>PokéLid 145</name>
+    </rtept>
+    <rtept lat="37.698145" lon="140.735552">
+      <name>PokéLid 146</name>
+    </rtept>
+    <rtept lat="37.538088" lon="140.107569">
+      <name>PokéLid 147</name>
+    </rtept>
+    <rtept lat="37.1073084" lon="140.9932743">
+      <name>PokéLid 148</name>
+    </rtept>
+    <rtept lat="37.157384" lon="140.314605">
+      <name>PokéLid 149</name>
+    </rtept>
+    <rtept lat="37.251117" lon="140.347153">
+      <name>PokéLid 150</name>
+    </rtept>
+    <rtept lat="37.667671" lon="140.57675">
+      <name>PokéLid 151</name>
+    </rtept>
+    <rtept lat="37.329458" lon="140.82162">
+      <name>PokéLid 152</name>
+    </rtept>
+    <rtept lat="37.656148" lon="140.089446">
+      <name>PokéLid 153</name>
+    </rtept>
+    <rtept lat="37.396784" lon="140.35612">
+      <name>PokéLid 154</name>
+    </rtept>
+    <rtept lat="37.872639" lon="140.546861">
+      <name>PokéLid 155</name>
+    </rtept>
+    <rtept lat="37.4433" lon="140.49124">
+      <name>PokéLid 156</name>
+    </rtept>
+    <rtept lat="37.2057204" lon="139.7778739">
+      <name>PokéLid 157</name>
+    </rtept>
+    <rtept lat="37.63577" lon="140.983041">
+      <name>PokéLid 158</name>
+    </rtept>
+    <rtept lat="37.496395" lon="141.000919">
+      <name>PokéLid 159</name>
+    </rtept>
+    <rtept lat="37.2501442" lon="140.9975789">
+      <name>PokéLid 160</name>
+    </rtept>
+    <rtept lat="37.593347" lon="140.464001">
+      <name>PokéLid 161</name>
+    </rtept>
+    <rtept lat="37.585568" lon="139.642677">
+      <name>PokéLid 162</name>
+    </rtept>
+    <rtept lat="37.1399" lon="140.15467">
+      <name>PokéLid 163</name>
+    </rtept>
+    <rtept lat="37.4099576" lon="140.983206">
+      <name>PokéLid 164</name>
+    </rtept>
+    <rtept lat="37.279216" lon="140.633912">
+      <name>PokéLid 165</name>
+    </rtept>
+    <rtept lat="37.040242" lon="140.50677">
+      <name>PokéLid 166</name>
+    </rtept>
+    <rtept lat="37.203534" lon="139.916146">
+      <name>PokéLid 167</name>
+    </rtept>
+    <rtept lat="37.878748" lon="140.925027">
+      <name>PokéLid 168</name>
+    </rtept>
+    <rtept lat="37.1296" lon="140.212974">
+      <name>PokéLid 169</name>
+    </rtept>
+    <rtept lat="37.325691" lon="139.630641">
+      <name>PokéLid 170</name>
+    </rtept>
+    <rtept lat="37.827708" lon="140.963244">
+      <name>PokéLid 171</name>
+    </rtept>
+    <rtept lat="37.291536" lon="140.382947">
+      <name>PokéLid 172</name>
+    </rtept>
+    <rtept lat="37.344423" lon="140.674289">
+      <name>PokéLid 173</name>
+    </rtept>
+    <rtept lat="37.029237" lon="140.387151">
+      <name>PokéLid 174</name>
+    </rtept>
+    <rtept lat="37.243406" lon="140.243722">
+      <name>PokéLid 175</name>
+    </rtept>
+    <rtept lat="37.21842" lon="140.335635">
+      <name>PokéLid 176</name>
+    </rtept>
+    <rtept lat="37.528189" lon="139.722662">
+      <name>PokéLid 177</name>
+    </rtept>
+    <rtept lat="37.55742" lon="139.862167">
+      <name>PokéLid 178</name>
+    </rtept>
+    <rtept lat="36.322445" lon="139.994116">
+      <name>PokéLid 179</name>
+    </rtept>
+    <rtept lat="36.510672" lon="140.525632">
+      <name>PokéLid 180</name>
+    </rtept>
+    <rtept lat="35.897341" lon="140.649095">
+      <name>PokéLid 181</name>
+    </rtept>
+    <rtept lat="36.372273" lon="140.452358">
+      <name>PokéLid 182</name>
+    </rtept>
+    <rtept lat="36.08581" lon="140.110839">
+      <name>PokéLid 183</name>
+    </rtept>
+    <rtept lat="36.56077" lon="139.909489">
+      <name>PokéLid 184</name>
+    </rtept>
+    <rtept lat="36.63422" lon="139.83102">
+      <name>PokéLid 185</name>
+    </rtept>
+    <rtept lat="36.57228" lon="139.88722">
+      <name>PokéLid 186</name>
+    </rtept>
+    <rtept lat="35.797482" lon="139.505528">
+      <name>PokéLid 187</name>
+    </rtept>
+    <rtept lat="35.786887" lon="139.472881">
+      <name>PokéLid 188</name>
+    </rtept>
+    <rtept lat="35.798734" lon="139.471991">
+      <name>PokéLid 189</name>
+    </rtept>
+    <rtept lat="35.894417" lon="140.493902">
+      <name>PokéLid 190</name>
+    </rtept>
+    <rtept lat="35.888376" lon="140.497568">
+      <name>PokéLid 191</name>
+    </rtept>
+    <rtept lat="35.928206" lon="140.523401">
+      <name>PokéLid 192</name>
+    </rtept>
+    <rtept lat="35.896204" lon="140.506419">
+      <name>PokéLid 193</name>
+    </rtept>
+    <rtept lat="35.62637" lon="139.521513">
+      <name>PokéLid 194</name>
+    </rtept>
+    <rtept lat="35.548108" lon="139.45034">
+      <name>PokéLid 195</name>
+    </rtept>
+    <rtept lat="35.548171" lon="139.4513">
+      <name>PokéLid 196</name>
+    </rtept>
+    <rtept lat="35.545302" lon="139.45501">
+      <name>PokéLid 197</name>
+    </rtept>
+    <rtept lat="35.546111" lon="139.45436">
+      <name>PokéLid 198</name>
+    </rtept>
+    <rtept lat="35.545645" lon="139.45488">
+      <name>PokéLid 199</name>
+    </rtept>
+    <rtept lat="35.546713" lon="139.45398">
+      <name>PokéLid 200</name>
+    </rtept>
+    <rtept lat="27.094863" lon="142.194033">
+      <name>PokéLid 201</name>
+    </rtept>
+    <rtept lat="27.094708" lon="142.193279">
+      <name>PokéLid 202</name>
+    </rtept>
+    <rtept lat="27.094596" lon="142.192781">
+      <name>PokéLid 203</name>
+    </rtept>
+    <rtept lat="27.09448" lon="142.19235">
+      <name>PokéLid 204</name>
+    </rtept>
+    <rtept lat="35.71681" lon="139.776399">
+      <name>PokéLid 205</name>
+    </rtept>
+    <rtept lat="35.717715" lon="139.775397">
+      <name>PokéLid 206</name>
+    </rtept>
+    <rtept lat="35.451167" lon="139.631501">
+      <name>PokéLid 207</name>
+    </rtept>
+    <rtept lat="35.451037" lon="139.644154">
+      <name>PokéLid 208</name>
+    </rtept>
+    <rtept lat="35.443707" lon="139.650904">
+      <name>PokéLid 209</name>
+    </rtept>
+    <rtept lat="35.458698" lon="139.638331">
+      <name>PokéLid 210</name>
+    </rtept>
+    <rtept lat="35.453319" lon="139.631688">
+      <name>PokéLid 211</name>
+    </rtept>
+    <rtept lat="37.314216" lon="138.794792">
+      <name>PokéLid 212</name>
+    </rtept>
+    <rtept lat="37.309883" lon="138.812939">
+      <name>PokéLid 213</name>
+    </rtept>
+    <rtept lat="37.311028" lon="138.795653">
+      <name>PokéLid 214</name>
+    </rtept>
+    <rtept lat="37.314301" lon="138.7835">
+      <name>PokéLid 215</name>
+    </rtept>
+    <rtept lat="36.715615" lon="137.164366">
+      <name>PokéLid 216</name>
+    </rtept>
+    <rtept lat="36.70987" lon="137.213161">
+      <name>PokéLid 217</name>
+    </rtept>
+    <rtept lat="36.692325" lon="137.210281">
+      <name>PokéLid 218</name>
+    </rtept>
+    <rtept lat="37.228298" lon="136.905007">
+      <name>PokéLid 219</name>
+    </rtept>
+    <rtept lat="36.559162" lon="136.661926">
+      <name>PokéLid 220</name>
+    </rtept>
+    <rtept lat="37.087801" lon="136.923564">
+      <name>PokéLid 221</name>
+    </rtept>
+    <rtept lat="37.333975" lon="137.138718">
+      <name>PokéLid 222</name>
+    </rtept>
+    <rtept lat="37.139152" lon="136.724847">
+      <name>PokéLid 223</name>
+    </rtept>
+    <rtept lat="37.39454" lon="137.240367">
+      <name>PokéLid 224</name>
+    </rtept>
+    <rtept lat="37.388972" lon="136.90625">
+      <name>PokéLid 225</name>
+    </rtept>
+    <rtept lat="37.295752" lon="136.957244">
+      <name>PokéLid 226</name>
+    </rtept>
+    <rtept lat="36.215613" lon="136.234226">
+      <name>PokéLid 227</name>
+    </rtept>
+    <rtept lat="35.895286" lon="136.198727">
+      <name>PokéLid 228</name>
+    </rtept>
+    <rtept lat="35.93468" lon="136.05872">
+      <name>PokéLid 229</name>
+    </rtept>
+    <rtept lat="36.079891" lon="136.399312">
+      <name>PokéLid 230</name>
+    </rtept>
+    <rtept lat="36.061483" lon="136.223635">
+      <name>PokéLid 231</name>
+    </rtept>
+    <rtept lat="35.890505" lon="136.339213">
+      <name>PokéLid 232</name>
+    </rtept>
+    <rtept lat="36.056787" lon="136.492007">
+      <name>PokéLid 233</name>
+    </rtept>
+    <rtept lat="35.604507" lon="135.936876">
+      <name>PokéLid 234</name>
+    </rtept>
+    <rtept lat="35.831454" lon="136.201365">
+      <name>PokéLid 235</name>
+    </rtept>
+    <rtept lat="35.494981" lon="135.741761">
+      <name>PokéLid 236</name>
+    </rtept>
+    <rtept lat="35.48179" lon="135.62838">
+      <name>PokéLid 237</name>
+    </rtept>
+    <rtept lat="35.9845016" lon="136.4859314">
+      <name>PokéLid 238</name>
+    </rtept>
+    <rtept lat="35.950098" lon="136.181116">
+      <name>PokéLid 239</name>
+    </rtept>
+    <rtept lat="36.161806" lon="136.333313">
+      <name>PokéLid 240</name>
+    </rtept>
+    <rtept lat="35.492951" lon="135.54556">
+      <name>PokéLid 241</name>
+    </rtept>
+    <rtept lat="35.661865" lon="136.074281">
+      <name>PokéLid 242</name>
+    </rtept>
+    <rtept lat="35.461441" lon="135.860204">
+      <name>PokéLid 243</name>
+    </rtept>
+    <rtept lat="35.807771" lon="137.242963">
+      <name>PokéLid 244</name>
+    </rtept>
+    <rtept lat="35.37067" lon="136.807773">
+      <name>PokéLid 245</name>
+    </rtept>
+    <rtept lat="35.490472" lon="136.91225">
+      <name>PokéLid 246</name>
+    </rtept>
+    <rtept lat="35.36402" lon="136.46842">
+      <name>PokéLid 247</name>
+    </rtept>
+    <rtept lat="36.144911" lon="137.257235">
+      <name>PokéLid 248</name>
+    </rtept>
+    <rtept lat="35.161532" lon="138.617705">
+      <name>PokéLid 249</name>
+    </rtept>
+    <rtept lat="34.704017" lon="137.732587">
+      <name>PokéLid 250</name>
+    </rtept>
+    <rtept lat="34.970285" lon="138.92774">
+      <name>PokéLid 251</name>
+    </rtept>
+    <rtept lat="35.081579" lon="138.854731">
+      <name>PokéLid 252</name>
+    </rtept>
+    <rtept lat="34.977499" lon="138.382564">
+      <name>PokéLid 253</name>
+    </rtept>
+    <rtept lat="35.04095" lon="137.0481">
+      <name>PokéLid 254</name>
+    </rtept>
+    <rtept lat="35.1831277" lon="136.9045981">
+      <name>PokéLid 255</name>
+    </rtept>
+    <rtept lat="34.867221" lon="137.048298">
+      <name>PokéLid 256</name>
+    </rtept>
+    <rtept lat="35.2257073" lon="137.1008385">
+      <name>PokéLid 257</name>
+    </rtept>
+    <rtept lat="34.88566" lon="136.8231592">
+      <name>PokéLid 258</name>
+    </rtept>
+    <rtept lat="34.768863" lon="137.393843">
+      <name>PokéLid 259</name>
+    </rtept>
+    <rtept lat="34.762599" lon="137.382958">
+      <name>PokéLid 260</name>
+    </rtept>
+    <rtept lat="34.695901" lon="137.413953">
+      <name>PokéLid 261</name>
+    </rtept>
+    <rtept lat="34.72096" lon="137.429448">
+      <name>PokéLid 262</name>
+    </rtept>
+    <rtept lat="35.037263" lon="136.658857">
+      <name>PokéLid 263</name>
+    </rtept>
+    <rtept lat="34.767543" lon="136.130081">
+      <name>PokéLid 264</name>
+    </rtept>
+    <rtept lat="35.15788" lon="136.51618">
+      <name>PokéLid 265</name>
+    </rtept>
+    <rtept lat="34.487787" lon="136.707097">
+      <name>PokéLid 266</name>
+    </rtept>
+    <rtept lat="34.8594415" lon="136.4474608">
+      <name>PokéLid 267</name>
+    </rtept>
+    <rtept lat="35.01731" lon="136.659834">
+      <name>PokéLid 268</name>
+    </rtept>
+    <rtept lat="33.769742" lon="136.028632">
+      <name>PokéLid 269</name>
+    </rtept>
+    <rtept lat="34.216869" lon="136.346376">
+      <name>PokéLid 270</name>
+    </rtept>
+    <rtept lat="35.0755751" lon="136.7318048">
+      <name>PokéLid 271</name>
+    </rtept>
+    <rtept lat="35.019585" lon="136.506542">
+      <name>PokéLid 272</name>
+    </rtept>
+    <rtept lat="33.891753" lon="136.116125">
+      <name>PokéLid 273</name>
+    </rtept>
+    <rtept lat="35.08304" lon="136.703006">
+      <name>PokéLid 274</name>
+    </rtept>
+    <rtept lat="34.578655" lon="136.519839">
+      <name>PokéLid 275</name>
+    </rtept>
+    <rtept lat="34.5399661" lon="136.6184925">
+      <name>PokéLid 276</name>
+    </rtept>
+    <rtept lat="33.80391" lon="136.04345">
+      <name>PokéLid 277</name>
+    </rtept>
+    <rtept lat="34.268997" lon="136.54891">
+      <name>PokéLid 278</name>
+    </rtept>
+    <rtept lat="34.626212" lon="136.088911">
+      <name>PokéLid 279</name>
+    </rtept>
+    <rtept lat="34.356007" lon="136.34766">
+      <name>PokéLid 280</name>
+    </rtept>
+    <rtept lat="34.06078" lon="136.216025">
+      <name>PokéLid 281</name>
+    </rtept>
+    <rtept lat="34.275988" lon="136.898317">
+      <name>PokéLid 282</name>
+    </rtept>
+    <rtept lat="34.823065" lon="136.584609">
+      <name>PokéLid 283</name>
+    </rtept>
+    <rtept lat="34.852227" lon="136.538663">
+      <name>PokéLid 284</name>
+    </rtept>
+    <rtept lat="34.297193" lon="136.399061">
+      <name>PokéLid 285</name>
+    </rtept>
+    <rtept lat="34.466166" lon="136.5537339">
+      <name>PokéLid 286</name>
+    </rtept>
+    <rtept lat="34.4678411" lon="136.5876056">
+      <name>PokéLid 287</name>
+    </rtept>
+    <rtept lat="34.48691" lon="136.844825">
+      <name>PokéLid 288</name>
+    </rtept>
+    <rtept lat="34.490787" lon="136.844965">
+      <name>PokéLid 289</name>
+    </rtept>
+    <rtept lat="35.073792" lon="136.581108">
+      <name>PokéLid 290</name>
+    </rtept>
+    <rtept lat="34.718493" lon="136.5108">
+      <name>PokéLid 291</name>
+    </rtept>
+    <rtept lat="34.4320615" lon="136.6313249">
+      <name>PokéLid 292</name>
+    </rtept>
+    <rtept lat="34.952407" lon="136.611964">
+      <name>PokéLid 293</name>
+    </rtept>
+    <rtept lat="34.919591" lon="136.170196">
+      <name>PokéLid 294</name>
+    </rtept>
+    <rtept lat="34.960528" lon="136.165168">
+      <name>PokéLid 295</name>
+    </rtept>
+    <rtept lat="34.900437" lon="136.229399">
+      <name>PokéLid 296</name>
+    </rtept>
+    <rtept lat="35.0102" lon="135.8699">
+      <name>PokéLid 297</name>
+    </rtept>
+    <rtept lat="34.9981" lon="135.8946">
+      <name>PokéLid 298</name>
+    </rtept>
+    <rtept lat="35.011863" lon="135.678745">
+      <name>PokéLid 299</name>
+    </rtept>
+    <rtept lat="35.00337" lon="135.780573">
+      <name>PokéLid 300</name>
+    </rtept>
+    <rtept lat="34.994784" lon="135.714323">
+      <name>PokéLid 301</name>
+    </rtept>
+    <rtept lat="35.014858" lon="135.782013">
+      <name>PokéLid 302</name>
+    </rtept>
+    <rtept lat="34.987804" lon="135.743538">
+      <name>PokéLid 303</name>
+    </rtept>
+    <rtept lat="34.890627" lon="135.809787">
+      <name>PokéLid 304</name>
+    </rtept>
+    <rtept lat="34.895547" lon="135.805962">
+      <name>PokéLid 305</name>
+    </rtept>
+    <rtept lat="34.892561" lon="135.784525">
+      <name>PokéLid 306</name>
+    </rtept>
+    <rtept lat="34.679788" lon="135.601221">
+      <name>PokéLid 307</name>
+    </rtept>
+    <rtept lat="34.66771" lon="135.63989">
+      <name>PokéLid 308</name>
+    </rtept>
+    <rtept lat="34.680678" lon="135.650788">
+      <name>PokéLid 309</name>
+    </rtept>
+    <rtept lat="34.667678" lon="135.626309">
+      <name>PokéLid 310</name>
+    </rtept>
+    <rtept lat="34.669486" lon="135.630586">
+      <name>PokéLid 311</name>
+    </rtept>
+    <rtept lat="34.601828" lon="135.009441">
+      <name>PokéLid 312</name>
+    </rtept>
+    <rtept lat="34.550436" lon="134.938094">
+      <name>PokéLid 313</name>
+    </rtept>
+    <rtept lat="34.482151" lon="134.873103">
+      <name>PokéLid 314</name>
+    </rtept>
+    <rtept lat="34.60189" lon="135.73917">
+      <name>PokéLid 315</name>
+    </rtept>
+    <rtept lat="34.60474" lon="135.7376">
+      <name>PokéLid 316</name>
+    </rtept>
+    <rtept lat="34.60827" lon="135.73769">
+      <name>PokéLid 317</name>
+    </rtept>
+    <rtept lat="34.60826" lon="135.73755">
+      <name>PokéLid 318</name>
+    </rtept>
+    <rtept lat="34.60983" lon="135.73529">
+      <name>PokéLid 319</name>
+    </rtept>
+    <rtept lat="34.212091" lon="135.583052">
+      <name>PokéLid 320</name>
+    </rtept>
+    <rtept lat="33.517997" lon="135.823074">
+      <name>PokéLid 321</name>
+    </rtept>
+    <rtept lat="33.668973" lon="135.902917">
+      <name>PokéLid 322</name>
+    </rtept>
+    <rtept lat="33.675779" lon="135.387056">
+      <name>PokéLid 323</name>
+    </rtept>
+    <rtept lat="34.2300173" lon="135.171405">
+      <name>PokéLid 324</name>
+    </rtept>
+    <rtept lat="35.265428" lon="134.226103">
+      <name>PokéLid 325</name>
+    </rtept>
+    <rtept lat="35.504584" lon="133.502093">
+      <name>PokéLid 326</name>
+    </rtept>
+    <rtept lat="35.441126" lon="133.379578">
+      <name>PokéLid 327</name>
+    </rtept>
+    <rtept lat="35.24192" lon="133.441049">
+      <name>PokéLid 328</name>
+    </rtept>
+    <rtept lat="35.383395" lon="133.458512">
+      <name>PokéLid 329</name>
+    </rtept>
+    <rtept lat="35.49924" lon="133.81794">
+      <name>PokéLid 330</name>
+    </rtept>
+    <rtept lat="35.590938" lon="134.321556">
+      <name>PokéLid 331</name>
+    </rtept>
+    <rtept lat="35.295841" lon="133.474089">
+      <name>PokéLid 332</name>
+    </rtept>
+    <rtept lat="35.506942" lon="133.661612">
+      <name>PokéLid 333</name>
+    </rtept>
+    <rtept lat="35.454272" lon="133.850116">
+      <name>PokéLid 334</name>
+    </rtept>
+    <rtept lat="35.409324" lon="133.894397">
+      <name>PokéLid 335</name>
+    </rtept>
+    <rtept lat="35.347474" lon="133.423398">
+      <name>PokéLid 336</name>
+    </rtept>
+    <rtept lat="35.170524" lon="133.31094">
+      <name>PokéLid 337</name>
+    </rtept>
+    <rtept lat="35.521481" lon="133.258356">
+      <name>PokéLid 338</name>
+    </rtept>
+    <rtept lat="35.539668" lon="134.237266">
+      <name>PokéLid 339</name>
+    </rtept>
+    <rtept lat="35.53395" lon="134.224478">
+      <name>PokéLid 340</name>
+    </rtept>
+    <rtept lat="35.343951" lon="134.400345">
+      <name>PokéLid 341</name>
+    </rtept>
+    <rtept lat="35.366456" lon="134.339426">
+      <name>PokéLid 342</name>
+    </rtept>
+    <rtept lat="35.456258" lon="133.361525">
+      <name>PokéLid 343</name>
+    </rtept>
+    <rtept lat="35.478166" lon="133.88401">
+      <name>PokéLid 344</name>
+    </rtept>
+    <rtept lat="34.88924" lon="132.07129">
+      <name>PokéLid 345</name>
+    </rtept>
+    <rtept lat="35.4330088" lon="132.629353">
+      <name>PokéLid 346</name>
+    </rtept>
+    <rtept lat="35.145782" lon="132.413128">
+      <name>PokéLid 347</name>
+    </rtept>
+    <rtept lat="36.17725248" lon="133.3302467">
+      <name>PokéLid 348</name>
+    </rtept>
+    <rtept lat="35.428407" lon="133.259012">
+      <name>PokéLid 349</name>
+    </rtept>
+    <rtept lat="34.43427" lon="133.81388">
+      <name>PokéLid 350</name>
+    </rtept>
+    <rtept lat="34.59556" lon="133.76888">
+      <name>PokéLid 351</name>
+    </rtept>
+    <rtept lat="34.59274" lon="133.77046">
+      <name>PokéLid 352</name>
+    </rtept>
+    <rtept lat="34.59829" lon="133.77029">
+      <name>PokéLid 353</name>
+    </rtept>
+    <rtept lat="33.958211" lon="130.948691">
+      <name>PokéLid 354</name>
+    </rtept>
+    <rtept lat="33.954627" lon="130.9416769">
+      <name>PokéLid 355</name>
+    </rtept>
+    <rtept lat="33.934094" lon="130.930909">
+      <name>PokéLid 356</name>
+    </rtept>
+    <rtept lat="33.935457" lon="130.929705">
+      <name>PokéLid 357</name>
+    </rtept>
+    <rtept lat="34.224106" lon="134.636196">
+      <name>PokéLid 358</name>
+    </rtept>
+    <rtept lat="34.181955" lon="134.601709">
+      <name>PokéLid 359</name>
+    </rtept>
+    <rtept lat="34.168084" lon="134.616371">
+      <name>PokéLid 360</name>
+    </rtept>
+    <rtept lat="34.250399" lon="133.917073">
+      <name>PokéLid 361</name>
+    </rtept>
+    <rtept lat="34.247395" lon="133.9327735">
+      <name>PokéLid 362</name>
+    </rtept>
+    <rtept lat="34.251174" lon="134.333457">
+      <name>PokéLid 363</name>
+    </rtept>
+    <rtept lat="34.125275" lon="133.655211">
+      <name>PokéLid 364</name>
+    </rtept>
+    <rtept lat="34.187735" lon="133.819896">
+      <name>PokéLid 365</name>
+    </rtept>
+    <rtept lat="34.173339" lon="133.871387">
+      <name>PokéLid 366</name>
+    </rtept>
+    <rtept lat="34.292014" lon="133.793951">
+      <name>PokéLid 367</name>
+    </rtept>
+    <rtept lat="34.268586" lon="134.134567">
+      <name>PokéLid 368</name>
+    </rtept>
+    <rtept lat="34.2687992" lon="133.6322219">
+      <name>PokéLid 369</name>
+    </rtept>
+    <rtept lat="34.455827" lon="133.975492">
+      <name>PokéLid 370</name>
+    </rtept>
+    <rtept lat="34.312992" lon="133.856292">
+      <name>PokéLid 371</name>
+    </rtept>
+    <rtept lat="34.321305" lon="134.173241">
+      <name>PokéLid 372</name>
+    </rtept>
+    <rtept lat="34.4708542" lon="134.2358695">
+      <name>PokéLid 373</name>
+    </rtept>
+    <rtept lat="34.272282" lon="133.757247">
+      <name>PokéLid 374</name>
+    </rtept>
+    <rtept lat="34.338888" lon="134.049052">
+      <name>PokéLid 375</name>
+    </rtept>
+    <rtept lat="34.482694" lon="134.187512">
+      <name>PokéLid 376</name>
+    </rtept>
+    <rtept lat="34.3134259" lon="133.8075257">
+      <name>PokéLid 377</name>
+    </rtept>
+    <rtept lat="34.22531" lon="133.7773">
+      <name>PokéLid 378</name>
+    </rtept>
+    <rtept lat="33.84106" lon="132.77024">
+      <name>PokéLid 379</name>
+    </rtept>
+    <rtept lat="33.84426" lon="132.74078">
+      <name>PokéLid 380</name>
+    </rtept>
+    <rtept lat="33.5043207" lon="133.9065445">
+      <name>PokéLid 381</name>
+    </rtept>
+    <rtept lat="33.5335561" lon="133.3712561">
+      <name>PokéLid 382</name>
+    </rtept>
+    <rtept lat="33.695608" lon="133.874784">
+      <name>PokéLid 383</name>
+    </rtept>
+    <rtept lat="33.56701662" lon="133.5431367">
+      <name>PokéLid 384</name>
+    </rtept>
+    <rtept lat="33.534367" lon="133.75346">
+      <name>PokéLid 385</name>
+    </rtept>
+    <rtept lat="32.922536" lon="132.83982">
+      <name>PokéLid 386</name>
+    </rtept>
+    <rtept lat="33.75877" lon="133.59448">
+      <name>PokéLid 387</name>
+    </rtept>
+    <rtept lat="33.325698" lon="134.195181">
+      <name>PokéLid 388</name>
+    </rtept>
+    <rtept lat="33.425249" lon="134.017781">
+      <name>PokéLid 389</name>
+    </rtept>
+    <rtept lat="33.561104" lon="133.129433">
+      <name>PokéLid 390</name>
+    </rtept>
+    <rtept lat="33.749067" lon="133.684166">
+      <name>PokéLid 391</name>
+    </rtept>
+    <rtept lat="32.767739" lon="132.627259">
+      <name>PokéLid 392</name>
+    </rtept>
+    <rtept lat="32.915754" lon="132.712575">
+      <name>PokéLid 393</name>
+    </rtept>
+    <rtept lat="33.39238098" lon="133.2926446">
+      <name>PokéLid 394</name>
+    </rtept>
+    <rtept lat="32.791142" lon="132.862367">
+      <name>PokéLid 395</name>
+    </rtept>
+    <rtept lat="33.543168839" lon="134.294958967">
+      <name>PokéLid 396</name>
+    </rtept>
+    <rtept lat="33.476856" lon="133.004184">
+      <name>PokéLid 397</name>
+    </rtept>
+    <rtept lat="33.47986" lon="133.99983">
+      <name>PokéLid 398</name>
+    </rtept>
+    <rtept lat="33.505199" lon="130.516571">
+      <name>PokéLid 399</name>
+    </rtept>
+    <rtept lat="33.513335" lon="130.515174">
+      <name>PokéLid 400</name>
+    </rtept>
+    <rtept lat="33.519356" lon="130.531372">
+      <name>PokéLid 401</name>
+    </rtept>
+    <rtept lat="33.884982" lon="130.876213">
+      <name>PokéLid 402</name>
+    </rtept>
+    <rtept lat="33.890528" lon="130.884609">
+      <name>PokéLid 403</name>
+    </rtept>
+    <rtept lat="33.871791" lon="130.807495">
+      <name>PokéLid 404</name>
+    </rtept>
+    <rtept lat="33.946285" lon="130.964119">
+      <name>PokéLid 405</name>
+    </rtept>
+    <rtept lat="33.957206" lon="130.96161">
+      <name>PokéLid 406</name>
+    </rtept>
+    <rtept lat="33.24900974" lon="130.3003128">
+      <name>PokéLid 407</name>
+    </rtept>
+    <rtept lat="33.25075645" lon="130.2989299">
+      <name>PokéLid 408</name>
+    </rtept>
+    <rtept lat="33.24833583" lon="130.3089011">
+      <name>PokéLid 409</name>
+    </rtept>
+    <rtept lat="32.641898" lon="128.847861">
+      <name>PokéLid 410</name>
+    </rtept>
+    <rtept lat="33.141048" lon="129.910858">
+      <name>PokéLid 411</name>
+    </rtept>
+    <rtept lat="33.0357304" lon="129.9194868">
+      <name>PokéLid 412</name>
+    </rtept>
+    <rtept lat="33.81196878" lon="129.6557033">
+      <name>PokéLid 413</name>
+    </rtept>
+    <rtept lat="32.851951" lon="130.042015">
+      <name>PokéLid 414</name>
+    </rtept>
+    <rtept lat="32.753712" lon="129.86735">
+      <name>PokéLid 415</name>
+    </rtept>
+    <rtept lat="32.933111" lon="129.958278">
+      <name>PokéLid 416</name>
+    </rtept>
+    <rtept lat="33.036768" lon="129.637485">
+      <name>PokéLid 417</name>
+    </rtept>
+    <rtept lat="33.163987" lon="129.724169">
+      <name>PokéLid 418</name>
+    </rtept>
+    <rtept lat="33.254897" lon="129.6589353">
+      <name>PokéLid 419</name>
+    </rtept>
+    <rtept lat="32.790222" lon="130.370593">
+      <name>PokéLid 420</name>
+    </rtept>
+    <rtept lat="32.986402" lon="129.112745">
+      <name>PokéLid 421</name>
+    </rtept>
+    <rtept lat="32.831977" lon="129.849052">
+      <name>PokéLid 422</name>
+    </rtept>
+    <rtept lat="34.202685" lon="129.289139">
+      <name>PokéLid 423</name>
+    </rtept>
+    <rtept lat="32.74085" lon="130.261106">
+      <name>PokéLid 424</name>
+    </rtept>
+    <rtept lat="31.9989753" lon="131.2537536">
+      <name>PokéLid 425</name>
+    </rtept>
+    <rtept lat="32.050305" lon="130.80595">
+      <name>PokéLid 426</name>
+    </rtept>
+    <rtept lat="32.679051" lon="131.210041">
+      <name>PokéLid 427</name>
+    </rtept>
+    <rtept lat="32.660643" lon="131.388639">
+      <name>PokéLid 428</name>
+    </rtept>
+    <rtept lat="32.4253924" lon="131.6277364">
+      <name>PokéLid 429</name>
+    </rtept>
+    <rtept lat="32.487021" lon="131.676733">
+      <name>PokéLid 430</name>
+    </rtept>
+    <rtept lat="32.191491" lon="131.528984">
+      <name>PokéLid 431</name>
+    </rtept>
+    <rtept lat="32.168382" lon="131.478378">
+      <name>PokéLid 432</name>
+    </rtept>
+    <rtept lat="31.95742" lon="131.12641">
+      <name>PokéLid 433</name>
+    </rtept>
+    <rtept lat="31.988591" lon="131.321916">
+      <name>PokéLid 434</name>
+    </rtept>
+    <rtept lat="31.36627" lon="131.332809">
+      <name>PokéLid 435</name>
+    </rtept>
+    <rtept lat="31.73375" lon="131.120309">
+      <name>PokéLid 436</name>
+    </rtept>
+    <rtept lat="32.431976" lon="131.467551">
+      <name>PokéLid 437</name>
+    </rtept>
+    <rtept lat="31.725213" lon="131.0661894">
+      <name>PokéLid 438</name>
+    </rtept>
+    <rtept lat="31.807505" lon="131.457839">
+      <name>PokéLid 439</name>
+    </rtept>
+    <rtept lat="32.509811" lon="131.331498">
+      <name>PokéLid 440</name>
+    </rtept>
+    <rtept lat="31.58793" lon="131.4017058">
+      <name>PokéLid 441</name>
+    </rtept>
+    <rtept lat="32.223238" lon="131.16329">
+      <name>PokéLid 442</name>
+    </rtept>
+    <rtept lat="32.684711" lon="131.801103">
+      <name>PokéLid 443</name>
+    </rtept>
+    <rtept lat="32.106625" lon="131.404508">
+      <name>PokéLid 444</name>
+    </rtept>
+    <rtept lat="32.458153" lon="131.153831">
+      <name>PokéLid 445</name>
+    </rtept>
+    <rtept lat="32.073902" lon="131.495719">
+      <name>PokéLid 446</name>
+    </rtept>
+    <rtept lat="32.707748" lon="131.305889">
+      <name>PokéLid 447</name>
+    </rtept>
+    <rtept lat="31.907234" lon="130.960187">
+      <name>PokéLid 448</name>
+    </rtept>
+    <rtept lat="32.115956" lon="131.532841">
+      <name>PokéLid 449</name>
+    </rtept>
+    <rtept lat="32.2609016" lon="131.5575768">
+      <name>PokéLid 450</name>
+    </rtept>
+    <rtept lat="31.229417" lon="130.651972">
+      <name>PokéLid 451</name>
+    </rtept>
+    <rtept lat="31.235444" lon="130.641389">
+      <name>PokéLid 452</name>
+    </rtept>
+    <rtept lat="31.231056" lon="130.644611">
+      <name>PokéLid 453</name>
+    </rtept>
+    <rtept lat="31.263889" lon="130.662917">
+      <name>PokéLid 454</name>
+    </rtept>
+    <rtept lat="31.236833" lon="130.642188">
+      <name>PokéLid 455</name>
+    </rtept>
+    <rtept lat="31.238278" lon="130.645">
+      <name>PokéLid 456</name>
+    </rtept>
+    <rtept lat="31.255278" lon="130.647639">
+      <name>PokéLid 457</name>
+    </rtept>
+    <rtept lat="31.228" lon="130.653028">
+      <name>PokéLid 458</name>
+    </rtept>
+    <rtept lat="31.237194" lon="130.642861">
+      <name>PokéLid 459</name>
+    </rtept>
+    <rtept lat="26.315733" lon="127.753613">
+      <name>PokéLid 460</name>
+    </rtept>
+    <rtept lat="26.28139" lon="127.732215">
+      <name>PokéLid 461</name>
+    </rtept>
+    <rtept lat="24.337418" lon="124.156947">
+      <name>PokéLid 462</name>
+    </rtept>
+    <rtept lat="26.13828" lon="127.661336">
+      <name>PokéLid 463</name>
+    </rtept>
+    <rtept lat="26.373985" lon="126.788928">
+      <name>PokéLid 464</name>
+    </rtept>
+    <rtept lat="24.734962" lon="125.263088">
+      <name>PokéLid 465</name>
+    </rtept>
+    <rtept lat="26.691694" lon="127.877972">
+      <name>PokéLid 466</name>
+    </rtept>
+    <rtept lat="26.587352" lon="127.985744">
+      <name>PokéLid 467</name>
+    </rtept>
+    <rtept lat="26.21641" lon="127.68942">
+      <name>PokéLid 468</name>
+    </rtept>
+    <rtept lat="26.22005" lon="127.71657">
+      <name>PokéLid 469</name>
+    </rtept>
+    <rtept lat="26.169111" lon="127.827083">
+      <name>PokéLid 470</name>
+    </rtept>
+    <rtept lat="26.32766" lon="127.803001">
+      <name>PokéLid 471</name>
+    </rtept>
+    <rtept lat="26.14914" lon="127.34735">
+      <name>PokéLid 472</name>
+    </rtept>
+    <rtept lat="26.15755646" lon="127.656121">
+      <name>PokéLid 473</name>
+    </rtept>
+    <rtept lat="26.245559" lon="127.687899">
+      <name>PokéLid 474</name>
+    </rtept>
+    <rtept lat="26.436181" lon="127.826113">
+      <name>PokéLid 475</name>
+    </rtept>
+    <rtept lat="26.227878" lon="127.301424">
+      <name>PokéLid 476</name>
+    </rtept>
+  </rte>
+  <rte>
+    <name>Lapras · Sendai</name>
+    <desc>Miyagi, Japan</desc>
+    <type>stamp</type>
+    <extensions>
+      <pg:route id="lapras" points="8" />
+    </extensions>
+    <rtept lat="38.252923" lon="140.856487">
+      <name>PokéStop 1</name>
+    </rtept>
+    <rtept lat="38.265269" lon="140.865583">
+      <name>PokéStop 2</name>
+    </rtept>
+    <rtept lat="38.302783" lon="140.988342">
+      <name>PokéStop 3</name>
+    </rtept>
+    <rtept lat="38.258723" lon="140.879001">
+      <name>PokéStop 4</name>
+    </rtept>
+    <rtept lat="38.421399" lon="141.305331">
+      <name>PokéStop 5</name>
+    </rtept>
+    <rtept lat="38.002474" lon="140.617135">
+      <name>PokéStop 6</name>
+    </rtept>
+    <rtept lat="38.369699" lon="141.062873">
+      <name>PokéStop 7</name>
+    </rtept>
+    <rtept lat="38.225428" lon="140.726971">
+      <name>PokéStop 8</name>
+    </rtept>
+  </rte>
+  <rte>
+    <name>Hawlucha</name>
+    <desc>Mexico City, Mexico</desc>
+    <type>stamp</type>
+    <extensions>
+      <pg:route id="hawlucha" points="8" />
+    </extensions>
+    <rtept lat="19.435033" lon="-99.141348" />
+    <rtept lat="19.432514" lon="-99.132042" />
+    <rtept lat="19.425921" lon="-99.18578" />
+    <rtept lat="19.425134" lon="-99.17162" />
+    <rtept lat="19.349138" lon="-99.163526" />
+    <rtept lat="19.415811" lon="-99.195989" />
+    <rtept lat="19.377789" lon="-99.179113" />
+    <rtept lat="19.440694" lon="-99.204698" />
+  </rte>
+  <rte>
+    <name>Lake St. Clair Metropark</name>
+    <desc>Harrison Township, Michigan</desc>
+    <type>walk</type>
+    <extensions>
+      <pg:route id="lake" points="122" />
+    </extensions>
+    <rtept lat="42.565138" lon="-82.785332" />
+    <rtept lat="42.565079" lon="-82.785859" />
+    <rtept lat="42.565449" lon="-82.786178" />
+    <rtept lat="42.566078" lon="-82.786154" />
+    <rtept lat="42.566379" lon="-82.786346" />
+    <rtept lat="42.566879" lon="-82.786576" />
+    <rtept lat="42.567186" lon="-82.786737" />
+    <rtept lat="42.56811" lon="-82.787189" />
+    <rtept lat="42.568731" lon="-82.788592" />
+    <rtept lat="42.569154" lon="-82.788891" />
+    <rtept lat="42.570048" lon="-82.789496" />
+    <rtept lat="42.570384" lon="-82.790367" />
+    <rtept lat="42.570712" lon="-82.79088" />
+    <rtept lat="42.571642" lon="-82.791309" />
+    <rtept lat="42.570911" lon="-82.792684" />
+    <rtept lat="42.571694" lon="-82.792231" />
+    <rtept lat="42.571779" lon="-82.792463" />
+    <rtept lat="42.571923" lon="-82.792886" />
+    <rtept lat="42.572095" lon="-82.793286" />
+    <rtept lat="42.572344" lon="-82.793547" />
+    <rtept lat="42.57217" lon="-82.793834" />
+    <rtept lat="42.571883" lon="-82.793396" />
+    <rtept lat="42.571684" lon="-82.794303" />
+    <rtept lat="42.572722" lon="-82.794626" />
+    <rtept lat="42.572414" lon="-82.794878" />
+    <rtept lat="42.572153" lon="-82.7949" />
+    <rtept lat="42.57159" lon="-82.795327" />
+    <rtept lat="42.572082" lon="-82.795735" />
+    <rtept lat="42.572454" lon="-82.795684" />
+    <rtept lat="42.572586" lon="-82.796198" />
+    <rtept lat="42.573676" lon="-82.795568" />
+    <rtept lat="42.573571" lon="-82.796551" />
+    <rtept lat="42.573534" lon="-82.797554" />
+    <rtept lat="42.57304" lon="-82.797385" />
+    <rtept lat="42.572603" lon="-82.797373" />
+    <rtept lat="42.572043" lon="-82.797348" />
+    <rtept lat="42.572788" lon="-82.797781" />
+    <rtept lat="42.573198" lon="-82.798092" />
+    <rtept lat="42.573754" lon="-82.798681" />
+    <rtept lat="42.573502" lon="-82.799053" />
+    <rtept lat="42.572829" lon="-82.79967" />
+    <rtept lat="42.572636" lon="-82.7994" />
+    <rtept lat="42.572616" lon="-82.79865" />
+    <rtept lat="42.57241" lon="-82.799025" />
+    <rtept lat="42.571929" lon="-82.799601" />
+    <rtept lat="42.571802" lon="-82.79999" />
+    <rtept lat="42.573292" lon="-82.801462" />
+    <rtept lat="42.571227" lon="-82.803839" />
+    <rtept lat="42.571363" lon="-82.804631" />
+    <rtept lat="42.571185" lon="-82.805025" />
+    <rtept lat="42.571216" lon="-82.805677" />
+    <rtept lat="42.572035" lon="-82.805613" />
+    <rtept lat="42.571944" lon="-82.806582" />
+    <rtept lat="42.572422" lon="-82.806131" />
+    <rtept lat="42.572604" lon="-82.80632" />
+    <rtept lat="42.573273" lon="-82.80637" />
+    <rtept lat="42.573882" lon="-82.805656" />
+    <rtept lat="42.573738" lon="-82.805114" />
+    <rtept lat="42.574881" lon="-82.803409" />
+    <rtept lat="42.574704" lon="-82.802214" />
+    <rtept lat="42.574459" lon="-82.802036" />
+    <rtept lat="42.574827" lon="-82.801708" />
+    <rtept lat="42.57478" lon="-82.801391" />
+    <rtept lat="42.575586" lon="-82.800987" />
+    <rtept lat="42.57629" lon="-82.800657" />
+    <rtept lat="42.576468" lon="-82.801242" />
+    <rtept lat="42.576694" lon="-82.802307" />
+    <rtept lat="42.577461" lon="-82.802816" />
+    <rtept lat="42.57616" lon="-82.804854" />
+    <rtept lat="42.576114" lon="-82.80521" />
+    <rtept lat="42.5761" lon="-82.805623" />
+    <rtept lat="42.576525" lon="-82.810192" />
+    <rtept lat="42.581702" lon="-82.809737" />
+    <rtept lat="42.582032" lon="-82.809858" />
+    <rtept lat="42.581605" lon="-82.808562" />
+    <rtept lat="42.578675" lon="-82.805687" />
+    <rtept lat="42.577933" lon="-82.805866" />
+    <rtept lat="42.577828" lon="-82.805326" />
+    <rtept lat="42.578513" lon="-82.80496" />
+    <rtept lat="42.578557" lon="-82.803807" />
+    <rtept lat="42.578441" lon="-82.803268" />
+    <rtept lat="42.580889" lon="-82.803724" />
+    <rtept lat="42.58091" lon="-82.794886" />
+    <rtept lat="42.5811" lon="-82.796023" />
+    <rtept lat="42.579971" lon="-82.797119" />
+    <rtept lat="42.579501" lon="-82.797262" />
+    <rtept lat="42.579204" lon="-82.798069" />
+    <rtept lat="42.579404" lon="-82.798573" />
+    <rtept lat="42.57833" lon="-82.798442" />
+    <rtept lat="42.578376" lon="-82.800384" />
+    <rtept lat="42.577205" lon="-82.801561" />
+    <rtept lat="42.577173" lon="-82.801013" />
+    <rtept lat="42.576583" lon="-82.799572" />
+    <rtept lat="42.577176" lon="-82.794123" />
+    <rtept lat="42.577513" lon="-82.793552" />
+    <rtept lat="42.574256" lon="-82.794868" />
+    <rtept lat="42.574225" lon="-82.793757" />
+    <rtept lat="42.573745" lon="-82.794105" />
+    <rtept lat="42.57328" lon="-82.79306" />
+    <rtept lat="42.572884" lon="-82.792402" />
+    <rtept lat="42.571695" lon="-82.79018" />
+    <rtept lat="42.570945" lon="-82.788767" />
+    <rtept lat="42.569955" lon="-82.78893" />
+    <rtept lat="42.569749" lon="-82.788186" />
+    <rtept lat="42.569999" lon="-82.78798" />
+    <rtept lat="42.569363" lon="-82.787091" />
+    <rtept lat="42.568988" lon="-82.786914" />
+    <rtept lat="42.568041" lon="-82.785574" />
+    <rtept lat="42.567534" lon="-82.784733" />
+    <rtept lat="42.567038" lon="-82.784427" />
+    <rtept lat="42.56673" lon="-82.784834" />
+    <rtept lat="42.566424" lon="-82.785003" />
+    <rtept lat="42.566608" lon="-82.783609" />
+    <rtept lat="42.566289" lon="-82.783451" />
+    <rtept lat="42.565415" lon="-82.78328" />
+    <rtept lat="42.564945" lon="-82.785099" />
+    <rtept lat="42.563886" lon="-82.783874" />
+    <rtept lat="42.563905" lon="-82.784292" />
+    <rtept lat="42.563998" lon="-82.784672" />
+    <rtept lat="42.564003" lon="-82.7851" />
+    <rtept lat="42.564321" lon="-82.78522" />
+    <rtept lat="42.564546" lon="-82.78542" />
+  </rte>
+</gpx>

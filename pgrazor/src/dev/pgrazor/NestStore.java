@@ -15,7 +15,6 @@ import dev.pgrazor.NestCatalog.Report;
 
 /** All calls run on the directory's serial worker. Only the current profile's imports are writable. */
 final class NestStore {
-    static final String ASSET = "pgrazor/tours/nests.gpx";
     static final String FILE = "pgrazor-nests-v1.gpx";
     final List<Report> personal;
     final String notice;

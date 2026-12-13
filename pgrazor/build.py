@@ -16,7 +16,7 @@ def source_fingerprints(root):
     paths = [*sorted((root/'src').rglob('*.java')), root/'VERSION', root/'AndroidManifest.xml']
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
-def nest_repository():
+def gpx_repository():
     """Select the public catalog at build time. Player input cannot change the host or path."""
     repo = os.environ.get('GITHUB_REPOSITORY')
     if not repo:
@@ -62,7 +62,7 @@ def map_icon_assets():
 def tour_assets():
     source = ROOT / 'assets/tours'
     assets = {}
-    for name in ('rallies.json', 'community.json', 'nests.gpx', 'GO-Dex-LICENSE.txt'):
+    for name in ('rallies.json', 'community.gpx', 'nests.gpx', 'GO-Dex-LICENSE.txt'):
         path = source / name
         if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
             raise ValueError('Missing or invalid tour asset: ' + name)
@@ -137,7 +137,7 @@ def main():
     classes=BUILD/('compile-'+uuid.uuid4().hex[:12]); classes.mkdir()
     version_source = classes/'BuildVersion.java'
     version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version
-                              + '"; static final String NEST_REPOSITORY = "' + nest_repository() + '"; }\n', encoding='utf-8')
+                              + '"; static final String GPX_REPOSITORY = "' + gpx_repository() + '"; }\n', encoding='utf-8')
     run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*sorted((ROOT/'src').rglob('*.java')))
     for name in ['PreviewActivity','BootstrapProvider','LogActivity','LogExport','Control','Pad','MotionEngine','RuntimeAbi','MapProjection','WorldMapDialog','SavedPlaces','LocationState','CameraSteering','CameraHeadingState']:
         if not (classes/f'dev/pgrazor/{name}.class').is_file():

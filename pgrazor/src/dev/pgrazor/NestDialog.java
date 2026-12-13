@@ -34,6 +34,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+import dev.pgrazor.NestCatalog.Edition;
 import dev.pgrazor.NestCatalog.Report;
 
 /** Offline-first directory. Opening it directly never acquires the Nearby reader or feed leases. */
@@ -57,19 +58,20 @@ final class NestDialog extends BaseAdapter {
     private List<Report> ordered;
     private int generation;
     private NestStore store;
-    private final NestLibrary library;
-    private NestLibrary.State directory;
+    private static final GpxPublisher<Edition> NESTS = new GpxPublisher<>("nests",Edition::update);
+    private final GpxPublisher<Edition> library;
+    private GpxPublisher.State<Edition> directory;
     private Runnable detach;
     private boolean bonus, picking, busy;
     private int scope;
 
-    static void show(Activity activity) { show(activity,NestLibrary.INSTANCE); }
+    static void show(Activity activity) { show(activity,NESTS); }
 
-    static void show(Activity activity, NestLibrary library) {
+    static void show(Activity activity, GpxPublisher<Edition> library) {
         if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) new NestDialog(activity,library).dialog.show();
     }
 
-    private NestDialog(Activity activity, NestLibrary library) {
+    private NestDialog(Activity activity, GpxPublisher<Edition> library) {
         this.library = library;
         this.activity = activity; ui = MapTheme.wrap(activity); app = activity.getApplicationContext();
         feeds = NearbyFeeds.get(activity); feeds.reloadTargets();
@@ -150,10 +152,14 @@ final class NestDialog extends BaseAdapter {
         }
     }
 
+    private List<Report> reports() {
+        return directory.edition == null ? Collections.emptyList() : directory.edition.reports;
+    }
+
     private void rebuild() {
         if (store == null || directory == null) return;
         int request = ++generation;
-        List<Report> published = directory.reports(), personal = store.personal;
+        List<Report> published = reports(), personal = store.personal;
         double lat = Control.engine.latitude, lon = Control.engine.longitude;
         IO.execute(() -> {
             List<Ranked> ranked = new ArrayList<>();
@@ -204,7 +210,7 @@ final class NestDialog extends BaseAdapter {
 
     private boolean current(Report report) {
         if (!dialog.isShowing()) return false;
-        for (Report r : NestCatalog.visible(directory.reports(),store.personal,System.currentTimeMillis()))
+        for (Report r : NestCatalog.visible(reports(),store.personal,System.currentTimeMillis()))
             if (r.same(report)) return true;
         note("This report is no longer current."); rebuild(); return false;
     }
@@ -267,7 +273,7 @@ final class NestDialog extends BaseAdapter {
 
     private void review(Uri uri) {
         NestStore current = store;
-        List<Report> published = directory.reports();
+        List<Report> published = reports();
         start("Checking reports…");
         IO.execute(() -> {
             try {

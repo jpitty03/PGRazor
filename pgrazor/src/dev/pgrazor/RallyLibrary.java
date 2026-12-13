@@ -14,7 +14,6 @@ import java.net.URL;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -34,10 +33,9 @@ final class RallyLibrary {
 
     static final class Edition {
         final RallyCatalog catalog;
-        final List<RallyCatalog.Tour> community;
         final String status;
-        Edition(RallyCatalog catalog, List<RallyCatalog.Tour> community, String status) {
-            this.catalog = catalog; this.community = community; this.status = status;
+        Edition(RallyCatalog catalog, String status) {
+            this.catalog = catalog; this.status = status;
         }
         String label() {
             return catalog == null ? "GO Dex unavailable" : "GO Dex · " + catalog.updated + " · " + status;
@@ -70,10 +68,7 @@ final class RallyLibrary {
     interface Source { byte[] download() throws IOException; }
 
     static void load(Context app, Source source) {
-        List<RallyCatalog.Tour> community = Collections.emptyList();
         RallyCatalog local = null;
-        try { community = RallyCatalog.community(asset(app, "community.json")); }
-        catch (IOException | RuntimeException ignored) {}
         try { local = RallyCatalog.parse(asset(app, "rallies.json")); }
         catch (IOException | RuntimeException ignored) {}
         try {
@@ -85,18 +80,18 @@ final class RallyLibrary {
             } catch (IOException | RuntimeException ignored) {}
             long age = System.currentTimeMillis() - cache.getBaseFile().lastModified();
             if (cached && age >= 0 && age < CHECK_MS) {
-                publish(new Edition(local, community, "Saved copy"), CHECK_MS - age);
+                publish(new Edition(local, "Saved copy"), CHECK_MS - age);
                 return;
             }
-            publish(new Edition(local, community, "Checking for updates…"), 0);
+            publish(new Edition(local, "Checking for updates…"), 0);
             byte[] data = source.download();
             RallyCatalog fresh = validated(data, local);
             FileOutputStream out = cache.startWrite();
             try { out.write(data); cache.finishWrite(out); }
             catch (IOException | RuntimeException failed) { cache.failWrite(out); throw failed; }
-            publish(new Edition(fresh, community, "Checked"), CHECK_MS);
+            publish(new Edition(fresh, "Checked"), CHECK_MS);
         } catch (IOException | RuntimeException unavailable) {
-            publish(new Edition(local, community, "Offline copy"), RETRY_MS);
+            publish(new Edition(local, "Offline copy"), RETRY_MS);
         }
     }
 

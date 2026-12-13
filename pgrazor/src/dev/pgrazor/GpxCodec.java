@@ -114,7 +114,7 @@ public final class GpxCodec {
         out.flush();
     }
 
-    private static byte[] readBounded(InputStream in) throws IOException {
+    static byte[] readBounded(InputStream in) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         long total = 0;
@@ -324,7 +324,7 @@ public final class GpxCodec {
         }
     }
 
-    private static double[] coordinate(String latText, String lonText) throws IOException {
+    static double[] coordinate(String latText, String lonText) throws IOException {
         if (latText == null || lonText == null) throw new IOException("A point is missing its latitude or longitude.");
         double lat, lon;
         try {

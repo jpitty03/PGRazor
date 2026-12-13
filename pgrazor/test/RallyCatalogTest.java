@@ -18,6 +18,41 @@ public final class RallyCatalogTest {
         try { RallyCatalog.parse(source.getBytes(StandardCharsets.UTF_8)); throw new AssertionError("Bad feed accepted"); }
         catch (IOException expected) {}
     }
+    private static SharedRoutes update(String xml,SharedRoutes previous,long now) throws Exception {
+        return SharedRoutes.update(xml.getBytes(StandardCharsets.UTF_8),previous,now);
+    }
+
+    private static void testShared() throws Exception {
+        String header = "<gpx version='1.1' xmlns='http://www.topografix.com/GPX/1/1' xmlns:p='urn:pgrazor:routes:1'>"
+            + "<metadata><time>2026-10-01T00:00:00Z</time><extensions><p:library routes='1'/></extensions></metadata>";
+        String route = "<rte><name>Tour</name><desc>City</desc><type>stamp</type><extensions>"
+            + "<p:route id='city' points='2' starts='2026-10-01' ends='2026-10-03'/></extensions>"
+            + "<rtept lat='1' lon='2'><name>A &amp; B</name></rtept><rtept lat='0' lon='0'/></rte>";
+        String xml = header + route + "</gpx>";
+        long now = java.time.Instant.parse("2026-10-02T12:00:00Z").toEpochMilli();
+        SharedRoutes first = update(xml,null,now);
+        Tour tour = first.tours.get(0);
+        check(tour.all.stops.get(0).name.equals("A & B") && tour.all.stops.get(1).name.equals("Stop 2"),"Stop names");
+        check(tour.listed(tour.start) && tour.listed(tour.end) && !tour.listed(tour.end.plusDays(1)),"Inclusive end");
+        check(update(xml.replace("stamp","walk"),null,now).tours.get(0).rule.equals("walk"),"Walking route");
+        check(update(xml.replace("T00","T01").replace("Tour","Corrected"),first,now).tours.get(0).name.equals("Corrected"),"Correction");
+        for (String bad : new String[]{xml.replace("1' lon","91' lon"),xml.replace("lon='2'","lon='NaN'"),
+            xml.replace("points='2'","points='3'"),xml.replace("routes='1'","routes='0'"),xml.replace("stamp","other"),
+            xml.replace("10-03","09-30"),xml.replace("10-03","02-30"),xml.replace("T00","T99"),xml.replace("10-01T","10-04T"),
+            xml.replace("routes:1","routes:2"),xml.replace("id='city'","id='?'"),xml.replace("<desc>City</desc>",""),
+            xml.replace(route,route+route).replace("routes='1'","routes='2'"),xml.substring(0,xml.length()/2),
+            "<!DOCTYPE gpx>"+xml,xml.replace("<name>Tour","<name>Extra</name><name>Tour")}) {
+            try { update(bad,null,now); throw new AssertionError("Invalid GPX accepted"); }
+            catch (IOException expected) {}
+        }
+        String empty = header.replace("routes='1'","routes='0'").replace("T00","T01") + "</gpx>";
+        SharedRoutes withdrawn = update(empty,first,now);
+        check(withdrawn.tours.isEmpty(),"Withdrawal");
+        for (String bad : new String[]{xml,xml.replace("T00","T01")}) {
+            try { update(bad,withdrawn,now); throw new AssertionError("Stale or conflicting GPX accepted"); }
+            catch (IOException expected) {}
+        }
+    }
     public static void main(String[] args) throws Exception {
         byte[] data = Files.readAllBytes(Paths.get(args[0], "rallies.json"));
         RallyCatalog catalog = RallyCatalog.parse(data);
@@ -38,10 +73,18 @@ public final class RallyCatalogTest {
             }
         }
         check(catalog.updated.equals(LocalDate.parse("2026-12-11")) && catalog.tours.size() == 8 && stops == 524, "Review changed snapshot");
-        List<Tour> local = RallyCatalog.community(Files.readAllBytes(Paths.get(args[0], "community.json")));
-        check(local.size() == 4 && local.get(0).all.stops.size() == 516 && local.get(1).all.stops.size() == 8
-            && local.get(2).all.stops.size() == 8 && local.get(3).all.stops.size() == 122, "Community files");
-        check(local.get(3).rule.equals("walk"), "Lake is a walking route");
+        byte[] shared = Files.readAllBytes(Paths.get(args[0],"community.gpx"));
+        SharedRoutes edition = SharedRoutes.update(shared,null,System.currentTimeMillis());
+        List<Tour> local = edition.tours;
+        List<GpxRoute> drafts = GpxCodec.read(new ByteArrayInputStream(shared),"GPX");
+        check(drafts.size() == local.size(),"GPX route count");
+        for (int i = 0; i < local.size(); i++) {
+            Tour t = local.get(i);
+            check(t.community() && drafts.get(i).name.equals(t.name)
+                && Arrays.deepEquals(drafts.get(i).points(),t.all.points()),"GPX compatibility");
+        }
+        check(SharedRoutes.update(shared,edition,edition.published) == edition,"Stable cached library");
+        testShared();
         Stop isolated = new Stop("A", "", 0, -.01), b = new Stop("B", "", 0, .011), c = new Stop("C", "", 0, .012);
         Group g = new Group("fixture", Arrays.asList(isolated, b, c));
         check(g.closestPair(0, 0).stops.equals(Arrays.asList(b, c)), "Shortest two-leg trip beats nearest first");

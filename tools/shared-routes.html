@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGRazor · Shared GPX</title>
+<style>
+*{box-sizing:border-box}
+body{margin:36px auto;padding:0 18px;max-width:940px;background:#f4f7f8;color:#192d33;font:16px/1.5 system-ui}
+header,footer,.line{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+header{justify-content:space-between}h1,h2{letter-spacing:-.03em;margin:0}h1{font-size:30px}h2{font-size:20px}
+strong{color:#006b54}p,small{color:#52676c}code{overflow-wrap:anywhere}
+article{margin:14px 0;padding:16px;border:1px solid #d2dedf;background:white;border-radius:12px}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:12px;margin-top:14px}
+label{font-size:14px;font-weight:600}
+input,select,button{font:inherit;border:1px solid #b7caca;border-radius:7px;background:white;color:inherit;padding:9px}
+input,select{display:block;width:100%;min-width:0;font-size:16px;font-weight:400;margin-top:4px}
+button{cursor:pointer;font-weight:600;min-height:44px}button:hover:enabled{border-color:#007458}
+button:disabled{opacity:.5;cursor:default}
+.primary{background:#006b54;border-color:#006b54;color:white}
+.line small{flex:1;min-width:130px;overflow-wrap:anywhere}
+output{display:block;color:#006b54;margin-top:12px}output.bad{color:#9f3429}
+footer{border-top:1px solid #d2dedf;padding:16px 0;margin-top:18px}
+</style>
+<header><div><strong>PGRazor / Release tools</strong><h1>Shared GPX</h1></div><button id="save" class="primary" disabled>Download community.gpx</button></header>
+<p>Open the current <b>community.gpx</b> before adding routes. Each download contains the whole library. This page works offline and keeps your changes only until you close it.</p>
+<div class="line">
+<button id="open">Open library</button><input hidden style="display:none" type="file" id="library" accept=".gpx">
+<button id="add">Add GPX files</button><input hidden style="display:none" type="file" id="files" multiple accept=".gpx">
+</div>
+<output id="status" role="status"></output>
+<footer><h2 id="summary">No routes loaded</h2></footer>
+<div id="rows"></div>
+<p>Stamp routes appear in both libraries. Walks appear only in Route library. Optional dates include both days. Confirm the route and place before publishing. The downloaded file goes in <code>pgrazor/assets/tours/community.gpx</code> on <code>main</code>.</p>
+<template id="row">
+ <article>
+  <div class="line"><small></small><button>Remove</button></div>
+  <div class="fields">
+   <label>Route name<input name="title" maxlength="80" required></label>
+   <label>City or region<input name="place" maxlength="160" required></label>
+   <label>Show in<select name="kind"><option value="walk">Walks only</option><option value="stamp">Stamp rallies and walks</option></select></label>
+  </div>
+  <div class="fields">
+   <label>First day (optional)<input name="starts" type="date"></label>
+   <label>Last day (optional)<input name="ends" type="date"></label>
+  </div>
+ </article>
+</template>
+<script>
+const get=id=>document.getElementById(id)
+const gpx='http://www.topografix.com/GPX/1/1',ns='urn:pgrazor:routes:1',maxBytes=2*1024*1024
+let routes=[],previous=0,busy=false
+function check(ok,message){if(!ok)throw Error(message)}
+function status(message,bad=false){get('status').className=bad?'bad':'';get('status').textContent=message}
+function label(text,max){
+ const s=text.trim()
+ check(s.length&&s.length<=max&&!/[\p{Cc}\p{Cf}]/u.test(s),'Use a plain name of up to '+max+' characters.')
+ return s
+}
+const escapeXml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+function children(el,tag,uri=el?.namespaceURI){
+ return el?Array.from(el.children).filter(c=>c.namespaceURI===uri&&c.localName===tag):[]
+}
+function one(el,tag,uri){
+ const all=children(el,tag,uri)
+ check(all.length<=1,'Repeated '+tag+' element.')
+ return all[0]
+}
+const field=(el,key)=>one(el,key)?.textContent.trim()||''
+function point(el){
+ function coord(name,range){
+  const s=el.getAttribute(name)?.trim()
+  check(s&&/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(s)&&Math.abs(+s)<=range,'Check GPX coordinates.')
+  return s
+ }
+ const name=field(el,'name')
+ return {lat:coord('lat',90),lon:coord('lon',180),name:name?label(name,180):''}
+}
+function limits(rows){
+ check(rows.length<=100&&rows.reduce((n,r)=>n+r.points.length,0)<=10000,'Limit the library to 100 routes and 10,000 total stops.')
+ for(const r of rows)check(r.points.length>0&&r.points.length<=5000,'Use 1–5000 stops per route.')
+}
+function validate(r){
+ check(/^[a-z0-9-]{1,80}$/.test(r.id),'Invalid route ID.')
+ label(r.title,80);label(r.place,160)
+ check(['stamp','walk'].includes(r.kind),'Choose a route type.')
+ for(const day of [r.starts,r.ends])if(day){
+  const d=new Date(day+'T00:00:00Z')
+  check(/^\d{4}-\d\d-\d\d$/.test(day)&&Number.isFinite(+d)&&d.toISOString().startsWith(day+'T'),'Invalid route date.')
+ }
+ check(!r.ends||!r.starts||r.starts<=r.ends,'The last day must follow or match the first day.')
+}
+async function read(file){
+ check(file.size<=maxBytes,'GPX files must be 2 MB or less.')
+ const text=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer())
+ check(!/<!DOCTYPE/i.test(text),'Unsupported GPX declaration.')
+ const root=new DOMParser().parseFromString(text,'application/xml').documentElement
+ check(root.localName==='gpx'&&!root.querySelector('parsererror')&&[null,gpx,gpx.slice(0,-1)+'0'].includes(root.namespaceURI),'Invalid GPX file.')
+ return root
+}
+function unpack(root){
+ const metadata=one(root,'metadata')
+ const info=one(one(metadata,'extensions'),'library',ns)
+ const time=field(metadata,'time'),published=Date.parse(time)
+ check(info&&root.namespaceURI===gpx&&root.getAttribute('version')==='1.1','Open community.gpx here. Use Add GPX files for ordinary routes.')
+ check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(time)&&published>0&&published<=Date.now()&&new Date(published).toISOString()===time.replace('Z','.000Z'),'Invalid publication time.')
+ const ids=new Set()
+ const rows=children(root,'rte').map(el=>{
+  const tag=one(one(el,'extensions'),'route',ns)
+  const points=children(el,'rtept').map(point)
+  check(tag&&tag.getAttribute('points')===String(points.length),'Missing GPX stops.')
+  const id=tag.getAttribute('id')
+  check(id&&!ids.has(id),'Missing or duplicate route ID.')
+  ids.add(id)
+  const r={id,title:field(el,'name'),place:field(el,'desc'),kind:field(el,'type'),starts:tag.getAttribute('starts')||'',ends:tag.getAttribute('ends')||'',points}
+  validate(r)
+  return r
+ })
+ check(info.getAttribute('routes')===String(rows.length)&&!root.querySelector('wpt,trk'),'Incomplete route library.')
+ limits(rows)
+ return {rows,published}
+}
+function additions(root,file,ids){
+ check(!root.getElementsByTagNameNS(ns,'*').length,'Use Open library for community.gpx.')
+ check(!root.getElementsByTagNameNS('urn:pgrazor:nests:1','*').length,'Keep nest reports in the Nests editor.')
+ const parts=[],fallback=file.name.replace(/(?:\.gpx)+$/i,'')
+ function append(el,points){
+  if(!points.length)return
+  const title=field(el,'name')||fallback
+  const base=title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,68)||'route'
+  let id=base,n=2
+  while(ids.has(id))id=base+'-'+n++
+  ids.add(id)
+  parts.push({id,title:title.slice(0,80),place:'',kind:'walk',starts:'',ends:'',points:points.map(point)})
+ }
+ for(const el of root.children)if(el.namespaceURI===root.namespaceURI){
+  if(el.localName==='rte')append(el,children(el,'rtept'))
+  if(el.localName==='trk')for(const segment of children(el,'trkseg'))append(el,children(segment,'trkpt'))
+ }
+ if(!parts.length)append(one(root,'metadata'),children(root,'wpt'))
+ check(parts.length,'No GPX points found in '+file.name)
+ return parts
+}
+function pack(rows,time){
+ limits(rows)
+ const lines=['<?xml version="1.0" encoding="UTF-8"?>',
+  '<gpx version="1.1" creator="PGRazor" xmlns="'+gpx+'" xmlns:pg="'+ns+'">',
+  '  <metadata>','    <time>'+time+'</time>','    <extensions>','      <pg:library routes="'+rows.length+'" />','    </extensions>','  </metadata>']
+ rows.forEach((r,i)=>{
+  try{validate(r)}catch(e){throw Error('Route '+(i+1)+' · '+e.message)}
+  const dates=['starts','ends'].filter(k=>r[k]).map(k=>' '+k+'="'+r[k]+'"').join('')
+  lines.push('  <rte>','    <name>'+escapeXml(r.title.trim())+'</name>','    <desc>'+escapeXml(r.place.trim())+'</desc>',
+   '    <type>'+r.kind+'</type>','    <extensions>','      <pg:route id="'+r.id+'" points="'+r.points.length+'"'+dates+' />','    </extensions>')
+  for(const p of r.points){
+   const tag='    <rtept lat="'+p.lat+'" lon="'+p.lon+'"'
+   if(p.name)lines.push(tag+'>','      <name>'+escapeXml(p.name)+'</name>','    </rtept>')
+   else lines.push(tag+' />')
+  }
+  lines.push('  </rte>')
+ })
+ lines.push('</gpx>','')
+ const file=new Blob([lines.join('\n')],{type:'application/gpx+xml'})
+ check(file.size<=maxBytes,'The combined GPX exceeds 2 MB.')
+ return file
+}
+function render(){
+ get('rows').replaceChildren()
+ get('summary').textContent=routes.length+' routes · '+routes.reduce((n,r)=>n+r.points.length,0)+' stops'
+ get('save').disabled=!previous&&!routes.length
+ for(const [i,r] of routes.entries()){
+  const row=get('row').content.cloneNode(true)
+  const n=new Set(r.points.map(p=>+p.lat+','+ +p.lon)).size
+  row.querySelector('small').textContent=(i+1)+' · '+r.points.length+' stops'+(n===r.points.length?'':' · '+(r.points.length-n)+' repeated')+' · '+r.id
+  for(const input of row.querySelectorAll('[name]')){
+   input.value=r[input.name]
+   input.oninput=()=>{r[input.name]=input.value}
+  }
+  row.querySelector('button').onclick=()=>{if(confirm('Remove '+r.title+' from this list?')){routes.splice(i,1);render()}}
+  get('rows').append(row)
+ }
+}
+async function load(input,replace){
+ if(busy||!input.files.length)return
+ busy=true
+ try{
+  if(replace){
+   const {rows,published}=unpack(await read(input.files[0]))
+   if(routes.length&&!confirm('Replace the list in this editor? Unsaved changes will be lost.'))return
+   routes=rows;previous=published
+  }else{
+   const ids=new Set(routes.map(r=>r.id)),next=routes.slice()
+   for(const f of input.files){
+    next.push(...additions(await read(f),f,ids))
+    limits(next)
+   }
+   routes=next
+  }
+  render()
+  status(replace?'Library opened.':'Check the names, enter each region and choose where the new routes should appear.')
+ }catch(e){status('List unchanged. '+e.message,true)}
+ finally{input.value='';busy=false}
+}
+get('open').onclick=()=>get('library').click()
+get('add').onclick=()=>get('files').click()
+get('library').onchange=e=>load(e.target,true)
+get('files').onchange=e=>load(e.target,false)
+get('save').onclick=()=>{
+ if(busy)return
+ try{
+  const now=new Date().toISOString().slice(0,19)+'Z'
+  check(Date.parse(now)>previous,'The edition must be newer. Check the clock or retry in a second.')
+  if(!confirm(routes.length?'Download the complete list? Publishing it replaces every shared route.':'Publishing this file withdraws every shared route. Continue?'))return
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(pack(routes,now))
+  link.download='community.gpx';link.click()
+  previous=Date.parse(now)
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+  status('Downloaded. Review the file before publishing it on main.')
+ }catch(e){status(e.message,true)}
+}
+</script>
+</html>

@@ -34,7 +34,7 @@ class StampRallyDataJavaTests(unittest.TestCase):
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
-                        ('GpxCodec', 'GpxRoute', 'StampRallyData', 'RallyCatalog')]
+                        ('GpxCodec', 'GpxRoute', 'StampRallyData', 'RallyCatalog', 'SharedRoutes')]
             sources.append(ROOT / 'test/RallyCatalogTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
