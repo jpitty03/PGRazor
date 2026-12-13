@@ -107,6 +107,7 @@ public final class VgpControllerTest {
 
         // Opted-in VGP resumes only after the app returns to the foreground.
         Control.setVgpResumeForeground(true);
+        foreground(true);
         Control.setVgpEnabled(true);
         Control.suspendForBackground();
         android.os.Handler.drain();
