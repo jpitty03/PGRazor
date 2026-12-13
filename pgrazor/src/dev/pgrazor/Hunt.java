@@ -1,6 +1,7 @@
 package dev.pgrazor;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,7 +19,23 @@ final class Hunt {
     private static final long QUIET_MS=10000;
     static final class Owned {
         int count,shiny,unknownShiny,perfect,xxs,xxl,background,costume,best=-1;
+        final HashMap<String,Integer> forms=new HashMap<>();
+        int formDefault,formUnknown;
         boolean needsShiny(){return shiny==0&&unknownShiny==0;}
+        /** Stored forms for one species: named forms sorted, then the default form, then unknown. Absence is never read as a form. */
+        String formsText(){
+            List<String> names=new ArrayList<>(forms.keySet());
+            Collections.sort(names);
+            StringBuilder text=new StringBuilder();
+            for(String name:names)appendForm(text,name+" ×"+forms.get(name));
+            if(formDefault>0)appendForm(text,"default ×"+formDefault);
+            if(formUnknown>0)appendForm(text,"form unknown ×"+formUnknown);
+            return text.toString();
+        }
+        private static void appendForm(StringBuilder text,String segment){
+            if(text.length()>0)text.append(" · ");
+            text.append(segment);
+        }
     }
 
     static final class Inventory {
@@ -54,6 +71,16 @@ final class Hunt {
                 if(size.equals("XXL")||size.endsWith("_XXL"))owned.xxl++;
                 if(named(row,"costume"))owned.costume++;
                 if(named(row,"background"))owned.background++;
+                // The storage read reports a form name, "" for the default form. A row without the
+                // field is unknown, never silently counted as the default form.
+                Object rawForm=row.opt("form");
+                if(!(rawForm instanceof String))owned.formUnknown++;
+                else{
+                    String form=((String)rawForm).toUpperCase(Locale.ROOT);
+                    if(form.isEmpty()||form.equals("0")||form.equals("NONE")||form.equals("NORMAL")||form.equals("UNSET")||
+                       form.endsWith("_NORMAL")||form.endsWith("_UNSET"))owned.formDefault++;
+                    else owned.forms.merge(form,1,Integer::sum);
+                }
             }
             next++;
             return true;

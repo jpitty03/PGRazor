@@ -107,6 +107,11 @@ public final class HuntTest {
         check(Hunt.goalLine(3,40,5,60000,60000).equals("Goal: 5 caught. 3 caught, 40 encountered since this hunt began."),"goal line unmet");
         check(Hunt.goalLine(5,40,5,60000,60000).startsWith("Goal reached: 5 caught."),"goal line met");
         check(Hunt.goalLine(5,40,5,10000,60000).contains("at least 5 caught"),"goal line partial coverage is a lower bound");
+        Inventory forms=new Inventory();
+        JSONArray fr=new JSONArray("[{dex:26,atk:1,def:1,hp:1,form:'RAICHU_ALOLA'},{dex:26,atk:1,def:1,hp:1,form:'raichu_alola'},{dex:26,atk:1,def:1,hp:1,form:''},{dex:26,atk:1,def:1,hp:1,form:'RAICHU_NORMAL'},{dex:26,atk:1,def:1,hp:1}]");
+        check(forms.accept(0,1,true,fr),"form chunk");
+        check(forms.get(26).formsText().equals("RAICHU_ALOLA ×2 · default ×2 · form unknown ×1"),"form buckets: named, default, unknown");
+        check(bag.get(415).formsText().equals("form unknown ×2"),"rows without a form field stay unknown");
         check(Hunt.goalLine(3,40,0,10000,60000).equals("at least 3 caught, 40 encountered since this hunt began."),"goal line no-goal partial coverage is a lower bound");
         System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
     }

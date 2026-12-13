@@ -88,6 +88,8 @@ final class CollectionDialog extends BaseAdapter {
         if(owned==null)row.append("\nAbsent from storage");
         else{
             row.append("  ×").append(owned.count).append("\nBest IV ").append(owned.best).append("/45");
+            String forms=owned.formsText();
+            if(!forms.isEmpty())row.append("\nForms: ").append(forms);
             count(row,"shiny",owned.shiny);count(row,"perfect",owned.perfect);
             count(row,"XXS",owned.xxs);count(row,"XXL",owned.xxl);
             count(row,"costume",owned.costume);count(row,"background",owned.background);
