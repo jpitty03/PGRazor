@@ -155,10 +155,10 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 - Dialogs are rounded surface cards on a dimmed backdrop. Every dialog is built on the shared
   themed context (`SettingsUi.dialogContext`, a `DialogWindow`), which does two things for the whole
   app at once: it holds the stock first frame back until the `OnShowListener` has restyled the
-  dialog, and it swaps the platform scale-in for the short `Animation_Toast` fade on the window
-  before its first layout. `MapTheme.prepare` adds the same fade to dialogs that are shown outside
-  that context, without replacing the window background, so a floating dialog keeps its rounded
-  card. Opening a feature therefore neither flashes nor jumps, wherever it is opened from.
+  dialog, and it turns the platform scale-in off and fades the decor view in over 150 ms once that
+  styled frame is ready. `MapTheme.prepare` turns the platform animation off for dialogs shown
+  outside that context, without replacing the window background, so a floating dialog keeps its
+  rounded card. Opening a feature therefore neither flashes nor jumps, wherever it is opened from.
   Full-screen dialogs (accounts, logs, backups) reuse the same header, title and card treatment as
   the settings pages.
 
@@ -232,9 +232,9 @@ The interface is built for low-end devices and for running over a live game.
   state are created when the theme changes, not on each tick. Overlay status pills set their
   background only in `applyTheme()`.
 - **No decorative animation.** Every dialog is gated and faded by the shared `DialogWindow`
-  context: one held frame and `Animation_Toast` instead of the scale-in, so a feature opens calmly
-  everywhere without per-call-site work. The only other time-based visual is the search jump flash
-  (a `setForeground` change and a delayed clear), which costs one drawable.
+  context: one held frame plus a 150 ms decor alpha fade in place of the platform scale-in, so a
+  feature opens calmly everywhere without per-call-site work. The only other time-based visual is
+  the search jump flash (a `setForeground` change and a delayed clear), which costs one drawable.
 - **Cheap dividers.** Group cards use `LinearLayout` divider drawables rather than per-row spacer
   views.
 - **Monospace and system sans** are platform faces; there is no font parsing at startup.

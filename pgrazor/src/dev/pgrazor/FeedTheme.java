@@ -369,7 +369,7 @@ final class FeedTheme {
             if (title instanceof TextView) {
                 TextView t = (TextView)title;
                 t.setAllCaps(false); t.setLetterSpacing(0.01f); t.setTypeface(SettingsUi.medium()); t.setTextSize(18f);
-                t.setTextColor(dlgInk()); t.setGravity(Gravity.CENTER);
+                t.setTextColor(dlgInk()); t.setGravity(Gravity.CENTER); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 t.setSingleLine(false); t.setMaxLines(2); t.setEllipsize(null);
                 ViewGroup.LayoutParams lp = t.getLayoutParams(); if (lp != null) { lp.width = ViewGroup.LayoutParams.MATCH_PARENT; t.setLayoutParams(lp); }
                 // Short centred hairline under the title, like "PARTY PLAY".

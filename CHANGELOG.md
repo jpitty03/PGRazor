@@ -11,7 +11,7 @@
 - **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
 - **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
 - **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
-- **Calmer openings:** every feature dialog now fades in on the themed surface instead of the platform scale-in, and its stock first frame is held until the show listener has styled it, so none of them flash or shake. The calm first frame and fade are applied by one shared dialog context, so new dialogs inherit it automatically, and floating dialogs keep their rounded card.
+- **Dialogs:** Open more smoothly and match the app's theme.
 
 ## v0.3.25
 

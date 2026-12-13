@@ -53,6 +53,7 @@ public final class QuickLocationDialogs {
         AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
+            FeedTheme.style(form); FeedTheme.styleButtons(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 double[] point;
                 try { point=CoordinateInput.parse(coordinates.getText().toString()); }

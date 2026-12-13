@@ -12,10 +12,14 @@ import android.view.WindowManager;
  *
  * <p>Two platform behaviours used to make dialogs flash or jump: the stock window is drawn once
  * before the {@code OnShowListener} restyles it, and the platform plays a scale-in animation.
- * This context holds that first frame back until the listener has run and gives each dialog window
- * a short fade instead, so features open calmly everywhere instead of at every call site.
+ * This context holds that first frame back until the listener has run and fades the decor view in
+ * over {@value #FADE_MS} ms instead, so features open calmly everywhere instead of at every call
+ * site. A stock dialog takes about 220 ms to appear and 150 ms to close; the fade is shorter still,
+ * because it starts once the first styled frame is ready and never delays the close.
  */
 final class DialogWindow extends ContextThemeWrapper {
+    /** Fade in applied when the held frame is released; short enough to feel instant. */
+    static final int FADE_MS = 150;
     private LayoutInflater inflater;
 
     DialogWindow(Context base, int theme) {
@@ -65,21 +69,31 @@ final class DialogWindow extends ContextThemeWrapper {
     }
 
     /**
-     * Swaps the platform scale-in for the short fade. This runs while the window is being attached,
-     * before its first relayout, so the window manager applies the calm animation straight away.
+     * Removes the platform scale-in. This runs while the window is being attached, before its first
+     * relayout, so nothing is played while the held frame is still blank.
      */
     private static void calm(View root) {
         ViewGroup.LayoutParams layout = root.getLayoutParams();
         if (!(layout instanceof WindowManager.LayoutParams)) return;
         WindowManager.LayoutParams params = (WindowManager.LayoutParams) layout;
-        if (params.windowAnimations == android.R.style.Animation_Toast) return;
-        params.windowAnimations = android.R.style.Animation_Toast;
+        if (params.windowAnimations == 0) return;
+        params.windowAnimations = 0;
         try {
             WindowManager windows = (WindowManager) root.getContext().getSystemService(Context.WINDOW_SERVICE);
             if (windows != null) windows.updateViewLayout(root, params);
         } catch (RuntimeException ignored) {
             // Not attached through a window manager yet; the gate still hides the first frame.
         }
+    }
+
+    /** Fades the styled frame in; cheap enough to run for every dialog and never delays a close. */
+    private static void fadeIn(final View root) {
+        root.setAlpha(0f);
+        root.animate().alpha(1f).setDuration(FADE_MS)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator())
+            // A cancelled fade must not leave the dialog invisible.
+            .withEndAction(() -> root.setAlpha(1f))
+            .start();
     }
 
     /** Skips the first frame, so the dialog is first seen after its show listener has styled it. */
@@ -92,6 +106,8 @@ final class DialogWindow extends ContextThemeWrapper {
                 if (!ready[0] && held[0]++ == 0) root.post(() -> { ready[0] = true; root.invalidate(); });
                 if (ready[0] || held[0] > 6) {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    // If the first frame could not be held, the dialog is already visible: fade nothing.
+                    if (held[0] <= 6) fadeIn(root);
                     return true;
                 }
                 return false;
