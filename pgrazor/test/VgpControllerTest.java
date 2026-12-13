@@ -3,7 +3,7 @@ package dev.pgrazor;
 /**
  * Runs real Control VGP policy to exercise VgpController state transitions; the Android shells and
  * the controllable Cooldown clock are supplied by test_control_java.py. These transitions (cooldown
- * refusal, guard trip, no auto-resume, background off, overlay off) were previously only covered by
+ * refusal, guard trip/resume, background pause/resume, overlay off) were previously only covered by
  * device testing.
  */
 public final class VgpControllerTest {
@@ -59,6 +59,23 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(true);
         check(Control.vgpEnabled(),"Manual re-enable after cooldown clears");
 
+        Control.setVgpAutoResumeCooldown(true);
+        Cooldown.remaining=5000;
+        check(!Control.vgpEnabled(),"Cooldown pauses VGP with auto-resume enabled");
+        check(Control.vgpStatus().contains("will restart"),"Auto-resume is shown in status");
+        Cooldown.remaining=0;
+        check(Control.vgpEnabled(),"Auto-resume starts VGP after cooldown clears");
+        check(logged("vgp-cooldown-resume","VGP restarted after cooldown"),"Automatic restart logged");
+
+        Cooldown.remaining=5000;
+        check(!Control.vgpEnabled(),"Another cooldown pauses VGP");
+        Control.setVgpEnabled(false);
+        Cooldown.remaining=0;
+        check(!Control.vgpEnabled(),"Manual stop cancels pending cooldown resume");
+        Control.setVgpAutoResumeCooldown(false);
+        Control.setVgpEnabled(true);
+        check(Control.vgpEnabled(),"Manual start after cancelling auto-resume");
+
         // Enable is refused while a cooldown is live and the guard is armed.
         Control.setVgpEnabled(false);
         check(!Control.vgpEnabled(),"Explicit off");
@@ -75,7 +92,7 @@ public final class VgpControllerTest {
         check(Control.vgpStatus().equals("Ready"),"Disarming clears guard reason");
         check(!Control.vgpStatusNeedsAttention(),"No reason, no forced status pill");
 
-        // Background switches VGP off with its own reason and never auto-resumes.
+        // Background switches VGP off with its own reason and leaves it off by default.
         Cooldown.remaining=0;
         Control.setVgpEnabled(true);
         check(Control.vgpEnabled(),"On before backgrounding");
@@ -87,6 +104,17 @@ public final class VgpControllerTest {
         Control.suspendForBackground();
         android.os.Handler.drain();
         check(Control.vgpStatusNeedsAttention(),"A second background trip keeps that reason in view");
+
+        // Opted-in VGP resumes only after the app returns to the foreground.
+        Control.setVgpResumeForeground(true);
+        Control.setVgpEnabled(true);
+        Control.suspendForBackground();
+        android.os.Handler.drain();
+        check(!Control.vgpEnabled(),"Background pauses VGP before resume");
+        foreground(true);
+        Control.resumeVgpForForeground();
+        check(Control.vgpEnabled(),"Foreground return resumes VGP when opted in");
+        check(logged("vgp-foreground-resume","VGP restarted on foreground return"),"Foreground resume logged");
 
         // Returning to the foreground and turning the overlay off clears the runtime enable.
         foreground(true);
@@ -123,6 +151,6 @@ public final class VgpControllerTest {
         Control.setVgpStopOnCooldown(true); Cooldown.remaining=5000;
         check(!Control.vgpAllowed() && !Control.vgpEnabled(),"Cooldown revokes permission and active state");
 
-        System.out.println("PASS: real Control VGP enable, cooldown refusal/trip, no auto-resume, background off, overlay off, marker bounds");
+        System.out.println("PASS: real Control VGP enable, cooldown refusal/trip/resume, foreground pause/resume, overlay off, marker bounds");
     }
 }

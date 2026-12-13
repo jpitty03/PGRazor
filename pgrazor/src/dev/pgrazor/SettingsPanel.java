@@ -99,7 +99,7 @@ final class SettingsPanel {
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
-    private CheckBox vgpStatusToggle, vgpCooldownStop;
+    private CheckBox vgpStatusToggle, vgpCooldownStop, vgpAutoResumeCooldown, vgpResumeForeground;
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
@@ -836,6 +836,12 @@ final class SettingsPanel {
         }
         vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
+        vgpAutoResumeCooldown=new CheckBox(activity);vgpAutoResumeCooldown.setText("Automatically restart after cooldown");vgpAutoResumeCooldown.setContentDescription("Automatically restart VGP after the estimated cooldown clears; requires Stop on cooldown");vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());vgpC.addView(vgpAutoResumeCooldown);
+        vgpAutoResumeCooldown.setOnClickListener(v->{if(vgpAutoResumeCooldown.isChecked()!=Control.vgpAutoResumeCooldown())Control.setVgpAutoResumeCooldown(vgpAutoResumeCooldown.isChecked());host.refresh();});
+        caption(vgpC,"Automatic cooldown restart requires Stop on cooldown (estimated).");
+        vgpResumeForeground=new CheckBox(activity);vgpResumeForeground.setText("Resume VGP when app returns to foreground");vgpResumeForeground.setContentDescription("Pause VGP in the background and resume when the app returns to the foreground");vgpResumeForeground.setChecked(Control.vgpResumeForeground());vgpC.addView(vgpResumeForeground);
+        vgpResumeForeground.setOnClickListener(v->{if(vgpResumeForeground.isChecked()!=Control.vgpResumeForeground())Control.setVgpResumeForeground(vgpResumeForeground.isChecked());host.refresh();});
+        caption(vgpC,"VGP pauses while the app is in the background; it does not catch or spin until the app returns.");
         vgpStatus=caption(vgpC,Control.vgpStatus());
         smartRefresh=SmartCatchSettings.populate(activity,vgpC);
 
@@ -1578,6 +1584,8 @@ final class SettingsPanel {
         for(int i=0;i<vgpChoices.length;i++)vgpChoices[i].setChecked((Control.vgpOptionsSetting()&(1<<i))!=0);
         vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
+        vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());
+        vgpResumeForeground.setChecked(Control.vgpResumeForeground());
     }
 
     private void refreshBuddy() {buddyRefresh.run();status(buddyStatus,BuddyEmotionSettings.status());}

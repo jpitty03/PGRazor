@@ -244,6 +244,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("vgpAutoResumeCooldown","true").put("vgpResumeForeground","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("vgpAutoResumeCooldown","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("vgpResumeForeground","yes");rejects(v);
         // Always Hit and field research automation travel with a backup.
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");

@@ -219,6 +219,7 @@ public final class Control {
     private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
+    private static volatile boolean vgpAutoResumeCooldown, vgpResumeForeground;
     private static volatile int vgpOptions=3;
     /**
      * Runtime-only VGP state (guard reason, status text, on-screen target), the enable/cooldown
@@ -231,6 +232,7 @@ public final class Control {
         () -> vgpEnabled, value -> vgpEnabled=value,
         () -> vgpOverlay, value -> vgpOverlay=value,
         () -> vgpStopOnCooldown, value -> vgpStopOnCooldown=value,
+        () -> vgpAutoResumeCooldown, () -> vgpResumeForeground,
         () -> foreground, () -> vgpOptions,
         () -> Cooldown.remaining(), Control::cooldownAction,
         Control::event, Control::saveSettings);
@@ -251,6 +253,8 @@ public final class Control {
     /** The user's VGP+ options, for Settings. */
     public static int vgpOptionsSetting(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
+    public static boolean vgpAutoResumeCooldown(){return vgpAutoResumeCooldown;}
+    public static boolean vgpResumeForeground(){return vgpResumeForeground;}
     /**
      * VGP active state is runtime only (never persisted). Turning it on while the cooldown
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
@@ -262,6 +266,8 @@ public final class Control {
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
      */
     public static void setVgpStopOnCooldown(boolean value){vgp.setStopOnCooldown(value);}
+    public static void setVgpAutoResumeCooldown(boolean value){vgpAutoResumeCooldown=value;vgp.setAutoResumeCooldown(value);saveSettings();}
+    public static void setVgpResumeForeground(boolean value){vgpResumeForeground=value;vgp.setResumeOnForeground(value);saveSettings();}
     public static void setVgpOptions(int value){vgpOptions=value&15;saveSettings();}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
@@ -1176,7 +1182,7 @@ public final class Control {
         if (pad != null) pad.close();
         foreground = true;
         restoreRuntime("foreground");
-        try { pad = new Pad(activity); event("panel-ready", activity.getClass().getName()); }
+        try { pad = new Pad(activity); resumeVgpForForeground(); event("panel-ready", activity.getClass().getName()); }
         catch (RuntimeException error) { suspendForBackground(); event("panel-error", error.toString()); }
     }
     public static void disconnect() {
@@ -1259,6 +1265,7 @@ public final class Control {
         try { flushSettings(SETTINGS_BACKGROUND_FLUSH_MS); }
         catch (IOException pending) { event("settings-save-error",pending.toString()); }
     }
+    static void resumeVgpForForeground(){vgp.resumeForeground();}
     private static void restoreRuntime(String reason) {
         if (!registered) return;
         LocationState.capture(engine, desiredEnabled).restoreStationary(engine, canEnable(), foreground);
@@ -1507,10 +1514,12 @@ public final class Control {
                 // VGP active state is runtime only: always start OFF, ignoring any legacy persisted vgpEnabled.
                 autoIncubate=Boolean.parseBoolean(p.getProperty("autoIncubate","false"));
                 incubateLongest=Boolean.parseBoolean(p.getProperty("incubateLongest","false"));
-                vgpEnabled=false;vgp.clearTarget();
+                vgpEnabled=false;vgp.clearTarget();vgp.clearResumeIntents();
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
+                vgpAutoResumeCooldown=Boolean.parseBoolean(p.getProperty("vgpAutoResumeCooldown","false"));
+                vgpResumeForeground=Boolean.parseBoolean(p.getProperty("vgpResumeForeground","false"));
                 try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
@@ -1688,6 +1697,8 @@ public final class Control {
         p.setProperty("vgpOverlay",String.valueOf(vgpOverlay));
         p.setProperty("vgpStatusOverlay",String.valueOf(vgpStatusOverlay));
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
+        p.setProperty("vgpAutoResumeCooldown",String.valueOf(vgpAutoResumeCooldown));
+        p.setProperty("vgpResumeForeground",String.valueOf(vgpResumeForeground));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
