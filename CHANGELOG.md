@@ -6,6 +6,8 @@
 
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
 
+- **Auto-walk → Walk Routes** now records each finished run privately per account: completion status, duration, and measured catches, distance, XP and Stardust from the game's counters, including incomplete runs. Runs the counters did not measure say so instead of guessing.
+
 - **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
 
 - **Auto-walk → Upcoming stops** shows names, cumulative distances and estimated arrival times for the rest of a walk. Save the remainder to your routes or export a one-way GPX including pending detours and the current lap finish. Walks started from saved tour drafts now support the same resume controls as World Map walks.

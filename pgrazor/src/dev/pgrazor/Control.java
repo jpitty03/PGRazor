@@ -103,6 +103,8 @@ public final class Control {
     private static final GameRoutesController gameRoutes = new GameRoutesController(
         engine, SystemClock::elapsedRealtime, System::currentTimeMillis, Control::mateoEnabled);
     private static volatile boolean gameRoutesPlanning;
+    private static volatile long gameRoutesRunStartedAt;
+    private static volatile boolean gameRoutesWasRunning;
     private static String gameRoutesLastStatus="";
     private static volatile String gameRoutesReadiness="Waiting for Route support";
     public static void setGameRoutesPlanning(boolean open) { gameRoutesPlanning=open; gameRoutes.setPlanning(open); }
@@ -124,12 +126,24 @@ public final class Control {
     public static void startGameRoutes(int count) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.start(count); saveState();
+        if(gameRoutes.running()){gameRoutesRunStartedAt=System.currentTimeMillis();gameRoutesWasRunning=true;}
     }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
     public static void tickGameRoutes() {
         gameRoutes.tick(hostLive()&&canEnable());
         String status=gameRoutes.status();
         if(!status.equals(gameRoutesLastStatus)){gameRoutesLastStatus=status;event("game-routes",status);}
+        boolean runningNow=gameRoutes.running();
+        if(gameRoutesWasRunning&&!runningNow){
+            // The run has ended (completed, stopped or halted): keep its measured performance, complete or not.
+            long now=System.currentTimeMillis();
+            boolean complete=gameRoutes.completions()>=gameRoutes.maxCompletions()&&gameRoutes.maxCompletions()>0;
+            SessionStatsHistory.Change change=gameRoutesRunStartedAt>0?SessionStats.change(now-gameRoutesRunStartedAt):null;
+            RoutePerformanceStore.record(RoutePerformance.make(gameRoutesRunStartedAt,now,complete,gameRoutes.completions(),change));
+            gameRoutesWasRunning=false; gameRoutesRunStartedAt=0;
+        }else if(!gameRoutesWasRunning&&runningNow){
+            gameRoutesRunStartedAt=System.currentTimeMillis(); gameRoutesWasRunning=true;
+        }
     }
     public static volatile String connection = "PREVIEW - game not connected";
     public static volatile long latitudeReads, longitudeReads;

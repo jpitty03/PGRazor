@@ -128,6 +128,7 @@ export const featureGuides = [
       'Let it wait for the game’s reward confirmation before continuing; it can reverse reversible Routes and skips Routes already completed in that run.',
       'Tap the draggable Routes icon for the current path and run status.',
       'Press Stop to end automated movement.',
+      'When a run stops, its result is recorded under Recent route runs here — completed or incomplete, with measured catches, distance, XP and Stardust when the counters were available.',
     ],
     notes: [
       'Keep the game in the foreground. Finish or quit an unfinished Route in the game’s Route menu before starting again.',
