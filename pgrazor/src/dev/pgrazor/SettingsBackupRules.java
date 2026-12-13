@@ -15,6 +15,7 @@ public final class SettingsBackupRules {
     private static void bool(Object o,String label)throws JSONException{require(o instanceof Boolean,"Invalid "+label);}
     /** Quick menu entries that can be hidden and reordered; equals Control.QUICK_MENU_ENTRIES (checked by the tests). */
     static final int QUICK_MENU_ENTRIES=19;
+    private static final int QUICK_MENU_CATEGORY_COUNT=4, HUD_STATS_METRIC_COUNT=7;
     // Comma-separated quick menu entry IDs, each at most once. Missing IDs are filled in on load.
     private static void quickMenuOrder(String value)throws JSONException{
         if(value.isEmpty())return;
@@ -95,10 +96,10 @@ public final class SettingsBackupRules {
         if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");return;}
         if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");return;}
         if(key.equals("quickMenuHidden")){require(n>=0&&n<(1<<QUICK_MENU_ENTRIES),"Invalid quick menu visibility");return;}
-        if(key.equals("quickMenuExpandedCategory")){require(n>=-1&&n<QuickMenuCategories.COUNT,"Invalid quick menu category");return;}
+        if(key.equals("quickMenuExpandedCategory")){require(n>=-1&&n<QUICK_MENU_CATEGORY_COUNT,"Invalid quick menu category");return;}
         if(key.equals("quickMenuScalePercent")){require(n==75||n==85||n==100||n==115||n==130,"Invalid quick menu size");return;}
         if(key.equals("quickMenuOpacityPercent")){require(n>=50&&n<=100&&n%10==0,"Invalid quick menu opacity");return;}
-        if(key.equals("hudStatsVisible")){require(n>=0&&n<(1<<Control.HUD_STATS_METRIC_COUNT),"Invalid HUD stats visibility");return;}
+        if(key.equals("hudStatsVisible")){require(n>=0&&n<(1<<HUD_STATS_METRIC_COUNT),"Invalid HUD stats visibility");return;}
         if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");return;}
         // cooldownExtraMin: v0.3.21 only, kept so its backups still import (nothing reads it now).
         if(key.equals("cooldownExtraMin")||key.equals("shundoExtraMin")){require(n==0||n==1||n==2||n==3||n==5,"Invalid extra wait");return;}

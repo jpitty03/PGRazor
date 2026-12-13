@@ -1330,13 +1330,14 @@ public final class Control {
     }
     // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
     public static final int QUICK_MENU_ENTRIES=19;
+    private static final int QUICK_MENU_CATEGORY_COUNT=4;
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
     private static volatile int quickMenuExpandedCategory=-1;
     public static int quickMenuExpandedCategory(){return quickMenuExpandedCategory;}
     public static void setQuickMenuExpandedCategory(int category){
-        if(category < -1 || category >= QuickMenuCategories.COUNT || category == quickMenuExpandedCategory)return;
+        if(category < -1 || category >= QUICK_MENU_CATEGORY_COUNT || category == quickMenuExpandedCategory)return;
         quickMenuExpandedCategory=category;saveSettings();
     }
     private static volatile int quickMenuScalePercent=100, quickMenuOpacityPercent=100;
@@ -1481,7 +1482,7 @@ public final class Control {
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{quickMenuExpandedCategory=Integer.parseInt(p.getProperty("quickMenuExpandedCategory","-1"));}catch(NumberFormatException invalid){quickMenuExpandedCategory=-1;}
-                if(quickMenuExpandedCategory < -1 || quickMenuExpandedCategory >= QuickMenuCategories.COUNT)quickMenuExpandedCategory=-1;
+                if(quickMenuExpandedCategory < -1 || quickMenuExpandedCategory >= QUICK_MENU_CATEGORY_COUNT)quickMenuExpandedCategory=-1;
                 try{quickMenuScalePercent=Integer.parseInt(p.getProperty("quickMenuScalePercent","100"));}catch(NumberFormatException invalid){quickMenuScalePercent=100;}
                 if(quickMenuScalePercent!=75&&quickMenuScalePercent!=85&&quickMenuScalePercent!=100&&quickMenuScalePercent!=115&&quickMenuScalePercent!=130)quickMenuScalePercent=100;
                 try{quickMenuOpacityPercent=Integer.parseInt(p.getProperty("quickMenuOpacityPercent","100"));}catch(NumberFormatException invalid){quickMenuOpacityPercent=100;}
