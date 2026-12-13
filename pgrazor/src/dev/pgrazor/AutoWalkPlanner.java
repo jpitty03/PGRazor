@@ -102,15 +102,39 @@ public final class AutoWalkPlanner {
         return new Plan(nearestOrder(originLat,originLon,pool,target),count,pool.length);
     }
 
+    static final int MAX_MINUTES=24*60;
+
+    /** The last slot is always the actual starting point. Only the nearby caller supplies a filtered pool. */
+    static double[][] roundTrip(double lat,double lon,double[][] pool,int minutes,double speed){
+        if(!Double.isFinite(speed)||speed<=0)throw new IllegalArgumentException("Choose a walking speed above zero.");
+        if(minutes<1||minutes>MAX_MINUTES)throw new IllegalArgumentException("Enter 1–"+MAX_MINUTES+" minutes.");
+        double budget=speed*1000*minutes/60;
+        double[][] stops=nearestOrder(lat,lon,pool,Math.min(MAX_STOPS-1,pool.length),budget);
+        if(stops.length==0)throw new IllegalArgumentException("No nearby stop fits the round trip. Try more minutes.");
+        double[][] result=java.util.Arrays.copyOf(stops,stops.length+1);
+        result[stops.length]=new double[]{lat,lon};
+        return result;
+    }
+
     /** Already validated stops. GPX revisits must survive, so only the POI caller filters first. */
     static double[][] nearestOrder(double originLat,double originLon,double[][] pool,int target) {
+        return nearestOrder(originLat,originLon,pool,target,Double.POSITIVE_INFINITY);
+    }
+    private static double[][] nearestOrder(double originLat,double originLon,double[][] pool,int target,double budget) {
         if (!valid(originLat,originLon)) throw new IllegalArgumentException("Check your current location.");
         double[][] unit=new double[pool.length][];
         for(int i=0;i<pool.length;i++)unit[i]=MotionEngine.unit(pool[i][0],pool[i][1]);
         double[] here=MotionEngine.unit(originLat,originLon);
         double[][] route = new double[target][];
         boolean[] used = new boolean[pool.length];
+        double[] home=Double.isFinite(budget)?new double[pool.length]:null;
+        if(home!=null)for(int i=0;i<pool.length;i++){
+            home[i]=meters(originLat,originLon,pool[i][0],pool[i][1]);
+            used[i]=home[i]<=DEDUPE_METERS||2*home[i]>budget;
+        }
+        double lastLat=originLat,lastLon=originLon;
         for (int step = 0; step < target; step++) {
+            double leg=0;
             int best = -1;
             double bestDist = Double.POSITIVE_INFINITY;
             for (int i = 0; i < pool.length; i++) {
@@ -119,8 +143,18 @@ public final class AutoWalkPlanner {
                 double[] point=unit[i];
                 double x=point[0]-here[0],y=point[1]-here[1],z=point[2]-here[2];
                 double d=x*x+y*y+z*z;
-                if (d < bestDist) { bestDist = d; best = i; } // strict < keeps the earliest index on ties
+                if(d>=bestDist)continue;
+                if(home!=null){
+                    double candidate=meters(lastLat,lastLon,pool[i][0],pool[i][1]);
+                    // A longer path to this point cannot make the return affordable later.
+                    if(candidate+home[i]>budget){used[i]=true;continue;}
+                    leg=candidate;
+                }
+                bestDist=d;best=i;
             }
+            if(best<0)return java.util.Arrays.copyOf(route,step);
+            budget-=leg;
+            lastLat=pool[best][0];lastLon=pool[best][1];
             used[best] = true;
             route[step] = new double[]{pool[best][0], pool[best][1]};
             here=unit[best];

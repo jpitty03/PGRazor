@@ -87,6 +87,8 @@ export const featureGuides = [
     steps: [
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose a stop count or leave it blank for all loaded stops and gyms. The default is 50. If fewer are available, Auto-walk shows the actual count and uses those locations.',
+      'For a single walk back to your start, check Round trip and type the minutes you have. Preview plans nearby stops at your current speed and reserves the distance back. Tap Walk in order to begin. R on the map marks the return point.',
+      'Round-trip times assume continuous straight-line walking. Pauses, detours and speed changes can delay your return. If no stop fits, try more minutes. The planner checks nearby stops in distance order and can miss a better route.',
       'Tap Start for nearest-first walking. For a dry run, tap Preview to compare distances and estimated walking times. Select an order and tap Walk in order to begin. If locations change or expire, review the new list before starting.',
       'Turn on looping if you want the route to repeat; routes use direct segments between locations.',
       'In Map, tap the route icon. Select a pin and tap Add stop. Open Stops to move or remove stops, reverse the route or fit it on the map.',

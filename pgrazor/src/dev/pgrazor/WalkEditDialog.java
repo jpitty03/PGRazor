@@ -142,7 +142,7 @@ final class WalkEditDialog {
         double direct=RouteStart.meters(lat,lon,walk.rejoinLat,walk.rejoinLon);
         double total=walk.metersToRejoin(lat,lon,visits);
         double extra=Math.max(0,total-direct);
-        String end="stop "+walk.next+" of "+walk.numberedTotal;
+        String end=walk.returning?"your starting point":"stop "+walk.next+" of "+walk.numberedTotal;
         String time=speed>0?" · ~"+RouteComparison.duration(extra,speed):" · Paused";
         cost.setText(visits.isEmpty()?RouteStart.distance(direct)+" to "+end:RouteStart.distance(extra)+" extra"+time);
         String detail=visits.isEmpty()?"Select a pin on the World Map and tap Detour to visit it once.":

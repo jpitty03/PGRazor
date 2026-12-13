@@ -1235,9 +1235,14 @@ public final class Control {
         saveState();
     }
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
+        startAutoWalk(waypoints,loop,false);
+    }
+    static void startAutoWalk(double[][] waypoints,boolean loop,boolean roundTrip) {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
-        engine.walkUserRoute(waypoints,loop);saveState();
+        if(roundTrip)engine.walkRoundTrip(waypoints);
+        else engine.walkUserRoute(waypoints,loop);
+        saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
     static void resumeAutoWalk(MotionEngine.WalkBookmark walk){

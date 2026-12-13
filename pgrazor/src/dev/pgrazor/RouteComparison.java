@@ -8,6 +8,8 @@ final class RouteComparison {
     private static final int MAX_PASSES=8, MAX_PAIRS=120000;
     private static final double EPSILON=0.01;
     final double lat,lon;
+    final int minutes;
+    final double tripSpeed;
     final List<RouteDraft> orders=new ArrayList<>();
     final List<String> labels=new ArrayList<>();
     int best;
@@ -16,10 +18,36 @@ final class RouteComparison {
         this(original,lat,lon,"Current order");
     }
     RouteComparison(RouteDraft original,double lat,double lon,String initialLabel){
+        this(original,lat,lon,initialLabel,0,0);
+    }
+
+    static RouteComparison roundTrip(double lat,double lon,double[][] pool,int minutes,double speed){
+        double[][] route=AutoWalkPlanner.roundTrip(lat,lon,pool,minutes,speed);
+        RouteDraft draft=RouteDraft.from(new GpxRoute("Round trip",route),true,false);
+        return new RouteComparison(draft,lat,lon,"Nearest next",minutes,speed);
+    }
+
+    boolean canStart(double currentLat,double currentLon,double speed){
+        return minutes==0||speed==tripSpeed&&lat==currentLat&&lon==currentLon;
+    }
+
+    private RouteComparison(RouteDraft original,double lat,double lon,String initialLabel,int minutes,double speed){
+        this.minutes=minutes;this.tripSpeed=speed;
         if(original.size()<1||!AutoWalkPlanner.valid(lat,lon))throw new IllegalArgumentException("Check the route and location.");
         this.lat=lat;this.lon=lon;
         add(initialLabel,original);
         if(original.size()==1)return;
+        if(minutes>0){
+            // Keep the return point fixed when shortening the middle of the walk.
+            double[][] all=original.route().points();
+            double[][] middle=java.util.Arrays.copyOf(all,all.length-1);
+            if(middle.length>1&&refine(middle,new double[]{lat,lon},0,all[all.length-1])){
+                System.arraycopy(middle,0,all,0,middle.length);
+                RouteDraft improved=ordered(original,all);
+                if(better(improved,original))add("Shorter walk",improved);
+            }
+            return;
+        }
         RouteDraft start=original;
         if(original.loop){
             double[][] points=original.route().points();

@@ -133,12 +133,12 @@ public final class MotionEngine {
         private final int first;
         private final long lap;
         public final int visited,next,total;
-        public final boolean looping,finishLap;
+        public final boolean looping,finishLap,returning;
         public final List<Detour> detours;
         public final double latitude,longitude;
         private WalkBookmark(MotionEngine e){
             points=e.route;legs=e.remainingLegMeters;visited=e.visitedStops;looping=e.looping;
-            lap=e.lap;first=e.routeFirst;total=e.routeTotal;next=(first+visited)%total+1;
+            lap=e.lap;first=e.routeFirst;total=e.routeTotal;returning=e.returning();next=returning?0:(first+visited)%total+1;
             detours=e.detours;finishLap=e.finishLap;
             latitude=e.targetLatitude;longitude=e.targetLongitude;
         }
@@ -180,6 +180,17 @@ public final class MotionEngine {
         routeFirst=first;routeTotal=total;
     }
 
+    /** The extra endpoint is a return leg, never another numbered POI. */
+    synchronized void walkRoundTrip(double[][] points){
+        if(points==null||points.length<2)throw new IllegalArgumentException("Choose a stop and a return point.");
+        double[] end=points[points.length-1];
+        if(end==null||end.length!=2||end[0]!=latitude||end[1]!=longitude)
+            throw new IllegalArgumentException("Location changed. Preview the round trip again.");
+        walkUserRoute(points,false);
+        routeTotal=points.length-1;
+    }
+    private boolean returning(){return walking&&routeTotal<route.length&&visitedStops==routeTotal;}
+
     private long routeGeneration;
     /** Nonzero only for an active planned route, including a one-stop GPX/Autowalk. */
     public synchronized long activeRouteToken() {return walking&&plannedRoute?routeGeneration:0;}
@@ -211,7 +222,7 @@ public final class MotionEngine {
     /** One coherent progress snapshot, without exposing the mutable route. */
     public static final class RouteProgress {
         public final int total,visited,next,numberedTotal;
-        public final boolean active,userWalk,looping,finishLap;
+        public final boolean active,userWalk,looping,finishLap,returning;
         public final List<Detour> detours;
         public final double rejoinLat,rejoinLon;
         private final long revision;
@@ -226,7 +237,8 @@ public final class MotionEngine {
             total=e.route.length;visited=e.visitedStops;active=e.walking;userWalk=active&&e.userRoute;
             looping=e.looping;token=active&&e.plannedRoute?e.routeGeneration:0;
             numberedTotal=active?e.routeTotal:total;
-            next=active?(e.routeFirst+visited)%numberedTotal+1:0;
+            returning=e.returning();
+            next=active&&!returning?(e.routeFirst+visited)%numberedTotal+1:0;
             revision=e.legRevision;detours=e.detours;finishLap=e.finishLap;
             rejoinLat=active?e.route[visited][0]:Double.NaN;
             rejoinLon=active?e.route[visited][1]:Double.NaN;

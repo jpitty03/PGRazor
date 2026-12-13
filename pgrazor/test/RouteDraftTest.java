@@ -28,7 +28,47 @@ public final class RouteDraftTest {
         Arrays.sort(result);
         return result;
     }
+    private static void timedTrips(){
+        double[][] nearby={{0,0},{0,.001},{0,-.001},{0,.002},{0,.01}};
+        reject(()->RouteComparison.roundTrip(0,0,nearby,1,5));
+        reject(()->RouteComparison.roundTrip(0,0,nearby,5,0));
+        reject(()->RouteComparison.roundTrip(0,0,nearby,0,5));
+        reject(()->RouteComparison.roundTrip(0,0,nearby,1441,5));
+        RouteComparison trip=RouteComparison.roundTrip(0,0,nearby,6,5);
+        RouteDraft plan=trip.orders.get(trip.best);
+        check(plan.size()==3&&plan.lon(0)==.001&&plan.lon(1)==.002&&plan.lon(2)==0,"reserve return leg");
+        check(!trip.canStart(.0001,0,5)&&!trip.canStart(0,0,4)&&trip.canStart(0,0,5),"recheck start and speed");
+        MotionEngine engine=new MotionEngine();
+        engine.position(0,.1);
+        reject(()->engine.walkRoundTrip(plan.route().points()));
+        engine.position(0,0);engine.speed(5);engine.walkRoundTrip(plan.route().points());
+        check(engine.routeProgress().numberedTotal==2,"origin is not a stop");
+        int ticks=0;
+        while(!engine.routeProgress().returning&&ticks++<1440)engine.step(.25);
+        check(engine.routeProgress().returning&&engine.routeProgress().next==0,"return indicated");
+        engine.pause();check(engine.interruptedWalk().returning&&engine.resumeWalk(engine.interruptedWalk()),"resume return");
+        while(engine.walking&&ticks++<1440)engine.step(.25);
+        check(!engine.walking&&engine.longitude==0&&engine.latitude==0,"round trip arrives within estimate");
+        java.util.Random random=new java.util.Random(917);
+        for(int run=0;run<100;run++){
+            double[][] stops=new double[36][2];
+            for(int i=0;i<stops.length;i++){
+                stops[i][0]=random.nextDouble()*.018-.009;
+                stops[i][1]=(179.999+random.nextDouble()*.018-.009+540)%360-180;
+            }
+            stops[0]=new double[]{0,-179.999};
+            int minutes=6+random.nextInt(30);
+            RouteComparison result=RouteComparison.roundTrip(0,179.999,stops,minutes,5);
+            for(RouteDraft option:result.orders){
+                int last=option.size()-1;
+                check(!option.loop&&option.lat(last)==0&&option.lon(last)==179.999,"fixed date-line endpoint");
+                check(option.walkMeters(0,179.999)<=minutes*5000.0/60+.00001,"round trip within budget");
+            }
+        }
+        System.out.println("PASS: time limits, return labels, speed changes, 100 date-line round trips and uninterrupted arrival");
+    }
     private static void comparison(){
+        timedTrips();
         MotionEngine engine=new MotionEngine();
         engine.position(0,0);engine.walkUserRoute(new double[][]{{0,.01}},false);
         MotionEngine.RouteProgress walk=engine.routeProgress();

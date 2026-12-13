@@ -73,6 +73,7 @@ final class RouteOrderDialog {
         detail.setPadding(dp(4),dp(8),dp(4),0);
         preview.addView(detail);
         String title=original.size()==1?"Walk to one stop":(choices.length==1?"Preview ":"Compare ")+original.size()+" stops";
+        if(comparison.minutes>0)title=(original.size()-1)+(original.size()==2?" stop":" stops")+" + return";
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle(title)
             .setView(panel).setNegativeButton("Cancel",null)
             .setPositiveButton("Walk in order",(d,i)->action.accept(selected,true));
@@ -98,6 +99,7 @@ final class RouteOrderDialog {
         String text=delta+" · "+RouteStart.distance(total-selected.meters)+" to stop 1"
             +(selected.loop?" and one full lap ("+RouteStart.distance(selected.meters)+")": "")
             +".\n"+(speed>0?String.format(Locale.US,"Straight lines at %.1f km/h, excluding stops.",speed):"Walking is paused at 0 km/h.");
+        if(comparison.minutes>0)text="Returns to your start. "+comparison.minutes+" min budget.\n"+text;
         if(walking)text+="\nWalking this order replaces the current walk.";
         detail.setText(text);
         sketch.show(selected);

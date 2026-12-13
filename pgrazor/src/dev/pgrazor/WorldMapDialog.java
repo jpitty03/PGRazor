@@ -39,7 +39,7 @@ import java.util.Locale;
 /** In-activity map picker. Merely browsing/selecting does not change location. */
 public final class WorldMapDialog {
     /** A GPX started part-way keeps its original numbers through interruptions. */
-    static int shownStop(MotionEngine.RouteSnapshot route,int i){return (route.first+i)%route.total+1;}
+    static int shownStop(MotionEngine.RouteSnapshot route,int i){return i>=route.total?0:(route.first+i)%route.total+1;}
 
     public interface DestinationListener {
         /** Return true after applying the destination, or false to keep the picker open. */
@@ -1229,7 +1229,7 @@ public final class WorldMapDialog {
                         canvas.drawCircle(shownX,shownY,radius,paint);
                         int label=routeLabels!=null&&i<routeLabels.length?routeLabels[i]:i+1;
                         paint.setTextSize(radius*(label<100?1.1f:label<1000?.86f:.68f));paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
-                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(Integer.toString(label),shownX,shownY-(font.ascent+font.descent)/2,paint);
+                        Paint.FontMetrics font=paint.getFontMetrics();canvas.drawText(label==0?"R":Integer.toString(label),shownX,shownY-(font.ascent+font.descent)/2,paint);
                     }
                 }
             }
