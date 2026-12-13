@@ -15,6 +15,7 @@ public final class StampRallyData {
     private String name;
     private final double[][] points;
     private final char[] states;
+    private String[] labels;
     private long completedAt;
 
     public StampRallyData(String id, String name, double[][] points, String states, long completedAt) {
@@ -30,6 +31,7 @@ public final class StampRallyData {
                 throw new IllegalArgumentException("Point " + (i + 1) + " is outside the valid coordinate range.");
             this.points[i] = new double[]{p[0], p[1]};
         }
+        this.labels = new String[points.length];
         this.states = new char[points.length];
         for (int i = 0; i < points.length; i++) {
             char c = states != null && i < states.length() ? states.charAt(i) : PENDING;
@@ -55,6 +57,18 @@ public final class StampRallyData {
     public int size() { return points.length; }
     public double latitude(int i) { return points[i][0]; }
     public double longitude(int i) { return points[i][1]; }
+    public synchronized String pointName(int i) { return labels[i] == null ? "" : labels[i]; }
+    synchronized String[] labels() { return labels.clone(); }
+    synchronized void labels(String[] names) {
+        if (names.length != points.length) throw new IllegalArgumentException("Invalid stop names.");
+        String[] next = new String[names.length];
+        for (int i = 0; i < names.length; i++) next[i] = GpxRoute.cleanLabel(names[i]);
+        labels = next;
+    }
+    synchronized void restore(String previous,long finished) {
+        previous.getChars(0,states.length,states,0);
+        completedAt = finished;
+    }
     public synchronized char state(int i) { return states[i]; }
     public synchronized String statesText() { return new String(states); }
     public synchronized long completedAt() { return completedAt; }

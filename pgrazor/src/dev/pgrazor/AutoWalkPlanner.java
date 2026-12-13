@@ -156,7 +156,7 @@ public final class AutoWalkPlanner {
             budget-=leg;
             lastLat=pool[best][0];lastLon=pool[best][1];
             used[best] = true;
-            route[step] = new double[]{pool[best][0], pool[best][1]};
+            route[step] = pool[best].clone();
             here=unit[best];
         }
         return route;

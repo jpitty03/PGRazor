@@ -8,6 +8,14 @@ Open a shared GPX with several stops and tap **Choose stops**. With a valid map 
 
 **Preview** shows the selected stops in the original GPX order. Back returns to the picker with your choices intact. **Review** in Stamp rallies opens the saved tour with that set of coordinates or creates one for the new set. A subset has its own progress. **Load** in Route library creates a walking draft. Neither action starts travel. The game determines whether stamps are available.
 
+## Find missed stops
+
+Open **Automation → PokéStop Tour**, tap a saved tour and choose **View progress**. Enter part of a name or an original stop number such as `#12`. Tap **All stops** to filter by result. **Pending or missed** shows unvisited stops and failed visits. **Stamped** includes stops that were already stamped. **Spun only** is separate. The visited total counts every attempted stop, including misses.
+
+Tap **GPX order** to put nearby stops first. Distances are straight lines from your current map position. Tap a row to see its pin. To work with the results as a group, choose **Open draft** when the tour is stopped or **Export GPX** to save a file. Both use the displayed subset in the original tour order. You can reorder the draft in World Map. Opening a draft leaves you stationary and preserves tour progress. The file contains names and coordinates only.
+
+Tours and their settings belong to the active profile. The first profile keeps tours saved before this update. Reopening the same set of coordinates fills missing names without changing your tour name, existing labels, order or results. A changed set creates a separate tour. A tour combines GPX segments and counts an exact coordinate once. Files with over 5,000 unique stops are rejected in full. Split a large tour into smaller GPX files.
+
 ## Update the library
 
 1. Open [the offline editor](../tools/shared-routes.html) in a browser. Use **Open library** to read the current [community.gpx](../pgrazor/assets/tours/community.gpx) from the target repository. Every publication replaces the full list.

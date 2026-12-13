@@ -68,16 +68,20 @@ public final class WorldMapDialog {
     }
 
     static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
-        return showGuide(activity,nest,plan,plan == null ? null : plan.route());
+        if (nest != null) return showPin(activity,nest.lat,nest.lon,
+            nest.place + " · " + NearbyFeeds.get(activity).speciesName(nest.dex));
+        return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,plan,plan == null ? null : plan.route());
     }
 
     static AlertDialog showGpx(Activity activity, GpxRoute route) {
-        return showGuide(activity,null,null,route);
+        return showGuide(activity,Control.engine.latitude,Control.engine.longitude,null,null,route);
     }
 
-    private static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan, GpxRoute incoming) {
-        double lat = nest == null ? Control.engine.latitude : nest.lat;
-        double lon = nest == null ? Control.engine.longitude : nest.lon;
+    static AlertDialog showPin(Activity activity,double lat,double lon,String title) {
+        return showGuide(activity,lat,lon,title,null,null);
+    }
+
+    private static AlertDialog showGuide(Activity activity,double lat,double lon,String title,SightingWalk plan,GpxRoute incoming) {
         return show(activity, lat, lon, (x,y) -> {
             if (!ready(activity)) return false;
             Control.teleport(x,y); return true;
@@ -88,7 +92,7 @@ public final class WorldMapDialog {
             if (!ready(activity)) return false;
             try { Control.walkRoute(points,loop); return true; }
             catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
-        }, incoming, nest, plan);
+        }, incoming, title, plan);
     }
 
     private static boolean ready(Activity activity) {
@@ -98,7 +102,7 @@ public final class WorldMapDialog {
     }
 
     private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
-                                    DestinationListener walk,RouteListener route,GpxRoute incoming,NestCatalog.Report nest,SightingWalk plan) {
+                                    DestinationListener walk,RouteListener route,GpxRoute incoming,String pinTitle,SightingWalk plan) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = MapTheme.wrap(activity);
@@ -250,8 +254,7 @@ public final class WorldMapDialog {
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog);
             MapTheme.style(layout);
-            if (nest != null)
-                map.select(nest.lat, nest.lon, nest.place + " · " + NearbyFeeds.get(activity).speciesName(nest.dex), 16);
+            if (pinTitle != null) map.select(latitude,longitude,pinTitle,16);
             if (routes != null) routes.attach(dialog,incoming);
         });
         dialog.show();
@@ -541,10 +544,10 @@ public final class WorldMapDialog {
         }
         void addStop(){
             if(!loaded||!map.hasSelection)return;
-            try{edit(draft.add(map.latitude,map.longitude));}
+            try{edit(draft.add(map.latitude,map.longitude,map.placeName));}
             catch(IllegalArgumentException invalid){Toast.makeText(activity,invalid.getMessage(),Toast.LENGTH_SHORT).show();}
         }
-        void showStop(int index){map.select(draft.lat(index),draft.lon(index));}
+        void showStop(int index){map.select(draft.lat(index),draft.lon(index),draft.label(index));}
         void fitDraft(){
             RouteDraft target=draft;
             map.post(()->{
@@ -649,7 +652,8 @@ public final class WorldMapDialog {
                     RouteDraft bound=draft;
                     String distance=i==0?"Start":RouteStart.distance(draft.leg(i-1,i));
                     SightingWalk.Stop target=plan==null?null:plan.find(draft.lat(i),draft.lon(i));
-                    String name=target==null?"Stop "+(i+1):(i+1)+". "+NearbyFeeds.get(activity).speciesName(target.item.dexId());
+                    String titleText=target==null?draft.label(i):NearbyFeeds.get(activity).speciesName(target.item.dexId());
+                    String name=titleText.isEmpty()?"Stop "+(i+1):(i+1)+". "+titleText;
                     String heading=name+"  ·  "+distance;
                     android.text.SpannableString label=new android.text.SpannableString(heading+String.format(Locale.US,"\n%.6f, %.6f",draft.lat(i),draft.lon(i)));
                     label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,heading.length(),0);

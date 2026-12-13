@@ -17,8 +17,12 @@ public final class GpxRoute {
 
     // Each row is a fresh {lat, lon} pair owned solely by this instance.
     private final double[][] points;
+    private final String[] labels;
+    static final int POINT_NAME_LIMIT = 180;
 
-    public GpxRoute(String name, double[][] points) {
+    public GpxRoute(String name, double[][] points) { this(name,points,null); }
+
+    GpxRoute(String name, double[][] points, String[] labels) {
         if (name == null) throw new IllegalArgumentException("A route needs a name.");
         name = name.trim();
         if (name.isEmpty()) throw new IllegalArgumentException("Enter a name for this route.");
@@ -37,9 +41,29 @@ public final class GpxRoute {
                 throw new IllegalArgumentException("Point " + (i + 1) + " is outside the valid coordinate range.");
             copy[i] = new double[]{lat, lon};
         }
+        if (labels != null && labels.length != points.length) throw new IllegalArgumentException("Invalid stop names.");
+        this.labels = new String[points.length];
+        for (int i = 0; i < points.length; i++) this.labels[i] = cleanLabel(labels == null ? null : labels[i]);
         this.name = name;
         this.points = copy;
     }
+
+    static String cleanLabel(String text) {
+        if (text == null || text.isEmpty()) return "";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); ) {
+            int c = text.codePointAt(i);
+            if (out.length() + Character.charCount(c) > POINT_NAME_LIMIT) break;
+            if (!Character.isISOControl(c) && Character.getType(c) != Character.FORMAT
+                && Character.getType(c) != Character.SURROGATE && c != 0xfffe && c != 0xffff) out.appendCodePoint(c);
+            else out.append(' ');
+            i += Character.charCount(c);
+        }
+        return out.toString().trim();
+    }
+
+    public String pointName(int i) { return labels[i]; }
+    GpxRoute renamed(String value) { return new GpxRoute(value,points,labels); }
 
     /** Number of points in the route. */
     public int size() { return points.length; }

@@ -39,21 +39,21 @@ final class RouteComparison {
         if(original.size()==1)return;
         if(minutes>0){
             // Keep the return point fixed when shortening the middle of the walk.
-            double[][] all=original.route().points();
+            double[][] all=original.indexedPoints();
             double[][] middle=java.util.Arrays.copyOf(all,all.length-1);
             if(middle.length>1&&refine(middle,new double[]{lat,lon},0,all[all.length-1])){
                 System.arraycopy(middle,0,all,0,middle.length);
-                RouteDraft improved=ordered(original,all);
+                RouteDraft improved=original.ordered(all);
                 if(better(improved,original))add("Shorter walk",improved);
             }
             return;
         }
         RouteDraft start=original;
         if(original.loop){
-            double[][] points=original.route().points();
+            double[][] points=original.indexedPoints();
             int first=RouteStart.closest(points,lat,lon);
             if(first!=0){
-                start=ordered(original,RouteStart.from(points,first,true));
+                start=original.ordered(RouteStart.from(points,first,true));
                 add("Same loop, nearer start",start);
             }
         }
@@ -67,9 +67,6 @@ final class RouteComparison {
         if(better(improved,orders.get(best)))add("Shorter walk",improved);
     }
 
-    private static RouteDraft ordered(RouteDraft seed,double[][] points){
-        return RouteDraft.from(new GpxRoute(seed.name,points),seed.imported,seed.loop);
-    }
     private static boolean same(RouteDraft a,RouteDraft b){
         if(a==b)return true;
         for(int i=0;i<a.size();i++)if(a.lat(i)!=b.lat(i)||a.lon(i)!=b.lon(i))return false;
@@ -89,9 +86,9 @@ final class RouteComparison {
     /** Reversing a segment changes only the two boundary edges. Keep the closest loop entry fixed.
      * Bound the search window on long GPX traces and keep working storage linear in the stop count. */
     private RouteDraft refine(RouteDraft seed){
-        double[][] p=seed.route().points();
+        double[][] p=seed.indexedPoints();
         boolean changed=refine(p,new double[]{lat,lon},seed.loop?1:0,seed.loop?p[0]:null);
-        return changed?ordered(seed,p):seed;
+        return changed?seed.ordered(p):seed;
     }
 
     /** Detours have a fixed destination. Preserve names even for repeated coordinates. */

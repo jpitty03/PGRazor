@@ -25,7 +25,10 @@ public final class AccountProfileDataTest {
         File history=new File(files,"pgrazor-nest-index-v1.bin"),backup=new File(files,history.getName()+".bak"),pending=new File(files,history.getName()+".new");
         put(history);put(backup);put(pending);
         File reports=new File(files,"pgrazor-nests-v1.gpx");put(reports);
+        File tours = new File(files,"pgrazor-stamp-rallies.json"), pendingTours = new File(files,tours.getName()+".tmp");
+        File currentTours = store.dataFile(b,tours.getName()); put(tours); put(pendingTours); put(currentTours);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
+        check(!tours.exists() && !pendingTours.exists() && currentTours.exists(),"delete only the inactive profile's tours");
         check(!history.exists()&&!backup.exists()&&!pending.exists()&&!reports.exists(),"profile reports and retired sighting files removed");
         AccountProfileStore reloaded=new AccountProfileStore(files);
         check(reloaded.get(a)==null&&reloaded.selected().id.equals(b),"original default can be deleted without reappearing");

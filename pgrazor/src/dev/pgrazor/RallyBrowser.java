@@ -485,7 +485,9 @@ final class RallyBrowser {
         if (!dialog.isShowing() || !detail.isShowing()) return;
         if (closePicker != null) closePicker.run();
         if (!current(t)) { detail.dismiss(); return; }
-        GpxRoute route = new GpxRoute(t.routeName(g), g.points());
+        String[] names = new String[g.stops.size()];
+        for (int i = 0; i < names.length; i++) names[i] = g.stops.get(i).name;
+        GpxRoute route = new GpxRoute(t.routeName(g),g.points(),names);
         detail.dismiss(); dialog.dismiss();
         selection.onRoute(route);
     }

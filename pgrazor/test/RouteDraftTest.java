@@ -16,6 +16,7 @@ public final class RouteDraftTest {
         check(a.size()==b.size() && a.loop==b.loop && a.imported==b.imported && a.name.equals(b.name),"draft metadata");
         check(Arrays.deepEquals(a.route().points(),b.route().points()),"point order");
         check(a.meters==b.meters,"distance");
+        for(int i=0;i<a.size();i++)check(a.label(i).equals(b.label(i)),"stop label");
     }
     private static void damaged(File folder,byte[] data) throws Exception {
         Files.write(new File(folder,"draft.bin").toPath(),data);
@@ -119,8 +120,33 @@ public final class RouteDraftTest {
         System.out.println("Route comparison: nearest "+RouteStart.distance(draft.nearest(0,0).walkMeters(0,0))
             +", refined "+RouteStart.distance(best.walkMeters(0,0))+"; 100 randomized routes passed");
     }
+    private static void namedStops(File folder) throws Exception {
+        java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+        java.io.DataOutputStream out=new java.io.DataOutputStream(bytes);
+        out.writeInt(1);out.writeUTF("Legacy");out.writeBoolean(true);out.writeBoolean(false);out.writeInt(1);
+        out.writeDouble(3);out.writeDouble(4);
+        java.util.zip.CRC32 crc=new java.util.zip.CRC32();crc.update(bytes.toByteArray());out.writeInt((int)crc.getValue());
+        Files.createDirectories(folder.toPath());
+        Files.write(new File(folder,"draft.bin").toPath(),bytes.toByteArray());
+        RouteDraftStore store=new RouteDraftStore(folder);
+        RouteDraft old=store.load();
+        check(old.label(0).isEmpty()&&old.lat(0)==3&&old.lon(0)==4&&old.name.equals("Legacy"),"read v1");
+        RouteDraft draft=RouteDraft.from(new GpxRoute("Visits",new double[][]{{1,2},{0,0},{1,2}},
+            new String[]{"Start","駅 🚌","Finish"}),true,true);
+        RouteDraft moved=draft.move(2,0).remove(1).add(0,1,"Park");
+        check(moved.label(0).equals("Finish")&&moved.label(1).equals("駅 🚌")&&moved.label(2).equals("Park"),"edit stop labels");
+        check(draft.reverse().route().pointName(0).equals("Finish"),"reverse visits");
+        RouteDraft sorted=draft.nearest(0,0);
+        check(sorted.label(0).equals("駅 🚌")&&sorted.label(1).equals("Start")&&sorted.label(2).equals("Finish"),"sort visits");
+        for(RouteDraft option:new RouteComparison(draft,0,0).orders){
+            for(int i=0;i<option.size();i++)check((option.lat(i)==0)==option.label(i).equals("駅 🚌"),"comparison labels");
+            store.save(option);same(option,new RouteDraftStore(folder).load());
+        }
+        System.out.println("PASS: read v1, save v2, preserve distinct names at repeated coordinates");
+    }
     public static void main(String[] args) throws Exception {
         comparison();
+        namedStops(new File(args[0],"named"));
         File folder=new File(args[0],"profile-a");
         RouteDraftStore writer=new RouteDraftStore(folder);
         RouteDraft blank=writer.load();

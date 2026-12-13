@@ -707,6 +707,8 @@ export const featureGuides = [
       'On a shared GPX route, tap Choose stops. Search by name and tap individual stops or Add shown. Selections survive searches. Preview keeps GPX order. Back lets you adjust the selection.',
       'For Poké Lids, choose a prefecture. If it has more than two stops, Closest pair compares two-stop trips from your map position within that prefecture. Distances are straight lines. The pair can include stops you already stamped.',
       'Review the selection. The same stop coordinates reopen the saved tour. Check your travel mode and tap Start when ready.',
+      'Open a saved tour and tap View progress. Search by name or #12, tap All stops to filter results, or switch GPX order to Nearest first. Tap a stop to see its pin.',
+      'To revisit missed stops, filter by Missed. Export GPX saves those stops in tour order. Open draft lets you edit the route before walking. Both keep the original visit history.',
       'For a walking draft, open Saved routes > Route library in Auto-walk or the World Map GPX menu. Review the outline and distance before loading. You can still use your own GPX files.',
     ],
     notes: [

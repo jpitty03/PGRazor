@@ -13,7 +13,7 @@ import java.util.zip.CRC32;
 
 /** One private working copy beside the account's saved GPX files. Called on the serial draft worker. */
 final class RouteDraftStore {
-    private static final int VERSION=1, MAX_BYTES=16*GpxCodec.MAX_POINTS+3*GpxRoute.NAME_LIMIT+32;
+    private static final int VERSION=2, MAX_BYTES=(18+3*GpxRoute.POINT_NAME_LIMIT)*GpxCodec.MAX_POINTS+3*GpxRoute.NAME_LIMIT+32;
     private final File file;
     private byte[] previous;
     private boolean loaded;
@@ -39,15 +39,24 @@ final class RouteDraftStore {
         CRC32 crc=new CRC32();
         if(previous.length<4)throw new IOException("Incomplete draft.");
         crc.update(previous,0,previous.length-4);
-        if(in.readInt()!=VERSION)throw new IOException("Unknown draft format.");
+        int version=in.readInt();
+        if(version!=1&&version!=VERSION)throw new IOException("Unknown draft format.");
         String name=in.readUTF();
         boolean imported=in.readBoolean(),loop=in.readBoolean();
         int count=in.readInt();
-        if(count<1||count>GpxCodec.MAX_POINTS||in.available()!=16*count+4)throw new IOException("Invalid stop count.");
+        if(count<1||count>GpxCodec.MAX_POINTS||in.available()<16*count+4)throw new IOException("Invalid stop count.");
         double[][] points=new double[count][2];
         for(double[] point:points){point[0]=in.readDouble();point[1]=in.readDouble();}
-        if(in.readInt()!=(int)crc.getValue())throw new IOException("Damaged draft.");
-        try{return RouteDraft.from(new GpxRoute(name,points),imported,loop);}
+        String[] labels=null;
+        if(version==VERSION){
+            labels=new String[count];
+            for(int i=0;i<count;i++){
+                labels[i]=in.readUTF();
+                if(labels[i].length()>GpxRoute.POINT_NAME_LIMIT)throw new IOException("Invalid stop label.");
+            }
+        }
+        if(in.available()!=4||in.readInt()!=(int)crc.getValue())throw new IOException("Damaged draft.");
+        try{return RouteDraft.from(new GpxRoute(name,points,labels),imported,loop);}
         catch(IllegalArgumentException error){throw new IOException("Invalid draft.",error);}
     }
     private byte[] encode(RouteDraft draft) throws IOException {
@@ -56,6 +65,7 @@ final class RouteDraftStore {
         out.writeInt(VERSION);out.writeUTF(draft.name);
         out.writeBoolean(draft.imported);out.writeBoolean(draft.loop);out.writeInt(draft.size());
         for(int i=0;i<draft.size();i++){out.writeDouble(draft.lat(i));out.writeDouble(draft.lon(i));}
+        for(int i=0;i<draft.size();i++)out.writeUTF(draft.label(i));
         CRC32 crc=new CRC32();crc.update(bytes.toByteArray());
         out.writeInt((int)crc.getValue());
         return bytes.toByteArray();

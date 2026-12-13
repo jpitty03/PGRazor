@@ -146,9 +146,10 @@ public final class GpxRouteDialog {
         run(() -> {
             String error = null;
             try {
+                byte[] encoded = GpxCodec.encode(route);
                 OutputStream out = activity.getContentResolver().openOutputStream(uri,"wt");
                 if (out == null) throw new IOException("Could not open the destination file.");
-                try { GpxCodec.write(out, route); }
+                try { out.write(encoded); out.flush(); }
                 finally { out.close(); }
             } catch (IOException | RuntimeException e) { error = message(e, "Could not export that route."); }
             final String err = error;
@@ -274,7 +275,7 @@ public final class GpxRouteDialog {
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final GpxRoute toSave;
-            try { toSave = new GpxRoute(name.getText().toString(), current.points()); }
+            try { toSave = current.renamed(name.getText().toString()); }
             catch (IllegalArgumentException e) { name.setError(message(e, "Enter a route name.")); return; }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
             run(() -> {

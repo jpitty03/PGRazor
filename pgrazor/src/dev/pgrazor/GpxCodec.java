@@ -102,16 +102,27 @@ public final class GpxCodec {
      */
     public static void write(OutputStream out, GpxRoute route) throws IOException {
         if (out == null) throw new IOException("No GPX destination was provided.");
+        out.write(encode(route));
+        out.flush();
+    }
+
+    static byte[] encode(GpxRoute route) throws IOException {
         if (route == null) throw new IOException("No route to write.");
         StringBuilder xml = new StringBuilder();
         xml.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
         xml.append("<gpx version=\"1.1\" creator=\"PGRazor\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n");
         xml.append("<rte><name>").append(escape(route.name)).append("</name>\n");
-        for (double[] point : route.points())
-            xml.append("<rtept lat=\"").append(coord(point[0])).append("\" lon=\"").append(coord(point[1])).append("\"></rtept>\n");
+        double[][] points = route.points();
+        for (int i = 0; i < points.length; i++) {
+            xml.append("<rtept lat=\"").append(coord(points[i][0])).append("\" lon=\"").append(coord(points[i][1])).append("\">");
+            if (!route.pointName(i).isEmpty()) xml.append("<name>").append(escape(route.pointName(i))).append("</name>");
+            xml.append("</rtept>\n");
+            if (xml.length() > MAX_BYTES) throw new IOException("The GPX exceeds 2 MB.");
+        }
         xml.append("</rte>\n</gpx>\n");
-        out.write(xml.toString().getBytes(StandardCharsets.UTF_8));
-        out.flush();
+        byte[] data = xml.toString().getBytes(StandardCharsets.UTF_8);
+        if (data.length > MAX_BYTES) throw new IOException("The GPX exceeds 2 MB.");
+        return data;
     }
 
     static byte[] readBounded(InputStream in) throws IOException {
@@ -169,15 +180,20 @@ public final class GpxCodec {
         }
         private final String fallback;
         private final List<GpxRoute> routes = new ArrayList<>();
-        private final List<String[]> waypoints = new ArrayList<>();
+        private static final class Point {
+            final String lat, lon;
+            String name;
+            Point(Attributes a) { lat = a.getValue("lat"); lon = a.getValue("lon"); }
+        }
+        private final List<Point> waypoints = new ArrayList<>();
         private final Deque<String> stack = new ArrayDeque<>();
 
-        private List<List<double[]>> trackSegments;   // non-null while inside a <trk>
-        private List<double[]> segment;               // non-null while inside a <trkseg>
-        private List<double[]> routePoints;           // non-null while inside a <rte>
+        private List<List<Point>> trackSegments;   // non-null while inside a <trk>
+        private List<Point> segment;               // non-null while inside a <trkseg>
+        private List<Point> routePoints;           // non-null while inside a <rte>
         private String trackName, routeName;
 
-        private int captureName;                      // 0 none, 1 trk name, 2 rte name
+        private String nameOwner;
         private StringBuilder nameText;
 
         Handler(String fallback) { this.fallback = fallback; }
@@ -193,17 +209,17 @@ public final class GpxCodec {
                 (element.equals("trkseg")&&"trk".equals(parent)) ||
                 (element.equals("trkpt")&&"trkseg".equals(parent)) ||
                 (element.equals("rtept")&&"rte".equals(parent)) ||
-                (element.equals("name")&&("trk".equals(parent)||"rte".equals(parent)))))element="#ignored";
+                (element.equals("name")&&("trk".equals(parent)||"rte".equals(parent)||"wpt".equals(parent)
+                    ||"rtept".equals(parent)||"trkpt".equals(parent)))))element="#ignored";
             switch (element) {
                 case "trk": trackName = null; trackSegments = new ArrayList<>(); break;
                 case "trkseg": if (trackSegments != null) segment = new ArrayList<>(); break;
                 case "rte": routeName = null; routePoints = new ArrayList<>(); break;
                 case "trkpt": if (segment != null) add(segment, attributes); break;
                 case "rtept": if (routePoints != null) add(routePoints, attributes); break;
-                case "wpt": waypoints.add(raw(attributes)); break;
+                case "wpt": waypoints.add(new Point(attributes)); break;
                 case "name":
-                    if ("trk".equals(parent)) { captureName = 1; nameText = new StringBuilder(); }
-                    else if ("rte".equals(parent)) { captureName = 2; nameText = new StringBuilder(); }
+                    nameOwner = parent; nameText = new StringBuilder();
                     break;
                 default: break;
             }
@@ -211,7 +227,7 @@ public final class GpxCodec {
         }
 
         @Override public void characters(char[] chars, int start, int length) {
-            if (captureName != 0 && nameText != null) nameText.append(chars, start, length);
+            if (nameText != null && "name".equals(stack.peek())) nameText.append(chars, start, length);
         }
 
         @Override public void endElement(String uri, String localName, String qName) throws SAXException {
@@ -237,9 +253,13 @@ public final class GpxCodec {
                     routePoints = null;
                     break;
                 case "name":
-                    if (captureName == 1) trackName = nameText.toString();
-                    else if (captureName == 2) routeName = nameText.toString();
-                    captureName = 0;
+                    if ("trk".equals(nameOwner)) trackName = nameText.toString();
+                    else if ("rte".equals(nameOwner)) routeName = nameText.toString();
+                    else {
+                        List<Point> points = "wpt".equals(nameOwner) ? waypoints : "rtept".equals(nameOwner) ? routePoints : segment;
+                        points.get(points.size()-1).name = nameText.toString();
+                    }
+                    nameOwner = null;
                     nameText = null;
                     break;
                 default: break;
@@ -251,31 +271,17 @@ public final class GpxCodec {
         List<GpxRoute> finish() throws IOException {
             if (routes.isEmpty() && !waypoints.isEmpty()) {
                 if (waypoints.size() > MAX_POINTS) throw new IOException("This file has more than " + MAX_POINTS + " waypoints.");
-                List<double[]> points = new ArrayList<>(waypoints.size());
-                for (String[] raw : waypoints) points.add(coordinate(raw[0], raw[1]));
-                routes.add(buildIo(resolveName(null), points));
+                routes.add(buildIo(resolveName(null), waypoints));
             }
             return Collections.unmodifiableList(routes);
         }
 
-        private void add(List<double[]> target, Attributes attributes) throws SAXException {
-            target.add(toSaxCoordinate(attributes));
+        private void add(List<Point> target, Attributes attributes) throws SAXException {
+            target.add(new Point(attributes));
             if (target.size() > MAX_POINTS) throw new SAXException("A route may contain at most " + MAX_POINTS + " points.");
         }
 
-        private double[] toSaxCoordinate(Attributes attributes) throws SAXException {
-            try {
-                return coordinate(attributes.getValue("lat"), attributes.getValue("lon"));
-            } catch (IOException e) {
-                throw new SAXException(e.getMessage());
-            }
-        }
-
-        private String[] raw(Attributes attributes) {
-            return new String[]{attributes.getValue("lat"), attributes.getValue("lon")};
-        }
-
-        private GpxRoute build(String name, List<double[]> points) throws SAXException {
+        private GpxRoute build(String name, List<Point> points) throws SAXException {
             try {
                 return buildIo(name, points);
             } catch (IOException e) {
@@ -283,10 +289,16 @@ public final class GpxCodec {
             }
         }
 
-        private GpxRoute buildIo(String name, List<double[]> points) throws IOException {
+        private GpxRoute buildIo(String name, List<Point> points) throws IOException {
             if (points.size() > MAX_POINTS) throw new IOException("A route may contain at most " + MAX_POINTS + " points.");
             try {
-                return new GpxRoute(name, points.toArray(new double[0][]));
+                double[][] coords = new double[points.size()][];
+                String[] labels = new String[points.size()];
+                for (int i = 0; i < points.size(); i++) {
+                    Point p = points.get(i);
+                    coords[i] = coordinate(p.lat,p.lon); labels[i] = p.name;
+                }
+                return new GpxRoute(name,coords,labels);
             } catch (IllegalArgumentException e) {
                 throw new IOException(e.getMessage());
             }
@@ -313,7 +325,10 @@ public final class GpxCodec {
         private static String clip(String text) {
             String trimmed = text.trim();
             if (trimmed.isEmpty()) trimmed = "Imported route";
-            return trimmed.length() > GpxRoute.NAME_LIMIT ? trimmed.substring(0, GpxRoute.NAME_LIMIT).trim() : trimmed;
+            if (trimmed.length() <= GpxRoute.NAME_LIMIT) return trimmed;
+            int end = GpxRoute.NAME_LIMIT;
+            if (Character.isHighSurrogate(trimmed.charAt(end-1))) end--;
+            return trimmed.substring(0,end).trim();
         }
 
         private static String local(String localName, String qName) {

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **PokéStop Tour → View progress** lets you search saved stops by name or number, filter missed visits and open the results in World Map or export them as GPX. Tours now follow the active profile. The first profile keeps prior tours. Stop names survive edits, route comparisons and draft recovery.
+
 - **Stamp rallies and Route library** now update shared GPX routes independently of GO Dex. Search for a stop by name, pick a subset across searches and preview the stops in file order. Maintainers can [publish a new library](docs/SHARED_ROUTES.md) without rebuilding the app.
 
 - **Auto-walk → Round trip** plans a single walk through nearby stops within a time estimate, including the walk back. Preview checks the selected speed and starting location before you leave. The return leg can be resumed during the same session.
