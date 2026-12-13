@@ -14,7 +14,7 @@ import java.util.Locale;
 public final class Pad {
     final Activity activity;
     private final FrameLayout parent;
-    // Every on-screen overlay lives in this full-screen layer so the HUD switch can hide them all at once;
+    // Every on-screen overlay lives in this full-screen layer so the HUD options can hide them all at once;
     // the three-finger watcher brings them back.
     private final FrameLayout overlays;
     private View unhideWatcher;
@@ -27,7 +27,7 @@ public final class Pad {
     private final SettingsPanel settings;
     private View launcher;
     private VgpToggle vgpToggle;
-    private int appliedUiScale,appliedJoystickRadius;
+    private int appliedUiScale,appliedJoystickRadius,appliedQuickMenuScale=-1,appliedQuickMenuOpacity=-1;
     private int appliedWindowWidth,appliedWindowHeight;
     private final Rect appliedWindowBounds=new Rect();
     private LinearLayout joystickOverlay;
@@ -138,7 +138,6 @@ public final class Pad {
             public void applyTheme(){ Pad.this.applyTheme(); }
             public void releaseJoystick(boolean preserveWalk){ stick.release(preserveWalk); }
             public void setJoystickVisible(boolean visible){ stick.release(true); Control.setJoystickVisible(visible); refreshJoystickVisibility(); }
-            public void setHudVisible(boolean visible) { setOverlaysHidden(!visible); }
             public void openMap(){ openWorldMap(); }
             public void editLocation(){ edit(); }
         });
@@ -214,7 +213,7 @@ public final class Pad {
         nearbyOverlay=new NearbyOverlay(activity);FrameLayout.LayoutParams nearbyLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);  // anchored top-left so a resize never moves it; NearbyOverlay places it top-right until dragged
         overlays.addView(nearbyOverlay,nearbyLayout);nearbyOverlay.setVisibility(View.GONE);nearbyDrag=OverlayDrag.attach(overlays,nearbyOverlay,"nearby");
         EncounterCounter.prepare(activity);SessionStats.prepare(activity);
-        hudStatsOverlay=new HudStatsOverlay(host);
+        hudStatsOverlay=new HudStatsOverlay(host,()->{if(hudStatsDrag!=null)hudStatsDrag.refreshBounds();});
         FrameLayout.LayoutParams hudStatsLayout=new FrameLayout.LayoutParams(dp(240),-2,Gravity.TOP|Gravity.RIGHT);
         hudStatsLayout.rightMargin=dp(12);hudStatsLayout.topMargin=dp(224);overlays.addView(hudStatsOverlay,hudStatsLayout);
         hudStatsOverlay.setVisibility(View.GONE);hudStatsDrag=OverlayDrag.attach(overlays,hudStatsOverlay,"hud-stats");
@@ -251,6 +250,9 @@ public final class Pad {
             public void onSettings(){openSettings();}
             public boolean onToggleHudStats(){boolean enabled=hudStatsOverlay.toggleEnabled();refresh();return enabled;}
             public boolean isHudStatsEnabled(){return hudStatsOverlay.statsEnabled();}
+            public void onToggleAllOverlays(){setOverlaysHidden(!overlaysHidden);}
+            public boolean areOverlaysHidden(){return overlaysHidden;}
+            public void refresh(){Pad.this.refresh();}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
@@ -389,12 +391,14 @@ public final class Pad {
         if(launcher==null||launcher.getWidth()==0||parent.getWidth()==0)return;
         Rect safe=UiViewport.bounds(parent);
         int percent=Control.uiScalePercent(),radius=Control.joystickRadius();
-        if(appliedUiScale==percent&&appliedJoystickRadius==radius&&appliedWindowWidth==parent.getWidth()&&appliedWindowHeight==parent.getHeight()&&appliedWindowBounds.equals(safe))return;
+        int menuScale=Control.quickMenuScalePercent(),menuOpacity=Control.quickMenuOpacityPercent();
+        if(appliedUiScale==percent&&appliedJoystickRadius==radius&&appliedQuickMenuScale==menuScale&&appliedQuickMenuOpacity==menuOpacity
+            &&appliedWindowWidth==parent.getWidth()&&appliedWindowHeight==parent.getHeight()&&appliedWindowBounds.equals(safe))return;
         boolean radiusChanged=appliedJoystickRadius!=radius;
         if(radiusChanged){appliedJoystickRadius=radius;applyJoystickSize();}
         Rect previousSafe=appliedWindowBounds.isEmpty()?safe:new Rect(appliedWindowBounds);
         appliedWindowBounds.set(safe);appliedWindowWidth=parent.getWidth();appliedWindowHeight=parent.getHeight();
-        appliedUiScale=percent;float scale=percent/100f;
+        appliedUiScale=percent;appliedQuickMenuScale=menuScale;appliedQuickMenuOpacity=menuOpacity;float scale=percent/100f;
         for(View view:new View[]{launcher,joystickOverlay,cooldownTimer,localTime,hudStatsOverlay,vgpToggle,vgpActivity,vgpMarker,mapCatchBadge,transferToggle,gameRoutesOverlay,gymFeedOverlay,gymAutomationStatus,shundoOverlay,nearbyOverlay,shinyBadge,shinyMark,encounterBadge}){
             if(view==null)continue;
             float x=view.getX(),y=view.getY();

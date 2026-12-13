@@ -16,7 +16,7 @@ import java.util.Locale;
  * construction and per-frame refresh. Extracted from {@link Pad}, which keeps overlay
  * attachment/lifecycle, the launcher/quick menu and the joystick. This panel never touches those
  * overlays directly; the few cross-cutting actions it triggers go through {@link Host} so Pad's
- * internals stay private. Settings keys and the {@link Control} API are unchanged.
+ * internals stay private. Settings are persisted through {@link Control}.
  */
 final class SettingsPanel {
     /** Narrow callback surface back into Pad: everything the settings body needs that lives with the overlays/joystick. */
@@ -29,8 +29,6 @@ final class SettingsPanel {
         void releaseJoystick(boolean preserveWalk);
         /** Persist the joystick-visible choice and reflect it on the overlay Pad owns. */
         void setJoystickVisible(boolean visible);
-        /** Show or hide the game HUD and its PGRazor overlays. */
-        void setHudVisible(boolean visible);
         /** Open the shared World map (also used by the quick menu). */
         void openMap();
         /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
@@ -50,7 +48,6 @@ final class SettingsPanel {
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
     private Switch darkSwitch;
-    private Switch hudSwitch;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -71,7 +68,7 @@ final class SettingsPanel {
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
     private Button incubatorPriority;
-    private Button uiScale;
+    private Button uiScale, quickMenuScale, quickMenuOpacity;
     private TextView incubatorStatus, eggPreviewStatus;
     // Primary action and cycle/dialog rows.
     private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
@@ -260,7 +257,6 @@ final class SettingsPanel {
             case "Spawn booster (80 m)": return "Show nearby Pokémon around you";
             case "Cooldown overlay": return "Show cooldown status on the game";
             case "Show local time": return "Time at your spoofed location";
-            case "Show PGRazor HUD": return "Show PGRazor overlays over the game";
             default: return null;
         }
     }
@@ -1033,18 +1029,27 @@ final class SettingsPanel {
     private void buildDisplayPage() {
         LinearLayout page = page(MenuIcon.SETTINGS, "Display & Performance");
         LinearLayout look = group(page, "Interface");
-        hudSwitch = switchRow(look, "Show PGRazor HUD");
-        hudSwitch.setChecked(!Control.overlaysHidden());
-        hudSwitch.setOnCheckedChangeListener((v, checked) -> {
-            if (checked == !Control.overlaysHidden()) return;
-            host.setHudVisible(checked);
-        });
-        caption(look, "The quick-menu HUD toggle controls the live stats card. When all overlays are hidden, tap the screen with three fingers to restore them.");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+        quickMenuScale=button("R menu size: "+Control.quickMenuScalePercent()+"%");look.addView(quickMenuScale);
+        quickMenuScale.setOnClickListener(v->{
+            final int[] values={75,85,100,115,130};String[] labels={"75%","85%","100%","115%","130%"};
+            int selected=2;for(int i=0;i<values.length;i++)if(values[i]==Control.quickMenuScalePercent())selected=i;
+            new AlertDialog.Builder(dialogContext()).setTitle("R menu size").setSingleChoiceItems(labels,selected,(dialog,which)->{
+                Control.setQuickMenuScalePercent(values[which]);host.refresh();dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+        });
+        quickMenuOpacity=button("R menu opacity: "+Control.quickMenuOpacityPercent()+"%");look.addView(quickMenuOpacity);
+        quickMenuOpacity.setOnClickListener(v->{
+            final int[] values={50,60,70,80,90,100};String[] labels={"50%","60%","70%","80%","90%","100%"};
+            int selected=5;for(int i=0;i<values.length;i++)if(values[i]==Control.quickMenuOpacityPercent())selected=i;
+            new AlertDialog.Builder(dialogContext()).setTitle("R menu opacity").setSingleChoiceItems(labels,selected,(dialog,which)->{
+                Control.setQuickMenuOpacityPercent(values[which]);host.refresh();dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+        });
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
@@ -1069,7 +1074,7 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear and drag to reorder them within their R-menu category. The menu groups entries under Explore, Movement, Automation, and Account & display.");
+        caption(menu,"Choose which entries appear and drag to reorder them within their R-menu category. Expand Account & display in the R menu to configure the HUD and its live stats.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
@@ -1451,7 +1456,6 @@ final class SettingsPanel {
     void refresh() {
         Updater.check(activity);
         refreshHome();
-        hudSwitch.setChecked(!Control.overlaysHidden());
         darkSwitch.setChecked(Control.darkTheme());
         refreshLocationStatus();
         refreshDiagnostics();
@@ -1506,6 +1510,8 @@ final class SettingsPanel {
 
     private void refreshLocationStatus() {
         if(uiScale!=null)set(uiScale,"UI scale: "+Control.uiScalePercent()+"%");
+        if(quickMenuScale!=null)set(quickMenuScale,"R menu size: "+Control.quickMenuScalePercent()+"%");
+        if(quickMenuOpacity!=null)set(quickMenuOpacity,"R menu opacity: "+Control.quickMenuOpacityPercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));
         set(speedReadout,String.format(Locale.US,"%.1f km/h",Control.engine.speedKmh));
         if(statsCard!=null)statsCard.refresh(false);

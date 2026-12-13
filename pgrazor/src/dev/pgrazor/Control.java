@@ -1333,6 +1333,35 @@ public final class Control {
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
+    private static volatile int quickMenuExpandedCategory=-1;
+    public static int quickMenuExpandedCategory(){return quickMenuExpandedCategory;}
+    public static void setQuickMenuExpandedCategory(int category){
+        if(category < -1 || category >= QuickMenuCategories.COUNT || category == quickMenuExpandedCategory)return;
+        quickMenuExpandedCategory=category;saveSettings();
+    }
+    private static volatile int quickMenuScalePercent=100, quickMenuOpacityPercent=100;
+    public static int quickMenuScalePercent(){return quickMenuScalePercent;}
+    public static void setQuickMenuScalePercent(int value){
+        if(value!=75&&value!=85&&value!=100&&value!=115&&value!=130)return;
+        if(value==quickMenuScalePercent)return;quickMenuScalePercent=value;saveSettings();
+    }
+    public static int quickMenuOpacityPercent(){return quickMenuOpacityPercent;}
+    public static void setQuickMenuOpacityPercent(int value){
+        if(value<50||value>100||value%10!=0)return;
+        if(value==quickMenuOpacityPercent)return;quickMenuOpacityPercent=value;saveSettings();
+    }
+    public static final int HUD_STATS_METRIC_COUNT=7;
+    private static volatile int hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+    public static int hudStatsVisibleMask(){return hudStatsVisibleMask;}
+    public static void setHudStatsVisibleMask(int value){
+        if(value<0||value>=(1<<HUD_STATS_METRIC_COUNT)||value==hudStatsVisibleMask)return;
+        hudStatsVisibleMask=value;saveSettings();
+    }
+    private static volatile boolean hudStatsExpanded;
+    public static boolean hudStatsExpanded(){return hudStatsExpanded;}
+    public static void setHudStatsExpanded(boolean value){
+        if(value==hudStatsExpanded)return;hudStatsExpanded=value;saveSettings();
+    }
     /** Parses a saved order. Unknown or repeated IDs are dropped; missing ones (new entries) follow in default order. */
     static int[] parseQuickMenuOrder(String saved){
         int[] parsed=new int[QUICK_MENU_ENTRIES];int n=0;
@@ -1415,6 +1444,9 @@ public final class Control {
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            quickMenuExpandedCategory=-1;quickMenuScalePercent=100;quickMenuOpacityPercent=100;
+            hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+            hudStatsExpanded=false;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
@@ -1448,6 +1480,15 @@ public final class Control {
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
+                try{quickMenuExpandedCategory=Integer.parseInt(p.getProperty("quickMenuExpandedCategory","-1"));}catch(NumberFormatException invalid){quickMenuExpandedCategory=-1;}
+                if(quickMenuExpandedCategory < -1 || quickMenuExpandedCategory >= QuickMenuCategories.COUNT)quickMenuExpandedCategory=-1;
+                try{quickMenuScalePercent=Integer.parseInt(p.getProperty("quickMenuScalePercent","100"));}catch(NumberFormatException invalid){quickMenuScalePercent=100;}
+                if(quickMenuScalePercent!=75&&quickMenuScalePercent!=85&&quickMenuScalePercent!=100&&quickMenuScalePercent!=115&&quickMenuScalePercent!=130)quickMenuScalePercent=100;
+                try{quickMenuOpacityPercent=Integer.parseInt(p.getProperty("quickMenuOpacityPercent","100"));}catch(NumberFormatException invalid){quickMenuOpacityPercent=100;}
+                if(quickMenuOpacityPercent<50||quickMenuOpacityPercent>100||quickMenuOpacityPercent%10!=0)quickMenuOpacityPercent=100;
+                try{hudStatsVisibleMask=Integer.parseInt(p.getProperty("hudStatsVisible","127"));}catch(NumberFormatException invalid){hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;}
+                if(hudStatsVisibleMask<0||hudStatsVisibleMask>=(1<<HUD_STATS_METRIC_COUNT))hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+                hudStatsExpanded=Boolean.parseBoolean(p.getProperty("hudStatsExpanded","false"));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
@@ -1635,6 +1676,11 @@ public final class Control {
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
+        p.setProperty("quickMenuExpandedCategory",String.valueOf(quickMenuExpandedCategory));
+        p.setProperty("quickMenuScalePercent",String.valueOf(quickMenuScalePercent));
+        p.setProperty("quickMenuOpacityPercent",String.valueOf(quickMenuOpacityPercent));
+        p.setProperty("hudStatsVisible",String.valueOf(hudStatsVisibleMask));
+        p.setProperty("hudStatsExpanded",String.valueOf(hudStatsExpanded));
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));
