@@ -103,6 +103,8 @@ export const featureGuides = [
       'Totals include the walk to stop 1 and the return leg for loops. Walking time assumes straight lines at your selected speed and excludes time spent at stops. The search can miss a shorter order.',
       'Reopen the builder to recover your profile’s last saved draft. Clearing it or successfully starting a walk removes the working copy. Saved GPX routes remain in your library.',
       'During an Auto-walk, drag the status overlay to move it or tap it to open Auto-walk. It shows the distance to your next stop and estimated time left. A running automation can take priority on the overlay.',
+      'Tap Upcoming stops in Auto-walk or tap the walking progress text on World Map. Each estimate includes the waypoints before that stop. Tap a row to see its pin.',
+      'Save remaining keeps a one-way copy under Saved routes. Export GPX writes it to a file. Both include pending detours and the return to the lap start or round-trip origin. You can save an interrupted walk before closing the app.',
       'For a one-time visit during a walk, pin a place on the World Map and tap Detour. Review the extra distance and estimated time, then tap Apply. Each pin is visited once before your next original stop. Walk starts a separate walk.',
       'Open Manage walk from Auto-walk or the walking icon beside the map location button. Move or remove detours, use Shorten to look for a faster order, or clear the list. Apply saves your changes to the active walk. Cancel keeps the old order.',
       'For loops, Stop after this lap ends the walk on returning to the first stop of the lap. You can turn it off before arrival. The remaining detours and lap choice survive a same-session interruption.',

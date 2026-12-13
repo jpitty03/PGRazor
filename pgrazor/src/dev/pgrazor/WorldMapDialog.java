@@ -90,7 +90,11 @@ public final class WorldMapDialog {
             Control.walkTo(x,y); return true;
         }, incoming == null ? null : (points,loop) -> {
             if (!ready(activity)) return false;
-            try { Control.walkRoute(points,loop); return true; }
+            try {
+                if (plan == null) Control.startAutoWalk(points,loop);
+                else Control.walkRoute(points,loop);
+                return true;
+            }
             catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
         }, incoming, title, plan);
     }
@@ -400,6 +404,7 @@ public final class WorldMapDialog {
         RouteUi(Activity activity, Context ui, MapView map, View mode, View navigation, LinearLayout editor, TextView hint, RouteListener listener) {
             this.activity=activity;this.ui=ui;this.map=map;this.mode=mode;this.navigation=navigation;this.editor=editor;
             this.hint=hint;this.listener=listener;
+            hint.setOnClickListener(v->{if(userWalk&&!editing)WalkItineraryDialog.show(activity);});
             LinearLayout summary=new LinearLayout(ui);summary.setGravity(Gravity.CENTER_VERTICAL);
             editor.addView(summary);summary.addView(hint,new LinearLayout.LayoutParams(0,-2,1));
             nearest=button(ui,"Nearest next");
@@ -516,6 +521,8 @@ public final class WorldMapDialog {
                 if(walked!=null)hint.setText(progress.userWalk?AutoWalkDialog.progressText(progress):walkedText(progress));
             }
             userWalk=walked!=null&&progress.userWalk;
+            hint.setClickable(userWalk);
+            hint.setContentDescription(userWalk?hint.getText()+". Tap for upcoming stops.":null);
             map.setDetours(userWalk?progress.detours:Collections.emptyList());
             editor.setVisibility(editing || walked!=null?View.VISIBLE:View.GONE);
             tools.setVisibility(editing?View.VISIBLE:View.GONE);
@@ -738,7 +745,14 @@ public final class WorldMapDialog {
                     return;
                 }
             }
-            if(listener.onRoute(points,looping)){Control.engine.numberRoute(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
+            if(listener.onRoute(points,looping)){
+                if(plan==null){
+                    String[] names=new String[total];
+                    for(int i=0;i<total;i++)names[i]=draft.label(i);
+                    Control.engine.numberRoute(first,draft.name,names);
+                }else Control.engine.numberRoute(first,total);
+                persist(RouteDraft.EMPTY);parent.dismiss();
+            }
         }
         void close() {closed=true;if(walkEdit!=null)walkEdit.dismiss();ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
     }

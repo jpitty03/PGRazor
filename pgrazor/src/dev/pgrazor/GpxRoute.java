@@ -62,6 +62,7 @@ public final class GpxRoute {
         return out.toString().trim();
     }
 
+    String[] pointNames() { return labels.clone(); }
     public String pointName(int i) { return labels[i]; }
     GpxRoute renamed(String value) { return new GpxRoute(value,points,labels); }
 

@@ -72,6 +72,8 @@ public final class MotionEngine {
     private boolean looping;
     private boolean plannedRoute,userRoute;
     private int routeFirst,routeTotal;
+    private String routeName="";
+    private String[] routeLabels;
     private double closingMeters;
     private long lap;
     private WalkBookmark bookmark;
@@ -131,17 +133,31 @@ public final class MotionEngine {
         private final double[][] points;
         private final double[] legs;
         private final int first;
-        private final long lap;
+        private final long lap,revision;
+        final String name;
+        private final String[] labels;
         public final int visited,next,total;
         public final boolean looping,finishLap,returning;
         public final List<Detour> detours;
         public final double latitude,longitude;
         private WalkBookmark(MotionEngine e){
+            name=e.routeName;labels=e.routeLabels;revision=e.legRevision;
             points=e.route;legs=e.remainingLegMeters;visited=e.visitedStops;looping=e.looping;
             lap=e.lap;first=e.routeFirst;total=e.routeTotal;returning=e.returning();next=returning?0:(first+visited)%total+1;
             detours=e.detours;finishLap=e.finishLap;
             latitude=e.targetLatitude;longitude=e.targetLongitude;
         }
+        boolean sameRoute(WalkBookmark other){return other!=null&&points==other.points;}
+        boolean sameLeg(WalkBookmark other){
+            return sameRoute(other)&&revision==other.revision&&visited==other.visited&&lap==other.lap;
+        }
+        int size(){return points.length;}
+        boolean closing(){return looping&&visited==0&&lap>0;}
+        int number(int i){return i>=total?0:(first+i)%total+1;}
+        String label(int i){return labels==null||number(i)==0?"":labels[number(i)-1];}
+        double lat(int i){return points[i][0];}
+        double lon(int i){return points[i][1];}
+        double between(int start,int end){return legs[start]-legs[end];}
         public double lapMeters(){
             double[] last=points[points.length-1];
             return legs[0]+angle(unit(last[0],last[1]),unit(points[0][0],points[0][1]))*EARTH_RADIUS_METERS;
@@ -158,12 +174,16 @@ public final class MotionEngine {
         userRoute=false;detours=Collections.emptyList();finishLap=false;viaMeters=0;
     }
     public synchronized WalkBookmark interruptedWalk(){return bookmark;}
+    synchronized WalkBookmark walkForReview(){
+        return walking?(userRoute?new WalkBookmark(this):null):bookmark;
+    }
     public synchronized boolean forgetWalk(WalkBookmark expected){
         if(expected==null||expected!=bookmark)return false;
         bookmark=null;return true;
     }
     public synchronized boolean resumeWalk(WalkBookmark expected){
         if(walking||east!=0||north!=0||!forgetWalk(expected))return false;
+        routeName=expected.name;routeLabels=expected.labels;
         route=expected.points;remainingLegMeters=expected.legs;visitedStops=expected.visited;
         detours=expected.detours;finishLap=expected.finishLap;
         lap=expected.lap;routeFirst=expected.first;routeTotal=expected.total;looping=expected.looping;userRoute=true;
@@ -178,6 +198,12 @@ public final class MotionEngine {
         if(!plannedRoute||first<0||first>=total||total>MAX_ROUTE_STOPS)return;
         if(looping?route.length!=total:route.length!=total-first)return;
         routeFirst=first;routeTotal=total;
+    }
+
+    synchronized void numberRoute(int first,String name,String[] labels){
+        if(!userRoute||!walking||labels==null||first<0||first>=labels.length||labels.length>MAX_ROUTE_STOPS)return;
+        if(looping?route.length!=labels.length:route.length!=labels.length-first)return;
+        routeFirst=first;routeTotal=labels.length;routeName=name;routeLabels=labels.clone();
     }
 
     /** The extra endpoint is a return leg, never another numbered POI. */
@@ -222,6 +248,7 @@ public final class MotionEngine {
     /** One coherent progress snapshot, without exposing the mutable route. */
     public static final class RouteProgress {
         public final int total,visited,next,numberedTotal;
+        public final String nextName;
         public final boolean active,userWalk,looping,finishLap,returning;
         public final List<Detour> detours;
         public final double rejoinLat,rejoinLon;
@@ -240,6 +267,7 @@ public final class MotionEngine {
             returning=e.returning();
             next=active&&!returning?(e.routeFirst+visited)%numberedTotal+1:0;
             revision=e.legRevision;detours=e.detours;finishLap=e.finishLap;
+            nextName=!detours.isEmpty()?detours.get(0).name:next>0&&e.routeLabels!=null?e.routeLabels[next-1]:"";
             rejoinLat=active?e.route[visited][0]:Double.NaN;
             rejoinLon=active?e.route[visited][1]:Double.NaN;
             speedKmh=e.speedKmh;nextMeters=leg;
@@ -291,6 +319,7 @@ public final class MotionEngine {
         for(int i=copy.length-2;i>=0;i--)legs[i]=legs[i+1]
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
         rememberWalk();
+        routeName="";routeLabels=null;
         route=copy;remainingLegMeters=legs;visitedStops=0;looping=loop;
         lap=0;routeFirst=0;routeTotal=copy.length;
         activateRoute();
@@ -319,7 +348,7 @@ public final class MotionEngine {
         if (Math.hypot(east, north) > 0.05)
             bearing = (Math.toDegrees(Math.atan2(east, north)) + 360) % 360;
     }
-    private void clearRoute() { rememberWalk();plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    private void clearRoute() { rememberWalk();routeName="";routeLabels=null;plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
     synchronized void stopAndForgetWalk(){stop();bookmark=null;}
     public synchronized void stop() { resetIdle();clearRoute(); east = north = 0; }
     /** Camera invalidation stops manual velocity without cancelling a walk or its arrival ownership. */

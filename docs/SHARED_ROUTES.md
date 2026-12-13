@@ -16,6 +16,14 @@ Tap **GPX order** to put nearby stops first. Distances are straight lines from y
 
 Tours and their settings belong to the active profile. The first profile keeps tours saved before this update. Reopening the same set of coordinates fills missing names without changing your tour name, existing labels, order or results. A changed set creates a separate tour. A tour combines GPX segments and counts an exact coordinate once. Files with over 5,000 unique stops are rejected in full. Split a large tour into smaller GPX files.
 
+## Save the rest of a walk
+
+After starting a draft, tap the movable walk overlay and choose **Upcoming stops**. You can also tap the progress text on World Map. The list follows your walking order. Each row shows the distance along the route and estimated time from your current position at the selected speed. Tap a row to see its pin. At speed zero you can still review distances.
+
+Use **Save remaining** to keep a copy in **Saved routes** for this profile. **Export GPX** opens the system file picker, which may interrupt movement. If a walk is interrupted, you can still open **Auto-walk → Upcoming stops** during the same session without resuming it. Save a copy before closing the app if you want to keep the rest of the walk.
+
+The copy starts at the next destination and follows the remaining points once, including pending detours. A loop ends when you return to its starting stop. A round trip includes the walk home. The copy carries names and coordinates. It does not carry speed, repeat settings or stamp results. If detours or the lap finish bring the count over 5,000, the app tells you how many more points to reach before saving.
+
 ## Update the library
 
 1. Open [the offline editor](../tools/shared-routes.html) in a browser. Use **Open library** to read the current [community.gpx](../pgrazor/assets/tours/community.gpx) from the target repository. Every publication replaces the full list.
