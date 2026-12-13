@@ -270,6 +270,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep shadow Pokemon", "Never auto-transfer shadow Pokémon.");
         put(DESCRIPTIONS, "Keep Dynamax Pokemon", "Never auto-transfer Dynamax Pokémon.");
         put(DESCRIPTIONS, "Keep Gigantamax Pokemon", "Never auto-transfer Gigantamax Pokémon.");
+        put(DESCRIPTIONS, "Keep raid Pokemon", "Never auto-transfer Pokémon caught in raids.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
         put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");

@@ -36,6 +36,14 @@ extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, i
   g_max_values[3].store(gmax_c, std::memory_order_relaxed);
   g_max_field.store(bread_field, std::memory_order_release);
 }
+static std::atomic<int32_t> g_raid_value{0};
+static std::atomic<void *> g_raid_case{nullptr};
+static std::atomic<void *> g_raid_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value) {
+  g_raid_value.store(raid_value, std::memory_order_relaxed);
+  g_raid_case.store(case_field, std::memory_order_relaxed);
+  g_raid_origin.store(origin_field, std::memory_order_release);
+}
 extern "C" void pgr_transfer_facts_set_shadow(void *alignment_field, int32_t shadow_value) {
   g_shadow_value.store(shadow_value, std::memory_order_relaxed);
   g_shadow_field.store(alignment_field, std::memory_order_release);
@@ -288,6 +296,13 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     uint8_t favorite_raw = field_u8(pk, g_cfg.f_favorite);
     uint8_t egg_raw = field_u8(pk, g_cfg.f_egg);
     if (favorite_raw > 1 || egg_raw > 1) { rc = PGR_TF_ERR_MALFORMED; goto done; }
+    // Raid: the origin detail's oneof case (a plain field read of the object it points to).
+    void *raid_origin = g_raid_origin.load(std::memory_order_acquire);
+    bool raid = false;
+    if (raid_origin) {
+      void *origin = field_ptr(pk, raid_origin);
+      raid = origin && field_i32(origin, g_raid_case.load(std::memory_order_relaxed)) == g_raid_value.load(std::memory_order_relaxed);
+    }
 
     void *display = gc_get(display_root);
     int32_t costume = field_i32(display, g_cfg.f_costume);
@@ -348,6 +363,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (dynamax) flags |= PGR_TF_FLAG_DYNAMAX;
     if (gigantamax) flags |= PGR_TF_FLAG_GIGANTAMAX;
     if (max_field) flags |= PGR_TF_FLAG_MAX_KNOWN;
+    if (raid) flags |= PGR_TF_FLAG_RAID;
+    if (raid_origin) flags |= PGR_TF_FLAG_RAID_KNOWN;
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

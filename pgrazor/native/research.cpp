@@ -372,6 +372,9 @@ void step(uint64_t tid){
  // not every frame: a managed call and a string copy per frame for something that rarely changes.
  if(text(call(st.player.get(),"get_PlayerId"))!=st.account){st=State{};return;}
  const auto c=config();const auto quests=field_research();
+ {std::set<std::string> listed;for(const auto &q:quests)listed.insert(q.id);
+  pgr_research::forget_unlisted(st.handled,listed,st.pending_id);pgr_research::forget_unlisted(st.failed,listed,st.pending_id);
+  pgr_research::forget_unlisted(st.not_before,listed,st.pending_id);}
  // With nothing switched on the scan only keeps the task list for Settings current.
  if(!c.valid||(!c.claim&&!c.remove&&!c.catch_encounters)){st.next_scan=now+kOffScanMs;return;}
  if(now<st.next_action)return;
