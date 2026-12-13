@@ -179,6 +179,12 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
         put(DESCRIPTIONS, "Storage list IV display", "Show IV details in the Pokémon storage list.");
         put(DESCRIPTIONS, "Mass Evolve", "Evolve many Pokémon in one run.");
+        put(DESCRIPTIONS, "Mass Purify", "Purify many Shadow Pokémon in one run.");
+        put(DESCRIPTIONS, "Purify Shadow Pokémon automatically", "Purify Shadow Pokémon automatically while Stardust and Candy stay above your reserves.");
+        put(DESCRIPTIONS, "Skip high-IV Pokémon", "Never auto-purify Pokémon with high IVs.");
+        put(DESCRIPTIONS, "Skip PvP-relevant Pokémon", "Never auto-purify Pokémon with strong PvP ranks.");
+        put(DESCRIPTIONS, "Keep Stardust", "Stardust that Auto-purify never spends.");
+        put(DESCRIPTIONS, "Keep Candy", "Candy that Auto-purify never spends.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
         put(DESCRIPTIONS, "VGP overlay", "Show the Virtual Go Plus button and status on the map.");
         put(DESCRIPTIONS, "VGP status overlay", "Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused.");

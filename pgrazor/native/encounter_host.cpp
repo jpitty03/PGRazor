@@ -45,6 +45,7 @@
 #include "vgp_results.h"
 #include "gym_automation.h"
 #include "batch_evolution.h"
+#include "batch_purify.h"
 #include "evolve_transfer.h"
 #include "heal.h"
 #include "auto_boost.h"
@@ -2852,6 +2853,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"gym");
     pgr_evolution_tick(os_tid, &g_md);
   PGR_LAP(lap,"evolution");
+    pgr_purify_tick(os_tid, &g_md);
+  PGR_LAP(lap,"purify");
   }else if(gym_only&&pgr_auto_gym_deploy_window()){
     // Auto Gym waits on the map while Gym automation places its defender.
     pgr_gym_tick(os_tid, &g_md);
@@ -2927,6 +2930,7 @@ static int api_stop(uint64_t proven_tid) {
       pgr_incense_guard_stop(tid);
       pgr_gym_stop(tid);
       pgr_evolution_stop(tid);
+      pgr_purify_stop(tid);
       pgr_evolve_transfer_stop(tid);
       pgr_heal_stop(tid);pgr_auto_boost_stop(tid);pgr_egg_preview_stop(tid);
       pgr_shundo_stop(tid);

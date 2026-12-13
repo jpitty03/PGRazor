@@ -179,6 +179,7 @@ add_library(pgrazor_core SHARED
   remote_gym.cpp
   incense_guard.cpp
   batch_evolution.cpp
+  batch_purify.cpp
   evolve_transfer.cpp
   pokemon_dump.cpp
   gym_runtime.cpp
