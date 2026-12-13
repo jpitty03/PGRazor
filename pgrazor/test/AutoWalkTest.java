@@ -220,7 +220,43 @@ public class AutoWalkTest {
         System.out.println("PASS: interrupted walks, repeated stops, replacement, loops, stale actions, 5000-stop resume");
     }
 
+    static void testLiveProgress() {
+        MotionEngine e=at(0,-DEG);
+        e.walkUserRoute(new double[][]{{0,0},{0,DEG},{0,2*DEG}},true);
+        MotionEngine.RouteProgress p=e.routeProgress();
+        check(p.userWalk&&p.looping&&p.lap==1&&p.next==1&&p.token!=0,"First approach");
+        near(p.finishMeters,5,1e-5,"Approach and full closed loop");
+        near(p.nextMeters,1,1e-5,"Distance to next");
+        for(int i=0;i<13;i++)e.step(.25);
+        p=e.routeProgress();
+        check(p.next==1&&p.lap==1,"Still on lap until return");
+        near(p.finishMeters,1.75,1e-5,"Only closing leg left");
+        e.stop();e.resumeWalk(e.interruptedWalk());e.speed(0);
+        p=e.routeProgress();
+        near(p.finishMeters,1.75,1e-5,"Paused closing leg restored");
+        check(p.speedKmh==0&&p.lap==1,"Paused lap");
+        e.speed(3.6);
+        for(int i=0;i<8;i++)e.step(.25);
+        p=e.routeProgress();
+        check(p.lap==2&&p.next==2,"Next lap begins after return");
+        near(p.finishMeters,3.75,1e-5,"Second lap estimate");
+        near(p.remainingMeters,1.75,1e-5,"Original distance to last waypoint preserved");
+        e.pause();e.resumeWalk(e.interruptedWalk());
+        check(e.routeProgress().lap==2,"Keep lap number on resume");
+        e.walkUserRoute(new double[][]{{0,DEG}},false);
+        check(e.routeProgress().lap==0&&e.routeProgress().next==1,"Reset lap on replacement");
+        for(int i=0;i<4;i++)e.step(.25);
+        check(!e.routeProgress().userWalk&&e.routeProgress().next==0,"Hide on arrival");
+        e.walkUserRoute(new double[][]{{0,DEG},{0,DEG}},true);
+        for(int i=0;i<10;i++)e.step(.25);
+        check(e.routeProgress().lap==1,"Stationary loops cannot count laps");
+        e.walkRoute(new double[][]{{2,2}},false);
+        check(!e.routeProgress().userWalk,"No automatic walk status for other controllers");
+        System.out.println("PASS: live next stop, approach, closing leg, lap count, pause and resume");
+    }
+
     public static void main(String[] args) {
+        testLiveProgress();
         testBookmark();
         MotionEngine tiny=at(0,0);tiny.speed(30);tiny.walkRoute(new double[][]{{0,0},{0,0.000001*DEG}},true);
         tiny.step(.25);check(tiny.walking&&Double.isFinite(tiny.longitude),"Tiny nonzero loop returns within bounded frame work");

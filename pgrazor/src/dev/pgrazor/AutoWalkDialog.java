@@ -39,6 +39,12 @@ import android.os.Looper;
 public final class AutoWalkDialog {
     private AutoWalkDialog() {}
 
+    static String progressText(MotionEngine.RouteProgress p) {
+        String heading=(p.looping?"Lap "+p.lap+" · ":"")+"Stop "+p.next+"/"+p.numberedTotal+" · "+RouteStart.distance(p.nextMeters)+" away";
+        String time=p.speedKmh==0?"Paused":"~"+RouteComparison.duration(p.finishMeters,p.speedKmh);
+        return heading+"\n"+RouteStart.distance(p.finishMeters)+(p.looping?" to lap end":" left")+" · "+time;
+    }
+
     /** Safety ceiling; the selectable maximum follows the loaded nearby locations. */
     private static final int NEARBY_LIMIT = AutoWalkPlanner.MAX_STOPS;
 
@@ -273,7 +279,7 @@ public final class AutoWalkDialog {
                     + "  ·  Stop " + walk.next + " of " + walk.total);
                 if (review != null) review.dismiss();
             }
-            running.setText(Control.engine.speedKmh==0 ? "Speed is 0 km/h. Use the walking icon to resume travel." : progress.active
+            running.setText(progress.userWalk ? progressText(progress) : Control.engine.speedKmh==0 ? "Speed is 0 km/h. Use the walking icon to resume travel." : progress.active
                 ? String.format(Locale.US, "A route is running: %d of %d stops done.", progress.visited, progress.total)
                 : "");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(progress.active);

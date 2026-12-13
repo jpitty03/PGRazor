@@ -240,6 +240,10 @@ public final class AutomationPanel {
             else if(task.display==Display.INCENSE && OneShotAutomation.idleBlocked())recent=task;
         }
         if(first==null){
+            if(Control.engine.walking){
+                MotionEngine.RouteProgress walk=Control.engine.routeProgress();
+                if(walk.userWalk)return new Status(AutoWalkDialog.progressText(walk),AutoWalkDialog::show);
+            }
             if(recent==null)return null;
             first=recent;
         }

@@ -40,7 +40,6 @@ import java.util.Locale;
 public final class WorldMapDialog {
     /** A GPX started part-way keeps its original numbers through interruptions. */
     static int shownStop(MotionEngine.RouteSnapshot route,int i){return (route.first+i)%route.total+1;}
-    static int shownTotal(MotionEngine.RouteSnapshot route){return route.total;}
 
     public interface DestinationListener {
         /** Return true after applying the destination, or false to keep the picker open. */
@@ -354,7 +353,7 @@ public final class WorldMapDialog {
         final MapView map;
         final View mode,navigation;
         final LinearLayout editor,tools,options;
-        final Button add,undo,stops,start,clear,gpx,nearest;
+        final Button add,undo,stops,start,clear,gpx,nearest,focus;
         boolean sorting;
         Runnable onMode;
         final TextView hint;
@@ -363,6 +362,7 @@ public final class WorldMapDialog {
         final List<AlertDialog> dialogs=new ArrayList<>();
         final java.util.ArrayDeque<RouteDraft> history=new java.util.ArrayDeque<>();
         RouteDraft draft=RouteDraft.EMPTY;
+        MotionEngine.RouteSnapshot walked;
         RouteDraftStore store;
         SightingWalk plan;
         AlertDialog parent;
@@ -382,6 +382,17 @@ public final class WorldMapDialog {
             nearest=button(ui,"Nearest next");
             summary.addView(nearest,new LinearLayout.LayoutParams(dp(ui,104),dp(ui,48)));
             nearest.setOnClickListener(v->suggestOrder());
+            focus=button(ui,"Next stop");
+            focus.setContentDescription("Center map on next stop");
+            summary.addView(focus,new LinearLayout.LayoutParams(dp(ui,84),dp(ui,48)));
+            focus.setOnClickListener(v->{
+                if(closed||editing)return;
+                refresh();
+                if(walked!=null){
+                    double[] point=walked.points[map.routeVisited];
+                    map.focusStop(point[0],point[1]);
+                }
+            });
             tools=new LinearLayout(ui);editor.addView(tools);
             add=action(tools,"Add stop");undo=action(tools,"Undo");stops=action(tools,"Stops");gpx=action(tools,"GPX");
             options=new LinearLayout(ui);editor.addView(options);
@@ -398,8 +409,6 @@ public final class WorldMapDialog {
             this.parent=parent;
             if(incoming!=null){editing=true;load(incoming);}
             refresh();ticker.postDelayed(progress,2000);
-            MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
-            if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}
         }
         void load(GpxRoute incoming){
             loading=true;
@@ -468,29 +477,32 @@ public final class WorldMapDialog {
             if(closed)return;
             mode.setSelected(editing);
             mode.setContentDescription(editing?"Leave route builder without starting":"Open route builder");
-            MotionEngine.RouteSnapshot walked=null;
-            if(editing)updateHint();
-            else synchronized(Control.engine){
-                walked=Control.engine.routeSnapshot();
-                if(walked!=null)hint.setText(walkedText(walked,Control.engine.routeProgress().remainingMeters));
+            MotionEngine.RouteProgress progress=null;
+            if(editing){walked=null;updateHint();}
+            else{
+                synchronized(Control.engine){
+                    progress=Control.engine.routeProgress();
+                    if(progress.token==0)walked=null;
+                    else if(walked==null||walked.generation!=progress.token)walked=Control.engine.routeSnapshot();
+                }
+                if(walked!=null)hint.setText(progress.userWalk?AutoWalkDialog.progressText(progress):walkedText(progress));
             }
             editor.setVisibility(editing || walked!=null?View.VISIBLE:View.GONE);
             tools.setVisibility(editing?View.VISIBLE:View.GONE);
             options.setVisibility(editing?View.VISIBLE:View.GONE);
             nearest.setVisibility(editing && draft.size()>1?View.VISIBLE:View.GONE);
+            focus.setVisibility(walked==null?View.GONE:View.VISIBLE);
             nearest.setEnabled(!sorting);
             loop.setChecked(draft.loop);
             loop.setEnabled(loaded);gpx.setEnabled(loaded);
             clear.setEnabled(draft.size()>0);stops.setEnabled(draft.size()>0);
             updateAdd();undo.setEnabled(!history.isEmpty());start.setEnabled(draft.canStart());
             onMode.run();
-            if(walked!=null)map.setWalkedRoute(walked);else map.setRoute(editing?draft:RouteDraft.EMPTY);
+            if(walked!=null)map.setWalkedRoute(walked,progress.visited);else map.setRoute(editing?draft:RouteDraft.EMPTY);
         }
-        private String walkedText(MotionEngine.RouteSnapshot walked,double remaining){
-            int total=shownTotal(walked),done=walked.visited,first=shownStop(walked,0)-1;
-            int doneShown=walked.looping?done:Math.min(total,first+done);
-            String next=done<walked.points.length?" · next stop "+shownStop(walked,done):"";
-            return doneShown+" of "+total+" stops done"+next+" · "+RouteStart.distance(remaining)+" left";
+        private String walkedText(MotionEngine.RouteProgress progress){
+            int done=progress.looping?progress.visited:progress.next-1;
+            return done+" of "+progress.numberedTotal+" stops done · next stop "+progress.next+" · "+RouteStart.distance(progress.remainingMeters)+" left";
         }
         void addStop(){
             if(!loaded||!map.hasSelection)return;
@@ -727,6 +739,7 @@ public final class WorldMapDialog {
         private boolean routeLoop;
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
+        private long projectedGeneration;
         private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
@@ -897,6 +910,15 @@ public final class WorldMapDialog {
             remember(); zoomScale=1; zoom=0; centerX=.5; centerY=.5;
             updateSelection(hasSelection); viewportChanged();
         }
+        void focusStop(double lat,double lon){
+            remember();
+            fling.forceFinished(true);
+            placeName=null;selectedPoi=null;
+            latitude=lat;longitude=lon;
+            if(zoom<14){zoom=14;zoomScale=1;}
+            centerX=MapProjection.x(lon);centerY=MapProjection.y(lat);
+            updateSelection(false);viewportChanged();
+        }
         void centerCurrentLocation() { center(Control.engine.latitude, Control.engine.longitude); }
         void centerSelection() { if (hasSelection) center(latitude,longitude); }
         private void center(double lat, double lon) {
@@ -940,11 +962,15 @@ public final class WorldMapDialog {
             route=copy;routeVisited=-1;routeLabels=null;invalidate();
         }
         /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */
-        void setWalkedRoute(MotionEngine.RouteSnapshot walked) {
-            displayedDraft=null;routeLoop=walked.looping;
+        void setWalkedRoute(MotionEngine.RouteSnapshot walked,int visited) {
+            if(routeLabels!=null&&projectedGeneration==walked.generation){
+                if(routeVisited!=visited){routeVisited=visited;invalidate();}
+                return;
+            }
+            projectedGeneration=walked.generation;displayedDraft=null;routeLoop=walked.looping;
             List<double[]> copy=new ArrayList<>(walked.points.length);int[] labels=new int[walked.points.length];
             for(int i=0;i<walked.points.length;i++){copy.add(new double[]{MapProjection.x(walked.points[i][1]),MapProjection.y(walked.points[i][0])});labels[i]=shownStop(walked,i);}
-            route=copy;routeVisited=walked.visited;routeLabels=labels;invalidate();
+            route=copy;routeVisited=visited;routeLabels=labels;invalidate();
         }
         protected void onSizeChanged(int w, int h, int oldw, int oldh) { viewportChanged(); }
 

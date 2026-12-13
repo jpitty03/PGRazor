@@ -68,6 +68,8 @@ public final class MotionEngine {
     private boolean looping;
     private boolean plannedRoute,userRoute;
     private int routeFirst,routeTotal;
+    private double closingMeters;
+    private long lap;
     private WalkBookmark bookmark;
 
     /** The engine owns these immutable arrays. Saving a stop index needs no GPX copy or disk I/O. */
@@ -75,12 +77,13 @@ public final class MotionEngine {
         private final double[][] points;
         private final double[] legs;
         private final int first;
+        private final long lap;
         public final int visited,next,total;
         public final boolean looping;
         public final double latitude,longitude;
         private WalkBookmark(MotionEngine e){
             points=e.route;legs=e.remainingLegMeters;visited=e.visitedStops;looping=e.looping;
-            first=e.routeFirst;total=e.routeTotal;next=(first+visited)%total+1;
+            lap=e.lap;first=e.routeFirst;total=e.routeTotal;next=(first+visited)%total+1;
             latitude=points[visited][0];longitude=points[visited][1];
         }
         public double lapMeters(){
@@ -103,7 +106,7 @@ public final class MotionEngine {
     public synchronized boolean resumeWalk(WalkBookmark expected){
         if(walking||east!=0||north!=0||!forgetWalk(expected))return false;
         route=expected.points;remainingLegMeters=expected.legs;visitedStops=expected.visited;
-        routeFirst=expected.first;routeTotal=expected.total;looping=expected.looping;userRoute=true;
+        lap=expected.lap;routeFirst=expected.first;routeTotal=expected.total;looping=expected.looping;userRoute=true;
         activateRoute();
         return true;
     }
@@ -147,19 +150,26 @@ public final class MotionEngine {
 
     /** One coherent progress snapshot, without exposing the mutable route. */
     public static final class RouteProgress {
-        public final int total, visited;
-        public final boolean active;
-        public final double remainingMeters;
-        RouteProgress(int total, int visited, boolean active, double remainingMeters) {
-            this.total=total; this.visited=visited; this.active=active; this.remainingMeters=remainingMeters;
+        public final int total,visited,next,numberedTotal;
+        public final boolean active,userWalk,looping;
+        public final long lap,token;
+        public final double remainingMeters,nextMeters,finishMeters,speedKmh;
+        RouteProgress(MotionEngine e,double leg){
+            total=e.route.length;visited=e.visitedStops;active=e.walking;userWalk=active&&e.userRoute;
+            looping=e.looping;token=active&&e.plannedRoute?e.routeGeneration:0;
+            numberedTotal=active?e.routeTotal:total;
+            next=active?(e.routeFirst+visited)%numberedTotal+1:0;
+            speedKmh=e.speedKmh;nextMeters=leg;
+            remainingMeters=visited<total?leg+e.remainingLegMeters[visited]:0;
+            lap=looping?Math.max(1,e.lap):0;
+            // Existing automation consumers need distance to the last point, independent of looping.
+            finishMeters=!looping?remainingMeters:visited==0&&e.lap>0?leg:remainingMeters+e.closingMeters;
         }
     }
     public synchronized RouteProgress routeProgress() {
-        // Only the current leg changes each tick; GPX routes can have thousands of points.
-        double remaining=0;
-        if(visitedStops<route.length)remaining=remainingLegMeters[visitedStops]
-            +angle(unit(latitude,longitude),unit(route[visitedStops][0],route[visitedStops][1]))*EARTH_RADIUS_METERS;
-        return new RouteProgress(route.length,visitedStops,walking,remaining);
+        double leg=visitedStops<route.length?
+            angle(unit(latitude,longitude),unit(route[visitedStops][0],route[visitedStops][1]))*EARTH_RADIUS_METERS:0;
+        return new RouteProgress(this,leg);
     }
     private static void validatePosition(double lat, double lon) {
         if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180)
@@ -198,11 +208,13 @@ public final class MotionEngine {
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
         rememberWalk();
         route=copy;remainingLegMeters=legs;visitedStops=0;looping=loop;
-        routeFirst=0;routeTotal=copy.length;
+        lap=0;routeFirst=0;routeTotal=copy.length;
         activateRoute();
     }
     private void activateRoute(){
         resetIdle();plannedRoute=true;routeGeneration++;
+        double[] last=route[route.length-1];
+        closingMeters=looping?angle(unit(last[0],last[1]),unit(route[0][0],route[0][1]))*EARTH_RADIUS_METERS:0;
         targetLatitude=route[visitedStops][0];targetLongitude=route[visitedStops][1];
         east = north = 0;
         enabled = true;
@@ -267,6 +279,8 @@ public final class MotionEngine {
 
     private void arrive() {
         latitude = targetLatitude; longitude = targetLongitude;
+        // Returning to the first stop completes a lap. Coincident loops never earn laps.
+        if(looping&&visitedStops==0&&(lap==0||remainingLegMeters[0]+closingMeters>SAME_POINT_RADIANS*EARTH_RADIUS_METERS))lap++;
         visitedStops++;
         if (visitedStops>=route.length) visitedStops = looping ? 0 : route.length;
         walking = looping ? route.length>0 : visitedStops<route.length;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Live walk progress** shows the next stop, distance and estimated time left in the movable status overlay and World Map. Loop walks count a lap on returning to the first stop. **Next stop** centers the map without changing your walk.
+
 - **Auto-walk** can resume an interrupted Nearby, GPX or World Map walk at its next stop during the same session. Review the distance first, then choose Resume or Forget. Returning to the app keeps you stationary.
 
 - **Feeds → Nests** and **Nearby → Nests** show dated reports from the release and optional personal CSV imports. Each pin uses the reported coordinates. Expired reports disappear automatically.
