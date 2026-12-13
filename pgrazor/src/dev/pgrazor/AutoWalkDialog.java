@@ -103,6 +103,8 @@ public final class AutoWalkDialog {
         gpxRow.addView(savedBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
         gpxRow.addView(nearbyBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
         layout.addView(gpxRow);
+        Button recorder=button(ctx,WalkRecorderDialog.label());
+        layout.addView(recorder,-1,dp(activity,48));
 
         LinearLayout countRow = new LinearLayout(ctx);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -158,6 +160,7 @@ public final class AutoWalkDialog {
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx, resume, preview, manage, upcoming, timed);
+        recorder.setOnClickListener(v->{dialog.dismiss();WalkRecorderDialog.show(activity);});
         DialogLifecycle.bind(activity,dialog,controller::close);
         dialog.setOnShowListener(d -> {
             dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ctx,MapTheme.surface(),12,SettingsUi.border()));

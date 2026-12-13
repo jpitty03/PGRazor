@@ -94,6 +94,7 @@ export const featureGuides = [
       'In Map, tap the route icon. Select a pin and tap Add stop. Open Stops to move or remove stops, reverse the route or fit it on the map.',
       'Tap Nearest next to compare your route with other stop orders. Tap a row to preview the path and walking time. The shortest option found is selected. For loops, Same loop, nearer start keeps the stops in sequence and changes where you join.',
       'Apply changes the draft only. Walk in order starts the proposed route from its first stop at your selected walking speed. Undo reverts an edit while the map is open.',
+      'Unreleased: Choose Record a walk and tap Start recording. Use the joystick or follow a route. Tap the recording overlay to mark stops or finish. Save the full path or just the marked stops, optionally reversed, before switching profiles or closing the app.',
       'For a recorded path, open the World Map route builder and use GPX to import, save, or export routes, then choose a saved route in Autowalk.',
       'Press Start when ready; for a GPX route it asks where to begin: the closest point on the route, the beginning, or a teleport to the beginning. Importing a GPX file alone does not start movement.',
     ],

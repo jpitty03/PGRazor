@@ -240,6 +240,8 @@ public final class AutomationPanel {
             else if(task.display==Display.INCENSE && OneShotAutomation.idleBlocked())recent=task;
         }
         if(first==null){
+            if(Control.recorder.active()&&recent==null)
+                return new Status("Recording · "+RouteStart.distance(Control.recorder.distance())+"\nTap to mark a stop or finish",WalkRecorderDialog::show);
             if(Control.engine.walking){
                 MotionEngine.RouteProgress walk=Control.engine.routeProgress();
                 if(walk.userWalk)return new Status(AutoWalkDialog.progressText(walk),AutoWalkDialog::show);

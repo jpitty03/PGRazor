@@ -16,6 +16,15 @@ Tap **GPX order** to put nearby stops first. Distances are straight lines from y
 
 Tours and their settings belong to the active profile. The first profile keeps tours saved before this update. Reopening the same set of coordinates fills missing names without changing your tour name, existing labels, order or results. A changed set creates a separate tour. A tour combines GPX segments and counts an exact coordinate once. Files with over 5,000 unique stops are rejected in full. Split a large tour into smaller GPX files.
 
+## Record a walk
+
+1. Open **Auto-walk → Record a walk → Start recording**. Use the joystick or follow a route. The recorder uses your in-game position and never requests phone GPS.
+2. Tap the floating recording status or return to **Auto-walk**. Choose **Mark this stop** wherever you want to return. Each mark gets a number. Closing the panel keeps recording.
+3. Tap **Finish recording**. Any active walk continues. The full path keeps turns and marks. With two or more marks, **Use marked stops only** connects those stops directly. **Reverse direction** works with either choice.
+4. Choose **Preview on map** to edit a copy, **Save to routes** to keep it in the current profile, or **Export GPX** to share a file. Use **Discard recording** to clear the temporary copy before starting another. Saved copies stay intact.
+
+Teleporting, leaving the foreground, losing location controls or reaching 5,000 points ends the recording. Review the path in Auto-walk when you return. Save before switching profiles or closing the app. Unsaved recordings live only in memory.
+
 ## Save the rest of a walk
 
 After starting a draft, tap the movable walk overlay and choose **Upcoming stops**. You can also tap the progress text on World Map. The list follows your walking order. Each row shows the distance along the route and estimated time from your current position at the selected speed. Tap a row to see its pin. At speed zero you can still review distances.
