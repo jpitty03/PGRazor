@@ -107,6 +107,12 @@ public final class HuntTest {
         check(Hunt.goalLine(3,40,5,60000,60000).equals("Goal: 5 caught. 3 caught, 40 encountered since this hunt began."),"goal line unmet");
         check(Hunt.goalLine(5,40,5,60000,60000).startsWith("Goal reached: 5 caught."),"goal line met");
         check(Hunt.goalLine(5,40,5,10000,60000).contains("at least 5 caught"),"goal line partial coverage is a lower bound");
+        check(Hunt.sanitizeDustGoal(-1)==0&&Hunt.sanitizeDustGoal(50000)==50000&&Hunt.sanitizeDustGoal(99999999)==Hunt.MAX_DUST_GOAL,"dust goal sanitize bounds");
+        check(Hunt.dustLine(1200,300,0,60000,60000).equals("1200 earned, 300 spent, 900 net since this hunt began."),"dust line separates earned spent net");
+        check(Hunt.dustLine(300,1200,0,60000,60000).equals("300 earned, 1200 spent, -900 net since this hunt began."),"dust line negative net stays honest");
+        check(Hunt.dustLine(1200,300,1000,60000,60000).startsWith("Dust goal reached: 1000 earned."),"dust line goal met on earned");
+        check(Hunt.dustLine(900,300,1000,60000,60000).startsWith("Dust goal: 1000 earned."),"dust line goal unmet");
+        check(Hunt.dustLine(1200,300,0,10000,60000).startsWith("Measured part only: "),"dust line partial coverage labelled");
         Inventory forms=new Inventory();
         JSONArray fr=new JSONArray("[{dex:26,atk:1,def:1,hp:1,form:'RAICHU_ALOLA'},{dex:26,atk:1,def:1,hp:1,form:'raichu_alola'},{dex:26,atk:1,def:1,hp:1,form:''},{dex:26,atk:1,def:1,hp:1,form:'RAICHU_NORMAL'},{dex:26,atk:1,def:1,hp:1}]");
         check(forms.accept(0,1,true,fr),"form chunk");

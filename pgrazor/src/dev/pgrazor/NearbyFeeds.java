@@ -45,7 +45,7 @@ final class NearbyFeeds {
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
     private static final String KEY_TARGETS = "nearbyTargets";
-    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal";
+    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal", KEY_DUST_GOAL = "nearbyDustGoal";
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
     private final Hunt.Alerts alerts=new Hunt.Alerts();
@@ -63,6 +63,8 @@ final class NearbyFeeds {
     long huntStartedAt(){return huntStartedAt;}
     int huntGoal(){return Hunt.sanitizeGoal(readInt(KEY_HUNT_GOAL,0));}
     void setHuntGoal(int goal){prefs().edit().putInt(KEY_HUNT_GOAL,Hunt.sanitizeGoal(goal)).apply();}
+    int dustGoal(){return Hunt.sanitizeDustGoal(readInt(KEY_DUST_GOAL,0));}
+    void setDustGoal(int goal){prefs().edit().putInt(KEY_DUST_GOAL,Hunt.sanitizeDustGoal(goal)).apply();}
 
     void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
         if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;

@@ -31,6 +31,7 @@ final class HuntDialog {
     private final LinearLayout body;
     private CheckBox focus;
     private EditText goalInput;
+    private EditText dustInput;
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
@@ -87,6 +88,15 @@ final class HuntDialog {
         goalInput.setTextSize(15);
         body.addView(goalInput,-1,-2);
         note("Counts only confirmed catches since this hunt began. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
+        section("Stardust goal");
+        dustInput=new EditText(ui);
+        dustInput.setText(String.valueOf(feeds.dustGoal()));
+        dustInput.setHint("Stardust to earn (0 = no goal)");
+        dustInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        dustInput.setSingleLine(true);
+        dustInput.setTextSize(15);
+        body.addView(dustInput,-1,-2);
+        note("Counts measured Stardust earned since this hunt began; spending and net are shown separately. Per-species bonus estimates are not counted toward the goal.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
@@ -120,9 +130,11 @@ final class HuntDialog {
         if(started>0){
             long now=System.currentTimeMillis();
             SessionStatsHistory.Change change=SessionStats.change(now-started);
-            String goal=change==null?"Catch count not measured yet (no session readings).":
+            String goal=change==null?"Catch and Stardust not measured yet (no session readings).":
                 Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
-                    feeds.huntGoal(),change.coveredMs,now-started);
+                    feeds.huntGoal(),change.coveredMs,now-started)
+                +"\n"+Hunt.dustLine(change.get(SessionStatsHistory.DUST),change.get(SessionStatsHistory.DUST_SPENT),
+                    feeds.dustGoal(),change.coveredMs,now-started);
             message=(message.isEmpty()?"":message+"\n")+goal;
         }
         status.setText(message.isEmpty()?"Storage hasn’t been read this session.":message);
@@ -142,6 +154,10 @@ final class HuntDialog {
         try{String text=goalInput==null?"":goalInput.getText().toString().trim();goal=text.isEmpty()?0:Integer.parseInt(text);}
         catch(NumberFormatException invalid){message("Catch goal must be a whole number.");return;}
         feeds.setHuntGoal(goal);
+        int dustGoal=0;
+        try{String text=dustInput==null?"":dustInput.getText().toString().trim();dustGoal=text.isEmpty()?0:Integer.parseInt(text);}
+        catch(NumberFormatException invalid){message("Stardust goal must be a whole number.");return;}
+        feeds.setDustGoal(dustGoal);
         feeds.focus(focus.isChecked());feeds.hunt(mask);changed.run();dialog.dismiss();
     }
 

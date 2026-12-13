@@ -15,6 +15,7 @@ final class Hunt {
     static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
     static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY;
     static final int MAX_GOAL=9999;
+    static final int MAX_DUST_GOAL=9999999;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
     static final class Owned {
@@ -108,6 +109,22 @@ final class Hunt {
         String goalText;
         if(caught>=goal)goalText="Goal reached: "+goal+" caught. ";
         else goalText="Goal: "+goal+" caught. ";
+        return goalText+partial+counts+" since this hunt began.";
+    }
+
+    static int sanitizeDustGoal(int goal){return Math.max(0,Math.min(MAX_DUST_GOAL,goal));}
+
+    /**
+     * One honest Stardust line. Earned and spent stay separate (net is their difference) and come
+     * from the game's measured counters; per-species bonus estimates are never added in. When the
+     * measurement history is shorter than the hunt, the line is labelled as the measured part only.
+     */
+    static String dustLine(double earned,double spent,int goal,long coveredMs,long windowMs){
+        long gained=Math.round(earned),used=Math.round(spent);
+        String counts=gained+" earned, "+used+" spent, "+(gained-used)+" net";
+        String partial=coveredMs<windowMs?"Measured part only: ":"";
+        if(goal<=0)return partial+counts+" since this hunt began.";
+        String goalText=earned>=goal?"Dust goal reached: "+goal+" earned. ":"Dust goal: "+goal+" earned. ";
         return goalText+partial+counts+" since this hunt began.";
     }
 
