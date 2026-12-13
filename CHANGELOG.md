@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **Nearby → Hunt** filters sightings by confirmed shiny status, reported costumes, exact IVs, bonus Stardust and your current storage. Read storage to compare a sighting with your best IVs for that species or find gaps in your saved targets. Optional alerts run while Nearby or its overlay is open.
+- **Nearby → Hunt** filters sightings by confirmed shiny status, reported costumes, exact IVs, bonus Stardust and your current storage. Read storage to compare a sighting with your best IVs for that species or find gaps in your saved targets. Optional alerts run while Nearby or its overlay is open. A feed sighting that later becomes the same loaded encounter now alerts only once.
 
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
 

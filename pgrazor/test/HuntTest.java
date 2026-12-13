@@ -42,6 +42,65 @@ public final class HuntTest {
         check(alerts.fresh(all,12000,true).isEmpty(),"repeat");
         alerts.clear();check(alerts.fresh(all,13000,false).size()==1,"stale map ignored");
         check(alerts.fresh(all,51000,true).isEmpty(),"expired");
+        NearbyItem anonymous=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record",null,415,null,null,1,2,
+            null,50000,0,details),Arrays.asList("feed"));
+        NearbyData.Details nearDetails=new NearbyData.Details(NearbyData.Source.OWN_ENCOUNTER,null,null,
+            NearbyData.Ivs.of(15,15,15),true,null);
+        NearbyData.NativeRow nearRow=new NearbyData.NativeRow("6",415,null,4,null,1.00004,2.00004,null,0,50000,nearDetails);
+        NearbyItem loadedNear=NearbyItem.loaded(new NearbyData.Row(nearRow,NearbyData.Match.NONE,null,false));
+        Alerts transition=new Alerts();
+        check(transition.fresh(Arrays.asList(anonymous),1000,true).size()==1,"anonymous feed alert");
+        check(transition.fresh(Arrays.asList(loadedNear),12000,true).isEmpty(),"loaded encounter after anonymous feed alert");
+        NearbyItem loadedOther=item(415,"11",15,true,4);
+        check(transition.fresh(Arrays.asList(loadedOther),22000,true).size()==1,"new loaded spawn after feed alias match");
+        NearbyData.NativeRow noIdRow=new NearbyData.NativeRow(null,415,null,4,null,1.00004,2.00004,null,0,50000,nearDetails);
+        NearbyItem loadedNoId=NearbyItem.loaded(new NearbyData.Row(noIdRow,NearbyData.Match.NONE,null,false));
+        Alerts noId=new Alerts();
+        check(noId.fresh(Arrays.asList(anonymous),1000,true).size()==1,"feed alert before id-less loaded row");
+        check(noId.fresh(Arrays.asList(loadedNoId),12000,true).isEmpty(),"id-less loaded encounter after anonymous feed alert");
+        NearbyData.NativeRow firstRow=new NearbyData.NativeRow("7",415,null,4,null,1,2,null,0,90000,nearDetails);
+        NearbyItem loadedFirst=NearbyItem.loaded(new NearbyData.Row(firstRow,NearbyData.Match.NONE,null,false));
+        Alerts reverse=new Alerts();
+        check(reverse.fresh(Arrays.asList(loadedFirst),1000,true).size()==1,"loaded encounter alert");
+        check(reverse.fresh(Arrays.asList(anonymous),12000,true).isEmpty(),"anonymous feed after loaded encounter alert");
+        NearbyItem anonymousOther=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record",null,415,null,null,1.00008,2.00008,
+            null,50000,0,details),Arrays.asList("feed"));
+        check(reverse.fresh(Arrays.asList(anonymousOther),22000,true).size()==1,"new feed spawn after loaded alias match");
+        NearbyData.NativeRow longRow=new NearbyData.NativeRow("10",415,null,4,null,1.00004,2.00004,null,0,90000,nearDetails);
+        NearbyItem loadedLong=NearbyItem.loaded(new NearbyData.Row(longRow,NearbyData.Match.NONE,null,false));
+        Alerts retained=new Alerts();
+        check(retained.fresh(Arrays.asList(anonymous),1000,true).size()==1,"anonymous alert before retained id");
+        check(retained.fresh(Arrays.asList(loadedLong),12000,true).isEmpty(),"loaded alias match");
+        check(retained.fresh(Arrays.asList(loadedLong),60000,true).isEmpty(),"loaded id retained after feed alias expires");
+        Alerts distinct=new Alerts();
+        check(distinct.fresh(Arrays.asList(loadedFirst),1000,true).size()==1,"first distinct loaded alert");
+        check(distinct.fresh(Arrays.asList(loadedOther),12000,true).size()==1,"second distinct loaded alert");
+        NearbyItem trustedFeed=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record","20",415,null,null,1,2,
+            null,50000,0,details),Arrays.asList("feed"));
+        Alerts trusted=new Alerts();
+        check(trusted.fresh(Arrays.asList(trustedFeed),1000,true).size()==1,"trusted feed alert");
+        check(trusted.fresh(Arrays.asList(loadedOther),12000,true).size()==1,"different trusted id after feed alert");
+        Alerts trustedReverse=new Alerts();
+        check(trustedReverse.fresh(Arrays.asList(loadedOther),1000,true).size()==1,"trusted loaded alert");
+        check(trustedReverse.fresh(Arrays.asList(trustedFeed),12000,true).size()==1,"different trusted id after loaded alert");
+        Alerts trustedNoId=new Alerts();
+        check(trustedNoId.fresh(Arrays.asList(trustedFeed),1000,true).size()==1,"trusted feed alert before id-less loaded");
+        check(trustedNoId.fresh(Arrays.asList(loadedNoId),12000,true).isEmpty(),"trusted feed to id-less loaded");
+        NearbyItem longFeed=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record",null,415,null,null,1,2,
+            null,3600000,0,details),Arrays.asList("feed"));
+        NearbyData.NativeRow noEndRow=new NearbyData.NativeRow(null,415,null,4,null,1.00004,2.00004,null,0,0,nearDetails);
+        NearbyItem loadedNoEnd=NearbyItem.loaded(new NearbyData.Row(noEndRow,NearbyData.Match.NONE,null,false));
+        Alerts aliasExpiry=new Alerts();
+        check(aliasExpiry.fresh(Arrays.asList(longFeed),1000,true).size()==1,"long feed alert");
+        check(aliasExpiry.fresh(Arrays.asList(loadedNoEnd),700000,true).size()==1,"feed alias capped at ten minutes");
+        NearbyData.NativeRow farRow=new NearbyData.NativeRow("30",415,null,4,null,1.0002,2.0002,null,0,50000,nearDetails);
+        NearbyItem far=NearbyItem.loaded(new NearbyData.Row(farRow,NearbyData.Match.NONE,null,false));
+        Alerts radius=new Alerts();
+        check(radius.fresh(Arrays.asList(anonymous),1000,true).size()==1,"alias radius baseline");
+        check(radius.fresh(Arrays.asList(far),12000,true).size()==1,"outside alias radius");
+        NearbyData.NativeRow otherRow=new NearbyData.NativeRow("31",25,null,4,null,1,2,null,0,50000,nearDetails);
+        NearbyItem otherSpecies=NearbyItem.loaded(new NearbyData.Row(otherRow,NearbyData.Match.NONE,null,false));
+        check(radius.fresh(Arrays.asList(otherSpecies),22000,true).size()==1,"different species after alias");
         System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
     }
 }

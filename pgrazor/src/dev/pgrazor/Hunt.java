@@ -91,9 +91,13 @@ final class Hunt {
     }
 
     static final class Alerts {
+        private static final long ALIAS_MS=10*60*1000L;
         private final LinkedHashMap<String,Long> seen=new LinkedHashMap<>();
+        private final LinkedHashMap<String,Long> feedAliases=new LinkedHashMap<>();
+        private final LinkedHashMap<String,Long> feedIdAliases=new LinkedHashMap<>();
+        private final LinkedHashMap<String,Long> loadedAliases=new LinkedHashMap<>();
         private long next;
-        void clear(){seen.clear();next=0;}
+        void clear(){seen.clear();feedAliases.clear();feedIdAliases.clear();loadedAliases.clear();next=0;}
         int count(){return seen.size();}
         List<NearbyItem> fresh(List<NearbyItem> items,long now,boolean ready){
             List<NearbyItem> fresh=new ArrayList<>();
@@ -102,16 +106,70 @@ final class Hunt {
                 if(!item.isPokemon()||item.row!=null&&!ready)continue;
                 long end=item.endsAt(now);
                 if(end>0&&end<=now)continue;
-                String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
-                String key=id!=null&&!id.isEmpty()?"e:"+id:item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
+                boolean feed=item.row==null;
+                String id=feed?item.feed.encounterId:item.row.base.encounterId;
+                boolean anonymous=id==null||id.isEmpty();
+                String spatial=item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
+                String key=id!=null&&!id.isEmpty()?"e:"+id:(feed?"s:":"l:")+spatial;
                 Long previous=seen.get(key);
                 if(previous!=null&&previous>now)continue;
-                if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
-                seen.put(key,end>0?end:Long.MAX_VALUE);
+                // A feed and the loaded encounter it becomes may carry different keys, and either can
+                // arrive first. Suppress the transition once, then remember the loaded key.
+                if(feed){
+                    if(anonymous){
+                        String alias=nearAlias(loadedAliases,item.dexId(),item.lat,item.lon,now);
+                        if(alias!=null){loadedAliases.remove(alias);remember(key,end);continue;}
+                    }
+                }else{
+                    String alias=nearAlias(feedAliases,item.dexId(),item.lat,item.lon,now);
+                    if(alias!=null){feedAliases.remove(alias);remember(key,end);continue;}
+                    if(anonymous){
+                        alias=nearAlias(feedIdAliases,item.dexId(),item.lat,item.lon,now);
+                        if(alias!=null){feedIdAliases.remove(alias);remember(key,end);continue;}
+                    }
+                }
+                remember(key,end);
+                // A feed with a trusted ID is only paired with an ID-less loaded row; a loaded row
+                // with a different trusted ID is never merged by position.
+                if(feed)putAlias(anonymous?feedAliases:feedIdAliases,spatial,aliasUntil(end,now),now);
+                else putAlias(loadedAliases,spatial,aliasUntil(end,now),now);
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;
             return fresh;
+        }
+        private void remember(String key,long end){
+            if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
+            seen.put(key,end>0?end:Long.MAX_VALUE);
+        }
+        private static long aliasUntil(long end,long now){return Math.min(end>0?end:now+ALIAS_MS,now+ALIAS_MS);}
+        private static void putAlias(LinkedHashMap<String,Long> aliases,String spatial,long until,long now){
+            if(aliases.size()>=MAX_ALERTS){
+                java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
+                while(it.hasNext()){
+                    if(it.next().getValue()<=now)it.remove();
+                }
+            }
+            if(aliases.size()>=MAX_ALERTS)aliases.remove(aliases.keySet().iterator().next());
+            aliases.put(spatial,until);
+        }
+        /** A feed without an encounter ID may report the same spawn within the merger's position tolerance. */
+        private static String nearAlias(LinkedHashMap<String,Long> aliases,int species,double lat,double lon,long now){
+            java.util.Iterator<java.util.Map.Entry<String,Long>> it=aliases.entrySet().iterator();
+            while(it.hasNext()){
+                java.util.Map.Entry<String,Long> entry=it.next();
+                if(entry.getValue()<=now){it.remove();continue;}
+                String alias=entry.getKey();
+                int at=alias.indexOf('@'),comma=alias.indexOf(',',at+1);
+                if(at<0||comma<0)continue;
+                try{
+                    int dex=Integer.parseInt(alias.substring(0,at));
+                    double alat=Long.parseLong(alias.substring(at+1,comma))/100000.0;
+                    double alon=Long.parseLong(alias.substring(comma+1))/100000.0;
+                    if(dex==species&&NearbyData.distanceMeters(lat,lon,alat,alon)<=NearbyMerger.MATCH_METERS)return alias;
+                }catch(NumberFormatException ignored){}
+            }
+            return null;
         }
     }
 }
