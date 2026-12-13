@@ -2,6 +2,7 @@
 
 #include <cassert>
 #include <cstdio>
+#include <map>
 #include <string>
 
 using namespace pgr_research;
@@ -37,6 +38,10 @@ int main(){
  assert(decide(quest(5,5),c,challenge,active)==NONE&&decide(quest(2,5),c,challenge,active)==REMOVE);
  assert(decide(quest(5,5,"CHALLENGE_CATCH_EASY",true),Config{},challenge,active)==NONE);  // invalid config
  assert(remove_retry_ms(1)==30000&&remove_retry_ms(2)==120000&&remove_retry_ms(3)==0&&remove_retry_ms(0)==0);
- std::puts("PASS research policy: wire config bounds, claim-before-remove, selected templates only, bonus/special/claimed tasks protected, bounded removal retries");
+ {std::set<std::string> handled{"gone","listed","pending"};std::map<std::string,int> failed{{"gone",1},{"listed",2}};
+  const std::set<std::string> listed{"listed"};
+  forget_unlisted(handled,listed,"pending");forget_unlisted(failed,listed,"pending");
+  assert(handled==(std::set<std::string>{"listed","pending"})&&failed.size()==1&&failed.count("listed"));}  // a re-granted id is acted on again
+ std::puts("PASS research policy: wire config bounds, claim-before-remove, selected templates only, bonus/special/claimed tasks protected, bounded removal retries, unlisted ids forgotten");
  return 0;
 }

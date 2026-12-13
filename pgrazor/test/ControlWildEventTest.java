@@ -78,6 +78,7 @@ public final class ControlWildEventTest {
         badge.event("tap",0,31000);check(badge.label(31000).equals("CATCH")&&badge.catching(31000));
         badge.event("gone",0,31500);check(!badge.catching(31600));
         badge.event("queued",0,40000);check(badge.label(48100).isEmpty()); // a lost event cannot leave WAIT up
+        badge.event("tap",0,49000);badge.event("no-balls",0,49100);check(badge.label(51900).equals("NO BALLS")&&badge.label(52200).isEmpty()&&!badge.catching(49100));
         // Several catches at once: each finishes on its own, and quick catches are counted.
         badge.clear();for(String id:new String[]{"a","b","c"})badge.event(id,"tap",0,50000);
         badge.event("a","catch-result",1,50300);check(badge.label(50300).equals("CAUGHT")&&badge.catching(50300)&&badge.streak(50300)==1);
