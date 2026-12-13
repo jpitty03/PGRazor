@@ -1069,7 +1069,7 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
+        caption(menu,"Choose which entries appear and drag to reorder them within their R-menu category. The menu groups entries under Explore, Movement, Automation, and Account & display.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){

@@ -44,8 +44,15 @@ public final class QuickMenu {
     private static final int HUD_STATS_BIT = 4096;
     private final List<View> rows = new ArrayList<>();
     private final List<Integer> visibilityBits = new ArrayList<>();
+    private final List<LinearLayout> categoryHeaders = new ArrayList<>();
+    private final List<TextView> categoryLabels = new ArrayList<>();
+    private final List<TextView> categoryCounts = new ArrayList<>();
+    private final List<TextView> categoryArrows = new ArrayList<>();
+    private final List<List<Integer>> categoryItems = new ArrayList<>();
     private int appliedHidden = -1;
     private int[] appliedOrder;
+    private int expandedCategory = QuickMenuCategories.EXPLORE;
+    private int appliedExpandedCategory = Integer.MIN_VALUE;
     private final Activity activity;
     private final Listener listener;
     private final View anchor;
@@ -75,6 +82,10 @@ public final class QuickMenu {
         card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         card.setDividerDrawable(SettingsUi.gap(activity, 4));
         header = createHeader();
+        for (int i = 0; i < QuickMenuCategories.COUNT; i++) {
+            categoryItems.add(new ArrayList<>());
+            categoryHeaders.add(createCategoryHeader(i));
+        }
         // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
         row(MAP, "Map", true, listener::onMap, 1);
         LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
@@ -165,6 +176,43 @@ public final class QuickMenu {
         headerClose.setOnClickListener(v -> hide());
         banner.addView(headerClose, new LinearLayout.LayoutParams(dp(44), dp(44)));
         return banner;
+    }
+
+    private LinearLayout createCategoryHeader(int category) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(40));
+        row.setPadding(dp(10), dp(3), dp(8), dp(3));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView label = SettingsUi.text(activity, QuickMenuCategories.LABELS[category],
+            (int) SettingsUi.TYPE_META, SettingsUi.muted());
+        label.setTypeface(SettingsUi.medium());
+        label.setLetterSpacing(0.06f);
+        row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        TextView count = SettingsUi.text(activity, "0", (int) SettingsUi.TYPE_MICRO, SettingsUi.accent());
+        count.setTypeface(SettingsUi.medium());
+        count.setGravity(Gravity.CENTER);
+        count.setPadding(dp(7), dp(3), dp(7), dp(3));
+        row.addView(count, new LinearLayout.LayoutParams(-2, -2));
+
+        TextView arrow = SettingsUi.text(activity, "⌄", (int) SettingsUi.TYPE_BODY, SettingsUi.accent());
+        arrow.setGravity(Gravity.CENTER);
+        row.addView(arrow, new LinearLayout.LayoutParams(dp(26), dp(32)));
+        row.setOnClickListener(v -> {
+            expandedCategory = expandedCategory == category ? -1 : category;
+            if (arrange()) {
+                if (isShowing()) card.post(this::position);
+            }
+        });
+
+        categoryLabels.add(label);
+        categoryCounts.add(count);
+        categoryArrows.add(arrow);
+        return row;
     }
 
     private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
@@ -260,24 +308,59 @@ public final class QuickMenu {
         if(changed && isShowing())card.post(this::position);
     }
 
-    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
+    /** Places saved entries under their fixed category and keeps the saved order within each category. */
     private boolean arrange() {
         int[] order=Control.quickMenuOrder();
-        if(java.util.Arrays.equals(order,appliedOrder))return false;
+        if(java.util.Arrays.equals(order,appliedOrder)&&expandedCategory==appliedExpandedCategory)return false;
         appliedOrder=order;
+        appliedExpandedCategory=expandedCategory;
+        List<List<Integer>> grouped=QuickMenuCategories.grouped(order,CUSTOMIZABLE.length);
+        for(int i=0;i<categoryItems.size();i++){
+            categoryItems.get(i).clear();
+            categoryItems.get(i).addAll(grouped.get(i));
+        }
         card.removeAllViews();
         card.addView(header);
-        for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
-        card.addView(rows.get(CUSTOMIZABLE.length));
+        for(int category=0;category<QuickMenuCategories.COUNT;category++){
+            card.addView(categoryHeaders.get(category));
+            if(category==expandedCategory){
+                for(int id:categoryItems.get(category))card.addView(rows.get(id));
+            }
+        }
+        refreshCategoryHeaders();
         return true;
+    }
+
+    private void refreshCategoryHeaders() {
+        for(int category=0;category<categoryHeaders.size();category++){
+            int visible=0;
+            for(int id:categoryItems.get(category))if(rows.get(id).getVisibility()!=View.GONE)visible++;
+            LinearLayout header=categoryHeaders.get(category);
+            header.setVisibility(visible==0?View.GONE:View.VISIBLE);
+            categoryCounts.get(category).setText(String.valueOf(visible));
+            boolean expanded=category==expandedCategory;
+            categoryArrows.get(category).setText(expanded?"⌃":"⌄");
+            header.setContentDescription(QuickMenuCategories.LABELS[category]+", "+visible+" entries, "
+                +(expanded?"expanded":"collapsed"));
+            header.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,
+                expanded?SettingsUi.accentSoft():SettingsUi.raised(),10)));
+            categoryLabels.get(category).setTextColor(expanded?SettingsUi.accent():SettingsUi.muted());
+            categoryCounts.get(category).setTextColor(expanded?SettingsUi.accent():SettingsUi.faint());
+            categoryCounts.get(category).setBackground(SettingsUi.rounded(activity,
+                expanded?SettingsUi.accentSoft():SettingsUi.surface(),8));
+            categoryArrows.get(category).setTextColor(expanded?SettingsUi.accent():SettingsUi.muted());
+        }
     }
 
     private void updateVisibility() {
         if(arrange()&&isShowing())card.post(this::position);
-        int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
-        appliedHidden=hidden;
-        for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
-        if(isShowing())card.post(this::position);
+        int hidden=Control.quickMenuHidden();
+        if(hidden!=appliedHidden){
+            appliedHidden=hidden;
+            for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
+            refreshCategoryHeaders();
+            if(isShowing())card.post(this::position);
+        }
     }
     public void onRefresh() { if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
@@ -331,6 +414,7 @@ public final class QuickMenu {
                 rows.get(i).setBackground(SettingsUi.ripple(SettingsUi.rounded(activity, SettingsUi.raised(), 10)));
             }
         }
+        refreshCategoryHeaders();
         for (TextView value : new TextView[]{hudStatsValue, autoThrowValue, mapTapValue, shinyOnlyValue, autoTransferValue}) {
             if (value != null) value.setTag(null);
         }
