@@ -194,7 +194,8 @@ public final class SessionStats {
 }''',
     'dev/pgrazor/RoutePerformance.java': '''package dev.pgrazor;
 public final class RoutePerformance {
- public static RoutePerformance make(long start,long end,boolean complete,int completions,SessionStatsHistory.Change change){return null;}
+ public static final int MODE_ROUTE=0,MODE_GPX_LOOP=1;
+ public static RoutePerformance make(long start,long end,boolean complete,int completions,int mode,SessionStatsHistory.Change change){return null;}
 }''',
     'dev/pgrazor/RoutePerformanceStore.java': '''package dev.pgrazor;
 public final class RoutePerformanceStore {
