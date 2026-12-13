@@ -637,7 +637,7 @@ final class SettingsPanel {
         raidGoldenSwitch=switchRow(berryC,"Golden Razz first in raids");
         raidGoldenSwitch.setChecked(Control.raidGoldenRazz());
         raidGoldenSwitch.setOnCheckedChangeListener((v,on)->{if(on!=Control.raidGoldenRazz())Control.setRaidGoldenRazz(on);});
-        berryC.addView(SettingsUi.caption(activity,"For raids you join yourself. With catch berries on and a berry selected, use Golden Razz first, then your normal order. Auto-Raid has its own berry settings."));
+        caption(berryC,"For raids you join yourself. Enable catch berries and pick a fallback berry above. Auto-Raid uses its own settings.");
     }
 
     /**
