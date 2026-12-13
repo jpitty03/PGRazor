@@ -49,6 +49,26 @@ public final class PogoFeedDataTest {
         check(stops==2,"CHECKPOINT and POKESTOP both render as stops");
         check(gyms==1&&raids==2,"Expired raid falls back to gym, live raid remains raid");
         check(spawns==2,"Keep valid known and unknown-stat spawns");
+        JSONArray kecForts=new JSONArray();
+        kecForts.put(new JSONObject().put("fort_id","kec-live").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",true).put("kecleon_expire_ms",now+300000));
+        kecForts.put(new JSONObject().put("fort_id","kec-off").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",false).put("kecleon_expire_ms",now+300000));
+        kecForts.put(new JSONObject().put("fort_id","kec-stale").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",true).put("kecleon_expire_ms",now-1));
+        for(PogoFeedData.Entry e:PogoFeedData.parse(new JSONObject().put("data",new JSONObject().put("forts",kecForts)),now).entries) {
+            if(e.id.equals("stop:kec-live")){
+                check(e.kecleonUntil==now+300000,"Live Kecleon keeps structured expiry");
+                check(e.details.contains("Kecleon"),"Live Kecleon labelled");
+                check(PogoFeedData.Entry.fromJson(e.toJson()).kecleonUntil==now+300000,"Kecleon expiry survives toJson/fromJson");
+                check(e.withCoords(1,2).kecleonUntil==now+300000,"Kecleon expiry survives withCoords copy");
+                JSONObject legacy=e.toJson();legacy.remove("kec");
+                check(PogoFeedData.Entry.fromJson(legacy).kecleonUntil==0,"Legacy row without kec reads as none");
+            }
+            else if(e.id.equals("stop:kec-off"))check(e.kecleonUntil==0&&!e.details.contains("Kecleon"),"Unflagged Kecleon expiry is not surfaced");
+            else if(e.id.equals("stop:kec-stale"))check(e.kecleonUntil==0&&!e.details.contains("Kecleon"),"Expired Kecleon is not surfaced");
+            else check(false,"Unexpected kecleon test entry "+e.id);
+        }
         System.out.println("PASS: live feed fort types, expiry, unknown stats, coordinates and 64-bit IDs");
 
         // --- My Shinies: epoch-seconds expiry, personal flag, 64-bit ids, individual IVs, bounded refresh ---

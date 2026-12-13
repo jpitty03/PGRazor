@@ -735,6 +735,7 @@ export const featureGuides = [
       'Enable alerts for new matches while Nearby or its overlay is open. Search only changes the list. To hunt zero IVs, first change Minimum IV to Any in Filters.',
       'Hunt settings and an optional catch goal are saved per profile. The goal counts confirmed catches from the game counters since the hunt began, reported separately from encounters. If measurement history is shorter than the hunt, the count is labelled a lower bound.',
       'Encounter history privately keeps your confirmed encounters (from the game itself, never feed reports) for 30 days, per account, on this device only. Filter by species, dex number or shiny, or clear it all from Hunt.',
+      'When a feed reports a Kecleon on a PokéStop, the stop shows how long it remains and alerts once while it is active. The remaining time is re-checked live; nothing is assumed about spinning the stop.',
       'Type a species, a place name or a Pokédex number such as #415 for Combee. Tap Clear to see every match for your filters.',
       'Tap Targets to select several Pokémon. Save to focus the list, overlay and Nests on those species. Tap Targets again to show everything. Edit the saved list in Filters.',
       'Use Stardust for species with a catch bonus. For example, Combee shows an estimated 650 extra Stardust. Forms, events and boosts can change the actual reward.',

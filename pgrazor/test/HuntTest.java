@@ -119,6 +119,18 @@ public final class HuntTest {
         check(forms.get(26).formsText().equals("RAICHU_ALOLA ×2 · default ×2 · form unknown ×1"),"form buckets: named, default, unknown");
         check(bag.get(415).formsText().equals("form unknown ×2"),"rows without a form field stay unknown");
         check(Hunt.goalLine(3,40,0,10000,60000).equals("at least 3 caught, 40 encountered since this hunt began."),"goal line no-goal partial coverage is a lower bound");
+        NearbyItem.Fort kecFort=new NearbyItem.Fort(NearbyItem.Fort.Type.STOP,1,2,"feed");
+        kecFort.id="stop:kec";kecFort.kecleonUntil=50000;
+        check(kecFort.kecleonActive(49999)&&!kecFort.kecleonActive(50000)&&!kecFort.kecleonActive(50001),"kecleon active strictly before expiry");
+        NearbyItem kecItem=NearbyItem.place(kecFort,1000);
+        NearbyItem.KecleonSeen kecSeen=new NearbyItem.KecleonSeen();
+        check(kecSeen.fresh(Arrays.asList(kecItem),1000).size()==1,"kecleon alert first seen");
+        check(kecSeen.fresh(Arrays.asList(kecItem),12000).isEmpty(),"kecleon alert not repeated");
+        check(kecSeen.fresh(Arrays.asList(kecItem),50000).isEmpty(),"expired kecleon not alerted");
+        kecFort.kecleonUntil=90000;
+        check(kecSeen.fresh(Arrays.asList(kecItem),51000).size()==1,"kecleon with new expiry alerts again");
+        kecFort.kecleonUntil=0;
+        check(kecSeen.fresh(Arrays.asList(kecItem),52000).isEmpty(),"stop without kecleon never alerts");
         System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
     }
 }
