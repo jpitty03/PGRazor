@@ -100,6 +100,7 @@ final class SettingsPanel {
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
     private CheckBox vgpStatusToggle, vgpCooldownStop, vgpAutoResumeCooldown, vgpResumeForeground;
+    private TextView vgpAutoResumeHelp;
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
@@ -265,11 +266,13 @@ final class SettingsPanel {
     private LinearLayout section(LinearLayout owner,String label,boolean open){
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
         LinearLayout head=new LinearLayout(activity);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));head.setPadding(dp(14),dp(10),dp(10),dp(10));
+        head.setBackground(SettingsUi.pressable(activity));head.setFocusable(true);head.setClickable(true);
         TextView title=text(label,(int)SettingsUi.TYPE_SECTION,ink());title.setTypeface(SettingsUi.medium());title.setLineSpacing(0,1.2f);title.setMaxLines(2);head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
         SettingsUi.Chevron chev=new SettingsUi.Chevron(activity);chev.open=open;head.addView(chev,new LinearLayout.LayoutParams(dp(24),dp(24)));
         RowList rows=new RowList();rows.setVisibility(open?View.VISIBLE:View.GONE);rows.setPadding(dp(4),0,dp(4),dp(4));
         rows.setTag(SettingsUi.TAG_SECTION_HEAD,head);
-        head.setOnClickListener(v->{boolean o=rows.getVisibility()!=View.VISIBLE;rows.setVisibility(o?View.VISIBLE:View.GONE);chev.open=o;chev.invalidate();});
+        head.setContentDescription(label+(open?", expanded; tap to collapse":", collapsed; tap to expand"));
+        head.setOnClickListener(v->{boolean o=rows.getVisibility()!=View.VISIBLE;rows.setVisibility(o?View.VISIBLE:View.GONE);chev.open=o;chev.invalidate();head.setContentDescription(label+(o?", expanded; tap to collapse":", collapsed; tap to expand"));});
         card.addView(head);card.addView(rows);
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.topMargin=dp(20);
         owner.addView(card,cardParams);
@@ -381,7 +384,7 @@ final class SettingsPanel {
         shortWindow=config.screenHeightDp>0&&config.screenHeightDp<480;
         int gutter=dp(SettingsUi.gutter(activity));
         panel = new LinearLayout(activity); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(gutter, dp(8), gutter, dp(12));
-        panel.setBackgroundColor(SettingsUi.overlaySurface());
+        panel.setBackgroundColor(SettingsUi.bg());
         content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL);
         panel.addView(content,new LinearLayout.LayoutParams(-1,-1));
         // Full-screen settings header: back (on a category page), title, theme and close controls.
@@ -826,24 +829,28 @@ final class SettingsPanel {
         LinearLayout vgpC=group(page,"Virtual Go Plus");
         vgpSwitch=switchRow(vgpC,"VGP overlay");vgpSwitch.setChecked(Control.vgpOverlay());
         vgpSwitch.setOnCheckedChangeListener((b,checked)->{if(checked!=Control.vgpOverlay())Control.setVgpOverlay(checked);host.refresh();});
-        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused or refused for a reason.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
+        vgpStatus=caption(vgpC,Control.vgpStatus());vgpStatus.setContentDescription("VGP status: "+Control.vgpStatus());vgpStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout vgpLanes=section(vgpC,"Catching, stops & status",true);
+        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. Pause reasons remain visible when needed.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpLanes.addView(vgpStatusToggle);
         vgpStatusToggle.setOnClickListener(v->{Control.setVgpStatusOverlay(vgpStatusToggle.isChecked());host.refresh();});
         String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications","Nearby Power Spots (Max Particles)"};
-        for(int i=0;i<vgpChoices.length;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptionsSetting()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);
+        String[] vgpDescriptions={"Allow VGP to catch nearby Pokémon.","Allow VGP to spin nearby PokéStops.","Show notifications when VGP catches Pokémon or spins stops.","Allow VGP to collect Max Particles at nearby Power Spots."};
+        for(int i=0;i<vgpChoices.length;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptionsSetting()&bit)!=0);vgpChoices[i]=box;box.setContentDescription(vgpDescriptions[i]);vgpLanes.addView(box);
             box.setOnClickListener(v->{Control.setVgpOptions(box.isChecked()?Control.vgpOptionsSetting()|bit:Control.vgpOptionsSetting()&~bit);
                 if(bit==4&&box.isChecked()&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7301);
             });
         }
-        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
+        LinearLayout vgpResume=section(vgpC,"Cooldown & foreground behavior",false);
+        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Pause Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpResume.addView(vgpCooldownStop);
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
-        vgpAutoResumeCooldown=new CheckBox(activity);vgpAutoResumeCooldown.setText("Automatically restart after cooldown");vgpAutoResumeCooldown.setContentDescription("Automatically restart VGP after the estimated cooldown clears; requires Stop on cooldown");vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());vgpC.addView(vgpAutoResumeCooldown);
+        vgpAutoResumeCooldown=new CheckBox(activity);vgpAutoResumeCooldown.setText("Automatically restart after cooldown");vgpAutoResumeCooldown.setContentDescription("Automatically restart VGP when the estimated cooldown clears. Requires Stop on cooldown.");vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());vgpResume.addView(vgpAutoResumeCooldown);
         vgpAutoResumeCooldown.setOnClickListener(v->{if(vgpAutoResumeCooldown.isChecked()!=Control.vgpAutoResumeCooldown())Control.setVgpAutoResumeCooldown(vgpAutoResumeCooldown.isChecked());host.refresh();});
-        caption(vgpC,"Automatic cooldown restart requires Stop on cooldown (estimated).");
-        vgpResumeForeground=new CheckBox(activity);vgpResumeForeground.setText("Resume VGP when app returns to foreground");vgpResumeForeground.setContentDescription("Pause VGP in the background and resume when the app returns to the foreground");vgpResumeForeground.setChecked(Control.vgpResumeForeground());vgpC.addView(vgpResumeForeground);
+        vgpAutoResumeHelp=caption(vgpResume,"Enable Stop on cooldown to allow automatic restart.");
+        vgpResumeForeground=new CheckBox(activity);vgpResumeForeground.setText("Resume VGP when app returns to foreground");vgpResumeForeground.setContentDescription("Pause VGP in the background and resume it when the app returns to the foreground");vgpResumeForeground.setChecked(Control.vgpResumeForeground());vgpResume.addView(vgpResumeForeground);
         vgpResumeForeground.setOnClickListener(v->{if(vgpResumeForeground.isChecked()!=Control.vgpResumeForeground())Control.setVgpResumeForeground(vgpResumeForeground.isChecked());host.refresh();});
-        caption(vgpC,"VGP pauses while the app is in the background; it does not catch or spin until the app returns.");
-        vgpStatus=caption(vgpC,Control.vgpStatus());
-        smartRefresh=SmartCatchSettings.populate(activity,vgpC);
+        caption(vgpResume,"VGP pauses while the app is in the background; catching and spinning resume only after the app returns.");
+        LinearLayout vgpAdvanced=section(vgpC,"VGP+ advanced settings",false);
+        smartRefresh=SmartCatchSettings.populate(activity,vgpAdvanced);
 
         LinearLayout stops = group(page, "PokéStops"); summaryGated.add((View)stops.getParent());
         quickSpinSwitch = switchRow(stops, "Quick spin"); quickSpinSwitch.setChecked(Control.quickSpinEnabled());
@@ -1380,7 +1387,7 @@ final class SettingsPanel {
     }
 
     void applyTheme(){
-        panel.setBackgroundColor(SettingsUi.overlaySurface());styleTree(panel);
+        panel.setBackgroundColor(SettingsUi.bg());styleTree(panel);
         if(panel.getVisibility()==View.VISIBLE)syncSystemBars();
         for(TextView head:groupHeads){head.setTextColor(accent());head.setTypeface(SettingsUi.medium());}
         for(TextView c:captions)c.setTextColor(muted());
@@ -1492,6 +1499,7 @@ final class SettingsPanel {
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
         SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());smartRefresh.run();
+        SettingsUi.enabled(vgpResumeForeground,Control.vgpOverlay());
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
@@ -1568,7 +1576,8 @@ final class SettingsPanel {
     }
 
     private void refreshVgpStatus() {
-        vgpSwitch.setChecked(Control.vgpOverlay());status(vgpStatus,Control.vgpStatus());
+        vgpSwitch.setChecked(Control.vgpOverlay());
+        String current=Control.vgpStatus();status(vgpStatus,current);vgpStatus.setContentDescription("VGP status: "+current);
     }
 
     private void refreshIncubation() {
@@ -1585,6 +1594,11 @@ final class SettingsPanel {
         vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
         vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());
+        SettingsUi.enabled(vgpAutoResumeCooldown,Control.vgpStopOnCooldown());
+        String help=Control.vgpStopOnCooldown()
+            ?"VGP will restart after the estimated cooldown clears."
+            :"Enable Stop on cooldown to allow automatic restart.";
+        if(!help.contentEquals(vgpAutoResumeHelp.getText()))vgpAutoResumeHelp.setText(help);
         vgpResumeForeground.setChecked(Control.vgpResumeForeground());
     }
 

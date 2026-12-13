@@ -126,55 +126,80 @@ public final class SmartCatchSettings {
     private static String count(String ids,String none){return ids.isEmpty()?none:ids.split(",").length+" selected";}
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
+    private static CheckBox check(Context context,LinearLayout owner,String label,String description,boolean checked){
+        CheckBox box=new CheckBox(context);box.setText(label);box.setContentDescription(description);box.setChecked(checked);
+        int min=SettingsUi.dp(context,Math.max(48,SettingsUi.rowMinHeight(context)));
+        box.setMinHeight(min);box.setMinimumHeight(min);box.setPadding(SettingsUi.dp(context,8),SettingsUi.dp(context,4),SettingsUi.dp(context,8),SettingsUi.dp(context,4));
+        owner.addView(box);return box;
+    }
+    private static LinearLayout section(Context context,LinearLayout owner,String label,boolean open){
+        LinearLayout card=new LinearLayout(context);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(context));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
+        LinearLayout header=new LinearLayout(context);header.setOrientation(LinearLayout.HORIZONTAL);header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        header.setMinimumHeight(SettingsUi.dp(context,Math.max(48,SettingsUi.rowMinHeight(context))));header.setPadding(SettingsUi.dp(context,12),SettingsUi.dp(context,8),SettingsUi.dp(context,10),SettingsUi.dp(context,8));
+        header.setBackground(SettingsUi.pressable(context));header.setFocusable(true);header.setClickable(true);
+        TextView title=SettingsUi.text(context,label,(int)SettingsUi.TYPE_SECTION,SettingsUi.ink());title.setTypeface(SettingsUi.medium());
+        header.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+        SettingsUi.Chevron chevron=new SettingsUi.Chevron(context);chevron.open=open;header.addView(chevron,new LinearLayout.LayoutParams(SettingsUi.dp(context,24),SettingsUi.dp(context,24)));
+        LinearLayout content=new LinearLayout(context);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(SettingsUi.dp(context,4),0,SettingsUi.dp(context,4),SettingsUi.dp(context,4));
+        content.setVisibility(open?android.view.View.VISIBLE:android.view.View.GONE);
+        header.setContentDescription(label+(open?", expanded; tap to collapse":", collapsed; tap to expand"));
+        header.setOnClickListener(v->{boolean expanded=content.getVisibility()!=android.view.View.VISIBLE;content.setVisibility(expanded?android.view.View.VISIBLE:android.view.View.GONE);chevron.open=expanded;chevron.invalidate();header.setContentDescription(label+(expanded?", expanded; tap to collapse":", collapsed; tap to expand"));});
+        card.addView(header);card.addView(content);
+        LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.topMargin=SettingsUi.dp(context,6);owner.addView(card,params);
+        return content;
+    }
     public static Runnable populate(Activity activity,LinearLayout body){
         Context ui=body.getContext();
-        CheckBox mode=new CheckBox(ui);mode.setText("VGP+");mode.setChecked(preferences.enabled());body.addView(mode);
+        CheckBox mode=check(ui,body,"VGP+","Enable VGP+ catch and throw configuration.",preferences.enabled());
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
         TextView description=new TextView(ui);description.setText("Use the VGP overlay to start or stop. VGP+ adds ball, berry and throw choices. High CP/level targets use Ultra Balls; set a threshold to 0 to disable it.");options.addView(description);
-        TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
-        CheckBox auto=new CheckBox(ui);auto.setText("VGP+ auto ball");auto.setChecked(preferences.autoBall());options.addView(auto);
-        TextView autoTarget=button(options,"VGP+ auto ball target: "+preferences.autoBallTarget()+"%");
-        TextView autoHelp=new TextView(ui);autoHelp.setText("Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used.");options.addView(autoHelp);
+        LinearLayout catching=section(ui,options,"Catching",true);
+        LinearLayout stops=section(ui,options,"Stops",false);
+        LinearLayout automation=section(ui,options,"Automation",false);
+        TextView standard=row(activity,catching,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
+        CheckBox auto=check(ui,catching,"VGP+ auto ball","Choose an eligible ball automatically to meet the catch chance target.",preferences.autoBall());
+        TextView autoTarget=button(catching,"VGP+ auto ball target: "+preferences.autoBallTarget()+"%");
+        TextView autoHelp=new TextView(ui);autoHelp.setText("Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used.");catching.addView(autoHelp);
         autoTarget.setOnClickListener(v->{
             int[] targets=Control.AUTO_BALL_TARGETS;int next=targets[0];
             for(int i=0;i<targets.length;i++)if(targets[i]==preferences.autoBallTarget()){next=targets[(i+1)%targets.length];break;}
             set("AutoBallTarget",next);autoTarget.setText("VGP+ auto ball target: "+next+"%");});
-        TextView berries=button(options,"Standard berry: "+BERRIES.summary());
+        TextView berries=button(catching,"Standard berry: "+BERRIES.summary());
         BerryPriorityPicker berryPicker=new BerryPriorityPicker(activity,()->berries.setText("Standard berry: "+BERRIES.summary()),BERRIES);
         berries.setOnClickListener(v->berryPicker.show());
-        TextView berriesHelp=new TextView(ui);berriesHelp.setText("Choose up to 3 berries in order. VGP+ uses the first one you have in stock.");options.addView(berriesHelp);
-        CheckBox special=new CheckBox(ui);special.setText("Shiny: Ultra Ball + Golden Razz");special.setChecked(preferences.premium());options.addView(special);
+        TextView berriesHelp=new TextView(ui);berriesHelp.setText("Choose up to 3 berries in order. VGP+ uses the first one you have in stock.");catching.addView(berriesHelp);
+        CheckBox special=check(ui,catching,"Shiny: Ultra Ball + Golden Razz","Use an Ultra Ball and Golden Razz Berry for shiny Pokémon.",preferences.premium());
         special.setOnCheckedChangeListener((v,on)->{set("Premium",on);});
-        CheckBox highIv=new CheckBox(ui);highIv.setText("IV ≥90%: Ultra Ball + Golden Razz");highIv.setChecked(preferences.premiumIv());options.addView(highIv);
+        CheckBox highIv=check(ui,catching,"IV ≥90%: Ultra Ball + Golden Razz","Use an Ultra Ball and Golden Razz Berry for Pokémon with at least 90 percent IV.",preferences.premiumIv());
         highIv.setOnCheckedChangeListener((v,on)->{set("PremiumIv",on);});
-        CheckBox rare=new CheckBox(ui);rare.setText("Legendary & mythical: Ultra Ball + Golden Razz");rare.setChecked(preferences.premiumRare());options.addView(rare);
+        CheckBox rare=check(ui,catching,"Legendary & mythical: Ultra Ball + Golden Razz","Use an Ultra Ball and Golden Razz Berry for legendary and mythical Pokémon.",preferences.premiumRare());
         rare.setOnCheckedChangeListener((v,on)->{set("PremiumRare",on);});
-        input(activity,options,"High CP threshold (0–10000)",String.valueOf(preferences.highCp()),value->{int n=bounded(value,10000);set("HighCp",n);},true);
-        input(activity,options,"High level threshold (0–50)",String.valueOf(preferences.highLevel()),value->{int n=bounded(value,50);set("HighLevel",n);},true);
-        TextView rating=row(activity,options,"Throw rating",new String[]{"Default","Nice","Great","Excellent"},preferences.grade(),index->{set("Grade",index);});
+        input(activity,catching,"High CP threshold (0–10000)",String.valueOf(preferences.highCp()),value->{int n=bounded(value,10000);set("HighCp",n);},true);
+        input(activity,catching,"High level threshold (0–50)",String.valueOf(preferences.highLevel()),value->{int n=bounded(value,50);set("HighLevel",n);},true);
+        TextView rating=row(activity,catching,"Throw rating",new String[]{"Default","Nice","Great","Excellent"},preferences.grade(),index->{set("Grade",index);});
         Runnable[] afterVariety={null};
-        row(activity,options,"Throw variety",Control.THROW_VARIETY_LABELS,preferences.variety(),index->{set("Variety",index);if(afterVariety[0]!=null)afterVariety[0].run();});
-        TextView varietyHelp=new TextView(ui);varietyHelp.setText("Throw variety picks a rating at random for each throw, with even odds. All includes a plain throw. It replaces the throw rating while on.");options.addView(varietyHelp);
-        CheckBox curved=new CheckBox(ui);curved.setText("Curveball");curved.setChecked(preferences.curve());options.addView(curved);
+        row(activity,catching,"Throw variety",Control.THROW_VARIETY_LABELS,preferences.variety(),index->{set("Variety",index);if(afterVariety[0]!=null)afterVariety[0].run();});
+        TextView varietyHelp=new TextView(ui);varietyHelp.setText("Throw variety picks a rating at random for each throw, with even odds. All includes a plain throw. It replaces the throw rating while on.");catching.addView(varietyHelp);
+        CheckBox curved=check(ui,catching,"Curveball","Throw curveballs.",preferences.curve());
         curved.setOnCheckedChangeListener((v,on)->{set("Curve",on);});
-        row(activity,options,"Catch speed",SPEED_NAMES,speedIndex(preferences.speed()),index->{set("Speed",SPEED_VALUES[index]);});
-        TextView speedHelp=new TextView(ui);speedHelp.setText("How long VGP+ waits before each throw and before looking for the next Pokémon. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");options.addView(speedHelp);
-        CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gym discs");gymSpin.setChecked(preferences.spinGyms());options.addView(gymSpin);
-        TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While VGP is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
+        row(activity,catching,"Catch speed",SPEED_NAMES,speedIndex(preferences.speed()),index->{set("Speed",SPEED_VALUES[index]);});
+        TextView speedHelp=new TextView(ui);speedHelp.setText("How long VGP+ waits before each throw and before looking for the next Pokémon. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");catching.addView(speedHelp);
+        CheckBox gymSpin=check(ui,stops,"Auto-spin Gym discs","Spin nearby Gym discs while VGP is running and the item bag has room.",preferences.spinGyms());
+        TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While VGP is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");stops.addView(gymSpinHelp);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
-        TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
+        TextView candy=button(catching,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
         candy.setOnClickListener(v->SmartCatchSpeciesDialog.show(activity,()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None"))));
-        CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
-        TextView shinyOnlyHelp=new TextView(ui);shinyOnlyHelp.setText("VGP+ still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter.");options.addView(shinyOnlyHelp);
+        CheckBox shinyOnly=check(ui,catching,"Catch only shinies","Open nearby Pokémon but throw only at shinies; each opened Pokémon counts as an encounter.",preferences.shinyOnly());
+        TextView shinyOnlyHelp=new TextView(ui);shinyOnlyHelp.setText("VGP+ still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter.");catching.addView(shinyOnlyHelp);
         shinyOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.shinyOnly())set("ShinyOnly",on);});
-        CheckBox backgroundOnly=new CheckBox(ui);backgroundOnly.setText("Catch only backgrounds");backgroundOnly.setChecked(preferences.backgroundOnly());options.addView(backgroundOnly);
-        TextView backgroundOnlyHelp=new TextView(ui);backgroundOnlyHelp.setText("Throws only at Pokémon with a location or special background. With both on, catches shinies and backgrounds.");options.addView(backgroundOnlyHelp);
+        CheckBox backgroundOnly=check(ui,catching,"Catch only backgrounds","Throw only at Pokémon with a location or special background.",preferences.backgroundOnly());
+        TextView backgroundOnlyHelp=new TextView(ui);backgroundOnlyHelp.setText("Throws only at Pokémon with a location or special background. With both on, catches shinies and backgrounds.");catching.addView(backgroundOnlyHelp);
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
-        TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
-        TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
+        TextView only=button(catching,"Catch only: "+count(preferences.catchSpecies(),"All species"));
+        TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");catching.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
-        LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
+        CheckBox trigger=check(ui,automation,"Auto off/on triggers","Pause VGP catching or spinning when selected limits are reached.",triggers.enabled());
+        LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);automation.addView(triggerOptions);
         TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] offLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
@@ -195,7 +220,7 @@ public final class SmartCatchSettings {
             for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){
                 final int window=w;
                 String label=VgpTriggerPreferences.METRIC_NAMES[i]+" ("+VgpTriggerPreferences.WINDOW_NAMES[w]+")";
-                metricChecks[i][w]=new CheckBox(ui);metricChecks[i][w].setText(label);metricChecks[i][w].setChecked(triggers.metricEnabled(i,w));triggerOptions.addView(metricChecks[i][w]);
+                metricChecks[i][w]=check(ui,triggerOptions,label,"Enable the "+label+" automatic pause and resume limit.",triggers.metricEnabled(i,w));
                 offLimits[i][w]=number(activity,triggerOptions,label+" — Turn off at (1–"+VgpTriggerPreferences.MAX+")",()->triggers.off(metric,window),value->setTrigger(metric,window,"Off",value),showLimits);
                 onLimits[i][w]=number(activity,triggerOptions,label+" — Turn back on below (0 to off value)",()->triggers.on(metric,window),value->setTrigger(metric,window,"On",value),showLimits);
             }

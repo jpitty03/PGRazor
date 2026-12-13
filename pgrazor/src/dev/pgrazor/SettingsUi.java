@@ -173,7 +173,10 @@ final class SettingsUi {
     static Drawable cardBackground(Context context) { return shape(context, surface(), RADIUS_CARD, border()); }
     static Drawable fieldBackground(Context context) { return shape(context, raised(), RADIUS_FIELD, border()); }
     static Drawable rowBackground(Context context) { return ripple(shape(context, raised(), RADIUS_CONTROL, border())); }
-    static Drawable pillBackground(Context context) { return shape(context, surface(), RADIUS_FIELD, border()); }
+    static Drawable pillBackground(Context context) {
+        int color=dark()?0xff13181d:surface();
+        return shape(context,color,RADIUS_FIELD,border());
+    }
     static Drawable pressable(Context context) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, null); }
     static Drawable roundPressable(Context context, int radius) {
         return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, rounded(context, surface(), radius));
@@ -323,6 +326,9 @@ final class SettingsUi {
             choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
             choice.setIncludeFontPadding(false);
             choice.setLineSpacing(0, 1.25f);
+            int touchHeight=dp(context,Math.max(48,rowMinHeight(context)));
+            choice.setMinHeight(touchHeight);choice.setMinimumHeight(touchHeight);
+            if(!(view instanceof Switch))choice.setPadding(dp(context,8),dp(context,4),dp(context,8),dp(context,4));
         }
         if (view instanceof SeekBar) {
             SeekBar bar = (SeekBar) view;

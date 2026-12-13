@@ -31,6 +31,7 @@ final class VgpController {
     /** Sticky reason for the current VGP pause/refusal; takes priority over native status when set. */
     private volatile String guardReason = "";
     private static final String LEFT_FOREGROUND = "App left foreground; tap VGP to start";
+    private static final String LEFT_FOREGROUND_RESUME = "Paused in background; will resume when the app returns";
     /** The foreground reason is only worth forcing into view when VGP was actually on. */
     private volatile boolean suspendedWhileOn;
     private volatile boolean cooldownResumePending, foregroundResumePending;
@@ -189,9 +190,18 @@ final class VgpController {
         synchronized(lock){cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;}
     }
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
-    String status() { String reason=guardReason; return reason.length()>0?reason:status; }
+    String status() {
+        if(foregroundResumePending&&resumeOnForeground.getAsBoolean())return LEFT_FOREGROUND_RESUME;
+        if(cooldownResumePending&&autoResumeCooldown.getAsBoolean()&&cooldownRemaining.getAsLong()<=0&&!foreground.getAsBoolean())
+            return "Cooldown cleared; waiting for the app to return";
+        String reason=guardReason; return reason.length()>0?reason:status;
+    }
     /** A cooldown refusal or pause the player needs to see even with the status pill hidden. */
-    boolean hasGuardReason() { String reason=guardReason; return reason.length()>0&&(!reason.equals(LEFT_FOREGROUND)||suspendedWhileOn); }
+    boolean hasGuardReason() {
+        String reason=guardReason;
+        boolean foregroundReason=reason.equals(LEFT_FOREGROUND)||reason.equals(LEFT_FOREGROUND_RESUME);
+        return reason.length()>0&&(!foregroundReason||suspendedWhileOn);
+    }
 
     void setTarget(boolean visible,double x,double y,boolean spin) {
         if(!visible){if(targetAt>0)targetAt=Math.min(targetAt,SystemClock.elapsedRealtime()-600);return;}
@@ -223,9 +233,9 @@ final class VgpController {
         synchronized(lock){
             boolean wasEnabled=enabled.getAsBoolean();
             foregroundResumePending=wasEnabled&&resumeOnForeground.getAsBoolean();
-            suspendedWhileOn=wasEnabled||(suspendedWhileOn&&LEFT_FOREGROUND.equals(guardReason));
+            suspendedWhileOn=wasEnabled||(suspendedWhileOn&&(LEFT_FOREGROUND.equals(guardReason)||LEFT_FOREGROUND_RESUME.equals(guardReason)));
             enabledWriter.accept(false);targetAt=0;
-            if(wasEnabled)guardReason=LEFT_FOREGROUND;
+            if(wasEnabled)guardReason=foregroundResumePending?LEFT_FOREGROUND_RESUME:LEFT_FOREGROUND;
         }
     }
 }

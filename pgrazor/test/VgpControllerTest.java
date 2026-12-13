@@ -112,6 +112,8 @@ public final class VgpControllerTest {
         Control.suspendForBackground();
         android.os.Handler.drain();
         check(!Control.vgpEnabled(),"Background pauses VGP before resume");
+        check(Control.vgpStatus().equals("Paused in background; will resume when the app returns"),"Opted-in background pause explains automatic resume");
+        check(Control.vgpStatusNeedsAttention(),"Opted-in background pause keeps status visible");
         foreground(true);
         Control.resumeVgpForForeground();
         check(Control.vgpEnabled(),"Foreground return resumes VGP when opted in");
