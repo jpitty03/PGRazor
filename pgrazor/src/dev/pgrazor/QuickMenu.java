@@ -2,8 +2,6 @@ package dev.pgrazor;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.RippleDrawable;
 import android.view.*;
 import android.widget.*;
 import java.util.ArrayList;
@@ -53,11 +51,15 @@ public final class QuickMenu {
     private final View anchor;
     private final FrameLayout root;
     private final LinearLayout card;
+    private final LinearLayout header;
     private final ScrollView viewport;
-    private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
-    private TextView hudStatsLabel;
+    private TextView headerMark, headerTitle, headerCaption, headerClose;
+    private TextView walkLabel, autoThrowLabel, autoThrowValue, mapTapLabel, mapTapValue;
+    private TextView shinyOnlyLabel, shinyOnlyValue, autoTransferLabel, autoTransferValue;
+    private TextView hudStatsLabel, hudStatsValue;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
+    private final List<LinearLayout> iconTiles = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
     private static final int CARD_WIDTH = 208;
 
@@ -69,13 +71,14 @@ public final class QuickMenu {
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
+        card.setPadding(dp(7), dp(7), dp(7), dp(7)); card.setElevation(dp(14));
         card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
-        card.setDividerDrawable(SettingsUi.hairline(activity));
-        card.setDividerPadding(dp(12));
+        card.setDividerDrawable(SettingsUi.gap(activity, 4));
+        header = createHeader();
         // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
         row(MAP, "Map", true, listener::onMap, 1);
         LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
+        styleWalkBadge();
         row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
         row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
         row(FEEDS, "Feeds", true, listener::onFeeds, 16);
@@ -91,25 +94,30 @@ public final class QuickMenu {
             updateControls();
         }, HUD_STATS_BIT);
         hudStatsLabel = (TextView) hudRow.getChildAt(1);
+        hudStatsValue = addValueBadge(hudRow);
         LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
         }, AUTO_THROW_BIT);
         autoThrowLabel = (TextView) throwRow.getChildAt(1);
+        autoThrowValue = addValueBadge(throwRow);
         LinearLayout tapRow = (LinearLayout) row(MAP, "Game map tap", true, () -> {
             Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
         }, MAP_TAP_BIT);
         mapTapLabel = (TextView) tapRow.getChildAt(1);
+        mapTapValue = addValueBadge(tapRow);
         row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
         // The VGP+ "Catch only shinies" option; it stays open like the other toggles.
         LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Only shinies", true, () -> {
             SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
         }, SHINY_ONLY_BIT);
         shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
+        shinyOnlyValue = addValueBadge(shinyRow);
         // The Pokémon & Transfer "Transfer new catches" switch (not item cleanup); it stays open like the other toggles.
         LinearLayout transferRow = (LinearLayout) row(MenuIcon.BAG, "Transfer catches", true, () -> {
             Control.setAutoTransferEnabled(!Control.autoTransferEnabled()); updateControls();
         }, AUTO_TRANSFER_BIT);
         autoTransferLabel = (TextView) transferRow.getChildAt(1);
+        autoTransferValue = addValueBadge(transferRow);
         // The game in Android's picture-in-picture window; its expand button brings it back.
         row(MenuIcon.PIP, "Mini window", true, () -> { hide(); PipMode.enter(activity); }, PIP_BIT);
         row(SETTINGS, "Settings", true, listener::onSettings, 0);
@@ -125,26 +133,101 @@ public final class QuickMenu {
         applyTheme();
     }
 
+    private LinearLayout createHeader() {
+        LinearLayout banner = new LinearLayout(activity);
+        banner.setOrientation(LinearLayout.HORIZONTAL);
+        banner.setGravity(Gravity.CENTER_VERTICAL);
+        banner.setPadding(dp(8), dp(6), dp(5), dp(6));
+        banner.setMinimumHeight(dp(56));
+
+        headerMark = SettingsUi.text(activity, "R", (int) SettingsUi.TYPE_SECTION, SettingsUi.accentInk());
+        headerMark.setTypeface(SettingsUi.medium());
+        headerMark.setGravity(Gravity.CENTER);
+        banner.addView(headerMark, new LinearLayout.LayoutParams(dp(30), dp(30)));
+
+        LinearLayout copy = new LinearLayout(activity);
+        copy.setOrientation(LinearLayout.VERTICAL);
+        copy.setPadding(dp(8), 0, 0, 0);
+        headerTitle = SettingsUi.text(activity, "PGRazor", (int) SettingsUi.TYPE_BODY, SettingsUi.ink());
+        headerTitle.setTypeface(SettingsUi.medium());
+        headerCaption = SettingsUi.text(activity, "QUICK MENU", (int) SettingsUi.TYPE_MICRO, SettingsUi.accent());
+        headerCaption.setLetterSpacing(0.1f);
+        copy.addView(headerTitle);
+        copy.addView(headerCaption);
+        banner.addView(copy, new LinearLayout.LayoutParams(0, -2, 1f));
+
+        headerClose = SettingsUi.text(activity, "×", (int) SettingsUi.TYPE_SECTION, SettingsUi.muted());
+        headerClose.setGravity(Gravity.CENTER);
+        headerClose.setContentDescription("Close quick menu");
+        headerClose.setBackground(SettingsUi.roundPressable(activity, 10));
+        headerClose.setClickable(true);
+        headerClose.setFocusable(true);
+        headerClose.setOnClickListener(v -> hide());
+        banner.addView(headerClose, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        return banner;
+    }
+
     private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
         LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(12), dp(4), dp(14), dp(4));
-        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
-        r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(6), dp(4), dp(7), dp(4));
+        LinearLayout iconTile = new LinearLayout(activity);
+        iconTile.setGravity(Gravity.CENTER);
+        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled; icon.accent = enabled;
+        iconTile.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        r.addView(iconTile, new LinearLayout.LayoutParams(dp(30), dp(30)));
         TextView t = SettingsUi.text(activity, label, (int) SettingsUi.TYPE_BODY, SettingsUi.ink());
-        t.setLineSpacing(0, 1.2f); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(dp(12), 0, dp(8), 0);
+        t.setTypeface(SettingsUi.medium());
+        t.setLineSpacing(0, 1.15f); t.setMaxLines(2); t.setEllipsize(android.text.TextUtils.TruncateAt.END); t.setPadding(dp(8), 0, dp(4), 0);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         if (kind == WALK) {
-            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
+            TextView speed = SettingsUi.text(activity, "", (int) SettingsUi.TYPE_MICRO, SettingsUi.accent());
+            speed.setTypeface(SettingsUi.mono()); speed.setSingleLine(true); speed.setGravity(Gravity.CENTER);
+            speed.setPadding(dp(6), dp(4), dp(6), dp(4));
             r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
         }
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, SettingsUi.surface(), 8)));
+            r.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity, SettingsUi.raised(), 10)));
             r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT&&visibilityBit!=HUD_STATS_BIT)hide();action.run();});
         }
         rows.add(r); visibilityBits.add(visibilityBit);
-        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
+        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled); iconTiles.add(iconTile);
         return r;
+    }
+
+    private TextView addValueBadge(LinearLayout row) {
+        TextView value = SettingsUi.text(activity, "OFF", (int) SettingsUi.TYPE_MICRO, SettingsUi.muted());
+        value.setTypeface(SettingsUi.medium());
+        value.setSingleLine(true);
+        value.setGravity(Gravity.CENTER);
+        value.setPadding(dp(6), dp(4), dp(6), dp(4));
+        value.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        return value;
+    }
+
+    private void styleWalkBadge() {
+        if (walkLabel == null) return;
+        walkLabel.setBackground(SettingsUi.rounded(activity, SettingsUi.accentSoft(), 8));
+        walkLabel.setTextColor(SettingsUi.accent());
+    }
+
+    private boolean setState(TextView label, TextView value, String name, String state, boolean active, String description) {
+        boolean changed = !name.contentEquals(label.getText()) || !state.contentEquals(value.getText())
+            || !java.util.Objects.equals(value.getTag(), active);
+        if (!name.contentEquals(label.getText())) label.setText(name);
+        View row = (View) label.getParent();
+        if (!description.equals(row.getContentDescription())) {
+            row.setContentDescription(description);
+        }
+        if (!state.contentEquals(value.getText()) || !java.util.Objects.equals(value.getTag(), active)) {
+            value.setText(state);
+            value.setTextColor(active ? SettingsUi.accent() : SettingsUi.muted());
+            value.setBackground(SettingsUi.shape(activity, active ? SettingsUi.accentSoft() : SettingsUi.raised(),
+                8, active ? SettingsUi.accent() : SettingsUi.border()));
+            value.setTag(active);
+        }
+        return changed;
     }
 
     private void onWalk() {
@@ -156,23 +239,24 @@ public final class QuickMenu {
         if (walkLabel == null) return;
         String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
         if (!text.contentEquals(walkLabel.getText())) walkLabel.setText(text);
+        ((View) walkLabel.getParent()).setContentDescription("Walk speed: " + text);
     }
 
     private void updateControls() {
         boolean dim=!Control.desiredEnabled();
         if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
-        String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
-        String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
-        String shinies = "Only shinies: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
-        String transfer = "Transfer catches: " + (Control.autoTransferEnabled() ? "On" : "Off");
-        String hud = "HUD: " + (listener.isHudStatsEnabled() ? "On" : "Off");
-        boolean changed = !throwing.contentEquals(autoThrowLabel.getText()) || !tapping.contentEquals(mapTapLabel.getText()) || !shinies.contentEquals(shinyOnlyLabel.getText())
-            || !transfer.contentEquals(autoTransferLabel.getText()) || !hud.contentEquals(hudStatsLabel.getText());
-        if(!transfer.contentEquals(autoTransferLabel.getText()))autoTransferLabel.setText(transfer);
-        if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
-        if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
-        if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
-        if(!hud.contentEquals(hudStatsLabel.getText()))hudStatsLabel.setText(hud);
+        boolean hudOn = listener.isHudStatsEnabled();
+        boolean throwOn = Control.autoThrow();
+        int tapMode = Control.mapTapMode();
+        String tapLabel = MAP_TAP_LABELS[tapMode];
+        String tapValue = tapMode == 0 ? "OFF" : tapMode == 1 ? "WALK" : tapMode == 2 ? "TELEPORT" : "WALK + TAP";
+        boolean shinyOn = SmartCatchSettings.shinyOnly();
+        boolean transferOn = Control.autoTransferEnabled();
+        boolean changed = setState(hudStatsLabel, hudStatsValue, "HUD", hudOn ? "ON" : "OFF", hudOn, "HUD: " + (hudOn ? "On" : "Off"));
+        changed |= setState(autoThrowLabel, autoThrowValue, "Auto throw", throwOn ? "ON" : "OFF", throwOn, "Auto throw: " + (throwOn ? "On" : "Off"));
+        changed |= setState(mapTapLabel, mapTapValue, "Map tap", tapValue, tapMode != 0, "Game map tap: " + tapLabel);
+        changed |= setState(shinyOnlyLabel, shinyOnlyValue, "Only shinies", shinyOn ? "ON" : "OFF", shinyOn, "Only shinies: " + (shinyOn ? "On" : "Off"));
+        changed |= setState(autoTransferLabel, autoTransferValue, "Transfer catches", transferOn ? "ON" : "OFF", transferOn, "Transfer catches: " + (transferOn ? "On" : "Off"));
         if(changed && isShowing())card.post(this::position);
     }
 
@@ -182,6 +266,7 @@ public final class QuickMenu {
         if(java.util.Arrays.equals(order,appliedOrder))return false;
         appliedOrder=order;
         card.removeAllViews();
+        card.addView(header);
         for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
         card.addView(rows.get(CUSTOMIZABLE.length));
         return true;
@@ -229,16 +314,28 @@ public final class QuickMenu {
 
     public void applyTheme() {
         card.setBackground(SettingsUi.shape(activity, SettingsUi.overlaySurface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
-        card.setDividerDrawable(SettingsUi.hairline(activity));
+        header.setBackground(SettingsUi.shape(activity, SettingsUi.accentSoft(), 12, SettingsUi.border()));
+        headerMark.setTextColor(SettingsUi.accentInk());
+        headerMark.setBackground(SettingsUi.rounded(activity, SettingsUi.accentFill(), 9));
+        headerTitle.setTextColor(SettingsUi.ink());
+        headerCaption.setTextColor(SettingsUi.accent());
+        headerClose.setTextColor(SettingsUi.muted());
+        headerClose.setBackground(SettingsUi.roundPressable(activity, 10));
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? SettingsUi.ink() : SettingsUi.muted());
+            rowLabels.get(i).setTypeface(SettingsUi.medium());
             rowIcons.get(i).invalidate();
+            iconTiles.get(i).setBackground(SettingsUi.rounded(activity,
+                rowEnabled.get(i) ? SettingsUi.accentSoft() : SettingsUi.raised(), 9));
             if (rows.get(i).isClickable()) {
-                rows.get(i).setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null,
-                    SettingsUi.rounded(activity, SettingsUi.surface(), 8)));
+                rows.get(i).setBackground(SettingsUi.ripple(SettingsUi.rounded(activity, SettingsUi.raised(), 10)));
             }
         }
-        if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
+        for (TextView value : new TextView[]{hudStatsValue, autoThrowValue, mapTapValue, shinyOnlyValue, autoTransferValue}) {
+            if (value != null) value.setTag(null);
+        }
+        styleWalkBadge();
+        updateControls();
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }

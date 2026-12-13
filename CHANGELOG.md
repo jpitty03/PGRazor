@@ -4,7 +4,8 @@
 
 ### Improvements
 
-- **Appearance:** Dark translucent surfaces, turquoise accents, brighter section labels, and consistent cards and controls carry through Settings, menus, feeds, map, and dialogs. The quick-menu HUD toggle switches the draggable live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
+- **Appearance:** Dark translucent surfaces, turquoise accents, brighter section labels, and consistent cards and controls carry through Settings, menus, feeds, map, and dialogs. The floating R menu uses a glass-list layout with accent icon tiles and status chips. Its HUD toggle switches the draggable live-stats card on or off; Settings can still hide or show all overlays, with three-finger tap to restore them.
+- **Accounts:** The restart helper verifies the requested profile before reopening the game and shows the underlying switch error instead of silently retrying into the previous account. Global-settings toggles revert if their save fails.
 
 ## v0.3.22
 

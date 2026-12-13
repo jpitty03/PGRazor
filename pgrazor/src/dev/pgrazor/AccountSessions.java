@@ -10,6 +10,10 @@ import java.nio.channels.FileLock;
 final class AccountSessions {
     static boolean recover(Context context) throws IOException {return run(context,0);}
     static void switchPending(Context context) throws IOException {run(context,1);}
+    static void switchPending(Context context,String expectedTarget) throws IOException {
+        if(expectedTarget==null||expectedTarget.isEmpty())throw new IOException("Account switch target is missing");
+        run(context,1,expectedTarget);
+    }
     static void cancelSwitch(Context context) throws IOException {run(context,2);}
     static void deleteProfile(Context context,AccountProfileStore profiles,String id)throws IOException{
         File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
@@ -21,7 +25,8 @@ final class AccountSessions {
             profiles.remove(id);
         }
     }
-    private static boolean run(Context context,int action) throws IOException {
+    private static boolean run(Context context,int action) throws IOException {return run(context,action,null);}
+    private static boolean run(Context context,int action,String expectedTarget) throws IOException {
         File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
         try(RandomAccessFile lock=new RandomAccessFile(lockFile,"rw");FileLock held=acquire(lock)){
             boolean journal=new File(context.getNoBackupFilesDir(),"pgrazor-account-sessions-v1/switch-journal.bin").exists();
@@ -36,7 +41,8 @@ final class AccountSessions {
                 public void save(String id,byte[] bytes)throws IOException{vault.save(id,bytes);}
                 public void delete(String id)throws IOException{vault.delete(id);}
             });
-            if(action==1)transaction.switchPending();else if(action==2)transaction.cancel();else {
+            if(action==1){if(expectedTarget==null)transaction.switchPending();else transaction.switchPending(expectedTarget);}
+            else if(action==2)transaction.cancel();else {
                 try{
                     // A leftover journal is a crash mid-swap to replay. Without one on PGRazor Root,
                     // switchPending() applies a pending switch (and is a no-op when none is queued).

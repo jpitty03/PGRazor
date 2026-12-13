@@ -116,8 +116,8 @@ final class AccountProfiles {
      * changes which settings or location file this session uses, current state is flushed to the old
      * file and the game restarts so the right ones load; each account's own files are never overwritten.
      */
-    static void setGlobalSettings(boolean on,boolean syncLocation,String mainProfile,Runnable saved){
-        if(store==null||!canSwitch())return;
+    static void setGlobalSettings(boolean on,boolean syncLocation,String mainProfile,Runnable saved,Runnable failed){
+        if(store==null||!canSwitch()){if(failed!=null)main.post(failed);return;}
         final boolean restartNeeded=settingsChangeNeedsRestart(on,syncLocation,mainProfile);
         if(restartNeeded)switching=true;
         io.execute(()->{
@@ -128,7 +128,7 @@ final class AccountProfiles {
                     +(syncLocation?"; sync location on":"; sync location off")
                     +(restartNeeded?"; restarting to load them":""));
                 main.post(()->{switching=false;saved.run();if(restartNeeded){message="Restarting to load settings...";restart();}});
-            }catch(Exception error){main.post(()->{switching=false;message="Could not save the global settings choice";diag("account-settings","save failed");});}
+            }catch(Exception error){main.post(()->{switching=false;message="Could not save the global settings choice";diag("account-settings","save failed");if(failed!=null)failed.run();});}
         });
     }
     /** Favorites follow the settings: the main account's list while global settings are on. */
@@ -322,13 +322,20 @@ final class AccountProfiles {
     }
     private static void restart(boolean switchSession) {
         if(restarting&&restartGeneration==generation)return;
+        String expectedTarget="";
+        if(switchSession){
+            expectedTarget=store==null?"":store.pendingId();
+            if(expectedTarget.isEmpty()){
+                switching=false;fail("Account switch target was not recorded. Return to Accounts and try again.");return;
+            }
+        }
         restartGeneration=generation;
         restarting=true;
-        restartWhenResumed(switchSession,0,generation);
+        restartWhenResumed(switchSession,expectedTarget,0,generation);
     }
     // Identity can arrive between the sign-in activity pausing and the game resuming.
     // Keep the account gate closed, but let that short lifecycle gap finish before handing off.
-    private static void restartWhenResumed(boolean switchSession,int attempt,long epoch) {
+    private static void restartWhenResumed(boolean switchSession,String expectedTarget,int attempt,long epoch) {
         if(epoch!=generation){
             if(restartGeneration==epoch)restarting=false;
             diag("account-command","deferred restart cancelled: account session changed");return;
@@ -337,14 +344,14 @@ final class AccountProfiles {
         if(activity==null||activity.isFinishing()||activity.isDestroyed()){
             if(attempt<20){
                 if(attempt==0)diag("account-command","restart deferred: waiting for foreground activity");
-                main.postDelayed(()->restartWhenResumed(switchSession,attempt+1,epoch),250);
+                main.postDelayed(()->restartWhenResumed(switchSession,expectedTarget,attempt+1,epoch),250);
                 return;
             }
             restarting=false;
             fail("Account saved. Close and reopen the game to finish switching.");return;
         }
         diag("account-command","restarting app to apply account change");
-        if(!AccountRestartActivity.launch(activity,switchSession)){
+        if(!AccountRestartActivity.launch(activity,switchSession,expectedTarget)){
             restarting=false;fail("Account saved. Close and reopen the game to finish switching.");
         }
     }
