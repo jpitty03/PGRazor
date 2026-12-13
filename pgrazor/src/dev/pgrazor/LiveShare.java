@@ -187,7 +187,29 @@ final class LiveShare {
     /** The native "encounter-record" event for wild/scanned encounters: same fields as catch-record. */
     static void recordEncounterJson(String json) { recordPokemonJson(json, false); }
 
+    /** Stores one wild/incense/lure encounter-record in the private per-account history. Best-effort. */
+    private static void recordPrivateEncounter(String json) {
+        try {
+            JSONObject o = new JSONObject(json);
+            String kind = o.optString("kind", "wild");
+            if (!"wild".equals(kind) && !"incense".equals(kind) && !"lure".equals(kind)) return;
+            JSONArray iv = o.optJSONArray("iv");
+            int atk = iv != null && iv.length() > 0 ? iv.optInt(0, -1) : -1;
+            int def = iv != null && iv.length() > 1 ? iv.optInt(1, -1) : -1;
+            int sta = iv != null && iv.length() > 2 ? iv.optInt(2, -1) : -1;
+            double lat = o.has("lat") ? o.optDouble("lat", Double.NaN) : Double.NaN;
+            double lon = o.has("lon") ? o.optDouble("lon", Double.NaN) : Double.NaN;
+            EncounterHistoryStore.record(new EncounterHistory.Entry(System.currentTimeMillis(), o.optInt("dex", 0),
+                Math.max(0, o.optInt("form", 0)), Math.max(0, o.optInt("costume", 0)),
+                o.has("shiny") ? o.optBoolean("shiny") : null, atk, def, sta, o.optInt("cp", 0),
+                (int) Math.round(levelOf(o.optDouble("cpm", 0)) * 2), kind, lat, lon, o.optString("eid", "")));
+        } catch (Exception ignored) {}
+    }
+
     private static void recordPokemonJson(String json, boolean caught) {
+        // Private encounter history is kept whether or not live sharing is on: confirmed encounters
+        // from the game itself, stored only on this device for this account.
+        if (!caught) recordPrivateEncounter(json);
         if (!enabled || !noticed || stoppedByServer) return;
         try {
             JSONObject o = new JSONObject(json);

@@ -64,6 +64,9 @@ final class HuntDialog {
             Hunt.Inventory bag=PokemonDumpSettings.inventory();
             if(bag!=null&&sameProfile())CollectionDialog.show(ui,feeds,children,bag,targets);
         });
+        Button history=button("Encounter history");
+        body.addView(history,-1,-2);
+        history.setOnClickListener(v->{if(sameProfile())EncounterHistoryDialog.show(ui,feeds,children);});
         note("Read storage for a local snapshot. No files are exported. Read again after catching or transferring.");
         rule(Hunt.MISSING,"Species absent from storage");
         rule(Hunt.MISSING_SHINY,"No shiny of this species in storage");
