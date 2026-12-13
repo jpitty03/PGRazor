@@ -129,6 +129,7 @@ export const featureGuides = [
       'Tap the draggable Routes icon for the current path and run status.',
       'Press Stop to end automated movement.',
       'When a run stops, its result is recorded under Recent route runs here — completed or incomplete, with measured catches, distance, XP and Stardust when the counters were available. Looping GPX walks are recorded there too, labelled GPX loop.',
+      'Zygarde Cells appear on screen while walking a Route — tap one in game to collect it, then tap "I collected a Zygarde Cell" here. Your confirmed Cells today are counted against the daily goal of 3; PGRazor cannot see the in-game tap itself, so it never counts automatically.',
     ],
     notes: [
       'Keep the game in the foreground. Finish or quit an unfinished Route in the game’s Route menu before starting again.',

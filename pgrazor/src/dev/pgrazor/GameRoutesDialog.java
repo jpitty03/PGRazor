@@ -66,6 +66,14 @@ public final class GameRoutesDialog {
         history.setPadding(0, MapTheme.dp(ctx, 8), 0, MapTheme.dp(ctx, 4));
         layout.addView(history);
 
+        TextView cells = label(ctx, "", 13);
+        cells.setPadding(0, MapTheme.dp(ctx, 4), 0, MapTheme.dp(ctx, 4));
+        layout.addView(cells);
+        Button cellButton = new Button(ctx);
+        cellButton.setText("I collected a Zygarde Cell");
+        cellButton.setTextSize(13);
+        layout.addView(cellButton);
+
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Walk Routes")
             .setView(layout)
@@ -74,7 +82,7 @@ public final class GameRoutesDialog {
             .setPositiveButton("Start walking routes", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby, history);
+        Controller controller = new Controller(activity, dialog, countField, status, nearby, history, cells, cellButton);
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
         dialog.show();
@@ -83,18 +91,26 @@ public final class GameRoutesDialog {
 
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
-        private final EditText countField; private final TextView status, nearby, history;
+        private final EditText countField; private final TextView status, nearby, history, cells;
+        private final Button cellButton;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
 
-        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby, TextView history) {
+        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby, TextView history,
+                   TextView cells, Button cellButton) {
             this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby; this.history = history;
+            this.cells = cells; this.cellButton = cellButton;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            cellButton.setOnClickListener(v -> {
+                DailyCellsStore.confirmCell();
+                Toast.makeText(activity, "Zygarde Cell recorded for today.", Toast.LENGTH_SHORT).show();
+                poll();
+            });
             poll();
         }
 
@@ -108,6 +124,7 @@ public final class GameRoutesDialog {
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
             history.setText(describeHistory());
+            cells.setText(DailyCellsStore.todayLine());
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (start != null) start.setEnabled(ready && !running);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
