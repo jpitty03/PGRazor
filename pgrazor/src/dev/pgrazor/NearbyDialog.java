@@ -39,6 +39,10 @@ final class NearbyDialog {
     private static final String[] SHOW_LABELS = {"Pokémon", "Raids", "Rocket", "Max Battles", "Gyms", "PokéStops"};
 
     static void show(Activity activity) {
+        show(activity,false);
+    }
+
+    static void show(Activity activity,boolean hunt) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = MapTheme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
@@ -46,7 +50,7 @@ final class NearbyDialog {
         AlertDialog dialog = new AlertDialog.Builder(ui).setView(root).create();
         Screen screen = new Screen(activity, ui, dialog, root);
         DialogLifecycle.bind(activity, dialog, screen::close);
-        dialog.setOnShowListener(d -> screen.attach());
+        dialog.setOnShowListener(d -> {screen.attach();if(hunt)screen.openHunt();});
         dialog.show();
     }
 
@@ -67,7 +71,7 @@ final class NearbyDialog {
         private boolean ending, dust;
         private long session;
         private EditText query;
-        private Button order, filters, stardust, targets, targetEdit;
+        private Button order, filters, stardust, targets, targetEdit, hunt;
         private ListView list;
         private TextView empty;
         private Button minIvButton, overlayButton, opacityButton, tapButton;
@@ -93,9 +97,12 @@ final class NearbyDialog {
             LinearLayout header = line();
             TextView title = SettingsUi.title(ui, "Nearby");
             header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+            hunt=button("Hunt");
+            hunt.setOnClickListener(v->openHunt());
+            header.addView(hunt,new LinearLayout.LayoutParams(dp(58),-2));
             Button sources = button("Sources");
             sources.setOnClickListener(v -> showSources());
-            header.addView(sources, new LinearLayout.LayoutParams(dp(82), -2));
+            addButton(header, sources, dp(72));
             Button close = button("Close");
             close.setOnClickListener(v -> dialog.dismiss());
             addButton(header, close, dp(66));
@@ -285,6 +292,8 @@ final class NearbyDialog {
         }
 
         private void highlight() {
+            mark(hunt,Control.nearbyHunt!=0);
+            hunt.setText(Control.nearbyHunt==0?"Hunt":"Hunt ✓");
             int show = feeds.show(), minIv = feeds.minIv();
             order.setText(ending ? "Ending soon" : "Nearest");
             order.setContentDescription("Sort by " + order.getText() + ". Tap to switch.");
@@ -315,6 +324,13 @@ final class NearbyDialog {
         private static void mark(Button b, boolean on) {
             b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
             b.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+
+        private void openHunt(){
+            new HuntDialog(activity,ui,feeds,children,()->{
+                if(closed)return;
+                query.setText("");dust=false;changed();
+            }).show();
         }
 
         private void pickTargets() {
@@ -393,6 +409,7 @@ final class NearbyDialog {
             NearbyController.View view = feeds.view();
             long now = System.currentTimeMillis();
             List<NearbyItem> shown = feeds.shown(view);
+            feeds.notifyMatches(view,shown);
             items = results.select(shown, feeds::speciesName, now);
             session = view.session;
             adapter.notifyDataSetChanged();
@@ -409,11 +426,12 @@ final class NearbyDialog {
             }
             boolean stale = view.state == NearbyController.NativeState.STALE;
             String minimum = feeds.minIv() > 0 ? " · IV " + feeds.minIv() + "%+" : "";
-            countLine.setText(items.size() + " shown" + (stale ? " · Map stale" : minimum));
+            countLine.setText(items.size() + (Control.nearbyHunt==0?" shown":items.size()==1?" match":" matches") + (stale ? " · Map stale" : minimum));
             countLine.setTextColor(stale ? SettingsUi.warn() : MapTheme.muted());
             if (items.isEmpty()) {
                 empty.setText(feeds.show() == 0 ? "Choose a category in Filters."
                     : (dust || feeds.focused()) && (feeds.show() & NearbyItem.SHOW_POKEMON) == 0 ? "Turn on Pokémon in Filters."
+                    : Control.nearbyHunt!=0 && shown.isEmpty() ? "No hunt matches yet. Tap Hunt to review your rules."
                     : feeds.focused() && shown.isEmpty() ? "No targets nearby. Tap Targets to show all."
                     : dust && !shown.isEmpty() ? "No bonus Stardust matches. Tap Stardust to show all."
                     : !shown.isEmpty() ? "No matches. Try another name or number."

@@ -41,6 +41,8 @@ public final class Control {
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
+        nearbyHunt=0;
+        PokemonDumpSettings.reset();
         recorder.clear();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
@@ -84,6 +86,7 @@ public final class Control {
     // "nearby" events, which are not logged.
     static final int NEARBY_TARGET_LIMIT=2000;
     static String nearbyTargets="";
+    static volatile int nearbyHunt=0;
     static void setNearbyTargets(String value){
         boolean[] damaged={false};
         String ids=normalizeKeepSpecies(value,damaged);

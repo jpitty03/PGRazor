@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Nearby → Hunt** filters sightings by confirmed shiny status, reported costumes, exact IVs, bonus Stardust and your current storage. Read storage to compare a sighting with your best IVs for that species or find gaps in your saved targets. Optional alerts run while Nearby or its overlay is open.
+
 - **Auto-walk → Record a walk** captures your in-game path. Mark stops as you go, then preview, save or export the whole walk or just those stops in either direction.
 
 - **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.

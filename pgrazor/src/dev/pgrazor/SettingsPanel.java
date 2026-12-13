@@ -798,6 +798,7 @@ final class SettingsPanel {
 
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tools, "Smart hunt & collection", () -> NearbyDialog.show(activity,true));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
     }
 

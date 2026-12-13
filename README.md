@@ -10,6 +10,8 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
+**Unreleased · Smart hunt** — Open **Feeds → Nearby → Hunt**. Select species and traits, then tap **Start hunt**. To compare against your collection, tap **Read storage** on the game map. **View collection** lists stored species and missing saved targets. The snapshot stays in memory and excludes eggs. Refresh it after catches or transfers. A missing species may have been caught before.
+
 The feature list and how-to guides live on the website, so there is one place to keep them current:
 
 - **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.

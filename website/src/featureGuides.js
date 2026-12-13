@@ -727,6 +727,10 @@ export const featureGuides = [
     summary: 'Find Pokémon, raids, Team GO Rocket, Max Battles, gyms and PokéStops in one list.',
     where: 'Quick Menu > Feeds > Nearby.',
     steps: [
+      'Unreleased · Open Hunt, choose your species and select the conditions each sighting must meet. Start hunt filters Nearby, its overlay and walk planning. Tap Hunt again to end it.',
+      'For collection comparisons, tap Read storage while the game map is open. View collection lists your saved targets and stored species. This local snapshot excludes eggs. Read it again after catching or transferring.',
+      'Missing shiny finds species without a known shiny in storage. For a confirmed shiny sighting, also enable Shiny confirmed in my encounter. Unknown traits do not match. IV comparisons require all three stats and compare the total across forms of the same species.',
+      'Enable alerts for new matches while Nearby or its overlay is open. Search only changes the list. To hunt zero IVs, first change Minimum IV to Any in Filters.',
       'Type a species, a place name or a Pokédex number such as #415 for Combee. Tap Clear to see every match for your filters.',
       'Tap Targets to select several Pokémon. Save to focus the list, overlay and Nests on those species. Tap Targets again to show everything. Edit the saved list in Filters.',
       'Use Stardust for species with a catch bonus. For example, Combee shows an estimated 650 extra Stardust. Forms, events and boosts can change the actual reward.',

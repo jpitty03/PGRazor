@@ -47,6 +47,23 @@ final class NearbyFeeds {
     private static final String KEY_TARGETS = "nearbyTargets";
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
+    private final Hunt.Alerts alerts=new Hunt.Alerts();
+    private String huntProfile;
+
+    void hunt(int rules){
+        Control.nearbyHunt=rules;
+        alerts.clear();
+    }
+
+    void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
+        if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;
+        List<NearbyItem> fresh=alerts.fresh(shown,System.currentTimeMillis(),current.state==NearbyController.NativeState.READY);
+        if(fresh.isEmpty())return;
+        NearbyItem first=fresh.get(0);
+        String name=speciesName(first.dexId())+" · "+distanceTo(first);
+        android.widget.Toast.makeText(app,"Hunt · "+name+(fresh.size()>1?"  +"+(fresh.size()-1):""),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
     private String lastSelection;
 
     private static NearbyFeeds instance;
@@ -112,6 +129,10 @@ final class NearbyFeeds {
     }
 
     void reloadTargets() {
+        String id=AccountProfiles.currentId();
+        if(!java.util.Objects.equals(huntProfile,id)){
+            huntProfile=id;lastSelection=null;hunt(0);
+        }
         String value;
         try { value = prefs().getString(KEY_TARGETS, ""); }
         catch (ClassCastException damaged) { value = ""; }
@@ -138,7 +159,10 @@ final class NearbyFeeds {
     boolean focused() { return focused; }
     int targetCount() { return targets.cardinality(); }
     boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
-    boolean includes(NearbyItem item) { return !focused || item.isPokemon() && matches(item.dexId()); }
+    boolean includes(NearbyItem item) {
+        return (!focused||item.isPokemon()&&matches(item.dexId()))&&
+            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
+    }
 
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
@@ -197,14 +221,16 @@ final class NearbyFeeds {
 
     NearbyItem resolve(long token, NearbyItem item) {
         observe();
-        if (!includes(item) || !Control.nearby.current(token)) return null;
+        if (!Control.nearby.current(token)) return null;
         viewAt = 0;
-        return NearbyResults.resolve(view(), token, item, show(), minIv(), System.currentTimeMillis());
+        NearbyItem current=NearbyResults.resolve(view(),token,item,show(),minIv(),System.currentTimeMillis());
+        return current!=null&&includes(current)?current:null;
     }
 
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
+        hunt(0);
         focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
