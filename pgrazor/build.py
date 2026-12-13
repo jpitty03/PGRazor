@@ -16,6 +16,21 @@ def source_fingerprints(root):
     paths = [*sorted((root/'src').rglob('*.java')), root/'VERSION', root/'AndroidManifest.xml']
     return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest() for p in paths}
 
+def nest_repository():
+    """Select the public catalog at build time. Player input cannot change the host or path."""
+    repo = os.environ.get('GITHUB_REPOSITORY')
+    if not repo:
+        try:
+            origin = subprocess.check_output(['git', 'remote', 'get-url', 'origin'], cwd=ROOT,
+                                             text=True, stderr=subprocess.DEVNULL).strip()
+            match = re.fullmatch(r'(?:https://github[.]com/|git@github[.]com:)([A-Za-z0-9-]+/PGRazor)(?:[.]git)?', origin, re.I)
+            repo = match.group(1) if match else None
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    if repo and re.fullmatch(r'[A-Za-z0-9-]+/PGRazor', repo, re.I):
+        return repo
+    return 'jpitty03/PGRazor'
+
 def release_version(root):
     version = os.environ.get('PGRAZOR_VERSION', (root/'VERSION').read_text(encoding='utf-8').strip())
     if not re.fullmatch(r'v?[0-9]+\.[0-9]+\.[0-9]+(?:-[A-Za-z0-9.-]+)?', version):
@@ -47,7 +62,7 @@ def map_icon_assets():
 def tour_assets():
     source = ROOT / 'assets/tours'
     assets = {}
-    for name in ('rallies.json', 'community.json', 'nests.csv', 'GO-Dex-LICENSE.txt'):
+    for name in ('rallies.json', 'community.json', 'nests.gpx', 'GO-Dex-LICENSE.txt'):
         path = source / name
         if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
             raise ValueError('Missing or invalid tour asset: ' + name)
@@ -114,14 +129,15 @@ def main():
     run('java','-cp',BUILD/'tests','dev.pgrazor.FeedSpotsTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/UpdateRules.java',ROOT/'test/UpdateRulesTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.UpdateRulesTest')
-    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/NestCatalog.java',ROOT/'test/NestCatalogTest.java')
-    run('java','-cp',BUILD/'tests','dev.pgrazor.NestCatalogTest',tour_assets()['nests.csv'])
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/GpxRoute.java',ROOT/'src/dev/pgrazor/GpxCodec.java',ROOT/'src/dev/pgrazor/NestCatalog.java',ROOT/'test/NestCatalogTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.NestCatalogTest',tour_assets()['nests.gpx'])
     if args.test_only: return
     version = release_version(ROOT)
     # Fresh outputs prevent a failed compiler from silently reusing old classes.
     classes=BUILD/('compile-'+uuid.uuid4().hex[:12]); classes.mkdir()
     version_source = classes/'BuildVersion.java'
-    version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version + '"; }\n', encoding='utf-8')
+    version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version
+                              + '"; static final String NEST_REPOSITORY = "' + nest_repository() + '"; }\n', encoding='utf-8')
     run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*sorted((ROOT/'src').rglob('*.java')))
     for name in ['PreviewActivity','BootstrapProvider','LogActivity','LogExport','Control','Pad','MotionEngine','RuntimeAbi','MapProjection','WorldMapDialog','SavedPlaces','LocationState','CameraSteering','CameraHeadingState']:
         if not (classes/f'dev/pgrazor/{name}.class').is_file():

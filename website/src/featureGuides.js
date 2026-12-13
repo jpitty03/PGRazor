@@ -724,7 +724,7 @@ export const featureGuides = [
       'Tap Targets to select several Pokémon. Save to focus the list, overlay and Nests on those species. Tap Targets again to show everything. Edit the saved list in Filters.',
       'Use Stardust for species with a catch bonus. For example, Combee shows an estimated 650 extra Stardust. Forms, events and boosts can change the actual reward.',
       'Open Nests to browse current reports by distance. Search for a species, place or source. Tap a report to check the dates and open its location on the map.',
-      'Choose Import to select a shared CSV or paste reports. Check the preview and tap Save to update your personal list. Clear imports removes only your personal reports.',
+      'Choose GPX to open a shared nest file. Review the changes and tap Save to keep a personal copy. A GPX with locations only can open in the map builder.',
       'Plan walk uses the filtered list. Choose a time budget and tap Nearest to switch to estimated Stardust per second. Review route opens the World Map. Replan rebuilds the list from your current position.',
       'Tap Nearest to switch to Ending soon. Known end times come first. Tap again to return to distance order.',
       'Open Filters to choose categories and minimum IV for both the list and the overlay. A minimum above zero hides Pokémon with unknown IVs. Reset filters restores the default categories and accepts any IV.',
@@ -734,7 +734,7 @@ export const featureGuides = [
     notes: [
       'Open Sources for feed ages and map status. Nearby sends your map location to the feeds it uses. Reports from other players are unverified.',
       'Search, Stardust and sort reset when you close Nearby. Targets stays active while the overlay is open. The species list is saved per profile.',
-      'Feeds > Nests also opens the directory directly without starting Nearby. Release reports ship with the app. Personal imports stay on the current profile.',
+      'Feeds > Nests also opens the directory directly without starting Nearby. Published reports update automatically and stay available offline until they expire. Personal GPX imports stay on the current profile.',
       'Reports disappear at the supplied expiry time. An event or migration can change the nesting species sooner. Check the source before traveling.',
       'Walk plans use up to 20 exact sightings with known end times. They estimate straight-line travel at the configured speed and allow 15 seconds per stop. The walker does not pause or catch automatically. The open map rechecks targets at start. Saved GPX and reopened drafts contain only coordinates.',
     ],

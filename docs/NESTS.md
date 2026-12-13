@@ -1,23 +1,26 @@
 # Nest reports
 
-A nesting species appears repeatedly at an increased rate within a particular area. Migrations and events can change the species. An admin should check the location and dates with the reporting community before publishing. The app validates file structure and dates only.
+**Feeds → Nests** opens a directory of dated reports without starting Nearby. It shows the nearest locations first. Search by Pokémon, Pokédex number, place or source. The Stardust filter and Nearby targets apply here too. Tap a report to check its dates or open the pin on the World Map.
 
-## Prepare a release
+A nesting species appears repeatedly at an increased rate in a particular area. Migrations and events can change the species. The app never treats a GPX route, a park boundary or a single sighting as evidence of a nest.
 
-1. Open [the offline editor](../tools/nest-list.html) in a browser. Enter the Pokédex number, location, source and both UTC times for each current report. Download **nests.csv**.
-2. Replace [the release list](../pgrazor/assets/tours/nests.csv) and include it in the release commit. Keep just the header when there are no current reports. Never fill the list from a single spawn, park outline or guessed migration.
-3. Run `python -B pgrazor/build.py --test-only`. The Android parser also checks the release file during builds. Preview, rooted and nonroot packages use the same asset. No server configuration is needed.
+## Publish an update
 
-## Between releases
+1. Open [the offline editor](../tools/nest-list.html) in a browser and choose the current [nests.gpx](../pgrazor/assets/tours/nests.gpx). Each publication replaces the whole shared list.
+2. Check the species, location, source and dates with the reporting community. Add, edit or remove reports. To copy coordinates from an ordinary GPX, open it and select a waypoint, track or route point. This keeps the existing list and fills in the location. Enter both times in UTC.
+3. Download **nests.gpx** before closing the editor. Replace `pgrazor/assets/tours/nests.gpx` in the public repository. Run `python -B pgrazor/build.py --test-only` and review the diff before merging to `main`. To withdraw every report, use **Download empty publication** and publish that file.
+4. Once players have a build with automatic updates, changes to this file reach them without another APK or any server settings. The editor works locally and never pushes to GitHub.
 
-Share the file or its CSV text. Players open **Feeds → Nests → Import**, choose a file or paste the text, review the counts and tap **Save**. Personal reports stay on the current profile. Clearing imports leaves release reports intact. The editor holds work only until closed.
+The build uses the PGRazor repository identified by GitHub Actions or the checkout’s GitHub origin. A source archive without either defaults to `jpitty03/PGRazor`. Only public files on `main` work. Opening the directory checks for updates when due. Successful checks last six hours. After a failure the app retries after 15 minutes while open or on the next eligible visit. No player coordinates or personal reports are sent with this request.
 
-Use UTF-8 with one report per line. Include this header in the release asset. It is optional for personal imports.
+The app starts with the bundled GPX and the last valid saved update. It keeps the newer one and ignores failed, partial, older, future-dated or conflicting downloads. Reports disappear at their stated expiry even offline. A newly published empty list deliberately withdraws the shared reports.
 
-```csv
-dex,lat,lon,reported_utc,expires_utc,place,source
-```
+## Sharing a GPX directly
 
-Use numeric IDs from 1 through 1025, decimal coordinates with up to eight fractional digits, and UTC times in `YYYY-MM-DDTHH:mmZ` or `YYYY-MM-DDTHH:mm:ssZ` format. Use plain names of up to 120 characters for place and source. Quote fields containing commas and double any embedded quotes. Each list is limited to 2,000 reports and 512 KiB.
+Under **Feeds → Nests → GPX → Choose GPX**, open a shared nest file, review the changes and tap **Save**. Personal copies stay in the current profile. Clearing them leaves published reports intact. For an exact species and location match, the active published report takes priority. Imports skip inactive records and older duplicates. An ordinary GPX opens a choice of routes for the map builder without starting a walk.
 
-Only reports within their stated time interval appear. Expiry is exclusive. Imports skip inactive records. For an identical species and coordinates the active release takes precedence. A newer report replaces an older personal one. Duplicate keys within a file or invalid rows reject the whole import. A pin identifies the supplied location. No boundary or spawn frequency is inferred.
+## File format
+
+The editor writes GPX 1.1. Each waypoint supplies latitude, longitude, report time, place name and source in standard GPX fields. The extension namespace is `urn:pgrazor:nests:1`. Each waypoint has an `extensions` element containing a `pg:nest` element with `dex` and `expires` attributes. The file's metadata includes a UTC publication time and an `extensions` element with `pg:catalog` and its waypoint `count`. Use a newer publication time for every change, including corrections and withdrawals. Personal GPX files can omit the catalog metadata.
+
+Use numeric IDs from 1 through 1025, decimal coordinates with up to eight fractional digits and UTC times in `YYYY-MM-DDTHH:mm:ssZ` format. Place and source names are limited to 120 characters. The maximum is 2,000 reports and 2 MiB. A duplicate species and coordinate pair or an invalid report rejects the whole list. An editor that strips GPX extensions will leave ordinary locations without nest details.

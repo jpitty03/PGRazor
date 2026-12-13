@@ -3,8 +3,6 @@ package dev.pgrazor;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.ByteBuffer;
-import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
 import java.time.LocalDateTime;
@@ -20,11 +18,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
+import org.xml.sax.Attributes;
+import org.xml.sax.SAXException;
+import org.xml.sax.ext.DefaultHandler2;
 
-/** The build and Android use the same report format. Only the asset loader assigns release provenance. */
+/** The build and Android use the same report format. Only the app assigns publisher provenance. */
 final class NestCatalog {
-    static final String HEADER = "dex,lat,lon,reported_utc,expires_utc,place,source";
-    static final int MAX_BYTES = 512 * 1024, MAX_ROWS = 2000;
+    static final String NS = "urn:pgrazor:nests:1";
+    static final int MAX_BYTES = GpxCodec.MAX_BYTES, MAX_ROWS = 2000;
     private static final Pattern DECIMAL = Pattern.compile("-?[0-9]{1,3}(?:\\.[0-9]{1,8})?");
     private static final Pattern DEX = Pattern.compile("[1-9][0-9]{0,3}");
     private static final DateTimeFormatter UTC = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm[:ss]'Z'", Locale.US)
@@ -37,39 +38,45 @@ final class NestCatalog {
         final String place, source, key;
         final boolean bundled;
 
-        private Report(List<String> fields, boolean bundled) throws IOException {
-            if (fields.size() != 7) throw new IOException("Expected seven columns. Quote names containing commas.");
-            if (!DEX.matcher(fields.get(0)).matches()) throw new IOException("Use a numeric Pokédex number.");
-            dex = Integer.parseInt(fields.get(0));
+        private Report(Point p, boolean bundled) throws IOException {
+            if (p.dex == null || p.expires == null) throw new IOException("Missing nest species or expiry.");
+            if (!DEX.matcher(p.dex).matches()) throw new IOException("Use a numeric Pokédex number.");
+            dex = Integer.parseInt(p.dex);
             if (dex > 1025) throw new IOException("Unknown Pokédex number.");
-            lat = coordinate(fields.get(1), 90, "latitude");
-            lon = coordinate(fields.get(2), 180, "longitude");
-            reported = instant(fields.get(3));
-            expires = instant(fields.get(4));
+            lat = coordinate(p.lat, 90, "latitude");
+            lon = coordinate(p.lon, 180, "longitude");
+            reported = instant(p.time);
+            expires = instant(p.expires);
             if (expires <= reported) throw new IOException("Expiry must follow the report time.");
-            place = label(fields.get(5), "place");
-            source = label(fields.get(6), "source");
+            place = label(p.name, "place");
+            source = label(p.source, "source");
             this.bundled = bundled;
             key = dex + "/" + lat + "/" + lon;
+        }
+
+        boolean same(Report other) {
+            return key.equals(other.key) && reported == other.reported && expires == other.expires
+                && bundled == other.bundled && place.equals(other.place) && source.equals(other.source);
         }
 
         boolean active(long now) { return reported <= now && now < expires; }
     }
 
     private static double coordinate(String text, int limit, String name) throws IOException {
-        if (!DECIMAL.matcher(text).matches()) throw new IOException("Invalid " + name + ". Use up to eight decimal places.");
+        if (text == null || !DECIMAL.matcher(text).matches()) throw new IOException("Invalid " + name + ". Use up to eight decimal places.");
         double value = Double.parseDouble(text);
         if (Math.abs(value) > limit) throw new IOException("Out of range " + name + ".");
         return value == 0 ? 0 : value;
     }
 
     private static long instant(String text) throws IOException {
+        if (text == null) throw new IOException("Missing report time.");
         try { return LocalDateTime.parse(text, UTC).toInstant(ZoneOffset.UTC).toEpochMilli(); }
         catch (DateTimeException | ArithmeticException bad) { throw new IOException("Use UTC times like YYYY-MM-DDTHH:mmZ."); }
     }
 
     private static String label(String text, String field) throws IOException {
-        if (text.isEmpty() || text.length() > 120 || "=+-@".indexOf(text.charAt(0)) >= 0)
+        if (text == null || text.isEmpty() || text.length() > 120)
             throw new IOException("Invalid " + field + ". Use a name up to 120 characters.");
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
@@ -79,96 +86,162 @@ final class NestCatalog {
         return text;
     }
 
-    static List<Report> read(InputStream in, boolean bundled) throws IOException {
+    static byte[] bytes(InputStream in) throws IOException {
         if (in == null) throw new IOException("Couldn’t open the list.");
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192];
         int n;
         while ((n = in.read(buffer)) != -1) {
-            if (out.size() + n > MAX_BYTES) throw new IOException("The file exceeds 512 KB.");
+            if (out.size() + n > MAX_BYTES) throw new IOException("The GPX exceeds 2 MB.");
             out.write(buffer,0,n);
         }
-        try {
-            return parse(StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(out.toByteArray())).toString(), bundled);
-        } catch (CharacterCodingException bad) { throw new IOException("Save the CSV as UTF-8."); }
+        return out.toByteArray();
     }
 
-    static List<Report> parse(String text, boolean bundled) throws IOException {
-        if (text.length() > MAX_BYTES || text.getBytes(StandardCharsets.UTF_8).length > MAX_BYTES)
-            throw new IOException("The list exceeds 512 KB.");
-        if (text.startsWith("\ufeff")) text = text.substring(1);
-        List<Report> rows = new ArrayList<>();
-        Set<String> ids = new HashSet<>();
-        boolean first = true;
-        int line = 0;
-        for (String raw : text.split("\n")) {
-            line++;
-            String s = raw.trim();
-            if (s.isEmpty()) continue;
-            if (first) {
-                first = false;
-                if (s.equals(HEADER)) continue;
-                if (bundled) throw new IOException("Expected the nest CSV header.");
-            }
-            try {
-                if (s.length() > 1024) throw new IOException("Line too long.");
-                if (rows.size() >= MAX_ROWS) throw new IOException("At most " + MAX_ROWS + " reports per list.");
-                Report r = new Report(columns(s), bundled);
-                if (!ids.add(r.key)) throw new IOException("Duplicate species and coordinates.");
-                rows.add(r);
-            } catch (IOException bad) { throw new IOException("Line " + line + " · " + bad.getMessage()); }
+    static List<Report> read(InputStream in) throws IOException {
+        return new Edition(bytes(in),false).reports;
+    }
+
+    static final class LocationsOnly extends IOException {
+        LocationsOnly() { super("This GPX has locations without nest reports."); }
+    }
+
+    private static final class Point {
+        String lat, lon, name, time, source, dex, expires;
+    }
+
+    /** Only direct waypoint children and the versioned nest namespace can supply report data. */
+    private static final class Reader extends DefaultHandler2 {
+        final List<Point> points = new ArrayList<>();
+        String namespace, count, published, field;
+        int depth, nests;
+        boolean metadata, extensions, routes;
+        Point point;
+        final StringBuilder text = new StringBuilder();
+
+        @Override public void startDTD(String name,String publicId,String systemId) throws SAXException {
+            throw new SAXException("DOCTYPE is not supported.");
         }
-        if (first || (!bundled && rows.isEmpty())) throw new IOException("No nest reports found.");
-        return Collections.unmodifiableList(rows);
-    }
 
-    private static List<String> columns(String line) throws IOException {
-        List<String> fields = new ArrayList<>(7);
-        int i = 0;
-        while (i <= line.length()) {
-            if (fields.size() >= 7) throw new IOException("Too many columns. Quote names containing commas.");
-            while (i < line.length() && line.charAt(i) == ' ') i++;
-            StringBuilder value = new StringBuilder();
-            if (i < line.length() && line.charAt(i) == '"') {
-                i++;
-                boolean closed = false;
-                while (i < line.length()) {
-                    char c = line.charAt(i++);
-                    if (c != '"') value.append(c);
-                    else if (i < line.length() && line.charAt(i) == '"') { value.append('"'); i++; }
-                    else { closed = true; break; }
+        @Override public void startElement(String uri,String name,String qName,Attributes attrs) throws SAXException {
+            if (++depth > 32 || field != null) throw new SAXException("Invalid GPX nesting.");
+            if (depth == 1) {
+                if (!name.equals("gpx") || !(uri.isEmpty() || uri.equals("http://www.topografix.com/GPX/1/1")
+                    || uri.equals("http://www.topografix.com/GPX/1/0"))) throw new SAXException("Expected GPX.");
+                namespace = uri;
+            } else if (depth == 2 && namespace.equals(uri)) {
+                if (name.equals("metadata")) metadata = true;
+                if (name.equals("rte") || name.equals("trk")) routes = true;
+                if (name.equals("wpt")) {
+                    if (points.size() >= GpxCodec.MAX_POINTS) throw new SAXException("Too many GPX waypoints.");
+                    point = new Point(); point.lat = attrs.getValue("lat"); point.lon = attrs.getValue("lon");
+                    points.add(point);
                 }
-                while (i < line.length() && line.charAt(i) == ' ') i++;
-                if (!closed || (i < line.length() && line.charAt(i) != ',')) throw new IOException("Check the quotation marks.");
-            } else {
-                while (i < line.length() && line.charAt(i) != ',') {
-                    char c = line.charAt(i++);
-                    if (c == '"') throw new IOException("Check the quotation marks.");
-                    value.append(c);
+            } else if (depth == 3 && namespace.equals(uri) && (point != null || metadata)) {
+                if (name.equals("extensions")) extensions = true;
+                if (name.equals("time") || point != null && (name.equals("name") || name.equals("src"))) {
+                    field = name; text.setLength(0);
                 }
+            } else if (NS.equals(uri)) {
+                if (depth != 4 || !extensions) throw new SAXException("Misplaced nest data.");
+                if (point != null && name.equals("nest")) {
+                    point.dex = unique(point.dex,attrs.getValue("dex"));
+                    point.expires = unique(point.expires,attrs.getValue("expires"));
+                    nests++;
+                } else if (metadata && name.equals("catalog")) count = unique(count,attrs.getValue("count"));
+                else throw new SAXException("Unknown nest data.");
             }
-            fields.add(value.toString().trim());
-            i++;
         }
-        return fields;
+
+        private String unique(String old,String value) throws SAXException {
+            if (old != null || value == null) throw new SAXException("Missing or repeated nest field.");
+            return value.trim();
+        }
+
+        @Override public void characters(char[] chars,int offset,int length) throws SAXException {
+            if (field == null) return;
+            if (text.length() + length > 512) throw new SAXException("Nest field too long.");
+            text.append(chars,offset,length);
+        }
+
+        @Override public void endElement(String uri,String name,String qName) throws SAXException {
+            if (depth == 3) {
+                if (field != null) {
+                    String value = text.toString();
+                    if (metadata) published = unique(published,value);
+                    else if (field.equals("name")) point.name = unique(point.name,value);
+                    else if (field.equals("src")) point.source = unique(point.source,value);
+                    else point.time = unique(point.time,value);
+                }
+                extensions = false; field = null;
+            }
+            if (depth == 2) { metadata = false; point = null; }
+            depth--;
+        }
     }
 
-    private static String quoted(String s) { return "\"" + s.replace("\"", "\"\"") + "\""; }
-    private static String time(long millis) { return UTC.format(LocalDateTime.ofEpochSecond(millis / 1000, 0, ZoneOffset.UTC)); }
+    static final class Edition {
+        final long published;
+        final List<Report> reports;
+
+        private Edition(byte[] data, boolean bundled) throws IOException {
+            Reader reader = new Reader();
+            GpxCodec.parse(data,reader);
+            if (!bundled && reader.nests == 0 && reader.count == null && (reader.routes || !reader.points.isEmpty()))
+                throw new LocationsOnly();
+            if (reader.points.size() > MAX_ROWS) throw new IOException("At most " + MAX_ROWS + " nest waypoints.");
+            if (reader.routes) throw new IOException("Keep routes separate from nest reports.");
+            if (bundled || reader.count != null) {
+                if (!Integer.toString(reader.points.size()).equals(reader.count)) throw new IOException("Incomplete nest list.");
+                published = instant(reader.published);
+                if (published <= 0) throw new IOException("Invalid publication time.");
+            } else published = 0;
+            if (!bundled && reader.points.isEmpty()) throw new IOException("No nest reports found.");
+            List<Report> rows = new ArrayList<>();
+            Set<String> ids = new HashSet<>();
+            for (Point point : reader.points) {
+                try {
+                    Report report = new Report(point,bundled);
+                    if (published > 0 && report.reported > published) throw new IOException("Report dated after publication.");
+                    if (!ids.add(report.key)) throw new IOException("Duplicate species and coordinates.");
+                    rows.add(report);
+                } catch (IOException bad) { throw new IOException("Waypoint " + (rows.size()+1) + " · " + bad.getMessage()); }
+            }
+            reports = Collections.unmodifiableList(rows);
+        }
+
+        static Edition asset(byte[] data) throws IOException { return new Edition(data,true); }
+        static Edition update(byte[] data, Edition previous, long now) throws IOException {
+            Edition next = asset(data);
+            if (next.published > now || previous != null && next.published < previous.published)
+                throw new IOException("Invalid nest publication date.");
+            if (previous != null && next.published == previous.published) {
+                if (next.reports.size() != previous.reports.size()) throw new IOException("Conflicting edition.");
+                for (int i = 0; i < next.reports.size(); i++)
+                    if (!next.reports.get(i).same(previous.reports.get(i))) throw new IOException("Conflicting report.");
+                return previous;
+            }
+            return next;
+        }
+    }
+
+    private static String time(long value) { return java.time.Instant.ofEpochMilli(value).toString(); }
     private static String decimal(double coordinate) { return java.math.BigDecimal.valueOf(coordinate).stripTrailingZeros().toPlainString(); }
 
     static byte[] encode(List<Report> rows) throws IOException {
         if (rows.size() > MAX_ROWS) throw new IOException("The combined list exceeds " + MAX_ROWS + " reports.");
-        StringBuilder csv = new StringBuilder(HEADER).append('\n');
+        StringBuilder xml = new StringBuilder("<gpx version=\"1.1\" creator=\"PGRazor\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:pg=\"")
+            .append(NS).append("\">\n");
         for (Report r : rows) {
-            if (r.bundled) throw new IOException("Cannot save release rows as imports.");
-            csv.append(r.dex).append(',').append(decimal(r.lat)).append(',').append(decimal(r.lon)).append(',')
-                .append(time(r.reported)).append(',').append(time(r.expires)).append(',')
-                .append(quoted(r.place)).append(',').append(quoted(r.source)).append('\n');
+            if (r.bundled) throw new IOException("Cannot save published reports as imports.");
+            xml.append("<wpt lat=\"").append(decimal(r.lat)).append("\" lon=\"").append(decimal(r.lon))
+                .append("\"><time>").append(time(r.reported)).append("</time><name>").append(GpxCodec.escape(r.place))
+                .append("</name><src>").append(GpxCodec.escape(r.source)).append("</src><extensions><pg:nest dex=\"")
+                .append(r.dex).append("\" expires=\"").append(time(r.expires)).append("\"/></extensions></wpt>\n");
         }
-        byte[] bytes = csv.toString().getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MAX_BYTES) throw new IOException("The combined list exceeds 512 KB.");
-        return bytes;
+        byte[] data = xml.append("</gpx>\n").toString().getBytes(StandardCharsets.UTF_8);
+        if (data.length > MAX_BYTES) throw new IOException("The combined GPX exceeds 2 MB.");
+        return data;
     }
 
     static List<Report> visible(List<Report> release, List<Report> personal, long now) {

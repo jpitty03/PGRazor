@@ -24,7 +24,7 @@ public final class AccountProfileDataTest {
         File defaultRoutes=new File(new File(files,"pgrazor-gpx-routes-v1"),"route.gpx");put(defaultRoutes);
         File history=new File(files,"pgrazor-nest-index-v1.bin"),backup=new File(files,history.getName()+".bak"),pending=new File(files,history.getName()+".new");
         put(history);put(backup);put(pending);
-        File reports=new File(files,"pgrazor-nests-v1.csv");put(reports);
+        File reports=new File(files,"pgrazor-nests-v1.gpx");put(reports);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
         check(!history.exists()&&!backup.exists()&&!pending.exists()&&!reports.exists(),"profile reports and retired sighting files removed");
         AccountProfileStore reloaded=new AccountProfileStore(files);

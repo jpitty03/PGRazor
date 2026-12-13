@@ -18,10 +18,10 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.time.Instant;
@@ -36,7 +36,7 @@ import java.util.concurrent.Executors;
 
 import dev.pgrazor.NestCatalog.Report;
 
-/** An offline directory. Opening it directly never acquires the Nearby reader or feed leases. */
+/** Offline-first directory. Opening it directly never acquires the Nearby reader or feed leases. */
 final class NestDialog extends BaseAdapter {
     private static final ExecutorService IO = Executors.newSingleThreadExecutor(task -> {
         Thread t = new Thread(task, "pgrazor-nest-lists"); t.setDaemon(true); return t;
@@ -54,15 +54,23 @@ final class NestDialog extends BaseAdapter {
     private final Button dust, sources, imports;
     private final EditText search;
     private final ListView list;
+    private List<Report> ordered;
+    private int generation;
     private NestStore store;
+    private final NestLibrary library;
+    private NestLibrary.State directory;
+    private Runnable detach;
     private boolean bonus, picking, busy;
     private int scope;
 
-    static void show(Activity activity) {
-        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) new NestDialog(activity).dialog.show();
+    static void show(Activity activity) { show(activity,NestLibrary.INSTANCE); }
+
+    static void show(Activity activity, NestLibrary library) {
+        if (activity != null && !activity.isFinishing() && !activity.isDestroyed()) new NestDialog(activity,library).dialog.show();
     }
 
-    private NestDialog(Activity activity) {
+    private NestDialog(Activity activity, NestLibrary library) {
+        this.library = library;
         this.activity = activity; ui = MapTheme.wrap(activity); app = activity.getApplicationContext();
         feeds = NearbyFeeds.get(activity); feeds.reloadTargets();
         LinearLayout root = column();
@@ -70,7 +78,7 @@ final class NestDialog extends BaseAdapter {
         dialog = new AlertDialog.Builder(ui).setView(root).create();
         LinearLayout bar = line();
         bar.addView(SettingsUi.title(ui, "Nests"), flex());
-        imports = button(bar, "Import", v -> chooseImport());
+        imports = button(bar, "GPX", v -> chooseImport());
         imports.setLayoutParams(new LinearLayout.LayoutParams(dp(78), -2));
         button(bar, "Back", v -> dialog.dismiss()).setLayoutParams(new LinearLayout.LayoutParams(dp(64), -2));
         root.addView(bar);
@@ -109,34 +117,73 @@ final class NestDialog extends BaseAdapter {
         dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
             | android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         DialogLifecycle.bind(activity, dialog, () -> {
+            if (detach != null) detach.run();
             main.removeCallbacksAndMessages(null);
             for (AlertDialog child : new ArrayList<>(children)) child.dismiss();
             children.clear();
         }, () -> picking, () -> {}, () -> {});
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog); MapTheme.style(root); empty.setTextColor(MapTheme.muted());
-            load(null); tick();
+            load(null);
+            detach = library.watch(app,state -> {
+                boolean changed = directory == null || directory.edition != state.edition;
+                directory = state;
+                if (changed) rebuild(); else refresh();
+            });
+            main.postDelayed(this::tick, 15000);
         });
     }
 
     private void tick() {
         if (!dialog.isShowing()) return;
-        refresh();
+        library.check(app);
+        rebuild();
         main.postDelayed(this::tick, 15000);
+    }
+
+    private static final class Ranked {
+        final Report report;
+        final double meters;
+        Ranked(Report report, double lat, double lon) {
+            this.report = report;
+            meters = NearbyData.distanceMeters(lat,lon,report.lat,report.lon);
+        }
+    }
+
+    private void rebuild() {
+        if (store == null || directory == null) return;
+        int request = ++generation;
+        List<Report> published = directory.reports(), personal = store.personal;
+        double lat = Control.engine.latitude, lon = Control.engine.longitude;
+        IO.execute(() -> {
+            List<Ranked> ranked = new ArrayList<>();
+            for (Report r : NestCatalog.visible(published,personal,System.currentTimeMillis()))
+                ranked.add(new Ranked(r,lat,lon));
+            Collections.sort(ranked,(a,b) -> Double.compare(a.meters,b.meters));
+            List<Report> result = new ArrayList<>(ranked.size());
+            for (Ranked entry : ranked) result.add(entry.report);
+            main.post(() -> {
+                if (!dialog.isShowing() || generation != request) return;
+                ordered = result;
+                refresh();
+            });
+        });
     }
 
     private void changed() { refresh(); list.setSelection(0); }
 
     private void refresh() {
-        if (store == null) return;
+        if (ordered == null) return;
+        imports.setEnabled(!busy);
         long now = System.currentTimeMillis();
         String query = search.getText().toString().trim().toLowerCase(Locale.ROOT);
-        sources.setText(scope == 0 ? "All sources" : scope == 1 ? "Release only" : "Imported only");
+        sources.setText(scope == 0 ? "All sources" : scope == 1 ? "Published only" : "Imported only");
         sources.setContentDescription(sources.getText() + ". Tap to switch source.");
         mark(sources, scope != 0); mark(dust, bonus);
         rows.clear();
         int bundled = 0, personal = 0;
-        for (Report r : NestCatalog.visible(store.release, store.personal, now)) {
+        for (Report r : ordered) {
+            if (!r.active(now)) continue;
             if (r.bundled) bundled++; else personal++;
             if ((scope == 1 && !r.bundled) || (scope == 2 && r.bundled) || !feeds.matches(r.dex)
                 || bonus && CatchDust.bonus(r.dex) == 0) continue;
@@ -145,42 +192,46 @@ final class NestDialog extends BaseAdapter {
                 || feeds.speciesName(r.dex).toLowerCase(Locale.ROOT).contains(query))) continue;
             rows.add(r);
         }
-        double lat = Control.engine.latitude, lon = Control.engine.longitude;
-        Collections.sort(rows,(a,b) -> Double.compare(NearbyData.distanceMeters(lat,lon,a.lat,a.lon),
-            NearbyData.distanceMeters(lat,lon,b.lat,b.lon)));
         if (!busy) {
             status.setTextColor(store.notice.isEmpty() ? MapTheme.muted() : SettingsUi.warn());
-            status.setText(!store.notice.isEmpty() ? store.notice : rows.size() + " shown  ·  " + bundled + " release  ·  "
-                + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : ""));
+            status.setText(!store.notice.isEmpty() ? store.notice : rows.size() + " shown  ·  " + bundled + " published  ·  "
+                + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : "") + "\n" + directory.status);
         }
-        empty.setText(bundled + personal == 0 ? "No current nest reports.\nImport a shared list or check the next release."
+        empty.setText(bundled + personal == 0 ? "No current nest reports.\nNew reports appear here automatically."
             : feeds.focused() ? "No matching reports. Check Targets in Nearby." : "No matching reports. Try another search or filter.");
         notifyDataSetChanged();
     }
 
+    private boolean current(Report report) {
+        if (!dialog.isShowing()) return false;
+        for (Report r : NestCatalog.visible(directory.reports(),store.personal,System.currentTimeMillis()))
+            if (r.same(report)) return true;
+        note("This report is no longer current."); rebuild(); return false;
+    }
+
     private void details(Report r) {
-        if (!r.active(System.currentTimeMillis())) { changed(); return; }
+        if (!current(r)) return;
         String extra = CatchDust.label(r.dex);
         String text = feeds.speciesName(r.dex) + "  ·  #" + r.dex + (extra.isEmpty() ? "" : "  ·  " + extra)
-            + "\n\n" + (r.bundled ? "Release" : "Personal import") + "  ·  " + r.source
+            + "\n\n" + (r.bundled ? "Published" : "Personal import") + "  ·  " + r.source
             + "\nReported " + date(r.reported) + "\nExpires " + date(r.expires)
             + "\n\n" + r.lat + ", " + r.lon + "\nThe species can change during an event or migration.";
         present(new AlertDialog.Builder(ui).setTitle(r.place).setMessage(text)
             .setNegativeButton("Back",null).setPositiveButton("Show on map",(d,w) -> {
-                if (!r.active(System.currentTimeMillis())) { note("This report has expired."); changed(); return; }
+                if (!current(r)) return;
                 try { NearbyDetails.track(children, WorldMapDialog.showGuide(activity,r,null)); }
                 catch (RuntimeException unavailable) { note("Couldn’t open the map."); }
             }).create());
     }
 
     private void chooseImport() {
-        AlertDialog.Builder choice = new AlertDialog.Builder(ui).setTitle("Import nest reports")
-            .setMessage("Use a shared CSV with Pokédex numbers, coordinates, report and expiry times, place names and sources. Imports stay in this profile.")
-            .setPositiveButton("Choose file",(d,w) -> pick())
-            .setNegativeButton("Paste list",(d,w) -> paste());
+        AlertDialog.Builder choice = new AlertDialog.Builder(ui).setTitle("Open GPX")
+            .setMessage("Shared nest reports update automatically. You can also save a nest GPX to this profile or open an ordinary GPX in the route builder.")
+            .setPositiveButton("Choose GPX",(d,w) -> pick())
+            .setNegativeButton("Back",null);
         if (store.damaged || !store.personal.isEmpty()) choice.setNeutralButton("Clear imports",(d,w) ->
             present(new AlertDialog.Builder(ui).setTitle("Clear personal imports?")
-                .setMessage("Release reports will stay available.")
+                .setMessage("Published reports will stay available.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Clear",(x,y) -> load(NestStore::clear)).create()));
         present(choice.create());
     }
@@ -194,39 +245,43 @@ final class NestDialog extends BaseAdapter {
                 picking = false;
                 if (!dialog.isShowing()) return;
                 if (!"content".equals(uri.getScheme())) { note("Choose a document from Files."); return; }
-                review(() -> {
-                    try (InputStream in = app.getContentResolver().openInputStream(uri)) { return NestCatalog.read(in,false); }
-                });
+                review(uri);
             }
         });
     }
 
-    private void paste() {
-        LinearLayout body = column(); body.setPadding(dp(18),dp(4),dp(18),0);
-        body.addView(SettingsUi.caption(ui, NestCatalog.HEADER + "\nUse one report per line. UTC format YYYY-MM-DDTHH:mmZ."));
-        EditText input = new EditText(ui);
-        input.setHint("Paste shared CSV"); input.setTextSize(14); input.setMinLines(3); input.setMaxLines(7);
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
-            | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(NestCatalog.MAX_BYTES + 1)});
-        body.addView(input);
-        ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        present(new AlertDialog.Builder(ui).setTitle("Paste nest reports").setView(scroll)
-            .setNegativeButton("Cancel",null).setPositiveButton("Review",(d,w) -> {
-                String text = input.getText().toString();
-                review(() -> NestCatalog.parse(text,false));
-            }).create());
+    private void routes(List<GpxRoute> routes) {
+        if (!finish()) return;
+        String[] names = new String[routes.size()];
+        for (int i = 0; i < names.length; i++) {
+            GpxRoute r = routes.get(i);
+            names[i] = r.name + " · " + r.size() + (r.size() == 1 ? " stop" : " stops");
+        }
+        present(ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("No nest details · Open as route?")
+            .setNegativeButton("Back",null).create(),names,i -> {
+                if (dialog.isShowing()) NearbyDetails.track(children,WorldMapDialog.showGpx(activity,routes.get(i)));
+            }));
     }
 
-    private interface Reader { List<Report> read() throws IOException; }
     private interface Change { void apply(NestStore current) throws IOException; }
 
-    private void review(Reader reader) {
+    private void review(Uri uri) {
         NestStore current = store;
+        List<Report> published = directory.reports();
         start("Checking reports…");
         IO.execute(() -> {
             try {
-                NestCatalog.Import pending = current.preview(reader.read(), System.currentTimeMillis());
+                byte[] data;
+                try (InputStream in = app.getContentResolver().openInputStream(uri)) { data = NestCatalog.bytes(in); }
+                List<Report> incoming;
+                try { incoming = NestCatalog.read(new ByteArrayInputStream(data)); }
+                catch (NestCatalog.LocationsOnly ordinary) {
+                    List<GpxRoute> routes = GpxCodec.read(new ByteArrayInputStream(data),GpxRouteDialog.displayName(activity,uri));
+                    if (routes.isEmpty()) throw new IOException("No GPX locations found.");
+                    main.post(() -> routes(routes));
+                    return;
+                }
+                NestCatalog.Import pending = current.preview(published,incoming,System.currentTimeMillis());
                 main.post(() -> {
                     if (!finish()) return;
                     StringBuilder info = new StringBuilder().append(pending.changes.size() - pending.updates)
@@ -256,9 +311,9 @@ final class NestDialog extends BaseAdapter {
                 NestStore next = new NestStore(app);
                 main.post(() -> {
                     if (!dialog.isShowing()) return;
-                    store = next;
+                    ordered = null; store = next;
                     if (change != null) { scope = 0; bonus = false; search.setText(""); }
-                    finish();
+                    finish(); rebuild();
                 });
             } catch (IOException | RuntimeException bad) { failure(bad); }
         });
@@ -270,7 +325,7 @@ final class NestDialog extends BaseAdapter {
 
     private boolean finish() {
         if (!dialog.isShowing()) return false;
-        busy = false; imports.setEnabled(store != null); changed(); return true;
+        busy = false; changed(); return true;
     }
 
     private void failure(Exception bad) {
@@ -294,7 +349,7 @@ final class NestDialog extends BaseAdapter {
         Report r = getItem(i); h.report = r;
         Bitmap icon = feeds.sprite(r.dex);
         h.sprite.setImageBitmap(icon);
-        h.title.setText(feeds.speciesName(r.dex) + "  ·  " + (r.bundled ? "Release" : "Imported"));
+        h.title.setText(feeds.speciesName(r.dex) + "  ·  " + (r.bundled ? "Published" : "Imported"));
         h.place.setText(r.place);
         double meters = NearbyData.distanceMeters(Control.engine.latitude,Control.engine.longitude,r.lat,r.lon);
         h.detail.setText((Double.isFinite(meters) ? NearbyFeeds.distance(meters) + "  ·  " : "") + r.source);

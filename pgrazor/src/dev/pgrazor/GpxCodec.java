@@ -59,10 +59,16 @@ public final class GpxCodec {
     public static List<GpxRoute> read(InputStream in, String fallbackName) throws IOException {
         if (in == null) throw new IOException("No GPX input was provided.");
         byte[] data = readBounded(in);
+        Handler handler = new Handler(fallbackName);
+        parse(data,handler);
+        return handler.finish();
+    }
+
+    static void parse(byte[] data, DefaultHandler2 handler) throws IOException {
+        if (data.length > MAX_BYTES) throw new IOException("GPX file is too large.");
         // Primary defence is the parser configuration below; this guaranteed net covers parsers
         // (notably some Android builds) that quietly ignore the disallow-doctype feature.
         if (containsDoctype(data)) throw new IOException("GPX files with a DOCTYPE are not supported.");
-        Handler handler = new Handler(fallbackName);
         try {
             SAXParserFactory factory = SAXParserFactory.newInstance();
             factory.setNamespaceAware(true);
@@ -88,7 +94,6 @@ public final class GpxCodec {
         } catch (SAXException e) {
             throw new IOException("This file is not valid GPX: " + message(e), e);
         }
-        return handler.finish();
     }
 
     /**
@@ -141,7 +146,7 @@ public final class GpxCodec {
         return BigDecimal.valueOf(value).toPlainString();
     }
 
-    private static String escape(String text) {
+    static String escape(String text) {
         StringBuilder out = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);

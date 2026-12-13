@@ -325,7 +325,7 @@ public final class GpxRouteDialog {
     }
 
     /** Resolves a readable name from the content URI (off-main); extension stripped. */
-    private static String displayName(Activity activity, Uri uri) {
+    static String displayName(Activity activity, Uri uri) {
         String name = null;
         Cursor cursor = null;
         try {

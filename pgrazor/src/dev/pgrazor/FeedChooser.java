@@ -12,7 +12,7 @@ final class FeedChooser {
                            "LivePokeMap\nNearby Pokémon, stops, gyms, raids and power spots",
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
-                           "Nests\nDated reports from this release and your imports"};
+                           "Nests\nAutomatic reports and shared GPX"};
         AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create(), labels, which -> {
                 if (which == 0) NearbyDialog.show(activity);

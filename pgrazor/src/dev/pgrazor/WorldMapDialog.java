@@ -68,6 +68,14 @@ public final class WorldMapDialog {
     }
 
     static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
+        return showGuide(activity,nest,plan,plan == null ? null : plan.route());
+    }
+
+    static AlertDialog showGpx(Activity activity, GpxRoute route) {
+        return showGuide(activity,null,null,route);
+    }
+
+    private static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan, GpxRoute incoming) {
         double lat = nest == null ? Control.engine.latitude : nest.lat;
         double lon = nest == null ? Control.engine.longitude : nest.lon;
         return show(activity, lat, lon, (x,y) -> {
@@ -76,11 +84,11 @@ public final class WorldMapDialog {
         }, (x,y) -> {
             if (!ready(activity)) return false;
             Control.walkTo(x,y); return true;
-        }, plan == null ? null : (points,loop) -> {
+        }, incoming == null ? null : (points,loop) -> {
             if (!ready(activity)) return false;
             try { Control.walkRoute(points,loop); return true; }
             catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
-        }, plan == null ? null : plan.route(), nest, plan);
+        }, incoming, nest, plan);
     }
 
     private static boolean ready(Activity activity) {

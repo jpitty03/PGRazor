@@ -7,79 +7,214 @@
 *{box-sizing:border-box}body{margin:5vh auto;padding:0 20px;max-width:840px;background:#f4f7f8;color:#192d33;font:16px/1.5 system-ui}
 h1,h2{letter-spacing:-.035em;margin:.2em 0}h2{font-size:21px}p,small{color:#52676c}strong{color:#006b54}
 form{padding:22px;border:1px solid #cfdcdf;border-radius:12px;background:white;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
-label{font-weight:600;font-size:14px}input,button{font:inherit;border:1px solid #b7caca;border-radius:7px;background:white;color:inherit;padding:10px}
-input{display:block;margin-top:5px;width:100%;font-size:16px;font-weight:400}
+label{font-weight:600;font-size:14px}input,button,select{font:inherit;border:1px solid #b7caca;border-radius:7px;background:white;color:inherit;padding:10px}
+input,select{display:block;margin-top:5px;width:100%;font-size:16px;font-weight:400}
 button{font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:enabled{border-color:#007458}
 .primary{color:white;background:#006b54;border-color:#006b54}section,article,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0}
 section,article{border-bottom:1px solid #cedbdd}article div,h2{flex:1;overflow-wrap:anywhere}form footer{grid-column:1/-1;padding:0}
-output{color:#942e20}code{overflow-wrap:anywhere}textarea{width:100%;height:105px;padding:10px}
+output{color:#942e20}code{overflow-wrap:anywhere}select{max-width:100%}#opened{color:#375860}
 </style>
 <strong>PGRazor / Release tools</strong>
 <h1>Nest reports</h1>
 <p>Enter reports you’ve checked with a local group or map. Use UTC for both times. This editor runs offline. Download your list before closing.</p>
+<p>Open the current <code>nests.gpx</code> before editing. Each publication replaces the entire shared list. Commit the downloaded file to <code>pgrazor/assets/tours/nests.gpx</code> on <code>main</code> to update players automatically.</p>
+<section><label>Open a nest list or route GPX<input id="open" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label><output id="opened" role="status"></output></section>
+<label id="locations" hidden>Pick a point to fill its location. Verify the nest separately.
+<select id="point"></select></label>
 <form id="entry">
 <label>Pokédex number<input id="dex" type="number" min="1" max="1025" required></label>
 <label>Place and city<input id="place" maxlength="120" required></label>
 <label>Source name<input id="source" maxlength="120" required></label>
 <label>Latitude<input id="lat" inputmode="decimal" required></label>
 <label>Longitude<input id="lon" inputmode="decimal" required></label>
-<label>Reported · UTC<input id="reported" type="datetime-local" required></label>
-<label>Expires · UTC<input id="expires" type="datetime-local" required></label>
-<footer><button class="primary">Add report</button><output id="error" role="alert"></output></footer>
+<label>Reported · UTC<input id="reported" type="datetime-local" step="1" required></label>
+<label>Expires · UTC<input id="expires" type="datetime-local" step="1" required></label>
+<footer><button class="primary" id="submit">Add report</button><button type="button" hidden id="cancel">Cancel edit</button><output id="error" role="alert"></output></footer>
 </form>
-<section><h2 id="count"></h2><button id="save" class="primary">Download nests.csv</button></section>
-<div id="rows"></div>
-<details><summary>CSV for sharing</summary><textarea readonly id="csv" aria-label="CSV for sharing"></textarea></details>
-<p>For all players, include the downloaded file at <code>pgrazor/assets/tours/nests.csv</code> before the release build. Between releases, share the file for import under Feeds → Nests.</p>
+<section><h2 id="count"></h2><button id="save" class="primary">Download nests.gpx</button></section>
+<output id="warning" role="alert"></output><div id="rows"></div>
+<details><summary>Withdraw all published reports</summary>
+<p>Only publish an empty list if there are no current reports. Personal imports are unaffected.</p>
+<button id="clear">Download empty publication</button></details>
 <script>
 const get=id=>document.getElementById(id), reports=[]
-const quote=value=>'"'+value.replaceAll('"','""')+'"'
+const fields=['dex','lat','lon','reported','expires','place','source']
+const ns='urn:pgrazor:nests:1', gpx='http://www.topografix.com/GPX/1/1', limit=2*1024*1024
+let previous=0
+const escapeXml=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const timestamp=value=>new Date(utc(value)).toISOString().slice(0,19)+'Z'
 function render(){
- const lines=['dex,lat,lon,reported_utc,expires_utc,place,source']
  get('rows').replaceChildren()
  reports.forEach((r,i)=>{
-  lines.push([r.dex,r.lat,r.lon,r.reported+'Z',r.expires+'Z',quote(r.place),quote(r.source)].join(','))
   const row=document.createElement('article'),body=document.createElement('div'),info=document.createElement('small')
   const remove=document.createElement('button')
-  body.textContent='#'+r.dex+' · '+r.place
+  body.textContent=(Date.parse(r.expires+'Z')<=Date.now()?'Expired · ':'')+'#'+r.dex+' · '+r.place
   info.textContent=r.source+' · '+r.lat+', '+r.lon+' · expires '+r.expires.replace('T',' ')+' UTC'
   body.append(document.createElement('br'),info)
   remove.textContent='Remove'
-  remove.onclick=()=>{reports.splice(i,1);render()}
-  row.append(body,remove)
+  remove.onclick=()=>{if(editing===r)cancel();reports.splice(i,1);render()}
+  const edit=document.createElement('button')
+  edit.textContent='Edit'
+  edit.onclick=()=>{
+   for(const k of fields)get(k).value=r[k]
+   editing=r
+   get('submit').textContent='Update report'
+   get('cancel').hidden=false
+   get('dex').focus()
+  }
+  row.append(body,remove,edit)
   get('rows').append(row)
  })
- get('csv').value=lines.join('\n')+'\n'
  get('count').textContent=reports.length+(reports.length===1?' report':' reports')
  get('save').disabled=!reports.length
 }
+function utc(text){
+ const time=Date.parse(text+'Z')
+ if(!/^\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d)?$/.test(text)||!Number.isFinite(time)||
+  new Date(time).toISOString().slice(0,text.length)!==text)throw Error('Check the UTC date and time.')
+ return time
+}
+function check(r,seen){
+ if(!/^[1-9][0-9]{0,3}$/.test(r.dex)||Number(r.dex)>1025)throw Error('Check the Pokédex number.')
+ for(const key of ['lat','lon']){
+  if(!/^-?[0-9]{1,3}(?:\.[0-9]{1,8})?$/.test(r[key]) || Math.abs(Number(r[key]))>(key==='lat'?90:180))throw Error('Check the coordinates. Use up to eight decimal places.')
+ }
+ if([r.place,r.source].some(v=>!v||v.length>120||/^[=+@-]|[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v)))throw Error('Enter plain text names of up to 120 characters.')
+ if(utc(r.expires)<=utc(r.reported))throw Error('Expiry must follow the report time.')
+ if(utc(r.reported)>Date.now())throw Error('The report time is in the future.')
+ const key=[r.dex,+r.lat,+r.lon].join('/')
+ if(seen.has(key))throw Error('This species and location are already listed.')
+ if(seen.size>=2000)throw Error('The list is full.')
+ seen.add(key)
+}
+function publication(rows,now){
+ const lines=['<?xml version="1.0" encoding="UTF-8"?>',
+  '<gpx version="1.1" creator="PGRazor" xmlns="'+gpx+'" xmlns:pg="'+ns+'">',
+  '  <metadata><time>'+now+'</time><extensions><pg:catalog count="'+rows.length+'"/></extensions></metadata>']
+ for(const r of rows)lines.push('  <wpt lat="'+r.lat+'" lon="'+r.lon+'"><time>'+timestamp(r.reported)+'</time><name>'+
+  escapeXml(r.place)+'</name><src>'+escapeXml(r.source)+'</src><extensions><pg:nest dex="'+r.dex+'" expires="'+
+  timestamp(r.expires)+'"/></extensions></wpt>')
+ lines.push('</gpx>','')
+ const blob=new Blob([lines.join('\n')],{type:'application/gpx+xml'})
+ if(blob.size>limit)throw Error('The GPX exceeds 2 MB.')
+ return blob
+}
+function child(parent,name,space=parent?.namespaceURI){
+ if(!parent)return null
+ const matches=Array.from(parent.children).filter(c=>c.localName===name&&c.namespaceURI===space)
+ if(matches.length>1)throw Error('Repeated '+name+' element.')
+ return matches[0]
+}
+function time(text){
+ if(!text?.endsWith('Z'))throw Error('Expected a UTC time ending in Z.')
+ utc(text.slice(0,-1))
+ return text.slice(0,-1)
+}
+function parse(text){
+ if(/<!DOCTYPE/i.test(text))throw Error('Unsupported GPX declaration.')
+ const root=new DOMParser().parseFromString(text,'application/xml').documentElement
+ if(root.localName!=='gpx'||root.querySelector('parsererror')||![null,gpx,gpx.slice(0,-1)+'0'].includes(root.namespaceURI))
+  throw Error('Invalid GPX file.')
+ const metadata=child(root,'metadata'),catalog=child(child(metadata,'extensions'),'catalog',ns)
+ const points=Array.from(root.querySelectorAll('wpt, rtept, trkpt')).filter(p=>p.namespaceURI===root.namespaceURI)
+ if(points.length>5000)throw Error('Choose a smaller GPX with up to 5000 points.')
+ const coords=p=>({lat:p.getAttribute('lat'),lon:p.getAttribute('lon'),place:child(p,'name')?.textContent.trim()||''})
+ if(!catalog&&!root.getElementsByTagNameNS(ns,'*').length){
+  if(!points.length)throw Error('No GPX points found.')
+  return {points:points.map(coords)}
+ }
+ let published=0
+ if(catalog){
+  if(catalog.getAttribute('count')!==String(points.length))throw Error('Incomplete publication.')
+  published=utc(time(child(metadata,'time')?.textContent.trim()))
+  if(published<=0||published>Date.now())throw Error('Check the publication date.')
+ }
+ if(root.querySelector('rte,trk')||root.getElementsByTagNameNS(ns,'*').length!==points.length+(catalog?1:0))
+  throw Error('Keep routes separate from nest reports.')
+ const seen=new Set()
+ const rows=points.map((p,index)=>{
+  try{
+   const nest=child(child(p,'extensions'),'nest',ns)
+   if(p.localName!=='wpt'||p.parentElement!==root||!nest)throw Error('Missing nest data.')
+   const r={...coords(p),dex:nest.getAttribute('dex'),source:child(p,'src')?.textContent.trim(),
+    reported:time(child(p,'time')?.textContent.trim()),expires:time(nest.getAttribute('expires'))}
+   check(r,seen)
+   if(published&&utc(r.reported)>published)throw Error('Report is newer than the publication.')
+   return r
+  }catch(e){throw Error('Waypoint '+(index+1)+' · '+e.message)}
+ })
+ return {rows,published}
+}
+let editing=null
+function cancel(){
+ editing=null
+ get('submit').textContent='Add report'
+ get('cancel').hidden=true
+ get('entry').reset()
+ get('error').textContent=''
+}
+get('cancel').onclick=cancel
+get('open').onchange=async e=>{
+ const file=e.target.files[0]
+ if(!file)return
+ try{
+  if(file.size>limit)throw Error('The GPX exceeds 2 MB.')
+  const data=parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()))
+  if(data.points){
+   const select=get('point')
+   select.replaceChildren(new Option('Choose a location',''))
+   data.points.forEach((p,i)=>select.add(new Option((i+1)+' · '+p.place+' · '+p.lat+', '+p.lon,i)))
+   select.onchange=()=>{
+    const p=data.points[select.value]
+    if(p)for(const k of ['place','lat','lon'])get(k).value=p[k]||''
+   }
+   get('locations').hidden=false
+   get('opened').textContent=data.points.length+' GPX locations · No reports added'
+   return
+  }
+  if((reports.length||editing)&&!confirm('Replace the list in this editor? Unsaved changes will be lost.'))return
+  cancel()
+  reports.splice(0,reports.length,...data.rows)
+  previous=data.published
+  get('locations').hidden=true
+  render()
+  get('opened').textContent='Opened '+file.name+' · '+reports.filter(r=>utc(r.expires)<=Date.now()).length+' expired'
+  get('warning').textContent=''
+ }catch(err){get('opened').textContent='List unchanged. '+err.message}
+ finally{e.target.value=''}
+}
 get('entry').onsubmit=e=>{
  e.preventDefault()
- const r={}
- for(const key of ['dex','lat','lon','reported','expires','place','source'])r[key]=get(key).value.trim()
- const fail=msg=>get('error').textContent=msg
- r.dex=String(Number(r.dex))
- for(const key of ['lat','lon']){
-  if(!/^-?[0-9]{1,3}(?:\.[0-9]{1,8})?$/.test(r[key]) || Math.abs(Number(r[key]))>(key==='lat'?90:180))return fail('Check the coordinates. Use up to eight decimal places.')
- }
- if([r.place,r.source].some(v=>!v||/^[=+@-]|[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v)))return fail('Enter plain text names for place and source.')
- if(r.expires<=r.reported||Date.parse(r.expires+'Z')<=Date.now())return fail('Expiry must be after the report time and still in the future.')
- if(Date.parse(r.reported+'Z')>Date.now())return fail('The report time is in the future.')
- if(reports.some(v=>v.dex===r.dex&& +v.lat=== +r.lat&& +v.lon=== +r.lon))return fail('This species and location are already listed.')
- if(reports.length>=2000)return fail('The list is full.')
- reports.push(r)
- render()
- if(new Blob([get('csv').value]).size>524288){reports.pop();render();return fail('The file exceeds 512 KB.')}
- get('error').textContent=''
- for(const key of ['dex','lat','lon','place'])get(key).value=''
- get('dex').focus()
+ const r=Object.fromEntries(fields.map(key=>[key,get(key).value.trim()]))
+ try{
+  check(r,new Set(reports.filter(v=>v!==editing).map(v=>[v.dex,+v.lat,+v.lon].join('/'))))
+  if(utc(r.expires)<=Date.now())throw Error('Expiry must be in the future.')
+  if(editing)reports[reports.indexOf(editing)]=r
+  else reports.push(r)
+  cancel()
+  render()
+  for(const k of ['source','reported','expires'])get(k).value=r[k]
+  get('dex').focus()
+ }catch(err){get('error').textContent=err.message}
 }
-get('save').onclick=()=>{
- const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([get('csv').value],{type:'text/csv;charset=utf-8'}))
- link.download='nests.csv'
- link.click()
- setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+function download(rows){
+ try{
+  if(editing)throw Error('Finish or cancel the current edit first.')
+  const now=new Date().toISOString().slice(0,19)+'Z'
+  if(Date.parse(now)<=previous)throw Error('The publication must be newer. Check your clock or retry in a second.')
+  const blob=publication(rows,now)
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(blob)
+  link.download='nests.gpx'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+  previous=Date.parse(now)
+  get('warning').textContent=''
+ }catch(err){get('warning').textContent=err.message}
+}
+get('save').onclick=()=>download(reports)
+get('clear').onclick=()=>{
+ if(confirm('Download a file that withdraws every published report when committed to main?'))download([])
 }
 render()
 </script>

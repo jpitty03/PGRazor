@@ -229,7 +229,7 @@ final class NearbyDialog {
             panel.addView(feedStatus);
             panel.addView(new View(ui), 1, dp(12));
             panel.addView(label("iFlowGo and LivePokeMap receive your map location when used. Other players’ reports can differ from what you see.", 13));
-            panel.addView(label("Nests shows dated reports from the release and your own imports. Nearby sightings are never used to infer nests.", 13));
+            panel.addView(label("Nests updates automatically and accepts shared GPX reports. Nearby sightings are never used to infer nests.", 13));
             showPanel("Nearby sources", panel, () -> { gameStatus = feedStatus = null; });
         }
 

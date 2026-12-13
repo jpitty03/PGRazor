@@ -15,31 +15,26 @@ import dev.pgrazor.NestCatalog.Report;
 
 /** All calls run on the directory's serial worker. Only the current profile's imports are writable. */
 final class NestStore {
-    static final String ASSET = "pgrazor/tours/nests.csv";
-    static final String FILE = "pgrazor-nests-v1.csv";
-    final List<Report> release, personal;
+    static final String ASSET = "pgrazor/tours/nests.gpx";
+    static final String FILE = "pgrazor-nests-v1.gpx";
+    final List<Report> personal;
     final String notice;
     final boolean damaged;
     private final AtomicFile file;
 
     NestStore(Context app) {
-        List<Report> built = Collections.emptyList(), saved = Collections.emptyList();
+        List<Report> saved = Collections.emptyList();
         String message = "";
         boolean invalid = false;
         AtomicFile storage = null;
-        try (InputStream in = PgAssets.open(app, ASSET)) {
-            built = NestCatalog.read(in, true);
-        } catch (IOException | RuntimeException unavailable) {
-            message = "Release list unavailable. ";
-        }
         try {
             storage = new AtomicFile(AccountProfiles.file(app, FILE));
-            try (InputStream in = storage.openRead()) { saved = NestCatalog.read(in, false); }
+            try (InputStream in = storage.openRead()) { saved = NestCatalog.read(in); }
         } catch (FileNotFoundException absent) {
             if (storage != null && storage.getBaseFile().exists()) invalid = true;
         } catch (IOException | RuntimeException unreadable) { invalid = true; }
         if (invalid) message += "Can’t read imports. Clear them to start over.";
-        release = built; personal = saved; notice = message.trim(); damaged = invalid; file = storage;
+        personal = saved; notice = message.trim(); damaged = invalid; file = storage;
     }
 
     static void retireHistory(Context app) {
@@ -47,7 +42,7 @@ final class NestStore {
         catch (RuntimeException ignored) {}
     }
 
-    NestCatalog.Import preview(List<Report> incoming, long now) throws IOException {
+    NestCatalog.Import preview(List<Report> release, List<Report> incoming, long now) throws IOException {
         if (damaged || file == null) throw new IOException("Can’t read existing imports.");
         NestCatalog.Import pending = new NestCatalog.Import(release, personal, incoming, now);
         NestCatalog.encode(pending.merged);
@@ -63,7 +58,7 @@ final class NestStore {
         try { out.write(data); file.finishWrite(out); }
         catch (IOException | RuntimeException failed) { file.failWrite(out); throw failed; }
         try (InputStream in = file.openRead()) {
-            if (!Arrays.equals(data, NestCatalog.encode(NestCatalog.read(in, false))))
+            if (!Arrays.equals(data, NestCatalog.encode(NestCatalog.read(in))))
                 throw new IOException("Couldn’t verify the saved reports.");
         }
     }
