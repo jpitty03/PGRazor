@@ -49,7 +49,7 @@ class GpxJavaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='pgrazor-draft-') as directory:
             sources = [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                        ('GpxRoute', 'GpxCodec', 'RouteStart', 'RouteDraft', 'RouteDraftStore', 'MotionEngine', 'AutoWalkPlanner',
-                        'RouteBounds', 'MapProjection')]
+                        'RouteBounds', 'RouteComparison', 'MapProjection')]
             sources.append(ROOT / 'test/RouteDraftTest.java')
             subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], check=True, timeout=30)
             subprocess.run([str(runtime), '-cp', directory, 'dev.pgrazor.RouteDraftTest', directory], check=True, timeout=30)

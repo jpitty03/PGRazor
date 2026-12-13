@@ -24,7 +24,7 @@
 - Backups now include both S2 map layers. On Root, exports write a temporary file before replacing the previous backup.
 
 - The World Map route builder saves a draft for each profile. Reopen the builder to review the route and loop setting. Walking begins only when requested.
-- Tap **Nearest next** to compare the walking distance from your location before applying a new order or walking it. Repeated GPX stops are kept.
+- Tap **Nearest next** to compare route previews, distances and estimated walking times. The shortest order found is selected. You can also join a loop closer to you while keeping its sequence. Repeated GPX stops are kept.
 - Use **Stops** to move, remove, reverse or fit stops on the map. Undo restores previous edits, including a cleared draft, while the map stays open.
 
 - World Map search now shows nearby Favorites as you type and reads coordinates from map links offline. Tap Search to look up a place online.

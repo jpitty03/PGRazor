@@ -22,7 +22,51 @@ public final class RouteDraftTest {
         try{new RouteDraftStore(folder).load();throw new AssertionError("Accepted bad draft");}
         catch(IOException expected){}
     }
+    private static String[] stops(RouteDraft draft){
+        String[] result=new String[draft.size()];
+        for(int i=0;i<result.length;i++)result[i]=draft.lat(i)+","+draft.lon(i);
+        Arrays.sort(result);
+        return result;
+    }
+    private static void comparison(){
+        double[][] points={{0,-.001},{0,.0004},{0,.002},{0,-.007},{0,.004}};
+        RouteDraft draft=RouteDraft.from(new GpxRoute("East and west",points),true,false);
+        RouteComparison plan=new RouteComparison(draft,0,0);
+        RouteDraft best=plan.orders.get(plan.best);
+        check(best.walkMeters(0,0)<draft.nearest(0,0).walkMeters(0,0)-100,"beat nearest");
+        check(Arrays.deepEquals(draft.route().points(),points),"preserve input");
+        check(new RouteComparison(best,0,0).best==0,"keep already short route");
+        reject(()->new RouteComparison(draft,0,Double.NaN));
+        reject(()->new RouteComparison(RouteDraft.EMPTY,0,0));
+        RouteDraft loop=RouteDraft.from(new GpxRoute("Loop",new double[][]{{0,1},{1,1},{1,0},{0,0}}),true,true);
+        RouteComparison circle=new RouteComparison(loop,0,0);
+        RouteDraft rotated=circle.orders.get(1);
+        check(rotated.lat(0)==0&&rotated.lon(0)==0&&rotated.lon(1)==1&&Math.abs(loop.meters-rotated.meters)<.001,"rotate intact lap");
+        RouteDraft date=RouteDraft.from(new GpxRoute("Date",new double[][]{{1,179.998},{1,-179.999},{1,-179.999}}),true,false);
+        RouteBounds bounds=new RouteBounds(date,1,-179.998);
+        check(bounds.width<.0001&&bounds.width>.00001,"dateline with approach");
+        check(new RouteComparison(date,1,-179.998).orders.get(1).lon(0)==-179.999,"date line nearest");
+        check(RouteComparison.duration(0,5).equals("0s")&&RouteComparison.duration(100,0).equals("Paused"),"zero speed and length");
+        check(RouteComparison.duration(100,3.6).equals("1m 40s")&&RouteComparison.duration(5000,5).equals("1h 0m"),"time units");
+        java.util.Random random=new java.util.Random(415);
+        for(int k=0;k<100;k++){
+            double[][] sample=new double[3+k%26][2];
+            for(int i=1;i<sample.length;i++)sample[i]=new double[]{random.nextInt(10)*.001,random.nextInt(10)*.001};
+            sample[0]=sample[2];
+            RouteDraft original=RouteDraft.from(new GpxRoute("Test",sample),true,k%2==0);
+            RouteComparison c=new RouteComparison(original,0,0);
+            double meters=c.orders.get(c.best).walkMeters(0,0);
+            check(meters<=original.walkMeters(0,0)+.01&&meters<=original.nearest(0,0).walkMeters(0,0)+.01,"no regression");
+            for(RouteDraft option:c.orders){
+                check(option.loop==original.loop&&option.imported&&option.name.equals(original.name),"flags");
+                check(Arrays.equals(stops(original),stops(option)),"keep repeated stops");
+            }
+        }
+        System.out.println("Route comparison: nearest "+RouteStart.distance(draft.nearest(0,0).walkMeters(0,0))
+            +", refined "+RouteStart.distance(best.walkMeters(0,0))+"; 100 randomized routes passed");
+    }
     public static void main(String[] args) throws Exception {
+        comparison();
         File folder=new File(args[0],"profile-a");
         RouteDraftStore writer=new RouteDraftStore(folder);
         RouteDraft blank=writer.load();
@@ -82,6 +126,8 @@ public final class RouteDraftTest {
         for(int i=0;i<points.length;i++){points[i][0]=i/1000.0;points[i][1]=179.9;}
         RouteDraft large=RouteDraft.from(new GpxRoute("仙台 🗺",points),true,true);
         check(large.nearest(0,179.9)==large,"5000 stop plan");
+        RouteComparison fullPlan=new RouteComparison(large,0,179.9);
+        check(fullPlan.orders.get(fullPlan.best).size()==5000,"compare full GPX");
         writer.save(large);same(large,reopen.load());
         check(!large.canAdd() && large.size()==5000,"large route");
         byte[] data=Files.readAllBytes(new File(folder,"draft.bin").toPath());

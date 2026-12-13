@@ -561,29 +561,19 @@ public final class WorldMapDialog {
             int version=revision;
             sorting=true;nearest.setEnabled(false);nearest.setText("Sorting…");
             IO.execute(()->{
-                RouteDraft next=original.nearest(lat,lon);
+                RouteComparison comparison=new RouteComparison(original,lat,lon);
                 ticker.post(()->{
                     if(closed)return;
                     sorting=false;nearest.setEnabled(true);nearest.setText("Nearest next");
                     if(!editing||version!=revision||draft!=original)return;
-                    double before=original.walkMeters(lat,lon),after=next.walkMeters(lat,lon);
-                    String delta=next==original?"Already in nearest order.":Math.abs(before-after)<1?"About the same distance.":
-                        RouteStart.distance(Math.abs(before-after))+(after<before?" shorter.":" longer.");
-                    String detail="Current order    "+RouteStart.distance(before)+"\nNearest next     "+RouteStart.distance(after)
-                        +"\n"+delta+"\n\nIncludes "+RouteStart.distance(after-next.meters)+" to the new first stop"
-                        +(next.loop?" and one full lap.":".")+" Distances are straight lines between stops.";
-                    if(Control.engine.speedKmh==0)detail+="\nWalking is paused at 0 km/h.";
-                    if(Control.engine.walking)detail+="\nWalking this order replaces the current walk.";
-                    AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Nearest next · "+next.size()+" stops")
-                        .setMessage(detail).setNegativeButton("Cancel",null);
-                    if(next!=original)builder.setNeutralButton("Apply",(d,i)->{
-                        if(!closed&&version==revision){edit(next);fitDraft();}
-                    });
-                    builder.setPositiveButton("Walk in order",(d,i)->{
-                        if(closed||version!=revision)return;
-                        edit(next);walk(next.route().points(),next.loop,0,next.size());
-                    });
-                    present(builder.create());
+                    RouteOrderDialog picker=new RouteOrderDialog(ui,comparison,Control.engine.speedKmh,Control.engine.walking);
+                    present(picker.create((next,startNow)->{
+                        if(closed||version!=revision||!editing||draft!=original)return;
+                        edit(next);
+                        if(startNow)walk(next.route().points(),next.loop,0,next.size());
+                        else fitDraft();
+                    }));
+                    picker.select(comparison.best);
                 });
             });
         }
