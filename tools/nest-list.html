@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PGRazor · Nest reports</title>
+<style>
+*{box-sizing:border-box}body{margin:5vh auto;padding:0 20px;max-width:840px;background:#f4f7f8;color:#192d33;font:16px/1.5 system-ui}
+h1,h2{letter-spacing:-.035em;margin:.2em 0}h2{font-size:21px}p,small{color:#52676c}strong{color:#006b54}
+form{padding:22px;border:1px solid #cfdcdf;border-radius:12px;background:white;display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr))}
+label{font-weight:600;font-size:14px}input,button{font:inherit;border:1px solid #b7caca;border-radius:7px;background:white;color:inherit;padding:10px}
+input{display:block;margin-top:5px;width:100%;font-size:16px;font-weight:400}
+button{font-weight:600;cursor:pointer}button:disabled{opacity:.45;cursor:default}button:hover:enabled{border-color:#007458}
+.primary{color:white;background:#006b54;border-color:#006b54}section,article,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:16px 0}
+section,article{border-bottom:1px solid #cedbdd}article div,h2{flex:1;overflow-wrap:anywhere}form footer{grid-column:1/-1;padding:0}
+output{color:#942e20}code{overflow-wrap:anywhere}textarea{width:100%;height:105px;padding:10px}
+</style>
+<strong>PGRazor / Release tools</strong>
+<h1>Nest reports</h1>
+<p>Enter reports you’ve checked with a local group or map. Use UTC for both times. This editor runs offline. Download your list before closing.</p>
+<form id="entry">
+<label>Pokédex number<input id="dex" type="number" min="1" max="1025" required></label>
+<label>Place and city<input id="place" maxlength="120" required></label>
+<label>Source name<input id="source" maxlength="120" required></label>
+<label>Latitude<input id="lat" inputmode="decimal" required></label>
+<label>Longitude<input id="lon" inputmode="decimal" required></label>
+<label>Reported · UTC<input id="reported" type="datetime-local" required></label>
+<label>Expires · UTC<input id="expires" type="datetime-local" required></label>
+<footer><button class="primary">Add report</button><output id="error" role="alert"></output></footer>
+</form>
+<section><h2 id="count"></h2><button id="save" class="primary">Download nests.csv</button></section>
+<div id="rows"></div>
+<details><summary>CSV for sharing</summary><textarea readonly id="csv" aria-label="CSV for sharing"></textarea></details>
+<p>For all players, include the downloaded file at <code>pgrazor/assets/tours/nests.csv</code> before the release build. Between releases, share the file for import under Feeds → Nests.</p>
+<script>
+const get=id=>document.getElementById(id), reports=[]
+const quote=value=>'"'+value.replaceAll('"','""')+'"'
+function render(){
+ const lines=['dex,lat,lon,reported_utc,expires_utc,place,source']
+ get('rows').replaceChildren()
+ reports.forEach((r,i)=>{
+  lines.push([r.dex,r.lat,r.lon,r.reported+'Z',r.expires+'Z',quote(r.place),quote(r.source)].join(','))
+  const row=document.createElement('article'),body=document.createElement('div'),info=document.createElement('small')
+  const remove=document.createElement('button')
+  body.textContent='#'+r.dex+' · '+r.place
+  info.textContent=r.source+' · '+r.lat+', '+r.lon+' · expires '+r.expires.replace('T',' ')+' UTC'
+  body.append(document.createElement('br'),info)
+  remove.textContent='Remove'
+  remove.onclick=()=>{reports.splice(i,1);render()}
+  row.append(body,remove)
+  get('rows').append(row)
+ })
+ get('csv').value=lines.join('\n')+'\n'
+ get('count').textContent=reports.length+(reports.length===1?' report':' reports')
+ get('save').disabled=!reports.length
+}
+get('entry').onsubmit=e=>{
+ e.preventDefault()
+ const r={}
+ for(const key of ['dex','lat','lon','reported','expires','place','source'])r[key]=get(key).value.trim()
+ const fail=msg=>get('error').textContent=msg
+ r.dex=String(Number(r.dex))
+ for(const key of ['lat','lon']){
+  if(!/^-?[0-9]{1,3}(?:\.[0-9]{1,8})?$/.test(r[key]) || Math.abs(Number(r[key]))>(key==='lat'?90:180))return fail('Check the coordinates. Use up to eight decimal places.')
+ }
+ if([r.place,r.source].some(v=>!v||/^[=+@-]|[\p{Cc}\p{Cf}\u2028\u2029]/u.test(v)))return fail('Enter plain text names for place and source.')
+ if(r.expires<=r.reported||Date.parse(r.expires+'Z')<=Date.now())return fail('Expiry must be after the report time and still in the future.')
+ if(Date.parse(r.reported+'Z')>Date.now())return fail('The report time is in the future.')
+ if(reports.some(v=>v.dex===r.dex&& +v.lat=== +r.lat&& +v.lon=== +r.lon))return fail('This species and location are already listed.')
+ if(reports.length>=2000)return fail('The list is full.')
+ reports.push(r)
+ render()
+ if(new Blob([get('csv').value]).size>524288){reports.pop();render();return fail('The file exceeds 512 KB.')}
+ get('error').textContent=''
+ for(const key of ['dex','lat','lon','place'])get(key).value=''
+ get('dex').focus()
+}
+get('save').onclick=()=>{
+ const link=document.createElement('a')
+ link.href=URL.createObjectURL(new Blob([get('csv').value],{type:'text/csv;charset=utf-8'}))
+ link.download='nests.csv'
+ link.click()
+ setTimeout(()=>URL.revokeObjectURL(link.href),5000)
+}
+render()
+</script>
+</html>

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Feeds → Nests** and **Nearby → Nests** show dated reports from the release and optional personal CSV imports. Each pin uses the reported coordinates. Expired reports disappear automatically.
+- Maintainers can prepare the [release list](docs/NESTS.md) with an offline editor. Builds check the file with the same reader used on Android.
+- **Nearby → Targets** saves a species list for the overlay, Nests and walk planning. Combine it with **Stardust** to find species with an estimated catch bonus.
+- **Plan walk** builds a 5, 10 or 20 minute itinerary from filtered sightings. Choose nearest first or estimated Stardust per second. Review the route on the World Map before walking.
+
 - Open **PokéStop Tour → Stamp rallies** to find rallies by location or reward. The GO Dex catalog works offline and checks for updates in the background. No import or account is needed to browse.
 - Choose a Poké Lid prefecture to compare its full tour with the shortest two-stop trip from your map position. Reopening the same set of stops restores the saved tour.
 - **Saved routes → Route library** in Auto-walk and the World Map includes community routes, a path preview and distance in listed order. Loading a route leaves travel stopped.

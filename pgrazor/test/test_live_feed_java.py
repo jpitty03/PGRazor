@@ -76,13 +76,16 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
+                         'CatchDust', 'SightingWalk', 'GpxRoute', 'GpxCodec',
                          'NearbyItem', 'NearbyResults', 'NearbyCombiner', 'NearbyLivePokeMap', 'LiveFeedData')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
+            sources.append(ROOT / 'test/FieldGuideTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.NearbyTest'], capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            for name in ('NearbyTest', 'FieldGuideTest'):
+                result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.' + name], capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__ == '__main__':

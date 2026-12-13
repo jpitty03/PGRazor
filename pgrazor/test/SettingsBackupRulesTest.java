@@ -224,9 +224,12 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("transfer.fx",1.5));rejects(v);
         for(int r:new int[]{0,1,2,3}){v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("radius",r));SettingsBackupRules.validate(v);}
         for(Object bad:new Object[]{-1,4,1.5,"2",true}){v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("radius",bad));rejects(v);}
-        v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbySources",7).put("nearbyShow",63).put("nearbyMinIv",100).put("nearbyOverlay",2).put("nearbyOverlayAlpha",50).put("nearbyOverlayTap",2).put("nearbyOverlayW1",130).put("nearbyOverlayH1",166).put("nearbyOverlayW2",292).put("nearbyOverlayH2",52));SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbySources",7).put("nearbyShow",63).put("nearbyTargets","25,415").put("nearbyMinIv",100).put("nearbyOverlay",2).put("nearbyOverlayAlpha",50).put("nearbyOverlayTap",2).put("nearbyOverlayW1",130).put("nearbyOverlayH1",166).put("nearbyOverlayW2",292).put("nearbyOverlayH2",52));SettingsBackupRules.validate(v);
         for(String[] bad:new String[][]{{"nearbySources","8"},{"nearbyShow","64"},{"nearbyMinIv","101"},{"nearbyOverlay","3"},{"nearbyOverlay","-1"},{"nearbyOverlayAlpha","101"},{"nearbyOverlayTap","3"},{"nearbyOverlayW1","4001"},{"nearbyOverlayH2","-1"}}){
             v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put(bad[0],Integer.parseInt(bad[1])));rejects(v);
+        }
+        for(Object bad:new Object[]{"415,415","0","2001","1,25,-1",415}){
+            v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyTargets",bad));rejects(v);
         }
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed",new JSONObject().put("nearbyShow",1.5));rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-overlays",new JSONObject().put("nearby.fx",0.5).put("nearby.fy",0.25));SettingsBackupRules.validate(v);

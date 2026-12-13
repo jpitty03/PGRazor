@@ -15,9 +15,14 @@ final class NearbyResults {
     private static final Pattern DEX = Pattern.compile("#?[0-9]+");
     private final String query;
     private final int dex;
-    private final boolean ending;
+    private final boolean ending, dust;
 
     NearbyResults(String text, boolean ending) {
+        this(text, ending, false);
+    }
+
+    NearbyResults(String text, boolean ending, boolean dust) {
+        this.dust = dust;
         query = fold(text.trim());
         this.ending = ending;
         int id = -1;
@@ -33,6 +38,7 @@ final class NearbyResults {
     }
 
     private boolean matches(NearbyItem item, IntFunction<String> name, long now) {
+        if (dust && (!item.isPokemon() || CatchDust.bonus(item.dexId()) <= 0)) return false;
         if (query.isEmpty()) return true;
         int id = item.kind == NearbyItem.Kind.RAID && item.fort.egg(now) ? 0 : item.dexId();
         if (dex >= 0) return id > 0 && id == dex;

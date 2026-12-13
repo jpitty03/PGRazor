@@ -22,7 +22,11 @@ public final class AccountProfileDataTest {
         File shared=new File(files,"unrelated-game-file"),feed=new File(prefs,"pgrazor-livefeed-session.xml");put(shared);put(feed);
         File defaultPrefs=new File(prefs,"pgrazor-map.xml");put(defaultPrefs);
         File defaultRoutes=new File(new File(files,"pgrazor-gpx-routes-v1"),"route.gpx");put(defaultRoutes);
+        File history=new File(files,"pgrazor-nest-index-v1.bin"),backup=new File(files,history.getName()+".bak"),pending=new File(files,history.getName()+".new");
+        put(history);put(backup);put(pending);
+        File reports=new File(files,"pgrazor-nests-v1.csv");put(reports);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
+        check(!history.exists()&&!backup.exists()&&!pending.exists()&&!reports.exists(),"profile reports and retired sighting files removed");
         AccountProfileStore reloaded=new AccountProfileStore(files);
         check(reloaded.get(a)==null&&reloaded.selected().id.equals(b),"original default can be deleted without reappearing");
         check(!live.exists()&&!defaultPrefs.exists()&&!defaultRoutes.exists(),"original profile data removed");

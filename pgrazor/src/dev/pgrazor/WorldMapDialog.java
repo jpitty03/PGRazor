@@ -80,6 +80,33 @@ public final class WorldMapDialog {
 
     private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
                                     DestinationListener walk,RouteListener route,GpxRoute incoming) {
+        return show(activity, latitude, longitude, listener, walk, route, incoming, null, null);
+    }
+
+    static AlertDialog showGuide(Activity activity, NestCatalog.Report nest, SightingWalk plan) {
+        double lat = nest == null ? Control.engine.latitude : nest.lat;
+        double lon = nest == null ? Control.engine.longitude : nest.lon;
+        return show(activity, lat, lon, (x,y) -> {
+            if (!ready(activity)) return false;
+            Control.teleport(x,y); return true;
+        }, (x,y) -> {
+            if (!ready(activity)) return false;
+            Control.walkTo(x,y); return true;
+        }, plan == null ? null : (points,loop) -> {
+            if (!ready(activity)) return false;
+            try { Control.walkRoute(points,loop); return true; }
+            catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
+        }, plan == null ? null : plan.route(), nest, plan);
+    }
+
+    private static boolean ready(Activity activity) {
+        if (Control.canEnable()) return true;
+        Toast.makeText(activity,"Location adapter is not ready.",Toast.LENGTH_SHORT).show();
+        return false;
+    }
+
+    private static AlertDialog show(Activity activity,double latitude,double longitude,DestinationListener listener,
+                                    DestinationListener walk,RouteListener route,GpxRoute incoming,NestCatalog.Report nest,SightingWalk plan) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = MapTheme.wrap(activity);
@@ -193,6 +220,7 @@ public final class WorldMapDialog {
 
         RouteUi routes = route == null ? null : new RouteUi(activity, ui, map, routeMode, navigation, editor, hint, route);
         if (routes != null) {
+            routes.plan = plan;
             routes.reopen = chosen -> WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, listener, walk, route, chosen);
             routes.teleport = listener;
             routes.onMode = () -> card.setVisibility(!routes.editing && map.hasSelection ? View.VISIBLE : View.GONE);
@@ -219,6 +247,8 @@ public final class WorldMapDialog {
         dialog.setOnShowListener(d -> {
             MapTheme.fullScreen(dialog);
             MapTheme.style(layout);
+            if (nest != null)
+                map.select(nest.lat, nest.lon, nest.place + " · " + NearbyFeeds.get(activity).speciesName(nest.dex), 16);
             if (routes != null) routes.attach(dialog,incoming);
         });
         dialog.show();
@@ -349,6 +379,7 @@ public final class WorldMapDialog {
         final java.util.ArrayDeque<RouteDraft> history=new java.util.ArrayDeque<>();
         RouteDraft draft=RouteDraft.EMPTY;
         RouteDraftStore store;
+        SightingWalk plan;
         AlertDialog parent;
         boolean editing,loading,loaded,closed;
         String saveStatus="";
@@ -444,6 +475,7 @@ public final class WorldMapDialog {
         void updateHint(){
             String detail=loading?"Opening draft…":draft.size()==0?"Tap the map to choose a stop."
                 :draft.size()+" "+(draft.size()==1?"stop":"stops")+" · "+RouteStart.distance(draft.meters)+(draft.loop?" per lap":"");
+            if (draft.size()>0 && plan!=null && draft.name.equals("Nearby walk")) detail+=" · live check";
             hint.setText(saveStatus.isEmpty()?detail:detail+" · "+saveStatus);
         }
         void updateAdd(){add.setEnabled(loaded && map.hasSelection && draft.canAdd());}
@@ -594,7 +626,9 @@ public final class WorldMapDialog {
                     TextView title=(TextView)row.getChildAt(0);
                     RouteDraft bound=draft;
                     String distance=i==0?"Start":RouteStart.distance(draft.leg(i-1,i));
-                    String heading="Stop "+(i+1)+"  ·  "+distance;
+                    SightingWalk.Stop target=plan==null?null:plan.find(draft.lat(i),draft.lon(i));
+                    String name=target==null?"Stop "+(i+1):(i+1)+". "+NearbyFeeds.get(activity).speciesName(target.item.dexId());
+                    String heading=name+"  ·  "+distance;
                     android.text.SpannableString label=new android.text.SpannableString(heading+String.format(Locale.US,"\n%.6f, %.6f",draft.lat(i),draft.lon(i)));
                     label.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),0,heading.length(),0);
                     label.setSpan(new android.text.style.ForegroundColorSpan(MapTheme.muted()),heading.length(),label.length(),0);
@@ -656,6 +690,28 @@ public final class WorldMapDialog {
         /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
         private void walk(double[][] points,boolean looping,int first,int total) {
             if(closed)return;
+            if(plan!=null){
+                NearbyFeeds feeds=NearbyFeeds.get(activity);
+                List<double[]> kept=plan.reachable(feeds.refresh(),points,Control.engine.latitude,Control.engine.longitude,
+                    Control.engine.speedKmh,feeds.show(),feeds.minIv(),System.currentTimeMillis());
+                if(kept.size()!=points.length){
+                    int lost=points.length-kept.size();
+                    String detail=lost+(lost==1?" stop is":" stops are")+" no longer visible or reachable in time. ";
+                    AlertDialog.Builder warning=new AlertDialog.Builder(ui).setTitle("Check your walk")
+                        .setNegativeButton("Back",null);
+                    if(kept.isEmpty())detail+="Go back to Nearby and tap Replan for fresh sightings.";
+                    else{
+                        detail+="Review the remaining "+kept.size()+(kept.size()==1?" stop?":" stops?");
+                        warning.setPositiveButton("Review remaining",(d,i)->{
+                            if(closed)return;
+                            edit(RouteDraft.from(new GpxRoute(draft.name,kept.toArray(new double[0][])),true,looping));
+                            fitDraft();
+                        });
+                    }
+                    present(warning.setMessage(detail).create());
+                    return;
+                }
+            }
             if(listener.onRoute(points,looping)){noteRouteStart(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
         }
         void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
@@ -876,12 +932,13 @@ public final class WorldMapDialog {
             updateSelection(hasSelection);viewportChanged();
         }
         void select(double latitude, double longitude) { select(latitude, longitude, null); }
-        void select(double latitude, double longitude, String name) {
+        void select(double latitude, double longitude, String name) { select(latitude, longitude, name, 14); }
+        void select(double latitude, double longitude, String name, int level) {
             remember();
             placeName = name;
             selectedPoi = null;
             this.latitude = latitude; this.longitude = longitude;
-            zoomScale=1; zoom = 14; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
+            zoomScale=1; zoom = level; centerX = MapProjection.x(longitude); centerY = MapProjection.y(latitude);
             updateSelection(true); viewportChanged();
         }
         void retry() { tiles.clearFailures(); viewportChanged(); }

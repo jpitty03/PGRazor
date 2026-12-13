@@ -47,7 +47,7 @@ def map_icon_assets():
 def tour_assets():
     source = ROOT / 'assets/tours'
     assets = {}
-    for name in ('rallies.json', 'community.json', 'GO-Dex-LICENSE.txt'):
+    for name in ('rallies.json', 'community.json', 'nests.csv', 'GO-Dex-LICENSE.txt'):
         path = source / name
         if not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(source.resolve()):
             raise ValueError('Missing or invalid tour asset: ' + name)
@@ -114,6 +114,8 @@ def main():
     run('java','-cp',BUILD/'tests','dev.pgrazor.FeedSpotsTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/UpdateRules.java',ROOT/'test/UpdateRulesTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.UpdateRulesTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/NestCatalog.java',ROOT/'test/NestCatalogTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.NestCatalogTest',tour_assets()['nests.csv'])
     if args.test_only: return
     version = release_version(ROOT)
     # Fresh outputs prevent a failed compiler from silently reusing old classes.

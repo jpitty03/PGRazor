@@ -64,10 +64,10 @@ final class NearbyDialog {
         private boolean closed;
         private TextView gameStatus, feedStatus, countLine;
         private NearbyResults results = new NearbyResults("", false);
-        private boolean ending;
+        private boolean ending, dust;
         private long session;
         private EditText query;
-        private Button order, filters;
+        private Button order, filters, stardust, targets, targetEdit;
         private ListView list;
         private TextView empty;
         private Button minIvButton, overlayButton, opacityButton, tapButton;
@@ -78,6 +78,7 @@ final class NearbyDialog {
         }
 
         void attach() {
+            feeds.reloadTargets();
             MapTheme.fullScreen(dialog);
             build();
             MapTheme.style(root);
@@ -144,6 +145,24 @@ final class NearbyDialog {
             filters.setOnClickListener(v -> showFilters());
             addButton(tools, filters, dp(84));
             root.addView(tools);
+            LinearLayout actions = line();
+            stardust = button("Stardust");
+            stardust.setOnClickListener(v -> { dust = !dust; changed(); });
+            targets = button("Targets");
+            targets.setOnClickListener(v -> {
+                if (feeds.targetCount() == 0) pickTargets();
+                else { feeds.focus(!feeds.focused()); changed(); }
+            });
+            Button nests = button("Nests"), plan = button("Plan walk");
+            nests.setOnClickListener(v -> NestDialog.show(activity));
+            plan.setOnClickListener(v -> new FieldGuide(activity, ui, children, feeds, results).show());
+            for (Button b : new Button[]{stardust, targets, nests, plan}) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+                if (b != stardust) lp.setMarginStart(dp(6));
+                actions.addView(b, lp);
+            }
+            actions.setPadding(0, 0, 0, dp(6));
+            root.addView(actions);
             root.addView(SettingsUi.divider(ui), -1, dp(1));
 
             list = new ListView(ui);
@@ -178,7 +197,7 @@ final class NearbyDialog {
 
         private void changed() {
             if (closed || list == null) return;
-            results = new NearbyResults(query.getText().toString(), ending);
+            results = new NearbyResults(query.getText().toString(), ending, dust);
             highlight(); render(); list.setSelection(0);
         }
 
@@ -210,6 +229,7 @@ final class NearbyDialog {
             panel.addView(feedStatus);
             panel.addView(new View(ui), 1, dp(12));
             panel.addView(label("iFlowGo and LivePokeMap receive your map location when used. Other players’ reports can differ from what you see.", 13));
+            panel.addView(label("Nests shows dated reports from the release and your own imports. Nearby sightings are never used to infer nests.", 13));
             showPanel("Nearby sources", panel, () -> { gameStatus = feedStatus = null; });
         }
 
@@ -234,9 +254,13 @@ final class NearbyDialog {
             }
             minIvButton = button(""); minIvButton.setOnClickListener(v -> pickMinIv());
             panel.addView(minIvButton);
+            targetEdit = button("");
+            targetEdit.setOnClickListener(v -> pickTargets());
+            panel.addView(targetEdit);
+            panel.addView(label("Save to focus on these Pokémon in Nearby, Nests and the overlay. Tap Targets to switch back. Your list stays saved.", 12));
             Button reset = button("Reset filters");
             reset.setOnClickListener(v -> {
-                feeds.setShow(NearbyItem.SHOW_DEFAULT); feeds.setMinIv(0);
+                feeds.setShow(NearbyItem.SHOW_DEFAULT); feeds.setMinIv(0); feeds.focus(false); dust = false;
                 for (int i = 0; i < checks.length; i++) checks[i].setChecked((feeds.show() & SHOW_BITS[i]) != 0);
                 changed();
             });
@@ -257,7 +281,7 @@ final class NearbyDialog {
             }
             panel.addView(new View(ui), 1, dp(8));
             panel.addView(label("Long-press Overlay to reset its size. Search and sort affect only the list.", 12));
-            showPanel("Nearby filters", panel, () -> { minIvButton = overlayButton = opacityButton = tapButton = null; });
+            showPanel("Nearby filters", panel, () -> { targetEdit = minIvButton = overlayButton = opacityButton = tapButton = null; });
         }
 
         private void highlight() {
@@ -265,10 +289,20 @@ final class NearbyDialog {
             order.setText(ending ? "Ending soon" : "Nearest");
             order.setContentDescription("Sort by " + order.getText() + ". Tap to switch.");
             filters.setText("Filters (" + Integer.bitCount(show) + ")");
+            mark(targets, feeds.focused());
+            targets.setSelected(feeds.focused());
+            targets.setText(feeds.focused() ? "Targets " + feeds.targetCount() : "Targets");
+            targets.setBackground(feeds.focused() ? SettingsUi.accentPill(ui) : MapTheme.buttonBackground(ui));
+            targets.setContentDescription("Target species, " + feeds.targetCount() + " saved, " + (feeds.focused() ? "on" : "off"));
+            mark(stardust, dust);
+            stardust.setSelected(dust);
+            stardust.setContentDescription("Bonus Stardust only, " + (dust ? "on" : "off"));
+            stardust.setBackground(dust ? SettingsUi.accentPill(ui) : MapTheme.buttonBackground(ui));
             mark(order, ending); mark(filters, minIv > 0 || show != NearbyItem.SHOW_DEFAULT);
             filters.setContentDescription("Filters, " + Integer.bitCount(show) + " categories, "
                 + (minIv > 0 ? "minimum IV " + minIv + "%" : "any IV"));
             if (minIvButton == null) return;
+            targetEdit.setText("Edit targets · " + feeds.targetCount() + " saved");
             minIvButton.setText("Minimum IV · " + (minIv <= 0 ? "Any" : minIv + "% or better"));
             mark(minIvButton, minIv > 0);
             boolean overlay = feeds.overlay() != NearbyFeeds.OVERLAY_OFF;
@@ -281,6 +315,12 @@ final class NearbyDialog {
         private static void mark(Button b, boolean on) {
             b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
             b.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        }
+
+        private void pickTargets() {
+            PokemonSpeciesDialog.show(activity, "Nearby targets", "species", Control.NEARBY_TARGET_LIMIT,
+                () -> Control.nearbyTargets, feeds::saveTargets, this::changed, "All species",
+                d -> NearbyDetails.track(children, d));
         }
 
         private void pickMinIv() {
@@ -373,6 +413,9 @@ final class NearbyDialog {
             countLine.setTextColor(stale ? SettingsUi.warn() : MapTheme.muted());
             if (items.isEmpty()) {
                 empty.setText(feeds.show() == 0 ? "Choose a category in Filters."
+                    : (dust || feeds.focused()) && (feeds.show() & NearbyItem.SHOW_POKEMON) == 0 ? "Turn on Pokémon in Filters."
+                    : feeds.focused() && shown.isEmpty() ? "No targets nearby. Tap Targets to show all."
+                    : dust && !shown.isEmpty() ? "No bonus Stardust matches. Tap Stardust to show all."
                     : !shown.isEmpty() ? "No matches. Try another name or number."
                     : !view.items.isEmpty() ? "No results match your filters."
                     : view.state == NearbyController.NativeState.WAITING ? "Waiting for the map…"
@@ -401,7 +444,8 @@ final class NearbyDialog {
                 h.icon.setContentDescription(title); h.fallback.setContentDescription(title);
                 h.title.setText(title);
                 h.title.setAlpha(item.inGame() || !item.isPokemon() ? 1f : 0.85f);
-                h.subtitle.setText(feeds.subtitle(item, now));
+                String extra = item.isPokemon() ? CatchDust.label(item.dexId()) : "";
+                h.subtitle.setText(feeds.subtitle(item, now) + (extra.isEmpty() ? "" : " · " + extra));
                 return h.view;
             }
         }

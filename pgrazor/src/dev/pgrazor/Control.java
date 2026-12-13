@@ -80,6 +80,13 @@ public final class Control {
     // Nearby Pokemon: a read-only list of the wild Pokemon the game has loaded, read natively only while the
     // Nearby view is open and the game is live. Slot 28, "Y1|<session>|<on>"; snapshots come back as
     // "nearby" events, which are not logged.
+    static final int NEARBY_TARGET_LIMIT=2000;
+    static String nearbyTargets="";
+    static void setNearbyTargets(String value){
+        boolean[] damaged={false};
+        String ids=normalizeKeepSpecies(value,damaged);
+        nearbyTargets=damaged[0]?"":ids;
+    }
     static final NearbyController nearby = new NearbyController(new NearbyController.Clock(){
         public long monotonicMs(){return SystemClock.elapsedRealtime();}
         public long unixMs(){return System.currentTimeMillis();}

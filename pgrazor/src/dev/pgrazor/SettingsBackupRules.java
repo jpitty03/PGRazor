@@ -143,6 +143,7 @@ public final class SettingsBackupRules {
         else if(key.equals("minIv"))integer(value,3,key);
         else if(key.equals("myShinies"))bool(value,key);
         else if(key.equals("nearbySources"))integer(value,7,key);
+        else if(key.equals("nearbyTargets")){require(value instanceof String,"Invalid Nearby targets");keepSpecies((String)value);}
         else if(key.equals("nearbyShow"))integer(value,63,key);
         else if(key.equals("nearbyMinIv"))integer(value,100,key);
         else if(key.equals("nearbyOverlay"))integer(value,2,key);

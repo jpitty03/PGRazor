@@ -63,7 +63,7 @@ final class NearbyDetails {
                 if (!detail.isShowing()) return;
                 long time = System.currentTimeMillis();
                 NearbyItem live = NearbyResults.resolve(feeds.view(), session, item, feeds.show(), feeds.minIv(), time);
-                boolean valid = live != null;
+                boolean valid = live != null && feeds.includes(live);
                 map.setEnabled(valid); walk.setEnabled(valid); teleport.setEnabled(valid);
                 if (valid) {
                     String title = feeds.title(live, time);
@@ -109,7 +109,7 @@ final class NearbyDetails {
         detail.show();
     }
 
-    private static void track(List<AlertDialog> children, AlertDialog d) {
+    static void track(List<AlertDialog> children, AlertDialog d) {
         if (children == null || d == null || children.contains(d)) return;
         children.add(d);
         d.getWindow().getDecorView().addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
@@ -207,6 +207,8 @@ final class NearbyDetails {
         if (!d.isEmpty()) sb.append("Distance: ").append(d).append('\n');
         sb.append(String.format(Locale.US, "%.6f, %.6f\n", item.lat, item.lon));
         if (item.isPokemon()) {
+            if (CatchDust.bonus(item.dexId()) > 0)
+                sb.append(CatchDust.label(item.dexId())).append(" per catch (species estimate before boosts, varies by form)\n");
             long end = item.endsAt(now);
             sb.append(end > 0 ? "Leaves the map in " + NearbyFeeds.countdown(end - now) : "Despawn time unknown").append('\n');
             if (item.row != null && item.row.base.encounterId != null) sb.append("Encounter ").append(item.row.base.encounterId);

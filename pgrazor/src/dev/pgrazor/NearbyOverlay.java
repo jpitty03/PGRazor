@@ -167,7 +167,7 @@ final class NearbyOverlay extends LinearLayout {
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')
             .append(Math.round(cellH)).append('/').append(Math.round(iconSize)).append('/').append(Math.round(textSize * 2)).append('|');
         for (NearbyItem i : top) keys.append(i.key()).append('|');
-        if (top.isEmpty()) keys.append(view.state == NearbyController.NativeState.WAITING && view.items.isEmpty() ? "wait" : "none");
+        if (top.isEmpty()) keys.append(feeds.focused() ? "targets" : view.state == NearbyController.NativeState.WAITING && view.items.isEmpty() ? "wait" : "none");
         if (!keys.toString().equals(renderedKeys)) {
             renderedKeys = keys.toString();
             build(top, view, now);
@@ -197,7 +197,7 @@ final class NearbyOverlay extends LinearLayout {
                 empty.setGravity(Gravity.CENTER_VERTICAL); empty.setPadding(dp(2), 0, dp(2), 0);
             }
             empty.setTextColor(MapTheme.muted()); shadow(empty);
-            empty.setText(view.state == NearbyController.NativeState.WAITING && view.items.isEmpty() ? "Waiting for the map…" : "Nothing nearby");
+            empty.setText(feeds.focused() ? "No targets" : view.state == NearbyController.NativeState.WAITING && view.items.isEmpty() ? "Waiting for the map…" : "Nothing nearby");
             list.addView(empty, new LayoutParams(-1, dp(Math.min(cellH, TILE_H))));
             return;
         }

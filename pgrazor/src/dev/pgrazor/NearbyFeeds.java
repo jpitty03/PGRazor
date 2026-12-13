@@ -44,6 +44,11 @@ final class NearbyFeeds {
     private static final int OVERLAY_RETIRED_VERTICAL = 1;
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
+    private static final String KEY_TARGETS = "nearbyTargets";
+    private final java.util.BitSet targets = new java.util.BitSet();
+    private boolean focused;
+    private String lastSelection;
+
     private static NearbyFeeds instance;
 
     static synchronized NearbyFeeds get(Context context) {
@@ -84,10 +89,12 @@ final class NearbyFeeds {
 
     private NearbyFeeds(Context app) {
         this.app = app;
+        reloadTargets();
         // Every feed is always used (no per-feed switches).
         feeds = new Feed[] { new Feed(new IflowNearbyClient()), new Feed(new LivePokeMapFeed(app)) };
         pokemonIcons = new LiveFeedIcons(app);
         worker.execute(() -> {
+            NestStore.retireHistory(app);
             try (InputStream in = PgAssets.open(app, "pgrazor/map-icons/pokemon-names.json")) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
                 byte[] buffer = new byte[4096]; int count;
@@ -103,6 +110,35 @@ final class NearbyFeeds {
     private int readInt(String key, int fallback) {
         try { return prefs().getInt(key, fallback); } catch (ClassCastException e) { return fallback; }
     }
+
+    void reloadTargets() {
+        String value;
+        try { value = prefs().getString(KEY_TARGETS, ""); }
+        catch (ClassCastException damaged) { value = ""; }
+        if (value.equals(lastSelection)) return;
+        loadTargets(value);
+        focus(false);
+    }
+
+    private void loadTargets(String value) {
+        lastSelection = value;
+        Control.setNearbyTargets(value);
+        targets.clear();
+        if (!Control.nearbyTargets.isEmpty())
+            for (String id : Control.nearbyTargets.split(",")) targets.set(Integer.parseInt(id));
+    }
+
+    void saveTargets(String value) {
+        loadTargets(value);
+        prefs().edit().putString(KEY_TARGETS, Control.nearbyTargets).apply();
+        focus(true);
+    }
+
+    void focus(boolean enabled) { focused = enabled && !targets.isEmpty(); }
+    boolean focused() { return focused; }
+    int targetCount() { return targets.cardinality(); }
+    boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
+    boolean includes(NearbyItem item) { return !focused || item.isPokemon() && matches(item.dexId()); }
 
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
@@ -137,6 +173,7 @@ final class NearbyFeeds {
         long now = SystemClock.elapsedRealtime();
         if (lastTickAt != 0 && now - lastTickAt < 900) return;
         lastTickAt = now;
+        reloadTargets();
         Control.nearby.touch();
         Control.leaseMapPoi();
         observe();
@@ -160,7 +197,7 @@ final class NearbyFeeds {
 
     NearbyItem resolve(long token, NearbyItem item) {
         observe();
-        if (!Control.nearby.current(token)) return null;
+        if (!includes(item) || !Control.nearby.current(token)) return null;
         viewAt = 0;
         return NearbyResults.resolve(view(), token, item, show(), minIv(), System.currentTimeMillis());
     }
@@ -168,6 +205,7 @@ final class NearbyFeeds {
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
+        focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
         lastTickAt = 0; view = null;
@@ -215,6 +253,11 @@ final class NearbyFeeds {
         });
     }
 
+    NearbyController.View refresh() {
+        observe(); viewAt = 0;
+        return view();
+    }
+
     /** The combined list (unfiltered), recomputed at most twice a second. */
     NearbyController.View view() {
         long now = SystemClock.elapsedRealtime();
@@ -234,7 +277,7 @@ final class NearbyFeeds {
         List<NearbyItem> out = new ArrayList<>();
         for (NearbyItem item : v.items) {
             NearbyItem kept = NearbyItem.filter(item, show, minIv, now);
-            if (kept != null) out.add(kept);
+            if (kept != null && includes(kept)) out.add(kept);
         }
         return out;
     }
@@ -308,7 +351,7 @@ final class NearbyFeeds {
     }
 
     /** A species sprite cropped to a square around its drawn pixels (small margin kept), so it fills its icon. */
-    private Bitmap sprite(int dex) {
+    Bitmap sprite(int dex) {
         if (dex <= 0) return null;
         Bitmap cached = trimmedSprites.get(dex);
         if (cached != null) return cached;
