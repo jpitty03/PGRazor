@@ -26,7 +26,7 @@
 
 - **Auto-walk** can resume an interrupted Nearby, GPX or World Map walk at its next stop during the same session. Review the distance first, then choose Resume or Forget. Returning to the app keeps you stationary.
 
-- **Feeds → Nests** and **Nearby → Nests** automatically check for a shared GPX list and keep the last valid copy offline. Expired reports disappear automatically. Open a personal nest GPX or send an ordinary GPX to the map builder. See [publishing nest reports](docs/NESTS.md).
+- **Feeds → Nests** and **Nearby → Nests** automatically check for a shared GPX list and keep the last valid copy offline. Expired reports disappear automatically. The Nests status line also shows the published list's date beside its update status, so an older saved copy is easy to spot. Open a personal nest GPX or send an ordinary GPX to the map builder. See [publishing nest reports](docs/NESTS.md).
 - Maintainers can prepare the [release list](docs/NESTS.md) with an offline editor. Builds check the file with the same reader used on Android.
 - **Nearby → Targets** saves a species list for the overlay, Nests and walk planning. Combine it with **Stardust** to find species with an estimated catch bonus.
 - **Plan walk** builds a 5, 10 or 20 minute itinerary from filtered sightings. Choose nearest first or estimated Stardust per second. Review the route on the World Map before walking.

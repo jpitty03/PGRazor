@@ -201,7 +201,8 @@ final class NestDialog extends BaseAdapter {
         if (!busy) {
             status.setTextColor(store.notice.isEmpty() ? MapTheme.muted() : SettingsUi.warn());
             status.setText(!store.notice.isEmpty() ? store.notice : rows.size() + " shown  ·  " + bundled + " published  ·  "
-                + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : "") + "\n" + directory.status);
+                + personal + " imported" + (feeds.focused() ? "  ·  Targets on" : "") + "\n"
+                + NestCatalog.freshnessLabel(directory.edition == null ? 0 : directory.edition.published, directory.status));
         }
         empty.setText(bundled + personal == 0 ? "No current nest reports.\nNew reports appear here automatically."
             : feeds.focused() ? "No matching reports. Check Targets in Nearby." : "No matching reports. Try another search or filter.");

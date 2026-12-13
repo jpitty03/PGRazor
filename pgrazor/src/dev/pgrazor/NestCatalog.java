@@ -5,6 +5,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.DateTimeException;
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -30,6 +31,8 @@ final class NestCatalog {
     private static final Pattern DEX = Pattern.compile("[1-9][0-9]{0,3}");
     private static final DateTimeFormatter UTC = DateTimeFormatter.ofPattern("uuuu-MM-dd'T'HH:mm[:ss]'Z'", Locale.US)
         .withResolverStyle(ResolverStyle.STRICT);
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("uuuu-MM-dd", Locale.US)
+        .withResolverStyle(ResolverStyle.STRICT).withZone(ZoneOffset.UTC);
 
     static final class Report {
         final int dex;
@@ -73,6 +76,16 @@ final class NestCatalog {
         if (text == null) throw new IOException("Missing report time.");
         try { return LocalDateTime.parse(text, UTC).toInstant(ZoneOffset.UTC).toEpochMilli(); }
         catch (DateTimeException | ArithmeticException bad) { throw new IOException("Use UTC times like YYYY-MM-DDTHH:mmZ."); }
+    }
+
+    /** Status line for the published list: its publication date (UTC) beside the publisher status, so a stale saved copy never looks fresh. */
+    static String freshnessLabel(long publishedMs, String status) {
+        String tail = status == null ? "" : status.trim();
+        if (publishedMs <= 0) return tail;
+        try {
+            String when = DAY.format(Instant.ofEpochMilli(publishedMs));
+            return tail.isEmpty() ? "Published list · " + when : "Published list · " + when + " · " + tail;
+        } catch (DateTimeException | ArithmeticException bad) { return tail; }
     }
 
     private static String label(String text, String field) throws IOException {

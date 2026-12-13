@@ -117,6 +117,11 @@ public final class NestCatalogTest {
         check(NestCatalog.visible(release,incoming,NOW).get(0).bundled,"release wins exact overlap");
         check(NestCatalog.visible(release,incoming,r.expires).isEmpty(),"expiry");
         check(NestCatalog.visible(release,Collections.emptyList(),r.expires-1).size() == 1,"clearing keeps release");
+        check(NestCatalog.freshnessLabel(first.published,"Up to date").equals("Published list · 2026-12-02 · Up to date"),"freshness shows publication date");
+        check(NestCatalog.freshnessLabel(0,"Up to date").equals("Up to date"),"freshness without published list is status only");
+        check(NestCatalog.freshnessLabel(first.published,null).equals("Published list · 2026-12-02"),"freshness without status");
+        check(NestCatalog.freshnessLabel(0,null).isEmpty(),"freshness empty");
+        check(NestCatalog.freshnessLabel(first.published,"  Saved copy  ").equals("Published list · 2026-12-02 · Saved copy"),"freshness trims status");
         Edition actual = Edition.update(Files.readAllBytes(Paths.get(args[0])),null,System.currentTimeMillis());
         System.out.println(checks + " nest GPX checks passed. Release list validated (" + actual.reports.size() + " reports).");
     }
