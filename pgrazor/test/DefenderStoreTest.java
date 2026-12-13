@@ -5,6 +5,47 @@ import java.nio.file.Files;
 import org.json.JSONObject;
 
 public class DefenderStoreTest {
+    private static void requestLifecycle(GymBattleRequest source,long now) throws Exception {
+        String cancel=GymBattleRequest.newCancellation();
+        GymBattleRequest limited=source.share(GymBattleRequest.HOUR,false,cancel);
+        String text="Gym battle request\n"+limited.code();
+        GymBattleRequest r=GymBattleRequest.parse(text,now+1);
+        if(r.placed!=0||r.json().has("gym")||r.json().has("id")||r.json().has("cancel")||text.contains(cancel)
+            ||r.expires!=now+GymBattleRequest.HOUR||!r.name.equals(source.name))throw new AssertionError(r.json());
+        GymBattleRequest detailed=source.share(GymBattleRequest.TTL,true,GymBattleRequest.newCancellation());
+        if(GymBattleRequest.parse(detailed.code(),now).placed!=source.placed)throw new AssertionError("placement missing");
+        GymRequestBook inbox=new GymRequestBook("[]","[]","{}",now);
+        inbox.remember(r,cancel,now);
+        try{inbox.remember(detailed,cancel,now);throw new AssertionError("mismatched cancellation");}
+        catch(IllegalArgumentException expected){}
+        JSONObject draft=inbox.outgoing.getJSONObject(0);
+        if(draft.has("gym")||draft.has("lat")||draft.has("lon")||draft.has("at"))throw new AssertionError("extra private data");
+        String mixed=new org.json.JSONArray().put(new JSONObject(draft.toString()).put("cancel","bad")).put(draft).toString();
+        if(new GymRequestBook("[]",mixed,"{}",now).outgoing.length()!=1)throw new AssertionError("damaged draft");
+        if(!inbox.receive(r,now)||inbox.receive(r,now)||!inbox.receive(detailed,now))throw new AssertionError("duplicate");
+        if(inbox.cancel(GymBattleRequest.newCancellation(),now))throw new AssertionError("unrelated cancellation");
+        inbox=new GymRequestBook(inbox.received.toString(),inbox.outgoing.toString(),"{}",now+1);
+        if(!inbox.cancel("Cancel request\n"+inbox.outgoing.getJSONObject(0).getString("cancel"),now+2)
+            ||inbox.received.length()!=1||inbox.cancel(cancel,now+3))throw new AssertionError("cancel after restart");
+        inbox=new GymRequestBook(inbox.received.toString(),inbox.outgoing.toString(),inbox.hidden.toString(),now+4);
+        try{inbox.receive(r,now+4);throw new AssertionError("cancelled request resurrected");}catch(IllegalArgumentException expected){}
+        if(!inbox.remove(detailed,now+5)||inbox.received.length()!=0)throw new AssertionError("dismiss");
+        if(new GymRequestBook("[]",inbox.outgoing.toString(),inbox.hidden.toString(),now+GymBattleRequest.TTL)
+            .outgoing.length()!=0)throw new AssertionError("expired cancellation retained");
+        for(String bad:new String[]{text+"\n"+cancel,text+"\n"+text,"PGRazorGym/2/!","PGRazorGym/9/test",
+                text+new String(new char[GymBattleRequest.MAX_TEXT]),limited.code().replace("Gym/2/","Gym/1/")}){
+            try{GymBattleRequest.parse(bad,now);throw new AssertionError("ambiguous or malformed code");}
+            catch(IllegalArgumentException|org.json.JSONException expected){}
+        }
+        try{GymBattleRequest.parse(text,r.expires);throw new AssertionError("expiry boundary");}catch(IllegalArgumentException expected){}
+        try{GymBattleRequest.parse(text,now-1);throw new AssertionError("future");}catch(IllegalArgumentException expected){}
+        try{inbox.receive(r,r.expires);throw new AssertionError("expired while previewing");}catch(IllegalArgumentException expected){}
+        GymRequestBook full=new GymRequestBook("[]","[]","{}",now);
+        for(int i=0;i<GymBattleRequest.LIMIT;i++)full.receive(source.share(GymBattleRequest.HOUR,false,GymBattleRequest.newCancellation()),now);
+        try{full.receive(r,now);throw new AssertionError("overflow replaced inbox");}catch(IllegalArgumentException expected){}
+        if(full.received.length()!=GymBattleRequest.LIMIT)throw new AssertionError("inbox size");
+        System.out.println("PASS gym requests: private fields, opt-in time, legacy reads, expiry, duplicates, capacity, cancel and replay");
+    }
     public static void main(String[] args) throws Exception {
         File dir=Files.createTempDirectory("defender-test").toFile(), file=new File(dir,"placements.json");
         try{
@@ -35,6 +76,15 @@ public class DefenderStoreTest {
             GymBattleRequest request=GymBattleRequest.create(placed,at-1,now);
             GymBattleRequest received=GymBattleRequest.parse("Please battle this gym\n"+request.code(),now);
             JSONObject shared=received.json();
+            requestLifecycle(request,now);
+            try{
+                GymBattleRequest.create(new JSONObject(placed.toString()).put("species",25.5),at-1,now);
+                throw new AssertionError("fractional species accepted");
+            }catch(IllegalArgumentException|org.json.JSONException expected){}
+            try{
+                GymBattleRequest.create(new JSONObject(placed.toString()).put("name","Gym\nSecond line"),at-1,now);
+                throw new AssertionError("multiline gym name accepted");
+            }catch(IllegalArgumentException|org.json.JSONException expected){}
             if(shared.has("id")||!GymBattleRequest.within(shared,12.31,45.60,5)||GymBattleRequest.within(shared,13.30,45.60,5))throw new AssertionError(shared);
             org.json.JSONArray inbox=GymBattleRequest.update(new org.json.JSONArray(),received,now);
             if(GymBattleRequest.update(inbox,received,now).length()!=1||

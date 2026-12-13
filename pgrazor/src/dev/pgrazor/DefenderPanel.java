@@ -3,24 +3,18 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.Intent;
-import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.Iterator;
-import java.util.Locale;
-import org.json.JSONArray;
 import org.json.JSONObject;
 
 final class DefenderPanel {
@@ -33,6 +27,7 @@ final class DefenderPanel {
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<Runnable> clocks=new ArrayList<>();
     private final long install;
+    private final GymRequestDialog requests;
     private JSONObject shown;
     private long nextRead;
     private boolean waitingForMap;
@@ -48,7 +43,9 @@ final class DefenderPanel {
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         install=installed;
         body=column(ui);int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
-        button(body,"Received battle requests",this::requests);
+        requests=new GymRequestDialog(a,ui,install);
+        button(body,"Received battle requests",()->requests.open(false));
+        button(body,"My cancellation codes",()->requests.open(true));
         status=text(body);rows=column(ui);body.addView(rows);total=text(body);
     }
     private void open(){
@@ -72,9 +69,9 @@ final class DefenderPanel {
         }catch(Exception error){status.setText("Could not read defender inventory.");}
         handler.postDelayed(this,1000);
     }};
-    private static LinearLayout column(Context c){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);return v;}
-    private static TextView text(LinearLayout v){TextView t=new TextView(v.getContext());v.addView(t);return t;}
-    private static void button(LinearLayout v,String label,Runnable action){
+    static LinearLayout column(Context c){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);return v;}
+    static TextView text(LinearLayout v){TextView t=new TextView(v.getContext());v.addView(t);return t;}
+    static void button(LinearLayout v,String label,Runnable action){
         Button b=new Button(v.getContext());b.setAllCaps(false);b.setText(label);v.addView(b);b.setOnClickListener(w->action.run());
     }
     private static String species(JSONObject row){int dex=row.optInt("species");return ShundoSniper.speciesName(dex,"#"+dex);}
@@ -98,7 +95,7 @@ final class DefenderPanel {
             TextView clock=text(info);
             clocks.add(()->clock.setText(DefenderStore.timer(row,install,System.currentTimeMillis())));
             if(CooldownState.valid(row.optDouble("lat"),row.optDouble("lon")))
-                button(info,"Share battle request",()->share(id,row));
+                button(info,"Share battle request",()->requests.share(id,row));
             else text(info).setText("Sharing available when gym coordinates are known.");
         }
         clocks.add(()->{
@@ -107,64 +104,5 @@ final class DefenderPanel {
                 +" coins from known ages, before any coins already received.");
         });
         MapTheme.style(rows);
-    }
-    private void share(String id,JSONObject row){
-        try{
-            GymBattleRequest r=DefenderStore.request(activity,id,install,System.currentTimeMillis());
-            String message="Gym battle request: "+species(row)+" at "+gym(row)+"\nTime defending when shared: "
-                +DefenderStore.age(r.placed,install,r.reported)+"\nhttps://maps.google.com/?q="+r.lat+","+r.lon+"\n"+r.code();
-            Intent intent=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,message);
-            activity.startActivity(Intent.createChooser(intent,"Share gym battle request"));
-        }catch(IllegalArgumentException stale){Toast.makeText(activity,stale.getMessage(),Toast.LENGTH_SHORT).show();}
-        catch(Exception unavailable){Toast.makeText(activity,"Could not share this gym request.",Toast.LENGTH_SHORT).show();}
-    }
-    private void requests(){
-        LinearLayout pane=column(ui);int pad=MapTheme.dp(ui,16);pane.setPadding(pad,pad,pad,pad);
-        SharedPreferences prefs=AccountProfiles.preferences(activity,"gym-battle-requests");
-        EditText input=new EditText(ui);input.setHint("Paste a shared PGRazor gym request");pane.addView(input);
-        final double[] radius={5};
-        TextView report=new TextView(ui),list=new TextView(ui);
-        Runnable render=()->{
-            try{
-                JSONArray old=new JSONArray(prefs.getString("rows","[]"));
-                JSONArray records=GymBattleRequest.update(old,null,System.currentTimeMillis());
-                if(records.length()!=old.length())prefs.edit().putString("rows",records.toString()).apply();
-                boolean located=Control.locationKnown();
-                if(!located&&radius[0]>0){list.setText("Waiting for location. Choose All to see received requests.");return;}
-                StringBuilder result=new StringBuilder();
-                for(int i=0;i<records.length();i++){
-                    JSONObject r=records.getJSONObject(i);
-                    double lat=Control.currentLatitude(),lon=Control.currentLongitude();
-                    if(radius[0]>0&&!GymBattleRequest.within(r,lat,lon,radius[0]))continue;
-                    if(result.length()>0)result.append("\n\n");
-                    result.append(gym(r)).append(" · ").append(species(r));
-                    if(located)result.append(String.format(Locale.US," · %.1f km",CooldownState.distance(lat,lon,r.getDouble("lat"),r.getDouble("lon"))));
-                    result.append("\n").append(r.getDouble("lat")).append(", ").append(r.getDouble("lon"))
-                        .append("\nDefending when shared: ").append(DefenderStore.age(r.getLong("at"),1,r.getLong("reported")))
-                        .append("\nReported ").append(new Date(r.getLong("reported")));
-                }
-                list.setText(result.length()==0?"No received requests in this area.":result.toString());
-            }catch(Exception e){report.setText("Could not read saved requests.");}
-        };
-        button(pane,"Add request",()->{
-            try{
-                long now=System.currentTimeMillis();GymBattleRequest r=GymBattleRequest.parse(input.getText().toString(),now);
-                JSONArray updated=GymBattleRequest.update(new JSONArray(prefs.getString("rows","[]")),r,now);
-                prefs.edit().putString("rows",updated.toString()).apply();input.setText("");report.setText("Request saved for up to 24 hours.");render.run();
-            }catch(Exception e){report.setText("Invalid or expired gym request.");}
-        });
-        pane.addView(report);
-        String[] choices={"1 km","5 km","20 km","All"};double[] distances={1,5,20,0};
-        android.widget.Spinner filter=new android.widget.Spinner(ui);
-        filter.setAdapter(new android.widget.ArrayAdapter<>(ui,android.R.layout.simple_spinner_dropdown_item,choices));
-        filter.setSelection(1);pane.addView(filter);
-        filter.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(android.widget.AdapterView<?> p,android.view.View v,int i,long id){radius[0]=distances[i];render.run();}
-            public void onNothingSelected(android.widget.AdapterView<?> p){}
-        });
-        pane.addView(list);list.setTextIsSelectable(true);render.run();
-        ScrollView scroll=new ScrollView(ui);scroll.addView(pane);
-        AlertDialog d=new AlertDialog.Builder(ui).setTitle("Received battle requests").setView(scroll).setPositiveButton("Done",null).create();
-        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{MapTheme.style(pane);MapTheme.styleButtons(d);});d.show();
     }
 }

@@ -74,7 +74,7 @@ final class DefenderStore {
         JSONObject row=store.saved.optJSONObject(id);
         if(row==null)throw new IllegalArgumentException("This defender has returned.");
         long seen=Math.max(store.lastInventory,row.optLong("confirmed"));
-        if(seen<=0||now-seen>120_000L)throw new IllegalArgumentException("Wait for a fresh defender read before sharing.");
+        if(seen<=0||seen>now||now-seen>120_000L)throw new IllegalArgumentException("Wait for a fresh defender read before sharing.");
         return GymBattleRequest.create(row,install,seen);
     }
 

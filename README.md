@@ -84,3 +84,7 @@ Original PGRazor source is available under the [MIT License](LICENSE). Third-par
 With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** starts enabled for hand throws and Auto Throw. If you run out, your regular list still applies. Switch it off to use that list for raids too. Auto-Raid has separate berry controls.
 
 **Unreleased:** Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport.
+
+From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. Placement time is optional. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
+
+Paste a request in **Received battle requests** to review it before saving. Reports are unverified. To cancel, find the same request reference under **My cancellation codes** and send its code to the recipients. Each recipient must paste it and tap **Check code** to remove the request. This leaves the original chat message intact. Older requests still expire after 24 hours and have no cancellation code.
