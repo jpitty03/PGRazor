@@ -148,6 +148,8 @@ public final class WorldMapDialog {
         Button save = action(actions, "Save favorite"), jump = action(actions, "Teleport");
         save.setContentDescription("Save to Favorites");
         Button walkHere = walk == null ? null : action(actions, "Walk");
+        Button detour=action(actions,"Detour");
+        detour.setVisibility(View.GONE);
         card.setVisibility(View.GONE);
 
         TextView hint = label(ui, "", 13);
@@ -207,7 +209,16 @@ public final class WorldMapDialog {
             routes.plan = plan;
             routes.reopen = chosen -> WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, listener, walk, route, chosen);
             routes.teleport = listener;
-            routes.onMode = () -> card.setVisibility(!routes.editing && map.hasSelection ? View.VISIBLE : View.GONE);
+            View manage=icon(navigation,MenuIcon.AUTOWALK,"Manage walk");
+            manage.setOnClickListener(v -> routes.walkEdit=WalkEditDialog.show(ui,null,routes::refresh));
+            detour.setOnClickListener(v -> routes.addDetour());
+            routes.onMode = () -> {
+                card.setVisibility(!routes.editing && map.hasSelection ? View.VISIBLE : View.GONE);
+                manage.setVisibility(routes.userWalk?View.VISIBLE:View.GONE);
+                detour.setVisibility(routes.userWalk?View.VISIBLE:View.GONE);
+                String label=routes.userWalk?"Save":"Save favorite";
+                if(!label.contentEquals(save.getText()))save.setText(label);
+            };
         }
         map.onSelection = () -> {
             details.setVisibility(map.selectedPoi == null ? View.GONE : View.VISIBLE);
@@ -354,7 +365,8 @@ public final class WorldMapDialog {
         final View mode,navigation;
         final LinearLayout editor,tools,options;
         final Button add,undo,stops,start,clear,gpx,nearest,focus;
-        boolean sorting;
+        boolean sorting,userWalk;
+        AlertDialog walkEdit;
         Runnable onMode;
         final TextView hint;
         final CheckBox loop;
@@ -389,8 +401,13 @@ public final class WorldMapDialog {
                 if(closed||editing)return;
                 refresh();
                 if(walked!=null){
-                    double[] point=walked.points[map.routeVisited];
-                    map.focusStop(point[0],point[1]);
+                    if(!map.detours.isEmpty()){
+                        MotionEngine.Detour d=map.detours.get(0);
+                        map.focusStop(d.lat,d.lon);
+                    }else{
+                        double[] point=walked.points[map.routeVisited];
+                        map.focusStop(point[0],point[1]);
+                    }
                 }
             });
             tools=new LinearLayout(ui);editor.addView(tools);
@@ -487,6 +504,8 @@ public final class WorldMapDialog {
                 }
                 if(walked!=null)hint.setText(progress.userWalk?AutoWalkDialog.progressText(progress):walkedText(progress));
             }
+            userWalk=walked!=null&&progress.userWalk;
+            map.setDetours(userWalk?progress.detours:Collections.emptyList());
             editor.setVisibility(editing || walked!=null?View.VISIBLE:View.GONE);
             tools.setVisibility(editing?View.VISIBLE:View.GONE);
             options.setVisibility(editing?View.VISIBLE:View.GONE);
@@ -503,6 +522,14 @@ public final class WorldMapDialog {
         private String walkedText(MotionEngine.RouteProgress progress){
             int done=progress.looping?progress.visited:progress.next-1;
             return done+" of "+progress.numberedTotal+" stops done · next stop "+progress.next+" · "+RouteStart.distance(progress.remainingMeters)+" left";
+        }
+        void addDetour(){
+            if(closed||editing||!map.hasSelection)return;
+            MotionEngine.Detour pin=new MotionEngine.Detour(map.latitude,map.longitude,map.placeName);
+            walkEdit=WalkEditDialog.show(ui,pin,()->{
+                if(closed)return;
+                map.clearPin();refresh();
+            });
         }
         void addStop(){
             if(!loaded||!map.hasSelection)return;
@@ -701,7 +728,7 @@ public final class WorldMapDialog {
             }
             if(listener.onRoute(points,looping)){Control.engine.numberRoute(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
         }
-        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
+        void close() {closed=true;if(walkEdit!=null)walkEdit.dismiss();ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
     }
 
     private static final class MapView extends View {
@@ -740,6 +767,8 @@ public final class WorldMapDialog {
         /** For a route being walked: stops before this index are done; -1 for a draft. Labels: shown stop numbers. */
         private int routeVisited = -1;
         private long projectedGeneration;
+        private List<MotionEngine.Detour> detours=Collections.emptyList();
+        private String[] detourLabels=new String[0];
         private int[] routeLabels;
         private volatile boolean closed;
         private double centerX, centerY, latitude, longitude;
@@ -954,6 +983,13 @@ public final class WorldMapDialog {
             latitude=MapProjection.latitude(bounds.centerY);longitude=MapProjection.longitude(bounds.centerX);
             updateSelection(false);viewportChanged();
         }
+        void setDetours(List<MotionEngine.Detour> visits){
+            if(detours==visits)return;
+            detours=visits;
+            detourLabels=new String[visits.size()];
+            for(int i=0;i<visits.size();i++)detourLabels[i]="D"+(i+1);
+            invalidate();
+        }
         void setRoute(RouteDraft draft) {
             if(displayedDraft==draft)return;
             displayedDraft=draft;routeLoop=draft.loop;
@@ -1121,6 +1157,43 @@ public final class WorldMapDialog {
         private float projectX(double lon){return (float)(getWidth()/2.0+MapProjection.deltaX(MapProjection.x(lon),centerX)*world());}
         private float projectY(double lat){return (float)(getHeight()/2.0+(MapProjection.y(lat)-centerY)*world());}
 
+        private void drawLeg(Canvas canvas,double x0,double y0,double x1,double y1,double pixels){
+            double start=getWidth()/2.0+MapProjection.deltaX(x0,centerX)*pixels;
+            double end=start+MapProjection.deltaX(x1,x0)*pixels;
+            double startY=getHeight()/2.0+(y0-centerY)*pixels;
+            double endY=getHeight()/2.0+(y1-centerY)*pixels;
+            if(Math.max(startY,endY)<0||Math.min(startY,endY)>getHeight())return;
+            int first=(int)Math.ceil(-Math.max(start,end)/pixels),last=(int)Math.floor((getWidth()-Math.min(start,end))/pixels);
+            for(int repeat=first;repeat<=last&&repeat<first+32;repeat++)
+                canvas.drawLine((float)(start+repeat*pixels),(float)startY,(float)(end+repeat*pixels),(float)endY,paint);
+        }
+
+        private void drawDetours(Canvas canvas,boolean markers,double pixels,float radius){
+            if(detours.isEmpty()||routeVisited<0||routeVisited>=route.size())return;
+            double x=MapProjection.x(Control.engine.longitude),y=MapProjection.y(Control.engine.latitude);
+            int amber=Color.rgb(177,85,8);
+            paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(Math.max(3,tileSize/70f));
+            for(int i=0;i<detours.size();i++){
+                MotionEngine.Detour d=detours.get(i);
+                double dx=MapProjection.x(d.lon),dy=MapProjection.y(d.lat);
+                if(markers){
+                    float left=projectX(d.lon),top=projectY(d.lat);
+                    paint.setColor(Color.WHITE);canvas.drawCircle(left,top,radius+2,paint);
+                    paint.setColor(amber);canvas.drawCircle(left,top,radius,paint);
+                    paint.setTextAlign(Paint.Align.CENTER);paint.setColor(Color.WHITE);
+                    paint.setTextSize(radius*(i>=9?.79f:.98f));
+                    canvas.drawText(detourLabels[i],left,top-(paint.ascent()+paint.descent())/2,paint);
+                }else{
+                    paint.setColor(amber);drawLeg(canvas,x,y,dx,dy,pixels);
+                }
+                x=dx;y=dy;
+            }
+            if(!markers){
+                double[] point=route.get(routeVisited);
+                drawLeg(canvas,x,y,point[0],point[1],pixels);
+            }
+        }
+
         /** Each segment takes the shortest horizontal wrap, splitting at the dateline when needed. */
         private void drawRoute(Canvas canvas,boolean markers) {
             if(route.isEmpty() || getWidth()<=0 || getHeight()<=0)return;
@@ -1137,14 +1210,8 @@ public final class WorldMapDialog {
                 double y=getHeight()/2.0+(point[1]-centerY)*pixels;
                 if(!markers && i>0) {
                     double[] previous=route.get(i-1);
-                    double previousX=previous[0];
-                    double start=getWidth()/2.0+MapProjection.deltaX(previousX,centerX)*pixels;
-                    double end=start+MapProjection.deltaX(pointX,previousX)*pixels;
-                    double startY=getHeight()/2.0+(previous[1]-centerY)*pixels;
-                    int first=(int)Math.ceil(-Math.max(start,end)/pixels),last=(int)Math.floor((getWidth()-Math.min(start,end))/pixels);
-                    if(Math.max(startY,y)<0||Math.min(startY,y)>getHeight())continue;
                     paint.setColor(routeVisited>=0&&i<=routeVisited?Color.rgb(154,160,166):Color.rgb(25,103,190));
-                    for(int repeat=first;repeat<=last && repeat<first+32;repeat++)canvas.drawLine((float)(start+repeat*pixels),(float)startY,(float)(end+repeat*pixels),(float)y,paint);
+                    drawLeg(canvas,previous[0],previous[1],pointX,point[1],pixels);
                 }
                 if(markers) {
                     int first=(int)Math.ceil((-radius-x)/pixels),last=(int)Math.floor((getWidth()+radius-x)/pixels);
@@ -1166,6 +1233,7 @@ public final class WorldMapDialog {
                     }
                 }
             }
+            drawDetours(canvas,markers,pixels,radius);
             canvas.restoreToCount(saved);
         }
 

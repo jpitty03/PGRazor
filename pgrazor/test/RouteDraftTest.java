@@ -29,6 +29,17 @@ public final class RouteDraftTest {
         return result;
     }
     private static void comparison(){
+        MotionEngine engine=new MotionEngine();
+        engine.position(0,0);engine.walkUserRoute(new double[][]{{0,.01}},false);
+        MotionEngine.RouteProgress walk=engine.routeProgress();
+        MotionEngine.Detour a=new MotionEngine.Detour(0,.009,"A");
+        MotionEngine.Detour b=new MotionEngine.Detour(0,.001,"B");
+        MotionEngine.Detour repeated=new MotionEngine.Detour(0,.001,"C");
+        java.util.List<MotionEngine.Detour> queue=new java.util.ArrayList<>(Arrays.asList(a,b,repeated));
+        double via=walk.metersToRejoin(0,0,queue);
+        check(RouteComparison.shorten(queue,0,0,walk)&&queue.get(2)==a,"fixed-end detour order");
+        check(walk.metersToRejoin(0,0,queue)<via&&queue.containsAll(Arrays.asList(a,b,repeated)),"preserve repeated names");
+        check(!RouteComparison.shorten(queue,0,0,walk)&&engine.routeProgress().detours.isEmpty(),"preview leaves route alone");
         double[][] points={{0,-.001},{0,.0004},{0,.002},{0,-.007},{0,.004}};
         RouteDraft draft=RouteDraft.from(new GpxRoute("East and west",points),true,false);
         RouteComparison plan=new RouteComparison(draft,0,0);

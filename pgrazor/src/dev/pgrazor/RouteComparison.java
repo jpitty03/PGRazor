@@ -62,10 +62,28 @@ final class RouteComparison {
      * Bound the search window on long GPX traces and keep working storage linear in the stop count. */
     private RouteDraft refine(RouteDraft seed){
         double[][] p=seed.route().points();
-        int n=p.length,first=seed.loop?1:0;
+        boolean changed=refine(p,new double[]{lat,lon},seed.loop?1:0,seed.loop?p[0]:null);
+        return changed?ordered(seed,p):seed;
+    }
+
+    /** Detours have a fixed destination. Preserve names even for repeated coordinates. */
+    static boolean shorten(List<MotionEngine.Detour> visits,double lat,double lon,MotionEngine.RouteProgress walk){
+        if(visits.size()<2)return false;
+        double[][] points=new double[visits.size()][];
+        for(int i=0;i<points.length;i++){
+            MotionEngine.Detour d=visits.get(i);
+            points[i]=new double[]{d.lat,d.lon,i};
+        }
+        if(!refine(points,new double[]{lat,lon},0,new double[]{walk.rejoinLat,walk.rejoinLon}))return false;
+        List<MotionEngine.Detour> old=new ArrayList<>(visits);
+        for(int i=0;i<points.length;i++)visits.set(i,old.get((int)points[i][2]));
+        return true;
+    }
+
+    private static boolean refine(double[][] p,double[] origin,int first,double[] endPoint){
+        int n=p.length;
         int passes=Math.min(MAX_PASSES,Math.max(2,MAX_PAIRS/n/n));
         int window=Math.max(1,MAX_PAIRS/passes/n);
-        double[] origin={lat,lon};
         boolean changed=false;
         for(int pass=0;pass<passes;pass++){
             boolean moved=false;
@@ -74,7 +92,7 @@ final class RouteComparison {
                 double incoming=distance(a,p[i]),gain=EPSILON;
                 int end=i;
                 for(int j=i+1;j<n&&j<=i+window;j++){
-                    double[] b=j+1<n?p[j+1]:seed.loop?p[0]:null;
+                    double[] b=j+1<n?p[j+1]:endPoint;
                     double saved=incoming-distance(a,p[j]);
                     if(b!=null)saved+=distance(p[j],b)-distance(p[i],b);
                     if(saved>gain){gain=saved;end=j;}
@@ -88,7 +106,7 @@ final class RouteComparison {
             if(!moved)break;
             changed=true;
         }
-        return changed?ordered(seed,p):seed;
+        return changed;
     }
 
     static String duration(double meters,double kmh){

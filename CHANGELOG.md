@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **World Map → Detour** adds one-time visits to an active walk and rejoins the next original stop. **Manage walk** can shorten, reorder or remove visits and stop a loop after the current lap. The route library and draft stay unchanged.
+
 - **Auto-walk → Preview** compares walking orders for loaded nearby stops and gyms. Planning runs off the UI thread. Start now uses the available stops when fewer than requested are loaded, and checks for changed locations before walking.
 
 - **Live walk progress** shows the next stop, distance and estimated time left in the movable status overlay and World Map. Loop walks count a lap on returning to the first stop. **Next stop** centers the map without changing your walk.

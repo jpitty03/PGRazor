@@ -1,4 +1,9 @@
 import dev.pgrazor.MotionEngine;
+import dev.pgrazor.MotionEngine.Detour;
+import dev.pgrazor.MotionEngine.RouteProgress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import dev.pgrazor.AutoWalkPlanner;
 
 /** Real-engine loop behaviour and pure planner validation; no Android dependencies. */
@@ -241,6 +246,75 @@ public class AutoWalkTest {
         System.out.println("PASS: interrupted walks, repeated stops, replacement, loops, stale actions, 5000-stop resume");
     }
 
+    static void testDetours(){
+        MotionEngine e=at(0,0);
+        double[][] original={{0,0},{0,DEG},{0,DEG},{0,2*DEG}};
+        e.walkUserRoute(original,false);
+        RouteProgress base=e.routeProgress();
+        Detour west=new Detour(0,-DEG,"West"),east=new Detour(0,.5*DEG,"East");
+        ArrayList<Detour> visits=new ArrayList<>(Arrays.asList(west,east));
+        near(base.metersToRejoin(0,0,visits),3,.00001,"Distance to rejoin at stop 2");
+        check(e.editWalk(base,visits,false),"Add detours");
+        visits.clear();
+        RouteProgress via=e.routeProgress();
+        check(via.next==2&&via.token==base.token&&via.detours.size()==2,"Original owner and index");
+        near(via.finishMeters,4,.00001,"Full distance via both stops");
+        check(!e.editWalk(base,visits,false),"Reject a second simultaneous edit");
+        try{via.detours.clear();throw new AssertionError("Mutable queue");}catch(UnsupportedOperationException expected){}
+        rejects(()->e.editWalk(via,Collections.nCopies(MotionEngine.MAX_DETOURS+1,west),false),"Queue limit");
+        rejects(()->e.editWalk(via,Arrays.asList(west,null),false),"Null detour");
+        rejects(()->new Detour(Double.NaN,0,""),"Invalid coordinate");
+        check(!e.editWalk(via,visits,true)&&e.canEditWalk(via),"Cannot end lap on a one-way walk");
+        for(int i=0;i<5;i++)e.step(.25);
+        check(e.routeProgress().visited==1&&e.routeProgress().detours.get(0)==east,"Detours never count as route arrivals");
+        near(e.routeProgress().finishMeters,2.75,.00001,"No extra travel budget on detour arrival");
+        check(!e.editWalk(via,visits,false),"Reject stale edit after detour");
+        e.pause();MotionEngine.WalkBookmark saved=e.interruptedWalk();
+        near(saved.remainingMeters(e.latitude,e.longitude),2.75,.00001,"Interrupted distance");
+        check(saved.detours.size()==1&&saved.next==2&&e.resumeWalk(saved),"Restore remaining detours");
+        check(Arrays.deepEquals(original,e.routeSnapshot().points),"Original GPX unchanged");
+        for(int i=0;i<12;i++)e.step(.25);
+        check(!e.walking&&e.routeProgress().visited==4&&e.longitude==2*DEG,"All original stops including repeated points");
+        e.position(0,0);e.walkUserRoute(original,false);
+        check(e.editWalk(e.routeProgress(),Collections.singletonList(west),false),"Insert before moving");
+        e.step(.25);double here=e.longitude;
+        check(e.editWalk(e.routeProgress(),visits,false)&&e.longitude==here&&e.targetLongitude==DEG,"Clear queue without jumping");
+        e.walkRoute(original,true);
+        check(!e.editWalk(e.routeProgress(),Collections.singletonList(west),true),"Other controllers excluded");
+    }
+
+    static void testFinishLap(){
+        MotionEngine e=at(0,-DEG);
+        double[][] path={{0,0},{0,DEG},{0,2*DEG}};
+        e.walkUserRoute(path,true);
+        check(e.editWalk(e.routeProgress(),Collections.emptyList(),true),"Finish requested on approach");
+        for(int i=0;i<14;i++)e.step(.25);
+        RouteProgress closing=e.routeProgress();
+        check(e.walking&&closing.lap==1&&closing.next==1,"Approach does not count as a lap");
+        check(e.editWalk(closing,Collections.singletonList(new Detour(0,3*DEG,"Out")),true),"Detour on return");
+        near(e.routeProgress().finishMeters,4.5,1e-5,"Closing leg detour distance");
+        e.pause();MotionEngine.WalkBookmark saved=e.interruptedWalk();
+        near(saved.remainingMeters(e.latitude,e.longitude),4.5,1e-5,"Closing leg bookmark");
+        check(saved.finishLap&&e.resumeWalk(saved),"Finish survives interruption");
+        for(int i=0;i<19;i++)e.step(.25);
+        check(!e.walking&&e.longitude==0&&e.routeProgress().finishMeters==0,"End exactly at first stop");
+        e.stop();check(e.interruptedWalk()==null,"Finished lap is complete");
+        e.walkUserRoute(path,true);
+        check(e.editWalk(e.routeProgress(),Collections.singletonList(new Detour(0,-DEG,"Once")),true),"Queue on lap one");
+        check(e.editWalk(e.routeProgress(),e.routeProgress().detours,false),"Undo end of lap");
+        for(int i=0;i<25;i++)e.step(.25);
+        check(e.walking&&e.routeProgress().lap==2&&e.routeProgress().detours.isEmpty(),"Detours never repeat on a loop");
+        e.speed(0);e.editWalk(e.routeProgress(),Collections.singletonList(new Detour(0,DEG,"Pause")),true);
+        double here=e.longitude;e.step(.25);check(e.longitude==here&&e.walking,"Editing respects pause");
+        e.walkUserRoute(path,false);
+        check(!e.routeProgress().finishLap&&e.routeProgress().detours.isEmpty(),"Replacement clears old plan");
+        e.position(0,0);e.walkUserRoute(new double[][]{{0,0},{0,0}},true);
+        RouteProgress still=e.routeProgress();
+        e.step(.25);
+        check(e.editWalk(still,Collections.emptyList(),true)&&!e.walking,"Can finish coincident loop");
+        System.out.println("PASS: one-time detours, stale edits, queue limits, pause, resume, closing leg and final lap");
+    }
+
     static void testLiveProgress() {
         MotionEngine e=at(0,-DEG);
         e.walkUserRoute(new double[][]{{0,0},{0,DEG},{0,2*DEG}},true);
@@ -277,6 +351,7 @@ public class AutoWalkTest {
     }
 
     public static void main(String[] args) {
+        testDetours();testFinishLap();
         testLiveProgress();
         testBookmark();
         MotionEngine tiny=at(0,0);tiny.speed(30);tiny.walkRoute(new double[][]{{0,0},{0,0.000001*DEG}},true);
