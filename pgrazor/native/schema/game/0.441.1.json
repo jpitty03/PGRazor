@@ -2,7 +2,7 @@
   "schema_version": 1,
   "game_version": "0.441.1",
   "version_code": 2026120902,
-  "input_sha256": "cc79cd474957f84101f84fa6a4a55446d7362a138274ea543ace340857859d58",
+  "input_sha256": "f812eee89f96aa5ec94e15e49afaf264d2dbac68c15aa0c52ec622be90e87a4a",
   "modules": {
     "catch_wait": {
       "kMoveNextPrologue": {
