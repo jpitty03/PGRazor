@@ -8,6 +8,8 @@ import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
+import android.text.InputType;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -28,6 +30,7 @@ final class HuntDialog {
     private final Map<Integer,CheckBox> rules=new LinkedHashMap<>();
     private final LinearLayout body;
     private CheckBox focus;
+    private EditText goalInput;
     private TextView status;
     private Button browse;
     private AlertDialog dialog;
@@ -75,6 +78,15 @@ final class HuntDialog {
         section("Alerts");
         rule(Hunt.ALERT,"Notify me about new matches");
         note("Hunting runs while Nearby or its overlay is open. Search and sorting only change the list.");
+        section("Catch goal");
+        goalInput=new EditText(ui);
+        goalInput.setText(String.valueOf(feeds.huntGoal()));
+        goalInput.setHint("Catches to aim for (0 = no goal)");
+        goalInput.setInputType(InputType.TYPE_CLASS_NUMBER);
+        goalInput.setSingleLine(true);
+        goalInput.setTextSize(15);
+        body.addView(goalInput,-1,-2);
+        note("Counts only confirmed catches since this hunt began. Encounters are shown separately and never count toward the goal. Your hunt rules and goal are saved for this account profile.");
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
@@ -104,6 +116,15 @@ final class HuntDialog {
                 android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
             message=(message.isEmpty()?"":message+"\n")+bag.total+" stored · "+bag.size()+" species · "+time;
         }
+        long started=feeds.huntStartedAt();
+        if(started>0){
+            long now=System.currentTimeMillis();
+            SessionStatsHistory.Change change=SessionStats.change(now-started);
+            String goal=change==null?"Catch count not measured yet (no session readings).":
+                Hunt.goalLine(change.get(SessionStatsHistory.CAUGHT),change.get(SessionStatsHistory.SEEN),
+                    feeds.huntGoal(),change.coveredMs,now-started);
+            message=(message.isEmpty()?"":message+"\n")+goal;
+        }
         status.setText(message.isEmpty()?"Storage hasn’t been read this session.":message);
         handler.postDelayed(this::refresh,1000);
     }
@@ -117,6 +138,10 @@ final class HuntDialog {
         if((mask&Hunt.ZERO)!=0&&feeds.minIv()>0){message("Set Minimum IV to Any in Filters first.");return;}
         if((feeds.show()&NearbyItem.SHOW_POKEMON)==0){message("Enable Pokémon in Nearby filters first.");return;}
         if(!targets.equals(Control.nearbyTargets))feeds.saveTargets(targets);
+        int goal=0;
+        try{String text=goalInput==null?"":goalInput.getText().toString().trim();goal=text.isEmpty()?0:Integer.parseInt(text);}
+        catch(NumberFormatException invalid){message("Catch goal must be a whole number.");return;}
+        feeds.setHuntGoal(goal);
         feeds.focus(focus.isChecked());feeds.hunt(mask);changed.run();dialog.dismiss();
     }
 

@@ -101,6 +101,13 @@ public final class HuntTest {
         NearbyData.NativeRow otherRow=new NearbyData.NativeRow("31",25,null,4,null,1,2,null,0,50000,nearDetails);
         NearbyItem otherSpecies=NearbyItem.loaded(new NearbyData.Row(otherRow,NearbyData.Match.NONE,null,false));
         check(radius.fresh(Arrays.asList(otherSpecies),22000,true).size()==1,"different species after alias");
+        check(Hunt.ALL==(Hunt.ACTIVE|Hunt.LOADED|Hunt.SHINY|Hunt.COSTUME|Hunt.PERFECT|Hunt.ZERO|Hunt.DUST|Hunt.MISSING|Hunt.UPGRADE|Hunt.ALERT|Hunt.MISSING_SHINY),"ALL covers every hunt flag");
+        check(Hunt.sanitizeGoal(-3)==0&&Hunt.sanitizeGoal(42)==42&&Hunt.sanitizeGoal(99999)==Hunt.MAX_GOAL,"goal sanitize bounds");
+        check(Hunt.goalLine(3,40,0,60000,60000).equals("3 caught, 40 encountered since this hunt began."),"goal line without goal keeps catches separate");
+        check(Hunt.goalLine(3,40,5,60000,60000).equals("Goal: 5 caught. 3 caught, 40 encountered since this hunt began."),"goal line unmet");
+        check(Hunt.goalLine(5,40,5,60000,60000).startsWith("Goal reached: 5 caught."),"goal line met");
+        check(Hunt.goalLine(5,40,5,10000,60000).contains("at least 5 caught"),"goal line partial coverage is a lower bound");
+        check(Hunt.goalLine(3,40,0,10000,60000).equals("at least 3 caught, 40 encountered since this hunt began."),"goal line no-goal partial coverage is a lower bound");
         System.out.println("PASS smart hunt: inventory chunks, unknowns, traits, upgrades, identity and stale reports");
     }
 }

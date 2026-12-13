@@ -45,15 +45,24 @@ final class NearbyFeeds {
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
     private static final String KEY_TARGETS = "nearbyTargets";
+    private static final String KEY_HUNT = "nearbyHunt", KEY_HUNT_GOAL = "nearbyHuntGoal";
     private final java.util.BitSet targets = new java.util.BitSet();
     private boolean focused;
     private final Hunt.Alerts alerts=new Hunt.Alerts();
     private String huntProfile;
+    private long huntStartedAt;
 
     void hunt(int rules){
+        rules&=Hunt.ALL;
         Control.nearbyHunt=rules;
         alerts.clear();
+        // The hunt preset (rules) is per account: targets already load per profile, so the rules do too.
+        prefs().edit().putInt(KEY_HUNT,rules).apply();
+        huntStartedAt=rules!=0?System.currentTimeMillis():0;
     }
+    long huntStartedAt(){return huntStartedAt;}
+    int huntGoal(){return Hunt.sanitizeGoal(readInt(KEY_HUNT_GOAL,0));}
+    void setHuntGoal(int goal){prefs().edit().putInt(KEY_HUNT_GOAL,Hunt.sanitizeGoal(goal)).apply();}
 
     void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
         if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;
@@ -131,7 +140,13 @@ final class NearbyFeeds {
     void reloadTargets() {
         String id=AccountProfiles.currentId();
         if(!java.util.Objects.equals(huntProfile,id)){
-            huntProfile=id;lastSelection=null;hunt(0);
+            huntProfile=id;lastSelection=null;
+            // Restore this profile's saved hunt preset instead of silently dropping the hunt.
+            hunt(readInt(KEY_HUNT,0)&Hunt.ALL);
+        }else if(Control.nearbyHunt==0){
+            // Account switches clear the mask in memory (Control.quiesceAccounts) but keep the preset.
+            int saved=readInt(KEY_HUNT,0)&Hunt.ALL;
+            if(saved!=0)hunt(saved);
         }
         String value;
         try { value = prefs().getString(KEY_TARGETS, ""); }

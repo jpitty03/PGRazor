@@ -12,6 +12,8 @@ final class Hunt {
     static final int ACTIVE=1, LOADED=2, SHINY=4, COSTUME=8, PERFECT=16, ZERO=32, DUST=64,
         MISSING=128, UPGRADE=256, ALERT=512, MISSING_SHINY=1024;
     static final int STORAGE=MISSING|UPGRADE|MISSING_SHINY;
+    static final int ALL=ACTIVE|LOADED|SHINY|COSTUME|PERFECT|ZERO|DUST|MISSING|UPGRADE|ALERT|MISSING_SHINY;
+    static final int MAX_GOAL=9999;
     private static final int MAX_SPECIES=10000, MAX_STOCK=50000, MAX_ALERTS=4096;
     private static final long QUIET_MS=10000;
     static final class Owned {
@@ -63,6 +65,23 @@ final class Hunt {
             return !value.isEmpty()&&!value.equals("0")&&!value.equals("NONE")&&!value.endsWith("_UNSET")&&
                 !value.equals("UNSET")&&!value.endsWith("_NONE")&&!value.equals("NORMAL");
         }
+    }
+
+    static int sanitizeGoal(int goal){return Math.max(0,Math.min(MAX_GOAL,goal));}
+
+    /**
+     * One honest goal line. Catches and encounters (seen) stay separate: the game's own caught and
+     * seen counters, measured over the window since the hunt began. When the measurement history is
+     * shorter than the window, the count only covers the measured part, so it is labelled a lower bound.
+     */
+    static String goalLine(double caught,double seen,int goal,long coveredMs,long windowMs){
+        String counts=(long)Math.rint(caught)+" caught, "+(long)Math.rint(seen)+" encountered";
+        String partial=coveredMs<windowMs?"at least ":"";
+        if(goal<=0)return partial+counts+" since this hunt began.";
+        String goalText;
+        if(caught>=goal)goalText="Goal reached: "+goal+" caught. ";
+        else goalText="Goal: "+goal+" caught. ";
+        return goalText+partial+counts+" since this hunt began.";
     }
 
     static boolean matches(int rules,NearbyItem item,Inventory bag){
