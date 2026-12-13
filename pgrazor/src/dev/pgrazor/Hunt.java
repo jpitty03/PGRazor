@@ -48,6 +48,13 @@ final class Hunt {
         int size(){return species.size();}
         List<Integer> ids(){return new ArrayList<>(species.keySet());}
 
+        static int integer(JSONObject row,String field){
+            Object value=row.opt(field);
+            if(!(value instanceof Integer||value instanceof Long))return -1;
+            long number=((Number)value).longValue();
+            return number>=0&&number<=Integer.MAX_VALUE?(int)number:-1;
+        }
+
         boolean accept(int index,int count,boolean done,JSONArray rows){
             if(captured!=0||index!=next||count<1||count>MAX_STOCK||index>=count||
                next!=0&&count!=parts||done!=(index+1==count)||rows==null||
@@ -56,8 +63,8 @@ final class Hunt {
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.optJSONObject(i);
                 if(row==null)return false;
-                int dex=row.optInt("dex",-1);
-                NearbyData.Ivs iv=NearbyData.Ivs.of(row.optInt("atk",-1),row.optInt("def",-1),row.optInt("hp",-1));
+                int dex=integer(row,"dex");
+                NearbyData.Ivs iv=NearbyData.Ivs.of(integer(row,"atk"),integer(row,"def"),integer(row,"hp"));
                 if(dex<1||dex>MAX_SPECIES||iv==null)return false;
                 Owned owned=species.get(dex);
                 if(owned==null){owned=new Owned();species.put(dex,owned);}

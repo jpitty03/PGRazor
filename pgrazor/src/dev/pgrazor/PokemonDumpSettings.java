@@ -116,7 +116,7 @@ public final class PokemonDumpSettings {
                     }
                     boolean done="done".equals(phase);
                     if((!done&&!"part".equals(phase))||
-                        !reading.accept(event.optInt("index",-1),event.optInt("count",-1),done,event.optJSONArray("pokemon"))){
+                        !reading.accept(Hunt.Inventory.integer(event,"index"),Hunt.Inventory.integer(event,"count"),done,event.optJSONArray("pokemon"))){
                         problem="Couldn’t verify the full storage list. Try again on the map.";
                         clearLocked();return;
                     }

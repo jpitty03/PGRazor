@@ -31,6 +31,15 @@ public final class HuntTest {
         check(matches(ACTIVE|MISSING,item(42,"4",5,false,null),bag)&&!matches(ACTIVE|MISSING,plain,bag),"absent");
         check(!new Inventory().accept(1,2,true,b)&&!new Inventory().accept(0,2,true,a),"out of order");
         check(!new Inventory().accept(0,1,true,new JSONArray("[{dex:1}]")),"incomplete stats");
+        for(String value:new String[]{"15.7","'15'","4294967311","-0.2","null","true"}){
+            Inventory invalid=new Inventory();
+            check(invalid.accept(0,2,false,a),"first valid chunk");
+            check(!invalid.accept(1,2,true,new JSONArray("[{dex:415,atk:"+value+",def:15,hp:15}]")),"invalid IV "+value);
+            check(invalid.captured==0,"rejected scan cannot qualify");
+        }
+        check(!new Inventory().accept(0,1,true,new JSONArray("[{dex:4294967297,atk:1,def:2,hp:3}]")),"wrapped species");
+        check(new Inventory().accept(0,1,true,new JSONArray().put(new org.json.JSONObject()
+            .put("dex",415L).put("atk",14L).put("def",15L).put("hp",15L))),"in-range long integers");
         check(!new Inventory().accept(0,1,true,new JSONArray()),"empty scan");
         NearbyData.Details details=new NearbyData.Details(NearbyData.Source.PROVIDER,null,null,null,true,100.0);
         NearbyItem report=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record","1",415,null,null,1,2,
