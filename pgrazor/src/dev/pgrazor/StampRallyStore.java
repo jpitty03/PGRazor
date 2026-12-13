@@ -257,7 +257,8 @@ public final class StampRallyStore {
                     out.write(bytes);
                     out.getFD().sync();
                 }
-                if (!tmp.renameTo(file)) throw new IOException("Could not save tours.");
+                // renameTo replaces the target on Android/Linux but refuses on Windows; retry once after removing it.
+                if (!tmp.renameTo(file) && !(file.delete() && tmp.renameTo(file))) throw new IOException("Could not save tours.");
             } finally { if (tmp.isFile()) tmp.delete(); }
         } catch (JSONException e) {
             throw new IOException("Could not save tours.", e);

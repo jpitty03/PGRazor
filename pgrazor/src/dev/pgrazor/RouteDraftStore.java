@@ -82,7 +82,8 @@ final class RouteDraftStore {
         File temp=File.createTempFile("draft",".tmp",dir);
         try{
             try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes);out.getFD().sync();}
-            if(!temp.renameTo(file))throw new IOException("Cannot save draft.");
+            // renameTo replaces the target on Android/Linux but refuses on Windows; retry once after removing it.
+            if(!temp.renameTo(file)&&!(file.delete()&&temp.renameTo(file)))throw new IOException("Cannot save draft.");
             previous=bytes;
         }finally{temp.delete();}
     }
