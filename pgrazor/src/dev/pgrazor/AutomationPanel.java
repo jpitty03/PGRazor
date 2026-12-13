@@ -75,6 +75,8 @@ public final class AutomationPanel {
             Trade.running(), () -> TradeDialog.show(activity));
         task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
+        task(ui, body, holder, recolor, "auto-evolve.png", false, "Mass Purify", "Purifies Shadow Pokémon, optionally by tag",
+            BatchPurifySettings.enabled(), () -> BatchPurifySettings.show(activity));
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)
             .setPositiveButton("Close", null).create();
@@ -142,6 +144,7 @@ public final class AutomationPanel {
         else if (AutoMax.running()) AutoMaxDialog.show(activity);
         else if (AutoGym.running()) AutoGymDialog.show(activity);
         else if (StampRally.running()) StampRallyDialog.show(activity);
+        else if (BatchPurifySettings.enabled()) BatchPurifySettings.show(activity);
         else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
         else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
         else show(activity);
