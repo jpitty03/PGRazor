@@ -35,7 +35,8 @@ final class RouteOrderDialog {
         sketch=new Sketch(ui,comparison);
     }
 
-    AlertDialog create(Selection action){
+    AlertDialog create(Selection action){return create(action,true);}
+    AlertDialog create(Selection action,boolean editable){
         android.content.res.Configuration config=ui.getResources().getConfiguration();
         boolean wide=config.screenWidthDp>=540&&config.screenWidthDp>config.screenHeightDp;
         ScrollView scroll=new ScrollView(ui);
@@ -71,10 +72,12 @@ final class RouteOrderDialog {
         }
         detail.setPadding(dp(4),dp(8),dp(4),0);
         preview.addView(detail);
-        dialog=new AlertDialog.Builder(ui).setTitle("Compare "+original.size()+" stops")
+        String title=original.size()==1?"Walk to one stop":(choices.length==1?"Preview ":"Compare ")+original.size()+" stops";
+        AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle(title)
             .setView(panel).setNegativeButton("Cancel",null)
-            .setNeutralButton("Apply",(d,i)->action.accept(selected,false))
-            .setPositiveButton("Walk in order",(d,i)->action.accept(selected,true)).create();
+            .setPositiveButton("Walk in order",(d,i)->action.accept(selected,true));
+        if(editable)builder.setNeutralButton("Apply",(d,i)->action.accept(selected,false));
+        dialog=builder.create();
         return dialog;
     }
 
@@ -86,10 +89,11 @@ final class RouteOrderDialog {
             row.setTextColor(i==index?MapTheme.accent():MapTheme.ink());
             row.setBackground(i==index?SettingsUi.accentPill(ui):SettingsUi.pressable(ui));
         }
-        dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(selected!=original);
+        View apply=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+        if(apply!=null)apply.setEnabled(selected!=original);
         double total=selected.walkMeters(comparison.lat,comparison.lon);
         double saving=original.walkMeters(comparison.lat,comparison.lon)-total;
-        String delta=selected==original?"Current order":Math.abs(saving)<1?"About the same length":
+        String delta=selected==original?comparison.labels.get(0):Math.abs(saving)<1?"About the same length":
             RouteStart.distance(Math.abs(saving))+(saving>0?" shorter":" longer");
         String text=delta+" · "+RouteStart.distance(total-selected.meters)+" to stop 1"
             +(selected.loop?" and one full lap ("+RouteStart.distance(selected.meters)+")": "")

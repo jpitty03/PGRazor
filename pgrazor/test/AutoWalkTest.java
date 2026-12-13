@@ -167,6 +167,27 @@ public class AutoWalkTest {
         check(AutoWalkPlanner.filter(null).length == 0, "Null POI input filters to nothing");
     }
 
+    static void testSpatialFilter() {
+        double[][] across={{0,180-.3*DEG},{0,-180+.3*DEG},{90,0},{90,180},{-90,20},{-90,-20}};
+        check(AutoWalkPlanner.filter(across).length==3,"Polar and date-line duplicates");
+        double[][] chain={{0,0},{0,.75*DEG},{0,1.5*DEG}};
+        check(AutoWalkPlanner.filter(chain).length==2,"Only previously kept points suppress neighbours");
+        java.util.Random random=new java.util.Random(32);
+        for(int sample=0;sample<60;sample++){
+            double lat=random.nextDouble()*178-89,lon=random.nextDouble()*358-179;
+            double[][] points=new double[100][2];
+            java.util.List<double[]> reference=new java.util.ArrayList<>();
+            for(double[] point:points){
+                point[0]=lat+random.nextDouble()*DEG*12;
+                point[1]=lon+random.nextDouble()*DEG*12;
+                boolean duplicate=false;
+                for(double[] seen:reference)if(meters(seen[0],seen[1],point[0],point[1])<=1){duplicate=true;break;}
+                if(!duplicate)reference.add(point);
+            }
+            check(java.util.Arrays.deepEquals(reference.toArray(new double[0][]),AutoWalkPlanner.filter(points)),"Spatial filter preserves first-seen order");
+        }
+    }
+
     static void testBookmark() {
         MotionEngine e=at(0,0);
         double[][] route={{0,0},{0,0},{0,DEG},{0,DEG},{0,2*DEG}};
@@ -274,6 +295,7 @@ public class AutoWalkTest {
         check(full.routeProgress().total == nearby.length, "Engine accepts the full nearby route");
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
+        testSpatialFilter();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "
             + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe");
     }

@@ -38,6 +38,9 @@ public final class RouteDraftTest {
         check(new RouteComparison(best,0,0).best==0,"keep already short route");
         reject(()->new RouteComparison(draft,0,Double.NaN));
         reject(()->new RouteComparison(RouteDraft.EMPTY,0,0));
+        RouteDraft single=RouteDraft.from(new GpxRoute("Nearby",new double[][]{{1,1}}),true,false);
+        RouteComparison one=new RouteComparison(single,0,0,"Nearest next");
+        check(one.orders.size()==1&&one.orders.get(one.best)==single,"one nearby stop");
         RouteDraft loop=RouteDraft.from(new GpxRoute("Loop",new double[][]{{0,1},{1,1},{1,0},{0,0}}),true,true);
         RouteComparison circle=new RouteComparison(loop,0,0);
         RouteDraft rotated=circle.orders.get(1);

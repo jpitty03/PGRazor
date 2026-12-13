@@ -2,6 +2,7 @@ package dev.pgrazor;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 
 /**
  * Deterministic nearest-neighbour route planning over loaded map POIs.
@@ -48,16 +49,37 @@ public final class AutoWalkPlanner {
         return 2 * EARTH_RADIUS_METERS * Math.asin(Math.sqrt(Math.min(1, Math.max(0, h))));
     }
 
+    // Eight-metre Cartesian cells fit the Earth's diameter in 21 bits per axis.
+    // Unit vectors keep neighbours together across the date line and at the poles.
+    private static final double CELL_METERS=8;
+    private static int cell(double unit,double offset){
+        return (int)Math.floor(((unit+1)*EARTH_RADIUS_METERS+offset)/CELL_METERS);
+    }
+    private static long key(int x,int y,int z){return ((long)x<<42)|((long)y<<21)|z;}
+
     /** Finite, in-range, de-duplicated POIs in first-seen order; deterministic for identical input. */
     public static double[][] filter(double[][] points) {
         List<double[]> kept = new ArrayList<>();
-        if (points != null) for (double[] p : points) {
-            if (p == null || p.length < 2) continue;
-            double lat = p[0], lon = p[1];
-            if (!valid(lat, lon)) continue;
-            boolean duplicate = false;
-            for (double[] k : kept) if (meters(k[0], k[1], lat, lon) <= DEDUPE_METERS) { duplicate = true; break; }
-            if (!duplicate) kept.add(new double[]{lat, lon});
+        HashMap<Long,List<double[]>> cells=new HashMap<>();
+        if(points==null)return new double[0][];
+        candidates:for(double[] p:points){
+            if(p==null||p.length<2||!valid(p[0],p[1]))continue;
+            double lat=p[0],lon=p[1];
+            double[] v=MotionEngine.unit(lat,lon);
+            // Include a margin for coordinates on a cell boundary. The exact test still decides.
+            double range=2*DEDUPE_METERS;
+            int xmax=cell(v[0],range),ymax=cell(v[1],range),zmax=cell(v[2],range);
+            for(int x=Math.max(0,cell(v[0],-range));x<=xmax;x++)
+                for(int y=Math.max(0,cell(v[1],-range));y<=ymax;y++)
+                    for(int z=Math.max(0,cell(v[2],-range));z<=zmax;z++){
+                        List<double[]> bucket=cells.get(key(x,y,z));
+                        if(bucket!=null)for(double[] k:bucket)
+                            if(meters(k[0],k[1],lat,lon)<=DEDUPE_METERS)continue candidates;
+                    }
+            double[] copy={lat,lon};
+            kept.add(copy);
+            long id=key(cell(v[0],0),cell(v[1],0),cell(v[2],0));
+            cells.computeIfAbsent(id,ignored->new ArrayList<>(1)).add(copy);
         }
         return kept.toArray(new double[kept.size()][]);
     }

@@ -13,9 +13,13 @@ final class RouteComparison {
     int best;
 
     RouteComparison(RouteDraft original,double lat,double lon){
-        if(original.size()<2||!AutoWalkPlanner.valid(lat,lon))throw new IllegalArgumentException("Check the route and location.");
+        this(original,lat,lon,"Current order");
+    }
+    RouteComparison(RouteDraft original,double lat,double lon,String initialLabel){
+        if(original.size()<1||!AutoWalkPlanner.valid(lat,lon))throw new IllegalArgumentException("Check the route and location.");
         this.lat=lat;this.lon=lon;
-        add("Current order",original);
+        add(initialLabel,original);
+        if(original.size()==1)return;
         RouteDraft start=original;
         if(original.loop){
             double[][] points=original.route().points();

@@ -47,6 +47,8 @@ public final class AutoWalkDialog {
 
     /** Safety ceiling; the selectable maximum follows the loaded nearby locations. */
     private static final int NEARBY_LIMIT = AutoWalkPlanner.MAX_STOPS;
+    private static final java.util.concurrent.ExecutorService PLANNER =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> new Thread(r, "pgrazor-nearby-walk"));
 
     /**
      * Route imported or picked through {@link GpxRouteDialog}. The system file picker pauses the
@@ -110,7 +112,13 @@ public final class AutoWalkDialog {
         loop.setText("Loop route");
         loop.setTextSize(14);
         loop.setChecked(false);
-        layout.addView(loop);
+        LinearLayout options = new LinearLayout(ctx);
+        options.setGravity(Gravity.CENTER_VERTICAL);
+        options.addView(loop, new LinearLayout.LayoutParams(0, -2, 1));
+        Button preview = button(ctx, "Preview");
+        preview.setEnabled(false);
+        options.addView(preview, -2, dp(activity, 48));
+        layout.addView(options);
 
         TextView status = label(ctx, "Waiting for nearby game locations…", 13);
         status.setPadding(0, dp(activity, 10), 0, 0);
@@ -135,7 +143,7 @@ public final class AutoWalkDialog {
             .create();
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
-            status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx, resume);
+            status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx, resume, preview);
         DialogLifecycle.bind(activity,dialog,controller::close);
         dialog.setOnShowListener(d -> controller.attach());
         dialog.show();
@@ -150,9 +158,12 @@ public final class AutoWalkDialog {
         private final LinearLayout countRow;
         private final EditText countField;
         private final CheckBox loop;
-        private final Button importBtn, savedBtn, nearbyBtn, saveGpx, resume;
+        private final Button importBtn, savedBtn, nearbyBtn, saveGpx, resume, preview;
         private MotionEngine.WalkBookmark offered;
-        private AlertDialog review;
+        private AlertDialog review, comparison;
+        private String loaded="";
+        private double[][] nearby;
+        private boolean loading, planning;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private GpxRoute selectedGpx;
@@ -161,16 +172,22 @@ public final class AutoWalkDialog {
 
         Controller(Activity activity, AlertDialog dialog, TextView descr, TextView countLabel, LinearLayout countRow, EditText countField,
                    CheckBox loop, TextView status, TextView gpxInfo, TextView running,
-                   Button importBtn, Button savedBtn, Button nearbyBtn, Button saveGpx, Button resume) {
+                   Button importBtn, Button savedBtn, Button nearbyBtn, Button saveGpx, Button resume, Button preview) {
             this.activity = activity; this.dialog = dialog; this.descr = descr; this.countRow = countRow;
             this.countLabel = countLabel; this.countField = countField; this.loop = loop; this.status = status; this.gpxInfo = gpxInfo;
-            this.resume=resume;
+            this.resume=resume;this.preview=preview;
             this.saveGpx=saveGpx;this.running = running; this.importBtn = importBtn; this.savedBtn = savedBtn; this.nearbyBtn = nearbyBtn;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            preview.setOnClickListener(v -> prepare(true));
+            countField.addTextChangedListener(new android.text.TextWatcher(){
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){}
+                public void afterTextChanged(android.text.Editable s){if(!closed)updateAvailability();}
+            });
             resume.setOnClickListener(v -> reviewWalk(offered));
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk",
                 route -> { pendingGpx = route; onGpxChosen(route); }));
@@ -204,8 +221,8 @@ public final class AutoWalkDialog {
         /** Switch chrome between Nearby planning and the selected GPX route; selection needs no POIs. */
         private void applyMode() {
             boolean gpx = selectedGpx != null;
+            preview.setVisibility(gpx ? View.GONE : View.VISIBLE);
             saveGpx.setVisibility(gpx ? View.VISIBLE : View.GONE);
-            if(gpx)Control.setAutoWalkPlanning(false);
             descr.setText(gpx ? "Follow the selected GPX route in its saved order."
                 : "Visit nearby PokéStops and Gyms, nearest first.");
             countRow.setVisibility(gpx ? View.GONE : View.VISIBLE);
@@ -240,32 +257,53 @@ public final class AutoWalkDialog {
                 return;
             }
             String snapshot = Control.mapPoiSnapshot();
-            boolean canStart = false;
-            countLabel.setText("Stops (loading):");
-            String message;
+            start.setEnabled(false);
+            preview.setEnabled(false);
+            if (planning) { status.setText("Planning walk…"); return; }
             if (snapshot.isEmpty()) {
-                message = "Waiting for nearby game locations…";
-            } else {
-                double[][] points = parse(snapshot);
-                if (points == null) {
-                    message = "Nearby locations are unavailable right now.";
-                } else {
-                    int unique = AutoWalkPlanner.filter(points).length;
-                    int maximum = Math.min(unique, NEARBY_LIMIT);
-                    countLabel.setText(maximum == 0 ? "Stops (none nearby):" : "Stops (1–" + maximum + "; blank = all):");
-                    if (unique == 0) {
-                        message = "No nearby locations loaded yet. Move around in-game to load some.";
-                    } else {
-                        int requested=maximum;
-                        try{requested=Integer.parseInt(countField.getText().toString().trim());}catch(NumberFormatException ignored){}
-                        int selected=Math.min(Math.max(1,requested),maximum);
-                        message = selected+" stops in route ("+unique+" nearby).";
-                        canStart = true;
-                    }
-                }
+                countLabel.setText("Stops (loading):");
+                status.setText("Waiting for nearby game locations…");
+                return;
             }
-            status.setText(message);
-            start.setEnabled(canStart);
+            if (!snapshot.equals(loaded)) {
+                if (loading) return;
+                loading = true;
+                PLANNER.execute(() -> {
+                    double[][] points = readNearby(snapshot);
+                    main.post(() -> {
+                        if (closed) return;
+                        loading = false;
+                        loaded = snapshot;
+                        nearby = points;
+                        if (selectedGpx == null) updateAvailability();
+                    });
+                });
+                return;
+            }
+            int maximum = nearby == null ? 0 : Math.min(nearby.length, NEARBY_LIMIT);
+            countLabel.setText(maximum == 0 ? "Stops" : "Stops (up to " + maximum + ")");
+            if (maximum == 0) {
+                status.setText(nearby == null ? "Nearby locations are unavailable right now."
+                    : "No nearby locations loaded yet. Move around in-game to load some.");
+                return;
+            }
+            int count = requested(maximum);
+            if (count < 1 || count > NEARBY_LIMIT) {
+                status.setText("Enter 1–" + NEARBY_LIMIT + " or leave blank for all.");
+                return;
+            }
+            int selected = Math.min(count, maximum);
+            status.setText(count > maximum ? "Only " + maximum + " available. Using all " + maximum + "."
+                : selected + (selected == 1 ? " stop" : " stops") + " in route (" + nearby.length + " nearby).");
+            start.setEnabled(true);
+            preview.setEnabled(true);
+        }
+
+        private int requested(int maximum) {
+            String text = countField.getText().toString().trim();
+            if (text.isEmpty()) return maximum;
+            try { return Integer.parseInt(text); }
+            catch (NumberFormatException invalid) { return 0; }
         }
 
         private void updateRunning() {
@@ -318,32 +356,86 @@ public final class AutoWalkDialog {
             if (closed) return;
             if (!Control.canEnable()) { toast("Location adapter is not ready."); return; }
             if (selectedGpx != null) { startGpx(); return; }
-            String snapshot = Control.mapPoiSnapshot();
-            double[][] points = snapshot.isEmpty() ? null : parse(snapshot);
-            if (points == null) { toast("Nearby locations are unavailable right now."); return; }
-            int maximum = Math.min(AutoWalkPlanner.filter(points).length, NEARBY_LIMIT);
-            if (maximum == 0) { toast("No nearby locations are loaded yet. Move around in-game, then try again."); return; }
-            int count;
-            String text = countField.getText().toString().trim();
-            if (text.isEmpty()) count = maximum;
-            else try { count = Integer.parseInt(text); }
-            catch (NumberFormatException e) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
-            if (count < 1 || count > maximum) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
+            prepare(false);
+        }
 
-            AutoWalkPlanner.Plan plan;
-            try { plan = AutoWalkPlanner.plan(Control.engine.latitude, Control.engine.longitude, points, count); }
-            catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
-            if (plan.empty()) { toast("No nearby locations are loaded yet. Move around in-game, then try again."); return; }
-
+        private void prepare(boolean showPreview) {
+            if (closed || planning || selectedGpx != null) return;
+            double[][] pool = nearby;
+            if (pool == null || pool.length == 0 || Control.mapPoiSnapshot().isEmpty()) {
+                updateAvailability(); toast("Nearby locations changed. Check the count and try again."); return;
+            }
+            int count = requested(Math.min(pool.length, NEARBY_LIMIT));
+            if (count < 1 || count > NEARBY_LIMIT) return;
             boolean looping = loop.isChecked();
-            try { Control.startAutoWalk(plan.route, looping); }
+            double lat, lon;
+            long generation;
+            synchronized (Control.engine) {
+                lat = Control.engine.latitude; lon = Control.engine.longitude;
+                generation = Control.engine.routeGeneration();
+            }
+            planning = true;
+            updateAvailability();
+            PLANNER.execute(() -> {
+                try {
+                    double[][] points = AutoWalkPlanner.nearestOrder(lat, lon, pool, Math.min(pool.length, count));
+                    RouteComparison orders = showPreview ? new RouteComparison(
+                        RouteDraft.from(new GpxRoute("Nearby", points), true, looping), lat, lon, "Nearest next") : null;
+                    main.post(() -> {
+                        if (closed || !dialog.isShowing()) return;
+                        planning = false;
+                        updateAvailability();
+                        if (selectedGpx != null || loop.isChecked() != looping || requested(Math.min(pool.length, NEARBY_LIMIT)) != count) return;
+                        if (orders == null) {
+                            startNearby(points, looping, pool, generation);
+                            return;
+                        }
+                        RouteOrderDialog picker = new RouteOrderDialog(dialog.getContext(), orders, Control.engine.speedKmh, Control.engine.walking);
+                        comparison = picker.create((order, walk) -> startNearby(order.route().points(), looping, pool, generation), false);
+                        comparison.show();
+                        picker.select(orders.best);
+                    });
+                } catch (IllegalArgumentException invalid) {
+                    main.post(() -> {
+                        if (closed) return;
+                        planning = false; updateAvailability(); toast(invalid.getMessage());
+                    });
+                }
+            });
+        }
+
+        private void startNearby(double[][] points, boolean looping, double[][] pool, long generation) {
+            if (closed || !dialog.isShowing() || selectedGpx != null) return;
+            String snapshot = Control.mapPoiSnapshot();
+            if (snapshot.equals(loaded) || snapshot.isEmpty()) {
+                accept(points, looping, generation, snapshot, java.util.Arrays.deepEquals(nearby, pool));
+                return;
+            }
+            // Names or raid timers can change while the preview is open. Compare actual coordinates.
+            planning = true;
+            updateAvailability();
+            PLANNER.execute(() -> {
+                double[][] fresh = readNearby(snapshot);
+                boolean same = java.util.Arrays.deepEquals(fresh, pool);
+                main.post(() -> {
+                    if (closed) return;
+                    planning = false;
+                    loaded = snapshot;
+                    nearby = fresh;
+                    updateAvailability();
+                    accept(points, looping, generation, snapshot, same);
+                });
+            });
+        }
+
+        private void accept(double[][] points, boolean looping, long generation, String snapshot, boolean same) {
+            if (closed || !dialog.isShowing() || selectedGpx != null || loop.isChecked() != looping) return;
+            if (!same || snapshot.isEmpty() || generation != Control.engine.routeGeneration() || !snapshot.equals(Control.mapPoiSnapshot())) {
+                updateAvailability(); toast("Movement or nearby locations changed. Review the route again."); return;
+            }
+            try { Control.startAutoWalk(points, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
-            Control.event("autowalk-started", String.format(Locale.US,
-                "requested=%d selected=%d available=%d loop=%s", plan.requested, plan.selected(), plan.available, looping));
-            if (plan.fewerThanRequested())
-                toast("Only " + plan.selected() + " of " + plan.requested + " requested stops are loaded; starting with " + plan.selected() + ".");
-            else
-                toast("Auto-walking " + plan.selected() + (plan.selected() == 1 ? " stop" : " stops") + (looping ? " on a loop." : "."));
+            toast("Auto-walking " + points.length + (points.length == 1 ? " stop" : " stops") + (looping ? " on a loop." : "."));
             dialog.dismiss();
         }
 
@@ -418,9 +510,15 @@ public final class AutoWalkDialog {
             if (closed) return;
             closed = true;
             if (review != null) review.dismiss();
+            if (comparison != null) comparison.dismiss();
             main.removeCallbacksAndMessages(null);
             Control.setAutoWalkPlanning(false);
         }
+    }
+
+    private static double[][] readNearby(String snapshot) {
+        double[][] raw = parse(snapshot);
+        return raw == null ? null : AutoWalkPlanner.filter(raw);
     }
 
     /** Null means a parse error or an explicit error snapshot; an empty array means no points yet. */

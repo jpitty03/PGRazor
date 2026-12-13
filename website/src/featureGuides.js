@@ -86,7 +86,8 @@ export const featureGuides = [
     where: 'Quick Menu > Autowalk and the World Map route builder.',
     steps: [
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
-      'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',
+      'Choose a stop count or leave it blank for all loaded stops and gyms. The default is 50. If fewer are available, Auto-walk shows the actual count and uses those locations.',
+      'Tap Start for nearest-first walking. For a dry run, tap Preview to compare distances and estimated walking times. Select an order and tap Walk in order to begin. If locations change or expire, review the new list before starting.',
       'Turn on looping if you want the route to repeat; routes use direct segments between locations.',
       'In Map, tap the route icon. Select a pin and tap Add stop. Open Stops to move or remove stops, reverse the route or fit it on the map.',
       'Tap Nearest next to compare your route with other stop orders. Tap a row to preview the path and walking time. The shortest option found is selected. For loops, Same loop, nearer start keeps the stops in sequence and changes where you join.',
