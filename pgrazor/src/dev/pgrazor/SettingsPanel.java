@@ -993,6 +993,7 @@ final class SettingsPanel {
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
         travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
+        launch(tasks, "My gym defenders", () -> DefenderPanel.show(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
