@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
+
 - **Auto-walk → Upcoming stops** shows names, cumulative distances and estimated arrival times for the rest of a walk. Save the remainder to your routes or export a one-way GPX including pending detours and the current lap finish. Walks started from saved tour drafts now support the same resume controls as World Map walks.
 
 - **PokéStop Tour → View progress** lets you search saved stops by name or number, filter missed visits and open the results in World Map or export them as GPX. Tours now follow the active profile. The first profile keeps prior tours. Stop names survive edits, route comparisons and draft recovery.

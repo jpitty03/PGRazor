@@ -42,6 +42,13 @@ public final class ControlSettingsTest {
         if(Control.buddyBerry()!=703||Control.buddyAllowed())throw new AssertionError("Buddy preference/readiness");
         if(!Control.encounterBerryEnabled()||!Control.berryPriority().equals("705")||Control.autoBerry()!=705)
             throw new AssertionError("Berry choice/overlay not persisted");
+        if(!Control.raidGoldenRazz()||!Control.effectiveBerryPriority().equals("705;raid=706"))throw new AssertionError("Raid override");
+        Control.setRaidGoldenRazz(false);
+        if(!Control.effectiveBerryPriority().equals("705"))throw new AssertionError("Normal priority");
+        Control.setRaidGoldenRazz(true);
+        Control.setEncounterBerryEnabled(false);
+        if(!Control.effectiveBerryPriority().isEmpty())throw new AssertionError("Disabled feeder armed");
+        Control.setEncounterBerryEnabled(true);
         if(Control.battleOptions()!=981||Control.battlesAllowed())throw new AssertionError("Other battle persistence/readiness");
         if(!Control.gymRepeatEnabled())throw new AssertionError("Gym repeat not persisted across process restart");
         if(!Control.localTimeOverlay())throw new AssertionError("Local clock not persisted across process restart");

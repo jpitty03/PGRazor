@@ -81,7 +81,7 @@ final class SettingsPanel {
     // Boolean settings use proper switches.
     private Switch skipTeleportSwitch;
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
-        quickSpinSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
+        quickSpinSwitch, berrySwitch, raidGoldenSwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
         batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch;
     private Button autoBallTarget, berryPriority;
     // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
@@ -634,6 +634,10 @@ final class SettingsPanel {
         berryPicker = new BerryPriorityPicker(activity, host::refresh);
         berryPriority = button("Berry priority: "+BerryPriorityPicker.summary()); berryC.addView(berryPriority);
         berryPriority.setOnClickListener(v -> berryPicker.show());
+        raidGoldenSwitch=switchRow(berryC,"Golden Razz first in raids");
+        raidGoldenSwitch.setChecked(Control.raidGoldenRazz());
+        raidGoldenSwitch.setOnCheckedChangeListener((v,on)->{if(on!=Control.raidGoldenRazz())Control.setRaidGoldenRazz(on);});
+        berryC.addView(SettingsUi.caption(activity,"For raids you join yourself. With catch berries on and a berry selected, use Golden Razz first, then your normal order. Auto-Raid has its own berry settings."));
     }
 
     /**
@@ -1591,6 +1595,7 @@ final class SettingsPanel {
 
     private void refreshQuickCatch() {
         berrySwitch.setChecked(Control.encounterBerryEnabled());
+        raidGoldenSwitch.setChecked(Control.raidGoldenRazz());
         set(berryPriority,"Berry priority: "+BerryPriorityPicker.summary());
         berryPicker.refresh();
         quickSpinSwitch.setChecked(Control.quickSpinEnabled());status(quickSpinStatus,Control.quickSpinStatus());

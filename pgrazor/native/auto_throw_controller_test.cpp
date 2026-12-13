@@ -29,12 +29,14 @@ int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_com
 int64_t now=10000;
 constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=1200;
 int g_berry_success=1,g_berry_active_exists=3,g_berry_no_stock=2;
+std::string priority;
+int golden_stock=0;
 std::string settings="C3|1|1|75|0|0|1|0",account="account";
 std::string json_quote(const std::string& s){return "\""+s+"\"";}
 int64_t clock_ms(){return now;}
 unsigned sample_count=0;
 int sample(PgrRuntimeTransportSample* out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=coherent?1:++sample_count;return 0;}
-int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
+int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){if(slot==2){*len=priority.size();std::memcpy(out,priority.data(),*len);return 0;}assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
 int get_bool(uint32_t slot,int* out){assert(slot==3);*out=foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
@@ -65,6 +67,7 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
  if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
+ if(n=="GetItemCount"&&*static_cast<int*>(args[0])==706){boxed.i=golden_stock;return &boxed.i;}
  if(n=="GetItemCount"||n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
  if(n=="get_ActiveBerry"){boxed.i=active_berry;return &boxed.i;}
  if(n=="set_ActiveBerry"){active_berry=*static_cast<int*>(args[0]);return nullptr;}
@@ -89,6 +92,7 @@ int map_real_transfer(void* r,uint64_t){assert(r==&response);++transfers;return 
 std::string obj_class_name(void* o){return o==&pokemon?pokemon_class:"CatchPokemonOutProto";}
 void reset(){
  manual_throw=ManualThrowSession{};rocket_transfer_response.reset();recent_transfer_response.reset();assert(roots.empty());manual_throw.interaction=Root(&interaction);
+ priority.clear();golden_stock=0;
  rocket_keeps=transfers=0;transfer_rc=1;pokemon_class="WildMapPokemon";full_bread=false;
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
@@ -98,6 +102,14 @@ void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const 
 }
 int main(){
  tr.sample=sample;tr.get_string=get_string;tr.get_bool=get_bool;tr.emit=emit;
+ for(int i=0;i<8;++i){
+  reset();pokemon_class=i==2?"IncidentMapPokemon":i==3?"WildMapPokemon":i==4?"BreadMapPokemon":"RaidMapPokemon";
+  settings="C6|0|0|75|705|0|1|0|0|0|0";selected=5;priority=i==5?"705":"705;raid=706";
+  golden_stock=i==1?0:4;if(i==6)active_berry=701;if(i==7)tick(true);else tick();
+  if(i==6)assert(!manual_throw.berry_item&&attempts==1);
+  else if(i==7)assert(!manual_throw.berry_item&&!attempts);
+  else assert(manual_throw.berry_item==(i==0?706:705)&&!attempts);
+ }
  reset();settings="C3|1|1|75|0|0|0|0";tick();assert(!attempts);
  reset();active_berry=705;settings="C3|1|1|75|705|0|1|0";tick();assert(attempts==1); // Berry already active must NOT block throwing.
  reset();tick(true);assert(!attempts);tick();assert(attempts==1);

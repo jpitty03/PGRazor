@@ -1622,6 +1622,7 @@ static void sync_from_transport(uint64_t tid) {
       snprintf(g_last_berry_prio_str, sizeof(g_last_berry_prio_str), "%s", prio_buf);
       uint32_t cnt = 0;
       int32_t ids[3] = {0, 0, 0};
+      if (char *policy = strstr(prio_buf, ";raid=")) *policy = '\0';
       const char *p = prio_buf;
       while (*p && cnt < 3) {
         while (*p == ',' || *p == ' ' || *p == ';') ++p;
