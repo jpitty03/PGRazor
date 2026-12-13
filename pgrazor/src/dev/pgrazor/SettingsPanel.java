@@ -235,6 +235,36 @@ final class SettingsPanel {
     private Button travel(LinearLayout owner,String label,Runnable action){Button b=launch(owner,label,action);spoofGated.add(b);return b;}
     private Button launch(LinearLayout owner,String label,Runnable action){Button b=button(label);owner.addView(b);b.setOnClickListener(v->action.run());return b;}
 
+    private int settingIcon(String label) {
+        String key=label.toLowerCase(Locale.ROOT);
+        if(key.contains("location")||key.contains("coordinate")||key.contains("teleport"))return MenuIcon.TELEPORT;
+        if(key.contains("joystick")||key.contains("walk"))return MenuIcon.WALK;
+        if(key.contains("map")||key.contains("spawn"))return MenuIcon.MAP;
+        if(key.contains("cooldown")||key.contains("time")||key.contains("count")||key.contains("encounter"))return MenuIcon.STATS;
+        if(key.contains("catch")||key.contains("throw")||key.contains("ball"))return MenuIcon.CATCH;
+        if(key.contains("account"))return MenuIcon.ACCOUNTS;
+        if(key.contains("feed"))return MenuIcon.FEEDS;
+        if(key.contains("battle")||key.contains("pvp"))return MenuIcon.BATTLE;
+        if(key.contains("research")||key.contains("quest"))return MenuIcon.RESEARCH;
+        if(key.contains("egg")||key.contains("event"))return MenuIcon.EVENTS;
+        if(key.contains("automation")||key.contains("auto "))return MenuIcon.AUTOMATION;
+        if(key.contains("bag")||key.contains("item"))return MenuIcon.BAG;
+        return MenuIcon.SETTINGS;
+    }
+
+    private String settingHint(String label) {
+        switch(label) {
+            case "Location spoofing": return "Your position is set by the mod";
+            case "Show joystick": return "Drag to move around the map";
+            case "Idle walking": return "Walk a circle when you're idle";
+            case "Spawn booster (80 m)": return "Show nearby Pokémon around you";
+            case "Cooldown overlay": return "Show cooldown status on the game";
+            case "Show local time": return "Time at your spoofed location";
+            case "Show PGRazor HUD": return "Show PGRazor overlays over the game";
+            default: return null;
+        }
+    }
+
     /** A collapsible card. Its header is the whole hit target, so opening it never needs a second tap target. */
     private LinearLayout section(LinearLayout owner,String label,boolean open){
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
@@ -251,8 +281,15 @@ final class SettingsPanel {
     }
 
     private Switch switchRow(LinearLayout owner,String label){
-        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));r.setPadding(dp(10),dp(4),dp(6),dp(4));
-        TextView t=text(label,(int)SettingsUi.TYPE_BODY,ink());t.setLineSpacing(0,1.2f);t.setMaxLines(2);t.setPadding(0,0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1f));
+        String hint=settingHint(label);
+        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(Math.max(SettingsUi.rowMinHeight(activity),hint==null?60:68)));r.setPadding(dp(10),dp(6),dp(6),dp(6));
+        LinearLayout iconTile=new LinearLayout(activity);iconTile.setGravity(Gravity.CENTER);iconTile.setBackground(SettingsUi.rounded(activity,SettingsUi.accentSoft(),10));
+        MenuIcon icon=new MenuIcon(activity,settingIcon(label));icon.accent=true;iconTile.addView(icon,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(34),dp(34));iconParams.rightMargin=dp(10);r.addView(iconTile,iconParams);
+        LinearLayout copy=new LinearLayout(activity);copy.setOrientation(LinearLayout.VERTICAL);copy.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t=text(label,(int)SettingsUi.TYPE_BODY,ink());t.setTypeface(SettingsUi.medium());t.setLineSpacing(0,1.15f);t.setMaxLines(2);copy.addView(t);
+        if(hint!=null){TextView detail=text(hint,(int)SettingsUi.TYPE_META,muted());detail.setMaxLines(2);detail.setLineSpacing(0,1.1f);LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);detailParams.topMargin=dp(2);copy.addView(detail,detailParams);}
+        r.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));
         Switch sw=new Switch(activity);sw.setContentDescription(label);sw.setClickable(true);r.addView(sw,new LinearLayout.LayoutParams(-2,-2));
         owner.addView(r);return sw;
     }
@@ -332,11 +369,11 @@ final class SettingsPanel {
         results.setVisibility(View.GONE);
         home.setVisibility(index<0?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
-        searchBar.setVisibility(index<0?View.VISIBLE:View.GONE);
+        searchBar.setVisibility(View.VISIBLE);
         set(title,index<0?EncounterCounter.title():pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
-        // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
-        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
+        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);
+        versionLabel.setVisibility(shortWindow?View.GONE:View.VISIBLE);
         final int y=index<0?homeScroll:0;bodyScroll.post(()->bodyScroll.scrollTo(0,y));
     }
 
@@ -355,7 +392,7 @@ final class SettingsPanel {
         LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); header.setMinimumHeight(dp(56));
         backIcon = new BackIcon(activity); backIcon.setVisibility(View.GONE); header.addView(backIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         backIcon.setOnClickListener(v -> open(-1));
-        // Title and version stack so the title keeps its width on small phones.
+        // Keep the version beside the title so the search and live session strip remain the shared header.
         LinearLayout titles = new LinearLayout(activity); titles.setOrientation(LinearLayout.VERTICAL); titles.setGravity(Gravity.CENTER_VERTICAL);
         title = text("PGRazor", (int)SettingsUi.TYPE_TITLE, ink()); title.setTypeface(SettingsUi.medium()); title.setPadding(dp(4), 0, 0, 0);
         title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(Gravity.CENTER_VERTICAL);
@@ -363,12 +400,12 @@ final class SettingsPanel {
         versionLabel = text(BuildVersion.NAME, (int)SettingsUi.TYPE_MICRO, SettingsUi.faint());
         versionLabel.setTypeface(SettingsUi.mono());
         versionLabel.setSingleLine(true); versionLabel.setGravity(Gravity.CENTER_VERTICAL);
-        versionLabel.setPadding(dp(4), dp(1), dp(6), 0);
+        versionLabel.setPadding(dp(8), dp(1), dp(8), 0);
         versionLabel.setContentDescription("PGRazor version " + BuildVersion.NAME);
         captions.add(versionLabel);
-        titles.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
         if(shortWindow)versionLabel.setVisibility(View.GONE);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
         themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
         closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -437,6 +474,8 @@ final class SettingsPanel {
         buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
         homeTarget=null;
         results = new LinearLayout(activity); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
+        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.bottomMargin=dp(12);
+        content.addView(statsCard.view(),2,statsParams);
 
         // Closing the full-screen settings panel simply returns to the game (or the quick menu on the next tap).
         closeIcon.setOnClickListener(v -> { hideKeyboard(); hide(); });
@@ -485,8 +524,6 @@ final class SettingsPanel {
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
         home.addView(card);
         statsCard=new SessionStatsCard(activity);
-        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
-        home.addView(statsCard.view(),statsParams);
     }
 
     private void buildLocationPage() {
@@ -532,7 +569,7 @@ final class SettingsPanel {
         joystickRadiusRow=radiusRow;core.addView(radiusRow);
         idleWalkSwitch = switchRow(core, "Idle walking");idleWalkSwitch.setChecked(Control.idleWalking());
         idleWalkSwitch.setOnCheckedChangeListener((v,checked)->{if(checked!=Control.idleWalking())Control.setIdleWalking(checked);});
-        caption(core, "When idle, start walking in a circle. Speed 0 pauses it.");
+        caption(core, "Speed 0 pauses the circle walk.");
         spoofGated.add(joystickSwitch); spoofGated.add(idleWalkSwitch);
         caption(core, "With Location spoofing off the game uses your real position: walking, teleporting, Routes and the travelling automations are switched off. VGP+, catching, battle and gift features keep working.");
 
@@ -552,7 +589,6 @@ final class SettingsPanel {
         skipTeleportSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipTeleportConfirm())return; Control.setSkipTeleportConfirm(checked); });
         localTimeSwitch = switchRow(overlays, "Show local time"); localTimeSwitch.setChecked(Control.localTimeOverlay());
         localTimeSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.localTimeOverlay())return; Control.setLocalTimeOverlay(localTimeSwitch.isChecked()); host.refresh(); });
-        caption(overlays, "Time at your spoofed location.");
         LinearLayout encounters = group(loc, "Encounter counter");
         encounterCounterSwitch = switchRow(encounters, "Count encounters"); encounterCounterSwitch.setChecked(Control.encounterCounter());
         encounterCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterCounter())return; Control.setEncounterCounter(encounterCounterSwitch.isChecked()); host.refresh(); });

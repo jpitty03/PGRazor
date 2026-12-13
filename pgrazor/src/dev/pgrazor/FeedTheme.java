@@ -26,7 +26,7 @@ import android.widget.TextView;
 /**
  * The single design system for every PGRazor surface (settings panel, quick menu, overlays and
  * every dialog). Both themes use softly tinted backdrops, rounded cards, hairline dividers, clear
- * type hierarchy, rose accents and pill controls. Map tiles keep their original raster colours.
+ * type hierarchy, turquoise accents and pill controls. Map tiles keep their original raster colours.
  *
  * <p>All sizes live in {@link Size} so they can be tuned in one place.
  */
@@ -52,7 +52,7 @@ final class FeedTheme {
         static final int CARD_GAP_DP = 16;
         /** Inner left/right padding of cards (text and divider inset). */
         static final int CARD_PADDING_DP = 16;
-        /** Diameter of the round accent close button. */
+        /** Diameter of the round turquoise close button. */
         static final int CLOSE_BUTTON_DP = 58;
         /** Diameter of the round white header button (theme switch). */
         static final int HEADER_BUTTON_DP = 48;
@@ -254,15 +254,15 @@ final class FeedTheme {
     /** Kept for older call sites: now the secondary pill. */
     static Drawable controlBackground(Context c) { return secondaryPill(c); }
 
-    /** Toggle colours: white thumb on a rose track when on, muted track when off. */
+    /** Toggle colours: white thumb on a turquoise track when on, muted track when off. */
     /**
-     * The shared toggle: a slim pill track (muted off, rose accent on) and a larger white
+     * The shared toggle: a slim pill track (muted off, turquoise accent on) and a larger white
      * knob with a grey ring and a small inner ring, overlapping the track.
      */
     static void styleSwitch(Switch s) {
         Context c = s.getContext();
         int knob = dp(c, 28), trackH = dp(c, 22), inset = (knob - trackH) / 2;
-        int offTrack = dark() ? 0xff3c3039 : 0xffe6dce1, ring = muted();
+        int offTrack = dark() ? 0xff2c3742 : 0xffd7e0e7, ring = muted();
         GradientDrawable on = new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[]{SettingsUi.accentFill(), SettingsUi.accentFill()});
         on.setCornerRadius(dp(c, 100));
         GradientDrawable off = shape(c, offTrack, 0, 100);
@@ -474,7 +474,7 @@ final class FeedTheme {
 
     /**
      * Pill control on the page background: a raised surface with a soft shadow; the selected one uses
-     * the shared rose accent fill (mode switches, "History"-style buttons).
+     * the shared turquoise accent fill (mode switches, "History"-style buttons).
      */
     static void gamePill(Button b, boolean selected) {
         Context c = b.getContext();
