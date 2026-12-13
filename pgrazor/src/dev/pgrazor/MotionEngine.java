@@ -66,7 +66,57 @@ public final class MotionEngine {
     private int visitedStops;
     /** When set, the chosen route repeats from its first stop after the last; cleared by any cancellation. */
     private boolean looping;
-    private boolean plannedRoute;
+    private boolean plannedRoute,userRoute;
+    private int routeFirst,routeTotal;
+    private WalkBookmark bookmark;
+
+    /** The engine owns these immutable arrays. Saving a stop index needs no GPX copy or disk I/O. */
+    public static final class WalkBookmark {
+        private final double[][] points;
+        private final double[] legs;
+        private final int first;
+        public final int visited,next,total;
+        public final boolean looping;
+        public final double latitude,longitude;
+        private WalkBookmark(MotionEngine e){
+            points=e.route;legs=e.remainingLegMeters;visited=e.visitedStops;looping=e.looping;
+            first=e.routeFirst;total=e.routeTotal;next=(first+visited)%total+1;
+            latitude=points[visited][0];longitude=points[visited][1];
+        }
+        public double lapMeters(){
+            double[] last=points[points.length-1];
+            return legs[0]+angle(unit(last[0],last[1]),unit(points[0][0],points[0][1]))*EARTH_RADIUS_METERS;
+        }
+        public double remainingMeters(double lat,double lon){
+            return legs[visited]+angle(unit(lat,lon),unit(latitude,longitude))*EARTH_RADIUS_METERS;
+        }
+    }
+    private void rememberWalk(){
+        if(userRoute&&walking)bookmark=new WalkBookmark(this);
+        userRoute=false;
+    }
+    public synchronized WalkBookmark interruptedWalk(){return bookmark;}
+    public synchronized boolean forgetWalk(WalkBookmark expected){
+        if(expected==null||expected!=bookmark)return false;
+        bookmark=null;return true;
+    }
+    public synchronized boolean resumeWalk(WalkBookmark expected){
+        if(walking||east!=0||north!=0||!forgetWalk(expected))return false;
+        route=expected.points;remainingLegMeters=expected.legs;visitedStops=expected.visited;
+        routeFirst=expected.first;routeTotal=expected.total;looping=expected.looping;userRoute=true;
+        activateRoute();
+        return true;
+    }
+    public synchronized void walkUserRoute(double[][] points,boolean loop){
+        walkRoute(points,loop);
+        bookmark=null;userRoute=true;
+    }
+    synchronized void numberRoute(int first,int total){
+        if(!plannedRoute||first<0||first>=total||total>MAX_ROUTE_STOPS)return;
+        if(looping?route.length!=total:route.length!=total-first)return;
+        routeFirst=first;routeTotal=total;
+    }
+
     private long routeGeneration;
     /** Nonzero only for an active planned route, including a one-stop GPX/Autowalk. */
     public synchronized long activeRouteToken() {return walking&&plannedRoute?routeGeneration:0;}
@@ -80,10 +130,11 @@ public final class MotionEngine {
     /** The active planned route's stops and how many are behind, or null when no planned route is walking. */
     public static final class RouteSnapshot {
         public final double[][] points;
-        public final int visited;
+        public final int visited,first,total;
         public final boolean looping;
         public final long generation;
-        RouteSnapshot(double[][] points, int visited, boolean looping, long generation) {
+        RouteSnapshot(double[][] points, int visited, boolean looping, long generation,int first,int total) {
+            this.first=first;this.total=total;
             this.points=points; this.visited=visited; this.looping=looping; this.generation=generation;
         }
     }
@@ -91,7 +142,7 @@ public final class MotionEngine {
         if(!walking||!plannedRoute||route.length==0)return null;
         double[][] copy=new double[route.length][];
         for(int i=0;i<route.length;i++)copy[i]=route[i].clone();
-        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration);
+        return new RouteSnapshot(copy,visitedStops,looping,routeGeneration,routeFirst,routeTotal);
     }
 
     /** One coherent progress snapshot, without exposing the mutable route. */
@@ -145,8 +196,14 @@ public final class MotionEngine {
         double[] legs=new double[copy.length];
         for(int i=copy.length-2;i>=0;i--)legs[i]=legs[i+1]
             +angle(unit(copy[i][0],copy[i][1]),unit(copy[i+1][0],copy[i+1][1]))*EARTH_RADIUS_METERS;
-        resetIdle();route=copy; remainingLegMeters=legs; visitedStops=0; looping=loop;plannedRoute=true;routeGeneration++;
-        targetLatitude=route[0][0]; targetLongitude=route[0][1];
+        rememberWalk();
+        route=copy;remainingLegMeters=legs;visitedStops=0;looping=loop;
+        routeFirst=0;routeTotal=copy.length;
+        activateRoute();
+    }
+    private void activateRoute(){
+        resetIdle();plannedRoute=true;routeGeneration++;
+        targetLatitude=route[visitedStops][0];targetLongitude=route[visitedStops][1];
         east = north = 0;
         enabled = true;
         walking = true;
@@ -166,7 +223,8 @@ public final class MotionEngine {
         if (Math.hypot(east, north) > 0.05)
             bearing = (Math.toDegrees(Math.atan2(east, north)) + 360) % 360;
     }
-    private void clearRoute() { plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    private void clearRoute() { rememberWalk();plannedRoute=false;routeGeneration++;walking=false; route=new double[0][]; remainingLegMeters=new double[0]; visitedStops=0; looping=false; }
+    synchronized void stopAndForgetWalk(){stop();bookmark=null;}
     public synchronized void stop() { resetIdle();clearRoute(); east = north = 0; }
     /** Camera invalidation stops manual velocity without cancelling a walk or its arrival ownership. */
     public synchronized void stopManualMotion() { east = north = 0; }

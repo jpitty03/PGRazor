@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Auto-walk** can resume an interrupted Nearby, GPX or World Map walk at its next stop during the same session. Review the distance first, then choose Resume or Forget. Returning to the app keeps you stationary.
+
 - **Feeds → Nests** and **Nearby → Nests** show dated reports from the release and optional personal CSV imports. Each pin uses the reported coordinates. Expired reports disappear automatically.
 - Maintainers can prepare the [release list](docs/NESTS.md) with an offline editor. Builds check the file with the same reader used on Android.
 - **Nearby → Targets** saves a species list for the overlay, Nests and walk planning. Combine it with **Stardust** to find species with an estimated catch bonus.

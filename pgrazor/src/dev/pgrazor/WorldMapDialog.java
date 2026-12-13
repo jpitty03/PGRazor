@@ -38,24 +38,9 @@ import java.util.Locale;
 
 /** In-activity map picker. Merely browsing/selecting does not change location. */
 public final class WorldMapDialog {
-    /**
-     * How the walking route's stops are numbered on the map: a GPX route started part-way keeps its own
-     * stop numbers. Valid only for the engine route generation it was noted for.
-     */
-    private static volatile long numberedGeneration;
-    private static volatile int numberedFirst, numberedTotal;
-    /** Called right after a route is handed to the engine: its first stop is stop {@code first+1} of {@code total}. */
-    static void noteRouteStart(int first, int total) {
-        numberedFirst=first; numberedTotal=total; numberedGeneration=Control.engine.routeGeneration();
-    }
-    /** The 1-based stop number shown for the engine route's index {@code i}. */
-    static int shownStop(MotionEngine.RouteSnapshot route, int i) {
-        if(route.generation!=numberedGeneration||numberedTotal<=0)return i+1;
-        return (numberedFirst+i)%numberedTotal+1;
-    }
-    static int shownTotal(MotionEngine.RouteSnapshot route) {
-        return route.generation==numberedGeneration&&numberedTotal>0?numberedTotal:route.points.length;
-    }
+    /** A GPX started part-way keeps its original numbers through interruptions. */
+    static int shownStop(MotionEngine.RouteSnapshot route,int i){return (route.first+i)%route.total+1;}
+    static int shownTotal(MotionEngine.RouteSnapshot route){return route.total;}
 
     public interface DestinationListener {
         /** Return true after applying the destination, or false to keep the picker open. */
@@ -702,7 +687,7 @@ public final class WorldMapDialog {
                     return;
                 }
             }
-            if(listener.onRoute(points,looping)){noteRouteStart(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
+            if(listener.onRoute(points,looping)){Control.engine.numberRoute(first,total);persist(RouteDraft.EMPTY);parent.dismiss();}
         }
         void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();history.clear();}
     }

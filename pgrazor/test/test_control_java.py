@@ -160,6 +160,7 @@ public class Pad {public final android.app.Activity activity; public Pad(android
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; public final class Trade { public static String config(){return null;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/OneShotAutomation.java': '''package dev.pgrazor;
 public final class OneShotAutomation {
+ public static boolean incenseRunning(){return false;}
  public static void reset(){} public static boolean enabled(){return false;}
  public static String config(){return "1|0|0|0|0|0|0|0";}
  public static void tick(boolean joystickHeld){} public static boolean idleBlocked(){return false;}

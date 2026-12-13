@@ -13,6 +13,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.ScrollView;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -58,6 +59,14 @@ public final class AutoWalkDialog {
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 18);
         layout.setPadding(pad, dp(activity, 8), pad, 0);
+
+        Button resume = button(ctx, "");
+        resume.setVisibility(View.GONE);
+        resume.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+        resume.setTextColor(SettingsUi.accent());
+        resume.setBackground(SettingsUi.accentPill(ctx));
+        resume.setPadding(pad, dp(activity, 10), pad, dp(activity, 10));
+        layout.addView(resume, -1, -2);
 
         TextView descr = label(ctx, "Visit nearby PokéStops and Gyms, nearest first.", 13);
         layout.addView(descr);
@@ -109,16 +118,18 @@ public final class AutoWalkDialog {
         running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
         layout.addView(running);
 
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(layout);
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Auto-walk")
-            .setView(layout)
+            .setView(scroll)
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop auto-walk", null)
             .setPositiveButton("Start", null)
             .create();
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
-            status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
+            status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx, resume);
         DialogLifecycle.bind(activity,dialog,controller::close);
         dialog.setOnShowListener(d -> controller.attach());
         dialog.show();
@@ -133,7 +144,9 @@ public final class AutoWalkDialog {
         private final LinearLayout countRow;
         private final EditText countField;
         private final CheckBox loop;
-        private final Button importBtn, savedBtn, nearbyBtn, saveGpx;
+        private final Button importBtn, savedBtn, nearbyBtn, saveGpx, resume;
+        private MotionEngine.WalkBookmark offered;
+        private AlertDialog review;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private GpxRoute selectedGpx;
@@ -142,15 +155,17 @@ public final class AutoWalkDialog {
 
         Controller(Activity activity, AlertDialog dialog, TextView descr, TextView countLabel, LinearLayout countRow, EditText countField,
                    CheckBox loop, TextView status, TextView gpxInfo, TextView running,
-                   Button importBtn, Button savedBtn, Button nearbyBtn, Button saveGpx) {
+                   Button importBtn, Button savedBtn, Button nearbyBtn, Button saveGpx, Button resume) {
             this.activity = activity; this.dialog = dialog; this.descr = descr; this.countRow = countRow;
             this.countLabel = countLabel; this.countField = countField; this.loop = loop; this.status = status; this.gpxInfo = gpxInfo;
+            this.resume=resume;
             this.saveGpx=saveGpx;this.running = running; this.importBtn = importBtn; this.savedBtn = savedBtn; this.nearbyBtn = nearbyBtn;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            resume.setOnClickListener(v -> reviewWalk(offered));
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk",
                 route -> { pendingGpx = route; onGpxChosen(route); }));
             savedBtn.setOnClickListener(v -> GpxRouteDialog.chooseSaved(activity,
@@ -249,10 +264,48 @@ public final class AutoWalkDialog {
 
         private void updateRunning() {
             MotionEngine.RouteProgress progress = Control.engine.routeProgress();
+            MotionEngine.WalkBookmark walk = progress.active ? null : Control.engine.interruptedWalk();
+            if (walk != offered) {
+                offered = walk;
+                resume.setVisibility(walk == null ? View.GONE : View.VISIBLE);
+                descr.setPadding(0, walk == null ? 0 : dp(activity, 12), 0, 0);
+                if (walk != null) resume.setText("Resume " + (walk.looping ? "loop" : "walk")
+                    + "  ·  Stop " + walk.next + " of " + walk.total);
+                if (review != null) review.dismiss();
+            }
             running.setText(Control.engine.speedKmh==0 ? "Speed is 0 km/h. Use the walking icon to resume travel." : progress.active
                 ? String.format(Locale.US, "A route is running: %d of %d stops done.", progress.visited, progress.total)
                 : "");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(progress.active);
+        }
+
+        private void reviewWalk(MotionEngine.WalkBookmark walk) {
+            if (closed || walk == null || walk != Control.engine.interruptedWalk()) return;
+            double lat, lon, speed;
+            synchronized (Control.engine) {
+                lat = Control.engine.latitude; lon = Control.engine.longitude; speed = Control.engine.speedKmh;
+            }
+            double next = RouteStart.meters(lat, lon, walk.latitude, walk.longitude);
+            double distance = walk.looping ? walk.lapMeters() : walk.remainingMeters(lat, lon);
+            String detail = "Stop " + walk.next + " of " + walk.total + " is " + RouteStart.distance(next)
+                + " away. Walk there from your current location.\n\n"
+                + (walk.looping ? "One full lap" : "Remaining walk") + "  ·  " + RouteStart.distance(distance)
+                + (speed == 0 ? "\nSpeed is 0 km/h. The route will stay paused."
+                    : "  ·  ~" + RouteComparison.duration(distance, speed) + String.format(Locale.US," at %.1f km/h",speed))
+                + "\n\nProgress is kept for this session. Starting another Auto-walk replaces it.";
+            review = new AlertDialog.Builder(dialog.getContext())
+                .setTitle(walk.looping ? "Resume loop?" : "Resume walk?")
+                .setMessage(detail).setNegativeButton("Cancel", null)
+                .setNeutralButton("Forget", (d, i) -> {
+                    if (!closed) { Control.engine.forgetWalk(walk); updateRunning(); }
+                })
+                .setPositiveButton("Resume", (d, i) -> {
+                    if (closed) return;
+                    try { Control.resumeAutoWalk(walk); }
+                    catch (IllegalStateException e) { toast(e.getMessage()); updateRunning(); return; }
+                    dialog.dismiss();
+                }).create();
+            review.show();
         }
 
         private void start() {
@@ -332,7 +385,7 @@ public final class AutoWalkDialog {
             if (closed) return;
             try { Control.startAutoWalk(points, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
-            WorldMapDialog.noteRouteStart(first, route.points().length);  // the map numbers its stops as in the GPX
+            Control.engine.numberRoute(first, route.points().length);  // the map numbers its stops as in the GPX
             Control.event("autowalk-gpx-started", String.format(Locale.US, "name=%s stops=%d from=%d loop=%s",
                 route.name, route.points().length, first + 1, looping));
             toast("Walking “" + route.name + "”" + (first > 0 ? " from stop " + (first + 1) : "") + ": "
@@ -358,6 +411,7 @@ public final class AutoWalkDialog {
         void close() {
             if (closed) return;
             closed = true;
+            if (review != null) review.dismiss();
             main.removeCallbacksAndMessages(null);
             Control.setAutoWalkPlanning(false);
         }

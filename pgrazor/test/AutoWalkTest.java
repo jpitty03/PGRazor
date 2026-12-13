@@ -167,7 +167,61 @@ public class AutoWalkTest {
         check(AutoWalkPlanner.filter(null).length == 0, "Null POI input filters to nothing");
     }
 
+    static void testBookmark() {
+        MotionEngine e=at(0,0);
+        double[][] route={{0,0},{0,0},{0,DEG},{0,DEG},{0,2*DEG}};
+        e.walkUserRoute(route,false);
+        long token=e.activeRouteToken();
+        e.step(.25);
+        e.pause();
+        MotionEngine.WalkBookmark saved=e.interruptedWalk();
+        check(saved!=null&&saved.next==3&&saved.total==5&&!saved.looping,"Next unvisited stop");
+        near(saved.remainingMeters(e.latitude,e.longitude),1.75,1e-5,"Partial leg counted from current position");
+        route[2][1]=77;
+        e.stop();e.input(0,0);e.step(.25);
+        check(!e.walking&&e.interruptedWalk()==saved,"Background and release never resume");
+        e.input(1,0);
+        check(!e.resumeWalk(saved),"Do not take over joystick");
+        e.stop();e.walkTo(0,10*DEG);
+        check(!e.resumeWalk(saved)&&e.interruptedWalk()==saved,"Do not take over a walk");
+        e.stop();e.position(0,.5*DEG);e.speed(0);
+        check(e.resumeWalk(saved)&&!e.stopRoute(token)&&!e.resumeWalk(saved),"New ownership and single use");
+        near(e.targetLongitude,DEG,1e-12,"Original route is isolated");
+        e.step(.25);
+        near(e.routeProgress().remainingMeters,1.5,1e-5,"Paused resume after changing location");
+        e.speed(3.6);
+        for(int i=0;i<3;i++)e.step(.25);
+        check(e.routeProgress().visited==4,"Duplicate stops still present");
+        e.input(0,1);e.stop();
+        MotionEngine.WalkBookmark latest=e.interruptedWalk();
+        check(latest.next==5&&!e.forgetWalk(saved)&&!e.resumeWalk(saved),"Reject old actions");
+        check(e.resumeWalk(latest),"Second interruption");
+        for(int i=0;i<4;i++)e.step(.25);
+        check(!e.walking&&e.interruptedWalk()==null,"Finished route stays finished");
+        e.stop();e.walkRoute(new double[][]{{1,1}},true);e.pause();
+        check(e.interruptedWalk()==null,"Automation routes are excluded");
+        e.walkUserRoute(new double[][]{{0,0},{0,DEG}},true);
+        e.stop();
+        MotionEngine.WalkBookmark loop=e.interruptedWalk();
+        near(loop.lapMeters(),2,1e-5,"Lap includes closure");
+        rejects(()->e.walkUserRoute(new double[][]{{100,0}},false),"Reject invalid replacement");
+        check(e.resumeWalk(loop)&&e.routeSnapshot().looping,"Restore original lap");
+        for(int i=0;i<9;i++)e.step(.25);
+        e.stop();
+        check(e.interruptedWalk().next==2,"Loop wraps to correct next stop");
+        e.walkUserRoute(new double[][]{{1,1}},false);
+        check(e.interruptedWalk()==null,"New Auto-walk replaces prior bookmark");
+        e.stop();
+        check(e.forgetWalk(e.interruptedWalk())&&e.interruptedWalk()==null,"Forget interrupted walk");
+        double[][] many=new double[MotionEngine.MAX_ROUTE_STOPS][2];
+        many[many.length-1][1]=1;
+        e.position(0,0);e.walkUserRoute(many,false);e.pause();
+        check(e.interruptedWalk().next==many.length&&e.resumeWalk(e.interruptedWalk()),"5000-stop recovery");
+        System.out.println("PASS: interrupted walks, repeated stops, replacement, loops, stale actions, 5000-stop resume");
+    }
+
     public static void main(String[] args) {
+        testBookmark();
         MotionEngine tiny=at(0,0);tiny.speed(30);tiny.walkRoute(new double[][]{{0,0},{0,0.000001*DEG}},true);
         tiny.step(.25);check(tiny.walking&&Double.isFinite(tiny.longitude),"Tiny nonzero loop returns within bounded frame work");
         testLoopEndAndBudget();

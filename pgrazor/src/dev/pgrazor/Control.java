@@ -52,7 +52,7 @@ public final class Control {
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
-        engine.stop(); saveState();
+        engine.stopAndForgetWalk(); saveState();
         if(stateWriteFailed)throw new IOException("Location save did not finish");
     }
     static void flushAccountWrites() throws IOException {
@@ -1237,8 +1237,17 @@ public final class Control {
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
-        engine.walkRoute(waypoints,loop);saveState();
+        engine.walkUserRoute(waypoints,loop);saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
+    }
+    static void resumeAutoWalk(MotionEngine.WalkBookmark walk){
+        if(!foreground||!canEnable()||!AccountProfiles.allowed())throw new IllegalStateException("Location adapter is not ready.");
+        if(gameRoutes.running()||AutoRaid.running()||AutoRocket.running()||AutoGym.running()||AutoMax.running()
+            ||StampRally.running()||ShundoSniper.active()||EzDailies.running()||OneShotAutomation.incenseRunning())
+            throw new IllegalStateException("Stop the current automation before resuming.");
+        if(!engine.resumeWalk(walk))throw new IllegalStateException("Movement changed. Check Auto-walk again.");
+        saveState();
+        event("autowalk-resumed","next="+walk.next+" total="+walk.total+" loop="+walk.looping);
     }
     public static double cycleWalkSpeed() {
         double[] presets={0,9.3,16,30};double next=0;
@@ -1618,7 +1627,7 @@ public final class Control {
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
             finally{if(out!=null)settingsFile.failWrite(out);}
             loadSettings(app); // Restores preferences and explicitly leaves VGP off.
-            engine.stop();engine.speed(speed);mapTapEpoch++;restoreRuntime("settings-import");saveState(); // Keep current coordinates; never resume a route.
+            engine.stopAndForgetWalk();engine.speed(speed);mapTapEpoch++;restoreRuntime("settings-import");saveState(); // Keep current coordinates; never resume a route.
         }
     }
     // Capture current preferences under stateLock; serialization and AtomicFile IO run off the main thread.
