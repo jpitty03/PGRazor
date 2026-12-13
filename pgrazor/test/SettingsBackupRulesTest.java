@@ -90,6 +90,16 @@ public class SettingsBackupRulesTest {
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
         for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
         for(String order:new String[]{"0,0","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        for(int category:new int[]{-1,0,1,2,3}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuExpandedCategory",String.valueOf(category));SettingsBackupRules.validate(selected);}
+        for(String category:new String[]{"-2","4","bad"}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuExpandedCategory",category);rejects(selected);}
+        for(int size:new int[]{75,85,100,115,130}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuScalePercent",String.valueOf(size));SettingsBackupRules.validate(selected);}
+        for(String size:new String[]{"50","74","110","131","bad"}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuScalePercent",size);rejects(selected);}
+        for(int opacity:new int[]{50,60,70,80,90,100}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuOpacityPercent",String.valueOf(opacity));SettingsBackupRules.validate(selected);}
+        for(String opacity:new String[]{"49","55","101","bad"}){JSONObject selected=valid();selected.getJSONObject("settings").put("quickMenuOpacityPercent",opacity);rejects(selected);}
+        for(int mask:new int[]{0,1,64,127}){JSONObject selected=valid();selected.getJSONObject("settings").put("hudStatsVisible",String.valueOf(mask));SettingsBackupRules.validate(selected);}
+        for(String mask:new String[]{"-1","128","bad"}){JSONObject selected=valid();selected.getJSONObject("settings").put("hudStatsVisible",mask);rejects(selected);}
+        JSONObject expanded=valid();expanded.getJSONObject("settings").put("hudStatsExpanded","false");SettingsBackupRules.validate(expanded);
+        expanded.getJSONObject("settings").put("hudStatsExpanded","yes");rejects(expanded);
         // One bad value is left out of an export; everything else stays, and the result can be imported.
         JSONObject partly=valid();partly.getJSONObject("settings").put("quickMenuOrder","0,99").put("grade","x").put("curve","true");
         partly.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("vgp.fy",7);rejects(partly);
@@ -234,6 +244,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("vgpStatusOverlay","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("vgpAutoResumeCooldown","true").put("vgpResumeForeground","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("vgpAutoResumeCooldown","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("vgpResumeForeground","yes");rejects(v);
         // Always Hit and field research automation travel with a backup.
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");

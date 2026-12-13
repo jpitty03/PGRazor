@@ -255,7 +255,10 @@ public final class QuickLocationDialogs {
     }
 
     private static void show(Activity activity,AlertDialog dialog){
-        DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        DialogLifecycle.bind(activity,dialog,null);
+        dialog.show();
+        MapTheme.style(dialog.getWindow().findViewById(android.R.id.content));
+        MapTheme.styleButtons(dialog);
     }
 
     /** Names and saves a location as a favorite (the World map's Favorites). */

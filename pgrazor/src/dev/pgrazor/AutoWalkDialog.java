@@ -120,7 +120,11 @@ public final class AutoWalkDialog {
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
         DialogLifecycle.bind(activity,dialog,controller::close);
-        dialog.setOnShowListener(d -> controller.attach());
+        dialog.setOnShowListener(d -> {
+            MapTheme.style(layout);
+            MapTheme.styleButtons(dialog);
+            controller.attach();
+        });
         dialog.show();
         return dialog;
     }

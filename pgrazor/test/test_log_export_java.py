@@ -5,16 +5,17 @@ import re
 import subprocess
 import tempfile
 import unittest
-from test_control_java import java_tools
+from test_control_java import android_sdk_path, java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 
 class LogExportJavaTests(unittest.TestCase):
     def test_bundle(self):
-        sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
+        sdk = android_sdk_path()
         android = sdk / 'platforms' / os.environ.get('PGRAZOR_ANDROID_PLATFORM', 'android-36.1') / 'android.jar'
         json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
-        self.assertTrue(json_sources, 'Android SDK JSON sources required')
+        if not json_sources or not android.is_file():
+            self.skipTest('Android SDK platform and JSON sources are required')
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-log-export-') as directory:
             work = Path(directory)

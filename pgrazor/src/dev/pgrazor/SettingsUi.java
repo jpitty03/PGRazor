@@ -90,13 +90,15 @@ final class SettingsUi {
     // ---------------------------------------------------------------- palette
     static boolean dark() { return Control.darkTheme(); }
     /** Full-screen backdrop behind cards. */
-    static int bg()      { return dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return dark() ? 0xff090c10 : 0xfff3f6f9; }
     /** Cards, dialogs, menus, floating pills. */
-    static int surface() { return dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return dark() ? 0xe613181d : 0xffffffff; }
+    /** Tinted overlay surfaces let the game remain subtly visible without sacrificing contrast. */
+    static int overlaySurface() { return dark() ? 0xc9090c10 : 0xe6f3f6f9; }
     /** Fields, action rows and the second surface step. */
-    static int raised()  { return dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return dark() ? 0xd919222d : 0xfff7fafc; }
     /** Hairline borders on cards, fields and pills. */
-    static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
+    static int border()  { return dark() ? 0x66404a55 : 0xffdce4ec; }
     static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
     static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
     static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
@@ -171,8 +173,14 @@ final class SettingsUi {
     static Drawable cardBackground(Context context) { return shape(context, surface(), RADIUS_CARD, border()); }
     static Drawable fieldBackground(Context context) { return shape(context, raised(), RADIUS_FIELD, border()); }
     static Drawable rowBackground(Context context) { return ripple(shape(context, raised(), RADIUS_CONTROL, border())); }
-    static Drawable pillBackground(Context context) { return shape(context, surface(), RADIUS_FIELD, border()); }
+    static Drawable pillBackground(Context context) {
+        int color=dark()?0xff13181d:surface();
+        return shape(context,color,RADIUS_FIELD,border());
+    }
     static Drawable pressable(Context context) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, null); }
+    static Drawable roundPressable(Context context, int radius) {
+        return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, rounded(context, surface(), radius));
+    }
     static Drawable accentPill(Context context) { return rounded(context, accentSoft(), 8); }
     static Drawable ripple(Drawable content) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, null); }
 
@@ -318,6 +326,9 @@ final class SettingsUi {
             choice.setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
             choice.setIncludeFontPadding(false);
             choice.setLineSpacing(0, 1.25f);
+            int touchHeight=dp(context,Math.max(48,rowMinHeight(context)));
+            choice.setMinHeight(touchHeight);choice.setMinimumHeight(touchHeight);
+            if(!(view instanceof Switch))choice.setPadding(dp(context,8),dp(context,4),dp(context,8),dp(context,4));
         }
         if (view instanceof SeekBar) {
             SeekBar bar = (SeekBar) view;
@@ -395,8 +406,9 @@ final class SettingsUi {
             super(context);
             setFocusable(true); setClickable(true);
             setContentDescription("Clear search");
-            setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, rounded(getContext(), 0xffffffff, 20)));
+            applyTheme();
         }
+        void applyTheme() { setBackground(roundPressable(getContext(), 20)); invalidate(); }
         @Override protected void onDraw(Canvas canvas) {
             super.onDraw(canvas);
             float cx = getWidth() / 2f, cy = getHeight() / 2f, r = dp(getContext(), 4.5f);

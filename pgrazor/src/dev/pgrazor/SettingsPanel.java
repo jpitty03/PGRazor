@@ -16,7 +16,7 @@ import java.util.Locale;
  * construction and per-frame refresh. Extracted from {@link Pad}, which keeps overlay
  * attachment/lifecycle, the launcher/quick menu and the joystick. This panel never touches those
  * overlays directly; the few cross-cutting actions it triggers go through {@link Host} so Pad's
- * internals stay private. Settings keys and the {@link Control} API are unchanged.
+ * internals stay private. Settings are persisted through {@link Control}.
  */
 final class SettingsPanel {
     /** Narrow callback surface back into Pad: everything the settings body needs that lives with the overlays/joystick. */
@@ -68,7 +68,7 @@ final class SettingsPanel {
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
     private Button incubatorPriority;
-    private Button uiScale;
+    private Button uiScale, quickMenuScale, quickMenuOpacity;
     private TextView incubatorStatus, eggPreviewStatus;
     // Primary action and cycle/dialog rows.
     private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
@@ -99,7 +99,8 @@ final class SettingsPanel {
     private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
-    private CheckBox vgpStatusToggle, vgpCooldownStop;
+    private CheckBox vgpStatusToggle, vgpCooldownStop, vgpAutoResumeCooldown, vgpResumeForeground;
+    private TextView vgpAutoResumeHelp;
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
@@ -213,7 +214,7 @@ final class SettingsPanel {
     /** One titled card of rows: a quiet label above a surface with a hairline border. */
     private LinearLayout group(LinearLayout owner,String label){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
-        TextView head=text(label,(int)SettingsUi.TYPE_SECTION,muted());head.setTypeface(SettingsUi.medium());
+        TextView head=text(label.toUpperCase(Locale.ROOT),(int)SettingsUi.TYPE_META,accent());head.setTypeface(SettingsUi.medium());head.setLetterSpacing(0.12f);
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(20);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
         root.addView(head,headParams);
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setPadding(dp(4),dp(2),dp(4),dp(2));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
@@ -232,15 +233,46 @@ final class SettingsPanel {
     private Button travel(LinearLayout owner,String label,Runnable action){Button b=launch(owner,label,action);spoofGated.add(b);return b;}
     private Button launch(LinearLayout owner,String label,Runnable action){Button b=button(label);owner.addView(b);b.setOnClickListener(v->action.run());return b;}
 
+    private int settingIcon(String label) {
+        String key=label.toLowerCase(Locale.ROOT);
+        if(key.contains("location")||key.contains("coordinate")||key.contains("teleport"))return MenuIcon.TELEPORT;
+        if(key.contains("joystick")||key.contains("walk"))return MenuIcon.WALK;
+        if(key.contains("map")||key.contains("spawn"))return MenuIcon.MAP;
+        if(key.contains("cooldown")||key.contains("time")||key.contains("count")||key.contains("encounter"))return MenuIcon.STATS;
+        if(key.contains("catch")||key.contains("throw")||key.contains("ball"))return MenuIcon.CATCH;
+        if(key.contains("account"))return MenuIcon.ACCOUNTS;
+        if(key.contains("feed"))return MenuIcon.FEEDS;
+        if(key.contains("battle")||key.contains("pvp"))return MenuIcon.BATTLE;
+        if(key.contains("research")||key.contains("quest"))return MenuIcon.RESEARCH;
+        if(key.contains("egg")||key.contains("event"))return MenuIcon.EVENTS;
+        if(key.contains("automation")||key.contains("auto "))return MenuIcon.AUTOMATION;
+        if(key.contains("bag")||key.contains("item"))return MenuIcon.BAG;
+        return MenuIcon.SETTINGS;
+    }
+
+    private String settingHint(String label) {
+        switch(label) {
+            case "Location spoofing": return "Your position is set by the mod";
+            case "Show joystick": return "Drag to move around the map";
+            case "Idle walking": return "Walk a circle when you're idle";
+            case "Spawn booster (80 m)": return "Show nearby Pokémon around you";
+            case "Cooldown overlay": return "Show cooldown status on the game";
+            case "Show local time": return "Time at your spoofed location";
+            default: return null;
+        }
+    }
+
     /** A collapsible card. Its header is the whole hit target, so opening it never needs a second tap target. */
     private LinearLayout section(LinearLayout owner,String label,boolean open){
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
         LinearLayout head=new LinearLayout(activity);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));head.setPadding(dp(14),dp(10),dp(10),dp(10));
+        head.setBackground(SettingsUi.pressable(activity));head.setFocusable(true);head.setClickable(true);
         TextView title=text(label,(int)SettingsUi.TYPE_SECTION,ink());title.setTypeface(SettingsUi.medium());title.setLineSpacing(0,1.2f);title.setMaxLines(2);head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
         SettingsUi.Chevron chev=new SettingsUi.Chevron(activity);chev.open=open;head.addView(chev,new LinearLayout.LayoutParams(dp(24),dp(24)));
         RowList rows=new RowList();rows.setVisibility(open?View.VISIBLE:View.GONE);rows.setPadding(dp(4),0,dp(4),dp(4));
         rows.setTag(SettingsUi.TAG_SECTION_HEAD,head);
-        head.setOnClickListener(v->{boolean o=rows.getVisibility()!=View.VISIBLE;rows.setVisibility(o?View.VISIBLE:View.GONE);chev.open=o;chev.invalidate();});
+        head.setContentDescription(label+(open?", expanded; tap to collapse":", collapsed; tap to expand"));
+        head.setOnClickListener(v->{boolean o=rows.getVisibility()!=View.VISIBLE;rows.setVisibility(o?View.VISIBLE:View.GONE);chev.open=o;chev.invalidate();head.setContentDescription(label+(o?", expanded; tap to collapse":", collapsed; tap to expand"));});
         card.addView(head);card.addView(rows);
         LinearLayout.LayoutParams cardParams=new LinearLayout.LayoutParams(-1,-2);cardParams.topMargin=dp(20);
         owner.addView(card,cardParams);
@@ -248,8 +280,15 @@ final class SettingsPanel {
     }
 
     private Switch switchRow(LinearLayout owner,String label){
-        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));r.setPadding(dp(10),dp(4),dp(6),dp(4));
-        TextView t=text(label,(int)SettingsUi.TYPE_BODY,ink());t.setLineSpacing(0,1.2f);t.setMaxLines(2);t.setPadding(0,0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1f));
+        String hint=settingHint(label);
+        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(Math.max(SettingsUi.rowMinHeight(activity),hint==null?60:68)));r.setPadding(dp(10),dp(6),dp(6),dp(6));
+        LinearLayout iconTile=new LinearLayout(activity);iconTile.setGravity(Gravity.CENTER);iconTile.setBackground(SettingsUi.rounded(activity,SettingsUi.accentSoft(),10));
+        MenuIcon icon=new MenuIcon(activity,settingIcon(label));icon.accent=true;iconTile.addView(icon,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(34),dp(34));iconParams.rightMargin=dp(10);r.addView(iconTile,iconParams);
+        LinearLayout copy=new LinearLayout(activity);copy.setOrientation(LinearLayout.VERTICAL);copy.setGravity(Gravity.CENTER_VERTICAL);
+        TextView t=text(label,(int)SettingsUi.TYPE_BODY,ink());t.setTypeface(SettingsUi.medium());t.setLineSpacing(0,1.15f);t.setMaxLines(2);copy.addView(t);
+        if(hint!=null){TextView detail=text(hint,(int)SettingsUi.TYPE_META,muted());detail.setMaxLines(2);detail.setLineSpacing(0,1.1f);LinearLayout.LayoutParams detailParams=new LinearLayout.LayoutParams(-1,-2);detailParams.topMargin=dp(2);copy.addView(detail,detailParams);}
+        r.addView(copy,new LinearLayout.LayoutParams(0,-2,1f));
         Switch sw=new Switch(activity);sw.setContentDescription(label);sw.setClickable(true);r.addView(sw,new LinearLayout.LayoutParams(-2,-2));
         owner.addView(r);return sw;
     }
@@ -261,7 +300,7 @@ final class SettingsPanel {
     /** Shows the destination theme: golden sun in dark mode, indigo moon in light mode. */
     private final class ThemeIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f;
             // One neutral glyph: the action changes the theme, it is not a second status colour.
             paint.setColor(muted());paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);
@@ -278,7 +317,7 @@ final class SettingsPanel {
     private final class CloseIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         CloseIcon(Context c){super(c);setContentDescription("Close PGRazor settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(8);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(muted());c.drawLine(cx-r,cy-r,cx+r,cy+r,paint);c.drawLine(cx-r,cy+r,cx+r,cy-r,paint);}
     }
 
@@ -286,7 +325,7 @@ final class SettingsPanel {
     private final class BackIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         BackIcon(Context c){super(c);setContentDescription("Back to all settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(SettingsUi.roundPressable(c,24));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(7);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(accent());
             Path p=new Path();p.moveTo(cx+r/2,cy-r);p.lineTo(cx-r/2,cy);p.lineTo(cx+r/2,cy+r);c.drawPath(p,paint);}
     }
@@ -329,11 +368,11 @@ final class SettingsPanel {
         results.setVisibility(View.GONE);
         home.setVisibility(index<0?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
-        searchBar.setVisibility(index<0?View.VISIBLE:View.GONE);
+        searchBar.setVisibility(View.VISIBLE);
         set(title,index<0?EncounterCounter.title():pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
-        // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
-        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
+        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);
+        versionLabel.setVisibility(shortWindow?View.GONE:View.VISIBLE);
         final int y=index<0?homeScroll:0;bodyScroll.post(()->bodyScroll.scrollTo(0,y));
     }
 
@@ -352,7 +391,7 @@ final class SettingsPanel {
         LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); header.setMinimumHeight(dp(56));
         backIcon = new BackIcon(activity); backIcon.setVisibility(View.GONE); header.addView(backIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         backIcon.setOnClickListener(v -> open(-1));
-        // Title and version stack so the title keeps its width on small phones.
+        // Keep the version beside the title so the search and live session strip remain the shared header.
         LinearLayout titles = new LinearLayout(activity); titles.setOrientation(LinearLayout.VERTICAL); titles.setGravity(Gravity.CENTER_VERTICAL);
         title = text("PGRazor", (int)SettingsUi.TYPE_TITLE, ink()); title.setTypeface(SettingsUi.medium()); title.setPadding(dp(4), 0, 0, 0);
         title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(Gravity.CENTER_VERTICAL);
@@ -360,12 +399,12 @@ final class SettingsPanel {
         versionLabel = text(BuildVersion.NAME, (int)SettingsUi.TYPE_MICRO, SettingsUi.faint());
         versionLabel.setTypeface(SettingsUi.mono());
         versionLabel.setSingleLine(true); versionLabel.setGravity(Gravity.CENTER_VERTICAL);
-        versionLabel.setPadding(dp(4), dp(1), dp(6), 0);
+        versionLabel.setPadding(dp(8), dp(1), dp(8), 0);
         versionLabel.setContentDescription("PGRazor version " + BuildVersion.NAME);
         captions.add(versionLabel);
-        titles.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
         if(shortWindow)versionLabel.setVisibility(View.GONE);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        header.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
         themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
         closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
@@ -434,6 +473,8 @@ final class SettingsPanel {
         buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
         homeTarget=null;
         results = new LinearLayout(activity); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
+        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.bottomMargin=dp(12);
+        content.addView(statsCard.view(),2,statsParams);
 
         // Closing the full-screen settings panel simply returns to the game (or the quick menu on the next tap).
         closeIcon.setOnClickListener(v -> { hideKeyboard(); hide(); });
@@ -461,9 +502,9 @@ final class SettingsPanel {
     }
 
     private HomeList homeGroup(String label){
-        TextView head=text(label,(int)SettingsUi.TYPE_MICRO,SettingsUi.faint());head.setTypeface(SettingsUi.medium());
+        TextView head=text(label.toUpperCase(Locale.ROOT),(int)SettingsUi.TYPE_MICRO,accent());head.setTypeface(SettingsUi.medium());head.setLetterSpacing(0.14f);
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(22);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
-        home.addView(head,headParams);
+        home.addView(head,headParams);groupHeads.add(head);
         HomeList list=new HomeList();home.addView(list);
         return list;
     }
@@ -482,8 +523,6 @@ final class SettingsPanel {
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
         home.addView(card);
         statsCard=new SessionStatsCard(activity);
-        LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
-        home.addView(statsCard.view(),statsParams);
     }
 
     private void buildLocationPage() {
@@ -529,7 +568,7 @@ final class SettingsPanel {
         joystickRadiusRow=radiusRow;core.addView(radiusRow);
         idleWalkSwitch = switchRow(core, "Idle walking");idleWalkSwitch.setChecked(Control.idleWalking());
         idleWalkSwitch.setOnCheckedChangeListener((v,checked)->{if(checked!=Control.idleWalking())Control.setIdleWalking(checked);});
-        caption(core, "When idle, start walking in a circle. Speed 0 pauses it.");
+        caption(core, "Speed 0 pauses the circle walk.");
         spoofGated.add(joystickSwitch); spoofGated.add(idleWalkSwitch);
         caption(core, "With Location spoofing off the game uses your real position: walking, teleporting, Routes and the travelling automations are switched off. VGP+, catching, battle and gift features keep working.");
 
@@ -549,7 +588,6 @@ final class SettingsPanel {
         skipTeleportSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipTeleportConfirm())return; Control.setSkipTeleportConfirm(checked); });
         localTimeSwitch = switchRow(overlays, "Show local time"); localTimeSwitch.setChecked(Control.localTimeOverlay());
         localTimeSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.localTimeOverlay())return; Control.setLocalTimeOverlay(localTimeSwitch.isChecked()); host.refresh(); });
-        caption(overlays, "Time at your spoofed location.");
         LinearLayout encounters = group(loc, "Encounter counter");
         encounterCounterSwitch = switchRow(encounters, "Count encounters"); encounterCounterSwitch.setChecked(Control.encounterCounter());
         encounterCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterCounter())return; Control.setEncounterCounter(encounterCounterSwitch.isChecked()); host.refresh(); });
@@ -791,18 +829,28 @@ final class SettingsPanel {
         LinearLayout vgpC=group(page,"Virtual Go Plus");
         vgpSwitch=switchRow(vgpC,"VGP overlay");vgpSwitch.setChecked(Control.vgpOverlay());
         vgpSwitch.setOnCheckedChangeListener((b,checked)->{if(checked!=Control.vgpOverlay())Control.setVgpOverlay(checked);host.refresh();});
-        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. When off, it still appears while VGP+ is paused or refused for a reason.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
+        vgpStatus=caption(vgpC,Control.vgpStatus());vgpStatus.setContentDescription("VGP status: "+Control.vgpStatus());vgpStatus.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        LinearLayout vgpLanes=section(vgpC,"Catching, stops & status",true);
+        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("VGP status overlay");vgpStatusToggle.setContentDescription("Show the Virtual Go Plus status pill under the VGP button. Pause reasons remain visible when needed.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpLanes.addView(vgpStatusToggle);
         vgpStatusToggle.setOnClickListener(v->{Control.setVgpStatusOverlay(vgpStatusToggle.isChecked());host.refresh();});
         String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications","Nearby Power Spots (Max Particles)"};
-        for(int i=0;i<vgpChoices.length;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptionsSetting()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);
+        String[] vgpDescriptions={"Allow VGP to catch nearby Pokémon.","Allow VGP to spin nearby PokéStops.","Show notifications when VGP catches Pokémon or spins stops.","Allow VGP to collect Max Particles at nearby Power Spots."};
+        for(int i=0;i<vgpChoices.length;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptionsSetting()&bit)!=0);vgpChoices[i]=box;box.setContentDescription(vgpDescriptions[i]);vgpLanes.addView(box);
             box.setOnClickListener(v->{Control.setVgpOptions(box.isChecked()?Control.vgpOptionsSetting()|bit:Control.vgpOptionsSetting()&~bit);
                 if(bit==4&&box.isChecked()&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7301);
             });
         }
-        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
+        LinearLayout vgpResume=section(vgpC,"Cooldown & foreground behavior",false);
+        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Pause Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpResume.addView(vgpCooldownStop);
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
-        vgpStatus=caption(vgpC,Control.vgpStatus());
-        smartRefresh=SmartCatchSettings.populate(activity,vgpC);
+        vgpAutoResumeCooldown=new CheckBox(activity);vgpAutoResumeCooldown.setText("Automatically restart after cooldown");vgpAutoResumeCooldown.setContentDescription("Automatically restart VGP when the estimated cooldown clears. Requires Stop on cooldown.");vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());vgpResume.addView(vgpAutoResumeCooldown);
+        vgpAutoResumeCooldown.setOnClickListener(v->{if(vgpAutoResumeCooldown.isChecked()!=Control.vgpAutoResumeCooldown())Control.setVgpAutoResumeCooldown(vgpAutoResumeCooldown.isChecked());host.refresh();});
+        vgpAutoResumeHelp=caption(vgpResume,"Enable Stop on cooldown to allow automatic restart.");
+        vgpResumeForeground=new CheckBox(activity);vgpResumeForeground.setText("Resume VGP when app returns to foreground");vgpResumeForeground.setContentDescription("Pause VGP in the background and resume it when the app returns to the foreground");vgpResumeForeground.setChecked(Control.vgpResumeForeground());vgpResume.addView(vgpResumeForeground);
+        vgpResumeForeground.setOnClickListener(v->{if(vgpResumeForeground.isChecked()!=Control.vgpResumeForeground())Control.setVgpResumeForeground(vgpResumeForeground.isChecked());host.refresh();});
+        caption(vgpResume,"VGP pauses while the app is in the background; catching and spinning resume only after the app returns.");
+        LinearLayout vgpAdvanced=section(vgpC,"VGP+ advanced settings",false);
+        smartRefresh=SmartCatchSettings.populate(activity,vgpAdvanced);
 
         LinearLayout stops = group(page, "PokéStops"); summaryGated.add((View)stops.getParent());
         quickSpinSwitch = switchRow(stops, "Quick spin"); quickSpinSwitch.setChecked(Control.quickSpinEnabled());
@@ -999,6 +1047,22 @@ final class SettingsPanel {
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+        quickMenuScale=button("R menu size: "+Control.quickMenuScalePercent()+"%");look.addView(quickMenuScale);
+        quickMenuScale.setOnClickListener(v->{
+            final int[] values={75,85,100,115,130};String[] labels={"75%","85%","100%","115%","130%"};
+            int selected=2;for(int i=0;i<values.length;i++)if(values[i]==Control.quickMenuScalePercent())selected=i;
+            new AlertDialog.Builder(dialogContext()).setTitle("R menu size").setSingleChoiceItems(labels,selected,(dialog,which)->{
+                Control.setQuickMenuScalePercent(values[which]);host.refresh();dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+        });
+        quickMenuOpacity=button("R menu opacity: "+Control.quickMenuOpacityPercent()+"%");look.addView(quickMenuOpacity);
+        quickMenuOpacity.setOnClickListener(v->{
+            final int[] values={50,60,70,80,90,100};String[] labels={"50%","60%","70%","80%","90%","100%"};
+            int selected=5;for(int i=0;i<values.length;i++)if(values[i]==Control.quickMenuOpacityPercent())selected=i;
+            new AlertDialog.Builder(dialogContext()).setTitle("R menu opacity").setSingleChoiceItems(labels,selected,(dialog,which)->{
+                Control.setQuickMenuOpacityPercent(values[which]);host.refresh();dialog.dismiss();
+            }).setNegativeButton("Cancel",null).show();
+        });
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
@@ -1023,7 +1087,7 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
+        caption(menu,"Choose which entries appear and drag to reorder them within their R-menu category. Expand Account & display in the R menu to configure the HUD and its live stats.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
@@ -1325,7 +1389,7 @@ final class SettingsPanel {
     void applyTheme(){
         panel.setBackgroundColor(SettingsUi.bg());styleTree(panel);
         if(panel.getVisibility()==View.VISIBLE)syncSystemBars();
-        for(TextView head:groupHeads){head.setTextColor(muted());head.setTypeface(SettingsUi.medium());}
+        for(TextView head:groupHeads){head.setTextColor(accent());head.setTypeface(SettingsUi.medium());}
         for(TextView c:captions)c.setTextColor(muted());
         if(coords!=null)coords.setTextColor(ink());
         if(speedReadout!=null)speedReadout.setTextColor(accent());
@@ -1342,11 +1406,15 @@ final class SettingsPanel {
         for(TextView summary:pageSummaries)summary.setTextColor(muted());
         if(searchBar!=null)searchBar.setBackground(SettingsUi.fieldBackground(activity));
         if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
+        if(clearSearch instanceof SettingsUi.ClearGlyph)((SettingsUi.ClearGlyph)clearSearch).applyTheme();
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         for(MenuIcon icon:homeIcons)icon.invalidate();
         if(backIcon!=null)backIcon.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
         if(themeIcon!=null){themeIcon.setContentDescription(Control.darkTheme()?"Switch to light theme":"Switch to dark theme");themeIcon.invalidate();}
+        if(backIcon!=null)backIcon.setBackground(SettingsUi.roundPressable(activity,24));
+        if(closeIcon!=null)closeIcon.setBackground(SettingsUi.roundPressable(activity,24));
+        if(themeIcon!=null)themeIcon.setBackground(SettingsUi.roundPressable(activity,24));
     }
 
     private static int telemetryColor(){
@@ -1431,6 +1499,7 @@ final class SettingsPanel {
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
         SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());smartRefresh.run();
+        SettingsUi.enabled(vgpResumeForeground,Control.vgpOverlay());
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
@@ -1455,6 +1524,8 @@ final class SettingsPanel {
 
     private void refreshLocationStatus() {
         if(uiScale!=null)set(uiScale,"UI scale: "+Control.uiScalePercent()+"%");
+        if(quickMenuScale!=null)set(quickMenuScale,"R menu size: "+Control.quickMenuScalePercent()+"%");
+        if(quickMenuOpacity!=null)set(quickMenuOpacity,"R menu opacity: "+Control.quickMenuOpacityPercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));
         set(speedReadout,String.format(Locale.US,"%.1f km/h",Control.engine.speedKmh));
         if(statsCard!=null)statsCard.refresh(false);
@@ -1505,7 +1576,8 @@ final class SettingsPanel {
     }
 
     private void refreshVgpStatus() {
-        vgpSwitch.setChecked(Control.vgpOverlay());status(vgpStatus,Control.vgpStatus());
+        vgpSwitch.setChecked(Control.vgpOverlay());
+        String current=Control.vgpStatus();status(vgpStatus,current);vgpStatus.setContentDescription("VGP status: "+current);
     }
 
     private void refreshIncubation() {
@@ -1521,6 +1593,13 @@ final class SettingsPanel {
         for(int i=0;i<vgpChoices.length;i++)vgpChoices[i].setChecked((Control.vgpOptionsSetting()&(1<<i))!=0);
         vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
+        vgpAutoResumeCooldown.setChecked(Control.vgpAutoResumeCooldown());
+        SettingsUi.enabled(vgpAutoResumeCooldown,Control.vgpStopOnCooldown());
+        String help=Control.vgpStopOnCooldown()
+            ?"VGP will restart after the estimated cooldown clears."
+            :"Enable Stop on cooldown to allow automatic restart.";
+        if(!help.contentEquals(vgpAutoResumeHelp.getText()))vgpAutoResumeHelp.setText(help);
+        vgpResumeForeground.setChecked(Control.vgpResumeForeground());
     }
 
     private void refreshBuddy() {buddyRefresh.run();status(buddyStatus,BuddyEmotionSettings.status());}

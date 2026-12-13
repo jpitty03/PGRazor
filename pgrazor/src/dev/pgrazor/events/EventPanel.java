@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import dev.pgrazor.MapTheme;
 
 /** Event selection stays independent of gameplay policy and native object classification. */
 public final class EventPanel {
@@ -24,6 +25,7 @@ public final class EventPanel {
             .setNegativeButton("Close", null).create(), new String[]{"Halloween 2026", "Go Wild November 2026"},
             index -> { if (index == 0) showHalloween(activity, dark); else showGoWild(activity, dark); });
         bind(activity, dialog, () -> {});
+        dialog.setOnShowListener(ignored -> MapTheme.styleButtons(dialog));
         dialog.show();
     }
 
@@ -76,7 +78,11 @@ public final class EventPanel {
             button.setChecked(EventSettings.boxCollectorEnabled(activity));
         });
         bind(activity, dialog, () -> handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(ignored -> refresh.run());
+        dialog.setOnShowListener(ignored -> {
+            MapTheme.style(content);
+            MapTheme.styleButtons(dialog);
+            refresh.run();
+        });
         dialog.show();
     }
 
@@ -145,6 +151,10 @@ public final class EventPanel {
             dev.pgrazor.Control.event("event-wild-safari", "auto_ball=" + (checked ? "ON" : "OFF"));
         });
         bind(activity, dialog, () -> {});
+        dialog.setOnShowListener(ignored -> {
+            MapTheme.style(content);
+            MapTheme.styleButtons(dialog);
+        });
         dialog.show();
     }
 

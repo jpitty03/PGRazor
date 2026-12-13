@@ -57,14 +57,17 @@ public final class AccountRestartActivity extends Activity {
      * applied before Unity starts. Returns {@code false} when no restart could be initiated, so the
      * caller can fall back to asking the user to reopen the game.
      */
-    public static boolean launch(Activity activity, boolean switchSession) {
+    public static boolean launch(Activity activity, boolean switchSession, String expectedTarget) {
         if (activity == null) return false;
-        if (PgAssets.rooted()) return RootedRestart.restart(activity, switchSession);
+        if (switchSession && (expectedTarget == null || expectedTarget.isEmpty())) return false;
+        if (PgAssets.rooted()) return RootedRestart.restart(activity, switchSession, expectedTarget);
         try {
-            activity.startActivity(new Intent(activity, AccountRestartActivity.class)
+            Intent intent=new Intent(activity, AccountRestartActivity.class)
                     .putExtra(EXTRA_SOURCE_PID, Process.myPid())
                     .putExtra("switchSession", switchSession)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if(switchSession)intent.putExtra("expectedTarget",expectedTarget);
+            activity.startActivity(intent);
             return true;
         } catch (RuntimeException error) {
             return false;
@@ -136,10 +139,10 @@ public final class AccountRestartActivity extends Activity {
             if(getIntent().getBooleanExtra("switchSession",false)&&!sessionApplied){
                 processing=true;
                 new Thread(()->{
-                    try{AccountSessions.switchPending(getApplicationContext());handler.post(()->{
+                    try{AccountSessions.switchPending(getApplicationContext(),getIntent().getStringExtra("expectedTarget"));handler.post(()->{
                         processing=false;sessionApplied=true;if(!isDestroyed())launchGame();
                     });}
-                    catch(Exception error){handler.post(()->{processing=false;if(!isDestroyed())showManualLaunch();});}
+                    catch(Exception error){handler.post(()->{processing=false;if(!isDestroyed())showManualLaunch(error);});}
                 },"pgrazor-session-switch").start();
                 return;
             }
@@ -150,12 +153,18 @@ public final class AccountRestartActivity extends Activity {
             launched = true;
             finish();
         } catch (Exception failure) {
-            showManualLaunch();
+            showManualLaunch(failure);
         }
     }
 
-    private void showManualLaunch() {
-        status.setText("Couldn't finish switching accounts.\nYour saved sessions have been kept. Tap Retry to continue.");
+    private void showManualLaunch(Exception failure) {
+        String detail=failure==null?null:failure.getMessage();
+        if(detail==null||detail.isEmpty())detail=failure==null?"":failure.getClass().getSimpleName();
+        detail=detail.replace('\n',' ').replace('\r',' ');
+        if(detail.length()>140)detail=detail.substring(0,140);
+        status.setText("Couldn't finish switching accounts."
+                +(detail.isEmpty()?"":"\n"+detail)
+                +"\nYour saved sessions have been kept. Tap Retry to continue.");
         LinearLayout layout = (LinearLayout) status.getParent();
         if (layout != null && layout.getChildCount() < 2) {
             Button open = new Button(this);

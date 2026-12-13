@@ -219,6 +219,7 @@ public final class Control {
     private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
+    private static volatile boolean vgpAutoResumeCooldown, vgpResumeForeground;
     private static volatile int vgpOptions=3;
     /**
      * Runtime-only VGP state (guard reason, status text, on-screen target), the enable/cooldown
@@ -231,6 +232,7 @@ public final class Control {
         () -> vgpEnabled, value -> vgpEnabled=value,
         () -> vgpOverlay, value -> vgpOverlay=value,
         () -> vgpStopOnCooldown, value -> vgpStopOnCooldown=value,
+        () -> vgpAutoResumeCooldown, () -> vgpResumeForeground,
         () -> foreground, () -> vgpOptions,
         () -> Cooldown.remaining(), Control::cooldownAction,
         Control::event, Control::saveSettings);
@@ -251,6 +253,8 @@ public final class Control {
     /** The user's VGP+ options, for Settings. */
     public static int vgpOptionsSetting(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
+    public static boolean vgpAutoResumeCooldown(){return vgpAutoResumeCooldown;}
+    public static boolean vgpResumeForeground(){return vgpResumeForeground;}
     /**
      * VGP active state is runtime only (never persisted). Turning it on while the cooldown
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
@@ -262,6 +266,8 @@ public final class Control {
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
      */
     public static void setVgpStopOnCooldown(boolean value){vgp.setStopOnCooldown(value);}
+    public static void setVgpAutoResumeCooldown(boolean value){vgpAutoResumeCooldown=value;vgp.setAutoResumeCooldown(value);saveSettings();}
+    public static void setVgpResumeForeground(boolean value){vgpResumeForeground=value;vgp.setResumeOnForeground(value);saveSettings();}
     public static void setVgpOptions(int value){vgpOptions=value&15;saveSettings();}
     public static void setVgpReady(boolean ready,String status){vgpReady=ready;vgp.setStatus(status);}
     public static void setVgpStatus(String status){vgp.setStatus(status);}
@@ -673,7 +679,7 @@ public final class Control {
     }
     // IV/level overlay preferences. The stored choice is surfaced to the UI and the
     // agent; the agent itself fails closed when owned-details metadata is absent.
-    // "Hide overlay" (Pad) makes the game look stock: the in-game IV text is off while it is set. These
+    // The HUD visibility switch makes the game look stock: in-game IV text is off while it is set. These
     // getters feed the native transport; the saved preferences are unchanged.
     private static volatile boolean overlaysHidden;
     public static boolean overlaysHidden(){return overlaysHidden;}
@@ -1176,7 +1182,7 @@ public final class Control {
         if (pad != null) pad.close();
         foreground = true;
         restoreRuntime("foreground");
-        try { pad = new Pad(activity); event("panel-ready", activity.getClass().getName()); }
+        try { pad = new Pad(activity); resumeVgpForForeground(); event("panel-ready", activity.getClass().getName()); }
         catch (RuntimeException error) { suspendForBackground(); event("panel-error", error.toString()); }
     }
     public static void disconnect() {
@@ -1259,6 +1265,7 @@ public final class Control {
         try { flushSettings(SETTINGS_BACKGROUND_FLUSH_MS); }
         catch (IOException pending) { event("settings-save-error",pending.toString()); }
     }
+    static void resumeVgpForForeground(){vgp.resumeForeground();}
     private static void restoreRuntime(String reason) {
         if (!registered) return;
         LocationState.capture(engine, desiredEnabled).restoreStationary(engine, canEnable(), foreground);
@@ -1330,9 +1337,39 @@ public final class Control {
     }
     // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
     public static final int QUICK_MENU_ENTRIES=19;
+    private static final int QUICK_MENU_CATEGORY_COUNT=4;
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
+    private static volatile int quickMenuExpandedCategory=-1;
+    public static int quickMenuExpandedCategory(){return quickMenuExpandedCategory;}
+    public static void setQuickMenuExpandedCategory(int category){
+        if(category < -1 || category >= QUICK_MENU_CATEGORY_COUNT || category == quickMenuExpandedCategory)return;
+        quickMenuExpandedCategory=category;saveSettings();
+    }
+    private static volatile int quickMenuScalePercent=100, quickMenuOpacityPercent=100;
+    public static int quickMenuScalePercent(){return quickMenuScalePercent;}
+    public static void setQuickMenuScalePercent(int value){
+        if(value!=75&&value!=85&&value!=100&&value!=115&&value!=130)return;
+        if(value==quickMenuScalePercent)return;quickMenuScalePercent=value;saveSettings();
+    }
+    public static int quickMenuOpacityPercent(){return quickMenuOpacityPercent;}
+    public static void setQuickMenuOpacityPercent(int value){
+        if(value<50||value>100||value%10!=0)return;
+        if(value==quickMenuOpacityPercent)return;quickMenuOpacityPercent=value;saveSettings();
+    }
+    public static final int HUD_STATS_METRIC_COUNT=7;
+    private static volatile int hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+    public static int hudStatsVisibleMask(){return hudStatsVisibleMask;}
+    public static void setHudStatsVisibleMask(int value){
+        if(value<0||value>=(1<<HUD_STATS_METRIC_COUNT)||value==hudStatsVisibleMask)return;
+        hudStatsVisibleMask=value;saveSettings();
+    }
+    private static volatile boolean hudStatsExpanded;
+    public static boolean hudStatsExpanded(){return hudStatsExpanded;}
+    public static void setHudStatsExpanded(boolean value){
+        if(value==hudStatsExpanded)return;hudStatsExpanded=value;saveSettings();
+    }
     /** Parses a saved order. Unknown or repeated IDs are dropped; missing ones (new entries) follow in default order. */
     static int[] parseQuickMenuOrder(String saved){
         int[] parsed=new int[QUICK_MENU_ENTRIES];int n=0;
@@ -1415,6 +1452,9 @@ public final class Control {
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            quickMenuExpandedCategory=-1;quickMenuScalePercent=100;quickMenuOpacityPercent=100;
+            hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+            hudStatsExpanded=false;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
@@ -1448,6 +1488,15 @@ public final class Control {
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
+                try{quickMenuExpandedCategory=Integer.parseInt(p.getProperty("quickMenuExpandedCategory","-1"));}catch(NumberFormatException invalid){quickMenuExpandedCategory=-1;}
+                if(quickMenuExpandedCategory < -1 || quickMenuExpandedCategory >= QUICK_MENU_CATEGORY_COUNT)quickMenuExpandedCategory=-1;
+                try{quickMenuScalePercent=Integer.parseInt(p.getProperty("quickMenuScalePercent","100"));}catch(NumberFormatException invalid){quickMenuScalePercent=100;}
+                if(quickMenuScalePercent!=75&&quickMenuScalePercent!=85&&quickMenuScalePercent!=100&&quickMenuScalePercent!=115&&quickMenuScalePercent!=130)quickMenuScalePercent=100;
+                try{quickMenuOpacityPercent=Integer.parseInt(p.getProperty("quickMenuOpacityPercent","100"));}catch(NumberFormatException invalid){quickMenuOpacityPercent=100;}
+                if(quickMenuOpacityPercent<50||quickMenuOpacityPercent>100||quickMenuOpacityPercent%10!=0)quickMenuOpacityPercent=100;
+                try{hudStatsVisibleMask=Integer.parseInt(p.getProperty("hudStatsVisible","127"));}catch(NumberFormatException invalid){hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;}
+                if(hudStatsVisibleMask<0||hudStatsVisibleMask>=(1<<HUD_STATS_METRIC_COUNT))hudStatsVisibleMask=(1<<HUD_STATS_METRIC_COUNT)-1;
+                hudStatsExpanded=Boolean.parseBoolean(p.getProperty("hudStatsExpanded","false"));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
@@ -1465,10 +1514,12 @@ public final class Control {
                 // VGP active state is runtime only: always start OFF, ignoring any legacy persisted vgpEnabled.
                 autoIncubate=Boolean.parseBoolean(p.getProperty("autoIncubate","false"));
                 incubateLongest=Boolean.parseBoolean(p.getProperty("incubateLongest","false"));
-                vgpEnabled=false;vgp.clearTarget();
+                vgpEnabled=false;vgp.clearTarget();vgp.clearResumeIntents();
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
+                vgpAutoResumeCooldown=Boolean.parseBoolean(p.getProperty("vgpAutoResumeCooldown","false"));
+                vgpResumeForeground=Boolean.parseBoolean(p.getProperty("vgpResumeForeground","false"));
                 try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
@@ -1635,12 +1686,19 @@ public final class Control {
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
+        p.setProperty("quickMenuExpandedCategory",String.valueOf(quickMenuExpandedCategory));
+        p.setProperty("quickMenuScalePercent",String.valueOf(quickMenuScalePercent));
+        p.setProperty("quickMenuOpacityPercent",String.valueOf(quickMenuOpacityPercent));
+        p.setProperty("hudStatsVisible",String.valueOf(hudStatsVisibleMask));
+        p.setProperty("hudStatsExpanded",String.valueOf(hudStatsExpanded));
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));
         p.setProperty("giftOptions",String.valueOf(giftOptions));
         p.setProperty("vgpOverlay",String.valueOf(vgpOverlay));
         p.setProperty("vgpStatusOverlay",String.valueOf(vgpStatusOverlay));
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
+        p.setProperty("vgpAutoResumeCooldown",String.valueOf(vgpAutoResumeCooldown));
+        p.setProperty("vgpResumeForeground",String.valueOf(vgpResumeForeground));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));

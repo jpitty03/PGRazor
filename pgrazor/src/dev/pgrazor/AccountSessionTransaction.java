@@ -27,10 +27,13 @@ final class AccountSessionTransaction {
         if(!packageName.matches("[A-Za-z0-9_.]+"))throw new IOException("Invalid game package");
         preferenceFiles=new String[]{packageName+".v2.playerprefs.xml",packageName+".playerprefs.xml"};
     }
-    void switchPending() throws IOException {
+    void switchPending() throws IOException { switchPending(null); }
+    void switchPending(String expectedTarget) throws IOException {
         recover();
         AccountProfileStore profiles=new AccountProfileStore(files);
         String from=profiles.selected().id,to=profiles.pendingId();
+        if(expectedTarget!=null&&!expectedTarget.equals(to)&&!(to.isEmpty()&&expectedTarget.equals(from)))
+            throw new IOException("Requested account was not activated");
         if(to.isEmpty())return; // A recreated helper can retry a completed transaction.
         if(from.equals(to)||!profiles.selected().bound())throw new IOException("No verified account switch pending");
         profiles.get(to);

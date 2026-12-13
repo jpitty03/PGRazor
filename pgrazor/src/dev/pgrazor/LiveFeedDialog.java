@@ -229,9 +229,9 @@ public final class LiveFeedDialog {
             field.setPadding(dp(14), dp(12), dp(14), dp(12));
             field.setHintTextColor(MapTheme.muted());
             GradientDrawable background = new GradientDrawable();
-            background.setColor(MapTheme.dark() ? 0xff202b39 : 0xffedf2f6);
+            background.setColor(SettingsUi.raised());
             background.setCornerRadius(dp(9));
-            background.setStroke(dp(1), MapTheme.muted());
+            background.setStroke(dp(1), SettingsUi.border());
             field.setBackground(background);
             field.setBackgroundTintList(null);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(56));

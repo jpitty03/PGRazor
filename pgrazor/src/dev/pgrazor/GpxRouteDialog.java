@@ -319,6 +319,7 @@ public final class GpxRouteDialog {
         if (!alive(activity)) return;
         DialogLifecycle.bind(activity, dialog, null); // scoped to the foreground activity like the other map dialogs
         dialog.show();
+        MapTheme.styleButtons(dialog);
     }
 
     /** Resolves a readable name from the content URI (off-main); extension stripped. */

@@ -22,8 +22,8 @@ import java.util.function.LongSupplier;
  * <p>Locking: {@link #lock} serializes the compound enabled/target/guard decisions. The cooldown
  * clock is always read before the lock is taken, so the controller lock is never nested with
  * Cooldown's. The notification path and {@code saveSettings} run with no lock held. Turning VGP on
- * is refused while a live cooldown is guarded; a live cooldown trips it off through the heartbeat and
- * it stays off (no auto-resume); losing the foreground switches it off with a sticky reason.
+ * is refused while a live cooldown is guarded; a live cooldown can auto-resume when it clears.
+ * Losing the foreground switches it off; it can optionally resume when foreground returns.
  */
 final class VgpController {
     /** Serializes the compound enabled/target/guard decisions; never held across Cooldown. */
@@ -31,8 +31,10 @@ final class VgpController {
     /** Sticky reason for the current VGP pause/refusal; takes priority over native status when set. */
     private volatile String guardReason = "";
     private static final String LEFT_FOREGROUND = "App left foreground; tap VGP to start";
+    private static final String LEFT_FOREGROUND_RESUME = "Paused in background; will resume when the app returns";
     /** The foreground reason is only worth forcing into view when VGP was actually on. */
     private volatile boolean suspendedWhileOn;
+    private volatile boolean cooldownResumePending, foregroundResumePending;
     private volatile String status = "Waiting for VGP support";
     private volatile float targetX, targetY;
     private volatile long targetAt;
@@ -45,6 +47,7 @@ final class VgpController {
     private final Consumer<Boolean> overlayWriter;
     private final BooleanSupplier stopOnCooldown;
     private final Consumer<Boolean> stopWriter;
+    private final BooleanSupplier autoResumeCooldown, resumeOnForeground;
     private final BooleanSupplier foreground;
     private final IntSupplier options;
     private final LongSupplier cooldownRemaining;
@@ -55,12 +58,14 @@ final class VgpController {
     VgpController(BooleanSupplier enabled, Consumer<Boolean> enabledWriter,
                   BooleanSupplier overlay, Consumer<Boolean> overlayWriter,
                   BooleanSupplier stopOnCooldown, Consumer<Boolean> stopWriter,
+                  BooleanSupplier autoResumeCooldown, BooleanSupplier resumeOnForeground,
                   BooleanSupplier foreground, IntSupplier options,
                   LongSupplier cooldownRemaining, Consumer<String> cooldownAction,
                   BiConsumer<String,String> event, Runnable save) {
         this.enabled = enabled; this.enabledWriter = enabledWriter;
         this.overlay = overlay; this.overlayWriter = overlayWriter;
         this.stopOnCooldown = stopOnCooldown; this.stopWriter = stopWriter;
+        this.autoResumeCooldown = autoResumeCooldown; this.resumeOnForeground = resumeOnForeground;
         this.foreground = foreground; this.options = options;
         this.cooldownRemaining = cooldownRemaining; this.cooldownAction = cooldownAction;
         this.event = event; this.save = save;
@@ -70,7 +75,11 @@ final class VgpController {
 
     /** The overlay toggle persists; turning it off also clears the runtime enable, target and guard. */
     void setOverlay(boolean value) {
-        synchronized(lock) { overlayWriter.accept(value); if(!value)enabledWriter.accept(false); targetAt=0; guardReason=""; }
+        synchronized(lock) {
+            overlayWriter.accept(value);
+            if(!value){enabledWriter.accept(false);cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;}
+            targetAt=0;guardReason="";
+        }
         save.run();
     }
     /**
@@ -78,14 +87,14 @@ final class VgpController {
      * armed and a cooldown is live is refused with a visible reason; turning it off clears the guard.
      */
     void setEnabled(boolean value) {
-        if(!value){synchronized(lock){enabledWriter.accept(false);targetAt=0;guardReason="";status="Off";}return;}
+        if(!value){synchronized(lock){enabledWriter.accept(false);targetAt=0;guardReason="";status="Off";cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;}return;}
         // Read Cooldown before taking the lock so the two locks are never nested.
         boolean cooldownActive=stopOnCooldown.getAsBoolean()&&cooldownRemaining.getAsLong()>0;
         boolean refused=false,on=false;
         synchronized(lock){
             if(!overlay.getAsBoolean()||!foreground.getAsBoolean()){enabledWriter.accept(false);targetAt=0;}
-            else if(cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Cooldown active; tap VGP after it clears";refused=true;}
-            else{enabledWriter.accept(true);guardReason="";on=true;}
+            else if(cooldownActive){enabledWriter.accept(false);targetAt=0;cooldownResumePending=autoResumeCooldown.getAsBoolean();guardReason=cooldownRefusalReason();refused=true;}
+            else{enabledWriter.accept(true);guardReason="";cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;on=true;}
         }
         if(refused)event.accept("vgp-cooldown-guard","Enable refused; cooldown active");
         else if(on)event.accept("vgp-enabled","ON; runtime only");
@@ -99,31 +108,100 @@ final class VgpController {
         boolean tripped=false;
         synchronized(lock){
             stopWriter.accept(value);
-            if(!value)guardReason="";
-            else if(enabled.getAsBoolean()&&cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap VGP to resume once it clears";tripped=true;}
+            if(!value){guardReason="";cooldownResumePending=false;}
+            else if(enabled.getAsBoolean()&&cooldownActive){enabledWriter.accept(false);targetAt=0;cooldownResumePending=true;guardReason=cooldownReason();tripped=true;}
         }
         save.run();
         event.accept("vgp-stop-on-cooldown",value?(tripped?"ON; switched VGP off for active cooldown":"ON"):"OFF");
     }
+    void setAutoResumeCooldown(boolean value) {
+        synchronized(lock){
+            if(value){
+                if(guardReason.equals("Paused for active cooldown; tap VGP to resume once it clears")
+                        ||guardReason.equals("Cooldown active; tap VGP after it clears"))cooldownResumePending=true;
+                if(guardReason.equals("Paused for active cooldown; tap VGP to resume once it clears"))
+                    guardReason="Paused for active cooldown; will restart when it clears";
+                else if(guardReason.equals("Cooldown active; tap VGP after it clears"))
+                    guardReason="Cooldown active; will restart when it clears";
+            }else{
+                cooldownResumePending=false;
+                if(guardReason.equals("Paused for active cooldown; will restart when it clears"))
+                    guardReason="Paused for active cooldown; tap VGP to resume once it clears";
+                else if(guardReason.equals("Cooldown active; will restart when it clears"))
+                    guardReason="Cooldown active; tap VGP after it clears";
+            }
+        }
+    }
+    void setResumeOnForeground(boolean value) {
+        if(!value)synchronized(lock){foregroundResumePending=false;}
+    }
     /**
-     * When the guard is armed, a live cooldown trips VGP off before the next request and it stays off
-     * (no auto-resume). Driven by the enabled/allowed heartbeat; the Cooldown read happens with no
-     * lock held and logs only on the single off transition.
+     * A live guarded cooldown trips VGP off before the next request. When enabled in settings, a
+     * VGP pause caused by that guard resumes once the cooldown clears and the app is foregrounded.
      */
     void guardCooldown() {
-        if(!(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()))return;
-        if(cooldownRemaining.getAsLong()<=0)return;
-        boolean tripped=false;
+        boolean wasEnabled=enabled.getAsBoolean();
+        if(!(wasEnabled&&stopOnCooldown.getAsBoolean())&&!cooldownResumePending)return;
+        long remaining=cooldownRemaining.getAsLong();
+        boolean tripped=false,resumed=false;
         synchronized(lock){
-            if(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap VGP to resume once it clears";tripped=true;}
+            if(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()&&remaining>0){
+                enabledWriter.accept(false);targetAt=0;cooldownResumePending=true;guardReason=cooldownReason();tripped=true;
+            }else if(cooldownResumePending&&autoResumeCooldown.getAsBoolean()&&!enabled.getAsBoolean()
+                    &&overlay.getAsBoolean()&&foreground.getAsBoolean()&&remaining<=0){
+                enabledWriter.accept(true);cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;guardReason="";resumed=true;
+            }
         }
         if(tripped)event.accept("vgp-cooldown-guard","VGP switched off; cooldown active");
+        if(resumed)event.accept("vgp-cooldown-resume","VGP restarted after cooldown");
+    }
+    private String cooldownReason() {
+        return autoResumeCooldown.getAsBoolean()
+            ?"Paused for active cooldown; will restart when it clears"
+            :"Paused for active cooldown; tap VGP to resume once it clears";
+    }
+    private String cooldownRefusalReason() {
+        return autoResumeCooldown.getAsBoolean()
+            ?"Cooldown active; will restart when it clears"
+            :"Cooldown active; tap VGP after it clears";
+    }
+    /** Resume only a VGP that was running when the app left the foreground. */
+    void resumeForeground() {
+        if(!foregroundResumePending||!resumeOnForeground.getAsBoolean())return;
+        long remaining=cooldownRemaining.getAsLong();
+        boolean cooldownActive=stopOnCooldown.getAsBoolean()&&remaining>0;
+        boolean resumed=false;
+        synchronized(lock){
+            if(!foregroundResumePending||!resumeOnForeground.getAsBoolean()||!foreground.getAsBoolean())return;
+            foregroundResumePending=false;
+            if(!overlay.getAsBoolean())return;
+            if(cooldownActive){
+                cooldownResumePending=autoResumeCooldown.getAsBoolean();
+                guardReason=cooldownReason();
+            }else{
+                enabledWriter.accept(true);cooldownResumePending=false;suspendedWhileOn=false;guardReason="";resumed=true;
+            }
+        }
+        if(resumed)event.accept("vgp-foreground-resume","VGP restarted on foreground return");
     }
     void setStatus(String value) { status = value; }
+    /** A settings reload always starts with VGP off and must discard stale automatic restarts. */
+    void clearResumeIntents() {
+        synchronized(lock){cooldownResumePending=false;foregroundResumePending=false;suspendedWhileOn=false;}
+    }
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
-    String status() { String reason=guardReason; return reason.length()>0?reason:status; }
+    String status() {
+        if(foregroundResumePending&&resumeOnForeground.getAsBoolean())return LEFT_FOREGROUND_RESUME;
+        if(cooldownResumePending&&autoResumeCooldown.getAsBoolean()&&cooldownRemaining.getAsLong()<=0&&!foreground.getAsBoolean())
+            return "Cooldown cleared; waiting for the app to return";
+        String reason=guardReason; return reason.length()>0?reason:status;
+    }
     /** A cooldown refusal or pause the player needs to see even with the status pill hidden. */
-    boolean hasGuardReason() { String reason=guardReason; return reason.length()>0&&(!reason.equals(LEFT_FOREGROUND)||suspendedWhileOn); }
+    boolean hasGuardReason() {
+        String reason=guardReason;
+        boolean foregroundReason=reason.equals(LEFT_FOREGROUND)||reason.equals(LEFT_FOREGROUND_RESUME);
+        return reason.length()>0&&(!foregroundReason||suspendedWhileOn);
+    }
 
     void setTarget(boolean visible,double x,double y,boolean spin) {
         if(!visible){if(targetAt>0)targetAt=Math.min(targetAt,SystemClock.elapsedRealtime()-600);return;}
@@ -150,8 +228,14 @@ final class VgpController {
             manager.notify(7301,new android.app.Notification.Builder(app,"pgrazor-vgp").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("PGRazor VGP").setContentText(message).setAutoCancel(true).build());
         }catch(RuntimeException error){event.accept("vgp-notification-error",error.toString());}
     }
-    /** Losing the foreground switches VGP off, clears any target, and never auto-resumes. */
+    /** Losing the foreground switches VGP off and remembers the opted-in foreground resume. */
     void suspend() {
-        synchronized(lock){suspendedWhileOn=enabled.getAsBoolean()||(suspendedWhileOn&&LEFT_FOREGROUND.equals(guardReason));enabledWriter.accept(false);targetAt=0;guardReason=LEFT_FOREGROUND;}
+        synchronized(lock){
+            boolean wasEnabled=enabled.getAsBoolean();
+            foregroundResumePending=wasEnabled&&resumeOnForeground.getAsBoolean();
+            suspendedWhileOn=wasEnabled||(suspendedWhileOn&&(LEFT_FOREGROUND.equals(guardReason)||LEFT_FOREGROUND_RESUME.equals(guardReason)));
+            enabledWriter.accept(false);targetAt=0;
+            if(wasEnabled)guardReason=foregroundResumePending?LEFT_FOREGROUND_RESUME:LEFT_FOREGROUND;
+        }
     }
 }

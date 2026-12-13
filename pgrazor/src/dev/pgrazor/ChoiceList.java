@@ -2,9 +2,7 @@ package dev.pgrazor;
 
 import android.app.AlertDialog;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
@@ -35,10 +33,8 @@ public final class ChoiceList {
             option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             option.setMinHeight(dp(c, 52));
             option.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
-            GradientDrawable card = new GradientDrawable();
-            card.setColor(MapTheme.dark() ? 0xff202b39 : 0xffedf2f6); card.setCornerRadius(dp(c, 10));
-            card.setStroke(dp(c, 1), MapTheme.dark() ? 0xff3a4d63 : 0xffc9d5df);
-            option.setBackground(new RippleDrawable(ColorStateList.valueOf(0x3345e1ba), card, null));
+            GradientDrawable card = SettingsUi.shape(c, SettingsUi.raised(), SettingsUi.RADIUS_CONTROL, SettingsUi.border());
+            option.setBackground(SettingsUi.ripple(card));
             option.setClickable(true); option.setFocusable(true);
             option.setOnClickListener(v -> { dialog.dismiss(); pick.accept(index); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(c, 8);

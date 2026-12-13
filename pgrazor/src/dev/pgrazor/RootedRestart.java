@@ -10,9 +10,14 @@ import android.os.Process;
 final class RootedRestart {
     private RootedRestart() {}
 
-    static boolean restart(Activity activity, boolean switchSession) {
+    static boolean restart(Activity activity, boolean switchSession, String expectedTarget) {
         if (activity == null) return false;
         try {
+            if (switchSession && !expectedTarget.equals(
+                    new AccountProfileStore(activity.getFilesDir()).pendingId())) {
+                Control.event("rooted-restart-unavailable", "Requested account switch is no longer pending");
+                return false;
+            }
             // startActivityForResult gives the helper an OS-authenticated calling package. The
             // helper neither reads account data nor receives root commands, tokens or process IDs.
             activity.startActivityForResult(new Intent().setClassName(

@@ -39,7 +39,7 @@ static void quiesceAccounts() throws java.io.IOException{}}''',
     'dev/pgrazor/AccountProfileStore.java': '''package dev.pgrazor; class AccountProfileStore {
 static class Profile {String id="default",label="Default";}
 AccountProfileStore(java.io.File f){} Profile selected(){return new Profile();}
-void cancelPending() throws java.io.IOException{} String pendingId(){return "";}
+void cancelPending() throws java.io.IOException{} String pendingId(){return "target";}
 java.util.List<Profile> list(){return java.util.Collections.emptyList();}
 Profile get(String id){return new Profile();} Profile observeIdentity(String id,String trainer){return new Profile();}
 void rename(String id,String name){} void selectVerified(String id){} void activatePending(){}
@@ -52,19 +52,20 @@ String settingsOwner(String id){return id;}String locationOwner(String id){retur
     'dev/pgrazor/AccountSessions.java': '''package dev.pgrazor; class AccountSessions {
 static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}}''',
     'dev/pgrazor/AccountRestartActivity.java': '''package dev.pgrazor; class AccountRestartActivity {
-static int launches; static boolean result=true,lastSwitch;
-static boolean launch(android.app.Activity a,boolean s){launches++;lastSwitch=s;return result;}}''',
+    static int launches; static boolean result=true,lastSwitch; static String lastTarget;
+    static boolean launch(android.app.Activity a,boolean s,String target){launches++;lastSwitch=s;lastTarget=target;return result;}}''',
     'dev/pgrazor/RestartLifecycleTest.java': '''package dev.pgrazor;
 import android.os.Handler; import android.app.Activity; import java.lang.reflect.*;
 public class RestartLifecycleTest {
 static void require(boolean ok){if(!ok)throw new AssertionError();}
 static void field(String name,boolean value)throws Exception{Field f=AccountProfiles.class.getDeclaredField(name);f.setAccessible(true);f.set(null,value);}
+static void store()throws Exception{Field f=AccountProfiles.class.getDeclaredField("store");f.setAccessible(true);f.set(null,new AccountProfileStore(null));}
 static void restart(boolean session)throws Exception{Method m=AccountProfiles.class.getDeclaredMethod("restart",boolean.class);m.setAccessible(true);m.invoke(null,session);}
-static void reset()throws Exception{field("initialized",true);field("verified",false);field("switching",true);field("restarting",false);Handler.queue.clear();Control.activity=null;Control.events.clear();AccountRestartActivity.launches=0;AccountRestartActivity.result=true;}
+static void reset()throws Exception{field("initialized",true);field("verified",false);field("switching",true);field("restarting",false);store();Handler.queue.clear();Control.activity=null;Control.events.clear();AccountRestartActivity.launches=0;AccountRestartActivity.result=true;AccountRestartActivity.lastTarget=null;}
 public static void main(String[] args)throws Exception{
 reset();restart(true);require(!AccountProfiles.allowed()&&AccountRestartActivity.launches==0&&Handler.queue.size()==1);
 restart(false);require(Handler.queue.size()==1); // duplicate request cannot replace session intent
-Control.activity=new Activity();Handler.next();require(AccountRestartActivity.launches==1&&AccountRestartActivity.lastSwitch&&Handler.queue.isEmpty());
+Control.activity=new Activity();Handler.next();require(AccountRestartActivity.launches==1&&AccountRestartActivity.lastSwitch&&AccountRestartActivity.lastTarget.equals("target")&&Handler.queue.isEmpty());
 require(!AccountProfiles.allowed()); // only the fresh process may verify the new namespace
 reset();restart(false);for(int i=0;i<20;i++)Handler.next();
 require(Handler.queue.isEmpty()&&AccountRestartActivity.launches==0&&AccountProfiles.status().contains("Close and reopen"));

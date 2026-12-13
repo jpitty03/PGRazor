@@ -19,9 +19,8 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * The Session stats card under the coordinates on the Settings home page. Collapsed it shows the last
- * hour's XP and catches; tapped open it shows a card for the last hour and one for the last 24 hours,
- * switched by a swipe or a tap with a sliding transition.
+ * The always-visible session strip in Settings. It shows elapsed time and recent catches, stops and
+ * dust; tapped open, it reveals detailed last-hour and last-24-hour statistics.
  */
 final class SessionStatsCard {
     private static final long[] WINDOWS = {SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS};
@@ -29,13 +28,14 @@ final class SessionStatsCard {
     private static final int[] TILES = {SessionStatsHistory.XP, SessionStatsHistory.DUST, SessionStatsHistory.CAUGHT,
         SessionStatsHistory.SEEN, SessionStatsHistory.STOPS, SessionStatsHistory.KM, SessionStatsHistory.HATCHED};
     private static final String[] LABELS = {"XP", "stardust gained", "caught", "seen", "PokéStops", "walked", "hatched"};
+    private static final long SESSION_STARTED_AT = SystemClock.elapsedRealtime();
     // Kept while the game runs, so the card opens the way it was left.
     private static boolean expanded;
     private static int page;
 
     private final Activity activity;
     private final LinearLayout root, body;
-    private final TextView title, summary;
+    private final TextView title, sessionTime, caughtValue, stopsValue, dustValue;
     private final View chevron;
     private final FrameLayout pager;
     private final Page[] pages = new Page[2];
@@ -79,21 +79,18 @@ final class SessionStatsCard {
         root.setClipChildren(true);
 
         LinearLayout header = new LinearLayout(activity); header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(14), dp(12), dp(12), dp(12));
-        header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
-        title = text("Session stats", (int)SettingsUi.TYPE_BODY, SettingsUi.ink()); title.setTypeface(SettingsUi.medium());
-        header.addView(title);
-        // Two lines let the XP/dust summary stay readable at large font scales instead of truncating.
-        summary = text("", (int)SettingsUi.TYPE_MICRO, SettingsUi.muted()); summary.setMaxLines(2); summary.setGravity(Gravity.END);
-        summary.setLineSpacing(0, 1.15f);
-        // On a phone at a large font scale the summary column is too narrow for a single word;
-        // the expanded card still shows every number.
-        android.content.res.Configuration config = activity.getResources().getConfiguration();
-        if (config.screenWidthDp < 600 && config.fontScale > 1.3f) summary.setVisibility(View.GONE);
-        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1f); sp.leftMargin = dp(10); sp.rightMargin = dp(8);
-        header.addView(summary, sp);
+        header.setPadding(dp(12), dp(10), dp(8), dp(10));
+        header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(70));
+        header.setContentDescription("Session summary. Tap to view detailed statistics.");
+        LinearLayout session = metricColumn("SESSION", 1.25f, header);
+        title = (TextView)session.getChildAt(0);
+        sessionTime = text("0:00:00", (int)SettingsUi.TYPE_BODY, SettingsUi.ink());
+        sessionTime.setTypeface(SettingsUi.mono()); sessionTime.setSingleLine(true); session.addView(sessionTime);
+        caughtValue = metric("CAUGHT", header);
+        stopsValue = metric("STOPS", header);
+        dustValue = metric("DUST", header);
         SettingsUi.Chevron down = new SettingsUi.Chevron(activity); down.open = true; chevron = down;
-        header.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
+        header.addView(chevron, new LinearLayout.LayoutParams(dp(16), dp(16)));
         header.setOnClickListener(v -> toggle());
         root.addView(header);
 
@@ -140,6 +137,30 @@ final class SessionStatsCard {
     View view() { return root; }
     private int dp(float x) { return SettingsUi.dp(activity, x); }
     private TextView text(String s, int size, int color) { return SettingsUi.text(activity, s, size, color); }
+
+    private LinearLayout metricColumn(String label, float weight, LinearLayout row) {
+        LinearLayout tile = new LinearLayout(activity); tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(Gravity.CENTER_VERTICAL);
+        TextView caption = text(label, (int)SettingsUi.TYPE_MICRO, SettingsUi.muted());
+        caption.setTypeface(SettingsUi.medium()); caption.setLetterSpacing(0.08f);
+        tile.addView(caption);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, weight);
+        params.rightMargin = dp(4); row.addView(tile, params);
+        return tile;
+    }
+
+    private TextView metric(String label, LinearLayout row) {
+        LinearLayout tile = metricColumn(label, 1f, row);
+        TextView value = text("–", (int)SettingsUi.TYPE_BODY, SettingsUi.ink());
+        value.setTypeface(SettingsUi.medium()); value.setSingleLine(true); value.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tile.addView(value);
+        return value;
+    }
+
+    private static String elapsedLabel(long elapsed) {
+        long seconds = Math.max(0, elapsed / 1000);
+        return String.format(Locale.US, "%d:%02d:%02d", seconds / 3600, (seconds / 60) % 60, seconds % 60);
+    }
 
     private void toggle() {
         if (animating) return;
@@ -189,12 +210,14 @@ final class SessionStatsCard {
         long elapsed = SystemClock.elapsedRealtime();
         if (!now && elapsed - refreshedAt < 1000) return;
         refreshedAt = elapsed;
+        sessionTime.setText(elapsedLabel(elapsed - SESSION_STARTED_AT));
         SessionStatsHistory.Change hour = SessionStats.change(SessionStatsHistory.HOUR_MS);
         if (hour == null) {
-            summary.setText("Collecting…");
+            caughtValue.setText("–"); stopsValue.setText("–"); dustValue.setText("–");
         } else {
-            summary.setText(String.format(Locale.US, "+%,d XP · +%,d dust · last hour",
-                (long) hour.get(SessionStatsHistory.XP), (long) hour.get(SessionStatsHistory.DUST)));
+            caughtValue.setText(String.format(Locale.US, "%,d", (long)hour.get(SessionStatsHistory.CAUGHT)));
+            stopsValue.setText(String.format(Locale.US, "%,d", (long)hour.get(SessionStatsHistory.STOPS)));
+            dustValue.setText(String.format(Locale.US, "+%,d", (long)hour.get(SessionStatsHistory.DUST)));
         }
         if (!expanded && !now) return;
         for (int p = 0; p < 2; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p]);
@@ -228,7 +251,9 @@ final class SessionStatsCard {
     /** Re-applies the palette after the Settings tree was restyled for a theme switch. */
     void applyTheme() {
         root.setBackground(SettingsUi.cardBackground(activity));
-        title.setTextColor(SettingsUi.ink()); summary.setTextColor(SettingsUi.muted()); chevron.invalidate();
+        title.setTextColor(SettingsUi.muted()); sessionTime.setTextColor(SettingsUi.ink());
+        caughtValue.setTextColor(SettingsUi.ink()); stopsValue.setTextColor(SettingsUi.ink()); dustValue.setTextColor(SettingsUi.accent());
+        chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(SettingsUi.accent()); p.note.setTextColor(SettingsUi.faint());
             for (TextView v : p.values) v.setTextColor(SettingsUi.ink());

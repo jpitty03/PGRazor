@@ -9,18 +9,20 @@ import java.util.Locale;
 final class AccountsDialog {
     static void show(Activity activity) {
         android.content.Context ui=MapTheme.wrap(activity);
-        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=MapTheme.dp(activity,16);body.setPadding(pad,pad,pad,pad);
+        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView status=new TextView(ui);status.setText(AccountProfiles.status());status.setTextSize(16);body.addView(status);
         TextView explanation=new TextView(ui);
         explanation.setText("Each account keeps its own settings, location and sign-in. Switching restarts the game.");
         explanation.setPadding(0,pad/2,0,pad/2);body.addView(explanation);
         // Global settings: every account uses the main account's settings; each keeps its own for later.
         LinearLayout globalRow=new LinearLayout(ui);globalRow.setOrientation(0);globalRow.setGravity(Gravity.CENTER_VERTICAL);
+        globalRow.setPadding(pad,pad/2,pad,pad/2);globalRow.setBackground(SettingsUi.cardBackground(ui));globalRow.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
         TextView globalLabel=new TextView(ui);globalLabel.setText("Global settings");globalLabel.setTextSize(16);globalRow.addView(globalLabel,new LinearLayout.LayoutParams(0,-2,1));
         Switch global=new Switch(ui);global.setContentDescription("Global settings");global.setChecked(AccountProfiles.globalSettings());globalRow.addView(global);body.addView(globalRow);
         TextView globalNote=new TextView(ui);globalNote.setText("All accounts use the main account's settings.");body.addView(globalNote);
         CheckBox syncLocation=new CheckBox(ui);syncLocation.setText("Sync location across accounts");
         syncLocation.setContentDescription("Sync location across accounts");syncLocation.setChecked(AccountProfiles.globalLocation());
+        syncLocation.setPadding(pad,pad/2,pad,pad/2);syncLocation.setBackground(SettingsUi.cardBackground(ui));syncLocation.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
         body.addView(syncLocation);
         TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("All accounts use the main account's location.");
         syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
@@ -40,7 +42,8 @@ final class AccountsDialog {
             for(int i=0;i<rows.getChildCount();i++){String id=rowIds.get(rows.getChildAt(i));if(id!=null)order.add(id);}
             AccountProfiles.reorder(order);});
         if(store!=null)for(AccountProfileStore.Profile profile:store.list()){
-            LinearLayout row=new LinearLayout(ui);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,pad/4,0,pad/4);
+            LinearLayout row=new LinearLayout(ui);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(pad/2,pad/2,pad/2,pad/2);row.setBackground(SettingsUi.cardBackground(ui));row.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
             rowIds.put(row,profile.id);
             DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(MapTheme.dp(activity,36),MapTheme.dp(activity,48)));
             LinearLayout info=new LinearLayout(ui);info.setOrientation(1);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
@@ -61,7 +64,7 @@ final class AccountsDialog {
                 options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).show();});
                 if(!profile.id.equals(AccountProfiles.mainId())&&AccountProfiles.canSwitch()){
                     options.add("Make main\nShares its settings and location");
-                    actions.add(()->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
+                    actions.add(()->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null,marks));
                 }
                 if(AccountProfiles.canDelete(profile.id)){
                     options.add("Delete\nRemoves it from this device only");
@@ -72,12 +75,15 @@ final class AccountsDialog {
                 }
                 choose(activity,names.get(profile.id),options.toArray(new String[0]),i->actions.get(i).run());
             });
-            rows.addView(row);drag.grip(row,grip);
+            LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.bottomMargin=MapTheme.dp(ui,8);
+            rows.addView(row,rowParams);drag.grip(row,grip);
         }
         global.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalSettings())return;
-            String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,()->global.setChecked(!checked));});
+            String main=AccountProfiles.mainId();apply(activity,checked,AccountProfiles.globalLocation(),main,names.get(main),marks,
+                ()->global.setChecked(!checked),()->global.setChecked(AccountProfiles.globalSettings()));});
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
-            String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,()->syncLocation.setChecked(!checked));});
+            String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,
+                ()->syncLocation.setChecked(!checked),()->syncLocation.setChecked(AccountProfiles.globalLocation()));});
         Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());body.addView(add);
         Button reset=new Button(ui);reset.setText("Reset sign-in choices");body.addView(reset);
         reset.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Reset sign-in choices?")
@@ -95,7 +101,7 @@ final class AccountsDialog {
             if(store!=null)for(java.util.Map.Entry<String,TextView> entry:detailsMap.entrySet()){AccountProfileStore.Profile p=store.get(entry.getKey());if(p!=null)bindDetail(p,entry.getValue());}
             handler.postDelayed(this,500);
         }};
-        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(refresh);});
+        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);SettingsUi.styleTree(ui,body);MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(refresh);});
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));dialog.show();
     }
     private static String title(String id,String label){
@@ -136,10 +142,10 @@ final class AccountsDialog {
         return "\n\n"+currentName+" becomes the main account and keeps the "+what+" in use now, replacing its own "+own+".";
     }
     /** Saves the global-settings/location choice, asking first when it means restarting with other files. */
-    private static void apply(Activity activity,boolean on,boolean syncLocation,String main,String mainName,Runnable saved,Runnable cancelled){
+    private static void apply(Activity activity,boolean on,boolean syncLocation,String main,String mainName,Runnable saved,Runnable cancelled,Runnable failed){
         boolean settingsChange=AccountProfiles.settingsOwnerChanges(on,main);
         boolean locationChange=AccountProfiles.locationOwnerChanges(syncLocation,main);
-        if(!settingsChange&&!locationChange){AccountProfiles.setGlobalSettings(on,syncLocation,main,saved);return;}
+        if(!settingsChange&&!locationChange){AccountProfiles.setGlobalSettings(on,syncLocation,main,saved,failed);return;}
         String title,message;
         if(settingsChange&&locationChange){
             title="Restart to apply changes?";
@@ -161,7 +167,7 @@ final class AccountsDialog {
         new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(title).setMessage(message)
             .setNegativeButton("Cancel",(d,w)->{if(cancelled!=null)cancelled.run();})
             .setOnCancelListener(d->{if(cancelled!=null)cancelled.run();})
-            .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,syncLocation,main,saved)).show();
+            .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,syncLocation,main,saved,failed)).show();
     }
     private static void confirm(Activity activity,AccountProfileStore.Profile profile){
         String detail=AccountProfiles.globalLocation()

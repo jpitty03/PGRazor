@@ -201,6 +201,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Push notifications", "Notify when Virtual Go Plus acts.");
         put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Virtual Go Plus collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Virtual Go Plus during the estimated cooldown.");
+        put(DESCRIPTIONS, "Automatically restart after cooldown", "Restart VGP when the estimated cooldown clears; requires Stop on cooldown.");
+        put(DESCRIPTIONS, "Resume VGP when app returns to foreground", "Pause VGP in the background and resume when the app returns.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
         put(DESCRIPTIONS, "Auto Star Piece", "Use a Star Piece whenever none is active.");
