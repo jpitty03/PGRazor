@@ -146,7 +146,10 @@ void observe(unsigned i){auto &s=slots[i];uint32_t ready=0,cap=0,owned=0;int err
  case 7:{PgrSpinHostSample v{};if(spin->sample(&v)){failed(i,-10067);return;}ready=v.capabilities==3&&!v.stopping&&!v.camera_error&&!v.quick_error;cap=v.capabilities;owned=v.owned;error=v.camera_error?v.camera_error:v.quick_error;terminal=v.stopping&&error;break;}
  case 10:{PgrCatchWaitSample v{};if(wait_host->sample(&v)){failed(i,-10058);return;}ready=v.ready;cap=v.ready;error=v.fault;terminal=v.fault!=0;break;}
  case 11:{PgrSpawnHostSample v{};if(spawn->sample(&v)){failed(i,-10071);return;}ready=v.ready;cap=v.installed;error=v.error;terminal=v.stopping&&v.error;break;}
- case 4:{PgrCameraHostSample v{};v.version=1;v.size=sizeof(v);if(camera->sample(&v)){failed(i,-10064);return;}ready=v.ready&&!v.stopping;cap=v.ready;error=v.last_error;terminal=!v.active&&v.last_error!=0;break;}
+ case 4:{PgrCameraHostSample v{};v.version=1;v.size=sizeof(v);int rc=camera->sample(&v);
+  if(rc==PGR_CH_RETRY)return;  // A busy sampler leaves the previous observation intact.
+  if(rc!=PGR_CH_OK){failed(i,-10064);return;}
+  ready=v.ready&&!v.stopping;cap=v.ready;error=v.last_error;terminal=!v.active&&v.last_error!=0;break;}
  case 6:{PgrCombatHostSample v{};if(combat->sample(&v)){failed(i,-10066);return;}ready=v.ready&&!v.stopping;cap=v.capabilities;owned=v.roots;error=v.last_error;terminal=v.failed;break;}
  case 9:{PgrInteractionHostSample v{};if(interaction->sample(&v)){failed(i,-10069);return;}ready=v.configured;cap=v.installed_target_mask;owned=v.in_flight;error=v.status==PGR_IH_STATUS_FAILED?-10069:0;break;}
  case 8:{PgrAccountHostSample v{};if(account->sample(&v)){failed(i,-10068);return;}ready=v.configured&&v.capabilities&&!v.stopping;cap=v.capabilities;owned=v.active_roots;error=v.accounts_error?v.accounts_error:v.advsync_error;terminal=v.stopping&&error;break;}

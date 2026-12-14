@@ -1327,6 +1327,10 @@ void execute_sample_locked(uint64_t tid, void *rig_receiver,
       probe_reason = "camera-getter-returned-null";
       return false;
     }
+    if (handle_count >= static_cast<int>(sizeof(handles) / sizeof(handles[0]))) {
+      probe_reason = "camera-handle-limit";
+      return false;
+    }
     snprintf(stage, sizeof(stage), "%s:gchandle-new", label);
     uintptr_t h = gchandle_new ? gchandle_new(obj, 0) : 0;
     if (h == 0) {
