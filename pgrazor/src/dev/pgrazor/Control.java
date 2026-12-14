@@ -49,7 +49,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
-        BatchPurifySettings.reset();autoPurifyStatus="";
+        BatchPurifySettings.reset();autoPurifyStatus="";BatchShowcaseSettings.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
@@ -311,7 +311,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||BatchPurifySettings.enabled()||autoPurifyAllowed()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||BatchPurifySettings.enabled()||BatchShowcaseSettings.enabled()||autoPurifyAllowed()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;
@@ -342,6 +342,7 @@ public final class Control {
     public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String batchPurifyConfig(){return BatchPurifySettings.config();}
+    public static String batchShowcaseConfig(){return BatchShowcaseSettings.config();}
     // Auto-Purify: purifies new Shadow Pokemon automatically. Saved choices survive readiness changes;
     // out-of-range loaded values fall back to safe defaults and switch the feature off.
     static final long AUTO_PURIFY_MAX_RESERVE=2000000000L;
@@ -362,7 +363,7 @@ public final class Control {
     public static void setAutoPurifyCandyReserve(long value){if(!validAutoPurifyReserve(value)||value==autoPurifyCandyReserve)return;autoPurifyCandyReserve=value;saveSettings();event("auto-purify-candy-reserve",String.valueOf(value));}
     /** Inventory and Pokemon storage must be readable, and the game must be live. */
     public static boolean autoPurifyReady(){return itemAccessAllowed();}
-    public static boolean autoPurifyAllowed(){return autoPurifyEnabled&&autoPurifyReady()&&!BatchPurifySettings.enabled()&&!BatchEvolutionSettings.enabled()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()&&!EzDailies.running()&&!GiftBatchSettings.running()&&!Friends.running()&&!Trade.running()&&!OneShotAutomation.enabled();}
+    public static boolean autoPurifyAllowed(){return autoPurifyEnabled&&autoPurifyReady()&&!BatchPurifySettings.enabled()&&!BatchShowcaseSettings.enabled()&&!BatchEvolutionSettings.enabled()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()&&!EzDailies.running()&&!GiftBatchSettings.running()&&!Friends.running()&&!Trade.running()&&!OneShotAutomation.enabled();}
     public static String autoPurifyConfig(){return "AP1|"+(autoPurifyAllowed()?1:0)+"|"+(autoPurifySkipHighIv?1:0)+"|"+(autoPurifySkipPvp?1:0)+"|"+autoPurifyDustReserve+"|"+autoPurifyCandyReserve;}
     private static long boundedReserve(Properties p,String key){
         try{long n=Long.parseLong(p.getProperty(key,"0").trim());return validAutoPurifyReserve(n)?n:-1;}
@@ -1226,6 +1227,12 @@ public final class Control {
     static void autoRocketTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { AutoRocket.travel(session,travel,latitude,longitude); }
     }
+    static void batchShowcaseTravel(long session,long travel,double latitude,double longitude) {
+        synchronized(stateLock) { BatchShowcaseSettings.travel(session,travel,latitude,longitude); }
+    }
+    static void batchShowcaseHop(long session,int zone) {
+        synchronized(stateLock) { BatchShowcaseSettings.hop(session,zone); }
+    }
     static void autoMaxTravel(long session,long travel,double latitude,double longitude) {
         synchronized(stateLock) { AutoMax.travel(session,travel,latitude,longitude); }
     }
@@ -1278,7 +1285,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
-        BatchPurifySettings.reset();autoPurifyStatus="";
+        BatchPurifySettings.reset();autoPurifyStatus="";BatchShowcaseSettings.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
@@ -1402,12 +1409,13 @@ public final class Control {
         OneShotAutomation.tick(joystickHeld);
         AutoRaid.tick(joystickHeld);
         AutoRocket.tick(joystickHeld);
+        BatchShowcaseSettings.tick(joystickHeld);
         AutoMax.tick(joystickHeld);
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!BatchShowcaseSettings.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1430,6 +1438,7 @@ public final class Control {
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
         BatchPurifySettings.reset();autoPurifyStatus="";
+        BatchShowcaseSettings.reset();
         BatchEvolutionSettings.reset();
         autoPurifyEnabled=false;autoPurifySkipHighIv=true;autoPurifySkipPvp=true;autoPurifyDustReserve=0;autoPurifyCandyReserve=0;
         synchronized(stateLock) {
@@ -1452,6 +1461,7 @@ public final class Control {
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
+            BatchShowcaseSettings.read(new Properties());
             AutoMax.read(new Properties());
             AutoGym.read(new Properties());
             EzDailies.read(new Properties());
@@ -1467,6 +1477,7 @@ public final class Control {
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
+                BatchShowcaseSettings.read(p);
                 AutoMax.read(p);
                 AutoGym.read(p);
                 EzDailies.read(p);
@@ -1658,6 +1669,7 @@ public final class Control {
         GymAutomationSettings.write(p);
         AutoRaid.write(p);
         AutoRocket.write(p);
+        BatchShowcaseSettings.write(p);
         AutoMax.write(p);
         AutoGym.write(p);
         EzDailies.write(p);
@@ -1852,6 +1864,7 @@ public final class Control {
         if("remote-gym".equals(kind)||"incense-bird".equals(kind)||"incense-session".equals(kind)||"incense-open".equals(kind))OneShotAutomation.publish(kind,detail);
         if("batch-evolution".equals(kind))BatchEvolutionSettings.publish(detail);
         if("batch-purify".equals(kind))BatchPurifySettings.publish(detail);
+        if("batch-showcase".equals(kind))BatchShowcaseSettings.publish(detail);
         if("auto-purify".equals(kind)){
             try{String message=new org.json.JSONObject(detail).optString("message","");autoPurifyStatus=message.substring(0,Math.min(message.length(),320));}catch(Exception ignored){}
         }

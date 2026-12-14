@@ -81,6 +81,7 @@ final class FriendPool {
 }''',
     'dev/pgrazor/OneShotAutomation.java': 'package dev.pgrazor; public class OneShotAutomation {public static boolean active; public static boolean enabled(){return active;}}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active; public static boolean enabled(){return active;}}',
+    'dev/pgrazor/BatchShowcaseSettings.java': 'package dev.pgrazor; public class BatchShowcaseSettings {public static boolean active; public static boolean enabled(){return active;}}',
 }
 for name in AUTOMATIONS:
     STUBS['dev/pgrazor/%s.java' % name] = 'package dev.pgrazor; public class %s {public static boolean active; public static boolean running(){return active;}}' % name

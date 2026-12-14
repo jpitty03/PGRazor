@@ -11188,6 +11188,48 @@
         ],
         "purpose": "EggListAdapter.CreateView prologue (stack setup only)"
       }
+    },
+    "batch_showcase_cpp": {
+      "get_all_pokestops_rva": {
+        "kind": "rva",
+        "value": "179492868",
+        "purpose": "ContestService.GetAllPokestopsWithContests method address (0xAB2D804)"
+      },
+      "get_nearest_pokestops_rva": {
+        "kind": "rva",
+        "value": "179518224",
+        "purpose": "ContestService.GetNearestPokestopsWithContests method address (0xAB33B10)"
+      },
+      "select_best_pokemon_rva": {
+        "kind": "rva",
+        "value": "179506960",
+        "purpose": "ContestService.SelectBestEligiblePokemonInInventory method address (0xAB30F10)"
+      },
+      "fits_focuses_rva": {
+        "kind": "rva",
+        "value": "179495276",
+        "purpose": "ContestService.PokemonFitsContestFocusesV2 method address (0xAB2E16C)"
+      },
+      "enter_pokemon_rva": {
+        "kind": "rva",
+        "value": "179508356",
+        "purpose": "ContestService.EnterPokemonInContest method address (0xAB31484)"
+      },
+      "entry_limit_rva": {
+        "kind": "rva",
+        "value": "179481924",
+        "purpose": "ContestService.get_HasReachedPlayerEntryLimit method address (0xAB2AD44)"
+      },
+      "determine_active_rva": {
+        "kind": "rva",
+        "value": "179494400",
+        "purpose": "ContestUtils.DetermineActiveContest method address (0xAB2DE00)"
+      },
+      "fort_id_from_contest_rva": {
+        "kind": "rva",
+        "value": "179491324",
+        "purpose": "ContestUtils.GetFortIdFromContestId method address (0xAB2D1FC)"
+      }
     }
   },
   "schemas": {
