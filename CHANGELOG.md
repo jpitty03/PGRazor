@@ -6,6 +6,10 @@
 
 - **Ludicrous catch speed** (Autopilot > Catch speed): Autopilot throws each ball as soon as the server answers the last one, about 4 catches a second in busy areas.
 
+### Improvements & fixes
+
+- **Mateo gift exchange:** Waits up to 30 seconds for the gift to send instead of 10, so slower phones no longer stop before opening Mateo's gift.
+
 ## v0.3.23
 
 [Full release notes](docs/releases/v0.3.23.md)
