@@ -25,6 +25,7 @@
 //                   (the resume's original-submit is never re-swallowed as a duplicate).
 
 #include "encounter_berries.h"
+#include "auto_throw.h"
 
 #include <atomic>
 #include <cstddef>
@@ -415,8 +416,11 @@ void preflight(Root &scope_r, bool *resume_now) {
   Root bag_r; bag_r.acquire(bag, &err);
   if (err) { note_error(0, PGR_BERRY_REASON_GCHANDLE); *resume_now = true; return; }
   int32_t selected = 0;
-  for (uint32_t i = 0; i < g_attempt.priority_count; ++i) {
-    int32_t id = g_attempt.priorities[i], count = 0;
+  const bool golden = pgr_manual_raid_golden(scope_r.target());
+  if (!gen_ok()) return;
+  for (uint32_t i = 0; i < g_attempt.priority_count + unsigned(golden); ++i) {
+    int32_t id = golden && !i ? 706 : g_attempt.priorities[i - unsigned(golden)], count = 0;
+    if (golden && i && id == 706) continue;
     void *qp[1] = {&id};
     invoke_int(g_cfg.m_quantity, bag_r.target(), qp, &count, &err);
     if (err) { note_error(0, PGR_BERRY_REASON_INVENTORY); *resume_now = true; return; }

@@ -163,6 +163,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Catch on map (tap Pokémon)", "Catch a tapped wild, lure or incense Pokémon without opening it. Hold one to open it instead.");
         put(DESCRIPTIONS, "Area catch", "Tapping a Pokémon also catches every Pokémon around it.");
         put(DESCRIPTIONS, "Catch berries & overlay", "Use berries automatically and show the berry picker overlay.");
+        put(DESCRIPTIONS, "Golden Razz first in raids", "Prefer Golden Razz for raid bosses before your usual catch berries.");
         put(DESCRIPTIONS, "Berry priority", "Choose the berry order for automatic catching.");
         put(DESCRIPTIONS, "Transfer new catches", "Transfer new catches below the IV cutoff after the catch summary.");
         put(DESCRIPTIONS, "Keep IV at or above", "IV cutoff for auto transfer: catches at or above it are kept. Slider or typed value, 0 to 100.");

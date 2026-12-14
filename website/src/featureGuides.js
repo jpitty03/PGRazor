@@ -165,6 +165,7 @@ export const featureGuides = [
       'In Catch & Collect > Throws, set Throw rating to Nice, Great, or Excellent, and optionally turn on Always curveball or Always hit. Throw variety picks a rating at random for each throw instead.',
       'In Catch & Collect > Catch chance & ball choice, Show catch chance lists each ball’s chance in manual encounters, from the server’s catch rate with your berry, throw rating, and curveball. Turn on Auto ball and set Auto ball target to pick the cheapest Poké, Great, or Ultra Ball that reaches it.',
       'In Settings > Pokémon & Transfer > IV display, tap Encounter, Pokémon stats screen, or Pokémon storage list to cycle Off, Lv · 15/14/12, Lv · IV, Lv · IV · 15/14/12, and Lv · IV · 15/14/12 · PvP.',
+      'Golden Razz first in raids starts off. Enable it with catch berries and a priority list to try Golden Razz first in raids you join yourself. If you run out, the usual list takes over. Auto-Raid keeps its own choices.',
       'In Catch & Collect > Berries, Catch berries & overlay shows the encounter berry overlay. Tap its icon/count, or Berry priority, to choose up to three berries in priority order; each throw uses the first choice you still have in stock.',
     ],
     notes: [

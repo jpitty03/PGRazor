@@ -44,7 +44,7 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,raid_golden=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
@@ -52,6 +52,11 @@ ManualThrowPermission throw_permission() {
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
     raw[n]=0;
+    char order[64]{};uint32_t len=0;
+    // Slot 2 carries the fallback list followed by this optional manual-raid policy.
+    constexpr char marker[]=";raid=706";
+    if(!tr->get_string(2,order,sizeof(order),&len)&&len<sizeof(order)&&len>sizeof(marker)-1)
+        p.raid_golden=std::memcmp(order+len-(sizeof(marker)-1),marker,sizeof(marker)-1)==0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=foreground==1;
     return p;
@@ -73,6 +78,10 @@ bool manual_throw_owner() {
     const std::string account=real_read_account_id();
     if(manual_throw.account.empty())manual_throw.account=account;
     return manual_throw.account==account;
+}
+
+bool manual_raid_target(){
+    return manual_throw.pokemon&&obj_class_name(manual_throw.pokemon.get())=="RaidMapPokemon";
 }
 
 void finish_manual_throw(bool caught) {
@@ -187,7 +196,10 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     if(permission.config.berry&&!manual_throw.berry_prepared&&
        !unbox_val<int32_t>(call_obj(manual_throw.interaction.get(),"get_ActiveBerry"))){
         if(!unbox_val<bool>(call_obj(manual_throw.interaction.get(),"get_CanUseBerry"))){throw_wait("Waiting for berry controls");return;}
-        int berry=permission.config.berry;void* count_args[]={&berry};
+        const bool raid=permission.raid_golden&&manual_raid_target();
+        int berry=raid?706:permission.config.berry;void* count_args[]={&berry};
+        if(raid&&berry!=permission.config.berry&&unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,count_args))<=0)
+            berry=permission.config.berry;
         if(unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,count_args))>0){
             real_ensure_berry_ready();
             void* use=require_map_method(obj_klass(bag.get()),"UseItemForEncounter",2,

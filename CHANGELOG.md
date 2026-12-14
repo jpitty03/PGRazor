@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Golden Razz in raids** (Berries): Golden Razz first in raids is optional for raids you join yourself. Auto-Raid keeps its own berry choices.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
@@ -73,7 +79,6 @@
 [Full release notes](docs/releases/v0.3.23.md)
 
 ### New features
-
 - **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
 - **Area catch** (Catch & Collect > Auto throw): With Catch on map on, tapping a Pokémon also catches every wild, lure and incense Pokémon within 15, 30 or 50 m of it, with a ring and a sound. Off by default.
 - **Area spin** (Catch & Collect > PokéStops): Tapping a blue PokéStop in range spins it and every other PokéStop in range at once, without opening it, with a ring showing the range. With only Quick spin on, tapping a stop spins just that one, also without opening it. Purple and Team GO Rocket stops open as usual. Off by default.
