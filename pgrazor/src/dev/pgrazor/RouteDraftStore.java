@@ -8,6 +8,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 import java.util.zip.CRC32;
 
@@ -82,8 +84,8 @@ final class RouteDraftStore {
         File temp=File.createTempFile("draft",".tmp",dir);
         try{
             try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes);out.getFD().sync();}
-            // renameTo replaces the target on Android/Linux but refuses on Windows; retry once after removing it.
-            if(!temp.renameTo(file)&&!(file.delete()&&temp.renameTo(file)))throw new IOException("Cannot save draft.");
+            try{Files.move(temp.toPath(),file.toPath(),StandardCopyOption.REPLACE_EXISTING);}
+            catch(IOException error){throw new IOException("Cannot save draft.",error);}
             previous=bytes;
         }finally{temp.delete();}
     }

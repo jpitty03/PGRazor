@@ -8,6 +8,8 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -257,8 +259,8 @@ public final class StampRallyStore {
                     out.write(bytes);
                     out.getFD().sync();
                 }
-                // renameTo replaces the target on Android/Linux but refuses on Windows; retry once after removing it.
-                if (!tmp.renameTo(file) && !(file.delete() && tmp.renameTo(file))) throw new IOException("Could not save tours.");
+                try { Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING); }
+                catch (IOException e) { throw new IOException("Could not save tours.", e); }
             } finally { if (tmp.isFile()) tmp.delete(); }
         } catch (JSONException e) {
             throw new IOException("Could not save tours.", e);

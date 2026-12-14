@@ -22,6 +22,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.URI;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -69,6 +70,8 @@ public final class StampRallyDialog {
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
         TextView empty = new TextView(ui); empty.setText("Choose a rally above to save a tour."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
+        Button discord = button(body, "Import Discord GPX");
+        final boolean[] downloading = {false};
 
         final String[] shown = {null};
         final Runnable[] update = {null};
@@ -89,6 +92,7 @@ public final class StampRallyDialog {
             SettingsUi.enabled(importButton, writable && !running);
             SettingsUi.enabled(browse, writable && !running);
             stop.setVisibility(running ? View.VISIBLE : View.GONE);
+            SettingsUi.enabled(discord, writable && !running && !downloading[0]);
             List<StampRallyData> rallies = store.list();
             boolean open = !writable || store.listOpen();
             header.setText((open ? "▾  " : "▸  ") + "Tours (" + rallies.size() + ")");
@@ -149,6 +153,15 @@ public final class StampRallyDialog {
                 public void onCancelled() { back.run(); }
             });
         });
+        discord.setOnClickListener(v -> discordLink(activity, link -> {
+            downloading[0] = true;
+            update[0].run();
+            String name = tourName(link.getPath());
+            importGpx(activity, store, () -> name, title -> DiscordGpx.read(link, title), () -> {
+                downloading[0] = false;
+                update[0].run();
+            });
+        }));
         stop.setOnClickListener(v -> { StampRally.stop(); update[0].run(); });
 
         update[0].run();
@@ -223,16 +236,48 @@ public final class StampRallyDialog {
         d.show();
     }
 
+    private interface LinkChosen { void importLink(URI link); }
+    private static void discordLink(Activity activity, LinkChosen chosen) {
+        Context ui = MapTheme.wrap(activity);
+        EditText edit = new EditText(ui);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        edit.setSingleLine(true);
+        edit.setHint("Paste GPX attachment link");
+        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Import Discord GPX")
+            .setView(edit).setNegativeButton("Cancel", null).setPositiveButton("Import", null).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(x -> {
+            MapTheme.style(edit); MapTheme.styleButtons(dialog);
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    URI link = DiscordGpx.attachment(edit.getText().toString());
+                    dialog.dismiss();
+                    chosen.importLink(link);
+                } catch (IOException e) { edit.setError(e.getMessage()); }
+            });
+        });
+        dialog.show();
+    }
+
+    private interface TourReader { List<GpxRoute> read(String name) throws IOException; }
     private static void importGpx(Activity activity, StampRallyStore store, Uri uri, Runnable update) {
+        importGpx(activity, store, () -> displayName(activity, uri), name -> {
+            try (InputStream in = activity.getContentResolver().openInputStream(uri)) {
+                if (in == null) throw new IOException("Could not open the selected file.");
+                return GpxCodec.read(in, name);
+            }
+        }, update);
+    }
+
+    private interface TourName { String get(); }
+    private static void importGpx(Activity activity, StampRallyStore store, TourName sourceName, TourReader reader, Runnable update) {
         if (!alive(activity)) return;
         IO.execute(() -> {
             String result;
             try {
-                String name = displayName(activity, uri);
-                List<GpxRoute> routes;
-                InputStream in = activity.getContentResolver().openInputStream(uri);
-                if (in == null) throw new IOException("Could not open the selected file.");
-                try { routes = GpxCodec.read(in, name); } finally { in.close(); }
+                String name = sourceName.get();
+                List<GpxRoute> routes = reader.read(name);
                 StampRallyData added = store.useRoute(TourStops.combine(name,routes));
                 result = added.name() + " · " + added.summary();
             } catch (IOException | RuntimeException e) {
@@ -252,6 +297,10 @@ public final class StampRallyDialog {
         } catch (RuntimeException ignored) {
         } finally { if (cursor != null) cursor.close(); }
         if (name == null) name = uri.getLastPathSegment();
+        return tourName(name);
+    }
+
+    private static String tourName(String name) {
         if (name == null) return "Tour";
         int slash = name.lastIndexOf('/');
         if (slash >= 0) name = name.substring(slash + 1);

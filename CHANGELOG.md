@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- PokéStop Tour can import a GPX attachment directly from its Discord file link.
+
 - **My gym defenders** now previews the exact gym location before sharing. New requests omit internal IDs, hide placement time by default and expire after 1, 8 or 24 hours. Recipients can review or remove requests and apply a cancellation code sent by the sender.
 
 - Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons.
