@@ -165,7 +165,7 @@ bool map_tap_consume(void* tapped,bool gate,bool vgp_busy=false){
     s.target=std::move(target);s.account=account;s.id=id;s.tap_ms=map_last_tap_ms=clock_ms();map_hide(s,s.tap_ms);
     if(vgp_busy){
         s.phase=MapTapWaiting;s.wait_ms=s.tap_ms;
-        map_event(s,"queued","Waiting for VGP+ to finish, then catching on the map");
+        map_event(s,"queued","Waiting for Autopilot, then catching on the map");
     }else{s.phase=MapTapEncounter;map_event(s,"tap","Catching tapped Pokemon on the map");}
     map_draw(s,s.tap_ms);return true;
 }
@@ -192,7 +192,7 @@ bool map_poll(MapTapSession& s,uint64_t tid,int64_t now){
         s.phase=MapTapCapture;return true;
     }
     map_event(s,"catch-result","Confirmed capture response; "+std::to_string(now-s.tap_ms)+" ms after the tap",status);
-    if(status==1&&response)live_catch_record(response.get(),s.target.get());
+    if(status==1&&response){live_catch_record(response.get(),s.target.get());catch_reward(response.get(),s.target.get());}
     if(status==1||status==3){
         // The game removes a wild spawn itself. A lure spawn stays standing after a map catch and
         // would look catchable again; a failure here only leaves it on the map.
@@ -218,7 +218,7 @@ bool map_advance(MapTapSession& s,uint64_t tid,const MapTapPermission& p,bool vg
         if(s.stop_new){map_done(s,"stopped","Map catching disabled while waiting; tap dropped");return false;}
         if(!a.alive(s.target.get())||a.identity(s.target.get())!=s.id){map_done(s,"gone","Pokemon left or was caught while waiting");return false;}
         if(p.config.cooldown_ms>0){map_done(s,"stopped","Waiting for cooldown; tap again when ready");return false;}
-        if(vgp_busy){if(now-s.wait_ms>=kMapTapWaitMs)map_done(s,"stopped","VGP+ stayed busy; tap dropped");return false;}
+        if(vgp_busy){if(now-s.wait_ms>=kMapTapWaitMs)map_done(s,"stopped","Autopilot stayed busy; tap dropped");return false;}
         // From here the tap owns the map: the host stops ticking VGP+ until it finishes.
         s.phase=MapTapEncounter;map_event(s,"tap","Catching tapped Pokemon on the map");return true;
     }

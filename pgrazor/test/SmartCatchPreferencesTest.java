@@ -6,8 +6,9 @@ public final class SmartCatchPreferencesTest {
     static void reject(Runnable action){checks++;try{action.run();}catch(IllegalArgumentException expected){return;}throw new AssertionError("Accepted invalid input");}
     public static void main(String[] args){
         SmartCatchPreferences p=new SmartCatchPreferences();
-        String defaults="5;0;1;;1;1500;30;3;1;0;75;;;0";
+        String defaults="5;1;1;;1;1500;30;3;1;0;75;;;0";
         eq(defaults,p.config());
+        {Properties off=new Properties();off.setProperty("smartCatchEnabled","false");p.read(off);eq(true,p.enabled());reject(()->p.set("Enabled","false"));p.read(new Properties());}
         eq(false,p.spinGyms());
         eq(true,p.premium());eq(true,p.premiumIv());eq(true,p.premiumRare());
         p.set("PremiumRare","false");eq(false,p.premiumRare());eq(true,p.premium());eq(true,p.premiumIv());

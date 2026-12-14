@@ -30,10 +30,10 @@ final class VgpController {
     private final Object lock = new Object();
     /** Sticky reason for the current VGP pause/refusal; takes priority over native status when set. */
     private volatile String guardReason = "";
-    private static final String LEFT_FOREGROUND = "App left foreground; tap VGP to start";
+    private static final String LEFT_FOREGROUND = "App left foreground; tap Autopilot to start";
     /** The foreground reason is only worth forcing into view when VGP was actually on. */
     private volatile boolean suspendedWhileOn;
-    private volatile String status = "Waiting for VGP support";
+    private volatile String status = "Waiting for Autopilot support";
     private volatile float targetX, targetY;
     private volatile long targetAt;
     private volatile boolean targetSpin;
@@ -84,7 +84,7 @@ final class VgpController {
         boolean refused=false,on=false;
         synchronized(lock){
             if(!overlay.getAsBoolean()||!foreground.getAsBoolean()){enabledWriter.accept(false);targetAt=0;}
-            else if(cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Cooldown active; tap VGP after it clears";refused=true;}
+            else if(cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Cooldown active; tap Autopilot after it clears";refused=true;}
             else{enabledWriter.accept(true);guardReason="";on=true;}
         }
         if(refused)event.accept("vgp-cooldown-guard","Enable refused; cooldown active");
@@ -100,10 +100,10 @@ final class VgpController {
         synchronized(lock){
             stopWriter.accept(value);
             if(!value)guardReason="";
-            else if(enabled.getAsBoolean()&&cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap VGP to resume once it clears";tripped=true;}
+            else if(enabled.getAsBoolean()&&cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap Autopilot to resume once it clears";tripped=true;}
         }
         save.run();
-        event.accept("vgp-stop-on-cooldown",value?(tripped?"ON; switched VGP off for active cooldown":"ON"):"OFF");
+        event.accept("vgp-stop-on-cooldown",value?(tripped?"ON; switched Autopilot off for active cooldown":"ON"):"OFF");
     }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays off
@@ -115,9 +115,9 @@ final class VgpController {
         if(cooldownRemaining.getAsLong()<=0)return;
         boolean tripped=false;
         synchronized(lock){
-            if(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap VGP to resume once it clears";tripped=true;}
+            if(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()){enabledWriter.accept(false);targetAt=0;guardReason="Paused for active cooldown; tap Autopilot to resume once it clears";tripped=true;}
         }
-        if(tripped)event.accept("vgp-cooldown-guard","VGP switched off; cooldown active");
+        if(tripped)event.accept("vgp-cooldown-guard","Autopilot switched off; cooldown active");
     }
     void setStatus(String value) { status = value; }
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
@@ -145,9 +145,9 @@ final class VgpController {
         Application app=application;if(!enabled.getAsBoolean()||(options.getAsInt()&4)==0||app==null)return;
         if(android.os.Build.VERSION.SDK_INT>=33&&app.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)return;
         try{android.app.NotificationManager manager=(android.app.NotificationManager)app.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
-            manager.createNotificationChannel(new android.app.NotificationChannel("pgrazor-vgp","PGRazor VGP",android.app.NotificationManager.IMPORTANCE_LOW));
+            manager.createNotificationChannel(new android.app.NotificationChannel("pgrazor-vgp","PGRazor Autopilot",android.app.NotificationManager.IMPORTANCE_LOW));
             String message=action.equals("catch")?(success?"Pokémon caught":"Pokémon not caught"):(success?"PokéStop spun":"Spin unsuccessful");
-            manager.notify(7301,new android.app.Notification.Builder(app,"pgrazor-vgp").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("PGRazor VGP").setContentText(message).setAutoCancel(true).build());
+            manager.notify(7301,new android.app.Notification.Builder(app,"pgrazor-vgp").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("PGRazor Autopilot").setContentText(message).setAutoCancel(true).build());
         }catch(RuntimeException error){event.accept("vgp-notification-error",error.toString());}
     }
     /** Losing the foreground switches VGP off, clears any target, and never auto-resumes. */

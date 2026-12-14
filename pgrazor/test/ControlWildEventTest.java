@@ -8,17 +8,17 @@ public final class ControlWildEventTest {
         dev.pgrazor.events.EventSettings.vgpSafari=true;
         dev.pgrazor.events.EventSettings.autoSafari=true;
         check(Control.smartCatchConfig().split(";",-1)[14].equals("0"));
-        check(Control.catchChanceConfig().endsWith("|0|1|0")); // onMap off, Catch preview on, Block non-shiny off by default
+        check(Control.catchChanceConfig().endsWith("|0|1|0|0|0|1")); // onMap off, Catch preview on, Block non-shiny, Area catch and Radius spin off, Show rewards on by default
         host.set(null,new android.app.Application());
         for(int mask=0;mask<4;mask++) {
             dev.pgrazor.events.EventSettings.vgpSafari=(mask&1)!=0;
             dev.pgrazor.events.EventSettings.autoSafari=(mask&2)!=0;
             String[] smart=Control.smartCatchConfig().split(";",-1);
             String[] manual=Control.catchChanceConfig().split("\\|",-1);
-            check(smart.length==20&&smart[0].equals("11")&&smart[1].equals("0")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
+            check(smart.length==20&&smart[0].equals("11")&&smart[1].equals("1")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
             check(smart[14].equals((mask&1)!=0?"1":"0"));
             check(smart[18].equals("1")&&smart[19].equals("1"));
-            check(manual.length==11&&manual[0].equals("C6")&&manual[2].equals("0")&&manual[10].equals("0"));
+            check(manual.length==14&&manual[0].equals("C9")&&manual[2].equals("0")&&manual[10].equals("0")&&manual[11].equals("0")&&manual[12].equals("0")&&manual[13].equals("1"));
             check(manual[5].equals((mask&2)!=0?"1":"0"));
         }
         check(!Control.autoThrow()&&!Control.autoThrowOnMap());
@@ -65,6 +65,9 @@ public final class ControlWildEventTest {
         check(wire[6].equals("1")&&wire[8].equals("1"));
         Control.setAutoThrow(false);
         check(Control.autoThrowOnMap()); // Preserve preference while parent is off.
+        Control.setAreaCatch(50);check(Control.catchChanceConfig().endsWith("|50|0|1"));
+        Control.setRadiusSpin(true);check(Control.catchChanceConfig().endsWith("|50|80|1"));Control.setShowRewards(false);check(Control.catchChanceConfig().endsWith("|50|80|0"));Control.setShowRewards(true);Control.setRadiusSpin(false);check(!Control.radiusSpin());
+        Control.setAreaCatch(20);check(Control.areaCatch()==0&&Control.catchChanceConfig().endsWith("|0|0|1")); // only offered radii
         MapCatchStatus badge=new MapCatchStatus();
         badge.event("ready",0,100);check(badge.label(100).isEmpty());
         badge.event("tap",0,100);check(badge.label(100).equals("CATCH"));

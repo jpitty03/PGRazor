@@ -91,7 +91,7 @@ public final class ResearchSettings {
         CheckBox catchEncounters = new CheckBox(ui); catchEncounters.setText("Auto-catch research encounters");
         catchEncounters.setChecked(preferences.catchEncounters()); body.addView(catchEncounters);
         TextView catchHelp = new TextView(ui);
-        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your VGP+ ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside VGP.");
+        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your Autopilot ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside Autopilot.");
         body.addView(catchHelp);
 
         EditText search = new EditText(ui); search.setHint("Search tasks or rewards"); search.setSingleLine(true);

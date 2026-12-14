@@ -94,12 +94,12 @@ public final class EventPanel {
         content.addView(description);
 
         Switch vgp = new Switch(context);
-        vgp.setText("Use Safari Balls in VGP+");
+        vgp.setText("Use Safari Balls in Autopilot");
         vgp.setTextSize(15);
         vgp.setChecked(EventSettings.wildVgpSafari(activity));
         content.addView(vgp);
         TextView vgpHelp = new TextView(context);
-        vgpHelp.setText("Applies while VGP+ is running.");
+        vgpHelp.setText("Applies while Autopilot is running.");
         vgpHelp.setTextSize(13);
         vgpHelp.setPadding(0, 0, 0, pad / 2);
         content.addView(vgpHelp);

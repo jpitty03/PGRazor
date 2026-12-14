@@ -267,7 +267,7 @@ public final class AutomationPanel {
         TextView description = new TextView(ui);
         description.setText("Activate Daily Adventure Incense in the game first. This steers a straight line at 10.5 km/h "
             + "for up to 15 minutes, or 30 when an event doubles the incense. Stop any time. "
-            + "Galarian birds open automatically for you to handle. Walking and VGP stop. Move the joystick to resume idle walking.");
+            + "Galarian birds open automatically for you to handle. Walking and Autopilot stop. Move the joystick to resume idle walking.");
         body.addView(description);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);

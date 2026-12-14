@@ -159,7 +159,7 @@ final class SettingsBackup {
         BackupReview.Places[] choice={BackupReview.Places.KEEP};
         Runnable update=()->{
             boolean core=sections.contains(BackupReview.SETTINGS)||sections.contains(BackupReview.SPEED);
-            note.setText(core?"Restoring settings or speed stops the current walk and turns VGP off.":"Your current walk and VGP stay as they are.");
+            note.setText(core?"Restoring settings or speed stops the current walk and turns Autopilot off.":"Your current walk and Autopilot stay as they are.");
             apply.setEnabled(!sections.isEmpty()||choice[0]!=BackupReview.Places.KEEP);
         };
         for(String key:preview.changes.keySet()){
@@ -216,7 +216,7 @@ final class SettingsBackup {
             new Thread(()->{
                 try{
                     boolean core=restore(activity,preview,selection,mode);
-                    finish(core?"Settings restored. VGP is off.":"Selected items restored.");
+                    finish(core?"Settings restored. Autopilot is off.":"Selected items restored.");
                 }catch(Exception error){failed(error);}
             },"pgrazor-settings-restore").start();
         };
