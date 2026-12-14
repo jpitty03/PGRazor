@@ -40,6 +40,7 @@ public class JSONObject {
  public String optString(String key,String fallback){return values.getOrDefault(key,fallback);}
 }''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
+    'dev/pgrazor/BatchShowcaseSettings.java': 'package dev.pgrazor; public class BatchShowcaseSettings {public static boolean active;public static boolean enabled(){return active;}}',
     'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/GymAutomationSettings.java': 'package dev.pgrazor; public class GymAutomationSettings {public static boolean active;public static boolean running(){return active;}}',

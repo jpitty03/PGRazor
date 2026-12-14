@@ -87,6 +87,11 @@ final class SettingsPanel {
     private EditText transferKeepIvField;
     private boolean transferKeepIvDragging;
     private LinearLayout transferKeepLevelRow;
+    // Auto-purify: master and protection switches, plus Stardust/Candy reserve fields.
+    private Switch autoPurifySwitch, autoPurifyHighIvSwitch, autoPurifyPvpSwitch;
+    private LinearLayout autoPurifyDustRow, autoPurifyCandyRow;
+    private EditText autoPurifyDustField, autoPurifyCandyField;
+    private TextView autoPurifyStatus;
     private EditText transferKeepLevelField;
     // Joystick radius slider.
     private LinearLayout joystickRadiusRow;
@@ -701,6 +706,45 @@ final class SettingsPanel {
         owner.addView(row);
         showKeepIv(true);
     }
+    /** A non-negative reserve field; invalid entries snap back to the saved value. */
+    private LinearLayout reserveRow(LinearLayout owner,String label,boolean dust){
+        LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
+        line.setTag(SettingsUi.TAG_SEARCH_ROW,label);
+        line.addView(text(label,14,ink()),new LinearLayout.LayoutParams(0,-2,1f));
+        EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setContentDescription(label+" reserve");field.setSelectAllOnFocus(true);
+        line.addView(field,new LinearLayout.LayoutParams(dp(110),dp(44)));
+        if(dust)autoPurifyDustField=field;else autoPurifyCandyField=field;
+        field.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            commitReserveField(dust);field.clearFocus();
+            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
+            return true;
+        });
+        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitReserveField(dust);});
+        owner.addView(line);
+        return line;
+    }
+    private void commitReserveField(boolean dust){
+        EditText field=dust?autoPurifyDustField:autoPurifyCandyField;
+        if(field==null)return;
+        long value=-1;try{value=Long.parseLong(field.getText().toString().trim());}catch(NumberFormatException ignored){}
+        if(Control.validAutoPurifyReserve(value)){if(dust)Control.setAutoPurifyDustReserve(value);else Control.setAutoPurifyCandyReserve(value);}
+        refreshAutoPurify(true);host.refresh();
+    }
+    private void refreshAutoPurify(boolean force){
+        if(autoPurifySwitch==null)return;
+        autoPurifySwitch.setChecked(Control.autoPurifyEnabled());
+        autoPurifyHighIvSwitch.setChecked(Control.autoPurifySkipHighIv());
+        autoPurifyPvpSwitch.setChecked(Control.autoPurifySkipPvp());
+        if(force||!autoPurifyDustField.hasFocus())set(autoPurifyDustField,String.valueOf(Control.autoPurifyDustReserve()));
+        if(force||!autoPurifyCandyField.hasFocus())set(autoPurifyCandyField,String.valueOf(Control.autoPurifyCandyReserve()));
+        String status=Control.autoPurifyStatus();
+        if(Control.autoPurifyEnabled()&&!Control.autoPurifyReady())status="Waiting for the game to be ready";
+        status(autoPurifyStatus,status);
+    }
     /** "Keep level at or above" row: the label and a 0..50 number field (0 is off), saved on Done or when it loses focus. */
     private void keepLevelRow(LinearLayout owner){
         LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
@@ -817,8 +861,23 @@ final class SettingsPanel {
         storageIv.setOnClickListener(v -> { Control.setStorageIvMode(Control.nextIvMode(Control.storageIvMode())); host.refresh(); });
         ivStatus = caption(iv, "");
 
+        LinearLayout purify = group(page, "Auto-purify");
+        autoPurifySwitch = switchRow(purify, "Purify Shadow Pokémon automatically");
+        autoPurifySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifyEnabled())return; Control.setAutoPurifyEnabled(checked); host.refresh(); });
+        autoPurifyHighIvSwitch = switchRow(purify, "Skip high-IV Pokémon");
+        autoPurifyHighIvSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifySkipHighIv())return; Control.setAutoPurifySkipHighIv(checked); host.refresh(); });
+        autoPurifyPvpSwitch = switchRow(purify, "Skip PvP-relevant Pokémon");
+        autoPurifyPvpSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifySkipPvp())return; Control.setAutoPurifySkipPvp(checked); host.refresh(); });
+        autoPurifyDustRow = reserveRow(purify, "Keep Stardust", true);
+        autoPurifyCandyRow = reserveRow(purify, "Keep Candy", false);
+        autoPurifyStatus = caption(purify, "");
+        caption(purify, "Purifies Shadow Pokémon one at a time, only while Stardust and Candy stay above the reserves. Favorites, your buddy and deployed Pokémon are never purified.");
+        refreshAutoPurify(true);
+
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tools, "Mass Purify", () -> BatchPurifySettings.show(activity));
+        travel(tools, "Auto Showcase Enter", () -> BatchShowcaseSettings.show(activity));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
     }
 
@@ -1027,6 +1086,8 @@ final class SettingsPanel {
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tasks, "Mass Purify", () -> BatchPurifySettings.show(activity));
+        travel(tasks, "Auto Showcase Enter", () -> BatchShowcaseSettings.show(activity));
         LinearLayout research = group(page, "Field research");
         launch(research, "Research", () -> ResearchSettings.show(activity));
     }
@@ -1187,7 +1248,7 @@ final class SettingsPanel {
         summary(3,active("Go Plus overlay",Control.vgpOverlay(),"Quick spin",Control.quickSpinEnabled(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
+        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":BatchShowcaseSettings.running()?"Auto Showcase Enter running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
@@ -1513,6 +1574,10 @@ final class SettingsPanel {
         SettingsUi.enabled(evolveTransferMaxCandy,evolveOn);
         SettingsUi.enabled(evolveTransferMode,evolveOn);
         SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
+        SettingsUi.enabled((View)autoPurifyHighIvSwitch.getParent(),Control.autoPurifyEnabled());
+        SettingsUi.enabled((View)autoPurifyPvpSwitch.getParent(),Control.autoPurifyEnabled());
+        SettingsUi.enabled(autoPurifyDustRow,Control.autoPurifyEnabled());
+        SettingsUi.enabled(autoPurifyCandyRow,Control.autoPurifyEnabled());
         SettingsUi.enabled(incubatorPriority,Control.autoIncubate()&&Control.incubatorAvailable());
         SettingsUi.enabled(giftChoices[2],(Control.giftOptions()&2)!=0);
         if (pinPostcardsChoice != null) SettingsUi.enabled(pinPostcardsChoice, !GiftBatchSettings.running());
@@ -1562,6 +1627,7 @@ final class SettingsPanel {
     private void refreshTransfer() {
         status(quickSummaryStatus,Control.quickSummaryStatus());
         autoTransferSwitch.setChecked(Control.autoTransferEnabled());
+        refreshAutoPurify(false);
         showKeepIv(false);showKeepLevel(false);
         for(int i=0;i<transferProtection.length;i++)transferProtection[i].setChecked((Control.transferProtect()&(1<<i))!=0);
         for(int i=0;i<3;i++){pvpKeep[i].setChecked(Control.pvpKeep(i));set(pvpRank[i],"Top "+Control.pvpRank(i));pvpRank[i].setEnabled(Control.pvpKeep(i));}

@@ -120,7 +120,7 @@ public final class Trade {
 
     private static boolean otherAutomation() {
         return EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running()
-            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled() || Friends.running()
+            || OneShotAutomation.enabled() || GiftBatchSettings.running() || BatchEvolutionSettings.enabled() || BatchShowcaseSettings.enabled() || Friends.running()
             || ShundoSniper.active() || GymAutomationSettings.running();
     }
 
