@@ -6,18 +6,15 @@ import java.util.List;
 
 /**
  * Per-account storage for {@link RoutePerformance}, in its own preferences file outside the settings
- * backup. Only the signed-in account's runs are loaded; switching accounts saves the old set and
+ * backup. Only the signed-in account's runs are loaded; each finished run is saved immediately and switching
  * loads the new one. Nothing here is shared, exported or uploaded.
  */
 public final class RoutePerformanceStore {
     private RoutePerformanceStore() {}
     private static final Object LOCK = new Object();
-    private static final long SAVE_MS = 5 * 60_000L;
     private static final RoutePerformance performance = new RoutePerformance();
     private static SharedPreferences store;
     private static String account = "";
-    private static long savedAt;
-    private static boolean dirty;
 
     private static String key() {
         String id = AccountProfiles.currentId();
@@ -39,10 +36,8 @@ public final class RoutePerformanceStore {
     private static void follow(long now) {
         String current = key();
         if (current.equals(account)) return;
-        if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, performance.save()).apply();
         account = current;
         performance.load(store == null ? "" : store.getString(current, ""), now);
-        dirty = false; savedAt = now;
     }
 
     /** Records one finished run for the signed-in account. Returns false when not kept. */
@@ -52,11 +47,7 @@ public final class RoutePerformanceStore {
         synchronized (LOCK) {
             follow(now);
             if (!performance.record(entry)) return false;
-            dirty = true;
-            if (store != null && now - savedAt >= SAVE_MS) {
-                store.edit().putString(account, performance.save()).apply();
-                savedAt = now; dirty = false;
-            }
+            if (store != null) store.edit().putString(account, performance.save()).apply();
             return true;
         }
     }

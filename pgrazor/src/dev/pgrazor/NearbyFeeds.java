@@ -259,7 +259,10 @@ final class NearbyFeeds {
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
     void release() {
         if (overlay() != OVERLAY_OFF) return;
-        hunt(0);
+        // Closing Nearby pauses the session. Only End hunt clears the saved preset.
+        Control.nearbyHunt=0;
+        alerts.clear();
+        huntStartedAt=0;
         focused = false;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();

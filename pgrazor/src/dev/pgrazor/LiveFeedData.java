@@ -158,7 +158,7 @@ public final class LiveFeedData {
         public Snapshot(List<Entry> entries, long fetchedAt, int refreshSeconds, String note) {
             this.entries = Collections.unmodifiableList(new ArrayList<>(entries));
             this.fetchedAt = fetchedAt;
-            this.refreshSeconds = refreshSeconds > 0 ? refreshSeconds : DEFAULT_REFRESH_SECONDS;
+            this.refreshSeconds = boundRefresh(refreshSeconds);
             this.note = note == null ? "" : note;
         }
     }

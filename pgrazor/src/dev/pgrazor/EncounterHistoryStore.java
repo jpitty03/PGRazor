@@ -12,11 +12,16 @@ import java.util.List;
 public final class EncounterHistoryStore {
     private EncounterHistoryStore() {}
     private static final Object LOCK = new Object();
-    private static final long SAVE_MS = 5 * 60_000L;
+    private static final java.util.concurrent.Executor WRITER =
+        java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+            Thread t = new Thread(r,"pgrazor-encounters");
+            t.setDaemon(true);
+            return t;
+        });
     private static final EncounterHistory history = new EncounterHistory();
     private static SharedPreferences store;
     private static String account = "";
-    private static long savedAt;
+    private static boolean scheduled;
     private static boolean dirty;
 
     private static String key() {
@@ -42,7 +47,7 @@ public final class EncounterHistoryStore {
         if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
         account = current;
         history.load(store == null ? "" : store.getString(current, ""), now);
-        dirty = false; savedAt = now;
+        dirty = false;
     }
 
     /** Records one confirmed encounter for the signed-in account. Returns false when not kept. */
@@ -53,9 +58,16 @@ public final class EncounterHistoryStore {
             follow(now);
             if (!history.record(entry)) return false;
             dirty = true;
-            if (store != null && now - savedAt >= SAVE_MS) {
-                store.edit().putString(account, history.save()).apply();
-                savedAt = now; dirty = false;
+            if (store != null && !scheduled) {
+                scheduled = true;
+                WRITER.execute(() -> {
+                    synchronized (LOCK) {
+                        scheduled = false;
+                        if (!dirty) return;
+                        store.edit().putString(account, history.save()).apply();
+                        dirty = false;
+                    }
+                });
             }
             return true;
         }
@@ -75,7 +87,7 @@ public final class EncounterHistoryStore {
             follow(System.currentTimeMillis());
             history.clear();
             if (store != null) store.edit().putString(account, "").apply();
-            dirty = false; savedAt = System.currentTimeMillis();
+            dirty = false;
         }
     }
 }

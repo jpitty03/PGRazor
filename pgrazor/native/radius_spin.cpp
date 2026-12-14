@@ -171,6 +171,7 @@ bool show_rewards=false;  // the last usable permission's Show rewards
 int64_t unusable_since=0;
 int64_t failed_until=0;   // after an error, taps go back to the game for a while
 constexpr int64_t kFailureBackoffMs=60000;
+constexpr int64_t kMaxCooldownMs=24LL*60*60*1000;
 
 // FortSearchProto -> FortSearchOutProto through the game's typed RPC handler, closed once per batch.
 void *sender(){
@@ -385,7 +386,7 @@ void read_result(uint64_t tid){
    }
    if(n<=0)batch.rewards.add(got);  // no bubbles for this spin: it goes in the pop-up
    const int64_t deadline=field<int64_t>(response.get(),"CooldownComplete","System.Int64");
-   if(deadline>wall_ms()&&deadline-wall_ms()<=86400000){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
+   if(deadline>wall_ms()&&deadline-wall_ms()<=kMaxCooldownMs){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
   }else{++batch.refused;batch.reasons[words]++;}
   event(describe(t)+": "+words);
  }

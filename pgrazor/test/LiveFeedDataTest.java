@@ -9,6 +9,12 @@ public final class LiveFeedDataTest {
     }
     public static void main(String[] args) throws Exception {
         long now=1800000000000L;
+        for(int[] pair:new int[][]{{-1,15},{0,15},{1,5},{5,5},{37,37},{600,600},{Integer.MAX_VALUE,600}}){
+            for(String field:new String[]{"refresh_seconds","viewport_refresh_seconds"}){
+                LiveFeedData.Snapshot sample=LiveFeedData.parse(new JSONObject().put(field,pair[0]),now);
+                check(sample.refreshSeconds==pair[1],"Bound "+field+" at "+pair[0]);
+            }
+        }
         JSONArray pokemon=new JSONArray();
         pokemon.put(new JSONObject().put("encounter_id","18446744073709551615").put("dex_id",6)
             .put("lat",37.5).put("lon",-122.4).put("despawn_ms",now+60000)
