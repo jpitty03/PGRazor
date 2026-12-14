@@ -5,13 +5,14 @@
 ### New features
 
 - **Keep raid Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in raids. Off by default.
-- **Area catch** (Catching > Auto throw): With Catch on map on, tapping a Pokémon also catches every wild, lure and incense Pokémon within 15, 30 or 50 m of it, with a ring and a sound. Off by default.
-- **Area spin** (Autopilot, Stops & Items > PokéStops): Tapping a blue PokéStop in range spins it and every other PokéStop in range at once, without opening it, with a ring showing the range. With only Quick spin on, tapping a stop spins just that one, also without opening it. Purple and Team GO Rocket stops open as usual. Off by default.
-- **Show rewards** (Autopilot, Stops & Items > PokéStops): Stops spun by tapping release the game's own item bubbles, and catches on the map show the game's own Stardust and Candy toasts at the top right. On by default.
+- **Area catch** (Catch & Collect > Auto throw): With Catch on map on, tapping a Pokémon also catches every wild, lure and incense Pokémon within 15, 30 or 50 m of it, with a ring and a sound. Off by default.
+- **Area spin** (Catch & Collect > PokéStops): Tapping a blue PokéStop in range spins it and every other PokéStop in range at once, without opening it, with a ring showing the range. With only Quick spin on, tapping a stop spins just that one, also without opening it. Purple and Team GO Rocket stops open as usual. Off by default.
+- **Show rewards** (Catch & Collect > PokéStops): Stops spun by tapping release the game's own item bubbles, and catches on the map show the game's own Stardust and Candy toasts at the top right. On by default.
 
 ### Improvements & fixes
 
-- **Autopilot:** VGP+ is now called Autopilot and is the only mode. Plain VGP is gone, so the VGP+ checkbox is gone too; your ball, berry and throw settings apply whenever the button is on.
+- **Autopilot:** VGP+ is now called Autopilot and is the only mode. Plain VGP is gone, so the VGP+ checkbox is gone too, and Autopilot has its own settings page; your ball, berry and throw settings apply whenever the button is on.
+- **Settings:** Catching is now **Catch & Collect** and also holds PokéStops, Routes, Items and Boosts.
 - **Shiny Sniper:** The on checkbox is now a **Start Shiny Sniper** / **Stop Shiny Sniper** button. With a max distance set, the feed counts show only Pokémon within it ("3 within 10 km").
 - **Research auto-delete:** A ticked task that comes back after being deleted, like the Community Day "Catch 5 Pokémon while in a party", is now deleted again instead of staying until the game restarts.
 - **Catch on map:** Shows NO BALLS instead of STOPPED when you have no Poké, Great or Ultra Balls left.

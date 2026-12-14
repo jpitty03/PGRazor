@@ -87,7 +87,7 @@ public final class SettingsSearchTest {
         SettingsSearch search = new SettingsSearch();
         search.add("Location spoofing", "Location & movement", "Location & Map", 0);
         search.add("Dark theme", "Interface", "Display & Performance", 4);
-        search.add("Autopilot status", "Autopilot", "Autopilot, Stops & Items", 3);
+        search.add("Autopilot status", "Autopilot", "Autopilot", 3);
         eq("Location spoofing", single(search.find("fake gps")));
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
