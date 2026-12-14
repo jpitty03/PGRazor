@@ -7,9 +7,18 @@ public final class ControlSettingsTest {
             public java.io.File getFilesDir(){return new java.io.File(args[1]);}
         };
         java.lang.reflect.Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
+        if(args[0].equals("legacy")){
+            java.nio.file.Files.write(new java.io.File(args[1],"pgrazor-settings-v1.properties").toPath(),
+                "berryPriority=705\nencounterBerry=true\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
         load.setAccessible(true); load.invoke(null,app);
+        if(args[0].equals("legacy")){
+            if(Control.raidGoldenRazz()||!"705".equals(Control.effectiveBerryPriority()))throw new AssertionError("Upgrade changed existing berry order");
+            return;
+        }
         Control.configureQuickBall(true); Control.configureQuickSummary(true); Control.configureCameraSteering(true);
         if(args[0].equals("save")) {
+            if(Control.raidGoldenRazz())throw new AssertionError("Raid berries must be opt-in");
             Control.setGiftOptions(7);
             Control.setSpawnBooster(true);Control.setIdleWalking(true);
             Control.setAutoBerry(705); Control.setEncounterBerryEnabled(true); Control.setBuddyBerry(703);
@@ -42,6 +51,10 @@ public final class ControlSettingsTest {
         if(Control.buddyBerry()!=703||Control.buddyAllowed())throw new AssertionError("Buddy preference/readiness");
         if(!Control.encounterBerryEnabled()||!Control.berryPriority().equals("705")||Control.autoBerry()!=705)
             throw new AssertionError("Berry choice/overlay not persisted");
+        if(args[0].equals("save")){
+            if(!Control.effectiveBerryPriority().equals("705"))throw new AssertionError("Regular berries changed before opt-in");
+            Control.setRaidGoldenRazz(true);
+        }
         if(!Control.raidGoldenRazz()||!Control.effectiveBerryPriority().equals("705;raid=706"))throw new AssertionError("Raid override");
         Control.setRaidGoldenRazz(false);
         if(!Control.effectiveBerryPriority().equals("705"))throw new AssertionError("Normal priority");

@@ -14,7 +14,7 @@
 
 - **Auto-walk → Walk Routes** now records each finished run privately per account: completion status, duration, and measured catches, distance, XP and Stardust from the game's counters, including incomplete runs. Runs the counters did not measure say so instead of guessing. Looping GPX/community walks are recorded separately as GPX loops and never shown as completed routes. Zygarde Cells appear on screen during a Route walk and are collected by tapping them in game; the daily goal (3) counts only Cells you confirm with "I collected a Zygarde Cell" in Walk Routes after tapping one — the app cannot see those in-game taps itself, so nothing is ever auto-counted.
 
-- **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts on and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
+- **Catching → Berries → Golden Razz first in raids** prioritizes Golden Razz on raid bosses for hand throws and Auto Throw, falling back to your usual list. The toggle starts off and requires catch berries and a selected priority. Auto-Raid retains its own berry choices.
 
 - **Auto-walk → Upcoming stops** shows names, cumulative distances and estimated arrival times for the rest of a walk. Save the remainder to your routes or export a one-way GPX including pending detours and the current lap finish. Walks started from saved tour drafts now support the same resume controls as World Map walks.
 

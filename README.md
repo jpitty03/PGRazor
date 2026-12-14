@@ -82,7 +82,7 @@ Original PGRazor source is available under the [MIT License](LICENSE). Third-par
 
 **Unreleased** — [Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
 
-With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** starts enabled for hand throws and Auto Throw. If you run out, your regular list still applies. Switch it off to use that list for raids too. Auto-Raid has separate berry controls.
+**Unreleased** — With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** is optional for hand throws and Auto Throw. It starts off. If you turn it on and run out, your regular list still applies. Auto-Raid has separate berry controls.
 
 **Unreleased:** Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport.
 
