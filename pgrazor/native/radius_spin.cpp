@@ -385,7 +385,7 @@ void read_result(uint64_t tid){
    }
    if(n<=0)batch.rewards.add(got);  // no bubbles for this spin: it goes in the pop-up
    const int64_t deadline=field<int64_t>(response.get(),"CooldownComplete","System.Int64");
-   if(deadline>wall_ms()&&deadline-wall_ms()<=86400000){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
+   if(deadline>wall_ms()&&deadline-wall_ms()<=24LL*60*60*1000){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
   }else{++batch.refused;batch.reasons[words]++;}
   event(describe(t)+": "+words);
  }
