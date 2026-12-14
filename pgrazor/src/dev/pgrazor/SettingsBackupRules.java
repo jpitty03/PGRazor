@@ -112,7 +112,7 @@ public final class SettingsBackupRules {
         if(key.equals("vgpTriggerWindow")){require(n==0||n==1,"Invalid Autopilot trigger period");return;}
         if(key.startsWith("vgpTrigger")&&key.endsWith("Off")){require(n>=1&&n<=VgpTriggerPreferences.MAX,"Invalid Autopilot trigger off value");return;}
         if(key.startsWith("vgpTrigger")&&key.endsWith("On")){require(n>=0&&n<=VgpTriggerPreferences.MAX,"Invalid Autopilot trigger on value");return;}
-        if(key.equals("smartCatchSpeed")){require(n>=0&&n<=4,"Invalid smart catch speed");return;}
+        if(key.equals("smartCatchSpeed")){require(n>=0&&n<=5,"Invalid smart catch speed");return;}
         if(key.equals("smartCatchGrade")){require(n>=0&&n<=3,"Invalid smart catch throw grade");return;}
         if(key.equals("throwVariety")||key.equals("smartCatchVariety")){require(n>=0&&n<=3,"Invalid throw variety");return;}
         if(key.equals("smartHealWhen")){require(n>=0&&n<=2,"Invalid smart healing schedule");return;}

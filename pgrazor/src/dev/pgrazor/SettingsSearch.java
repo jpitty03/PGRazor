@@ -189,7 +189,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "High CP threshold", "Use the premium ball and berry above this CP.");
         put(DESCRIPTIONS, "High level threshold", "Use the premium ball and berry above this level.");
         put(DESCRIPTIONS, "Curveball", "Curve Autopilot throws.");
-        put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan.");
+        put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan, or Ludicrous: as fast as the server answers.");
         put(DESCRIPTIONS, "Auto-spin Gym discs", "Spin nearby Gym discs while Autopilot is running.");
         put(DESCRIPTIONS, "Candy species (Pinap)", "Species that receive Pinap berries.");
         put(DESCRIPTIONS, "Catch only shinies", "Open every Pokémon but throw only at shinies.");
@@ -298,6 +298,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Area spin", "radius spin pokestop stops range nearby");
+        put(SYNONYMS, "Catch speed", "ludicrous turbo fast quick parallel autopilot");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
         put(SYNONYMS, "Catch preview", "caught fled broke free result toast");

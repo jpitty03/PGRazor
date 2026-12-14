@@ -113,7 +113,16 @@ struct Pending {
   uint32_t attempts=0;
   uint64_t item_bag=0,next_throw=0;
   std::string smart_config;
-} pend;  // the catch lane: encounter -> (smart wait/berry) -> catch
+  uint64_t poll_at=0;  // a smart lane's next result poll (100 ms apart; Ludicrous polls every tick)
+};
+// The catch lanes: encounter -> (smart wait/berry) -> catch. Every speed but Ludicrous uses the first one
+// only; Ludicrous fills up to pgr_smart_catch_lanes() of them, each with its own Pokemon. `cur` is the lane
+// being worked on: every per-catch step below reads and writes *cur.
+constexpr uint32_t kCatchLanes = 8;
+Pending catchLanes[kCatchLanes];
+Pending *cur = &catchLanes[0];
+uint32_t laneCursor = 0;  // the lane polled first on the next tick (round robin)
+bool anyCatchActive() { for (const Pending &l : catchLanes) if (l.active) return true; return false; }
 // The spin lane runs beside the catch lane: a stop is spun while a catch (or its auto-transfer) is still
 // going. Each lane holds at most one request. The catch side keeps the policy's scan timer (catch speed,
 // retry and refusal delays, exactly as before); the spin lane has its own timer, so a spin never moves the
@@ -165,7 +174,6 @@ int64_t spinDoneUntil(const char *key, uint32_t len, uint64_t now) {
 void spinFailsClear() { for (auto &e : spinFails) { e.key.clear(); e.count = 0; } spinFailNext = 0; }
 bool tickPaused = false;     // pauseError()/a timeout ran this tick: no further lane work or scan
 int32_t smartEscapeStatus=-1;
-uint64_t smartPollAt=0;
 // Stable FIFO discovery order, without retaining managed objects between scans.
 std::map<std::string,uint64_t> smartArrival;
 uint64_t smartArrivalSerial=0;
@@ -320,7 +328,7 @@ void initOut(PgrVgpControllerOut *o) {
 }
 uint32_t currentPhase() {
   if (xfer.active) return xfer.handed ? PGR_VGC_PH_HANDED_OFF : PGR_VGC_PH_INVENTORY_WAIT;
-  if (pend.active) return pend.phase;
+  for (const Pending &l : catchLanes) if (l.active) return l.phase;
   if (spinPend.active) return PGR_VGC_PH_SPIN;
   return PGR_VGC_PH_NONE;
 }
@@ -342,9 +350,16 @@ void dropLane(Pending &p, PgrVgpControllerOut *o) {
   rootFree(p.item_bag);
   p = Pending{};
   // vgpDrop() hides the marker; with the other lane still busy the next marker pass moves it there instead.
-  if (o && !pend.active && !spinPend.active) o->flags |= PGR_VGC_EV_MARKER_HIDE;
+  if (o && !anyCatchActive() && !spinPend.active) o->flags |= PGR_VGC_EV_MARKER_HIDE;
 }
-void dropPending(PgrVgpControllerOut *o) { dropLane(pend, o); }
+void dropPending(PgrVgpControllerOut *o) { dropLane((*cur), o); }
+void dropAllCatch(PgrVgpControllerOut *o) { for (Pending &l : catchLanes) dropLane(l, o); cur = &catchLanes[0]; }
+uint32_t activeCatchLanes() { uint32_t n = 0; for (const Pending &l : catchLanes) n += l.active ? 1 : 0; return n; }
+// A free lane for a new catch, within the first `lanes` (the speed's lane count); nullptr when all are busy.
+Pending *freeCatchLane(uint32_t lanes) {
+  for (uint32_t i = 0; i < lanes && i < kCatchLanes; i++) if (!catchLanes[i].active) return &catchLanes[i];
+  return nullptr;
+}
 void dropSpin(PgrVgpControllerOut *o) { dropLane(spinPend, o); }
 void clearTransfer(PgrVgpControllerOut *o, bool cancel) {
   if (!xfer.active) return;
@@ -435,7 +450,7 @@ bool spinSweepPlausible(double lat, double lon) {
 void freeAllRoots(PgrVgpControllerOut *o) {
   smartArrival.clear();
   spinSweepDrop();
-  dropPending(o);
+  dropAllCatch(o);
   dropSpin(o);
   spinNextAt = spinScanAt = 0;
   spinFailsClear();
@@ -453,7 +468,7 @@ void clearPolicyBlock(uint64_t owner) { POL->clear_block(owner); policyBlocked =
 int pauseError(PgrVgpControllerOut *o, int32_t code) {
   blockPolicy(ownerTid.load());
   spinSweepDrop();
-  dropPending(o);
+  dropAllCatch(o);
   dropSpin(o);
   clearTransfer(o, true);
   setStatus(o, PGR_VGC_ST_ERROR);
@@ -463,8 +478,8 @@ int pauseError(PgrVgpControllerOut *o, int32_t code) {
 }
 // vgpRetry: suppress a non-spin pending target for the retry window (the seen policy).
 void retrySeen(uint64_t owner, uint64_t ms) {
-  if (pend.phase != PGR_VGC_PH_SPIN && pend.key_len)
-    POL->touch(owner, pend.key, pend.key_len, ms);
+  if (cur->phase != PGR_VGC_PH_SPIN && cur->key_len)
+    POL->touch(owner, cur->key, cur->key_len, ms);
 }
 
 // ---- actions gate ---------------------------------------------------------------------------------
@@ -484,7 +499,7 @@ IssueResult classifyIssue(int rc) {
   if (rc == PGR_VA_OK) return ISSUE_REFUSED;  // 0: proven NOT issued
   return ISSUE_ERROR;
 }
-void onRefused(PgrVgpControllerOut *o, uint64_t owner, uint64_t now, Pending &p = pend) {
+void onRefused(PgrVgpControllerOut *o, uint64_t owner, uint64_t now, Pending &p = (*cur)) {
   if (p.key_len) POL->touch(owner, p.key, p.key_len, 5000);  // 5 s admission quarantine
   dropLane(p, o);
   if (&p == &spinPend) spinNextAt = now + 2500;
@@ -494,7 +509,9 @@ void onRefused(PgrVgpControllerOut *o, uint64_t owner, uint64_t now, Pending &p 
 
 // ---- marker ---------------------------------------------------------------------------------------
 void tickMarker(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t now) {
-  Pending &shown = pend.active ? pend : spinPend;
+  Pending *busyLane = &spinPend;
+  for (Pending &l : catchLanes) if (l.active) { busyLane = &l; break; }
+  Pending &shown = *busyLane;
   if (!shown.active || now - markerAt < 100) return;
   markerAt = now;
   if (remaining(in->lease_ms) == 0 || stopped.load()) {
@@ -619,21 +636,25 @@ bool tickTransfer(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64
 bool smartMayAct(const PgrVgpControllerTick *in,bool stale){
   if(stale||in->generation!=generationCounter.load()||stopped.load()||!(in->mask&1)||!remaining(in->lease_ms)||
      !(in->flags&PGR_VGC_TF_MANUAL_READY)||
-     smartConfig()!=pend.smart_config||!alive(rootGet(pend.target)))return false;
+     smartConfig()!=cur->smart_config||!alive(rootGet(cur->target)))return false;
   std::lock_guard<std::mutex> lock(manualMutex);
   return !manualTarget;
 }
 void smartWait(uint64_t now){
-  rootFree(pend.promise);rootFree(pend.reflection);
-  pend.phase=PGR_VGC_PH_SMART_WAIT;pend.berry_done=false;
-  const int speed=smartSpeed(pend.smart_config);
-  pend.next_throw=now+pgr_smart_throw_base_ms(speed)+(now%pgr_smart_throw_jitter_ms(speed));pend.deadline=now+20000;
+  rootFree(cur->promise);rootFree(cur->reflection);
+  cur->phase=PGR_VGC_PH_SMART_WAIT;cur->berry_done=false;
+  const int speed=smartSpeed(cur->smart_config);
+  cur->next_throw=now+pgr_smart_throw_base_ms(speed)+(now%pgr_smart_throw_jitter_ms(speed));cur->deadline=now+20000;
 }
 void tickSmartWait(const PgrVgpControllerTick *in,PgrVgpControllerOut *o,uint64_t now,bool stale){
   if(!smartMayAct(in,stale)){retrySeen(in->owner,30000);dropPending(o);setStatus(o,PGR_VGC_ST_WAIT_READY);return;}
-  if(now<pend.next_throw){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
+  if(now<cur->next_throw){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
+  // Ludicrous: one ball (or berry) out at a time. A catch sent while another is still unanswered
+  // flees far more often (2026-12-14: about half fled), while back-to-back throws 0.2-1 s apart don't.
+  for(const Pending &l:catchLanes)
+    if(&l!=cur&&l.active&&(l.phase==PGR_VGC_PH_CATCH||l.phase==PGR_VGC_PH_SMART_BERRY)){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
   PgrSmartDecision decision{};
-  int planned=pgr_smart_plan(rootGet(pend.target),rootGet(pend.item_bag),in->owner,&decision);
+  int planned=pgr_smart_plan(rootGet(cur->target),rootGet(cur->item_bag),in->owner,&decision);
   if(planned<0){pauseError(o,planned);return;}
   if(planned==PGR_SMART_NO_BALLS){retrySeen(in->owner,30000);dropPending(o);setStatus(o,PGR_VGC_ST_SMART_OUT_BALLS);return;}
   // Not on the catch-only list, or not shiny while only shinies are caught: leave it on the map and
@@ -641,31 +662,31 @@ void tickSmartWait(const PgrVgpControllerTick *in,PgrVgpControllerOut *o,uint64_
   if(planned==PGR_SMART_SKIP_SPECIES){retrySeen(in->owner,3600000);dropPending(o);setStatus(o,PGR_VGC_ST_WATCHING);return;}
   if(!decision.enabled||!smartMayAct(in,stale)||!armActions(in,in->lease_ms)){onRefused(o,in->owner,now);return;}
   // A spawn kind without a spawn point id cannot take an encounter berry; it is thrown at without one.
-  if(!pend.berry_done&&decision.berry){
-    const PgrVgpIncense *kind=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(pend.target),k);});
-    if(kind&&!kind->m_spawn)pend.berry_done=true;
+  if(!cur->berry_done&&decision.berry){
+    const PgrVgpIncense *kind=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(cur->target),k);});
+    if(kind&&!kind->m_spawn)cur->berry_done=true;
   }
-  if(!pend.berry_done&&decision.berry){
+  if(!cur->berry_done&&decision.berry){
     uint64_t promise=0,reflection=0;
     pgr_smart_set_admission_guard([](void *ctx){return smartMayAct(static_cast<const PgrVgpControllerTick*>(ctx),false);},const_cast<PgrVgpControllerTick*>(in));
-    int rc=pgr_smart_berry(rootGet(pend.target),rootGet(pend.item_bag),decision.berry,in->owner,remaining(in->lease_ms),&promise,&reflection);
+    int rc=pgr_smart_berry(rootGet(cur->target),rootGet(cur->item_bag),decision.berry,in->owner,remaining(in->lease_ms),&promise,&reflection);
     pgr_smart_set_admission_guard(nullptr,nullptr);
     if(rc<0){pauseError(o,rc);return;}
     if(rc!=PGR_SMART_ISSUED){onRefused(o,in->owner,now);return;}
-    pend.promise=promise;pend.reflection=reflection;rootCount.fetch_add((promise?1:0)+(reflection?1:0));
-    smartEvent(0,decision.berry,pend.attempts+1);
-    pend.phase=PGR_VGC_PH_SMART_BERRY;pend.deadline=nowMs()+20000;setStatus(o,PGR_VGC_ST_SMART_BERRY);return;
+    cur->promise=promise;cur->reflection=reflection;rootCount.fetch_add((promise?1:0)+(reflection?1:0));
+    smartEvent(0,decision.berry,cur->attempts+1);
+    cur->phase=PGR_VGC_PH_SMART_BERRY;cur->deadline=nowMs()+20000;setStatus(o,PGR_VGC_ST_SMART_BERRY);return;
   }
   const auto *selected=static_cast<const PgrVgpSmartActionsApi*>(pgrazor_vgp_actions_api(2));
   if(!selected){pauseError(o,-40);return;}
-  PgrVgpActionsTarget req{PGR_VA_TARGET_VERSION,sizeof(req),in->epoch,in->owner,rootGet(pend.target)};
+  PgrVgpActionsTarget req{PGR_VA_TARGET_VERSION,sizeof(req),in->epoch,in->owner,rootGet(cur->target)};
   uintptr_t promise=0;
   int rc=selected->capture_selected(&req,decision.ball,decision.grade,decision.curve?1:0,&promise);
   if(rc<0){pauseError(o,rc);return;}
   if(rc!=PGR_VA_ISSUED){onRefused(o,in->owner,now);return;}
-  pend.promise=promise;rootCount.fetch_add(1);++pend.attempts;
-  smartEvent(decision.ball,0,pend.attempts,decision.grade);
-  pend.phase=PGR_VGC_PH_CATCH;pend.deadline=nowMs()+20000;
+  cur->promise=promise;rootCount.fetch_add(1);++cur->attempts;
+  smartEvent(decision.ball,0,cur->attempts,decision.grade);
+  cur->phase=PGR_VGC_PH_CATCH;cur->deadline=nowMs()+20000;
   o->flags|=PGR_VGC_EV_CATCH_ISSUED;setStatus(o,PGR_VGC_ST_CATCHING);
 }
 void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t now, bool stale) {
@@ -673,14 +694,14 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
   const bool allowed = in->mask && remaining(in->lease_ms) > 0;
   const bool actionsBlocked = stale;  // a stale generation blocks a NEW action, not the completion itself
 
-  if(pend.phase==PGR_VGC_PH_SMART_WAIT){tickSmartWait(in,o,now,stale);return;}
-  const bool berryPhase=pend.phase==PGR_VGC_PH_SMART_BERRY;
+  if(cur->phase==PGR_VGC_PH_SMART_WAIT){tickSmartWait(in,o,now,stale);return;}
+  const bool berryPhase=cur->phase==PGR_VGC_PH_SMART_BERRY;
   PgrVgpResultsResult pr{};
-  int rc = RES->poll(rootGet(pend.promise), berryPhase?PGR_VGC_PH_ENCOUNTER:pend.phase, owner, &pr);
+  int rc = RES->poll(rootGet(cur->promise), berryPhase?PGR_VGC_PH_ENCOUNTER:cur->phase, owner, &pr);
   if (rc < 0) { pauseError(o, rc); return; }
   if (rc == PGR_VR_PENDING) {
-    if (now > pend.deadline) {
-      dropPending(o);
+    if (now > cur->deadline) {
+      dropAllCatch(o);
       blockPolicy(owner);
       timeoutAt = now;
       setStatus(o, PGR_VGC_ST_TIMEOUT);
@@ -703,20 +724,20 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
     int result=pgr_smart_berry_success(rootGet(value),owner);
     rootFree(value);
     // Berries work on incense encounters; if one is ever refused there, throw without it instead of pausing.
-    const bool incense=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(pend.target),k);})!=nullptr;
+    const bool incense=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(cur->target),k);})!=nullptr;
     if(result==PGR_SMART_NOT_SUCCESS&&incense){
-      rootFree(pend.promise);rootFree(pend.reflection);pend.berry_done=true;pend.phase=PGR_VGC_PH_SMART_WAIT;
+      rootFree(cur->promise);rootFree(cur->reflection);cur->berry_done=true;cur->phase=PGR_VGC_PH_SMART_WAIT;
       setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
     }
     if(result!=PGR_SMART_ISSUED){pauseError(o,result<0?result:-41);return;}
     o->flags|=PGR_VGC_EV_SMART_BERRY;
-    rootFree(pend.promise);rootFree(pend.reflection);pend.berry_done=true;pend.phase=PGR_VGC_PH_SMART_WAIT;
+    rootFree(cur->promise);rootFree(cur->reflection);cur->berry_done=true;cur->phase=PGR_VGC_PH_SMART_WAIT;
     // Wait for the following tick and recheck all permissions and stock before the throw.
     setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
   }
 
-  if (pend.phase == PGR_VGC_PH_ENCOUNTER) {
-    void *targetObj = rootGet(pend.target);
+  if (cur->phase == PGR_VGC_PH_ENCOUNTER) {
+    void *targetObj = rootGet(cur->target);
     bool manualHit;
     {
       std::lock_guard<std::mutex> g(manualMutex);
@@ -728,16 +749,16 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
       if (value) rootFree(value);
       return;
     }
-    if(pend.smart){
-      int accepted=pgr_smart_encounter_success(rootGet(pend.target),rootGet(value),owner);
+    if(cur->smart){
+      int accepted=pgr_smart_encounter_success(rootGet(cur->target),rootGet(value),owner);
       if(value)rootFree(value);
       if(accepted<0){pauseError(o,accepted);return;}
       if(!accepted){retrySeen(owner,60000);dropPending(o);setStatus(o,PGR_VGC_ST_REJECTED);return;}
-      if(pgr_encounter_record_map)pgr_encounter_record_map(rootGet(pend.target),nullptr);
+      if(pgr_encounter_record_map)pgr_encounter_record_map(rootGet(cur->target),nullptr);
       if(!smartMayAct(in,stale)){onRefused(o,owner,now);return;}
       smartWait(now);setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
     }
-    if (pgr_encounter_record_map) pgr_encounter_record_map(rootGet(pend.target), nullptr);
+    if (pgr_encounter_record_map) pgr_encounter_record_map(rootGet(cur->target), nullptr);
     uint64_t svcRoot = reinterpret_cast<uint64_t>(ITM->service_acquire());  // OWNED gc handle
     if (!svcRoot) {
       retrySeen(owner, 5000);
@@ -766,7 +787,7 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
       setStatus(o, PGR_VGC_ST_OUT_BALLS);
       return;
     }
-    if (actionsBlocked || manualMatches(pend.target) || !remaining(in->lease_ms)) {
+    if (actionsBlocked || manualMatches(cur->target) || !remaining(in->lease_ms)) {
       rootFree(svcRoot);
       dropPending(o);
       if (value) rootFree(value);
@@ -774,17 +795,17 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
       return;
     }
     // Transition encounter -> catch and issue the straight ball throw.
-    rootFree(pend.promise);
-    pend.phase = PGR_VGC_PH_CATCH;
-    pend.deadline = now + 20000;
-    PgrVgpActionsTarget req{PGR_VA_TARGET_VERSION, sizeof(req), in->epoch, owner, rootGet(pend.target)};
+    rootFree(cur->promise);
+    cur->phase = PGR_VGC_PH_CATCH;
+    cur->deadline = now + 20000;
+    PgrVgpActionsTarget req{PGR_VA_TARGET_VERSION, sizeof(req), in->epoch, owner, rootGet(cur->target)};
     uintptr_t handle = 0;
     int ir = armActions(in, in->lease_ms) ? ACT->capture(&req, &handle) : PGR_VA_OK;
     rootFree(svcRoot);
     if (value) rootFree(value);
     IssueResult res = classifyIssue(ir);
     if (res == ISSUE_OK) {
-      pend.promise = handle;
+      cur->promise = handle;
       rootCount.fetch_add(1);
       o->flags |= PGR_VGC_EV_CATCH_ISSUED;
       setStatus(o, PGR_VGC_ST_CATCHING);
@@ -797,8 +818,8 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
   }
 
   // catch or spin result.
-  const bool isCatch = pend.phase == PGR_VGC_PH_CATCH;
-  if(isCatch&&pend.smart&&pr.status_known&&pr.status==smartEscapeStatus&&pend.attempts<4&&smartMayAct(in,stale)){
+  const bool isCatch = cur->phase == PGR_VGC_PH_CATCH;
+  if(isCatch&&cur->smart&&pr.status_known&&pr.status==smartEscapeStatus&&cur->attempts<4&&smartMayAct(in,stale)){
     if(value)rootFree(value);
     smartWait(now);setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
   }
@@ -806,18 +827,18 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
   if (isCatch) {
     uint64_t delay = 30000;
     POL->catch_delay(pr.status_known ? pr.status : 0, &delay);
-    if(pend.smart&&pend.attempts>=4&&pr.status_known&&pr.status==smartEscapeStatus)delay=3600000;
+    if(cur->smart&&cur->attempts>=4&&pr.status_known&&pr.status==smartEscapeStatus)delay=3600000;
     retrySeen(owner, delay);
   }
   const bool success = pr.success != 0;
   if (!isCatch && success) {
-    int cr = MNT->cooldown(rootGet(pend.target), rootGet(value), owner, PGR_VGC_MAX_LEASE_MS);
+    int cr = MNT->cooldown(rootGet(cur->target), rootGet(value), owner, PGR_VGC_MAX_LEASE_MS);
     if (cr < 0) { if (value) rootFree(value); pauseError(o, cr); return; }
   }
   // The game leaves a spawn caught from the map standing for a while (lure and incense ones until they
   // expire), as map tap-to-catch found; remove a caught one the same way, wild spawns included.
   if (isCatch && success) {
-    void *target = rootGet(pend.target);
+    void *target = rootGet(cur->target);
     if (pgr_catch_record && value) pgr_catch_record(rootGet(value), target, nullptr);
     const PgrVgpIncense *kind = pgr_vgp_kind_where([&](void *k) { return exactClass(target, k); });
     void *destroy = kind ? kind->m_destroy
@@ -836,8 +857,8 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
     xfer = Transfer{};
     xfer.active = true;
     xfer.response = value;        // adopt the resolved RESP root (already counted)
-    xfer.bag = pend.bag;          // move the pokemon-bag root out of the pending record
-    pend.bag = 0;
+    xfer.bag = cur->bag;          // move the pokemon-bag root out of the pending record
+    cur->bag = 0;
     xfer.epoch = in->epoch;
     xfer.token = ++tokenCounter;
     xfer.deadline = now + 10000;
@@ -845,7 +866,7 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
     value = 0;
   }
   // A VGP+ catch rescans after its chosen speed's delay; spins and plain VGP keep 2.5 s.
-  const uint64_t rescan = isCatch && pend.smart ? pgr_smart_rescan_ms(smartSpeed(pend.smart_config)) : 2500;
+  const uint64_t rescan = isCatch && cur->smart ? pgr_smart_rescan_ms(smartSpeed(cur->smart_config)) : 2500;
   dropPending(o);
   POL->arm(owner, rescan);
   o->flags |= PGR_VGC_EV_ITEM_CLEANUP;  // reset the item poll; the adapter arms vgpCleanupUntil if enabled
@@ -877,7 +898,7 @@ void tickSpinPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uin
   if (rc == PGR_VR_PENDING) {
     if (now > spinPend.deadline) {
       dropSpin(o);
-      dropPending(o);
+      dropAllCatch(o);
       if (!xfer.handed) clearTransfer(o, false);  // nor is a transfer not yet handed to the host started
       blockPolicy(owner);
       timeoutAt = now;
@@ -965,7 +986,10 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   // scan at most once per second; pending RPC polling/cancellation still uses
   // its separate 100 ms path above tickScan. Completion/retry delays can still
   // replace this deadline with their existing, longer backoff.
-  const uint64_t cadence = smartEnabled(smartConfig()) ? 1000 : 2500;
+  const std::string laneConfig = smartConfig();
+  const uint32_t lanes = smartEnabled(laneConfig) ? pgr_smart_catch_lanes(smartSpeed(laneConfig)) : 1;
+  // Ludicrous looks again every 250 ms while a lane is free, so new spawns are taken as they load.
+  const uint64_t cadence = lanes > 1 ? 250 : smartEnabled(laneConfig) ? 1000 : 2500;
   if (spinLane) spinScanAt = now + 1000;  // spin-only scans: at most once a second
   if (catchLane) {  // a spin-only scan leaves the catch timer alone
     const int armed = POL->arm(owner, cadence);
@@ -1213,7 +1237,10 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       }
       // Reserve the pending record (exception-safe: the candidate root becomes the pending target).
       if(smart)++discoveryTrace.issued;
-      Pending &lane = isCatch ? pend : spinPend;  // this action's lane
+      Pending *slot = isCatch ? freeCatchLane(lanes) : &spinPend;
+      if (!slot) { if (fort) rootFree(fort); rootFree(cand); break; }  // every catch lane is busy
+      if (isCatch) cur = slot;
+      Pending &lane = *slot;  // this action's lane
       lane = Pending{};
       lane.active = true;
       lane.phase = isCatch ? PGR_VGC_PH_ENCOUNTER : PGR_VGC_PH_SPIN;
@@ -1282,6 +1309,8 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         cleanup();
         return false;
       }
+      // Ludicrous: keep filling free catch lanes from this scan's candidates.
+      if (isCatch && res == ISSUE_OK && lanes > 1 && freeCatchLane(lanes)) continue;
       break;  // this lane is served: go on to the other one
     }
     rootFree(arrHandle);
@@ -1395,12 +1424,32 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
   // lane while it is busy; spin outcomes still raise their own events (the host adds a spin note).
   const bool xferBusy = tickTransfer(in, out, now);
   if (tickPaused) { finalize(out); return PGR_VGC_OK; }
-  // A lane polled this tick does not also scan this tick (as before: one step per lane per tick).
-  const bool catchPolled = !xferBusy && pend.active;
-  if (catchPolled && (!pend.smart || now >= smartPollAt)) {
-    if (pend.smart) smartPollAt = now + 100;
-    tickPending(in, out, now, stale);
-    if (tickPaused) { finalize(out); return PGR_VGC_OK; }
+  const uint32_t acted = PGR_VGC_EV_CATCH_ISSUED | PGR_VGC_EV_SPIN_ISSUED | PGR_VGC_EV_CATCH_RESULT |
+                         PGR_VGC_EV_SPIN_RESULT | PGR_VGC_EV_TRANSFER_READY | PGR_VGC_EV_SMART_BERRY;
+  // The catch lanes, polled round robin from laneCursor. A lane whose ball is out waits while the single
+  // transfer slot is taken (a caught result would need it); its other steps go on. At most one step that
+  // raises an event runs per tick, since the host reads one result per tick. With one lane (every speed but
+  // Ludicrous) this is the old order: no new catch starts while a transfer is held, so nothing waits here.
+  bool catchPolled = false;
+  if (!(out->flags & acted)) {
+    for (uint32_t k = 0; k < kCatchLanes; k++) {
+      const uint32_t idx = (laneCursor + k) % kCatchLanes;
+      Pending &l = catchLanes[idx];
+      if (!l.active) continue;
+      catchPolled = true;
+      if ((xferBusy || xfer.active) && l.phase == PGR_VGC_PH_CATCH) {
+        if (l.deadline < now + 20000) l.deadline = now + 20000;  // waiting for the slot is not a timeout
+        continue;
+      }
+      if (l.smart && now < l.poll_at) continue;
+      if (l.smart) l.poll_at = now + (pgr_smart_catch_lanes(smartSpeed(l.smart_config)) > 1 ? 0 : 100);
+      cur = &l;
+      tickPending(in, out, now, stale);
+      if (tickPaused) { finalize(out); return PGR_VGC_OK; }
+      if (out->flags & acted) { laneCursor = (idx + 1) % kCatchLanes; break; }
+    }
+  } else {
+    catchPolled = anyCatchActive();
   }
   const bool catchOwnsStatus = xferBusy || catchPolled;
   // One resolved result per tick (they share out.success): a spin that resolved alongside a catch result
@@ -1413,15 +1462,19 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
     if (tickPaused) { finalize(out); return PGR_VGC_OK; }
     if (catchOwnsStatus) { out->status = status; out->error = error; }
   }
-  const uint32_t acted = PGR_VGC_EV_CATCH_ISSUED | PGR_VGC_EV_SPIN_ISSUED | PGR_VGC_EV_CATCH_RESULT |
-                         PGR_VGC_EV_SPIN_RESULT | PGR_VGC_EV_TRANSFER_READY | PGR_VGC_EV_SMART_BERRY;
-  const bool catchFree = !catchOwnsStatus, spinFree = !spinPolled;
+  // Ludicrous fills a free lane while others (or a transfer) are busy; one lane waits until it is free.
+  const std::string scanConfig = smartConfig();
+  const uint32_t lanes = smartEnabled(scanConfig) ? pgr_smart_catch_lanes(smartSpeed(scanConfig)) : 1;
+  const bool catchFree = lanes > 1 ? freeCatchLane(lanes) != nullptr : !catchOwnsStatus;
+  const bool spinFree = !spinPolled;
   if (!(out->flags & acted) && (catchFree || spinFree)) {
     // The catch side keeps the status line while it is busy, and through a scan that could only spin
     // unless that scan starts a spin ("Pokemon caught" is not replaced by "Watching...").
     const uint32_t status = out->status; const int32_t error = out->error;
+    const uint32_t before = activeCatchLanes();
     const bool spinOnly = tickScan(in, out, now, stale, catchFree, spinFree);
-    const bool keep = !catchFree || (spinOnly && !(out->flags & PGR_VGC_EV_SPIN_ISSUED));
+    const bool newCatch = activeCatchLanes() > before;
+    const bool keep = (catchOwnsStatus && !newCatch) || (spinOnly && !(out->flags & PGR_VGC_EV_SPIN_ISSUED));
     if (!tickPaused && keep && out->status != PGR_VGC_ST_OFF) { out->status = status; out->error = error; }
   }
   finalize(out);
