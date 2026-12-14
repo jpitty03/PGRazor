@@ -397,7 +397,7 @@ export const featureGuides = [
       'Under Sources, pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
       'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust Time between teleports, LivePokeMap refresh, and Extra wait after cooldown (2 minutes by default).',
       'Optionally turn on Catch non-shiny too (needed for Zorua) to catch every match, or Backgrounds only to catch only shinies with a location or special background.',
-      'Tap Start Shiny Sniper. Its card shows progress; tap Dark to black out the screen and save battery, and tap the screen to bring the game back. Tap Stop Shiny Sniper to end it.',
+      'Tap Start Shiny Sniper. Its card on the map shows progress; tap the moon button to black out the screen and save battery, and tap the screen to bring the game back. Tap Stop Shiny Sniper to end it.',
     ],
     notes: [
       'A shiny is held in its encounter until your cooldown estimate plus the extra wait ends, then caught.',

@@ -12,6 +12,8 @@ const shots = {
   "teleport-cooldown": {"id": "teleport-cooldown", "src": "images/guides/teleport-cooldown.webp", "width": 808, "height": 306, "title": "Check the destination cooldown", "caption": "Cooldown confirmation for Pier 39. Zero is the estimate for this capture; your recorded actions and elapsed time determine your estimate. The teleport was canceled."},
   "world-map": {"id": "world-map", "src": "images/guides/world-map.webp", "width": 1080, "height": 1860, "title": "Select a destination on the map", "caption": "Pier 39 selected as the red destination marker, with search, hotspot, map-layer and copy-location controls. Selecting a destination does not move the character; Walk here or Teleport is a separate action. Map data: OpenStreetMap contributors."},
   "settings-search": {"id": "settings-search", "src": "images/guides/settings-search.webp", "width": 1080, "height": 980, "title": "Search settings", "caption": "Searching Settings for \"auto ball\" lists seven matching settings, each with its group and page. Tapping a result opens that page at the setting."},
+  "shiny-sniper-settings": {"id": "shiny-sniper-settings", "src": "images/guides/shiny-sniper-settings.webp", "width": 1016, "height": 1540, "title": "Shiny Sniper settings", "caption": "Shiny Sniper before starting: the risk warning, Start Shiny Sniper, sources, species, Min IV, catch options and timing. This example looks only for 100% IV Pawniard."},
+  "shiny-sniper-running": {"id": "shiny-sniper-running", "src": "images/guides/shiny-sniper-running.webp", "width": 516, "height": 198, "title": "Shiny Sniper running", "caption": "The progress card on the map while it runs, with what it is looking for and counts for jumps, checks, shinies, catches and misses. The moon button blacks out the screen; Stop ends it."},
   "mateo-gift-exchange": {"id": "mateo-gift-exchange", "src": "images/guides/mateo-gift-exchange.webp", "width": 1040, "height": 245, "title": "Exchange gifts with Mateo", "caption": "The Exchange gifts with Mateo switch in the Routes group of Catch & Collects. It is saved per account and off by default."},
 };
 export const guideScreenshots = {
@@ -26,4 +28,5 @@ export const guideScreenshots = {
   "world-map": [shots["world-map"]],
   "settings-search": [shots["settings-search"]],
   "mateo-gift-exchange": [shots["mateo-gift-exchange"]],
+  "shiny-sniper": [shots["shiny-sniper-settings"], shots["shiny-sniper-running"]],
 };
