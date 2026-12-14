@@ -285,6 +285,8 @@ const char* const map_place_spaces[]={"Niantic.Holoholo.Pokestop","Niantic.Holoh
 MapPlaceTapFn map_place_original[3]{};
 template<int I> void map_place_hook(void* self,void* sender,void* event,void* method){
     if((sender||event)&&owner==uint64_t(gettid())&&map_stray_tap(clock_ms())){map_event("stray-tap",std::string(map_places[I])+" tapped during map catches; not opened");return;}
+    // Radius spin: a player's tap (automations pass no sender or event) on a PokéStop it can spin.
+    if(I==0&&(sender||event)&&pgr_radius_spin_tap&&pgr_radius_spin_tap(self))return;
     map_place_original[I](self,sender,event,method);
 }
 template<int I> void map_install_place_hook(){

@@ -64,7 +64,7 @@ public final class OneShotAutomation {
     public static synchronized void startRemoteFeed(int n,int r,boolean p,int pr){
         if(n<0||r<0||pr<0||n>1000||r>1000||pr>1000)throw new IllegalArgumentException("Reserves must be 0–1000.");
         ready();
-        if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and VGP+ gym spinning before starting this batch.");
+        if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and Autopilot gym spinning before starting this batch.");
         token++;nanab=n;razz=r;pinap=p;pinapReserve=pr;remote=true;remoteDeadline=SystemClock.elapsedRealtime()+1800000;
         remoteMessage="Finding your deployed defenders";
     }
@@ -95,7 +95,7 @@ public final class OneShotAutomation {
                 incenseMessage=data.optString("message","Encounter opening requested");
             }else if(incense&&"incense-bird".equals(kind)){
                 Control.setVgpEnabled(false);
-                finishIncense("Galarian bird found! Walking and VGP stopped. Handle the encounter manually.",true);
+                finishIncense("Galarian bird found! Walking and Autopilot stopped. Handle the encounter manually.",true);
                 notifyBird();
             }else if(incense&&"incense-session".equals(kind)){
                 if("error".equals(data.optString("phase"))){Control.setVgpEnabled(false);finishIncense(data.optString("message","Observer unavailable"),true);}
@@ -107,7 +107,7 @@ public final class OneShotAutomation {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
             android.app.Activity activity=Control.accountActivity();
             if(activity==null||activity.isFinishing())return;
-            if(!Control.overlaysHidden())android.widget.Toast.makeText(activity,"Galarian bird found — walking and VGP stopped",android.widget.Toast.LENGTH_LONG).show();
+            if(!Control.overlaysHidden())android.widget.Toast.makeText(activity,"Galarian bird found — walking and Autopilot stopped",android.widget.Toast.LENGTH_LONG).show();
             try{
                 final android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION,90);
                 tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2,1000);

@@ -488,7 +488,7 @@ void step_travel(const Permission &p,int64_t now){
    if(session.message!="Arriving at the Power Spot")status("arrived","Arriving at the Power Spot");return;
   }
   if(session.command.walk&&vgp_busy()&&now-session.close_ms<kVgpFinishMs){
-   if(session.message!="Waiting for VGP+ to finish")status("arrived","Waiting for VGP+ to finish");return;
+   if(session.message!="Waiting for Autopilot to finish")status("arrived","Waiting for Autopilot to finish");return;
   }
   session.vgp_closed=true;
  }

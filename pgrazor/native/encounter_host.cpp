@@ -68,6 +68,7 @@
 #include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
+#include "radius_spin.h"
 #include "research.h"
 #include "session_stats.h"
 #include "route_gift.h"
@@ -1136,12 +1137,12 @@ static const char *vgp_status_string(uint32_t code) {
     "Pokemon storage full","Item bag full","Waiting for Pokemon retry / new targets",
     "Nearby Pokemon outside 40m catch range","Watching nearby Pokemon and PokeStops","Catching nearby Pokemon",
     "Spinning nearby PokeStop","Pokemon caught","Pokemon not caught","PokeStop spun","Spin unsuccessful",
-    "Request rejected","Response timed out; resuming in 1 minute","Paused: native VGP error","Checking auto-transfer",
+    "Request rejected","Response timed out; resuming in 1 minute","Paused: native Autopilot error","Checking auto-transfer",
     "Transferring caught Pokemon","Transferred","Transfer error","Kept: protected","Caught; transfer inventory update timed out",
     "Cleaning inventory","Waiting for recent targets to expire","Initializing encounter support",
-    "Pokemon catching disabled","VGP native actions unavailable",
+    "Pokemon catching disabled","Autopilot actions unavailable",
     "Smart catch: waiting before throw","Smart catch: applying berry","Smart catch: no regular balls available"};
-  return code<32?kStatuses[code]:"Paused: invalid VGP status";
+  return code<32?kStatuses[code]:"Paused: invalid Autopilot status";
 }
 
 // Where a loaded stop is, for VGP's stop sweep (which skips the far ones). The caller holds the stop
@@ -1264,8 +1265,8 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
 
   if (out.flags & PGR_VGC_EV_CATCH_ISSUED) {
     emit_event("vgp-request", "{\"action\":\"catch\"}");
-    emit_event("cooldown-action", "{\"action\":\"VGP ball throw\"}");
-    notify_cooldown_action("VGP ball throw");
+    emit_event("cooldown-action", "{\"action\":\"Autopilot ball throw\"}");
+    notify_cooldown_action("Autopilot ball throw");
   }
   if(out.flags & PGR_VGC_EV_SMART_BERRY){
     emit_event("cooldown-action","{\"action\":\"Smart catch berry\"}");
@@ -2607,8 +2608,8 @@ static int api_install(void) {
 
       return rc;
     } else {
-      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"VGP metadata unavailable\"}");
-      notify_vgp_ready(0, "VGP metadata unavailable");
+      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"Autopilot metadata unavailable\"}");
+      notify_vgp_ready(0, "Autopilot metadata unavailable");
     }
   }
 
@@ -2790,6 +2791,8 @@ static int api_tick(uint64_t proven_tid) {
   const bool travel_window=(rocket_block||max_block)&&!rocket_vgp_block;
   pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_vgp_block,travel_window);
   PGR_LAP(lap,"map_auto_throw");
+  pgr_radius_spin_tick(os_tid,&g_md);
+  PGR_LAP(lap,"radius_spin");
   tick_map_catch_marker(os_tid, now, rem_lease);
   PGR_LAP(lap,"map_catch_marker");
   if(!raid_block&&!rocket_block&&!max_block)pgr_incense_guard_open(os_tid);
@@ -2906,6 +2909,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
+    pgr_radius_spin_stop(tid);
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);
       pump_berry_events_and_resume(tid, 1);

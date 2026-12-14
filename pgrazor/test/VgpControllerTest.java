@@ -48,8 +48,8 @@ public final class VgpControllerTest {
         // A live cooldown trips VGP off through the heartbeat and shows the sticky pause reason.
         Cooldown.remaining=5000;
         check(!Control.vgpEnabled(),"Live cooldown trips VGP off");
-        check(Control.vgpStatus().equals("Paused for active cooldown; tap VGP to resume once it clears"),"Pause reason shown");
-        check(logged("vgp-cooldown-guard","VGP switched off; cooldown active"),"Guard trip logged");
+        check(Control.vgpStatus().equals("Paused for active cooldown; tap Autopilot to resume once it clears"),"Pause reason shown");
+        check(logged("vgp-cooldown-guard","Autopilot switched off; cooldown active"),"Guard trip logged");
 
         // No auto-resume: clearing the cooldown does not turn VGP back on.
         Cooldown.remaining=0;
@@ -65,7 +65,7 @@ public final class VgpControllerTest {
         Cooldown.remaining=5000;
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused during live cooldown");
-        check(Control.vgpStatus().equals("Cooldown active; tap VGP after it clears"),"Refusal reason shown");
+        check(Control.vgpStatus().equals("Cooldown active; tap Autopilot after it clears"),"Refusal reason shown");
         check(Control.vgpStatusNeedsAttention(),"A refusal shows the status pill even when it is turned off");
         check(logged("vgp-cooldown-guard","Enable refused; cooldown active"),"Refusal logged");
 
@@ -82,7 +82,7 @@ public final class VgpControllerTest {
         Control.suspendForBackground();
         android.os.Handler.drain();
         check(!Control.vgpEnabled(),"Background switches VGP off");
-        check(Control.vgpStatus().equals("App left foreground; tap VGP to start"),"Background reason shown");
+        check(Control.vgpStatus().equals("App left foreground; tap Autopilot to start"),"Background reason shown");
         check(Control.vgpStatusNeedsAttention(),"Backgrounding a running VGP shows the reason even with the pill off");
         Control.suspendForBackground();
         android.os.Handler.drain();

@@ -5,7 +5,7 @@ import java.util.TreeSet;
 
 /** Pure Java account configuration and native wire serialization. */
 public final class SmartCatchPreferences {
-    private boolean enabled, premium=true, premiumIv=true, premiumRare=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
+    private boolean enabled=true, premium=true, premiumIv=true, premiumRare=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
     private int ball=1, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
     private String berries="",candySpecies="",catchSpecies="";
 
@@ -37,7 +37,8 @@ public final class SmartCatchPreferences {
         return out.toString();
     }
     public synchronized void read(Properties p){
-        enabled=flag(p,"Enabled",false);ball=number(p,"Ball",1,1,3);
+        // Autopilot (formerly VGP+) is the only mode: plain VGP is gone, so a stored false is ignored.
+        enabled=true;ball=number(p,"Ball",1,1,3);
         berries=berryList(p.getProperty("smartCatchBerry",""));
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
