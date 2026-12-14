@@ -45,7 +45,7 @@ public final class LogActivity extends Activity {
         TextView heading = new TextView(this); heading.setText("PGRazor · current run"); heading.setTextSize(22); layout.addView(heading);
         ScrollView scroll = new ScrollView(this); text = new TextView(this); text.setTextIsSelectable(true); scroll.addView(text); layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Button refresh = new Button(this); refresh.setText("Refresh log"); refresh.setOnClickListener(v -> refresh()); layout.addView(refresh);
-        TextView detail=new TextView(this);detail.setText("ZIP includes the log and a single-line settings.json snapshot of feature preferences. Login tokens, account data and saved locations are excluded.");layout.addView(detail);
+        TextView detail=new TextView(this);detail.setText("The ZIP includes settings and a run log. The log may contain coordinates and player names. Review it before sharing.");layout.addView(detail);
         Button bundle=new Button(this);bundle.setText("Save log + settings (.zip)");layout.addView(bundle);
         bundle.setOnClickListener(v -> {
             File file=Control.currentLog();if(file==null)return;

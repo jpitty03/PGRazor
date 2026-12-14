@@ -100,7 +100,7 @@ final class AccountSwitcher {
             if (settled() && !owner.equals(who)) return false;
             owner = who; target = id; retryAt = 0;
         }
-        Control.event("account-switcher", who + " -> " + trainer(id));
+        Control.event("account-switcher", who + " requested a profile switch");
         tick();
         return true;
     }

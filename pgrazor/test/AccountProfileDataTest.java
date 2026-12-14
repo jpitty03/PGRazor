@@ -14,7 +14,17 @@ public final class AccountProfileDataTest {
         store.cancelPending();
         File pref=new File(prefs,store.preferenceName(b,"pgrazor-overlays")+".xml");put(pref);put(new File(pref.getPath()+".bak"));
         File routes=new File(store.dataFile(b,"pgrazor-gpx-routes-v1"),"route.gpx");put(routes);
-        AccountProfileData.delete(store,files,prefs,b);store.remove(b);
+        String[] scopes={"gym-battle-requests","gym-itinerary-v1","pgrazor-pogofeed"};
+        for(String scope:scopes){
+            put(new File(prefs,store.preferenceName(b,scope)+".xml"));
+            put(new File(prefs,store.preferenceName(a,scope)+".xml"));
+        }
+        AccountProfileData.delete(store,files,prefs,b);
+        for(String scope:scopes){
+            check(!new File(prefs,store.preferenceName(b,scope)+".xml").exists(),"deleted "+scope);
+            check(new File(prefs,store.preferenceName(a,scope)+".xml").exists(),"kept "+scope);
+        }
+        store.remove(b);
         check(!other.exists()&&!routes.exists()&&!pref.exists()&&!new File(pref.getPath()+".bak").exists(),"inactive files and preferences removed");
         check(live.exists()&&new AccountProfileStore(files).get(b)==null,"active profile preserved and deletion persisted");
         b=store.add("B").id;store.prepareSwitch(b);store.activatePending();store.observeIdentity("B","B");
@@ -27,7 +37,9 @@ public final class AccountProfileDataTest {
         File reports=new File(files,"pgrazor-nests-v1.gpx");put(reports);
         File tours = new File(files,"pgrazor-stamp-rallies.json"), pendingTours = new File(files,tours.getName()+".tmp");
         File currentTours = store.dataFile(b,tours.getName()); put(tours); put(pendingTours); put(currentTours);
+        File defenders=new File(files,"gym-defenders.json");put(defenders);
         AccountProfileData.delete(store,files,prefs,a);store.remove(a);
+        check(!defenders.exists(),"removed original defenders");
         check(!tours.exists() && !pendingTours.exists() && currentTours.exists(),"delete only the inactive profile's tours");
         check(!history.exists()&&!backup.exists()&&!pending.exists()&&!reports.exists(),"profile reports and retired sighting files removed");
         AccountProfileStore reloaded=new AccountProfileStore(files);

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Live map sharing** starts off, including after upgrading from automatic sharing. Turn it on in Live map sharing if you want to share.
+- **Nearby** keeps your Hunt preset after closing. End hunt clears it. Feed refreshes are bounded and missing despawn times stay unknown.
+- **History** saves completed routes immediately and queues encounters for saving as they arrive.
+- **Accounts** removes saved defender, request, itinerary and feed preferences when deleting a profile. Run logs no longer name the destination trainer during a switch.
+- **Auto Max** stops if leaving a Power Spot takes too long, including when a prompt stays open.
+
 - PokéStop Tour can import a GPX attachment directly from its Discord file link.
 
 - **My gym defenders:** See each defender’s time in the gym and estimated coins, share a gym battle request, or paste a gym list in Auto Gym to plan your next visit.

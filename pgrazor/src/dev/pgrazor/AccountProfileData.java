@@ -9,8 +9,8 @@ import java.util.List;
 
 /** Removes only an inactive profile's PGRazor data, never game or shared feed credentials. */
 final class AccountProfileData {
-    private static final String[] FILES={"pgrazor-location-state-v1.txt","pgrazor-settings-v1.properties","cooldown-history.txt","pgrazor-gpx-routes-v1","pgrazor-nest-index-v1.bin","pgrazor-nests-v1.csv","pgrazor-nests-v1.gpx","pgrazor-stamp-rallies.json","pgrazor-stamp-rallies.json.tmp"};
-    private static final String[] PREFS={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed"};
+    private static final String[] FILES={"gym-defenders.json","pgrazor-location-state-v1.txt","pgrazor-settings-v1.properties","cooldown-history.txt","pgrazor-gpx-routes-v1","pgrazor-nest-index-v1.bin","pgrazor-nests-v1.csv","pgrazor-nests-v1.gpx","pgrazor-stamp-rallies.json","pgrazor-stamp-rallies.json.tmp"};
+    private static final String[] PREFS={"gym-battle-requests","gym-itinerary-v1","pgrazor-pogofeed","pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed"};
     static void delete(AccountProfileStore store,File files,File sharedPrefs,String id) throws IOException {
         store.requireRemovable(id);
         File fileRoot=files.getCanonicalFile(),prefRoot=sharedPrefs.getCanonicalFile();
