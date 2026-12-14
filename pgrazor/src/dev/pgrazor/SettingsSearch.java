@@ -201,7 +201,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Autopilot collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Autopilot during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
-        put(DESCRIPTIONS, "Radius spin", "Tap a PokéStop to spin it and every PokéStop in range, without opening it.");
+        put(DESCRIPTIONS, "Area spin", "Tap a PokéStop to spin it and every PokéStop in range, without opening it.");
         put(DESCRIPTIONS, "Show rewards", "The game's item bubbles over tapped stops and its Stardust and Candy toasts after catches on the map.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
         put(DESCRIPTIONS, "Auto Star Piece", "Use a Star Piece whenever none is active.");
@@ -297,6 +297,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Autopilot status", "auto catch banner hide status pill overlay virtual go plus vgp");
         put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
+        put(SYNONYMS, "Area spin", "radius spin pokestop stops range nearby");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
         put(SYNONYMS, "Catch preview", "caught fled broke free result toast");

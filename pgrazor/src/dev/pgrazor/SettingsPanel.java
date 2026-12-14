@@ -816,12 +816,12 @@ final class SettingsPanel {
         quickSpinSwitch = switchRow(stops, "Quick spin"); quickSpinSwitch.setChecked(Control.quickSpinEnabled());
         quickSpinSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickSpinEnabled())return; Control.setQuickSpinEnabled(quickSpinSwitch.isChecked()); });
         quickSpinStatus = caption(stops, "");
-        radiusSpinSwitch = switchRow(stops, "Radius spin"); radiusSpinSwitch.setChecked(Control.radiusSpin());
+        radiusSpinSwitch = switchRow(stops, "Area spin"); radiusSpinSwitch.setChecked(Control.radiusSpin());
         radiusSpinSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.radiusSpin())return; Control.setRadiusSpin(checked); });
         caption(stops, "Tap a PokéStop to spin every stop in range. Purple ones still open.");
         showRewardsSwitch = switchRow(stops, "Show rewards"); showRewardsSwitch.setChecked(Control.showRewards());
         showRewardsSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.showRewards())return; Control.setShowRewards(checked); });
-        caption(stops, "After Radius spin and catches on the map.");
+        caption(stops, "After Area spin and catches on the map.");
 
         LinearLayout routesC = group(page, "Routes"); summaryGated.add((View)routesC.getParent());
         routeGiftSwitch = switchRow(routesC, "Exchange gifts with Mateo"); routeGiftSwitch.setChecked(Control.routeGiftExchange());

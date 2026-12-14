@@ -14,7 +14,7 @@ struct PgrCatchChanceOptions {
     bool valid=false, show=false, autoball=false, safari=false, autothrow=false, onmap=false, preview=false;
     bool nonshiny_block=false;  // C6: a tapped map Pokemon opens only when its encounter says it is shiny
     int area_m=0;               // C7: Area catch radius in metres (0 off): a ground tap catches every Pokemon in it
-    int spin_m=0;               // C8: Radius spin in metres (0 off): opening a PokéStop spins the stops around it
+    int spin_m=0;               // C8: Area spin in metres (0 off): opening a PokéStop spins the stops around it
     bool rewards=false;         // C9: Show rewards: the game's reward bubbles over spun stops
     long long cooldown_ms=0;
     int target=75, berry=0;
@@ -29,7 +29,7 @@ inline PgrCatchChanceOptions pgr_parse_catch_chance(const char *s) {
         if (std::sscanf(s+3,"%d|%d|%d|%d|%d|%d|%lld|%d|%d|%d|%d|%d|%d%n",&show,&automatic,&target,&berry,&safari,&throwing,&cooldown,&onmap,&preview,&block,&area,&spin,&rewards,&end)!=13 || s[3+end]) return c;
         if(throwing<0||throwing>1||cooldown<0||cooldown>7200000||onmap<0||onmap>1||preview<0||preview>1||block<0||block>1||area<0||area>100||spin<0||spin>200||rewards<0||rewards>1)return c;
     } else if (std::strncmp(s,"C8|",3)==0) {
-        // C8 adds the Radius spin radius.
+        // C8 adds the Area spin radius.
         if (std::sscanf(s+3,"%d|%d|%d|%d|%d|%d|%lld|%d|%d|%d|%d|%d%n",&show,&automatic,&target,&berry,&safari,&throwing,&cooldown,&onmap,&preview,&block,&area,&spin,&end)!=12 || s[3+end]) return c;
         if(throwing<0||throwing>1||cooldown<0||cooldown>7200000||onmap<0||onmap>1||preview<0||preview>1||block<0||block>1||area<0||area>100||spin<0||spin>200)return c;
     } else if (std::strncmp(s,"C7|",3)==0) {

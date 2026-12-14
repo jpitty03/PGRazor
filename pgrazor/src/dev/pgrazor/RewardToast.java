@@ -10,7 +10,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Show rewards: one short pop-up after a Radius spin batch or a run of catches on the map, which skip the game's own
+ * Show rewards: one short pop-up after a Area spin batch or a run of catches on the map, which skip the game's own
  * screens (so its reward animations never play). Native sends "rewards":
  * "kind|count|xp|stardust|candy|xl|Name:n,Name:n" (kind spin or catch; names are the game's Item enum names).
  */

@@ -215,7 +215,7 @@ public final class Pad {
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
         nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
         areaRing=new AreaRing.Layer(activity);overlays.addView(areaRing,new FrameLayout.LayoutParams(-1,-1));
-        // Show rewards: what a Radius spin or catches on the map gave, styled like the other map pills; untouchable.
+        // Show rewards: what a Area spin or catches on the map gave, styled like the other map pills; untouchable.
         rewardsPill=text("",12,ink());rewardsPill.setPadding(dp(12),dp(7),dp(12),dp(7));rewardsPill.setMaxLines(3);rewardsPill.setGravity(Gravity.CENTER);rewardsPill.setBackground(SettingsUi.pillBackground(activity));
         rewardsPill.setClickable(false);rewardsPill.setFocusable(false);rewardsPill.setMaxWidth(dp(330));rewardsPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams rewardsLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);rewardsLayout.topMargin=dp(150);

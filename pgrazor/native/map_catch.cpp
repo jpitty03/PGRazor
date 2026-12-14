@@ -40,7 +40,7 @@ extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,
 // go straight to the game). Weak: a build without auto_raid.cpp records nothing and never waits.
 extern "C" void pgr_catch_record(void* response,void* target,const char* kind) __attribute__((weak));
 extern "C" bool pgr_auto_raid_busy() __attribute__((weak));
-// radius_spin.cpp: takes a player's PokéStop tap for Radius spin (true: spun there, not opened). Weak: not in every build.
+// radius_spin.cpp: takes a player's PokéStop tap for Area spin (true: spun there, not opened). Weak: not in every build.
 extern "C" bool pgr_radius_spin_tap(void* stop) __attribute__((weak));
 extern "C" bool pgr_radius_spin_wants_hook() __attribute__((weak));  // Quick spin alone needs the hook too
 
