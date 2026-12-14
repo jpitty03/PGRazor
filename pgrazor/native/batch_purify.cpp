@@ -130,14 +130,14 @@ void emit(const char *kind,const std::string &json){
 // Game services and symbols shared by both features.
 struct Env {
  Root bag,gm,buddy,player,iap;std::string account;
- void *purify=nullptr,*shadow_field=nullptr;std::string cost_dust,cost_candy;bool dust_getter=false,candy_getter=false;
+ void *purify=nullptr,*shadow_getter=nullptr,*shadow_field=nullptr;std::string cost_dust,cost_candy;bool dust_getter=false,candy_getter=false;
  bool open=false;
 };
 Env env;
 std::set<uint64_t> uncertain;
 
 // Reads an int32 that the game exposes as a property getter, a protobuf property field or the _ backing field.
-bool read_cost(void *o,const char *base,int64_t &out,bool &getter,std::string &chosen){
+bool read_cost(void *o,const char *base,size_t fallback_offset,int64_t &out,bool &getter,std::string &chosen){
  std::string names[2]={base,std::string(1,char(tolower(base[0])))+(base+1)+"_"};
  void *k=klass(o);
  std::string get="get_";get+=base;
@@ -147,7 +147,9 @@ bool read_cost(void *o,const char *base,int64_t &out,bool &getter,std::string &c
   if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))!="System.Int32"||(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10))continue;
   int v=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&v);out=v;getter=false;chosen=n;return true;
  }
- return false;
+ // Use the verified 0.441.1 ShadowAttributesProto layout if reflection omits its cost members.
+ int32_t value=0;memcpy(&value,static_cast<const char*>(o)+fallback_offset,sizeof(value));
+ out=value;getter=false;chosen="offset";return true;
 }
 // The PokemonProto field that holds a ShadowAttributesProto, found by its type rather than a guessed name.
 void *shadow_field_of(void *pokemon_class){
@@ -173,14 +175,18 @@ void open_env(){
  require(env.purify,"Purify unavailable: IPokemonBag.PurifyPokemon(PokemonProto) not found");
  require(typename_of(fn<void*(*)(void*,unsigned)>(boot.meta.method_get_param)(env.purify,0))=="Holoholo.Rpc.PokemonProto","Purify unavailable: PurifyPokemon parameter is not PokemonProto");
  void *pk=cls("Holoholo.Rpc","PokemonProto");
- env.shadow_field=shadow_field_of(pk);
- require(env.shadow_field,"Purify unavailable: PokemonProto has no ShadowAttributesProto reference");
- void *sk=cls("Holoholo.Rpc","ShadowAttributesProto");
- for(const char *base:{"PurificationStardustNeeded","PurificationCandyNeeded"}){
-  std::string getter="get_";getter+=base;std::string alt(1,char(tolower(base[0])));alt+=base+1;alt+="_";
-  void *f=find_field(sk,base),*g=find_field(sk,alt.c_str());
-  require(find_method(sk,getter.c_str(),0)||f||g,"Purify unavailable: ShadowAttributesProto purification cost accessors not found");
+ env.shadow_getter=find_method(pk,"get_Shadow",0);
+ if(env.shadow_getter){
+  require(typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(env.shadow_getter))=="Holoholo.Rpc.ShadowAttributesProto","PokemonProto.get_Shadow return type mismatch");
+  const uintptr_t base=reinterpret_cast<uintptr_t>(boot.module_base);
+  const uintptr_t rva=static_cast<uintptr_t>(PGR_GAME_BATCH_PURIFY_CPP_POKEMON_GET_SHADOW_RVA);
+  require(base&&rva<boot.module_size&&base<=UINTPTR_MAX-rva,"PokemonProto.get_Shadow RVA out of range");
+  uintptr_t actual=0;memcpy(&actual,env.shadow_getter,sizeof(actual));
+  require(actual==base+rva,"PokemonProto.get_Shadow moved; update the game profile");
  }
+ env.shadow_field=shadow_field_of(pk);
+ require(env.shadow_getter||env.shadow_field,"Purify unavailable: PokemonProto has no ShadowAttributesProto reference");
+ cls("Holoholo.Rpc","ShadowAttributesProto");
  env.account=string(call(env.player.get(),"get_PlayerId"));
  env.open=true;
 }
@@ -192,6 +198,14 @@ struct Rules {bool skip_high_iv=true,skip_pvp=true,skip_costume=true;uint64_t ta
 bool has_tag(Root &p,uint64_t tag_id){
  Root tags=reference(p.get(),"pokemonTagIds_","Niantic.Protobuf.Collections.RepeatedField");int n=count(tags,1000);
  for(int i=0;i<n;i++){Root v=item(tags,i);if(boxed<uint64_t>(v.get(),"System.UInt64")==tag_id)return true;}return false;
+}
+Root shadow_attributes(void *pokemon){
+ if(env.shadow_getter){
+  try{Root shadow(invoke(env.shadow_getter,pokemon));if(shadow)return shadow;}
+  catch(const Failure&){if(!env.shadow_field)throw;}
+ }
+ if(!env.shadow_field)return {};
+ void *raw=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(pokemon,env.shadow_field,&raw);return Root(raw);
 }
 // Gathers the facts the policy needs. Cheap flags are read for every Pokemon; costs, costume and PvP
 // only for Shadow Pokemon that no cheap rule has rejected yet.
@@ -207,16 +221,15 @@ Facts gather(Root &p,const Rules &rules){
  f.purified=boxed<bool>(call(p.get(),"get_IsPurifiedPokemon"),"System.Boolean");
  f.shadow=boxed<bool>(call(p.get(),"get_IsShadowPokemon"),"System.Boolean");
  if(!f.shadow||f.is_egg||!f.id)return f;
+ Root shadow=shadow_attributes(p.get());
+ if(!shadow){f.shadow=false;return f;}
  void *buddy_args[]={&f.id};f.buddy=boxed<bool>(call(env.buddy.get(),"GetIsBuddy",1,buddy_args),"System.Boolean");
  void *gm_args[]={env.gm.get()};f.family=enum_box(call(p.get(),"GetFamilyId",1,gm_args));
  f.attack=field<int>(p.get(),"individualAttack_","System.Int32");f.defense=field<int>(p.get(),"individualDefense_","System.Int32");f.stamina=field<int>(p.get(),"individualStamina_","System.Int32");
- void *raw=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(p.get(),env.shadow_field,&raw);Root shadow(raw);
- if(shadow){
-  require(klass(shadow.get())==cls("Holoholo.Rpc","ShadowAttributesProto"),"Shadow attributes identity");
-  int64_t dust=-1,candy=-1;bool g1=false,g2=false;std::string n1,n2;
-  if(read_cost(shadow.get(),"PurificationStardustNeeded",dust,g1,n1)&&dust>=0&&dust<=pgr_purify::kMaxReserve)f.dust_cost=dust;
-  if(read_cost(shadow.get(),"PurificationCandyNeeded",candy,g2,n2)&&candy>=0&&candy<=pgr_purify::kMaxReserve)f.candy_cost=candy;
- }
+ require(klass(shadow.get())==cls("Holoholo.Rpc","ShadowAttributesProto"),"Shadow attributes identity");
+ int64_t dust=-1,candy=-1;bool g1=false,g2=false;std::string n1,n2;
+ if(read_cost(shadow.get(),"PurificationStardustNeeded",0x10,dust,g1,n1)&&dust>=0&&dust<=pgr_purify::kMaxReserve)f.dust_cost=dust;
+ if(read_cost(shadow.get(),"PurificationCandyNeeded",0x14,candy,g2,n2)&&candy>=0&&candy<=pgr_purify::kMaxReserve)f.candy_cost=candy;
  if(rules.skip_costume){
   f.costume=true;  // unreadable counts as protected
   try{void *display=field<void*>(p.get(),"pokemonDisplay_","Holoholo.Rpc.PokemonDisplayProto");if(display)f.costume=enum_field(display,"Costume")!=0;}catch(const Failure&){}
