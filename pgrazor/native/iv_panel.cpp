@@ -170,11 +170,24 @@ Line find_line(void *anchor,void *cp_text){
 }
 
 // League crest sprites (Great, Ultra, Master) and the background badge icon (3), made once from the
-// bundled PNGs and kept for the process.
+// bundled PNGs and kept for the process. Resources.UnloadUnusedAssets (which the game runs from time to
+// time) destroys made textures and sprites unless they are flagged DontUnloadUnusedAsset: a GC handle is
+// not a use. An Image left with a destroyed sprite draws a plain white box, invisible on the panel, so the
+// crests vanished for the rest of the session. A destroyed sprite is also made again.
 uintptr_t sprites[4]={0,0,0,0};
+bool alive(void *o){
+ static void *m=nullptr;if(!m)m=overload("UnityEngine","Object","op_Implicit","UnityEngine.Object");
+ void *a[]={o};return unbox<bool>(invoke(m,nullptr,a));
+}
+void keep_loaded(void *o){int keep=32;void *a[]={&keep};call(o,"set_hideFlags",1,a);}  // HideFlags.DontUnloadUnusedAsset
 void *sprite(int crest){
  require(crest>=0&&crest<4,"PvP crest");
- if(!sprites[crest]){
+ if(sprites[crest]){
+  void *value=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(sprites[crest]);
+  if(value&&alive(value))return value;
+  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(sprites[crest]);sprites[crest]=0;
+ }
+ {
   void *texture_class=class_of("UnityEngine","Texture2D");
   void *texture=fn<void*(*)(void*)>(boot.runtime.object_new)(texture_class);require(texture,"PvP texture");
   int two=2;void *size[]={&two,&two};invoke(overload("UnityEngine","Texture2D",".ctor","System.Int32","System.Int32"),texture,size);
@@ -183,13 +196,19 @@ void *sprite(int crest){
   std::memcpy(static_cast<char*>(bytes)+32,crest==3?pgr_background_icon::png:pgr_pvp_icons::png[crest],length);
   void *load[]={texture,bytes};
   require(unbox<bool>(invoke(overload("UnityEngine","ImageConversion","LoadImage","UnityEngine.Texture2D","System.Byte[]"),nullptr,load)),"PvP crest decode");
+  keep_loaded(texture);
   const float w=float(unbox<int>(call(texture,"get_width"))),h=float(unbox<int>(call(texture,"get_height")));
   float rect[4]={0,0,w,h},pivot[2]={0.5f,0.5f};void *create[]={texture,rect,pivot};
   void *made=invoke(overload("UnityEngine","Sprite","Create","UnityEngine.Texture2D","UnityEngine.Rect","UnityEngine.Vector2"),nullptr,create);
-  require(made,"PvP crest sprite");
+  require(made,"PvP crest sprite");keep_loaded(made);
   sprites[crest]=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(made,0);require(sprites[crest],"PvP crest root");
  }
  void *value=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(sprites[crest]);require(value,"PvP crest sprite");return value;
+}
+// Puts sprite(index) on an existing Image unless it already shows it (it may hold a destroyed one).
+void use_sprite(void *image,int index){
+ void *s=sprite(index);if(call(image,"get_sprite")==s)return;
+ void *a[]={s};call(image,"set_sprite",1,a);
 }
 // Adds one league's rank text and crest image to a panel that lacks them.
 void add_pvp_pieces(Line &l,int league){
@@ -208,8 +227,8 @@ void add_pvp_pieces(Line &l,int league){
   bool keep_world=false;void *parent_args[]={panel_transform,&keep_world};invoke(set_parent,icon_transform,parent_args);
   void *image_type[]={class_type("UnityEngine.UI","Image")};l.icon[league]=invoke(get_component,icon_transform,image_type);require(l.icon[league],"PvP icon image");
   set_bool(l.icon[league],"set_raycastTarget",false);set_bool(l.icon[league],"set_preserveAspect",true);
-  void *sprite_args[]={sprite(league)};call(l.icon[league],"set_sprite",1,sprite_args);
  }
+ use_sprite(l.icon[league],league);
 }
 // A new child Image named `name` under the panel showing sprite(index).
 void *new_icon(void *panel_transform,const char *name,int index){
@@ -234,6 +253,7 @@ void add_background_pieces(Line &l){
   void *text_args[]={managed_string("<b><color=#1f7a5c>Background</color></b>")};call(t,"set_text",1,text_args);
  }
  if(!l.bg_icon)l.bg_icon=new_icon(panel_transform,kBgIconName,3);
+ else use_sprite(l.bg_icon,3);
 }
 void set_active(void *component,bool on){if(component){void *a[]={&on};call(call(component,"get_gameObject"),"SetActive",1,a);}}
 // A new UI GameObject with a RectTransform, an Image and a LayoutElement, not yet parented.
