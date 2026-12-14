@@ -6,67 +6,75 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
+import android.view.Gravity;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.Iterator;
 import org.json.JSONObject;
 
 final class DefenderPanel {
-    private static final long READ_INTERVAL=60_000L;
-    private final Activity activity;
     private final Context ui;
+    private final GymRequestDialog requests;
     private final LiveFeedIcons icons;
-    private final LinearLayout body,rows;
-    private final TextView status,total;
+    private final LinearLayout rows;
+    private final TextView status;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ArrayList<Runnable> clocks=new ArrayList<>();
     private final long install;
-    private final GymRequestDialog requests;
+    private Button refresh;
+    private DefenderStore store;
     private JSONObject shown;
-    private long nextRead;
-    private boolean waitingForMap;
+    private String warning="";
 
     static void show(Activity activity){
-        if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        new DefenderPanel(activity).open();
+        if(activity!=null&&!activity.isFinishing()&&!activity.isDestroyed())new DefenderPanel(activity);
     }
     private DefenderPanel(Activity a){
-        activity=a;ui=MapTheme.wrap(a);icons=new LiveFeedIcons(a);
+        ui=MapTheme.wrap(a);icons=new LiveFeedIcons(a);
         long installed=Long.MAX_VALUE;
         try{installed=a.getPackageManager().getPackageInfo(a.getPackageName(),0).firstInstallTime;}
         catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         install=installed;
-        body=column(ui);int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        LinearLayout body=column(ui);int pad=MapTheme.dp(ui,20);body.setPadding(pad,pad,pad,0);
         requests=new GymRequestDialog(a,ui,install);
+        status=text(body);rows=column(ui);body.addView(rows);
+        TextView hint=text(body);hint.setPadding(0,pad/2,0,pad);
+        hint.setText("Estimated on return. Up to 50 coins a day across all gyms.");
         button(body,"Received battle requests",()->requests.open(false));
         button(body,"My cancellation codes",()->requests.open(true));
-        status=text(body);rows=column(ui);body.addView(rows);total=text(body);
-    }
-    private void open(){
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("My gym defenders").setView(scroll).setPositiveButton("Done",null).create();
-        DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(tick);});dialog.show();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("My gym defenders").setView(scroll)
+            .setNeutralButton("Refresh",null).setPositiveButton("Done",null).create();
+        DialogLifecycle.bind(a,dialog,()->handler.removeCallbacksAndMessages(null));
+        dialog.setOnShowListener(d->{
+            MapTheme.style(body);MapTheme.styleButtons(dialog);
+            refresh=dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            refresh.setOnClickListener(v->read());
+            read();
+        });
+        dialog.show();
+    }
+    private void read(){
+        warning="";
+        try{
+            store=DefenderStore.open(ui);
+            if(!OneShotAutomation.readingDefenders())OneShotAutomation.readDefenders();
+        }catch(IllegalStateException busy){warning=store==null?busy.getMessage():"Showing saved defenders. "+busy.getMessage();}
+        handler.removeCallbacks(tick);tick.run();
     }
     private final Runnable tick=new Runnable(){public void run(){
-        try{
-            long elapsed=SystemClock.elapsedRealtime();
-            if(elapsed>=nextRead){
-                if(!waitingForMap){Control.leaseMapPoi();waitingForMap=true;nextRead=elapsed+2_000L;}
-                else try{OneShotAutomation.readDefenders();waitingForMap=false;nextRead=elapsed+READ_INTERVAL;}
-                catch(IllegalStateException busy){nextRead=elapsed+5_000L;status.setText("Showing saved defenders. "+busy.getMessage());}
-            }
-            if(OneShotAutomation.remoteFeedRunning()||nextRead-elapsed>5_000L)status.setText(OneShotAutomation.remoteFeedStatus());
-            JSONObject current=DefenderStore.snapshot(activity);
+        refresh.setEnabled(!OneShotAutomation.readingDefenders());
+        String message=warning.isEmpty()?OneShotAutomation.defenderStatus():warning;
+        if(!message.contentEquals(status.getText()))status.setText(message);
+        if(store!=null){
+            JSONObject current=store.rows();
             if(current!=shown){shown=current;bindRows();}
             for(Runnable clock:clocks)clock.run();
-        }catch(Exception error){status.setText("Could not read defender inventory.");}
+        }
         handler.postDelayed(this,1000);
     }};
     static LinearLayout column(Context c){LinearLayout v=new LinearLayout(c);v.setOrientation(LinearLayout.VERTICAL);return v;}
@@ -74,35 +82,30 @@ final class DefenderPanel {
     static void button(LinearLayout v,String label,Runnable action){
         Button b=new Button(v.getContext());b.setAllCaps(false);b.setText(label);v.addView(b);b.setOnClickListener(w->action.run());
     }
-    private static String species(JSONObject row){int dex=row.optInt("species");return ShundoSniper.speciesName(dex,"#"+dex);}
-    private static String gym(JSONObject row){String n=row.optString("name");return n.isEmpty()?row.optString("gym"):n;}
-    private void bindRows() throws Exception {
+    private void bindRows(){
         rows.removeAllViews();clocks.clear();
         if(shown.length()==0)text(rows).setText("No defenders recorded.");
+        int pad=MapTheme.dp(ui,8),size=MapTheme.dp(ui,44);
         for(Iterator<String> it=shown.keys();it.hasNext();){
-            String id=it.next();JSONObject row=shown.getJSONObject(id);
-            LinearLayout line=new LinearLayout(ui);rows.addView(line);
-            Bitmap png=icons.pokemon(row.getInt("species"));
+            String id=it.next();JSONObject row=shown.optJSONObject(id);if(row==null)continue;
+            LinearLayout line=new LinearLayout(ui);line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0,pad,0,pad);rows.addView(line);
+            int dex=row.optInt("species");
+            Bitmap png=icons.pokemon(dex);
             if(png!=null){
                 ImageView image=new ImageView(ui);image.setImageBitmap(png);
-                int size=MapTheme.dp(ui,48);line.addView(image,size,size);
+                line.addView(image,size,size);
             }
-            LinearLayout info=column(ui);line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
-            text(info).setText(species(row)+" · "+gym(row));
-            if(!row.optString("name").isEmpty())text(info).setText(row.optString("gym"));
-            long at=row.optLong("at");
-            if(at>0&&at>=install)text(info).setText("Placed "+new Date(at));
+            LinearLayout info=column(ui);if(png!=null)info.setPadding(pad,0,0,0);
+            line.addView(info,new LinearLayout.LayoutParams(0,-2,1));
+            String name=row.optString("name");
+            TextView title=text(info);title.setTypeface(null,android.graphics.Typeface.BOLD);
+            title.setText(ShundoSniper.speciesName(dex,"#"+dex)+" · "+(name.isEmpty()?"Unknown gym":name));
             TextView clock=text(info);
             clocks.add(()->clock.setText(DefenderStore.timer(row,install,System.currentTimeMillis())));
             if(CooldownState.valid(row.optDouble("lat"),row.optDouble("lon")))
                 button(info,"Share battle request",()->requests.share(id,row));
-            else text(info).setText("Sharing available when gym coordinates are known.");
         }
-        clocks.add(()->{
-            long coins=DefenderStore.estimatedReturn(shown,install,System.currentTimeMillis());
-            total.setText(shown.length()==0?"":"Estimated combined return today: "+coins
-                +" coins from known ages, before any coins already received.");
-        });
         MapTheme.style(rows);
     }
 }

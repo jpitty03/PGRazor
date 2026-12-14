@@ -11,8 +11,6 @@ from test_control_java import java_tools
 
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
-    'dev/pgrazor/DefenderStore.java': 'package dev.pgrazor; class DefenderStore {static void receive(android.content.Context a,org.json.JSONObject data){}}',
-    'dev/pgrazor/Trade.java': 'package dev.pgrazor; class Trade {static boolean running(){return false;}}',
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
@@ -43,6 +41,13 @@ public class JSONObject {
 }''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
     'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
+    'dev/pgrazor/DefenderStore.java': """package dev.pgrazor;
+class DefenderStore {
+ static int commits,rows,placements;
+ static class Scan {void accept(org.json.JSONObject data){rows++;}boolean commit(){commits++;return true;}}
+ static Scan start(android.content.Context c){return new Scan();}
+ static void placed(android.content.Context c,org.json.JSONObject data){placements++;}
+}""",
     'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/GymAutomationSettings.java': 'package dev.pgrazor; public class GymAutomationSettings {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/SmartCatchSettings.java': 'package dev.pgrazor; public class SmartCatchSettings {public static boolean active;public static boolean gymSpinActive(){return active;}}',

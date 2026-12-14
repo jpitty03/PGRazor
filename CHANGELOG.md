@@ -4,6 +4,10 @@
 
 - PokéStop Tour can import a GPX attachment directly from its Discord file link.
 
+- **My gym defenders:** See each defender’s time in the gym and estimated coins, share a gym battle request, or paste a gym list in Auto Gym to plan your next visit.
+
+- Open the panel or tap **Refresh** to check for returns. Timers run locally between reads.
+
 - **My gym defenders** now previews the exact gym location before sharing. New requests omit internal IDs, hide placement time by default and expire after 1, 8 or 24 hours. Recipients can review or remove requests and apply a cancellation code sent by the sender.
 
 - Smart Hunt now rejects storage reads containing fractional, text or overflowing IV and species values before they can change collection comparisons.
@@ -921,6 +925,5 @@ Earlier release notes are available on [GitHub Releases](https://github.com/jpit
 
 ### New features
 
-- **My gym defenders:** See each defender’s time in the gym and estimated coins, share a gym battle request, or paste a gym list in Auto Gym to plan your next visit.
 
 - **Trade (Experimental)** (Automation): Trades every Pokémon tagged #trade between two of your saved accounts, switching accounts by itself. Each trade needs one tagged Pokémon on each account.

@@ -2,9 +2,10 @@ package dev.pgrazor;
 
 import java.io.File;
 import java.nio.file.Files;
+import java.util.Collections;
 import org.json.JSONObject;
 
-public class DefenderStoreTest {
+public final class DefenderStoreTest {
     private static void requestLifecycle(GymBattleRequest source,long now) throws Exception {
         String cancel=GymBattleRequest.newCancellation();
         GymBattleRequest limited=source.share(GymBattleRequest.HOUR,false,cancel);
@@ -46,33 +47,50 @@ public class DefenderStoreTest {
         if(full.received.length()!=GymBattleRequest.LIMIT)throw new AssertionError("inbox size");
         System.out.println("PASS gym requests: private fields, opt-in time, legacy reads, expiry, duplicates, capacity, cancel and replay");
     }
+    private static JSONObject defender(String gym,long at) throws Exception {
+        return new JSONObject().put("id","18446744073709551615").put("gym",gym).put("species",25).put("at",at);
+    }
+    private static JSONObject count(int n) throws Exception {return new JSONObject().put("count",n);}
     public static void main(String[] args) throws Exception {
-        File dir=Files.createTempDirectory("defender-test").toFile(), file=new File(dir,"placements.json");
+        File dir=Files.createTempDirectory("defenders").toFile(),file=new File(dir,"gym-defenders.json");
         try{
             DefenderStore store=new DefenderStore(file);
-            long now=System.currentTimeMillis(),at=now-DefenderStore.COIN_MS*53;
-            JSONObject row=new JSONObject().put("token","10").put("id","987").put("gym","gym-A").put("species",25);
-            store.accept(row.put("phase","defender"),"Station");
-            store.accept(row.put("phase","inventory").put("count",1),"");
-            store.accept(row.put("phase","placement").put("at",at),"");
+            String id=defender("A",1000).getString("id");
+            store.recordPlacement(defender("A",1000),"Station");
             store=new DefenderStore(file);
-            JSONObject station=store.rows().getJSONObject("987");
-            String panel=DefenderStore.timer(station,at-1000,now);
-            if(!"Station".equals(station.getString("name"))||!"gym-A".equals(station.getString("gym"))||station.getInt("species")!=25
-                ||!panel.equals("8h 50m 00s · estimated coins 50"))throw new AssertionError(station+" "+panel);
-            if(!DefenderStore.timer(station,at+1,now).contains("age unknown"))throw new AssertionError();
-            store.accept(row.put("token","11").put("phase","inventory").put("count",1),"");
-            if(!new DefenderStore(file).rows().has("987"))throw new AssertionError("Partial scan replaced inventory");
-            System.out.println("Round trip from disk: "+station+" "+panel);
-            JSONObject placed=new JSONObject().put("id","654").put("gym","gym-B").put("species",1)
-                .put("at",now).put("lat",12.30).put("lon",45.60);
-            store.accept(row.put("token","overlap").put("phase","scanning"),"");
-            store.recordPlacement(placed,"Central Gym");
-            store.accept(row.put("phase","inventory").put("count",0),"");
-            JSONObject restored=new DefenderStore(file).rows().getJSONObject("654");
-            if(!"Central Gym".equals(restored.getString("name"))||!DefenderStore.timer(restored,at-1,now).startsWith("0h 00m 00s"))throw new AssertionError(restored);
-            if(!DefenderStore.timer(restored,at-1,now+61000).startsWith("0h 01m 01s"))throw new AssertionError();
-            if(DefenderStore.estimatedReturn(store.rows(),at-1,now+DefenderStore.COIN_MS)!=50)throw new AssertionError();
+            JSONObject row=store.rows().getJSONObject(id);
+            assert row.getString("name").equals("Station")&&row.getInt("species")==25;
+            assert DefenderStore.timer(row,1000,1000).equals("0h 00m 00s · ~0 coins");
+            assert DefenderStore.timer(row,1000,601000).equals("0h 10m 00s · ~1 coin");
+            assert DefenderStore.timer(row,1000,36001000).endsWith("~50 coins");
+            assert DefenderStore.timer(row,1001,601000).contains("unknown");
+            assert DefenderStore.timer(row,1000,999).contains("unknown");
+            System.out.println("Reloaded "+row+" "+DefenderStore.timer(row,1000,601000));
+            store.recordPlacement(defender("B",999),"Other");
+            store.recordPlacement(defender("A",1000),null);
+            assert store.rows().getJSONObject(id)==row;
+            DefenderStore.Scan scan=store.new Scan(Collections.emptyMap());
+            assert !scan.commit();
+            scan.accept(count(1));assert !scan.commit();
+            assert store.rows().getJSONObject(id)==row;
+            scan=store.new Scan(Collections.emptyMap());
+            scan.accept(defender("A",0));scan.accept(defender("A",0));scan.accept(count(1));
+            assert !scan.commit();
+            scan=store.new Scan(Collections.emptyMap());
+            scan.accept(defender("A",0));scan.accept(count(1));assert scan.commit();
+            assert store.rows().getJSONObject(id).getLong("at")==1000;
+            scan=store.new Scan(Collections.emptyMap());
+            store.recordPlacement(defender("B",2000).put("lat",12.3).put("lon",45.6),null);
+            scan.accept(count(0));assert !scan.commit();
+            assert store.rows().getJSONObject(id).getString("gym").equals("B");
+            scan=store.new Scan(Collections.emptyMap());
+            scan.accept(defender("B",0));scan.accept(count(1));assert scan.commit();
+            JSONObject placed=store.rows().getJSONObject(id);
+            long now=System.currentTimeMillis(),at=2000;
+            assert placed.getDouble("lat")==12.3&&placed.getDouble("lon")==45.6;
+            assert store.request(id,at-1,now).placed==at;
+            try{store.request(id,at-1,now+121000);throw new AssertionError("stale share");}
+            catch(IllegalArgumentException expected){}
             GymBattleRequest request=GymBattleRequest.create(placed,at-1,now);
             GymBattleRequest received=GymBattleRequest.parse("Please battle this gym\n"+request.code(),now);
             JSONObject shared=received.json();
@@ -89,10 +107,15 @@ public class DefenderStoreTest {
             org.json.JSONArray inbox=GymBattleRequest.update(new org.json.JSONArray(),received,now);
             if(GymBattleRequest.update(inbox,received,now).length()!=1||
                 GymBattleRequest.update(inbox,null,now+GymBattleRequest.TTL).length()!=0)throw new AssertionError();
-            System.out.println("Confirmed placement 0h 00m 00s -> 0h 01m 01s; request round-tripped, distance-filtered and expired.");
-            store.accept(row.put("token","12").put("phase","inventory").put("count",0),"");
-            if(new DefenderStore(file).rows().length()!=0)throw new AssertionError("Returned defenders persisted");
-            System.out.println("Next complete empty inventory removed both defenders.");
-        }finally{Files.deleteIfExists(file.toPath());Files.deleteIfExists(dir.toPath());}
+
+            scan=store.new Scan(Collections.emptyMap());
+            scan.accept(defender("C",0));scan.accept(count(1));assert scan.commit();
+            row=store.rows().getJSONObject(id);
+            assert row.optString("name").isEmpty()&&!row.has("lat")&&DefenderStore.timer(row,0,3000).contains("unknown");
+            scan=store.new Scan(Collections.emptyMap());
+            scan.accept(count(0));assert scan.commit();
+            assert new DefenderStore(file).rows().length()==0;
+            System.out.println("PASS defender return removed after complete read");
+        }finally{file.delete();dir.delete();}
     }
 }

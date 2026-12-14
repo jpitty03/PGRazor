@@ -10,7 +10,7 @@ std::map<uintptr_t, void*> test_roots;
 uintptr_t test_next_handle = 1;
 unsigned test_allocations = 0, test_frees = 0, test_polls = 0;
 unsigned test_events = 0, test_unexpected_runtime = 0;
-std::string test_event_kind,test_detail;
+std::string test_event_kind,test_event_detail;
 int test_result = PGR_VR_DONE;
 int test_objects[8]{};
 bool test_active = true, test_map = true, test_fresh = true;
@@ -73,7 +73,8 @@ int test_emit(uint32_t opcode, const int64_t *scalars, uint32_t scalar_count,
               const PgrRuntimeTransportString *strings, uint32_t string_count) {
  assert(opcode == 19 && !scalars && scalar_count == 0);
  assert(strings && string_count == 2);
- test_event_kind.assign(strings[0].ptr,strings[0].len);test_detail.assign(strings[1].ptr,strings[1].len);
+ test_event_kind.assign(strings[0].ptr,strings[0].len);
+ test_event_detail.assign(strings[1].ptr,strings[1].len);
  ++test_events;
  return 0;
 }
@@ -168,6 +169,10 @@ extern "C" const void *pgrazor_vgp_results_api(uint32_t version) {
 
 int main() {
  test_transport.emit=test_emit;status.clear();spin_status.clear();
+ report_placement("",42,25,1000);report_placement("gym",0,25,1000);assert(test_events==0);
+ report_placement("a\"b",42,25,1000);
+ assert(test_event_kind=="gym-placement"&&test_event_detail==R"({"gym":"a\"b","id":"42","species":25,"at":1000})");
+ assert(placed.empty()&&status.empty()&&!paused);
  event("Feeding gym defender");assert(test_event_kind=="gym-automation");
  event("Gym spun",1,0,true);assert(test_event_kind=="gym-spin"&&status=="Feeding gym defender");
  event("Bag full; gym spin waiting",0,0,true);assert(test_event_kind=="gym-spin"&&status=="Feeding gym defender");
@@ -177,9 +182,6 @@ int main() {
  pgr_gym_remote_status("Feeding remote gym",0,true);idle_event("Waiting for a friendly gym within 80m");assert(status=="Feeding remote gym");
  event("Deploying defender");assert(status=="Deploying defender");
  pgr_gym_remote_status("Remote gyms: 7 berries fed",0,false);idle_event("Waiting for a friendly gym within 80m");assert(status=="Waiting for a friendly gym within 80m");
- report_placement("gym-A",987,25,1000);assert(test_event_kind=="gym-placement"&&test_detail==R"({"gym":"gym-A","id":"987","species":25,"at":1000})");
- note_placed(987,"gym-A",1000);assert(already_placed(987,"gym-A",1000));
- assert(!already_placed(987,"gym-B",1000)&&!already_placed(987,"gym-A",2000));
  // Exercise the real typed transport permission gate before poll fixtures.
  test_transport = {};
  test_transport.sample = test_sample;
