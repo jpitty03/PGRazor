@@ -11189,6 +11189,13 @@
         "purpose": "EggListAdapter.CreateView prologue (stack setup only)"
       }
     },
+    "batch_purify_cpp": {
+      "pokemon_get_shadow_rva": {
+        "kind": "rva",
+        "value": "188046568",
+        "purpose": "PokemonProto.get_Shadow method address (0xB355CE8)"
+      }
+    },
     "batch_showcase_cpp": {
       "get_all_pokestops_rva": {
         "kind": "rva",

@@ -168,8 +168,40 @@ void open_game(){
  require(!game.all.is_static&&!game.nearest.is_static&&!game.best.is_static&&!game.fits.is_static&&
          !game.enter.is_static&&!game.limit.is_static&&game.active.is_static&&game.fort_id.is_static,
          "Showcase service method static/instance mismatch");
- game.buddy=resolve("Niantic.Holoholo","IBuddyService");require(bool(game.buddy),"Buddy service unavailable");
+ try{game.buddy=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");}catch(const Failure&){game.buddy.reset();}
  game.service=std::move(svc);game.open=true;
+}
+
+uint64_t buddy_id_from_object(void *o){
+ if(!o)return 0;
+ void *k=klass(o);
+ for(const char *name:{"BuddyPokemonId","id_"}){
+  void *f=find_field(k,name);if(!f)continue;
+  if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))!="System.UInt64")continue;
+  uint64_t id=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&id);if(id)return id;
+ }
+ for(const char *name:{"get_BuddyPokemonId","get_Id"}){
+  void *m=find_method(k,name,0);if(!m)continue;
+  if(typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(m))!="System.UInt64")continue;
+  void *v=invoke(m,o);if(v){uint64_t id=boxed<uint64_t>(v,"System.UInt64");if(id)return id;}
+ }
+ return 0;
+}
+uint64_t active_buddy_id(){
+ if(!game.buddy)return 0;
+ try{
+  void *service=game.buddy.get(),*k=klass(service);
+  if(void *has=find_method(k,"get_HasBuddy",0)){
+   void *value=invoke(has,service);
+   if(!boxed<bool>(value,"System.Boolean"))return 0;
+  }
+  for(const char *name:{"get_Pokemon","get_BuddyPokemon"}){
+   if(void *m=find_method(k,name,0)){
+    Root pokemon(invoke(m,service));uint64_t id=buddy_id_from_object(pokemon.get());if(id)return id;
+   }
+  }
+  return buddy_id_from_object(service);
+ }catch(const Failure&){return 0;}
 }
 
 // --- Permission / events ------------------------------------------------------------------------
@@ -275,8 +307,7 @@ Facts gather(void *pokemon){
   void *contest_id=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(contest_info,contest_id_field,&contest_id);
   f.entered=!string(contest_id).empty();
  }
- uint64_t id=f.id;void *args[]={&id};
- f.buddy=boxed<bool>(invoke(find_method(klass(game.buddy.get()),"GetIsBuddy",1),game.buddy.get(),args),"System.Boolean");
+ f.buddy=f.id&&active_buddy_id()==f.id;
  f.restricted=restricted.count(f.id)!=0;
  return f;
 }
