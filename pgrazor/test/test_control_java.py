@@ -210,6 +210,11 @@ public final class ShinyScanner {
 public final class ShinyGate {
  static void marks(String detail){}
 }''',
+    'dev/pgrazor/AreaRing.java': '''package dev.pgrazor;
+public final class AreaRing {
+ static void show(String detail){}
+ static void scooped(String detail){}
+}''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
  public static boolean active(){return false;}

@@ -80,7 +80,7 @@ final class SettingsPanel {
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
         quickSpinSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
         batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch;
-    private Button autoBallTarget, berryPriority;
+    private Button autoBallTarget, berryPriority, areaCatch;
     // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
     private LinearLayout transferKeepIvRow;
     private SeekBar transferKeepIvSlider;
@@ -613,6 +613,12 @@ final class SettingsPanel {
         autoThrowMapSwitch = switchRow(autoC, "Catch on map (tap Pokémon)");
         autoThrowMapSwitch.setChecked(Control.autoThrowOnMap());
         autoThrowMapSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoThrowOnMap())return; Control.setAutoThrowOnMap(checked); host.refresh(); });
+        areaCatch = button(areaCatchLabel()); autoC.addView(areaCatch);
+        areaCatch.setOnClickListener(v -> {
+            int[] radii=Control.AREA_CATCH_RADII;int next=radii[0];
+            for(int i=0;i<radii.length;i++)if(radii[i]==Control.areaCatch()){next=radii[(i+1)%radii.length];break;}
+            Control.setAreaCatch(next); host.refresh(); });
+        caption(autoC, "Area catch: a tap also catches Pokémon around it.");
         quickBallStatus = caption(autoC, "");
 
         LinearLayout berryC = group(page, "Berries"); summaryGated.add((View)berryC.getParent());
@@ -622,6 +628,8 @@ final class SettingsPanel {
         berryPriority = button("Berry priority: "+BerryPriorityPicker.summary()); berryC.addView(berryPriority);
         berryPriority.setOnClickListener(v -> berryPicker.show());
     }
+
+    private static String areaCatchLabel(){int m=Control.areaCatch();return "Area catch: "+(m==0?"Off":m+" m");}
 
     /**
      * "Keep IV at or above" row: the label and a number field on one line, the 0..100 slider under
@@ -1605,6 +1613,7 @@ final class SettingsPanel {
         autoThrowSwitch.setChecked(Control.autoThrow());
         autoThrowMapSwitch.setChecked(Control.autoThrowOnMap());
         autoThrowMapSwitch.setEnabled(Control.autoThrow());
+        set(areaCatch,areaCatchLabel());areaCatch.setEnabled(Control.autoThrow()&&Control.autoThrowOnMap());
         set(ivCatchMode,"Encounter: "+IV_MODES[Control.ivCatchMode()]);ivCatchMode.setEnabled(Control.quickBallConfigured());
         set(ivOwnedMode,"Pokémon stats screen: "+IV_MODES[Control.ivOwnedMode()]);ivOwnedMode.setEnabled(Control.quickBallConfigured());
         set(storageIv,"Pokémon storage list: "+IV_MODES[Control.storageIvMode()]);

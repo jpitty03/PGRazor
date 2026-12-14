@@ -1,5 +1,5 @@
 // Map taps: Catch on map (map_auto_throw_controller.inc + map_auto_throw_game.inc) and Block non-shiny
-// (shiny_gate.inc), both on the one MapPokemon.OnTap hook. Unity owner thread only; encounter_host.cpp
+// (shiny_gate.inc) and Area catch (area_catch.inc), all on the one MapPokemon.OnTap hook. Unity owner thread only; encounter_host.cpp
 // ticks it every frame through map_auto_throw.h. The il2cpp helpers and the capture/berry primitives
 // are the same .inc files auto_raid.cpp uses, each file with its own copy and its own boot binding.
 #include "map_auto_throw.h"
@@ -60,8 +60,10 @@ void live_catch_record(void* response,void* target,const char* kind=nullptr){
 }
 
 #include "map_auto_throw_controller.inc"
+void area_queue(void* tapped);  // area_catch.inc
 #include "map_auto_throw_game.inc"
 #include "shiny_gate.inc"
+#include "area_catch.inc"
 
 }  // namespace
 
@@ -83,6 +85,7 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
         {const auto p=map_permission();if(map_mode_on(p)||gate_on(p))map_install_hook();}
         if(map_hook_ready)try{shiny_gate_tick(tid,blocked);}catch(const Failure& f){gate_event("failed",f.where);}
         map_ghost_tick();
+        if(map_hook_ready)area_tick(tid);else area_taps.clear();
         step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
     }catch(const Failure& f){map_block_all(f.where);}catch(...){map_block_all("Unexpected native failure; not retried");}
 }
@@ -98,6 +101,6 @@ void* pgr_map_auto_throw_target(){
 }
 void pgr_map_auto_throw_stop(){
     if(owner!=uint64_t(gettid()))return;
-    map_gate=false;gate_live=false;gate_checks.clear();gate_marks.clear();map_block_all("Runtime stopped; no retry");
+    map_gate=false;gate_live=false;gate_checks.clear();gate_marks.clear();area_taps.clear();map_block_all("Runtime stopped; no retry");
     if(!busy)map_prune();
 }

@@ -162,6 +162,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto ball target", "Catch chance target used by Auto ball.");
         put(DESCRIPTIONS, "Auto throw", "Throw automatically using your ball, berry and throw settings.");
         put(DESCRIPTIONS, "Catch on map (tap Pokémon)", "Catch a tapped wild, lure or incense Pokémon without opening it.");
+        put(DESCRIPTIONS, "Area catch", "Tapping a Pokémon also catches every Pokémon around it.");
         put(DESCRIPTIONS, "Catch berries & overlay", "Use berries automatically and show the berry picker overlay.");
         put(DESCRIPTIONS, "Berry priority", "Choose the berry order for automatic catching.");
         put(DESCRIPTIONS, "Transfer new catches", "Transfer new catches below the IV cutoff after the catch summary.");

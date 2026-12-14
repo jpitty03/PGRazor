@@ -96,6 +96,9 @@ int main(){
  {const auto c6=pgr_parse_catch_chance("C6|0|0|75|0|0|1|0|1|0|1");assert(c6.valid&&c6.nonshiny_block&&c6.autothrow&&c6.onmap&&!c6.preview);
   assert(!pgr_parse_catch_chance("C6|0|0|75|0|0|0|0|0|1|0").nonshiny_block);
   for(const char *bad:{"C6|0|0|75|0|0|0|0|0|1","C6|0|0|75|0|0|0|0|0|1|2","C6|0|0|75|0|0|0|0|0|1|1|0"})assert(!pgr_parse_catch_chance(bad).valid);}
+ {const auto c7=pgr_parse_catch_chance("C7|0|0|75|0|0|1|0|1|0|1|30");assert(c7.valid&&c7.nonshiny_block&&c7.onmap&&c7.area_m==30);
+  assert(pgr_parse_catch_chance("C7|0|0|75|0|0|1|0|1|0|0|0").area_m==0&&pgr_parse_catch_chance("C6|0|0|75|0|0|1|0|1|0|1").area_m==0);
+  for(const char *bad:{"C7|0|0|75|0|0|1|0|1|0|1","C7|0|0|75|0|0|1|0|1|0|1|101","C7|0|0|75|0|0|1|0|1|0|1|-1","C7|0|0|75|0|0|1|0|1|0|1|30|0"})assert(!pgr_parse_catch_chance(bad).valid);}
  for(const char *bad:{"C2|1|1|75|0","C2|1|1|75|0|2","C2|1|1|75|0|1x","C2|1|1|0|0|1","C2|1|2|75|0|1","C1|1|1|75|","C9|1|1|75|0|1"})assert(!pgr_parse_catch_chance(bad).valid);
  boot.runtime.gchandle_new=reinterpret_cast<void*>(root_new);boot.runtime.gchandle_get_target=reinterpret_cast<void*>(root_get);boot.runtime.gchandle_free=reinterpret_cast<void*>(root_free);
  boot.runtime.object_get_class=reinterpret_cast<void*>(object_class);boot.runtime.object_unbox=reinterpret_cast<void*>(object_unbox);
