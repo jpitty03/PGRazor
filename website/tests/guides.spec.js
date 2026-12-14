@@ -32,7 +32,7 @@ test('feature guides have unique destinations and useful instructions', async ({
   const ids = featureGuides.map(guide => guide.id);
   expect(new Set(ids).size).toBe(ids.length);
   expect(ids).toEqual(expect.arrayContaining([
-    'gym-slotter', 'batch-evolution', 'buddy-emotion', 'vgp-plus',
+    'gym-slotter', 'batch-evolution', 'buddy-emotion', 'autopilot',
     'world-map', 'event-boxes', 'inventory-cleanup',
   ]));
   await page.goto('./?guide=all');
@@ -81,6 +81,15 @@ test('unknown guide offers a route back to the guide index', async ({ page }) =>
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
   await page.locator('main a[href$="?guide=all"]').first().click();
   await expect(page).toHaveURL(/\?guide=all$/);
+});
+
+test('renamed guides keep their old links', async ({ page }) => {
+  for (const old of ['vgp-plus', 'virtual-go-plus']) {
+    await page.goto(`./?guide=${old}`);
+    await expect(page.getByRole('heading', { level: 1, name: 'Autopilot' })).toBeVisible();
+  }
+  await page.goto('./?guide=shundo-sniper');
+  await expect(page.getByRole('heading', { level: 1, name: /Shiny Sniper/ })).toBeVisible();
 });
 
 test('guide search narrows results and recovers from no matches', async ({ page }) => {
