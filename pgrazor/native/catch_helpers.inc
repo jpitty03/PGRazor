@@ -5,7 +5,7 @@ int32_t g_berry_success=0, g_berry_no_stock=0, g_berry_active_exists=0;
 // constructing a wild-encounter berry RPC. Its own continuation updates inventory.
 bool real_ensure_berry_ready() {
     void* gui=resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController");
-    require_map_method(gui,"bvps",0,"Niantic.Holoholo.Encounter.IEncounterInteractionState");
+    require_map_method(gui,"bvpy",0,"Niantic.Holoholo.Encounter.IEncounterInteractionState");
     void* interaction=resolve_class("Niantic.Holoholo.Encounter","EncounterInteractionState");
     require_map_method(interaction,"get_ActiveBerry",0,"Holoholo.Rpc.Item");
     require_map_method(interaction,"set_ActiveBerry",1,"System.Void","Holoholo.Rpc.Item");
