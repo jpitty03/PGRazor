@@ -227,6 +227,95 @@ const MapTapAdapter& map_tap_adapter(){
         map_real_poll_encounter,map_real_active_berry,map_real_berry,map_real_poll_berry,map_real_value,map_real_ball,
         map_real_capture,map_real_poll_capture,map_real_remove,map_real_transfer,map_real_get_scale,map_real_set_scale};return adapter;
 }
+// Android's long-press time. Past the upper bound the finger-down is too old to belong to this tap.
+constexpr int64_t map_hold_ms=400,map_hold_max_ms=10000;
+// The Pokemon last held open, so encounter Auto throw leaves it to the player (pgr_map_held_encounter).
+Root map_held;int64_t map_held_at=0;
+// Hold feedback: the Pokemon a finger is pressing, taken from its TapGesture (the game's map tap is that
+// gesture's Tapped subscriber, MapPokemon.OnTap). Held long enough, the Pokemon grows and Java vibrates, and
+// lifting then opens the encounter. TapGesture.isActive drops when the finger lifts or slides off.
+struct MapPress{Root gesture,pokemon;int64_t since=0;bool ready=false,scaled=false;float scale[3]{};};
+MapPress map_press;
+void* map_tapped_f=nullptr;void* map_active_f=nullptr;void* map_pokemon_base=nullptr;
+using MapTouchFn=void(*)(void*,void*,void*);
+MapTouchFn map_touch_original=nullptr;
+constexpr float map_hold_grow=1.3f;
+void map_press_end(){
+    if(map_press.scaled)try{map_real_set_scale(map_press.pokemon.get(),map_press.scale);}catch(...){}
+    map_press=MapPress{};
+}
+bool map_is_pokemon(void* obj){return obj&&fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(map_pokemon_base,obj_klass(obj));}
+// The map Pokemon behind a TapGesture's Tapped subscriber. The game subscribes MapPokemon.OnTap through a
+// generic closure (<>c__DisplayClass8_0`1 on MuMu, 0.441.2), so a closure is searched one level deep for the
+// delegate field whose target is the Pokemon; the field found is kept per closure class.
+std::unordered_map<void*,void*> map_closure_handler;
+void* map_tap_owner(void* target){
+    if(!target||map_is_pokemon(target))return target;
+    void* k=obj_klass(target);
+    auto known=map_closure_handler.find(k);
+    if(known!=map_closure_handler.end()){
+        if(!known->second)return nullptr;
+        void* handler=read_field_val<void*>(target,known->second);
+        void* owner_obj=handler?call_obj(handler,"get_Target"):nullptr;
+        return map_is_pokemon(owner_obj)?owner_obj:nullptr;
+    }
+    if(klass_name_of(k).find("DisplayClass")==std::string::npos){map_closure_handler[k]=nullptr;return nullptr;}
+    auto get_fields=fn<void*(*)(void*,void**)>(exp_sym("class_get_fields"));
+    auto get_flags=fn<int(*)(void*)>(boot.meta.field_get_flags);
+    auto get_type=fn<void*(*)(void*)>(boot.meta.field_get_type);
+    void* delegate_k=resolve_class("System","Delegate");
+    void* found=nullptr;void* result=nullptr;void* iter=nullptr;
+    while(void* f=get_fields(k,&iter)){
+        if(get_flags(f)&0x10)continue;  // static
+        const std::string type=type_name_of(get_type(f));
+        if(type.rfind("System.EventHandler",0)!=0&&type.rfind("System.Action",0)!=0)continue;
+        void* handler=read_field_val<void*>(target,f);
+        if(!handler||!fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(delegate_k,obj_klass(handler)))continue;
+        void* owner_obj=call_obj(handler,"get_Target");
+        if(map_is_pokemon(owner_obj)){found=f;result=owner_obj;break;}
+    }
+    // Only a found field is remembered: a closure seen first on another gesture may still lead to a Pokemon.
+    if(found)map_closure_handler[k]=found;
+    return result;
+}
+void map_touch_hook(void* self,void* touch,void* method){
+    map_touch_original(self,touch,method);
+    if(owner!=uint64_t(gettid())||!map_tapped_f)return;
+    try{
+        if(!map_mode_on(map_permission()))return;
+        void* invoker=read_field_val<void*>(self,map_tapped_f);if(!invoker)return;
+        void* target=map_tap_owner(call_obj(invoker,"get_Target"));if(!target)return;
+        map_press_end();
+        map_press.gesture=Root(self);map_press.pokemon=Root(target);map_press.since=clock_ms();
+    }catch(...){}  // no feedback for this touch; the tap itself is unaffected
+}
+void map_press_tick(){
+    if(!map_press.gesture)return;
+    void* gesture=map_press.gesture.get();void* pokemon=map_press.pokemon.get();
+    bool pressed=false;
+    try{pressed=gesture&&pokemon&&unity_obj_alive(gesture)&&unity_obj_alive(pokemon)&&read_field_val<bool>(gesture,map_active_f);}catch(...){}
+    if(!pressed){map_press_end();return;}
+    if(map_press.ready||clock_ms()-map_press.since<map_hold_ms)return;
+    map_press.ready=true;
+    try{
+        if(map_real_get_scale(pokemon,map_press.scale)){
+            const float big[3]={map_press.scale[0]*map_hold_grow,map_press.scale[1]*map_hold_grow,map_press.scale[2]*map_hold_grow};
+            map_real_set_scale(pokemon,big);map_press.scaled=true;
+        }
+    }catch(...){}
+    map_event("hold-ready","Release to open the encounter");
+}
+void map_install_touch_hook(){
+    void* gesture=resolve_class("TouchScript.Gestures","TapGesture");
+    map_tapped_f=find_field_by_name_checked(gesture,"tappedInvoker");
+    map_active_f=find_field_by_name_checked(gesture,"isActive","System.Boolean");
+    map_pokemon_base=resolve_class("Niantic.Holoholo.Map","MapPokemon");
+    void* method=require_map_method(gesture,"touchBegan",1,"System.Void","TouchScript.TouchPoint");
+    void* code=nullptr;std::memcpy(&code,method,sizeof(code));
+    auto api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));
+    PgrMetaCodeQuery query{1,sizeof(query),code,16,nullptr,0,0};require(api&&api->validate_code(&query)==0,"code validation failed");
+    require(pgrazor_hook(code,reinterpret_cast<void*>(map_touch_hook),reinterpret_cast<void**>(&map_touch_original))==0&&map_touch_original,"hook unavailable");
+}
 void map_tap_hook(void* self,void* sender,void* event,void* method){
     if(owner==uint64_t(gettid())&&!map_hook_frame&&!busy&&!(pgr_auto_raid_busy&&pgr_auto_raid_busy())){
         struct Guard{Guard(){map_hook_frame=true;}~Guard(){map_hook_frame=false;}} guard;
@@ -234,15 +323,28 @@ void map_tap_hook(void* self,void* sender,void* event,void* method){
             // Block non-shiny looks only at the player's own taps (the game passes its gesture and event;
             // automations pass neither).
             if((sender||event)&&shiny_gate_hold(self))return;
-            const bool vgp_busy=map_vgp_busy(),command_free=map_command_free();
-            // A tap during a VGP+ request waits for it instead of opening the encounter.
-            const size_t before=map_tap_count();
-            if(map_tap_consume(self,map_gate&&map_hook_ready&&command_free,vgp_busy)){
-                // Area catch: a tap that started a catch also takes the Pokemon around it.
-                if(map_tap_count()>before)area_queue(self);
-                return;
+            // Tap and hold: the game reports the tap when the finger lifts. A player's tap held this long
+            // opens the game's own encounter instead of catching on the map.
+            // The press feedback decides when it saw this Pokemon pressed, so lifting after it opens, and only
+            // then; otherwise the finger-down time from Java does.
+            const int64_t held=(sender||event)&&pgr_touch_held_ms?pgr_touch_held_ms():-1;
+            const bool pressed=(sender||event)&&map_press.pokemon&&map_press.pokemon.get()==self;
+            const bool ready=pressed&&map_press.ready;
+            if(pressed)map_press_end();
+            if(pressed?ready:(held>=map_hold_ms&&held<=map_hold_max_ms)){
+                if(map_mode_on(map_permission()))map_event("held",ready?"Held; opening the encounter":"Held "+std::to_string(held)+" ms; opening the encounter");
+                map_held=Root(self);map_held_at=clock_ms();
+            }else{
+                const bool vgp_busy=map_vgp_busy(),command_free=map_command_free();
+                // A tap during a VGP+ request waits for it instead of opening the encounter.
+                const size_t before=map_tap_count();
+                if(map_tap_consume(self,map_gate&&map_hook_ready&&command_free,vgp_busy)){
+                    // Area catch: a tap that started a catch also takes the Pokemon around it.
+                    if(map_tap_count()>before)area_queue(self);
+                    return;
+                }
+                if(map_mode_on(map_permission()))map_event("fallback",!map_gate?"Another automation owns the game":!command_free?"Another automation command is active":"Unsupported Pokemon type, cooldown, or map not ready");
             }
-            if(map_mode_on(map_permission()))map_event("fallback",!map_gate?"Another automation owns the game":!command_free?"Another automation command is active":"Unsupported Pokemon type, cooldown, or map not ready");
         }
         catch(const Failure& f){map_event("fallback",f.where);if(map_tap_catching())return;}
         catch(...){map_event("fallback","Map tap unavailable; normal encounter retained");if(map_tap_catching())return;}
@@ -317,4 +419,6 @@ void map_install_hook(){
     // Without it, caught Pokemon can come back for a while; catching works the same.
     try{map_install_init_hook();}catch(const Failure& f){map_event("spawn-hook",f.where);}
     map_install_place_hook<0>();map_install_place_hook<1>();map_install_place_hook<2>();
+    // Without it a hold still opens the encounter; there is just no feedback before lifting.
+    try{map_install_touch_hook();}catch(const Failure& f){map_tapped_f=nullptr;map_event("hold-hook",f.where);}
 }

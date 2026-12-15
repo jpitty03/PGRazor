@@ -31,6 +31,7 @@ extern int pgrazor_hook(void*,void*,void**);
 #include <set>
 #include <string>
 #include <time.h>
+#include <unordered_map>
 #include <unistd.h>
 #include <vector>
 
@@ -43,6 +44,8 @@ extern "C" bool pgr_auto_raid_busy() __attribute__((weak));
 // radius_spin.cpp: takes a player's PokéStop tap for Area spin (true: spun there, not opened). Weak: not in every build.
 extern "C" bool pgr_radius_spin_tap(void* stop) __attribute__((weak));
 extern "C" bool pgr_radius_spin_wants_hook() __attribute__((weak));  // Quick spin alone needs the hook too
+// jni_core.cpp: how long the finger behind the reported tap was held (-1 unknown). Weak: absent in host fixtures.
+extern "C" int64_t pgr_touch_held_ms() __attribute__((weak));
 
 namespace {
 
@@ -197,6 +200,15 @@ void rewards_flush(){
 
 }  // namespace
 
+// auto_raid.cpp: true once for the encounter of a Pokemon held open on the map within the last minute; Auto
+// throw leaves that encounter to the player. Owner thread only; the root is released either way.
+extern "C" bool pgr_map_held_encounter(void* pokemon){
+    if(!boot_ready||owner!=uint64_t(gettid())||!map_held)return false;
+    const bool match=pokemon&&map_held.get()==pokemon&&clock_ms()-map_held_at<=60000;
+    map_held.reset();
+    return match;
+}
+
 // auto_raid.cpp: Auto throw's Rocket and Max catches use the same transfer hand-off as map catches.
 extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid){
     if(!boot_ready||owner!=uint64_t(gettid()))return 0;
@@ -215,6 +227,7 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
         {const auto p=map_permission();if(map_mode_on(p)||gate_on(p)||(p.coherent&&p.config.spin_m>0)||(pgr_radius_spin_wants_hook&&pgr_radius_spin_wants_hook()))map_install_hook();}
         if(map_hook_ready)try{shiny_gate_tick(tid,blocked);}catch(const Failure& f){gate_event("failed",f.where);}
         map_ghost_tick();
+        if(map_hook_ready)map_press_tick();
         if(map_hook_ready)area_tick(tid);else area_taps.clear();
         step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
         rewards_flush();

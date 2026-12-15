@@ -160,6 +160,10 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     // A reward Pokemon collected from a menu (Go Pass, research) is thrown by hand. Ending that
     // encounter directly, as finish_manual_throw does, skips the game's own ending; with another
     // reward still waiting, the screen it returned to stopped responding (MuMu, 2026-11-13).
+    // Tap and hold on the map opens an encounter for the player to throw in.
+    if(!manual_throw.attempts&&pgr_map_held_encounter&&pgr_map_held_encounter(manual_throw.pokemon.get())){
+        manual_throw.blocked=true;throw_event("manual","Held open on the map: throw by hand");return;
+    }
     if(!manual_throw.attempts&&obj_class_name(manual_throw.pokemon.get())=="QuestMapPokemon"){
         manual_throw.blocked=true;throw_event("manual","Reward Pokemon: throw by hand; Auto Throw skips these");return;
     }

@@ -1816,6 +1816,7 @@ public final class Control {
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 long caughtAt=android.os.SystemClock.elapsedRealtime();
                 String phase=result.optString("phase");
+                if("hold-ready".equals(phase)){Pad p=pad;if(p!=null)p.holdReady();}
                 if("not-caught".equals(phase)&&result.optString("message").contains("No supported balls"))phase="no-balls";
                 mapCatchStatus.event(result.optString("encounterId"),phase,result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){

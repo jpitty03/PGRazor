@@ -154,6 +154,7 @@ Root service(void *contract){
 // --- Batch ---------------------------------------------------------------------------------
 constexpr int64_t kResultTimeoutMs=12000,kGapMs=300,kTapStaleMs=30000;  // taps wait while a batch runs
 constexpr size_t kMaxStops=100,kMaxTaps=4;
+constexpr int64_t kBagFullMs=60000;  // after an InventoryFull answer, taps open the stop instead
 constexpr int64_t kNoPermissionMs=10000;  // a batch without a usable snapshot this long stops
 struct Target {Root stop;Fort fort;double from_player=0;bool in_range=false;};
 struct Batch {
@@ -170,6 +171,7 @@ bool spin_on=false;       // the last tick's permission: Area spin on and the ga
 bool show_rewards=false;  // the last usable permission's Show rewards
 int64_t unusable_since=0;
 int64_t failed_until=0;   // after an error, taps go back to the game for a while
+int64_t bag_full_until=0; // the server said the bag is full: taps open stops for a while
 constexpr int64_t kFailureBackoffMs=60000;
 
 // FortSearchProto -> FortSearchOutProto through the game's typed RPC handler, closed once per batch.
@@ -386,7 +388,7 @@ void read_result(uint64_t tid){
    if(n<=0)batch.rewards.add(got);  // no bubbles for this spin: it goes in the pop-up
    const int64_t deadline=field<int64_t>(response.get(),"CooldownComplete","System.Int64");
    if(deadline>wall_ms()&&deadline-wall_ms()<=24LL*60*60*1000){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
-  }else{++batch.refused;batch.reasons[words]++;}
+  }else{++batch.refused;batch.reasons[words]++;if(words=="InventoryFull")bag_full_until=clock_ms()+kBagFullMs;}
   event(describe(t)+": "+words);
  }
  batch.promise.reset();batch.sent=0;++batch.next;batch.wait_until=clock_ms()+kGapMs;
@@ -470,6 +472,10 @@ extern "C" bool pgr_radius_spin_tap(void *stop){
    const bool range=place_flag(stop,pgr_shared_meta::H_VGP_M_RANGE,false),cooling=place_flag(stop,pgr_shared_meta::H_VGP_M_COOLING,true);
    event(std::string("tap left to the game: ")+(!range?"out of range":cooling?"already spun":"Team GO Rocket or unreadable"));return false;
   }
+  // A full bag: a spin gives nothing, so the stop opens as usual (the game's own screen says why).
+  bool full=clock_ms()<bag_full_until;
+  if(!full){try{Root bag=service(cls("Niantic.Holoholo.Services","IItemBagService"));full=bag&&unbox<bool>(call(bag.get(),"get_IsFull"));}catch(const Failure&){}}
+  if(full){event("tap left to the game: bag full");return false;}
   Tap tap;tap.stop=Root(stop);tap.ms=clock_ms();taps.push_back(std::move(tap));return true;
  }catch(...){return false;}
 }

@@ -596,6 +596,8 @@ public final class Pad {
         ThreeFingerWatcher(Context context){super(context);setClickable(false);setFocusable(false);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         @Override public boolean dispatchTouchEvent(MotionEvent e){
             int action=e.getActionMasked();
+            // Map catch's tap and hold measures from here: this view sees each touch before the game does.
+            if(action==MotionEvent.ACTION_DOWN)NativeCore.noteTouchDown(e.getEventTime());
             if(!overlaysHidden||(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_POINTER_DOWN))return false;
             if(e.getPointerCount()>=3){unhide();return false;}
             int index=e.getActionIndex();
@@ -610,6 +612,11 @@ public final class Pad {
             return false;
         }
         private void unhide(){java.util.Arrays.fill(times,0);post(()->setOverlaysHidden(false));}
+    }
+    /** Catch on map's tap and hold: a held Pokémon now opens on release. Follows the system touch-feedback setting. */
+    void holdReady(){
+        final View view=unhideWatcher;
+        if(view!=null)view.post(()->{if(!closed)view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);});
     }
     /** A ground tap must never silently replace a planned route. */
     void confirmStopRoute() {
