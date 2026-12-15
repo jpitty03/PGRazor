@@ -29,8 +29,9 @@ public final class EzDailies {
     public static final int ALL = (1 << Step.values().length) - 1;
     /** The order the steps run and are listed in (bits stay by declaration, so saved choices keep their meaning). */
     public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.STAMP, Step.LEADER, Step.ROUTE};
-    /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb. */
-    private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8;
+    /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb; 16 cycles through the tagged buddies. */
+    private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16;
+    public static final String DEFAULT_BUDDY_TAG = "buddy";
     private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
 
     private static final Object LOCK = new Object();
@@ -44,9 +45,21 @@ public final class EzDailies {
     private static long routeBegan;
     private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
     private static String message = "Not running";
+    private static boolean buddyCycle;
+    private static String buddyTag = DEFAULT_BUDDY_TAG;
     private static final String[] results = new String[Step.values().length];
 
     public static int steps() { synchronized (LOCK) { return steps; } }
+    /** Buddy hearts also swaps through each Pokémon with {@link #buddyTag()}, up to 20 swaps. */
+    public static boolean buddyCycle() { synchronized (LOCK) { return buddyCycle; } }
+    public static String buddyTag() { synchronized (LOCK) { return buddyTag; } }
+    public static void setBuddyCycle(boolean on) { synchronized (LOCK) { buddyCycle = on; } Control.saveSettings(); }
+    /** Throws IllegalArgumentException with a message for the user when the tag is not usable. */
+    public static void setBuddyTag(String tag) {
+        String clean = GymAutomationPreferences.normalizedTag(tag);
+        synchronized (LOCK) { buddyTag = clean; }
+        Control.saveSettings();
+    }
     public static boolean running() { synchronized (LOCK) { return running; } }
     /** True while the Team Leader training step runs. */
     public static boolean trainingRunning() { synchronized (LOCK) { return running && current == Step.LEADER.ordinal(); } }
@@ -68,6 +81,9 @@ public final class EzDailies {
             catch (NumberFormatException invalid) { steps = ALL; }
             doneDay = p.getProperty("ezDailiesDay", "");
             try { doneMask = Integer.parseInt(p.getProperty("ezDailiesDone", "0")) & ALL; } catch (NumberFormatException invalid) { doneMask = 0; }
+            buddyCycle = Boolean.parseBoolean(p.getProperty("ezBuddyCycle", "false"));
+            try { buddyTag = GymAutomationPreferences.normalizedTag(p.getProperty("ezBuddyTag", DEFAULT_BUDDY_TAG)); }
+            catch (IllegalArgumentException invalid) { buddyTag = DEFAULT_BUDDY_TAG; }
         }
     }
     public static void write(Properties p) {
@@ -75,6 +91,8 @@ public final class EzDailies {
             p.setProperty("ezDailiesSteps", String.valueOf(steps));
             p.setProperty("ezDailiesDay", doneDay);
             p.setProperty("ezDailiesDone", String.valueOf(doneMask));
+            p.setProperty("ezBuddyCycle", String.valueOf(buddyCycle));
+            p.setProperty("ezBuddyTag", buddyTag);
         }
     }
 
@@ -129,8 +147,10 @@ public final class EzDailies {
             if (!running || current < 0 || !started) return null;
             Step s = Step.values()[current];
             if (s.nativeStep == 0) return null;
-            return "D1|" + token + "|" + s.nativeStep + "|" + (s == Step.BUDDY ? BUDDY_OPTIONS : 0) + "|"
-                + String.format(Locale.US, "%.6f", Control.currentLatitude()) + "|" + String.format(Locale.US, "%.6f", Control.currentLongitude());
+            boolean cycle = s == Step.BUDDY && buddyCycle;
+            return "D1|" + token + "|" + s.nativeStep + "|" + (s == Step.BUDDY ? BUDDY_OPTIONS | (cycle ? BUDDY_CYCLE : 0) : 0) + "|"
+                + String.format(Locale.US, "%.6f", Control.currentLatitude()) + "|" + String.format(Locale.US, "%.6f", Control.currentLongitude())
+                + (cycle ? "|" + buddyTag : "");
         }
     }
 
@@ -176,7 +196,8 @@ public final class EzDailies {
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
-                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
+                // A buddy cycle spends the game's daily buddy swaps, so a second run waits for tomorrow too.
+                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
                 if (s == Step.ROUTE && !Control.desiredEnabled()) { results[next] = "Skipped: needs Location spoofing"; current = -1; return; }
             }
             step = Step.values()[current]; begin = !started;
