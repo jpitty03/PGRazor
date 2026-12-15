@@ -91,6 +91,30 @@ final class AccountSessions {
         clearApplied();
         context.getSharedPreferences(NOTICE_PREFS,Context.MODE_PRIVATE).edit().putString(NOTICE_KEY,label+" needs a new sign-in. Switch to it and sign in.").commit();
     }
+    /**
+     * The live account's Google sign-in renewal ({email, refresh token}), or null. It is kept in the
+     * encrypted session vault and saved/restored with the account on every switch. Never logged.
+     */
+    static String[] savedGoogle(){
+        try{byte[] plain=googleVault(vault->vault.read(AccountSessionTransaction.GOOGLE));if(plain==null)return null;
+            try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(plain))){
+                if(in.readInt()!=1)return null;String email=in.readUTF(),token=in.readUTF();
+                return email.isEmpty()||token.isEmpty()?null:new String[]{email,token};
+            }
+        }catch(Exception unreadable){return null;}
+    }
+    static void saveGoogle(String email,String token) throws IOException {
+        java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+        try(java.io.DataOutputStream out=new java.io.DataOutputStream(buffer)){out.writeInt(1);out.writeUTF(email);out.writeUTF(token);}
+        googleVault(vault->{vault.save(AccountSessionTransaction.GOOGLE,buffer.toByteArray());return null;});
+    }
+    static void clearGoogle(){try{googleVault(vault->{vault.delete(AccountSessionTransaction.GOOGLE);return null;});}catch(Exception ignored){}}
+    private interface VaultStep{byte[] run(AccountSessionVault vault) throws IOException;}
+    private static byte[] googleVault(VaultStep step) throws IOException {
+        Context context=Control.application();
+        File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
+        try(RandomAccessFile lock=new RandomAccessFile(lockFile,"rw");FileLock held=acquire(lock)){return step.run(new AccountSessionVault(context));}
+    }
     static String takeNotice(){
         Context context=Control.application();if(context==null)return "";
         android.content.SharedPreferences prefs=context.getSharedPreferences(NOTICE_PREFS,Context.MODE_PRIVATE);

@@ -111,6 +111,18 @@ public final class GameBridgeDispatch {
         if(stopping)helper.shutdown(); // late dispatch mirrors inactive JS hook: cancel, never begin
         helper.signIn(activity,consumer);
     }
+    /**
+     * The game's silent Google sign-in (cold start after its Google token expired). True when a saved
+     * Google sign-in is being renewed and the consumer will be called; false runs the game's own.
+     */
+    public static boolean silentSignIn(Activity activity,Object consumer){
+        try{
+            GameGoogleSignIn helper;
+            synchronized(LOCK){if(closed)return false;helper=GOOGLE.value;}
+            if(helper==null)helper=lazy(GOOGLE,GameGoogleSignIn::create,GameGoogleSignIn::shutdown);
+            return helper!=null&&helper.silentSignIn(consumer);
+        }catch(Throwable failure){once(16,"Silent sign-in helper unavailable");return false;}
+    }
     public static boolean locationPermission(String permission){
         try{GameLocationPermissions helper=permissions();
             boolean override=helper!=null&&helper.locationPermission(permission);
