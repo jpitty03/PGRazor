@@ -191,7 +191,9 @@ int map_real_transfer(void* raw_response,uint64_t tid){
     const int rc=aux->transfer(response.get(),bag.get(),tid,2500,&out);
     if(rc==PGR_VX_OK)return 0;
     if(rc!=PGR_VX_SUCCESS)return -1;
-    auto tr=transport();int keep_all=0;if(!tr||tr->get_bool(35,&keep_all)!=0)keep_all=1;
+    // Map taps follow the main transfer rules: Keep all's button is on the catch screen, which a map tap
+    // never opens. Unreadable settings still keep the Pokemon.
+    auto tr=transport();int keep_all=0;if(!tr||tr->get_bool(35,&keep_all)!=0)keep_all=1;else keep_all=0;
     if(pgr_research_transfer_caught(out.caught_id,response.h,bag.h,out.pokemon_handle,out.gm_handle,tid,keep_all==1?1:0)){
         response.h=0;bag.h=0;return 1;
     }

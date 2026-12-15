@@ -644,7 +644,10 @@ public final class Control {
     public static boolean transferOverlayEnabled(){return transferOverlayEnabled;}
     public static void setTransferOverlayEnabled(boolean value){
         if(value==transferOverlayEnabled)return;
-        transferOverlayEnabled=value;saveSettings();event("transfer-overlay",value?"ON":"OFF");
+        transferOverlayEnabled=value;
+        // Keep all is only shown by its button, so hiding the button turns it off too.
+        if(!value&&transferKeepAll){transferKeepAll=false;invalidateQuickBallOutcome();}
+        saveSettings();event("transfer-overlay",value?"ON":"OFF");
     }
     public static boolean transferOverlayVisible(){return transferOverlayEnabled&&autoTransferEnabled&&catchScreenVisible()&&backendReady&&connected();}
     /**
@@ -1515,6 +1518,7 @@ public final class Control {
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
+                if(!transferOverlayEnabled)transferKeepAll=false; // no button, no hidden Keep all
                 boolean[] keepDamaged=new boolean[1];
                 transferKeepSpecies=normalizeKeepSpecies(p.getProperty("transferKeepSpecies",""),keepDamaged);
                 // Fail safe: a corrupt keep list must not let auto transfer drop a species the user meant

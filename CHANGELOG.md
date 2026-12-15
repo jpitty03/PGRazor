@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Improvements & fixes
+
+- **Auto transfer:** Pokémon caught by tapping them on the map now follow your transfer rules instead of Keep all, whose button only shows on the catch screen. Turning off the Keep-all overlay button also turns Keep all off, so it can't stay on unseen.
+
 ## v0.3.24
 
 [Full release notes](docs/releases/v0.3.24.md)
