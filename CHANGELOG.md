@@ -10,6 +10,7 @@
 
 - **Game update:** Supports Pokémon GO 0.441.2.
 - **Auto transfer:** Pokémon caught by tapping them on the map now follow your transfer rules instead of Keep all, whose button only shows on the catch screen. Turning off the Keep-all overlay button also turns Keep all off, so it can't stay on unseen.
+- **Google sign-in:** A browser sign-in is now kept, so when the game asks you to sign in again, PGRazor renews it in the background instead of opening the browser.
 - **Quick spin:** With a full bag, tapping a PokéStop opens it as usual instead of trying a spin that gives nothing.
 
 ## v0.3.24
