@@ -206,7 +206,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
         put(DESCRIPTIONS, "Auto Star Piece", "Use a Star Piece whenever none is active.");
         put(DESCRIPTIONS, "Auto-transfer items", "Trim inventory items down to limits you choose.");
-        put(DESCRIPTIONS, "Smart battling", "Fill teams with counters and swap to the best counter.");
+        put(DESCRIPTIONS, "Smart battling", "Counters, swaps, the better charged attack, and smarter shields and dodges.");
         put(DESCRIPTIONS, "Smart healing", "Heal and revive automatically between battles.");
         put(DESCRIPTIONS, "Heal timing", "Choose when Smart healing runs.");
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
@@ -298,6 +298,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Area spin", "radius spin pokestop stops range nearby");
+        put(SYNONYMS, "Smart battling", "charged attack shield dodge counter swap raid rocket");
         put(SYNONYMS, "Catch speed", "ludicrous turbo fast quick parallel autopilot");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");

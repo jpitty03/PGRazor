@@ -1,3 +1,4 @@
+#include "smart_battle.h"
 #include "dailies.h"
 #include "scene_cache.h"
 #include "dailies_policy.h"
@@ -653,23 +654,43 @@ void fight(void *gui,uint64_t now){
   else if(modal.get()!=session.shield_modal_seen){
    session.shield_modal_seen=modal.get();
    int32_t left=1;if(void *f=h(H_RK_SHIELDS))fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(modal.get(),f,&left);
-   if(left>0){invoke(shield_m,modal.get());++session.shields;diag("shield used ("+std::to_string(left)+" left before)");}
+   // With Smart battling on, a hit worth taking keeps the shield (battle_tactics.h).
+   int verdict=-1;
+   if(left>0){
+    void *displays=found_list(session.found_displays,cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"),false,now,500,1000);
+    void *objs[8]={};int n=0;const size_t count=displays?array_length(displays):0;
+    for(size_t i=0;i<count&&n<8;++i)if(void *c=element(displays,i))if(alive(c))objs[n++]=c;
+    if(n)verdict=pgr_smart_battle_shield(objs,n,left,PGR_TACTICS_TRAINING);
+   }
+   if(left>0&&verdict!=0){invoke(shield_m,modal.get());++session.shields;diag("shield used ("+std::to_string(left)+" left before, smart "+std::to_string(verdict)+")");}
+   else if(left>0)diag("shield kept ("+std::to_string(left)+" left)");
   }
  }
  if(blocked)return;
  if(now-session.charge_ms>=1500){
   void *displays=found_list(session.found_displays,cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"),false,now,500,1000);
   const size_t n=displays?array_length(displays):0;
-  for(size_t i=0;i<n&&i<8;++i){
+  // Every live button with whether it takes a press now; Smart battling picks (battle_tactics.h),
+  // else the first ready one.
+  void *objs[8]={};bool ready[8]={};int count=0,first_ready=-1;
+  for(size_t i=0;i<n&&count<8;++i){
    void *c=element(displays,i);if(!c||!alive(c)||!active_in_hierarchy(c))continue;
-   if(!unbox<bool>(invoke(charged_m,c))||!unbox<bool>(invoke(visible_m,c)))continue;
+   bool can=unbox<bool>(invoke(charged_m,c))&&unbox<bool>(invoke(visible_m,c));
    // Its button must take taps right now (as Auto Rocket checks), else the press does nothing.
-   void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
-   if(!button||!alive(button)||!unbox<bool>(call(button,"IsInteractable")))continue;
-   Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
-   session.charge_display=std::move(keep);session.charge_check=true;
-   if(session.charged<=3)diag("charged attack pressed");
-   return;
+   if(can){void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
+    can=button&&alive(button)&&unbox<bool>(call(button,"IsInteractable"));}
+   objs[count]=c;ready[count]=can;if(can&&first_ready<0)first_ready=count;++count;
+  }
+  if(first_ready>=0){
+   const int smart=pgr_smart_battle_pick_charge(objs,ready,count,PGR_TACTICS_TRAINING);
+   int pick=smart;
+   if(pick==-2||pick>=count||(pick>=0&&!ready[pick]))pick=first_ready;
+   if(pick>=0){
+    Root keep(objs[pick]);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
+    session.charge_display=std::move(keep);session.charge_check=true;
+    if(session.charged<=3)diag("charged attack pressed ("+std::to_string(pick)+" of "+std::to_string(count)+", smart "+std::to_string(smart)+")");
+    return;
+   }
   }
  }
  // Leave the charged attack's own minigame alone for a few seconds: fast taps would cut into it.
@@ -759,6 +780,8 @@ void leader_step(){
  if(session.lstage!=L_BATTLE&&blocking_dialog(heading)){diag("dialog closed: "+heading);finish("error","Stopped: "+(heading.empty()?std::string("the game showed a dialog"):heading));return;}
  if(session.lstage==L_PICK){
   if(now-session.lstage_ms>20000){finish("error","No Team Leaders on the Battle screen");return;}
+  // Just reopened the Battle screen: wait for it, not the leftover list.
+  if(session.last_tap&&now-session.last_tap<8000&&!screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"),true))return;
   Root widgets=objects_of(cls("Niantic.Holoholo.Combat.HubState.Training","NpcTrainerWidget"));const size_t n=array_length(widgets.get());
   for(size_t i=0;i<n&&i<8;++i){
    void *w=element(widgets.get(),i);if(!w||!active_in_hierarchy(w))continue;
@@ -772,6 +795,16 @@ void leader_step(){
   if(now-session.lstage_ms>90000){diag("stuck; open screens: "+open_screens());finish("error","The training battle did not start ("+session.seen+")");return;}
   if(!session.stuck_logged&&now-session.lstage_ms>20000){session.stuck_logged=true;diag("still starting ("+session.seen+"); open screens: "+open_screens());}
   if(press_conversation()){if(session.seen.size()<200)session.seen+="talk ";return;}
+  // A Team Leader list left loaded by an earlier battle (the Battle screen itself closed) takes the
+  // tap and does nothing. Nothing came up and no Battle screen is open: open it and pick again.
+  if(session.seen.empty()&&now-session.lstage_ms>10000&&session.hub_tries<2&&
+     !screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"),true)){
+   diag("challenge did nothing; opening the Battle screen");session.stuck_logged=false;session.last_tap=0;
+   Root spawner=resolve("Niantic.Holoholo.Combat.HubState","ICombatHubSpawner");require(bool(spawner),"Battle hub unavailable");
+   check_permission();void *args[]={nullptr};const bool opened=unbox<bool>(call(spawner.get(),"SpawnCombatHub",1,args));
+   ++session.hub_tries;diag("SpawnCombatHub "+std::to_string(opened));status("running","Opening the Battle screen");
+   leader_stage(L_PICK,now);session.last_tap=now;return;
+  }
   if(session.last_tap&&now-session.last_tap<2000)return;
   if(close_info_cards()){session.last_tap=now;if(session.seen.size()<200)session.seen+="info ";return;}
   if(Root s=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"))){

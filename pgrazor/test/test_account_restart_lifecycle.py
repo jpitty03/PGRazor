@@ -50,7 +50,9 @@ String preferenceName(String id,String scope){return scope;}
 static final String DEFAULT_ID="default";boolean globalSettings(){return false;}boolean globalLocation(){return false;}String mainId(){return DEFAULT_ID;}
 String settingsOwner(String id){return id;}String locationOwner(String id){return id;}void setGlobalSettings(boolean on,boolean loc,String main){}}''',
     'dev/pgrazor/AccountSessions.java': '''package dev.pgrazor; class AccountSessions {
-static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}}''',
+static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}
+static String appliedTarget(){return "";} static void clearApplied(){} static void discardWrong(String id,String label){}
+static String takeNotice(){return "";} static void toast(android.app.Activity a,String t){}}''',
     'dev/pgrazor/AccountRestartActivity.java': '''package dev.pgrazor; class AccountRestartActivity {
 static int launches; static boolean result=true,lastSwitch;
 static boolean launch(android.app.Activity a,boolean s){launches++;lastSwitch=s;return result;}}''',

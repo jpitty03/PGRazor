@@ -308,7 +308,7 @@ void poll(){
   if(session.player_id==session.account){finish("done","OwnCode","That is this account's own code");return;}
   if(cached_friend(session.player_id)){finish("done","AlreadyFriends","Already friends");return;}
   if(request_pending(session.player_id)){finish("done","AlreadySent","Friend request already sent");return;}
-  session.next=clock_ms()+800;session.stage=SEND;return;
+  session.next=clock_ms()+200;session.stage=SEND;return;
  }
  if(session.stage==SEND){
   require(class_name(result.get())=="SendFriendInviteOutProto","Friend request response identity");
