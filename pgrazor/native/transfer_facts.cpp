@@ -44,6 +44,10 @@ extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field
   g_raid_case.store(case_field, std::memory_order_relaxed);
   g_raid_origin.store(origin_field, std::memory_order_release);
 }
+static std::atomic<void *> g_form_field{nullptr};
+extern "C" void pgr_transfer_facts_set_form_costume(void *form_field) {
+  g_form_field.store(form_field, std::memory_order_release);
+}
 extern "C" void pgr_transfer_facts_set_shadow(void *alignment_field, int32_t shadow_value) {
   g_shadow_value.store(shadow_value, std::memory_order_relaxed);
   g_shadow_field.store(alignment_field, std::memory_order_release);
@@ -310,6 +314,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     int32_t art = field_i32(display, g_cfg.f_art);
     int32_t art_asset = field_i32(display, g_cfg.f_art_asset);
     void *background = field_ptr(display, g_cfg.f_background);
+    void *form_field = g_form_field.load(std::memory_order_acquire);
+    const int32_t form = form_field ? field_i32(display, form_field) : 0;
     void *shadow_field = g_shadow_field.load(std::memory_order_acquire);
     const bool shadow = shadow_field && field_i32(display, shadow_field) == g_shadow_value.load(std::memory_order_relaxed);
     void *max_field = g_max_field.load(std::memory_order_acquire);
@@ -336,6 +342,9 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
 
     bool event = count > 0 || limited_event;
     bool costumed = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none;
+    // An event form the game counts as a costume (its Costume value is none), asked after every display read.
+    // A failed ask leaves it uncounted, as before this check existed.
+    if (!costumed && form > 0 && form_field && pgr_form_is_costume(gc_get(gm_root), species, form) == 1) costumed = true;
     bool has_background =
         background != nullptr || art != g_cfg.art_none || art_asset != g_cfg.asset_none;
 

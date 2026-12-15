@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.24
+
+[Full release notes](docs/releases/v0.3.24.md)
 
 ### New features
 
@@ -8,6 +10,7 @@
 
 ### Improvements & fixes
 
+- **Auto transfer:** Keep costume now also keeps event Pokémon whose outfit is a special form, such as the anniversary and balloon Pikachu.
 - **Smart battling:** One set of battle tactics now runs every battle (Team Leader training, Rocket, gyms, raids and Max Battles), using only what fits each. It picks the better charged attack, saves its energy when fast attacks will finish the opponent and fires its strongest attack when about to faint. In Rocket battles and training it baits shields with the cheaper attack and only uses a Protect Shield when it helps; in gyms, raids and Max Battles it only dodges charged attacks that hurt.
 - **Account switching:** If an account's saved sign-in turns out to belong to another account, switching to it no longer keeps landing on that other account. PGRazor clears the bad sign-in and asks you to sign in to it once.
 - **Friends:** Adding friends from the PGRazor pool is about three times faster, and the status no longer reads "Done: Done:".
