@@ -1,21 +1,11 @@
 package dev.pgrazor;
 
 import android.app.Activity;
-import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.RippleDrawable;
 import android.view.*;
 import android.widget.*;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Locale;
 
-/**
- * Compact vertical icon+text quick menu toggled by the R launcher (PGSharp-style).
- * Icons are the shared {@link MenuIcon} glyphs, also used by the settings home screen. Theme and the
- * walking-speed caption follow {@link Control}; map/autowalk/location actions are delegated
- * to the host through {@link Listener} so map handling is never duplicated here.
- */
+/** The launcher's adaptive shortcut grid and optional labeled list share the same actions and stable IDs. */
 public final class QuickMenu {
     public interface Listener {
         void onMap();
@@ -29,35 +19,58 @@ public final class QuickMenu {
         void onTeleport();
         void onAccounts();
         void onSettings();
+        void onCustomizeMenu();
         /** Asks to hide every PGRazor overlay (three fingers on screen show them again). */
         void onHideOverlays();
     }
 
-    static final int MAP = MenuIcon.MAP, WALK = MenuIcon.WALK, AUTOWALK = MenuIcon.AUTOWALK, FEEDS = MenuIcon.FEEDS, FAVORITES = MenuIcon.FAVORITES, TELEPORT = MenuIcon.TELEPORT,
-        ACCOUNTS = MenuIcon.ACCOUNTS, SETTINGS = MenuIcon.SETTINGS, EVENTS = MenuIcon.EVENTS, AUTOMATION = MenuIcon.AUTOMATION, HIDE = MenuIcon.HIDE, ROUTES = MenuIcon.ROUTES, RESEARCH = MenuIcon.RESEARCH;
+    // Ordinals are the persisted visibility bits. Append new actions immediately before SETTINGS.
+    enum Entry {
+        MAP("Map",MenuIcon.MAP),
+        WALK("Walking speed",MenuIcon.WALK,true),
+        AUTOWALK("Autowalk",MenuIcon.AUTOWALK,true),
+        ROUTES("In-game Routes",MenuIcon.ROUTES,true),
+        FEEDS("Feeds",MenuIcon.FEEDS),
+        FAVORITES("Favorites",MenuIcon.FAVORITES),
+        HOTSPOTS("Hotspots",MenuIcon.HOTSPOTS,true),
+        TELEPORT("Teleport",MenuIcon.TELEPORT,true),
+        ACCOUNTS("Switch account",MenuIcon.ACCOUNTS),
+        EVENTS("Events",MenuIcon.EVENTS),
+        AUTOMATION("Automation",MenuIcon.AUTOMATION),
+        RESEARCH("Research",MenuIcon.RESEARCH),
+        HIDE("Hide overlay",MenuIcon.HIDE),
+        CATCH("Auto throw",MenuIcon.CATCH),
+        MAP_TAP("Game map tap",MenuIcon.MAP_TAP,true),
+        GIFTS("Send & Open Gifts",MenuIcon.GIFTS),
+        SHINY("Catch only shinies",MenuIcon.SHINY),
+        TRANSFER("Transfer catches",MenuIcon.TRANSFER),
+        PIP("Mini window",MenuIcon.PIP),
+        SETTINGS("Settings",MenuIcon.SETTINGS);
 
-    // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
-    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Catch only shinies", "Transfer catches", "Mini window"};
-    private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
-    /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
-    private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
-    private boolean dimmed;
+        final String name;
+        final int icon;
+        final boolean travel;
+        Entry(String name,int icon){this(name,icon,false);}
+        Entry(String name,int icon,boolean travel){this.name=name;this.icon=icon;this.travel=travel;}
+    }
+    static final Entry[] CUSTOMIZABLE=java.util.Arrays.copyOf(Entry.values(),Entry.SETTINGS.ordinal());
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
-    private final List<View> rows = new ArrayList<>();
-    private final List<Integer> visibilityBits = new ArrayList<>();
-    private int appliedHidden = -1;
-    private int[] appliedOrder;
+    private static final String[] TAP_SHORT = {"Off", "Walk", "Jump", "Both"};
+    private static final int CARD_WIDTH=244, INSET=6, CELL_MIN=52;
     private final Activity activity;
     private final Listener listener;
     private final View anchor;
     private final FrameLayout root;
-    private final LinearLayout card;
+    private final LinearLayout panel,card;
+    private final TextView gridChoice,listChoice,editChoice;
     private final ScrollView viewport;
-    private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
-    private final List<TextView> rowLabels = new ArrayList<>();
-    private final List<MenuIcon> rowIcons = new ArrayList<>();
-    private final List<Boolean> rowEnabled = new ArrayList<>();
-    private static final int CARD_WIDTH = 208;
+    private final Shortcut[] entries=new Shortcut[CUSTOMIZABLE.length+1];
+    private Shortcut walk,autoThrow,mapTap,shiny,transfer,automation;
+    private boolean labels,inlineValue;
+    private int hidden=-1,columns;
+    private int[] order;
+    private double speed=Double.NaN;
+    private static final int LIST_WIDTH = 208;
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.anchor = anchor; this.listener = listener;
@@ -67,50 +80,38 @@ public final class QuickMenu {
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
-        card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
-        card.setDividerDrawable(SettingsUi.hairline(activity));
-        card.setDividerPadding(dp(12));
-        // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
-        row(MAP, "Map", true, listener::onMap, 1);
-        LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
-        row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
-        row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
-        row(FEEDS, "Feeds", true, listener::onFeeds, 16);
-        row(FAVORITES, "Favorites", true, listener::onFavorites, 32);
-        row(MAP, "Hotspots", true, listener::onHotspots, 64);
-        row(TELEPORT, "Teleport", true, listener::onTeleport, 128);
-        row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256);
-        row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
-        row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
-        row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
-        row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096);
-        LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
-            Control.setAutoThrow(!Control.autoThrow()); updateControls();
-        }, AUTO_THROW_BIT);
-        autoThrowLabel = (TextView) throwRow.getChildAt(1);
-        LinearLayout tapRow = (LinearLayout) row(MAP, "Game map tap", true, () -> {
-            Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
-        }, MAP_TAP_BIT);
-        mapTapLabel = (TextView) tapRow.getChildAt(1);
-        row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
-        // The VGP+ "Catch only shinies" option; it stays open like the other toggles.
-        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Only shinies", true, () -> {
-            SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
-        }, SHINY_ONLY_BIT);
-        shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
-        // The Pokémon & Transfer "Transfer new catches" switch (not item cleanup); it stays open like the other toggles.
-        LinearLayout transferRow = (LinearLayout) row(MenuIcon.BAG, "Transfer catches", true, () -> {
-            Control.setAutoTransferEnabled(!Control.autoTransferEnabled()); updateControls();
-        }, AUTO_TRANSFER_BIT);
-        autoTransferLabel = (TextView) transferRow.getChildAt(1);
-        // The game in Android's picture-in-picture window; its expand button brings it back.
-        row(MenuIcon.PIP, "Mini window", true, () -> { hide(); PipMode.enter(activity); }, PIP_BIT);
-        row(SETTINGS, "Settings", true, listener::onSettings, 0);
-        arrange();
+        card.setPadding(dp(INSET),dp(INSET),dp(INSET),dp(INSET));
+        add(Entry.MAP,listener::onMap);
+        walk=add(Entry.WALK,()->listener.onCycleWalkSpeed());
+        add(Entry.AUTOWALK,listener::onAutoWalk);
+        add(Entry.ROUTES,listener::onGameRoutes);
+        add(Entry.FEEDS,listener::onFeeds);
+        add(Entry.FAVORITES,listener::onFavorites);
+        add(Entry.HOTSPOTS,listener::onHotspots);
+        add(Entry.TELEPORT,listener::onTeleport);
+        add(Entry.ACCOUNTS,listener::onAccounts);
+        add(Entry.EVENTS,()->dev.pgrazor.events.EventPanel.showSelector(activity,Control.darkTheme()));
+        automation=add(Entry.AUTOMATION,()->AutomationPanel.show(activity));
+        add(Entry.RESEARCH,()->ResearchSettings.show(activity));
+        add(Entry.HIDE,listener::onHideOverlays);
+        autoThrow=add(Entry.CATCH,()->Control.setAutoThrow(!Control.autoThrow()));
+        mapTap=add(Entry.MAP_TAP,()->Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length));
+        add(Entry.GIFTS,()->GiftBatchDialog.show(activity));
+        shiny=add(Entry.SHINY,()->SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()));
+        transfer=add(Entry.TRANSFER,()->Control.setAutoTransferEnabled(!Control.autoTransferEnabled()));
+        add(Entry.PIP,()->PipMode.enter(activity));
+        add(Entry.SETTINGS,listener::onSettings);
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
-        viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(CARD_WIDTH),-2));
+        viewport.setElevation(dp(10));viewport.setClipToOutline(true);
+        panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout modes=new LinearLayout(activity);modes.setPadding(dp(INSET),dp(INSET),dp(INSET),0);
+        gridChoice=choice(modes,"Grid","Compact icon grid",()->selectLayout(false));
+        listChoice=choice(modes,"List","List with names",()->selectLayout(true));
+        editChoice=choice(modes,"Edit","Edit shortcuts",()->{hide();listener.onCustomizeMenu();});
+        panel.addView(modes,new LinearLayout.LayoutParams(-1,-2));
+        panel.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        viewport.addView(panel,new ScrollView.LayoutParams(-1,-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(dp(Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
 
@@ -119,92 +120,177 @@ public final class QuickMenu {
         applyTheme();
     }
 
-    private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
-        LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(12), dp(4), dp(14), dp(4));
-        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
-        r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        TextView t = new TextView(activity); t.setText(label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
-        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (kind == WALK) {
-            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
+    private TextView choice(LinearLayout row,String name,String description,Runnable click){
+        TextView item=SettingsUi.text(activity,name,13,SettingsUi.ink());
+        item.setGravity(Gravity.CENTER);item.setTypeface(SettingsUi.medium());item.setMinHeight(dp(48));
+        item.setFocusable(true);item.setContentDescription(description);item.setOnClickListener(v->click.run());
+        row.addView(item,new LinearLayout.LayoutParams(0,-2,1f));return item;
+    }
+    private void selectLayout(boolean list){
+        if(Control.quickMenuLabels()==list)return;
+        Control.setQuickMenuLabels(list);
+        position();
+    }
+    private void styleChoice(TextView item,boolean selected){
+        item.setSelected(selected);
+        item.setTextColor(selected?SettingsUi.accent():SettingsUi.ink());
+        item.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,selected?SettingsUi.accentSoft():0,10)));
+    }
+    private void styleChoices(){
+        boolean list=Control.quickMenuLabels();
+        styleChoice(gridChoice,!list);styleChoice(listChoice,list);styleChoice(editChoice,false);
+    }
+
+    private Shortcut add(Entry entry,Runnable action){
+        return entries[entry.ordinal()]=new Shortcut(entry,action);
+    }
+
+    private final class Shortcut extends LinearLayout {
+        final MenuIcon icon;
+        final TextView title,value;
+        final int bit;
+        final boolean travel;
+        final String name;
+        boolean active;
+        String detail="",shortText="";
+
+        Shortcut(Entry entry,Runnable action){
+            super(activity);name=entry.name;travel=entry.travel;
+            bit=entry==Entry.SETTINGS?0:1<<entry.ordinal();
+            icon=new MenuIcon(activity,entry.icon);addView(icon);
+            title=SettingsUi.text(activity,name,14,SettingsUi.ink());title.setTypeface(SettingsUi.medium());addView(title);
+            value=SettingsUi.text(activity,"",11,SettingsUi.muted());value.setTypeface(SettingsUi.medium());addView(value);
+            setFocusable(true);setContentDescription(bit==0?"Settings. Hold to customize shortcuts.":name);
+            setOnLongClickListener(v->{
+                if(bit==0){hide();listener.onCustomizeMenu();return true;}
+                Toast.makeText(activity,getContentDescription(),Toast.LENGTH_SHORT).show();return true;
+            });
+            setOnClickListener(v->{
+                if(travel&&!Control.desiredEnabled()){
+                    Toast.makeText(activity,Control.NEEDS_SPOOFING,Toast.LENGTH_SHORT).show();return;
+                }
+                boolean stay=this==walk||this==autoThrow||this==mapTap||this==shiny||this==transfer;
+                if(!stay)hide();
+                action.run();
+                if(stay)updateControls();
+            });
         }
-        if (enabled && action != null) {
-            r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
-            r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
+
+        void layoutMode(){
+            setOrientation(labels?HORIZONTAL:VERTICAL);setGravity(labels?Gravity.CENTER_VERTICAL:Gravity.CENTER);
+            setMinimumHeight(dp(labels?48:56));
+            int side=dp(labels?10:1);setPadding(side,dp(4),side,dp(4));
+            int size=dp(labels?22:26);icon.setLayoutParams(new LayoutParams(size,size));
+            title.setVisibility(labels?VISIBLE:GONE);title.setPadding(dp(10),0,dp(4),0);
+            title.setLayoutParams(new LayoutParams(0,-2,1f));
+            value.setTextSize(labels?12:11);value.setGravity(Gravity.CENTER);
+            value.setIncludeFontPadding(false);value.setPadding(0,labels?0:dp(2),0,0);
+            value.setMaxWidth(dp(labels?86:56));
+            render();
         }
-        rows.add(r); visibilityBits.add(visibilityBit);
-        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
-        return r;
+
+        void toggleState(boolean on){state(on?"On":"Off",on?"On":"Off",on);}
+        void state(String text,String compact,boolean on){
+            if(active==on&&detail.equals(text)&&shortText.equals(compact))return;
+            active=on;detail=text;shortText=compact;
+            setContentDescription(text.isEmpty()?name:name+", "+text);
+            render();
+            if(isShowing())schedulePosition();
+        }
+        void render(){
+            title.setText(inlineValue&&!detail.isEmpty()?name+" · "+detail:name);
+            value.setText(labels?detail:shortText);value.setVisibility(inlineValue||value.length()==0?GONE:VISIBLE);
+            title.setTextColor(SettingsUi.ink());value.setTextColor(active?SettingsUi.accent():SettingsUi.muted());
+            icon.accent=true;icon.invalidate();
+            int fill=active?SettingsUi.accentSoft():bit==0?SettingsUi.raised():android.graphics.Color.TRANSPARENT;
+            setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,fill,12)));
+        }
     }
 
-    private void onWalk() {
-        listener.onCycleWalkSpeed();
-        updateWalk();
-        // Keep the menu open so the user can keep cycling the speed quickly.
-    }
-    private void updateWalk() {
-        if (walkLabel == null) return;
-        String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
-        if (!text.contentEquals(walkLabel.getText())) walkLabel.setText(text);
-    }
-
-    private void updateControls() {
-        boolean dim=!Control.desiredEnabled();
-        if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
-        String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
-        String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
-        String shinies = "Only shinies: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
-        String transfer = "Transfer catches: " + (Control.autoTransferEnabled() ? "On" : "Off");
-        boolean changed = !throwing.contentEquals(autoThrowLabel.getText()) || !tapping.contentEquals(mapTapLabel.getText()) || !shinies.contentEquals(shinyOnlyLabel.getText())
-            || !transfer.contentEquals(autoTransferLabel.getText());
-        if(!transfer.contentEquals(autoTransferLabel.getText()))autoTransferLabel.setText(transfer);
-        if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
-        if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
-        if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
-        if(changed && isShowing())card.post(this::position);
+    private void updateControls(){
+        boolean allowed=Control.desiredEnabled();
+        for(Shortcut item:entries)if(item.travel)item.setAlpha(allowed?1f:.48f);
+        double kmh=Control.engine.speedKmh;
+        if(Double.compare(speed,kmh)!=0){
+            speed=kmh;String number=String.format(Locale.US,"%.1f",kmh);
+            walk.state(number+" km/h",number,false);
+        }
+        autoThrow.toggleState(Control.autoThrow());
+        int mode=Control.mapTapMode();
+        mapTap.state(MAP_TAP_LABELS[mode],TAP_SHORT[mode],mode!=0);
+        shiny.toggleState(SmartCatchSettings.shinyOnly());
+        transfer.toggleState(Control.autoTransferEnabled());
     }
 
-    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
-    private boolean arrange() {
-        int[] order=Control.quickMenuOrder();
-        if(java.util.Arrays.equals(order,appliedOrder))return false;
-        appliedOrder=order;
+    private void arrange(int width){
+        boolean list=Control.quickMenuLabels();
+        int cols=UiViewportPolicy.menuColumns(width-2*dp(INSET),dp(CELL_MIN),list);
+        int mask=Control.quickMenuHidden();
+        int[] saved=Control.quickMenuOrder();
+        boolean inline=list&&width<dp(206*activity.getResources().getConfiguration().fontScale);
+        if(inline==inlineValue&&cols==columns&&list==labels&&mask==hidden&&java.util.Arrays.equals(saved,order))return;
+        styleChoices();
+        inlineValue=inline;
+        labels=list;columns=cols;hidden=mask;order=saved;
+        for(int i=0;i<card.getChildCount();i++)((LinearLayout)card.getChildAt(i)).removeAllViews();
         card.removeAllViews();
-        for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
-        card.addView(rows.get(CUSTOMIZABLE.length));
-        return true;
+        LinearLayout line=null;
+        for(int i=0;i<=order.length;i++){
+            Shortcut item=entries[i==order.length?CUSTOMIZABLE.length:order[i]];
+            if((mask&item.bit)!=0)continue;
+            if(line==null||line.getChildCount()==cols){
+                line=new LinearLayout(activity);line.setGravity(Gravity.CENTER_VERTICAL);line.setWeightSum(cols);
+                card.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            }
+            item.layoutMode();
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1f);
+            lp.setMargins(dp(1),dp(1),dp(1),dp(1));line.addView(item,lp);
+        }
+        viewport.scrollTo(0,0);
     }
 
-    private void updateVisibility() {
-        if(arrange()&&isShowing())card.post(this::position);
-        int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
-        appliedHidden=hidden;
-        for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
-        if(isShowing())card.post(this::position);
+    private void alignCaptions(){
+        if(labels)return;
+        for(int i=0;i<card.getChildCount();i++){
+            LinearLayout line=(LinearLayout)card.getChildAt(i);
+            boolean captions=false;
+            for(int j=0;j<line.getChildCount();j++)if(((Shortcut)line.getChildAt(j)).value.length()>0)captions=true;
+            for(int j=0;j<line.getChildCount();j++){
+                TextView text=((Shortcut)line.getChildAt(j)).value;
+                if(text.length()==0)text.setVisibility(captions?View.INVISIBLE:View.GONE);
+            }
+        }
     }
-    public void onRefresh() { if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
+
+    private final Runnable reposition=this::position;
+    private void schedulePosition(){card.removeCallbacks(reposition);card.post(reposition);}
+    public void onRefresh(){
+        if(!isShowing())return;
+        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels())schedulePosition();
+        updateControls();
+    }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
     public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
     public void toggle() { if (isShowing()) hide(); else show(); }
-    public void hide() { root.setVisibility(View.GONE); }
+    public void hide() { card.removeCallbacks(reposition);root.setVisibility(View.GONE); }
     public void show() {
-        updateVisibility();
-        updateWalk();
         updateControls();
-        root.setVisibility(View.VISIBLE); root.bringToFront();
-        card.post(this::position);
+        root.setVisibility(View.VISIBLE);root.bringToFront();
+        schedulePosition();
     }
     private void position() {
-        if(root.getWidth()<=0||root.getHeight()<=0)return;
+        if(!isShowing()||root.getWidth()<=0||root.getHeight()<=0)return;
         android.graphics.Rect safe=UiViewport.bounds(root);
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int width=UiViewportPolicy.menuExtent(dp(CARD_WIDTH),safe.width(),scale);
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int height=UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale);
+        int desired=Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH;
+        int width=UiViewportPolicy.menuExtent(dp(desired),safe.width(),scale);
+        arrange(width);
+        alignCaptions();
+        panel.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        // Keep some of the game visible and let the viewport scroll the rest; it is a menu, not a sheet.
+        int height=Math.min(UiViewportPolicy.menuExtent(panel.getMeasuredHeight(),safe.height(),scale),
+            Math.max(1,Math.round(safe.height()*0.82f/scale)));
         ViewGroup.LayoutParams lp=viewport.getLayoutParams();
         if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
         int cw=Math.round(width*scale),ch=Math.round(height*scale),gap=dp(8);
@@ -219,13 +305,10 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        card.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
-        card.setDividerDrawable(SettingsUi.hairline(activity));
-        for (int i = 0; i < rowLabels.size(); i++) {
-            rowLabels.get(i).setTextColor(rowEnabled.get(i) ? SettingsUi.ink() : SettingsUi.muted());
-            rowIcons.get(i).invalidate();
-        }
-        if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
+        styleChoices();
+        viewport.setBackground(SettingsUi.cardBackground(activity));
+        for(Shortcut item:entries)item.render();
+        if(isShowing())schedulePosition();
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }

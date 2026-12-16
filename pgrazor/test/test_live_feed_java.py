@@ -47,9 +47,15 @@ class LiveFeedJavaTests(unittest.TestCase):
         """A new menu entry must not make every settings export fail (v0.3.19)."""
         source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
         count = lambda name: int(re.search(r'QUICK_MENU_ENTRIES=(\d+);', source(name)).group(1))
-        names = re.search(r'CUSTOMIZABLE = \{(.*?)\};', source('QuickMenu.java'), re.S).group(1)
+        menu = source('QuickMenu.java')
+        names = re.search(r'enum Entry\s*\{(.*?);', menu, re.S).group(1)
+        ids = re.findall(r'^\s*([A-Z_]+)\("', names, re.M)
+        self.assertEqual(ids[-1], 'SETTINGS')
+        self.assertEqual(ids[:19], 'MAP WALK AUTOWALK ROUTES FEEDS FAVORITES HOTSPOTS TELEPORT ACCOUNTS '
+                         'EVENTS AUTOMATION RESEARCH HIDE CATCH MAP_TAP GIFTS SHINY TRANSFER PIP'.split())
+        self.assertCountEqual(ids, re.findall(r'add\(Entry\.([A-Z_]+),', menu))
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
-        self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
+        self.assertEqual(len(ids) - 1, count('Control.java'))
 
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""

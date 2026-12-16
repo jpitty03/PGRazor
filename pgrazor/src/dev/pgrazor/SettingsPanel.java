@@ -47,7 +47,7 @@ final class SettingsPanel {
     private SettingsUi.Dot homeDot;
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
-    private Switch darkSwitch;
+    private Switch darkSwitch,quickLabelsSwitch;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -113,6 +113,8 @@ final class SettingsPanel {
     private final View[] quickMenuRows=new View[QuickMenu.CUSTOMIZABLE.length];
     private final java.util.List<View> quickMenuGrips=new java.util.ArrayList<>();
     private LinearLayout quickMenuList;
+    private int displayPage;
+    private View quickMenuGroup;
     private DragReorder quickMenuDrag;
     private final CheckBox[] rocketChoices=new CheckBox[3];
     private final CheckBox[] battleChoices=new CheckBox[10];
@@ -300,8 +302,9 @@ final class SettingsPanel {
         LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(72));
         row.setPadding(dp(14),dp(12),dp(10),dp(12));row.setClickable(true);row.setFocusable(true);
         row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(activity)));
-        LinearLayout tile=new LinearLayout(activity);tile.setGravity(Gravity.CENTER);tile.setBackground(SettingsUi.rounded(activity,SettingsUi.accentSoft(),10));
+        LinearLayout tile=new LinearLayout(activity);tile.setGravity(Gravity.CENTER);
         MenuIcon glyph=new MenuIcon(activity,icon);glyph.accent=true;tile.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
+        themeTile(glyph);
         row.addView(tile,new LinearLayout.LayoutParams(dp(40),dp(40)));
         LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(dp(12),0,0,0);
         TextView name=text(label,(int)SettingsUi.TYPE_BODY,ink());name.setTypeface(SettingsUi.medium());name.setLineSpacing(0,1.2f);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(name);
@@ -1007,7 +1010,16 @@ final class SettingsPanel {
         launch(events, "Go Wild November 2026", () -> dev.pgrazor.events.EventPanel.showGoWild(activity, Control.darkTheme()));
     }
 
+    private void themeTile(MenuIcon icon){
+        int wash=(icon.tint()&0x00ffffff)|0x1f000000;
+        ((View)icon.getParent()).setBackground(SettingsUi.rounded(activity,wash,10));
+        icon.invalidate();
+    }
+
+    void customizeMenu(){jumpTo(displayPage,quickMenuGroup);}
+
     private void buildDisplayPage() {
+        displayPage=pages.size();
         LinearLayout page = page(MenuIcon.SETTINGS, "Display & Performance");
         LinearLayout look = group(page, "Interface");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
@@ -1039,14 +1051,22 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
+        quickMenuGroup=(View)menu.getParent().getParent();
+        quickLabelsSwitch=switchRow(menu,"Show quick menu as a labeled list");
+        quickLabelsSwitch.setChecked(Control.quickMenuLabels());
+        quickLabelsSwitch.setOnCheckedChangeListener((v,on)->{if(on!=Control.quickMenuLabels())Control.setQuickMenuLabels(on);});
+        caption(menu,"Hold the Settings gear to come back here. Hold any other icon to see its name. Drag the handles below to reorder shortcuts, or uncheck one to hide it. Settings always stays available.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
             final int bit=1<<i;
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
-            DragReorder.Grip grip=new DragReorder.Grip(activity,QuickMenu.CUSTOMIZABLE[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
-            CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            QuickMenu.Entry entry=QuickMenu.CUSTOMIZABLE[i];
+            DragReorder.Grip grip=new DragReorder.Grip(activity,entry.name);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
+            CheckBox box=new CheckBox(activity);box.setText(entry.name);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            MenuIcon icon=new MenuIcon(activity,entry.icon);icon.accent=true;
+            LinearLayout.LayoutParams iconParams=new LinearLayout.LayoutParams(dp(22),dp(22));iconParams.rightMargin=dp(12);
+            row.addView(icon,iconParams);
             box.setChecked(Control.quickMenuVisible(bit));quickMenuChoices[i]=box;quickMenuRows[i]=row;quickMenuGrips.add(grip);
             box.setOnClickListener(v->{Control.setQuickMenuVisible(bit,box.isChecked());host.refresh();});
         }
@@ -1354,12 +1374,13 @@ final class SettingsPanel {
         if(updateRow!=null){updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,SettingsUi.accentSoft(),12)));refreshUpdate();}
         for(RowList rows:rowLists)rows.setDividerDrawable(SettingsUi.hairline(activity));
         for(View grip:quickMenuGrips)grip.invalidate();
+        for(View row:quickMenuRows)if(row!=null)row.invalidate();
         for(TextView name:homeNames){name.setTextColor(ink());name.setTypeface(SettingsUi.medium());}
         for(TextView summary:pageSummaries)summary.setTextColor(muted());
         if(searchBar!=null)searchBar.setBackground(SettingsUi.fieldBackground(activity));
         if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
         if(homeDot!=null)homeDot.setColor(telemetryColor());
-        for(MenuIcon icon:homeIcons)icon.invalidate();
+        for(MenuIcon icon:homeIcons)themeTile(icon);
         if(backIcon!=null)backIcon.invalidate();
         if(closeIcon!=null)closeIcon.invalidate();
         if(themeIcon!=null){themeIcon.setContentDescription(Control.darkTheme()?"Switch to light theme":"Switch to dark theme");themeIcon.invalidate();}
@@ -1418,6 +1439,7 @@ final class SettingsPanel {
         Updater.check(activity);
         refreshHome();
         darkSwitch.setChecked(Control.darkTheme());
+        quickLabelsSwitch.setChecked(Control.quickMenuLabels());
         refreshLocationStatus();
         refreshDiagnostics();
         refreshSummaryVisibility();
