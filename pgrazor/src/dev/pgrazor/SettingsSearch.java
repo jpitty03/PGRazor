@@ -242,7 +242,6 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
         put(DESCRIPTIONS, "Shiny Sniper (Experimental)", "Teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
-        put(DESCRIPTIONS, "Daily Incense Session", "Walk a 15- or 30-minute incense session at 10.5 km/h.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
         put(DESCRIPTIONS, "Halloween 2026", "Event preferences for Halloween 2026.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Event preferences for GO Wild Area 2026.");
@@ -281,7 +280,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Auto Rocket", "team go rocket grunt leader shadow invasion battle");
         put(SYNONYMS, "Auto Max", "max battle dynamax gigantamax power spot powerspot max particles mp station");
         put(SYNONYMS, "Auto Gym", "gym battle attack defender place team coins");
-        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak");
+        put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
         put(SYNONYMS, "Auto ball", "ball pokeball great ultra catch rate");

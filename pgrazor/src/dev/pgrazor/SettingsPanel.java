@@ -1010,7 +1010,6 @@ final class SettingsPanel {
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
-        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));

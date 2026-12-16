@@ -62,8 +62,6 @@ public final class AutomationPanel {
         category(ui, body, "Exploring", recolor);
         task(ui, body, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
-        task(ui, body, holder, recolor, "auto-incense.png", false, "Daily Incense Session*", "Walks a straight line while Daily Adventure Incense is active",
-            OneShotAutomation.incenseRunning(), () -> showIncense(activity));
         category(ui, body, "Gyms, Friends & Pokémon", recolor);
         task(ui, body, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));

@@ -35,6 +35,9 @@
 //          when opened; skipped while the bag already holds a free Raid Pass.
 //   STAMP  IQuestService.CompleteQuest for one completed field research task, only while today's stamp
 //          is still open; other completed tasks stay banked.
+//   INCENSE IPlayerBuffService.ActivateBuffItem(IncenseDailyAdventure), as using it from the bag does
+//          (no prompt), only while IDailyIncenseService.IsUsable. Done once ActiveIncense reads it; the
+//          message ends with the incense's minutes for Java's walk ("... · 15 min").
 // Everything is resolved by name with reflection; no hooks and no UI presses.
 namespace {
 using namespace pgr_shared_meta;
@@ -168,6 +171,8 @@ struct Session {
  std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
  // STAMP
  std::string quest_template;
+ // INCENSE
+ bool incense_sent=false;uint64_t incense_ms=0;
  // LEADER
  int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0,flow_cost=0,flow_polls=0;bool stuck_logged=false,charge_check=false;
  Found found_gui,found_resolve,found_shield,found_displays;bool searched=false;
@@ -643,6 +648,30 @@ void raid_result(int state,Root &value){
  else finish("error","Raid Pass refused: "+label);
 }
 
+// ---- INCENSE ---------------------------------------------------------------------------------------
+void incense_done(void *daily,const char *what){
+ int mins=0;try{mins=get<int32_t>(daily,"get_IncenseLifetimeMins");}catch(const Failure&){}
+ if(mins<=0||mins>60)mins=15;
+ finish("done",std::string(what)+" · "+std::to_string(mins)+" min");
+}
+void incense_step(){
+ Root daily=resolve("Items.PlayerBuffs.Incense","IDailyIncenseService");require(bool(daily),"Daily incense service unavailable");
+ Root buffs=resolve("Niantic.Holoholo.Items","IPlayerBuffService");require(bool(buffs),"Buff service unavailable");
+ const int item=literal(cls("Holoholo.Rpc","Item"),"IncenseDailyAdventure");
+ const int active=get<int32_t>(buffs.get(),"get_ActiveIncense");
+ if(active==item){incense_done(daily.get(),session.incense_sent?"Started":"Already active");return;}
+ if(session.incense_sent){
+  if(clock_ms()-session.incense_ms>15000){finish("error","The incense did not start");return;}
+  session.next=clock_ms()+500;return;
+ }
+ if(!get<bool>(daily.get(),"get_IsUsable")){finish("skipped","No Daily Adventure Incense left today");return;}
+ if(active!=0){finish("skipped","Another incense is active");return;}
+ check_permission();int arg=item;void *args[]={&arg};
+ call(buffs.get(),"ActivateBuffItem",1,args);
+ session.incense_sent=true;session.incense_ms=clock_ms();session.next=clock_ms()+500;
+ status("running","Starting the incense");
+}
+
 // ---- STAMP -----------------------------------------------------------------------------------------
 void stamp_step(){
  Root quests=resolve("Niantic.Holoholo.Quests","IQuestService");require(bool(quests),"Research service unavailable");
@@ -1028,6 +1057,7 @@ void advance(){
   case RAID:raid_step();break;
   case STAMP:stamp_step();break;
   case LEADER:leader_step();break;
+  case INCENSE:incense_step();break;
   default:finish("skipped","Not available yet");break;
  }
 }

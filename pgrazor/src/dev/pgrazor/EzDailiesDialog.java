@@ -30,8 +30,9 @@ public final class EzDailiesDialog {
         "Mega Evolves every rested Mega that's free right now, except those already at Max Level. The last one stays active.",
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
-        "Walks the nearest Route once. Takes a while; do it last.",
+        "Walks the nearest Route once. Takes a while.",
         "Battles a Team Leader once for the daily training reward.",
+        "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
     };
 
     public static void show(Activity activity) {
