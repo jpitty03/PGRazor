@@ -37,6 +37,8 @@ public final class EzDailies {
     private static final Object LOCK = new Object();
     private static int steps = ALL, doneMask;
     private static String doneDay = "";
+    /** Other accounts' "day:mask" for today, by profile id: accounts can share one settings file. */
+    private static final java.util.Map<String, String> otherDone = new java.util.TreeMap<>();
     private static boolean running;
     private static long token = System.currentTimeMillis(), since;
     private static int queue, current = -1;
@@ -79,8 +81,18 @@ public final class EzDailies {
         synchronized (LOCK) {
             try { int n = Integer.parseInt(p.getProperty("ezDailiesSteps", String.valueOf(ALL))); steps = n >= 0 && n <= ALL ? n : ALL; }
             catch (NumberFormatException invalid) { steps = ALL; }
-            doneDay = p.getProperty("ezDailiesDay", "");
-            try { doneMask = Integer.parseInt(p.getProperty("ezDailiesDone", "0")) & ALL; } catch (NumberFormatException invalid) { doneMask = 0; }
+            // "id=day:mask,..." per account. The old unkeyed ezDailiesDay/ezDailiesDone can't say whose it was: dropped.
+            doneDay = ""; doneMask = 0; otherDone.clear();
+            String me = AccountProfiles.currentId(), day = today();
+            for (String entry : p.getProperty("ezDailiesDoneBy", "").split(",")) {
+                int eq = entry.indexOf('='), colon = entry.lastIndexOf(':');
+                if (eq <= 0 || colon <= eq) continue;
+                String id = entry.substring(0, eq), when = entry.substring(eq + 1, colon);
+                if (!when.equals(day)) continue;
+                int mask;
+                try { mask = Integer.parseInt(entry.substring(colon + 1)) & ALL; } catch (NumberFormatException invalid) { continue; }
+                if (id.equals(me)) { doneDay = when; doneMask = mask; } else otherDone.put(id, when + ":" + mask);
+            }
             buddyCycle = Boolean.parseBoolean(p.getProperty("ezBuddyCycle", "false"));
             try { buddyTag = GymAutomationPreferences.normalizedTag(p.getProperty("ezBuddyTag", DEFAULT_BUDDY_TAG)); }
             catch (IllegalArgumentException invalid) { buddyTag = DEFAULT_BUDDY_TAG; }
@@ -89,8 +101,12 @@ public final class EzDailies {
     public static void write(Properties p) {
         synchronized (LOCK) {
             p.setProperty("ezDailiesSteps", String.valueOf(steps));
-            p.setProperty("ezDailiesDay", doneDay);
-            p.setProperty("ezDailiesDone", String.valueOf(doneMask));
+            StringBuilder done = new StringBuilder();
+            String day = today();
+            for (java.util.Map.Entry<String, String> e : otherDone.entrySet())
+                if (e.getValue().startsWith(day + ":")) done.append(done.length() == 0 ? "" : ",").append(e.getKey()).append('=').append(e.getValue());
+            if (day.equals(doneDay) && doneMask != 0) done.append(done.length() == 0 ? "" : ",").append(AccountProfiles.currentId()).append('=').append(doneDay).append(':').append(doneMask);
+            p.setProperty("ezDailiesDoneBy", done.toString());
             p.setProperty("ezBuddyCycle", String.valueOf(buddyCycle));
             p.setProperty("ezBuddyTag", buddyTag);
         }
@@ -138,8 +154,8 @@ public final class EzDailies {
     }
 
     public static void reset() { synchronized (LOCK) { running = false; current = -1; token++; message = "Not running"; } }
-    /** A different game account has its own dailies. */
-    public static void accountChanged() { synchronized (LOCK) { doneDay = ""; doneMask = 0; java.util.Arrays.fill(results, null); } }
+    /** A different game account is coming (after a restart): its done record is kept by account id. */
+    public static void accountChanged() { synchronized (LOCK) { java.util.Arrays.fill(results, null); } }
 
     /** The slot-12 command while a native step runs, else null. */
     public static String config() {

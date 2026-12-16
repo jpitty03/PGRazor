@@ -2,6 +2,7 @@
 #include "evolve_transfer.h"
 #include "evolve_transfer_policy.h"
 #include "game_bindings.h"
+#include "menu_visibility.h"
 #include "pvp_keep.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -113,15 +114,33 @@ Settings settings(bool lists){
  s.valid=true;s.on=allowed&&active&&ready;s.keep_all=keep_all;s.map=map;return s;
 }
 
-constexpr uint64_t kScanMs=5000,kGapMs=1500,kBusyRetryMs=1000,kReleaseMs=15000;
+// The catch path's kept labels (encounter_host.cpp kept_label), for the policy's reason codes.
+std::string kept_label(int code,uint32_t keep_iv){
+ switch(code){
+  case 1:return "Keep All is on";case 4:return "on your keep list";case 8:return "favorite";
+  case 9:return "IV "+std::to_string(pgr_transfer_keep_iv_percent(keep_iv))+"%+";case 10:return "legendary / mythical";case 11:return "shiny";
+  case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
+  case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
+  default:return "could not be checked ("+std::to_string(code)+")";
+ }
+}
+constexpr uint64_t kScanMs=5000,kGapMs=1500,kBusyRetryMs=1000,kReleaseMs=15000,kSettleMs=3000,kFallbackSettleMs=8000;
 struct Fields {size_t id=0,egg=0,hatched=0,species=0,favorite=0,bad=0,fort=0,station=0,component=0,fusion=0,training=0,escrow=0;};
 struct State {
  Root bag,gm,player,buddy;std::string account;void *pokemon_class=nullptr;Fields f;
- pgr_hatch_transfer::Tracker tracker;std::deque<uint64_t> queue;
+ pgr_hatch_transfer::Tracker tracker;std::deque<std::pair<uint64_t,uint64_t>> queue;  // id, when found
  uint64_t next_scan=0,next_action=0,token=0,token_id=0,since=0;int token_species=0;bool done=false,ok=false;
 } st;
 
 void forget(){st.tracker.reset();st.queue.clear();}
+// A hatch waits until the hatch screens and the hatched Pokemon's page are gone: the map controls on top
+// with nothing over them for 3 s, so a page never shows a Pokemon that was already released. Without
+// that observer it waits 8 s after it was found and relies on the map check alone.
+bool settled(uint64_t now,uint64_t found){
+ const int64_t clear=pgr_menu_map_clear_ms();
+ if(clear<0)return now-found>=kFallbackSettleMs;
+ return clear>=int64_t(kSettleMs)&&now-found>=kSettleMs;
+}
 void prepare(){
  if(!st.pokemon_class){
   void *k=cls("Holoholo.Rpc","PokemonProto");Fields f;
@@ -169,11 +188,11 @@ void scan(){
   }
  });
  if(first)note("ready","Watching hatches");
- for(uint64_t id:fresh)if(st.queue.size()<64)st.queue.push_back(id);
+ const uint64_t found=clock_ms();for(uint64_t id:fresh)if(st.queue.size()<64)st.queue.push_back({id,found});
 }
 // One hatched Pokemon: the catch rules, then evolve-before-transfer or the broker release.
 void process(uint64_t id){
- const Settings s=settings(true);if(!s.valid||!s.on){st.queue.push_front(id);return;}
+ const Settings s=settings(true);if(!s.valid||!s.on){st.queue.push_front({id,0});return;}
  void *lookup[]={&id};Root p(call(st.bag.get(),"GetPokemon",1,lookup));
  if(!p||klass(p.get())!=st.pokemon_class||at<uint64_t>(p.get(),st.f.id)!=id)return;  // already gone
  const int species=at<int32_t>(p.get(),st.f.species);
@@ -186,12 +205,12 @@ void process(uint64_t id){
  PgrTransferFactsRequest req{1,sizeof(req),owner,2500,id,p.get(),st.gm.get(),uint32_t(s.protect),0};PgrTransferFactsOut out{};
  if(facts->inspect(&req,&out)!=1||out.species!=species){note("kept","Kept hatch: facts unavailable",species);return;}
  PgrTransferInput input{1,sizeof(input),out.attack,out.defense,out.stamina,out.species,uint32_t(s.protect),out.known,out.flags,0,uint32_t(s.keep.size()),s.keep_iv,s.keep.data()};
- if(const int reason=policy->decide(&input)){note("kept","Kept hatch: rule "+std::to_string(reason),species);return;}
+ if(const int reason=policy->decide(&input)){note("kept","Kept hatch: "+kept_label(reason,s.keep_iv),species);return;}
  char why[128]{};
  if(pgr_level_keep&&pgr_level_keep(p.get(),s.keep_iv,out.species,owner,why,sizeof(why))>0){note("kept",std::string("Kept hatch: ")+why,species);return;}
  if(!pgr_pvp_keep){note("kept","Kept hatch: PvP keep unavailable",species);return;}
  if(pgr_pvp_keep(p.get(),out.attack,out.defense,out.stamina,out.species,owner,why,sizeof(why))>0){note("kept",std::string("Kept hatch: ")+why,species);return;}
- if(!broker->ready()){st.queue.push_front(id);st.next_action=clock_ms()+kBusyRetryMs;return;}
+ if(!broker->ready()){st.queue.push_front({id,0});st.next_action=clock_ms()+kBusyRetryMs;return;}
  PgrTransferExecRequest request{1,sizeof(request),id,0,owner,st.bag.get(),p.get(),input};
  const int evolve=pgr_evolve_transfer_offer(&request,true);
  if(evolve==1){note("queued","Hatch queued to evolve before transfer",species);return;}
@@ -201,7 +220,7 @@ void process(uint64_t id){
  const int rc=broker->submit(&request,&st.token);
  if(!st.token){
   st.token_id=0;
-  if(rc==-2){st.queue.push_front(id);st.next_action=clock_ms()+kBusyRetryMs;return;}  // a catch transfer is running
+  if(rc==-2){st.queue.push_front({id,0});st.next_action=clock_ms()+kBusyRetryMs;return;}  // a catch transfer is running
   note("kept",rc==0?"Kept hatch: transfer rules changed":"Kept hatch: transfer refused",species);return;
  }
  note("requested","Hatch transfer requested",species);
@@ -230,12 +249,12 @@ void pgr_hatch_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metadat
   }
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
   if(!s.map)return;
-  const bool scan_due=now>=st.next_scan,act_due=!st.queue.empty()&&now>=st.next_action&&!pgr_evolve_transfer_busy();
+  const bool scan_due=now>=st.next_scan,act_due=!st.queue.empty()&&now>=st.next_action&&settled(now,st.queue.front().second)&&!pgr_evolve_transfer_busy();
   if(!scan_due&&!act_due)return;  // managed calls only when a read or a release is due
   prepare();
   if(scan_due){st.next_scan=now+kScanMs;scan();}
   if(act_due&&!st.queue.empty()){
-   const uint64_t id=st.queue.front();st.queue.pop_front();st.next_action=now+kGapMs;process(id);
+   const uint64_t id=st.queue.front().first;st.queue.pop_front();st.next_action=now+kGapMs;process(id);
   }
  }catch(const Failure &f){
   st.bag.reset();st.player.reset();st.buddy.reset();st.gm.reset();st.next_scan=now+kScanMs*4;

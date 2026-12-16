@@ -139,7 +139,7 @@ final class SettingsPanel {
     private static void set(TextView view,String value){
         if(view==null)return;
         String text=value==null?"":value;
-        if(!text.contentEquals(view.getText()))view.setText(text);
+        if(!text.contentEquals(NewFeatures.plain(view.getText().toString())))view.setText(text);
     }
     /** A status caption disappears when there is nothing to report instead of leaving a blank strip. */
     private static void status(TextView view,String value){
@@ -315,6 +315,26 @@ final class SettingsPanel {
         captions.add(summary);
         return content;
     }
+    /** Puts the "NEW" chip on each new row, the collapsible card holding it and its home category. */
+    private void markNew(){
+        for(int i=0;i<pages.size();i++)if(markNew(pages.get(i)))addOrb(homeNames.get(i));
+    }
+    private boolean markNew(View view){
+        if(view instanceof ViewGroup){
+            boolean any=false;ViewGroup g=(ViewGroup)view;
+            for(int i=0;i<g.getChildCount();i++)any|=markNew(g.getChildAt(i));
+            Object head=view.getTag(SettingsUi.TAG_SECTION_HEAD);
+            if(any&&head instanceof ViewGroup){ViewGroup h=(ViewGroup)head;for(int i=0;i<h.getChildCount();i++)if(h.getChildAt(i) instanceof TextView){addOrb((TextView)h.getChildAt(i));break;}}
+            return any;
+        }
+        if(!(view instanceof TextView)||view instanceof EditText||view instanceof Switch||captions.contains(view))return false;
+        if(!NewFeatures.matches(((TextView)view).getText()))return false;
+        addOrb((TextView)view);return true;
+    }
+    private void addOrb(TextView t){
+        if(t instanceof SettingsUi.RowButton){((SettingsUi.RowButton)t).markNew();return;}
+        if(!NewFeatures.marked(t.getText()))t.setText(NewFeatures.withChip(t.getText()));
+    }
     /** Shown at the top of a page while some of its groups are hidden because the game has not reported support. */
     private void unavailableNote(LinearLayout owner,boolean needsBall){
         TextView note=caption(owner,"Some settings here are not available yet.");
@@ -433,6 +453,7 @@ final class SettingsPanel {
         buildDisplayPage();
         buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
         homeTarget=null;
+        markNew();
         results = new LinearLayout(activity); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
 
         // Closing the full-screen settings panel simply returns to the game (or the quick menu on the next tap).
@@ -1247,7 +1268,7 @@ final class SettingsPanel {
     }
 
     private void registerSearch(String raw,String group,String category,int pageIndex,View target){
-        String name=SettingsSearch.cleanName(raw);
+        String name=SettingsSearch.cleanName(NewFeatures.plain(raw).trim());
         if(name.isEmpty())return;
         String key=pageIndex+"|"+name.toLowerCase(Locale.ROOT);
         if(!searchSeen.add(key))return;

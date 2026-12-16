@@ -120,6 +120,7 @@ struct Record {
   int atk, def, sta;
   PgrPvpBest pvp;  // ranks to show; all 0 = none
   bool background;  // shows the "Background" badge row
+  int32_t family;   // encounter Pokemon's family for the candy row; 0 = none
   uint64_t panel_until, panel_next;  // re-place the panel until then (the screen is still laying out)
   bool outline_created;
   bool outline_enabled;  // snapshotted enabled state (restore target)
@@ -804,7 +805,7 @@ void render(Record &r, bool enabled, Ctx &c) {
     if (ph != nullptr && ph->available()) {
       void *obj = refresh_durable(r.text, c, PGR_IV_REASON_RENDER);
       if (obj == nullptr || !check_apply_gate(c)) return;
-      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background)) {
+      if (ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background, r.family)) {
         r.applied = true;
         r.panel = true;
         uint64_t t = 0;
@@ -931,11 +932,19 @@ bool has_background(void *pokemon) {
   const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
   return ph != nullptr && ph->has_background != nullptr && pokemon != nullptr && ph->has_background(pokemon);
 }
+// The panel's family lookup for the candy row on a rooted PokemonProto and game master; 0 without a panel.
+int32_t pokemon_family(void *pokemon, void *gm) {
+  const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
+  if (ph == nullptr || ph->family == nullptr || pokemon == nullptr || gm == nullptr) return 0;
+  const int32_t f = ph->family(pokemon, gm);
+  return f > 0 ? f : 0;
+}
 
 // Snapshot the authentic UI state, build the overlay and apply/restore per the gate. On
 // any error the partial record's roots are freed and the channel faults.
 void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_half, int atk,
-                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp, bool background) {
+                     int def, int sta, uint64_t tid, const PgrPvpBest &pvp, bool background,
+                     int32_t family = 0) {
   // Use the generation pinned at hook entry, including an explicitly disabled zero value.
   // Only callers without a pinned generation take a fresh snapshot. A zero result
   // means the channel was disabled/expired: the record is still captured, just left un-applied
@@ -988,6 +997,7 @@ void capture_overlay(bool is_catch, void *text_obj, int32_t cp, int32_t level_ha
   r.sta = sta;
   r.pvp = pvp;
   r.background = background;
+  r.family = family;
   char full[kLabelCap];
   build_labels(!is_catch, original, cp, level_half, atk, def, sta, full, r.label);
 
@@ -1223,7 +1233,8 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
   // The PvP rank is worked out only when this screen's format shows it.
   PgrPvpBest pvp{};
   if (pgr_pvp_best) pgr_pvp_best(pokemon, PGR_PVP_ENCOUNTER, atk, def, sta, tid, &pvp);
-  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(pokemon));
+  const int32_t family = pokemon_family(pokemon_root.target(), gm_root.target());
+  capture_overlay(true, text_obj, cp, level_half, atk, def, sta, tid, pvp, has_background(pokemon), family);
 }
 
 void capture_owned(void *panel, void *proto, uint64_t tid) {
@@ -1706,7 +1717,7 @@ void relayout(Record &r, uint64_t now) {
   r.panel_next = now + 150;
   const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
   void *obj = r.text ? gc_get()(r.text) : nullptr;
-  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background);
+  if (ph != nullptr && obj != nullptr) ph->show(r.owned, obj, r.level_half, r.atk, r.def, r.sta, &r.pvp, r.background, r.family);
 }
 
 int api_tick(uint64_t proven_tid, int stopping) {
@@ -1737,6 +1748,11 @@ int api_tick(uint64_t proven_tid, int stopping) {
       bool en = check_apply_gate(rc);
       if (rc.ok) render(g_catch_rec, en, rc);
       if (rc.ok && en) relayout(g_catch_rec, now);
+      if (rc.ok && en && g_catch_rec.panel && g_catch_rec.applied) {
+        const PgrIvPanelHooks *ph = g_panel_hooks.load(std::memory_order_acquire);
+        void *label = g_catch_rec.text ? gc_get()(g_catch_rec.text) : nullptr;
+        if (ph != nullptr && ph->card_tick != nullptr && label != nullptr) ph->card_tick(label);
+      }
       g_apply_scope = ApplyScope{};
       if (!rc.ok) {
         publish_catch_unavailable(rc.reason ? rc.reason : PGR_IV_REASON_RENDER, tid);

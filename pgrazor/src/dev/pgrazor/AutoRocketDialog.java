@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -41,6 +42,7 @@ public final class AutoRocketDialog {
         TextView status = new TextView(ui); body.addView(status);
 
         final TextView targets = button(body, "");
+        final TextView grunts = button(body, "");
         final TextView maxBattles = button(body, "");
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
@@ -52,11 +54,12 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, maxBattles, travel, distance, catches};
+        final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
         final Runnable update = () -> {
             boolean running = AutoRocket.running();
             status.setText(AutoRocket.status());
             targets.setText("Battle: " + AutoRocketPreferences.TARGET_LABELS[draft.targets]);
+            grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
@@ -70,6 +73,7 @@ public final class AutoRocketDialog {
             "Grunts only\nRegular grunts at invaded PokéStops",
             "Grunts and leaders\nAlso Arlo, Cliff and Sierra when a Rocket Radar is equipped"
         }, i -> { draft.targets = i; apply(activity, draft, update); }));
+        grunts.setOnClickListener(v -> chooseGrunts(activity, draft, update));
         maxBattles.setOnClickListener(v -> intInput(activity, draft, update, "Maximum battles ("
             + AutoRocketPreferences.MAX_BATTLES_MIN + "-" + AutoRocketPreferences.MAX_BATTLES_MAX + ")",
             AutoRocketPreferences.MAX_BATTLES_MIN, AutoRocketPreferences.MAX_BATTLES_MAX, draft.maxBattles));
@@ -135,6 +139,33 @@ public final class AutoRocketDialog {
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
             d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        });
+        d.show();
+    }
+
+    /** Ticks for each grunt type; at least one must stay ticked. */
+    private static void chooseGrunts(Activity a, AutoRocketPreferences draft, Runnable update) {
+        Context ui = MapTheme.wrap(a);
+        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL);
+        int pad = MapTheme.dp(ui, 16); list.setPadding(pad, 0, pad, 0);
+        // Typed grunts only; none ticked (or all ticked) battles every grunt, untyped ones included.
+        final boolean all = (draft.gruntTypes & AutoRocketPreferences.GRUNTS_ALL) == AutoRocketPreferences.GRUNTS_ALL;
+        final CheckBox[] boxes = new CheckBox[19];
+        for (int t = 1; t <= 18; t++) {
+            CheckBox box = new CheckBox(ui); box.setText(PokemonTypes.name(t));
+            box.setChecked(!all && (draft.gruntTypes >> t & 1) != 0); boxes[t] = box; list.addView(box);
+        }
+        ScrollView scroll = new ScrollView(ui); scroll.addView(list);
+        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Grunts (none = all)").setView(scroll)
+            .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(a, d, null);
+        d.setOnShowListener(x -> { MapTheme.style(list); MapTheme.styleButtons(d);
+            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (int t = 1; t <= 18; t++) boxes[t].setChecked(false); });
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+                boolean[] ticks = new boolean[19]; for (int t = 1; t <= 18; t++) ticks[t] = boxes[t].isChecked();
+                draft.gruntTypes = AutoRocketPreferences.gruntMask(ticks); apply(a, draft, update); d.dismiss();
+            });
         });
         d.show();
     }

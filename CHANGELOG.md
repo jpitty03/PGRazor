@@ -5,12 +5,17 @@
 ### New features
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
+- **Grunt types** (Map, Auto Rocket): Rocket stops on the PGRazor map show the grunt's type, such as Water or Dragon. Auto Rocket can battle only the grunt types you pick; picking none battles every grunt.
+- **Location backgrounds in storage** (Pokémon & Transfer): Pokémon with a location background show it softly behind them in the storage list. It follows the game's own background setting.
+- **Encounter card** (Pokémon & Transfer): The IV line is now a card under the game's nameplate, with your Candy and XL Candy for that Pokémon in the game's own candy art.
+- **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.
 
 ### Improvements & fixes
 
 - **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
 - **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
 - **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
+- **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
 
 ## v0.3.25
 

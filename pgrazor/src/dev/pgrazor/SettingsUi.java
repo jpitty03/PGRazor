@@ -240,6 +240,9 @@ final class SettingsUi {
     static final class RowButton extends Button {
         /** Inside a group card the row is flat: the card paints the surface and the divider separates rows. */
         private boolean flat;
+        /** Shows {@link NewFeatures}' chip after the text, kept when the text changes. */
+        private boolean fresh;
+        void markNew() { if (fresh) return; fresh = true; setText(getText()); }
         RowButton(Context context, String label) {
             super(context);
             int min = dp(context, rowMinHeight(context));
@@ -269,14 +272,14 @@ final class SettingsUi {
             if (text != null && text.length() > 0) super.setText(format(text.toString()), BufferType.NORMAL);
         }
         private SpannableStringBuilder format(CharSequence source) {
-            String text = source == null ? "" : source.toString();
+            String text = NewFeatures.plain(source == null ? "" : source.toString());
             SpannableStringBuilder out = new SpannableStringBuilder(text);
             int split = text.indexOf(": ");
-            if (split <= 0 || split + 2 >= text.length()) return out;
+            if (split <= 0 || split + 2 >= text.length()) return fresh ? NewFeatures.withChip(out) : out;
             int valueStart = split + 2;
             out.setSpan(new ForegroundColorSpan(accent()), valueStart, out.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
             out.setSpan(new TypefaceSpan(medium()), valueStart, out.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return out;
+            return fresh ? NewFeatures.withChip(out) : out;
         }
     }
 

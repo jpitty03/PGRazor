@@ -107,11 +107,14 @@ final class MapPoiLayer {
 
     void draw(Canvas canvas) {
         if (layers == 0) return; float radius = dp(11); long now = System.currentTimeMillis();
+        // Two passes: Team GO Rocket stops last, so their type labels stay on top of neighbouring stops.
+        for (int pass = 0; pass < 2; pass++)
         for (int i = 0; i < pois.length(); i++) { JSONObject point = pois.optJSONObject(i); if (point == null || !poiVisible(point, now)) continue;
+            if ((rocketName(point, now) != null) != (pass == 1)) continue;
             double lat = point.optDouble("lat", Double.NaN), lon = point.optDouble("lon", Double.NaN); if (!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
             float x = projector.screenX(lon), y = projector.screenY(lat);
-            float extent = "stop".equals(point.optString("kind")) ? radius : dp(27);
-            if (x < -radius - 3 || x > projector.width() + radius + 3 || y < -extent || y > projector.height() + radius + 3) continue;
+            float extent = "stop".equals(point.optString("kind")) ? radius + dp(18) : dp(27);
+            if (x < -radius - dp(30) || x > projector.width() + radius + dp(30) || y < -extent || y > projector.height() + radius + 3) continue;
             drawMarker(canvas, point, x, y, radius, now);
         }
     }
@@ -151,6 +154,16 @@ final class MapPoiLayer {
                     paint.setColor(Color.rgb(208, 32, 38)); canvas.drawCircle(bx, by, r, paint);
                     paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setFakeBoldText(true); paint.setTextSize(r * 1.4f);
                     canvas.drawText("R", bx, by + r * .5f, paint); paint.setFakeBoldText(false);
+                    int type = rocketType(point);
+                    if (PokemonTypes.valid(type)) { // a typed grunt: its type in a pill of the type's colour under the stop
+                        String label = PokemonTypes.name(type);
+                        paint.setTextSize(Math.max(dp(9), radius * .62f)); paint.setFakeBoldText(true);
+                        float w = paint.measureText(label) / 2f + dp(4), h = paint.getTextSize() * .72f + dp(2), py = y + radius + h;
+                        RectF pill = new RectF(x - w, py - h, x + w, py + h);
+                        paint.setColor(Color.WHITE); canvas.drawRoundRect(new RectF(pill.left - dp(1), pill.top - dp(1), pill.right + dp(1), pill.bottom + dp(1)), h + dp(1), h + dp(1), paint);
+                        paint.setColor(PokemonTypes.color(type)); canvas.drawRoundRect(pill, h, h, paint);
+                        paint.setColor(Color.WHITE); canvas.drawText(label, x, py + paint.getTextSize() * .36f, paint); paint.setFakeBoldText(false);
+                    }
                 }
             } else {
                 // Fallback only if the asset can't be decoded: vector cyan disc with a thin white halo and white "S".
@@ -339,8 +352,13 @@ final class MapPoiLayer {
      *  incident is the game's raw IncidentDisplayType: 1 grunt, 2 leader, 3 Giovanni, 4 grunt (variant). */
     private static String rocketName(JSONObject p, long now) {
         if (p.optLong("incidentEnd") <= now) return null;
-        switch (p.optInt("incident", 0)) { case 1: case 4: return "Grunt"; case 2: return "Leader"; case 3: return "Giovanni"; default: return null; }
+        switch (p.optInt("incident", 0)) {
+            case 1: case 4: { int type = rocketType(p); return PokemonTypes.valid(type) ? PokemonTypes.name(type) + " grunt" : "Grunt"; }
+            case 2: return "Leader"; case 3: return "Giovanni"; default: return null;
+        }
     }
+    /** A typed grunt's HoloPokemonType (1..18), else 0. */
+    private static int rocketType(JSONObject p) { int t = p.optInt("rocketType", 0); return PokemonTypes.valid(t) ? t : 0; }
     private static String countdown(long millis) {
         long total = Math.max(0, millis) / 1000;
         if (total >= 3600) return String.format(Locale.US, "%d:%02d:%02d", total / 3600, total / 60 % 60, total % 60);

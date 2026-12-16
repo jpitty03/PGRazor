@@ -23,6 +23,10 @@
 #include "inventory_host.h"
 #include "items.h"
 #include "map_poi.h"
+#include "smart_battle_party.h"
+#include <unordered_map>
+// InvasionCharacter value -> HoloPokemonType a typed grunt announces (map_poi_character_fields).
+static std::unordered_map<int, int> g_grunt_types;
 #include "quickball_host.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -1499,6 +1503,13 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
       pos += static_cast<size_t>(snprintf(
           s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"incident\":%u,\"incidentEnd\":%.0f",
           pt.incident, pt.raid_end));
+      if (pt.flags & PGR_MP_FLAG_CHARACTER) {
+        // rocketType: HoloPokemonType 1..18 a typed grunt announces, 0 for any other character.
+        auto t = g_grunt_types.find(pt.boss);
+        pos += static_cast<size_t>(snprintf(
+            s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"character\":%d,\"rocketType\":%d",
+            pt.boss, t == g_grunt_types.end() ? 0 : t->second));
+      }
     }
     s_poi_json[pos++] = '}';
   }
@@ -1806,6 +1817,7 @@ static int install_berries_leaf() {
 }
 
 static void map_poi_incident_fields(PgrMapPoiConfig *cfg);
+static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class);
 static int install_map_poi_leaf(bool *out_has_extra) {
   if (out_has_extra) *out_has_extra = false;
   if (g_md.optional[OPT_MAP_POI] != PGR_SHARED_OPT_AVAILABLE ||
@@ -1943,6 +1955,52 @@ static void map_poi_incident_fields(PgrMapPoiConfig *cfg) {
   cfg->f_displays = displays; cfg->f_rfArray = array; cfg->f_rfCount = count; cfg->f_display = single;
   cfg->class_display = display_class; cfg->f_incType = type; cfg->f_incEnd = end;
   cfg->f_incHide = hide; cfg->f_incDone = done; cfg->m_incActive = active;
+  map_poi_character_fields(cfg, display_class);
+}
+
+// Optional: the character standing at an invaded stop, and the type each InvasionCharacter announces
+// (CharacterWaterGruntMale -> water). The map-display oneof's value field is the only System.Object
+// field of the display; its CharacterDisplayProto class comes from get_CharacterDisplay's return type.
+static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class) {
+  const auto &m = g_exp.meta;
+  if (!g_exp.extra.class_get_fields || !g_exp.extra.field_get_name || !g_exp.extra.field_static_get_value ||
+      !m.field_get_type || !m.class_from_type || !m.type_get_name || !m.mem_free || !m.field_get_flags ||
+      !m.class_get_method_from_name || !m.class_get_field_from_name) return;
+  auto fields = reinterpret_cast<void *(*)(void *, void **)>(g_exp.extra.class_get_fields);
+  auto fname = reinterpret_cast<const char *(*)(void *)>(g_exp.extra.field_get_name);
+  auto ftype = reinterpret_cast<void *(*)(void *)>(m.field_get_type);
+  auto from_type = reinterpret_cast<void *(*)(void *)>(m.class_from_type);
+  auto flags = reinterpret_cast<int (*)(void *)>(m.field_get_flags);
+  auto type_name = [&](void *f) {
+    std::string out;
+    if (char *p = reinterpret_cast<char *(*)(void *)>(m.type_get_name)(ftype(f))) { out = p; reinterpret_cast<void (*)(void *)>(m.mem_free)(p); }
+    return out;
+  };
+  void *oneof = nullptr, *iter = nullptr;
+  for (int i = 0; i < 64; ++i) {
+    void *f = fields(display_class, &iter); if (!f) break;
+    if ((flags(f) & 0x10) || type_name(f) != "System.Object") continue;
+    if (oneof) return;  // more than one: not the shape this expects
+    oneof = f;
+  }
+  void *getter = reinterpret_cast<void *(*)(void *, const char *, int)>(m.class_get_method_from_name)(display_class, "get_CharacterDisplay", 0);
+  void *character_class = derived_return_class(getter);
+  void *character = character_class ? reinterpret_cast<void *(*)(void *, const char *)>(m.class_get_field_from_name)(character_class, "Character") : nullptr;
+  if (!oneof || !character || (flags(character) & 0x10)) return;
+  void *enum_class = from_type(ftype(character));
+  if (!enum_class) return;
+  std::unordered_map<int, int> types;
+  iter = nullptr;
+  for (int i = 0; i < 2048; ++i) {
+    void *f = fields(enum_class, &iter); if (!f) break;
+    if ((flags(f) & 0x8050) != 0x8050) continue;  // static literal
+    int value = 0;
+    reinterpret_cast<void (*)(void *, void *)>(g_exp.extra.field_static_get_value)(f, &value);
+    if (const int t = pgr_smart_party::grunt_type(fname(f))) types[value] = t;
+  }
+  if (types.empty()) return;
+  g_grunt_types.swap(types);
+  cfg->f_incMap = oneof; cfg->class_character = character_class; cfg->f_character = character;
 }
 
 static int install_transfer_leaves() {
