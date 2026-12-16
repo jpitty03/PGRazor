@@ -134,7 +134,7 @@ public final class SettingsBackupRules {
             require(key.equals("entries")&&value instanceof String,"Invalid gym list");
             try{GymItinerary.saved((String)value);}catch(IllegalArgumentException e){throw new JSONException("Invalid gym list");}
         }
-        else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
+        else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids","S2 L14","S2 L17").contains(key),"Unknown map setting");bool(value,key);}
         else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
         else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
         else if(key.equals("category"))integer(value,5,key);

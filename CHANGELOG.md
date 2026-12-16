@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **S2 grid layers** (Map): Switch level 14 and level 17 grid lines on or off independently on the World Map.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
