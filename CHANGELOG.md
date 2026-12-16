@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Dated nest reports** (Feeds → Nests): See published or personally imported reports. Filter by species or bonus Stardust and check the report date before traveling.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

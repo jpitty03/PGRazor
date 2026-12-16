@@ -284,7 +284,7 @@ final class NearbyFeeds {
     }
 
     /** A species sprite cropped to a square around its drawn pixels (small margin kept), so it fills its icon. */
-    private Bitmap sprite(int dex) {
+    Bitmap sprite(int dex) {
         if (dex <= 0) return null;
         Bitmap cached = trimmedSprites.get(dex);
         if (cached != null) return cached;

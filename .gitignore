@@ -41,5 +41,6 @@ Thumbs.db
 *.txt
 !**/CMakeLists.txt
 *.gpx
+!/pgrazor/assets/tours/nests.gpx
 !/pgrazor/research/README.txt
 /user-reports

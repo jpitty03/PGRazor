@@ -18,6 +18,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
+**Unreleased:** **Dated nest reports** — Open Feeds → Nests to see published or personally imported reports. Filter by species or bonus Stardust and check the report date before traveling.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
