@@ -89,7 +89,7 @@ final class GymItineraryDialog {
         };
         p.registerOnSharedPreferenceChangeListener(changes);
         DialogLifecycle.bind(a,dialog,()->p.unregisterOnSharedPreferenceChangeListener(changes));
-        dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));dialog.show();
+        dialog.setOnShowListener(d->{MapTheme.styleButtons(dialog);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));});dialog.show();
     }
 
     private static void review(Activity a,GymItinerary list,int index){
@@ -144,7 +144,7 @@ final class GymItineraryDialog {
         Button b=new Button(parent.getContext());b.setAllCaps(false);b.setText(label);parent.addView(b);return b;
     }
     private static void display(Activity a,AlertDialog dialog){
-        DialogLifecycle.bind(a,dialog,null);dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));dialog.show();
+        DialogLifecycle.bind(a,dialog,null);dialog.setOnShowListener(d->{MapTheme.styleButtons(dialog);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));});dialog.show();
     }
     private static void toast(Activity a,String message){Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
 }
