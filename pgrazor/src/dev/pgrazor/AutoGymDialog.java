@@ -38,6 +38,7 @@ public final class AutoGymDialog {
         body.addView(description);
         TextView status = new TextView(ui); body.addView(status);
 
+        button(body,"Gym list").setOnClickListener(v -> GymItineraryDialog.show(activity));
         final TextView area = button(body, "");
         final TextView travel = button(body, "");
         final TextView maxGyms = button(body, "");

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Gym list** (Automation > Auto Gym): Preview each trip and get a reminder for the next gym after eight hours.
+
 ## v0.3.25
 
 [Full release notes](docs/releases/v0.3.25.md)
