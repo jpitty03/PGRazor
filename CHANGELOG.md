@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Full-screen World Map** (Map): Find places from the top bar, choose nearby layers in Layers and tap a point for the travel and Save actions.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
