@@ -18,6 +18,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
+**Unreleased:** **Nearby search** — Search Nearby by name and check a result before moving. If the sighting has expired or the session changed, choose a fresh result.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.

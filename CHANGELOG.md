@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Nearby search** (Nearby): Search by name and check a result before moving. If the sighting expired or the session changed, pick a fresh result.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
