@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Smart Hunt** (Nearby): Choose Smart Hunt to match targets, IV rules, bonus Stardust or gaps in a local collection scan. End the hunt to clear active rules.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

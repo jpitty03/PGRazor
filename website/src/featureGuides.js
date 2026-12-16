@@ -684,6 +684,7 @@ export const featureGuides = [
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Choose Smart Hunt in Nearby to match targets, IV rules, bonus Stardust or gaps in a local collection scan. End the hunt to clear active rules.",
       'Open Feeds and choose LivePokeMap or PoGoCoordinates. Each service keeps its own sign-in.',
       'LivePokeMap: subscribe separately, sign in with your own account, and browse remote Pokémon, stops, gyms, raids, and stations around you. Open Filters to set species, IV/level ranges, size, always-show exceptions, PvP ranks, and shiny/background controls; presets are saved locally. PvP only lists just Pokémon within your max rank in the leagues you tick, ignoring the IV, level, and size filters.',
       'PoGoCoordinates: sign in with Discord for higher result limits, or continue as a guest, then search Pokémon, raids, quests, weather, Rocket, and power spots by IV, level, PvP rank, and more.',
