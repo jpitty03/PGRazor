@@ -77,6 +77,8 @@ public final class Control {
     public static boolean mapPoiAllowed(){return (mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&hostLive();}
     public static void setMapPoiSnapshot(String value){if((mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&value!=null&&value.length()<160000){mapPoiSnapshot=value;mapPoiAt=SystemClock.elapsedRealtime();}}
     public static String mapPoiSnapshot(){return SystemClock.elapsedRealtime()-mapPoiAt<10000?mapPoiSnapshot:"";}
+    /** When the current map snapshot arrived (elapsedRealtime), 0 for none. */
+    public static long mapPoiAt(){return mapPoiAt;}
     // Nearby Pokemon: a read-only list of the wild Pokemon the game has loaded, read natively only while the
     // Nearby view is open and the game is live. Slot 28, "Y1|<session>|<on>"; snapshots come back as
     // "nearby" events, which are not logged.

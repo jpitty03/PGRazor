@@ -41,6 +41,7 @@ public final class StampRallyDialog {
 
         TextView status = new TextView(ui); body.addView(status);
         Button travel = button(body, "");
+        CheckBox visitOnly = new CheckBox(ui); visitOnly.setText("Visit only"); body.addView(visitOnly);
         CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
         CheckBox spinStops = new CheckBox(ui); spinStops.setText("Spin PokéStops (waits for cooldown)"); body.addView(spinStops);
@@ -61,13 +62,16 @@ public final class StampRallyDialog {
             travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
             SettingsUi.enabled(travel, !running);
             refreshing[0] = true;
+            visitOnly.setChecked(store.visitOnly());
             stampStops.setChecked(store.stampStops());
             catchRewards.setChecked(store.catchRewards());
             spinStops.setChecked(store.spinStops());
             refreshing[0] = false;
-            SettingsUi.enabled(stampStops, !running);
-            SettingsUi.enabled(catchRewards, !running && store.stampStops());  // rewards come from stamps
-            SettingsUi.enabled(spinStops, !running);
+            boolean visit = store.visitOnly();  // only goes to each point; the other options don't apply
+            SettingsUi.enabled(visitOnly, !running);
+            SettingsUi.enabled(stampStops, !running && !visit);
+            SettingsUi.enabled(catchRewards, !running && !visit && store.stampStops());  // rewards come from stamps
+            SettingsUi.enabled(spinStops, !running && !visit);
             SettingsUi.enabled(importButton, !running);
             stop.setEnabled(running);
             List<StampRallyData> rallies = store.list();
@@ -96,6 +100,8 @@ public final class StampRallyDialog {
             try { store.setWalk(i == 1); } catch (IOException e) { toast(activity, e.getMessage()); }
             update[0].run();
         }));
+        visitOnly.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
+            try { store.setVisitOnly(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
         stampStops.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
             try { store.setStampStops(on); } catch (IOException e) { toast(activity, e.getMessage()); } update[0].run(); });
         catchRewards.setOnCheckedChangeListener((v, on) -> { if (refreshing[0]) return;
