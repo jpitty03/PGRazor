@@ -14,6 +14,16 @@ Install `hundo_feed.py` at `/opt/hundo-feed/hundo_feed.py`. Configure `/etc/hund
 
 `pgrazorlive` reads PGRazor Live's `GET /v1/hundos` (`PGRAZOR_LIVE_URL`, `PGRAZOR_LIVE_TOKEN`, every `PGRAZOR_LIVE_INTERVAL`, default 30 s): the wild 100% IV encounters PGRazor users shared, with encounter IDs and exact coordinates. Live does not know despawn times, so a row takes the despawn time of a listed spot of the same species within 50 m (and then replaces that spot in the merged file), else it stays listed for `PGRAZOR_LIVE_ASSUME_SECONDS` (default 1200) after it was last seen. The app asks for an ID row's encounter directly and drops one that already despawned in about 2 seconds, so a generous value costs little. List it before `citymaps`, for example `HUNDO_SOURCES=pogocoordinates,pgrazorlive,citymaps`.
 
+## Local Golbat raid feed
+
+`python3 hundo_feed.py --source golbat-raid` is a standalone HTTP listener for Golbat `raid` webhooks; it does not read `HUNDO_SOURCES` or `HUNDO_PROVIDER`. Point Golbat's webhook URL at the listener (default `127.0.0.1:8080`), set `GOLBAT_RAID_TOKEN` to require `Authorization: Bearer <token>`, and publish to `GOLBAT_RAID_OUT` (or `--out`, falling back to `HUNDO_OUT`). The listener accepts egg level, hatch time/countdown, boss ID/name, moveset and gym coordinates, then writes the v1 feed atomically:
+
+  {"v": 1, "fetched_ms": <ms>, "interval_s": 60, "source": "golbat-raid",
+   "raids": [{"id": "<gym>#<battle-ms>", "lat": ..., "lon": ..., "level": 5,
+              "dex": 150, "name": "Mewtwo", "hatch_at": <ms>, "battle_at": <ms>, "ends_at": <ms>, ...}]}
+
+Optional `shiny`, `cp_normal`, `cp_boosted` and `moveset` fields are copied only when the webhook supplies them. Bodies over 1 MiB are refused, invalid payloads return 400 without stopping the listener, and `GET /health` reports the active count. This output is for server operators. The app has no custom feed configuration.
+
 ## Production sniper feed
 
 Use exact mode for the sniper. The approximate-marker rollout caused repeated misses on the Pixel: a sampled target had over 26 minutes left but its marker was 329.5 metres from its revealed location. Production was restored to exact mode, one new reveal per 300-second poll. This conservative baseline yields a small feed. VIP account access has since been confirmed; its numeric reveal quota is not documented by the supplied membership table, so 1,500 exact-coordinate targets remain unverified.

@@ -1,7 +1,11 @@
 import json
 import tempfile
 import io
+import http.server
+import threading
+import time
 import urllib.error
+import urllib.request
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +13,39 @@ from unittest.mock import patch
 import hundo_feed as feed
 
 NOW = 1_795_302_000_000
+
+
+def golbat_payload(base=NOW, **changes):
+    raid = {
+        "gym_id": "gym-1", "gym_name": "Central Park", "gym_lat": 40.785091, "gym_lon": -73.968285,
+        "level": 5, "pokemon_id": 150, "pokemon_name": "Mewtwo", "move_1": 1, "move_2": 2,
+        "start": base // 1000 + 600, "end": base // 1000 + 2400, "hatch_time": base // 1000 + 300,
+        "can_be_shiny": True, "cp_normal": {"min": 1614, "max": 1699}, "cp_boosted": [2017, 2124],
+    }
+    raid.update(changes)
+    return {"type": "raid", "message": {"raid": raid}}
+
+
+def start_feed_server(state):
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), state.handler())
+    server.daemon_threads = True
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def feed_request(server, method, path, body=None, token=None):
+    headers = {"Content-Type": "application/json"}
+    if token is not None:
+        headers["Authorization"] = "Bearer " + token
+    request = urllib.request.Request("http://127.0.0.1:%d%s" % (server.server_address[1], path),
+                                     data=body, method=method, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=5) as response:
+            return response.status, json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        raw = error.read()
+        return error.code, json.loads(raw.decode("utf-8")) if raw else {}
 
 
 def spawn(encounter="-1", **changes):
@@ -403,6 +440,77 @@ class FeedTests(unittest.TestCase):
             feed.write_atomic(out, {'source': 'merged', 'bounds': list(feed.WORLD),
                                    'hundos': [['7', 215, 0, 41, -71, NOW + 600_000, 0, 0]]})
             self.assertEqual(set(feed.PogoLookup('test-token', out).cache), {'7'})
+
+    def test_golbat_raid_normalization(self):
+        row = feed.golbat_raid_row(golbat_payload(), NOW)
+        self.assertEqual(row, {
+            'id': 'gym-1#%d' % ((NOW // 1000 + 600) * 1000), 'gym_id': 'gym-1', 'gym_name': 'Central Park',
+            'lat': 40.785091, 'lon': -73.968285, 'level': 5, 'dex': 150, 'name': 'Mewtwo',
+            'hatch_at': (NOW // 1000 + 300) * 1000, 'battle_at': (NOW // 1000 + 600) * 1000,
+            'ends_at': (NOW // 1000 + 2400) * 1000, 'shiny': True,
+            'cp_normal': [1614, 1699], 'cp_boosted': [2017, 2124],
+            'moveset': {'fast': 1, 'charged': 2}})
+        direct = feed.golbat_raid_row({
+            'gym_id': 'gym-2', 'gym_lat': 40.0, 'gym_lng': -73.0, 'level': 3, 'start': NOW // 1000,
+            'end': NOW // 1000 + 1800, 'hatch_in': 120}, NOW)
+        self.assertEqual((direct['dex'], direct['name'], direct['hatch_at']), (0, '', NOW + 120_000))
+        self.assertNotIn('shiny', direct)
+        self.assertNotIn('cp_normal', direct)
+        nested = feed.golbat_raid_row({'type': 'raid', 'message': {'raid': {
+            'gym': {'gym_id': 'gym-3', 'gym_name': 'Nested gym', 'latitude': 41.0, 'longitude': -71.0},
+            'level': 3, 'pokemon_id': 0, 'start': NOW // 1000 + 60, 'end': NOW // 1000 + 900}}}, NOW)
+        self.assertEqual((nested['gym_id'], nested['gym_name'], nested['lat'], nested['lon'], nested['dex']),
+                         ('gym-3', 'Nested gym', 41.0, -71.0, 0))
+        self.assertIsNone(feed.golbat_raid_row({'type': 'pokemon', 'message': {}}, NOW))
+        for bad in (golbat_payload(gym_lat='x'), golbat_payload(level=0), golbat_payload(end=NOW // 1000 - 1),
+                    golbat_payload(gym_lon=181), {'type': 'raid', 'message': {'raid': {}}}, [], None):
+            with self.subTest(bad=bad):
+                self.assertIsNone(feed.golbat_raid_row(bad, NOW))
+
+    def test_golbat_raid_http_auth_cap_and_health(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = str(Path(directory) / 'raids.json')
+            state = feed.GolbatRaidFeed(out, token='s3cret', interval_s=30)
+            server, thread = start_feed_server(state)
+            base = int(time.time() * 1000)
+            try:
+                body = json.dumps(golbat_payload(base)).encode('utf-8')
+                self.assertEqual(feed_request(server, 'POST', '/', body)[0], 401)
+                self.assertEqual(feed_request(server, 'POST', '/', body, token='wrong')[0], 401)
+                status, reply = feed_request(server, 'POST', '/webhook', body, token='s3cret')
+                self.assertEqual((status, reply['ok']), (202, True))
+                status, health = feed_request(server, 'GET', '/health')
+                self.assertEqual((status, health['raids'], health['source']), (200, 1, 'golbat-raid'))
+                self.assertEqual(feed_request(server, 'POST', '/', b'{bad', token='s3cret')[0], 400)
+                status, ignored = feed_request(server, 'POST', '/', json.dumps({'type': 'pokemon'}).encode(), token='s3cret')
+                self.assertEqual((status, ignored['ignored']), (202, True))
+                self.assertEqual(feed_request(server, 'POST', '/', b'x' * (feed.GOLBAT_MAX_BODY + 1), token='s3cret')[0], 413)
+                saved = json.loads(Path(out).read_text())
+                self.assertEqual((saved['v'], saved['source'], saved['interval_s']), (1, 'golbat-raid', 30))
+                self.assertEqual(saved['raids'][0]['id'], json.loads(body)['message']['raid']['gym_id'] + '#'
+                                 + str((base // 1000 + 600) * 1000))
+                self.assertEqual(feed_request(server, 'GET', '/missing')[0], 404)
+            finally:
+                server.shutdown()
+                server.server_close()
+                thread.join(timeout=5)
+
+    def test_golbat_raid_prunes_ended_and_dedups(self):
+        with tempfile.TemporaryDirectory() as directory:
+            out = str(Path(directory) / 'raids.json')
+            state = feed.GolbatRaidFeed(out, interval_s=10)
+            first = feed.golbat_raid_row(golbat_payload(), NOW)
+            state.accept(golbat_payload(), NOW)
+            state.accept(golbat_payload(pokemon_name='Other name'), NOW)
+            state.accept(golbat_payload(gym_id='gym-ended', end=NOW // 1000 + 1), NOW)
+            state.accept(golbat_payload(gym_id='gym-old', start=NOW // 1000 - 3600, end=NOW // 1000 - 1), NOW)
+            self.assertEqual(len(state.raids), 2)
+            self.assertEqual(state.raids[first['id']]['name'], 'Other name')
+            state.accept(golbat_payload(), NOW + 2000)
+            self.assertEqual(set(state.raids), {first['id']})
+            self.assertEqual(json.loads(Path(out).read_text())['fetched_ms'], NOW + 2000)
+            self.assertEqual(state.sweep(NOW + 3_600_000), 0)
+            self.assertEqual(json.loads(Path(out).read_text())['raids'], [])
 
 
 if __name__ == '__main__':

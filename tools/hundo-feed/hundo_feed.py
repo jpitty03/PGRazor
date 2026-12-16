@@ -22,6 +22,17 @@ environment (see hundo-feed.env.example):
   HUNDO_INTERVAL               seconds between polls (default 30 for LPM / 300 for PoGo, at least 15)
   HUNDO_STATE                  where the session token is kept (default /var/lib/hundo-feed/token)
 
+A second, standalone mode is the Golbat raid webhook listener:
+
+  --source golbat-raid         listen for Golbat raid webhooks (ignores HUNDO_SOURCES/HUNDO_PROVIDER)
+  GOLBAT_RAID_LISTEN           host:port to listen on (default 127.0.0.1:8080)
+  GOLBAT_RAID_TOKEN            optional bearer token required on POST
+  GOLBAT_RAID_INTERVAL         published interval_s (default 60)
+  GOLBAT_RAID_OUT / --out      output file (falls back to HUNDO_OUT)
+
+It writes {"v":1,"fetched_ms":...,"interval_s":...,"source":"golbat-raid","raids":[...]} and
+serves GET /health. See the README for the compact raid fields.
+
 The file is a compact list, written atomically (temp file + rename):
 
   {"v": 1, "fetched_ms": <ms>, "interval_s": 30,
@@ -32,10 +43,13 @@ are kept; everything else in LivePokeMap's response (forts, stations, other fiel
 """
 import json
 import argparse
+import hmac
+import http.server
 import math
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -50,6 +64,9 @@ MAX_TILE_LON = 90.0  # widest tile below the whole map: LivePokeMap sends nothin
 MIN_TILE_DEG = 1.0  # a tile side this short is not halved again
 TILE_PAUSE_S = 1.0  # pause between tile requests
 RESET_POLLS = 40  # start again from one whole-map request this often, so tiles do not stay small for ever
+GOLBAT_MAX_BODY = 1024 * 1024  # webhook bodies are small; larger ones are refused without reading them
+GOLBAT_MAX_RAIDS = 5000  # one feed keeps at most this many active raids
+GOLBAT_SOURCE = "golbat-raid"
 
 
 def log(message):
@@ -883,6 +900,360 @@ def env_seconds(name, default, minimum=15):
         sys.exit("%s must be a whole number of seconds" % name)
 
 
+# --- Golbat raid webhook listener ---------------------------------------------------------------
+
+class BodyTooLarge(Exception):
+    pass
+
+
+def stamp_ms(value):
+    """A Unix timestamp as milliseconds; feeds send either seconds or milliseconds."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    return int(number if number >= 100_000_000_000 else number * 1000)
+
+
+def hatch_ms(value, now_ms):
+    """An explicit hatch time, or a countdown such as 300 (seconds) from now."""
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    if not math.isfinite(number) or number <= 0:
+        return None
+    if number >= 1_000_000_000:  # an epoch timestamp in seconds or milliseconds
+        return stamp_ms(number)
+    return now_ms + int(number * 1000)  # seconds until the egg hatches
+
+
+def as_int(value, minimum, maximum):
+    if isinstance(value, bool) or value is None:
+        return None
+    try:
+        number = int(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return number if minimum <= number <= maximum else None
+
+
+def cp_range(value):
+    """[min, max] catch CP from either a two-item list or a {"min", "max"} object."""
+    if isinstance(value, dict):
+        low, high = value.get("min"), value.get("max")
+    elif isinstance(value, (list, tuple)) and len(value) == 2:
+        low, high = value
+    else:
+        return None
+    low, high = as_int(low, 1, 100_000), as_int(high, 1, 100_000)
+    return [low, high] if low is not None and high is not None and low <= high else None
+
+
+def optional_bool(raid, *keys):
+    for key in keys:
+        if key not in raid or raid[key] is None:
+            continue
+        value = raid[key]
+        if isinstance(value, bool):
+            return value
+        if isinstance(value, int) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+            return value.strip().lower() == "true"
+    return None
+
+
+def first_value(raid, *keys):
+    for key in keys:
+        if key in raid and raid[key] is not None:
+            return raid[key]
+    return None
+
+
+def move_set(raid):
+    source = raid.get("moveset") if isinstance(raid.get("moveset"), dict) else raid.get("moves")
+    source = source if isinstance(source, dict) else {}
+    fast = as_int(first_value(source, "fast", "fast_move", "fastMove"), 1, 100_000)
+    charged = as_int(first_value(source, "charged", "charged_move", "chargedMove"), 1, 100_000)
+    if fast is None:
+        fast = as_int(first_value(raid, "move_1", "fast_move", "fastMove"), 1, 100_000)
+    if charged is None:
+        charged = as_int(first_value(raid, "move_2", "charged_move", "chargedMove"), 1, 100_000)
+    return {"fast": fast, "charged": charged} if fast is not None and charged is not None else None
+
+
+def golbat_raid_body(payload):
+    """The raid object of a Golbat webhook, or None for another event type or a malformed body."""
+    if not isinstance(payload, dict):
+        return None
+    kind = payload.get("type")
+    if kind is not None and kind != "raid":
+        return None
+    message = payload.get("message", payload)
+    if not isinstance(message, dict):
+        return None
+    raid = message.get("raid", message)
+    return raid if isinstance(raid, dict) else None
+
+
+def golbat_raid_row(payload, now_ms=None):
+    """One compact raid from a Golbat raid webhook: egg/boss, hatch and battle times, gym coordinates.
+    Returns None when the payload is not a usable raid; never invents a time, boss or catch CP."""
+    raid = golbat_raid_body(payload)
+    if raid is None:
+        return None
+    now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+    gym = raid.get("gym") if isinstance(raid.get("gym"), dict) else {}
+
+    def pick(*keys):
+        for source in (raid, gym):
+            value = first_value(source, *keys)
+            if value is not None:
+                return value
+        return None
+
+    try:
+        lat = float(pick("gym_lat", "latitude", "lat"))
+        lon = float(pick("gym_lon", "gym_lng", "longitude", "lon", "lng"))
+    except (TypeError, ValueError):
+        return None
+    if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
+        return None
+    level = as_int(first_value(raid, "level", "egg_level", "raid_level"), 1, 20)
+    if level is None:
+        return None
+    battle_at = stamp_ms(first_value(raid, "battle_at", "start", "raid_start", "start_time"))
+    ends_at = stamp_ms(first_value(raid, "ends_at", "end", "raid_end", "end_time"))
+    if battle_at is None:
+        battle_at = stamp_ms(first_value(raid, "hatch_at", "hatch_time"))
+    hatch_at = hatch_ms(first_value(raid, "hatch_at", "hatch_time", "hatch"), now_ms)
+    if hatch_at is None:
+        hatch_at = hatch_ms(first_value(raid, "hatch_in", "hatch_seconds", "hatch_countdown"), now_ms)
+    if ends_at is None or ends_at <= now_ms or battle_at is None or battle_at <= 0:
+        return None
+    if hatch_at is None:
+        hatch_at = battle_at
+    dex = as_int(first_value(raid, "pokemon_id", "boss_id", "dex", "pokemon"), 1, 2000) or 0
+    name = first_value(raid, "pokemon_name", "boss_name", "name")
+    name = name.strip()[:80] if isinstance(name, str) else ""
+    gym_id = pick("gym_id", "fort_id", "id")
+    gym_id = str(gym_id).strip()[:80] if gym_id is not None else ""
+    gym_name = pick("gym_name", "fort_name")
+    gym_name = gym_name.strip()[:120] if isinstance(gym_name, str) else ""
+    raid_id = "%s#%d" % (gym_id or "%.5f,%.5f" % (lat, lon), battle_at)
+    row = {"id": raid_id, "lat": round(lat, 6), "lon": round(lon, 6), "level": level,
+           "dex": dex, "name": name, "hatch_at": hatch_at, "battle_at": battle_at, "ends_at": ends_at}
+    if gym_id:
+        row["gym_id"] = gym_id
+    if gym_name:
+        row["gym_name"] = gym_name
+    shiny = optional_bool(raid, "shiny", "can_be_shiny", "canBeShiny")
+    if shiny is not None:
+        row["shiny"] = shiny
+    normal = cp_range(first_value(raid, "cp_normal", "cpNormal", "cp"))
+    boosted = cp_range(first_value(raid, "cp_boosted", "cpBoosted"))
+    combat = raid.get("combatPower") if isinstance(raid.get("combatPower"), dict) else raid.get("combat_power")
+    if isinstance(combat, dict):
+        normal = normal or cp_range(combat.get("normal"))
+        boosted = boosted or cp_range(combat.get("boosted"))
+    if normal is not None:
+        row["cp_normal"] = normal
+    if boosted is not None:
+        row["cp_boosted"] = boosted
+    moves = move_set(raid)
+    if moves is not None:
+        row["moveset"] = moves
+    return row
+
+
+class GolbatRaidFeed:
+    """In-memory active raids from Golbat raid webhooks, published atomically for the app."""
+
+    def __init__(self, out, token=None, interval_s=60, max_raids=GOLBAT_MAX_RAIDS):
+        self.out = out
+        self.token = token or ""
+        self.interval_s = max(10, int(interval_s))
+        self.max_raids = max(1, int(max_raids))
+        self.raids = {}
+        self.last_event_ms = 0
+        self.lock = threading.RLock()  # publish() is called while accept() holds it
+
+    def accept(self, payload, now_ms=None):
+        now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        row = golbat_raid_row(payload, now_ms)
+        if row is None:
+            return None
+        with self.lock:
+            self.raids[row["id"]] = row
+            self.last_event_ms = now_ms
+            self._prune(now_ms)
+            self.publish(now_ms)
+        return row
+
+    def _prune(self, now_ms):
+        for raid_id in [key for key, row in self.raids.items() if row["ends_at"] <= now_ms]:
+            del self.raids[raid_id]
+        if len(self.raids) > self.max_raids:
+            expired = sorted(self.raids, key=lambda key: self.raids[key]["ends_at"])[:len(self.raids) - self.max_raids]
+            for raid_id in expired:
+                del self.raids[raid_id]
+
+    def publish(self, now_ms=None):
+        now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        with self.lock:
+            rows = sorted(self.raids.values(), key=lambda row: (row["battle_at"], row["id"]))
+            payload = {"v": 1, "fetched_ms": self.last_event_ms or now_ms, "interval_s": self.interval_s,
+                       "source": GOLBAT_SOURCE, "raids": rows}
+        write_atomic(self.out, payload)
+        return payload
+
+    def sweep(self, now_ms=None):
+        """Drop ended raids even when no webhook arrives, so an idle listener cannot publish stale rows."""
+        now_ms = int(time.time() * 1000) if now_ms is None else int(now_ms)
+        with self.lock:
+            before = len(self.raids)
+            self._prune(now_ms)
+            if len(self.raids) != before:
+                self.publish(now_ms)
+            return len(self.raids)
+
+    def health(self):
+        with self.lock:
+            return {"ok": True, "source": GOLBAT_SOURCE, "raids": len(self.raids),
+                    "interval_s": self.interval_s, "last_event_ms": self.last_event_ms}
+
+    def handler(self):
+        feed = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            server_version = "PGRazor-golbat-raid/1.0"
+
+            def log_message(self, fmt, *args):
+                log("%s %s" % (self.command, urllib.parse.urlsplit(self.path).path))
+
+            def reply(self, code, payload):
+                body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                if code == 401:
+                    self.send_header("WWW-Authenticate", 'Bearer realm="golbat-raid"')
+                self.end_headers()
+                try:
+                    self.wfile.write(body)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+
+            def authorized(self):
+                if not feed.token:
+                    return True
+                header = self.headers.get("Authorization", "")
+                return hmac.compare_digest(header, "Bearer " + feed.token)
+
+            def body(self):
+                length = self.headers.get("Content-Length")
+                if length is not None:
+                    try:
+                        size = int(length)
+                    except ValueError:
+                        raise ValueError("bad Content-Length")
+                    if size < 0:
+                        raise ValueError("bad Content-Length")
+                    if size > GOLBAT_MAX_BODY:
+                        raise BodyTooLarge()
+                    data = self.rfile.read(size)
+                    if len(data) != size:
+                        raise ValueError("short body")
+                    return data
+                data = self.rfile.read(GOLBAT_MAX_BODY + 1)
+                if len(data) > GOLBAT_MAX_BODY:
+                    raise BodyTooLarge()
+                return data
+
+            def do_GET(self):
+                if urllib.parse.urlsplit(self.path).path != "/health":
+                    self.reply(404, {"error": "not found"})
+                    return
+                self.reply(200, feed.health())
+
+            def do_POST(self):
+                if not self.authorized():
+                    self.reply(401, {"error": "unauthorized"})
+                    return
+                try:
+                    raw = self.body()
+                except BodyTooLarge:
+                    self.reply(413, {"error": "request body too large"})
+                    return
+                except (ValueError, OSError):
+                    self.reply(400, {"error": "invalid request body"})
+                    return
+                try:
+                    payload = json.loads(raw.decode("utf-8"))
+                except (UnicodeDecodeError, json.JSONDecodeError):
+                    self.reply(400, {"error": "invalid JSON"})
+                    return
+                if golbat_raid_body(payload) is None:
+                    self.reply(202, {"ok": True, "ignored": True})
+                    return
+                row = feed.accept(payload)
+                if row is None:
+                    self.reply(400, {"error": "invalid raid"})
+                    return
+                self.reply(202, {"ok": True, "id": row["id"]})
+
+        return Handler
+
+
+def parse_listen(value):
+    """host:port for the webhook listener; a bare number means port on 127.0.0.1."""
+    text = (value or "").strip()
+    if not text:
+        return "127.0.0.1", 8080
+    host, separator, port = text.rpartition(":")
+    if not separator:
+        host, port = "127.0.0.1", text
+    host = host.strip("[]") or "127.0.0.1"
+    try:
+        number = int(port)
+    except ValueError:
+        sys.exit("--listen must be host:port")
+    if not 1 <= number <= 65535:
+        sys.exit("--listen port must be 1..65535")
+    return host, number
+
+
+def run_golbat_raid(out, listen, token, interval):
+    host, port = parse_listen(listen)
+    feed = GolbatRaidFeed(out, token, interval)
+    feed.publish()
+    stop = threading.Event()
+
+    def sweep_loop():
+        while not stop.wait(max(10, min(60, feed.interval_s))):
+            feed.sweep()
+
+    threading.Thread(target=sweep_loop, name="golbat-raid-sweep", daemon=True).start()
+    server = http.server.ThreadingHTTPServer((host, port), feed.handler())
+    server.daemon_threads = True
+    log("golbat raid feed listening on %s:%d -> %s" % (host, port, out))
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop.set()
+        server.server_close()
+    return 0
+
+
 def run_pogo(out, interval, once):
     token = os.environ.get("POGO_TOKEN", "").strip()
     if not token or any(c.isspace() for c in token):
@@ -954,7 +1325,21 @@ def run_pogo(out, interval, once):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="publish one poll and exit (for validation)")
+    parser.add_argument("--source", choices=(GOLBAT_SOURCE,),
+                        help="standalone webhook listener mode (golbat-raid); ignores the hundo settings")
+    parser.add_argument("--listen", help="webhook host:port (default 127.0.0.1:8080)")
+    parser.add_argument("--out", help="published JSON path (default HUNDO_OUT or GOLBAT_RAID_OUT)")
+    parser.add_argument("--token", help="optional Bearer token for POST requests")
+    parser.add_argument("--interval", type=int, help="published interval_s (default 60)")
     args = parser.parse_args()
+    if args.source == GOLBAT_SOURCE:
+        out = (args.out or os.environ.get("GOLBAT_RAID_OUT") or os.environ.get("HUNDO_OUT") or "").strip()
+        if not out:
+            sys.exit("Set --out, GOLBAT_RAID_OUT or HUNDO_OUT to the published JSON file path")
+        listen = args.listen or os.environ.get("GOLBAT_RAID_LISTEN", "127.0.0.1:8080")
+        token = args.token if args.token is not None else os.environ.get("GOLBAT_RAID_TOKEN", "")
+        interval = args.interval if args.interval is not None else env_seconds("GOLBAT_RAID_INTERVAL", 60, 10)
+        return run_golbat_raid(out, listen, token.strip(), max(10, interval))
     names = [n.strip().lower() for n in os.environ.get("HUNDO_SOURCES", "").split(",") if n.strip()]
     if names:
         out = os.environ.get("HUNDO_OUT", "").strip()
