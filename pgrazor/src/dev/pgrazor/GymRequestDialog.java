@@ -107,10 +107,11 @@ final class GymRequestDialog {
             if(!preview.same(GymBattleRequest.create(row,install,now)))throw new IllegalArgumentException("Defender changed. Reopen this gym.");
             LinearLayout pane=pane();
             text(pane).setText("Anyone with this message can see and forward the gym’s exact location. The code omits your account and gym ID.");
-            section(pane,details(preview,false,false));
+            TextView report=section(pane,details(preview,false,false));
             CheckBox age=new CheckBox(ui);
             if(preview.placed>0){
-                age.setText("Include placement time\n"+when(preview.placed));pane.addView(age);
+                age.setText("Include placement time and duration");pane.addView(age);
+                age.setOnCheckedChangeListener((v,on)->report.setText(details(preview,on,false)));
             }
             section(pane,"Valid from the report time for");
             long[] hours={1,8,24};

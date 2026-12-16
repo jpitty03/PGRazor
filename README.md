@@ -30,7 +30,7 @@ With **Catch & Collect → Berries** on and a priority list selected, **Golden R
 
 Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport. Turn off the distance limit to include gyms outside your area. Backups include saved gym coordinates, but leave out the eight-hour reminder.
 
-From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. Placement time is optional. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
+From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. The countdown stops at the 50-coin estimate. Earlier payouts can reduce what you receive. The sharing preview hides placement time and duration until you choose to include them. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
 
 Paste a request in **Received battle requests** to review it before saving. Reports are unverified. To cancel, find the same request reference under **My cancellation codes** and send its code to the recipients. Each recipient must paste it and tap **Check code** to remove the request. This leaves the original chat message intact. Older requests still expire after 24 hours and have no cancellation code.
 

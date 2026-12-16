@@ -380,8 +380,8 @@ export const featureGuides = [
       'Read the confirmed progress and status. Stop feed cancels unsent work; an already submitted feed may finish once.',
     ],
     notes: [
-      'Unreleased: Open My gym defenders to see placement timers and estimated coins. An unknown placement time stays unknown. Returned defenders disappear after the next complete inventory read.',
-      'Unreleased: Share battle request shows the exact gym coordinates before sharing. Choose 1, 8 or 24 hours from the report time. Placement time is optional.',
+      'Unreleased: Open My gym defenders to see placement timers, estimated coins on return and the next coin countdown. An unknown placement time stays unknown. Returned defenders disappear after the next complete inventory read.',
+      'Unreleased: Share battle request previews the exact gym location. Turn on Include placement time and duration to preview those details too. Choose 1, 8 or 24 hours from the report time. Placement time is optional.',
       'Paste a message under Received battle requests to review an unverified report and filter saved requests by distance. To cancel, send the matching code from My cancellation codes. Recipients must paste it and tap Check code. The original message stays visible.',
       'This is one bounded run, with no recurring schedule or automatic restart.',
       'Only gyms with your own deployed defenders are eligible. The game still controls remote access, feeding limits, and accepted rewards; counts advance only on confirmed responses.',

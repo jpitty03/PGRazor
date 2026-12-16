@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
+import android.view.View;
 import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -43,7 +44,7 @@ final class DefenderPanel {
         requests=new GymRequestDialog(a,ui,install);
         status=text(body);rows=column(ui);body.addView(rows);
         TextView hint=text(body);hint.setPadding(0,pad/2,0,pad);
-        hint.setText("Estimated on return. Up to 50 coins a day across all gyms.");
+        hint.setText("Estimates assume a return now. Earlier payouts count toward the daily 50 across all gyms.");
         button(body,"Received battle requests",()->requests.open(false));
         button(body,"My cancellation codes",()->requests.open(true));
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
@@ -101,10 +102,19 @@ final class DefenderPanel {
             String name=row.optString("name");
             TextView title=text(info);title.setTypeface(null,android.graphics.Typeface.BOLD);
             title.setText(ShundoSniper.speciesName(dex,"#"+dex)+" · "+(name.isEmpty()?"Unknown gym":name));
-            TextView clock=text(info);
-            clocks.add(()->clock.setText(DefenderStore.timer(row,install,System.currentTimeMillis())));
+            TextView clock=text(info);clock.setTypeface(android.graphics.Typeface.MONOSPACE);
+            TextView progress=text(info);progress.setTextSize(13);
+            long placed=row.optLong("at");
+            clocks.add(()->{
+                long now=System.currentTimeMillis();
+                clock.setText(DefenderStore.timer(row,install,now));
+                String next=DefenderStore.nextCoin(placed,install,now);
+                if(!next.contentEquals(progress.getText()))progress.setText(next);
+                progress.setVisibility(next.isEmpty()?View.GONE:View.VISIBLE);
+            });
             if(CooldownState.valid(row.optDouble("lat"),row.optDouble("lon")))
                 button(info,"Share battle request",()->requests.share(id,row));
+            else text(info).setText("Sharing needs the gym location. Refresh when it’s on the map.");
         }
         MapTheme.style(rows);
     }

@@ -137,6 +137,14 @@ final class DefenderStore {
         return String.format(java.util.Locale.US,"%dh %02dm %02ds",seconds/3600,seconds/60%60,seconds%60);
     }
 
+    static String nextCoin(long at,long install,long now){
+        if(at<=0||at<install||at>now)return "";
+        long elapsed=now-at;
+        if(elapsed/COIN_MS>=DAILY_CAP)return "50-coin estimate reached";
+        long seconds=(COIN_MS-elapsed%COIN_MS+999)/1000;
+        return String.format(java.util.Locale.US,"Next coin in %d:%02d",seconds/60,seconds%60);
+    }
+
     static String timer(JSONObject row,long install,long now){
         long at=row.optLong("at");
         if(at<=0||at<install||at>now)return "Time and coins unknown";

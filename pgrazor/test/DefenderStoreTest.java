@@ -65,6 +65,14 @@ public final class DefenderStoreTest {
             assert DefenderStore.timer(row,1000,36001000).endsWith("~50 coins");
             assert DefenderStore.timer(row,1001,601000).contains("unknown");
             assert DefenderStore.timer(row,1000,999).contains("unknown");
+            assert DefenderStore.nextCoin(1000,1000,1000).equals("Next coin in 10:00");
+            assert DefenderStore.nextCoin(1000,1000,600999).equals("Next coin in 0:01");
+            assert DefenderStore.nextCoin(1000,1000,601000).equals("Next coin in 10:00");
+            assert DefenderStore.nextCoin(1000,1000,30000999).equals("Next coin in 0:01");
+            assert DefenderStore.nextCoin(1000,1000,30001000).equals("50-coin estimate reached");
+            assert DefenderStore.nextCoin(1000,1001,601000).isEmpty();
+            assert DefenderStore.nextCoin(1000,1000,999).isEmpty();
+            assert DefenderStore.nextCoin(0,0,601000).isEmpty();
             System.out.println("Reloaded "+row+" "+DefenderStore.timer(row,1000,601000));
             store.recordPlacement(defender("B",999),"Other");
             store.recordPlacement(defender("A",1000),null);

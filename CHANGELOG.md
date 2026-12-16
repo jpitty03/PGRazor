@@ -8,7 +8,7 @@
 - **Walking** lets you compare stop orders, save drafts, resume a walk, add detours and [record a GPX](docs/SHARED_ROUTES.md#record-a-walk). Walk Routes records completed runs and lets you confirm daily cells.
 - **PokéStop Tour** adds a shared GPX library, named stops, multi-file import and Discord attachment links.
 - **Nearby** adds Smart Hunt, storage comparisons, catch and Stardust goals, private encounter history and alerts for feed-reported Kecleon. [Nests](docs/NESTS.md) uses dated reports.
-- **My gym defenders** shows time in each gym and estimated coins on return. You can share a request with a cancellation code or plan visits from a pasted gym list in Auto Gym.
+- **My gym defenders** shows time in each gym, estimated coins on return and time to the next coin. You can share a request with a cancellation code or plan visits from a pasted gym list in Auto Gym.
 - **Golden Razz first in raids** is optional for raids you join yourself. Auto-Raid keeps its own settings.
 - **Quick Menu** switches between Grid and List without changing shortcut order. Edit shortcuts directly from the menu. Settings backups let you review changes before restoring.
 
