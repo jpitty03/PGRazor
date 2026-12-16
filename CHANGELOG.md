@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
 - **World Map** adds a full-screen layout, S2 layers, offline tile fallback and coordinate search. Review Favorites and imported places before saving.
 - **Walking** lets you compare stop orders, save drafts, resume a walk, add detours and [record a GPX](docs/SHARED_ROUTES.md#record-a-walk). Walk Routes records completed runs and lets you confirm daily cells.
 - **PokéStop Tour** adds a shared GPX library, named stops, multi-file import and Discord attachment links.
@@ -14,6 +15,9 @@
 
 ### Improvements & fixes
 
+- **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
+- **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
+- **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
 - Live map sharing starts off, including after upgrades. Turn it on to share your activity.
 - Nearby keeps the Hunt preset when you close the panel. End hunt clears it. Missing despawn times stay unknown.
 - Completed routes and confirmed encounters save as they arrive. Removing a profile also removes its history, gym data and feed preferences.

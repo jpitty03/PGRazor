@@ -252,6 +252,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "UI scale", "Resize the joystick and map overlays.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Use a Lucky Egg to double the friendship XP when you reach Ultra or Best Friends.");
         put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes and hatch animations, the daily Stay Aware screen, and the speed and weather warnings.");
+        put(DESCRIPTIONS, "Bulk transfer any Pokémon", "Multi-select and transfer shiny, lucky, legendary and mythical Pokémon.");
         put(DESCRIPTIONS, "Conceal username", "Replace your trainer name on game screens with PGRazor or a custom alphanumeric name.");
         put(DESCRIPTIONS, "Replacement name", "Custom 1 to 24 letter or digit name shown when Conceal username is on.");
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
@@ -311,6 +312,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Send & Open Gifts", "vivillon scatterbug postcard pin unpin medal");
         put(SYNONYMS, "Friends", "friend code add bulk pool share accept request prune remove inactive delete");
         put(SYNONYMS, "Dark theme", "light mode appearance");
+        put(SYNONYMS, "Bulk transfer any Pokémon", "mass transfer multi select multiselect batch release shiny lucky legendary mythical ultra beast mega special");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
         put(SYNONYMS, "UI scale", "size resize scale overlays");

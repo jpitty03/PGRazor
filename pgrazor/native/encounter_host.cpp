@@ -56,6 +56,8 @@
 #include "nearby_snapshot.h"
 #include "battery.h"
 #include "conceal_username.h"
+#include "bulk_transfer.h"
+#include "hatch_transfer.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
 #include "friends.h"
@@ -2885,6 +2887,10 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"nearby");
   pgr_conceal_username_tick(os_tid, &g_md);
   PGR_LAP(lap,"conceal_username");
+  pgr_bulk_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"bulk_transfer");
+  pgr_hatch_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"hatch_transfer");
   if(!raid_block)pgr_buddy_emotion_tick(os_tid, &g_md);
   PGR_LAP(lap,"buddy_emotion");
 
@@ -2940,6 +2946,8 @@ static int api_stop(uint64_t proven_tid) {
     pgr_nearby_stop(tid);
     pgr_battery_stop(tid);
     pgr_conceal_username_stop(tid);
+    pgr_bulk_transfer_stop(tid);
+    pgr_hatch_transfer_stop(tid);
     pgr_buddy_emotion_stop(tid);
     if (g_vgc && (g_active_caps & PGR_EH_CAP_VGP)) {
       g_vgc->stop(tid);

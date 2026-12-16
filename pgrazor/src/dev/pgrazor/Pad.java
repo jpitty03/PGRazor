@@ -815,6 +815,7 @@ public final class Pad {
         void release(boolean preserveWalk) {
             removeCallbacks(centerLockRunnable);
             removeCallbacks(unlockRunnable);
+            final boolean driving = lockState.isHeld();
             lockState.release();
             x = y = 0;
             cameraGesture = -1;
@@ -822,7 +823,9 @@ public final class Pad {
             // A destination walk (a map-tap or Favorites walk-to, Autowalk, an in-game Route) and idle walking are
             // kept when walking is preserved, e.g. while Settings opens: input(0, 0) would clear the route and
             // restart idle walking. Joystick movement is neither (walking stays false), so it still stops.
-            if (!(preserveWalk && (Control.engine.walking || Control.engine.idleWalkingActive()))) {
+            // An untouched joystick leaves the engine alone too: stopping it would end an automation that is
+            // standing still (Auto Rocket waiting at a stop) as if the player had moved.
+            if (!(preserveWalk && (!driving || Control.engine.walking || Control.engine.idleWalkingActive()))) {
                 Control.engine.input(0, 0);
                 Control.engine.stop();
             }
