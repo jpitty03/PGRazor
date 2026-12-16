@@ -6,6 +6,8 @@
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
 
+- **Pokémon stats in feeds**. Open a Pokémon in PoGoCoordinates to check cached base stats, maximum CP and current moves when available.
+
 ### Improvements & fixes
 
 - **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.

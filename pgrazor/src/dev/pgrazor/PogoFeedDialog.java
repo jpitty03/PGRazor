@@ -185,6 +185,13 @@ public final class PogoFeedDialog {
             client = new PogoFeedClient(LiveFeedSession.pogoCoordinates(activity));
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
+            // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
+            net.execute(() -> {
+                try {
+                    PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
+                    PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
+                } catch (Exception ignored) { }
+            });
             net.execute(() -> {
                 try (java.io.InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -1491,6 +1498,17 @@ public final class PogoFeedDialog {
             if (e.expiresAt > 0) {
                 long remaining = e.expiresAt - now;
                 sb.append(remaining > 0 ? "Expires in " + countdown(remaining) : "Expired").append('\n');
+            }
+            if (e.kind == PogoFeedData.Kind.POKEMON && e.dexId > 0) {
+                int form = e.attrs != null && e.attrs.form > 0 ? e.attrs.form : 0;
+                PogoApiStats.Stats st = PogoApiStats.cachedStatsFor(e.dexId, form);
+                if (st != null) sb.append("Base stats: ").append(st.attack).append('/')
+                    .append(st.defense).append('/').append(st.stamina).append('\n');
+                int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
+                if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
+                int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                if (knownMoves != null && knownMoves.length > 0)
+                    sb.append("Current moves: ").append(knownMoves.length).append(" known\n");
             }
             return sb.toString().trim();
         }
