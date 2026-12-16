@@ -115,7 +115,7 @@ final class GymItineraryDialog {
             toast(a,"Finish the current route or automation before traveling.");return;
         }
         SharedPreferences p=prefs(a);
-        if(!list.encode().equals(p.getString("entries",""))){toast(a,"The gym list changed. Open it again.");return;}
+        if(!list.encode().equals(GymItinerary.stored(p.getString("entries","")))){toast(a,"The gym list changed. Open it again.");return;}
         GymItinerary.Entry e=list.entries.get(index);
         try{
             if(walk)Control.walkTo(e.lat,e.lon);else Control.teleport(e.lat,e.lon);

@@ -44,7 +44,13 @@ final class GymItinerary {
         }
         return list;
     }
+    /** Stored text as written: some Android versions read a trailing newline back with indent spaces after it. */
+    static String stored(String text){
+        String t=text==null?"":text.replaceAll("\\s+$","");
+        return t.isEmpty()?"":t+"\n";
+    }
     static GymItinerary saved(String text){
+        text=stored(text);
         GymItinerary list=parse(text,0,0,0);
         if(!list.rejected.isEmpty()||!list.encode().equals(text))throw new IllegalArgumentException("Invalid gym list");
         return list;

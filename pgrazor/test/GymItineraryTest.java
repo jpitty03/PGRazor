@@ -16,6 +16,7 @@ public class GymItineraryTest {
         if(!"Second, West".equals(restored.next(0).label())||restored.next(1)!=null)throw new AssertionError();
         list=GymItinerary.parse("0.001,0,Station\n0.10,0,Hill",0,0,0);
         if(GymItinerary.saved(list.encode()).entries.size()!=2||!list.rejected.isEmpty())throw new AssertionError();
+        if(GymItinerary.saved(list.encode()+"    ").entries.size()!=2)throw new AssertionError("indented newline");
         try{GymItinerary.saved("0.0,0.0,Valid\ninvalid");throw new AssertionError();}catch(IllegalArgumentException expected){}
         if(GymItinerary.FOLLOW_UP_MS!=28_800_000L)throw new AssertionError();
     }
