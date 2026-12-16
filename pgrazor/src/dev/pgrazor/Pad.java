@@ -52,6 +52,9 @@ public final class Pad {
     private TextView gymAutomationStatus;
     private TextView automationStatus;
     private OverlayDrag automationDrag;
+    private static final int STATUS_REFRESH_MS=500;
+    private AutomationPanel.Status displayedTask;
+    private long nextStatus;
     private OverlayDrag gymFeedDrag, shundoDrag, nearbyDrag;
     private VgpMarker vgpMarker;
     private MapCatchBadge mapCatchBadge;
@@ -194,7 +197,9 @@ public final class Pad {
         automationStatus=text("",11,ink());automationStatus.setPadding(dp(8),dp(5),dp(8),dp(5));automationStatus.setMaxLines(3);
         FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
         overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
-        automationStatus.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
+        automationStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        automationStatus.setOnClickListener(v->{if(displayedTask!=null)displayedTask.open(activity);});
+        automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
         // Catch chance for the open encounter, above the game's nameplate (the native IV card with the candy
         // row hangs under the nameplate, where this pill used to sit); drag to move it.
         catchChance=text("",12,ink());catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
@@ -383,6 +388,24 @@ public final class Pad {
         if(jp!=null&&jp.width!=size){jp.width=size;joystickOverlay.setLayoutParams(jp);}
         stick.invalidate();
     }
+    private void refreshTaskStatus(){
+        if(automationStatus==null)return;
+        if(settings.isVisible()||quickMenu!=null&&quickMenu.isShowing()||overlaysHidden||pip){
+            automationStatus.setVisibility(View.GONE);
+            nextStatus=0;
+            return;
+        }
+        long now=SystemClock.uptimeMillis();
+        if(now<nextStatus)return;
+        nextStatus=now+STATUS_REFRESH_MS;
+        displayedTask=AutomationPanel.overlay();
+        automationStatus.setVisibility(displayedTask==null?View.GONE:View.VISIBLE);
+        if(displayedTask!=null){
+            setTextIfChanged(automationStatus,displayedTask.text);
+            setDescriptionIfChanged(automationStatus,displayedTask.text+". Tap for details. Drag to move.");
+        }
+        if(automationDrag!=null)automationDrag.refreshBounds();
+    }
     private void applyMapScale(){
         if(launcher==null||launcher.getWidth()==0||parent.getWidth()==0)return;
         Rect safe=UiViewport.bounds(parent);
@@ -465,7 +488,7 @@ public final class Pad {
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
         if(catchChance!=null){catchChance.setVisibility(CatchChance.visible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(catchChance,CatchChance.text());}
-        if(automationStatus!=null){automationStatus.setVisibility((Trade.overlayVisible()||OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,Trade.overlayVisible()?"Trade | "+Trade.overlayStatus():EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():AutoGym.running()?"Auto Gym | "+AutoGym.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());automationDrag.refreshBounds();}
+        refreshTaskStatus();
         if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}

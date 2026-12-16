@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Running automations** (Automation): Check Running now in Settings to see active tasks and open their controls.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
