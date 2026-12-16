@@ -102,7 +102,7 @@ public final class SettingsBackupRules {
         if(key.equals("cooldownExtraMin")||key.equals("shundoExtraMin")){require(n==0||n==1||n==2||n==3||n==5,"Invalid extra wait");return;}
         if(key.equals("areaCatch")){require(n==0||n==15||n==30||n==50,"Invalid area catch radius");return;}
         if(key.equals("joystickRadius")){require(n==0||(n>=32&&n<=96),"Invalid joystick radius");return;}
-        if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707,"Invalid berry");return;}
+        if(key.equals("buddyBerry")||key.equals("autoBerry")){require(n==0||n==701||n==703||n==705||n==706||n==707||(n==708&&key.equals("autoBerry")),"Invalid berry");return;}
         if(key.equals("buddyEmotionBerry")){require(n==0||n==701||n==703||n==705,"Invalid buddy emotion berry");return;}
         if(key.equals("buddyEmotionReserve")){require(n>=0&&n<=1000,"Invalid buddy emotion reserve");return;}
         if(key.equals("gymAutomationNanabReserve")||key.equals("gymAutomationRazzReserve")){require(n>=0&&n<=1000,"Invalid gym berry reserve");return;}

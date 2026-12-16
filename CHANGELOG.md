@@ -16,6 +16,7 @@
 - **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
 - **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
 - **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
+- **Berry priority:** Silver Pinap Berry now shows your real count and is fed when chosen; it used to show 0 and never be used.
 
 ## v0.3.25
 

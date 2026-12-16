@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /** Shared persistent, ordered berry editor: catch berries on the map or in an encounter, and the VGP+ standard berries. */
 final class BerryPriorityPicker {
-    static final int[] IDS={0,701,703,705,706,707};
+    static final int[] IDS={0,701,703,705,706,708};
     static final String[] NAMES={"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"};
     /** The berries a picker offers, and where it reads and saves their ordered list. */
     static final class Source {

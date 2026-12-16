@@ -124,6 +124,10 @@ public class SettingsBackupRulesTest {
         if(!BerryPriority.select(choices,706).equals("706"))throw new AssertionError("Fourth choice must reset");
         if(!BerryPriority.select(choices,0).isEmpty())throw new AssertionError("Off must clear all");
         if(!BerryPriority.select("707,705",707).equals("707,705"))throw new AssertionError("Duplicate priority");
+        if(!BerryPriority.migrate("705,707").equals("705,708"))throw new AssertionError("Old Silver Pinap id kept");
+        if(!BerryPriority.migrate("708,707,701").equals("708,701"))throw new AssertionError("Migrated duplicate kept");
+        if(!BerryPriority.migrate("").isEmpty())throw new AssertionError("Empty list changed");
+        if(!BerryPriority.select("701",708).equals("701,708"))throw new AssertionError("Silver Pinap not selectable");
         JSONObject berries=valid();berries.getJSONObject("settings").put("berryPriority",choices);SettingsBackupRules.validate(berries);
         berries.getJSONObject("settings").put("berryPriority","");SettingsBackupRules.validate(berries);
         for(String bad:new String[]{"701,701","701,703,705,706","702","701,","701, 703","0"}){berries.getJSONObject("settings").put("berryPriority",bad);rejects(berries);}
