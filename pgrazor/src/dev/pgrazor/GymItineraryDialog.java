@@ -58,6 +58,7 @@ final class GymItineraryDialog {
                 GymItinerary.Entry entry=list.entries.get(i);
                 Button gym=button(rows,entry.label());gym.setOnClickListener(v->review(a,list,index));
             }
+            MapTheme.style(rows);
         };
         importButton.setOnClickListener(v->{
             if(limit.isChecked()&&!Control.locationKnown()){report.setText("Waiting for your current location.");return;}
