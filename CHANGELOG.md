@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Discord GPX attachments** (PokéStop Tour): Copy a Discord GPX attachment link into Import Discord GPX in PokéStop Tours. Use a fresh link if it expires.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
