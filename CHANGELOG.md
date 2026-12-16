@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Settings restore preview** (Settings backup): Review a settings backup and choose which sections to restore before applying it.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

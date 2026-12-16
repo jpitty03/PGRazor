@@ -1607,6 +1607,9 @@ public final class Control {
             return result;
         }
     }
+    static Properties previewSettings() {
+        synchronized(stateLock) { return settingsSnapshot(); }
+    }
     static Properties exportSettings() throws IOException {
         synchronized(stateLock) {
             if(settingsFile==null)throw new IOException("Settings are not ready");
