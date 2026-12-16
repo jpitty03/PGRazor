@@ -139,8 +139,8 @@ public final class WorldMapDialog {
         layout.addView(layers);
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
-        PlaceUi places = new PlaceUi(activity, ui, map, saved);
-        saved.setOnClickListener(v -> places.openLibrary());
+        FavoritesDialog places = new FavoritesDialog(activity, null, null, entry -> map.select(entry.latitude, entry.longitude));
+        saved.setOnClickListener(v -> places.open(map.latitude, map.longitude, ""));
         layout.map = map;
         // The map fills the space left by the controls (see ResponsiveLayout); this is only a baseline height.
         layout.addView(map, new LinearLayout.LayoutParams(-1, dp(activity, 240)));
@@ -398,99 +398,6 @@ public final class WorldMapDialog {
             if(listener.onRoute(points,looping)){noteRouteStart(first,total);WorldMapDialog.pendingRoute=null;parent.dismiss();}
         }
         void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
-    }
-
-    /** Favorites on the World map: the same options as the quick menu's, plus Show on map. */
-    private static final class PlaceUi {
-        final Activity activity;
-        final Context ui;
-        final MapView map;
-        final Button opener;
-        final Handler main = new Handler(Looper.getMainLooper());
-        final ThreadPoolExecutor storage = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>(8));
-        final List<AlertDialog> dialogs = new ArrayList<>();
-        SavedPlaces places;
-        boolean closed;
-        // Set once the map dialog exists: they apply a favorite and close the map, like its own buttons.
-        QuickLocationDialogs.TeleportTarget teleport, walk;
-        PlaceUi(Activity activity, Context ui, MapView map, Button opener) { this.activity = activity; this.ui = ui; this.map = map; this.opener = opener; }
-        private SavedPlaces store() { if (places == null) places = new SavedPlaces(activity); return places; }
-        private void show(AlertDialog dialog) {
-            if (closed) return;
-            dialogs.add(dialog);
-            dialog.setOnDismissListener(d -> dialogs.remove(dialog));
-            Theme.prepare(dialog);
-            dialog.show();
-        }
-        void openLibrary() {
-            if (closed) return;
-            opener.setEnabled(false);
-            storage.execute(() -> {
-                try {
-                    SavedPlaces.Snapshot snapshot = store().read();
-                    main.post(() -> { if (!closed) { opener.setEnabled(true); showLibrary(snapshot); } });
-                } catch (RuntimeException e) {
-                    main.post(() -> { if (!closed) { opener.setEnabled(true); Toast.makeText(activity, "Favorites could not be opened.", Toast.LENGTH_LONG).show(); } });
-                }
-            });
-        }
-        private void showLibrary(SavedPlaces.Snapshot snapshot) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Favorites (" + snapshot.entries.size() + "/50)")
-                .setNegativeButton("Close", null).setPositiveButton("Add selected", null)
-                // The file picker usually closes the map (the game pauses); then the Favorites list opens on its own.
-                .setNeutralButton("Import", (d, w) -> QuickLocationDialogs.importFavorites(activity, () -> {
-                    if (!closed) openLibrary();
-                    else if (teleport != null && !activity.isFinishing() && !activity.isDestroyed()) QuickLocationDialogs.listFavorites(activity, teleport, walk);
-                }));
-            final AlertDialog[] holder = new AlertDialog[1];
-            if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Favorites could not be read. You can add new places here." : "No favorites yet. Add the selected map destination to find it again later.");
-            else {
-                ChoiceList.attach(holder[0] = builder.create(), QuickLocationDialogs.favoriteLabels(activity, snapshot), which ->
-                    QuickLocationDialogs.favoriteActions(activity, snapshot.entries.get(which), teleport, walk,
-                        entry -> map.select(entry.latitude, entry.longitude), () -> { if (!closed) openLibrary(); }));
-            }
-            if (holder[0] == null) holder[0] = builder.create();
-            holder[0].setOnShowListener(d -> holder[0].getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> showSave(holder[0])));
-            show(holder[0]);
-            if (snapshot.damaged && !snapshot.entries.isEmpty()) Toast.makeText(activity, "Some favorites could not be read. Valid entries are shown.", Toast.LENGTH_LONG).show();
-        }
-        private void showSave(AlertDialog library) {
-            final double latitude = map.latitude, longitude = map.longitude;
-            LinearLayout form = new LinearLayout(ui); form.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(activity, 20); form.setPadding(pad, 0, pad, 0);
-            form.addView(label(ui, String.format(Locale.US, "%.6f, %.6f", latitude, longitude), 14));
-            EditText name = new EditText(ui); name.setHint("Place name (up to 40 characters)"); name.setSingleLine(true);
-            name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SavedPlaces.NAME_LIMIT)});
-            form.addView(name);
-            AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Add to Favorites").setView(form)
-                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                final SavedPlaces.Entry entry;
-                try { entry = new SavedPlaces.Entry(name.getText().toString(), latitude, longitude); }
-                catch (IllegalArgumentException e) { name.setError(e.getMessage()); return; }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                storage.execute(() -> {
-                    try {
-                        store().add(entry);
-                        main.post(() -> {
-                            if (!closed && dialog.isShowing()) {
-                                dialog.dismiss(); library.dismiss(); Toast.makeText(activity, "Added " + entry.name + " to Favorites", Toast.LENGTH_SHORT).show(); openLibrary();
-                            }
-                        });
-                    } catch (IOException | RuntimeException e) {
-                        main.post(() -> { if (!closed && dialog.isShowing()) { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); name.setError(e.getMessage()); } });
-                    }
-                });
-            }));
-            show(dialog);
-        }
-        void close() {
-            closed = true;
-            for (AlertDialog dialog : new ArrayList<>(dialogs)) dialog.dismiss();
-            main.removeCallbacksAndMessages(null);
-            storage.shutdown(); // Finish any explicitly requested persistence write; callbacks ignore the closed UI.
-        }
     }
 
     /** Give the map the space left after controls, rather than guessing from physical screen orientation. */

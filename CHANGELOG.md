@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Shared Favorites library** (Favorites): Use the same Favorites list in the quick menu and World Map. Review imported places before saving them.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
