@@ -552,7 +552,7 @@ int api_take_pulse(uint32_t pulse, int *out_fired) {
 int api_sample(PgrRuntimeTransportSample *out) {
   if (out == nullptr) return PGR_TRANSPORT_ERR_NULL_ARG;
   uint32_t depth = 0, bytes = 0, fresh = 0;
-  uint64_t gen = 0, snap_seq = 0;
+  uint64_t gen = 0, snap_seq = 0, event_seq = 0;
   {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     uint64_t now = 0;
@@ -562,6 +562,7 @@ int api_sample(PgrRuntimeTransportSample *out) {
     fresh = (clock_ok && snapshot_fresh_locked(now)) ? 1 : 0;
     gen = g_generation;
     snap_seq = g_snapshot.valid ? g_snapshot.seq : 0;
+    event_seq = g_event_seq;
   }
   out->version = PGR_TRANSPORT_SAMPLE_VERSION;
   out->size = sizeof(PgrRuntimeTransportSample);
@@ -570,7 +571,7 @@ int api_sample(PgrRuntimeTransportSample *out) {
   out->events_emitted = g_emitted.load(std::memory_order_relaxed);
   out->events_drained = g_drained.load(std::memory_order_relaxed);
   out->events_dropped = g_dropped.load(std::memory_order_relaxed);
-  out->last_event_seq = g_event_seq;
+  out->last_event_seq = event_seq;
   out->generation = gen;
   out->snapshot_seq = snap_seq;
   out->queue_depth = depth;

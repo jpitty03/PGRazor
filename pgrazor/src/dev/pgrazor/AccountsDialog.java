@@ -132,7 +132,7 @@ final class AccountsDialog {
         boolean settings=AccountProfiles.deleteTakesSettings(profileId),location=AccountProfiles.deleteTakesLocation(profileId);
         if(!settings&&!location)return "";
         String what=settings&&location?"global settings and synced location":settings?"global settings":"synced location";
-        String own=settings&&location?"saved settings and location":settings?"saved settings":"saved location";
+        String own=settings&&location?"saved settings, favorites and location":settings?"saved settings and favorites":"saved location";
         return "\n\n"+currentName+" becomes the main account and keeps the "+what+" in use now, replacing its own "+own+".";
     }
     /** Saves the global-settings/location choice, asking first when it means restarting with other files. */

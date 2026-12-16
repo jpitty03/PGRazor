@@ -581,7 +581,15 @@ public final class ShundoSniper {
                 if (!CooldownState.valid(startLat, startLon) && CooldownState.valid(lat, lon)) { startLat = lat; startLon = lon; startAt = now + START_DELAY_MS; }
                 if (teleporting) return;
                 if (target != null) {
-                    if (holding) { hold(now); return; }
+                    if (holding) {
+                        // Only time the submitted catch. Waiting for cooldown can legitimately take longer.
+                        if (go && now - targetSince > RESULT_TIMEOUT_MS) {
+                            enabled = false; resumeAt = 0; resetRunLocked(); stopWorker();
+                            status = "Stopped. Catch result unknown. Check the game before restarting.";
+                            Control.event("shundo-sniper", status);
+                        } else hold(now);
+                        return;
+                    }
                     if (now - targetSince > RESULT_TIMEOUT_MS) done(target.name + " · no answer from the game");
                     else return;
                 }
