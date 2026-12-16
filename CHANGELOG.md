@@ -9,6 +9,7 @@
 - **Location backgrounds in storage** (Pokémon & Transfer): Pokémon with a location background show it softly behind them in the storage list. It follows the game's own background setting.
 - **Encounter card** (Pokémon & Transfer): The IV line is now a card under the game's nameplate, with your Candy and XL Candy for that Pokémon in the game's own candy art.
 - **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.
+- **Keep research Pokémon** (Pokémon & Transfer): A new Always keep rule stops auto-transfer from sending away Pokémon caught from research encounters. It is off until you tick it.
 
 ### Improvements & fixes
 
@@ -17,6 +18,7 @@
 - **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
 - **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
 - **Berry priority:** Silver Pinap Berry now shows your real count and is fed when chosen; it used to show 0 and never be used.
+- **Autopilot status:** A catch kept by Keep raid Pokémon now says "Kept: raid" instead of "could not be checked".
 
 ## v0.3.25
 

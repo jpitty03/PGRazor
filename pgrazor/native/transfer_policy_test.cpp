@@ -65,6 +65,13 @@ int main(int argc,char **argv) {
   v.flags=known|32768|16384;if(api->decide(&v)!=24)return 33;
   v.protect=0;if(api->decide(&v)!=0)return 34;
   v.protect=2048|2;v.flags=known|32768|16384|2;if(api->decide(&v)!=11)return 35;}
+ // Keep research Pokemon (protect 4096): kept as research (25), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768;
+  v.protect=4096;v.flags=known;if(api->decide(&v)!=6)return 36;
+  v.flags=known|131072;if(api->decide(&v)!=0)return 37;
+  v.flags=known|131072|65536;if(api->decide(&v)!=25)return 38;
+  v.protect=0;if(api->decide(&v)!=0)return 39;
+  v.protect=4096|2048;v.flags=known|131072|65536|16384;if(api->decide(&v)!=24)return 40;}
  v.attack=v.defense=v.stamina=0;
  // Only an exact 0/0/0 is kept by bit 6; any other low IV still transfers.
  v.flags=0;v.protect=127;for(int a=0;a<3;++a)for(int d=0;d<3;++d)for(int s=0;s<3;++s){v.attack=a;v.defense=d;v.stamina=s;if(api->decide(&v)!=(a+d+s==0?19:0))return 13;}
@@ -77,6 +84,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax and raid keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid and research keep, category masks, unknown data and custom keep priority");
  return 0;
 }

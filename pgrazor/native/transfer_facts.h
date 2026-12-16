@@ -68,7 +68,9 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_GIGANTAMAX = 1u << 12,  // Gigantamax (BreadDoughMode, BreadDoughMode2, BreadSpecialMode)
   PGR_TF_FLAG_MAX_KNOWN  = 1u << 13,  // set whenever the Max fact was read
   PGR_TF_FLAG_RAID       = 1u << 14,  // caught in a raid (origin detail RaidDetail)
-  PGR_TF_FLAG_RAID_KNOWN = 1u << 15   // set whenever the raid fact was read
+  PGR_TF_FLAG_RAID_KNOWN = 1u << 15,  // set whenever the raid fact was read
+  PGR_TF_FLAG_RESEARCH   = 1u << 16,  // caught in a research encounter (origin detail QuestDetail)
+  PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17  // set whenever the research fact was read
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or
@@ -198,6 +200,8 @@ extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, i
 // Optional raid fact, likewise: the Pokemon's originDetail_ field, its oneof-case field and the RaidDetail
 // value. A Pokemon without an origin detail is not from a raid. Until set, no Pokemon is reported as raid.
 extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value);
+// Optional research fact: the same origin and case fields, compared with the QuestDetail value.
+extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_field, int32_t research_value);
 // Keep costume also covers costume forms (event forms with no Costume value, e.g. anniversary or balloon
 // Pikachu): the display's Form field, answered by pgr_form_is_costume (Game Master FormProto.IsCostume).
 // Unset: only the Costume fields count.
