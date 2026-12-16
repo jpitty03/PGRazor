@@ -73,7 +73,7 @@ public final class GameRoutesDialog {
 
         Controller controller = new Controller(activity, dialog, countField, status, nearby);
         DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
+        dialog.setOnShowListener(d -> { FeedTheme.style(layout); FeedTheme.styleButtons(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }

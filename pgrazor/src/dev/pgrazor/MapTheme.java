@@ -33,6 +33,19 @@ final class MapTheme {
         return SettingsUi.dialogContext(activity);
     }
 
+    /**
+     * Removes the platform scale-in from a dialog that is shown outside the shared context. The fade
+     * itself comes from {@link DialogWindow}; this only makes sure such a window does not fall back
+     * to the stock animation. Idempotent. The window background is left alone: floating dialogs keep
+     * their rounded card, and full-screen dialogs paint their own page.
+     */
+    static void prepare(android.app.Dialog dialog) {
+        if (dialog == null) return;
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setWindowAnimations(0);
+    }
+
     static int dp(Context c, float value) { return SettingsUi.dp(c, value); }
 
     /**

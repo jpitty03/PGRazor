@@ -23,6 +23,7 @@
 - **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
 - **Quick catch:** When a Pokémon flees, the encounter closes right after the ball instead of playing the run-away scene, like Auto throw. Raid, Rocket, Max Battle and research reward encounters keep the game's own ending.
 - **EZ Button Dailies:** Daily Incense Session is now the last daily, "Daily Incense walk". It uses today's Daily Adventure Incense itself, walks for as long as the incense lasts, and is skipped when there is none left.
+- **Dialogs:** Open more smoothly and match the app's theme.
 
 ## v0.3.25
 
