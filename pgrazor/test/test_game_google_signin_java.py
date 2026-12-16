@@ -38,13 +38,13 @@ public class Handler {
  private static final List<Entry> queue=new ArrayList<>();
  public Handler(Looper l){}
  public boolean post(Runnable r){return postDelayed(r,0);}
- public boolean postDelayed(Runnable r,long delay){
+ public synchronized boolean postDelayed(Runnable r,long delay){
   int idx=0; while(idx<queue.size() && queue.get(idx).delay<=delay) idx++;
   queue.add(idx,new Entry(r,delay)); return true;
  }
  public void removeCallbacks(Runnable r){ for(int k=queue.size()-1;k>=0;k--) if(queue.get(k).r==r) queue.remove(k); }
  public static void runNext(){ if(!queue.isEmpty()){ Entry e=queue.remove(0); e.r.run(); } }
- public static int size(){ return queue.size(); }
+ public static int size(){ synchronized(Handler.class){ return queue.size(); } }
  public static long delayAt(int index){ return queue.get(index).delay; }
  public static void reset(){ queue.clear(); }
 }''',
@@ -84,8 +84,11 @@ public final class GoogleBrowserAuth {
   return results.isEmpty()?null:results.remove(0);
  }
  public static void cancel(String id){ cancelled.add(id); }
+ public static volatile String renewal;
+ public static boolean hasRenewal(){ return renewal!=null; }
+ public static String renew(){ return renewal; }
  public static void reset(){
-  nextId="id-1"; lastId=null; beginThrows=false; takeThrows=false;
+  renewal=null; nextId="id-1"; lastId=null; beginThrows=false; takeThrows=false;
   beginCount=0; takeCount=0; results.clear(); cancelled.clear(); onBegin=null;
  }
 }''',

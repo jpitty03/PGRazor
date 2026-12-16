@@ -198,6 +198,12 @@ extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, i
 // Optional raid fact, likewise: the Pokemon's originDetail_ field, its oneof-case field and the RaidDetail
 // value. A Pokemon without an origin detail is not from a raid. Until set, no Pokemon is reported as raid.
 extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value);
+// Keep costume also covers costume forms (event forms with no Costume value, e.g. anniversary or balloon
+// Pikachu): the display's Form field, answered by pgr_form_is_costume (Game Master FormProto.IsCostume).
+// Unset: only the Costume fields count.
+extern "C" void pgr_transfer_facts_set_form_costume(void *form_field);
+// form_costume.cpp: 1 costume form, 0 not, -1 unknown. Game thread, live GameMasterData.
+extern "C" int pgr_form_is_costume(void *gm, int32_t species, int32_t form);
 
 struct PgrTransferFactsApi {
   uint32_t version;  // == PGR_TF_API_VERSION

@@ -17,6 +17,8 @@
 //     nothing. owned_roots (durable handles + active frames) stays nonzero while any frame runs.
 
 #include "battles.h"
+#include "smart_battle.h"
+#include "battle_tactics.h"
 
 #include <atomic>
 #include <cstddef>
@@ -121,6 +123,7 @@ void    *g_max_moves[PGR_BATTLE_MAX_LIST] = {nullptr};
 uint32_t g_max_count = 0;
 uint64_t g_next_ms = 0;
 uint64_t g_dodge_until_ms = 0;
+bool g_dodge_checked = false;  // this cue was put to Smart battling already
 uint64_t g_dodge_next_ms = 0;
 bool     g_failed = false;
 uint64_t g_last_log_ms = 0;
@@ -334,6 +337,7 @@ void dodge_cue(int32_t mode) {
   if ((mask & (128u << mode)) == 0) return;
   if (now < g_dodge_next_ms || g_dodge_until_ms != 0) return;
   g_dodge_until_ms = now + kDodgeCueMs;
+  g_dodge_checked = false;
   push_event(PGR_BATTLE_EVT_DODGE_CUE, mode, 0);
 }
 
@@ -594,6 +598,14 @@ bool swap_blocked(uint64_t now, uint64_t local_epoch) {
   return true;
 }
 
+// The shared Smart battling profile for this loop's battle (battle_tactics.h): gyms, raids or Max Battles.
+int tactics_battle(int mode) {
+  return mode == PGR_BATTLE_MODE_GYM ? PGR_TACTICS_GYM : mode == PGR_BATTLE_MODE_MAX ? PGR_TACTICS_MAX : PGR_TACTICS_RAID;
+}
+bool tactic_max_energy(int mode) {
+  return mode >= 0 && pgr_tactics::tactics_for(pgr_tactics::Battle(tactics_battle(mode))).max_energy;
+}
+
 // The normal scope-driven decision pass (battleTick lines 25-89).
 void run_tick_body(uint64_t now) {
   uint32_t mask_policy;
@@ -682,7 +694,7 @@ void run_tick_body(uint64_t now) {
   // Max orbs run independently of the attack/dodge switches, within the same
   // active-scope/lease/manual-menu gates. The probe only reads current state;
   // this controller owns the final mutation and re-checks after all callbacks.
-  if(g_mode==PGR_BATTLE_MODE_MAX && g_cfg.max_orb_direction && state_r.target() &&
+  if(tactic_max_energy(g_mode) && g_cfg.max_orb_direction && state_r.target() &&
      now>=g_next_ms && now>=g_dodge_next_ms && g_gesture_handle){
     int32_t direction=g_cfg.max_orb_direction(state_r.target(),g_cfg.m_dodge);
     if(stale(local_epoch))return;
@@ -701,7 +713,18 @@ void run_tick_body(uint64_t now) {
     }
   }
 
-  // (4) Warning dodge.
+  // (4) Warning dodge. With Smart battling on, each cue is checked once by the shared tactics for this
+  // battle (gym, raid or Max): fast attacks and small hits are not dodged, so the attack time is kept.
+  if (g_dodge_until_ms != 0 && g_gesture_handle && g_mode >= 0 && !g_dodge_checked) {
+    g_dodge_checked = true;
+    void *objs[PGR_BATTLE_MAX_LIST] = {nullptr};
+    int n = 0;
+    for (uint32_t i = 0; i < g_charge_count && n < PGR_BATTLE_MAX_LIST; ++i)
+      if (void *o = gc_target(g_charges[i])) objs[n++] = o;
+    const int verdict = n ? pgr_smart_battle_dodge(objs, n, tactics_battle(g_mode)) : -1;
+    if (stale(local_epoch)) return;
+    if (verdict == 0) g_dodge_until_ms = 0;
+  }
   if (g_dodge_until_ms != 0 && g_gesture_handle) {
     Root g_r; g_r.acquire(gc_target(g_gesture_handle), &err);
     if (err) return;
@@ -763,11 +786,19 @@ void run_tick_body(uint64_t now) {
     }
   }
 
-  // (7) Charged attack (mask bit 2): first charged+visible candidate with an interactable button.
+  // (7) Charged attack (mask bit 2). Every live candidate is listed with whether it can be pressed now;
+  // with Smart battling on, the shared tactics for this battle choose (and may say to keep fast
+  // attacking for now), on either battle screen. Otherwise, and whenever it cannot tell: the first ready one.
   if (mask & 2u) {
-    for (uint32_t i = 0; i < g_charge_count; ++i) {
+    Root held[PGR_BATTLE_MAX_LIST];
+    void *objs[PGR_BATTLE_MAX_LIST] = {nullptr};
+    bool ready[PGR_BATTLE_MAX_LIST] = {false}, legacy[PGR_BATTLE_MAX_LIST] = {false};
+    uint32_t held_n = 0;
+    int first_ready = -1;
+    bool all_vnext = true, all_legacy = true;
+    for (uint32_t i = 0; i < g_charge_count && held_n < PGR_BATTLE_MAX_LIST; ++i) {
       if (i >= g_charge_count) break;
-      Root c_r; c_r.acquire(gc_target(g_charges[i]), &err);
+      Root &c_r = held[held_n]; c_r.acquire(gc_target(g_charges[i]), &err);
       if (err) { err = false; continue; }
       bool alive = m_is_alive(c_r.target(), &err);
       bool active = !err && alive && m_is_active(c_r.target(), &err);
@@ -778,24 +809,45 @@ void run_tick_body(uint64_t now) {
                                  c_r.target(), nullptr, &err);
       bool visible = (!err && !legacyC) ? invoke_bool(g_cfg.m_vnext_visible, c_r.target(), nullptr, &err) : true;
       if (err) { if(stale(local_epoch)) return; g_failed = true; note_fault(g_mode); refresh_root_count(); return; }
-      if (!charged || (!legacyC && !visible)) continue;
-      void *b = read_ref(c_r.target(), legacyC ? g_cfg.f_legacy_button : g_cfg.f_vnext_button);
-      if (b == nullptr) continue;
-      Root b_r; b_r.acquire(b, &err);
-      if (err) { err = false; continue; }
-      bool b_alive = m_is_alive(b_r.target(), &err);
-      bool b_active = !err && b_alive && m_is_active(b_r.target(), &err);
-      bool b_inter = !err && b_active && invoke_bool(g_cfg.m_interactable, b_r.target(), nullptr, &err);
-      if (err) { if(stale(local_epoch)) return; g_failed = true; note_fault(g_mode); refresh_root_count(); return; }
-      if (!b_alive || !b_active || !b_inter) continue;
-      void *action_target = c_r.target();
-      if (!action_target || !final_ok(now, local_epoch)) return;
-      g_next_ms = now + kChargedMs;
-      invoke(legacyC ? g_cfg.m_legacy_charge : g_cfg.m_vnext_charge, action_target, nullptr, &err);
-      if (err) { if(stale(local_epoch)) return; g_failed = true; note_fault(g_mode); refresh_root_count(); return; }
-      g_action_serial.fetch_add(1, std::memory_order_release);
-      push_event(PGR_BATTLE_EVT_ACTION, g_mode, PGR_BATTLE_ACT_CHARGED);
-      return;
+      bool can_press = charged && (legacyC || visible);
+      if (can_press) {
+        void *b = read_ref(c_r.target(), legacyC ? g_cfg.f_legacy_button : g_cfg.f_vnext_button);
+        can_press = b != nullptr;
+        if (can_press) {
+          Root b_r; b_r.acquire(b, &err);
+          if (err) { err = false; can_press = false; }
+          else {
+            bool b_alive = m_is_alive(b_r.target(), &err);
+            bool b_active = !err && b_alive && m_is_active(b_r.target(), &err);
+            bool b_inter = !err && b_active && invoke_bool(g_cfg.m_interactable, b_r.target(), nullptr, &err);
+            if (err) { if(stale(local_epoch)) return; g_failed = true; note_fault(g_mode); refresh_root_count(); return; }
+            can_press = b_alive && b_active && b_inter;
+          }
+        }
+      }
+      objs[held_n] = c_r.target(); ready[held_n] = can_press; legacy[held_n] = legacyC;
+      if (legacyC) all_vnext = false; else all_legacy = false;
+      if (can_press && first_ready < 0) first_ready = int(held_n);
+      ++held_n;
+    }
+    if (first_ready >= 0) {
+      int pick = -2;
+      if (g_mode >= 0 && (all_vnext || all_legacy)) {
+        pick = pgr_smart_battle_pick_charge(objs, ready, int(held_n), tactics_battle(g_mode));
+        if (stale(local_epoch)) return;
+      }
+      if (pick == -2 || pick >= int(held_n) || (pick >= 0 && !ready[pick])) pick = first_ready;
+      if (pick >= 0) {
+        void *action_target = held[pick].target();
+        if (!action_target || !final_ok(now, local_epoch)) return;
+        g_next_ms = now + kChargedMs;
+        invoke(legacy[pick] ? g_cfg.m_legacy_charge : g_cfg.m_vnext_charge, action_target, nullptr, &err);
+        if (err) { if(stale(local_epoch)) return; g_failed = true; note_fault(g_mode); refresh_root_count(); return; }
+        g_action_serial.fetch_add(1, std::memory_order_release);
+        push_event(PGR_BATTLE_EVT_ACTION, g_mode, PGR_BATTLE_ACT_CHARGED);
+        return;
+      }
+      // pick == -1: keep fast attacking for now.
     }
   }
 

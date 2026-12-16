@@ -167,17 +167,36 @@ final class AccountProfiles {
                     final AccountProfileStore.Profile actual=found;
                     main.post(()->{
                         if(epoch!=generation)return;
-                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();return;}
+                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();showNotice();io.execute(AccountSessions::clearApplied);return;}
                         switching=true;message="Restoring " + actual.label;diag("account-state",created?"new account profile created; restarting with default settings":"restoring a saved account");
+                        // Switched into startupId with its saved sign-in, yet the game signed in as another
+                        // account: that saved sign-in is not startupId's. Drop it, so the next switch asks to sign in
+                        // instead of landing on the other account every time.
+                        final String wrong=AccountSessions.appliedTarget().equals(startupId)?startupId:"";
                         try{Control.quiesceAccounts();}catch(IOException error){fail("Could not save outgoing location. Reopen the game.");return;}
                         io.execute(()->{
-                            try{flush();store.selectVerified(actual.id);main.post(AccountProfiles::restart);}
+                            try{
+                                if(!wrong.isEmpty())discardWrongSession(wrong);
+                                flush();store.selectVerified(actual.id);main.post(AccountProfiles::restart);
+                            }
                             catch(Exception error){main.post(()->fail("Could not restore account. Reopen the game."));}
                         });
                     });
                 }catch(Exception error){main.post(()->{observed="";verified=false;message="Could not save this account. Automation is paused.";diag("account-state","identity save failed; automation paused");});}
             });
         });
+    }
+    private static void discardWrongSession(String id){
+        try{
+            AccountProfileStore.Profile p=store.get(id);
+            AccountSessions.discardWrong(id,p==null?"That account":p.label);
+            diag("account-state","saved sign-in belonged to another account; cleared");
+        }catch(Exception error){diag("account-state","could not clear a wrong saved sign-in");}
+    }
+    /** Shows, once, why the last switch landed on another account. */
+    private static void showNotice(){
+        String text=AccountSessions.takeNotice();if(text.isEmpty())return;
+        message=text;AccountSessions.toast(Control.accountActivity(),text);
     }
     private static int seenLevel;  // main thread
     /** The trainer level the game reports; saved for the signed-in account once it is verified. */

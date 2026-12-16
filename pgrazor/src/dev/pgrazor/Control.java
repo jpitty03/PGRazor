@@ -367,7 +367,7 @@ public final class Control {
     // "Use Safari Balls in VGP+" flag (0/1). The flag applies only to Mighty Pokemon and is validated
     // independently by the native smart-catch owner, which falls back to the normal VGP+ ball rules
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
-    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest), then the catch-only-shinies flag (0/1), then the
+    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous), then the catch-only-shinies flag (0/1), then the
     // catch-only-backgrounds flag (0/1), then independent high-IV premium catching, then legendary/mythical/Ultra Beast
     // premium catching. Version 11 is emitted.
     public static String smartCatchConfig(){
@@ -697,7 +697,10 @@ public final class Control {
     public static boolean transferOverlayEnabled(){return transferOverlayEnabled;}
     public static void setTransferOverlayEnabled(boolean value){
         if(value==transferOverlayEnabled)return;
-        transferOverlayEnabled=value;saveSettings();event("transfer-overlay",value?"ON":"OFF");
+        transferOverlayEnabled=value;
+        // Keep all is only shown by its button, so hiding the button turns it off too.
+        if(!value&&transferKeepAll){transferKeepAll=false;invalidateQuickBallOutcome();}
+        saveSettings();event("transfer-overlay",value?"ON":"OFF");
     }
     public static boolean transferOverlayVisible(){return transferOverlayEnabled&&autoTransferEnabled&&catchScreenVisible()&&backendReady&&connected();}
     /**
@@ -826,12 +829,12 @@ public final class Control {
     public static int areaCatch(){return areaCatch;}
     static int validAreaCatch(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
     public static void setAreaCatch(int m){areaCatch=validAreaCatch(m);saveSettings();event("area-catch",areaCatch+" m");}
-    /** Radius spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */
+    /** Area spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */
     public static final int RADIUS_SPIN_M=80;
     private static volatile boolean radiusSpin;
     public static boolean radiusSpin(){return radiusSpin;}
     public static void setRadiusSpin(boolean on){radiusSpin=on;saveSettings();event("radius-spin-setting",on?"ON":"OFF");}
-    /** Show rewards: a short pop-up of what a Radius spin batch or a run of catches on the map gave (RewardToast). On by default. */
+    /** Show rewards: a short pop-up of what a Area spin batch or a run of catches on the map gave (RewardToast). On by default. */
     private static volatile boolean showRewards=true;
     public static boolean showRewards(){return showRewards;}
     public static void setShowRewards(boolean on){showRewards=on;saveSettings();event("show-rewards",on?"ON":"OFF");}
@@ -846,7 +849,7 @@ public final class Control {
      * the live throw cooldown remaining in milliseconds (Math.max(0, Cooldown.remaining())). onMap applies only while Auto Throw is enabled.
      * preview (0/1) is Catch preview: the native catch observer reports caught/broke-free/fled on its own,
      * independent of Quick catch (off while the overlay is hidden). blockNonShiny (0/1) keeps a tapped
-     * non-shiny map Pokémon from opening. areaM is the Area catch radius in metres (0 off); spinM the Radius spin reach in metres (0 off, 80 on); rewards is Show rewards (the game's bubbles over spun stops). C9 is always emitted.
+     * non-shiny map Pokémon from opening. areaM is the Area catch radius in metres (0 off); spinM the Area spin reach in metres (0 off, 80 on); rewards is Show rewards (the game's bubbles over spun stops). C9 is always emitted.
      */
     public static String catchChanceConfig(){
         Application app=hostApplication;
@@ -1600,6 +1603,7 @@ public final class Control {
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
+                if(!transferOverlayEnabled)transferKeepAll=false; // no button, no hidden Keep all
                 boolean[] keepDamaged=new boolean[1];
                 transferKeepSpecies=normalizeKeepSpecies(p.getProperty("transferKeepSpecies",""),keepDamaged);
                 // Fail safe: a corrupt keep list must not let auto transfer drop a species the user meant
@@ -1904,6 +1908,7 @@ public final class Control {
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 long caughtAt=android.os.SystemClock.elapsedRealtime();
                 String phase=result.optString("phase");
+                if("hold-ready".equals(phase)){Pad p=pad;if(p!=null)p.holdReady();}
                 if("not-caught".equals(phase)&&result.optString("message").contains("No supported balls"))phase="no-balls";
                 mapCatchStatus.event(result.optString("encounterId"),phase,result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){

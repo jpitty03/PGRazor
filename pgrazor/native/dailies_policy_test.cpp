@@ -16,6 +16,19 @@ int main() {
                          "D1|42|2|15|0|-", "D1|42|2|15|--1|0", "D1||2|15|0|0", "D1|42|2|1x|0|0", "D1|42|2|15| 1|0"};
     for (const char *s : bad) { if (parse(s, c)) std::printf("accepted %s\n", s); assert(!parse(s, c)); }
 
+    // Buddy cycle: the tag comes only with CYCLE on the Buddy step.
+    assert(parse("D1|42|2|31|0|0|buddy", c) && (c.options & CYCLE) && c.tag == "buddy");
+    assert(parse("D1|42|2|31|0|0|Best Buds \xc3\xa9", c) && c.tag == "Best Buds \xc3\xa9");
+    const char *bad_cycle[] = {"D1|42|2|31|0|0", "D1|42|2|31|0|0|", "D1|42|2|15|0|0|buddy", "D1|42|3|16|0|0|buddy",
+                               "D1|42|2|31|0|0|a|b", "D1|42|2|31|0|0|a\tb",
+                               "D1|42|2|31|0|0|12345678901234567890123456789012345678901234567890123456789012345"};
+    for (const char *s : bad_cycle) { if (parse(s, c)) std::printf("accepted %s\n", s); assert(!parse(s, c)); }
+    assert(normalized_tag("#Buddy") == "buddy" && normalized_tag("buddy") == "buddy");
+    assert(swap_budget(-1) == kMaxBuddySwaps && swap_budget(3) == 3 && swap_budget(50) == kMaxBuddySwaps && swap_budget(0) == 0);
+    assert((buddy_order(5, {5, 7, 0, 7, 9}) == std::vector<uint64_t>{7, 9}));
+    assert(buddies_to_visit(true, 30, 20) == 19 && buddies_to_visit(false, 30, 20) == 20);
+    assert(buddies_to_visit(true, 3, 20) == 3 && buddies_to_visit(true, 3, 1) == 0 && buddies_to_visit(false, 3, 0) == 0);
+
     ShopItem box;
     box.vendor = false; box.can_buy = true; box.expired = false; box.web_sku = false; box.gift = false;
     box.coin_cost = 0; box.limit = 1; box.purchased = 0; box.prices = {0}; box.box = true;

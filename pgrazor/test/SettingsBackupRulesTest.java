@@ -14,6 +14,12 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
+        itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
+        gyms.put("due",1);rejects(itinerary);gyms.remove("due");
+        for(Object bad:new Object[]{42,"NaN,0,X\n","91.0,2.0,X\n","bad","0,0,Unfinished"}){
+            gyms.put("entries",bad);rejects(itinerary);
+        }
         JSONObject conceal=valid();conceal.getJSONObject("settings").put("concealUsername","true").put("concealUsernameText","Player42");SettingsBackupRules.validate(conceal);
         for(String name:new String[]{"","bad name","bad|name","1234567890123456789012345"}){JSONObject invalid=valid();invalid.getJSONObject("settings").put("concealUsernameText",name);rejects(invalid);}
         JSONObject protect=valid();protect.getJSONObject("settings").put("transferProtect","255").put("transferProtectSplit","1");
@@ -170,6 +176,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","true").put("gymAutomationTag","g; \u00e9\ud83d\udee1");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","1");rejects(v);
         for(String tag:new String[]{"","#Gym"," Gym","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("gymAutomationTag",tag);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyTag","buddy");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
+        for(String tag:new String[]{"","#buddy","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("ezBuddyTag",tag);rejects(v);}
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationSpin","1");rejects(v);

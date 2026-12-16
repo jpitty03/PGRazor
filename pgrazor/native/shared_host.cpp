@@ -290,6 +290,13 @@ bool install_raid_fact(void *pokemon){
  if(!found)return false;
  pgr_transfer_facts_set_raid(origin,found,raid);return true;
 }
+// Keep costume for costume forms: the display's Form field (form_costume.cpp answers per form).
+bool install_form_costume_fact(void *display){
+ if(!display||!exports.class_get_field_from_name||!exports.field_get_flags)return false;
+ void *form=reinterpret_cast<void*(*)(void*,const char*)>(exports.class_get_field_from_name)(display,"Form");
+ if(!form||(reinterpret_cast<int(*)(void*)>(exports.field_get_flags)(form)&0x10))return false;
+ pgr_transfer_facts_set_form_costume(form);return true;
+}
 int install_leaves(){
  PgrSharedCatchConfig policy{1,sizeof(policy),4,8000,2500,64,0,0};int rc=sh->install(&policy);if(rc)return rc;
  PgrSummaryCompletionConfig summary{};
@@ -315,7 +322,8 @@ int install_leaves(){
    {
     // Which optional transfer facts are known; a protection whose fact is missing keeps every catch.
     const bool shadow=install_shadow_fact(k(OC_DISPLAY)),max=install_max_fact(k(OC_DISPLAY)),raid=install_raid_fact(k(OC_PK));
-    char json[112];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false");
+    const bool form_costume=install_form_costume_fact(k(OC_DISPLAY));
+    char json[144];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s,\"formCostume\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false",form_costume?"true":"false");
     PgrRuntimeTransportString strings[]={{"quick-close",11},{json,uint32_t(n>0?n:0)}};
     if(n>0&&size_t(n)<sizeof(json))transport->emit(19,nullptr,0,strings,2);
    }

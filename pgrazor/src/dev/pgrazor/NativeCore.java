@@ -26,4 +26,19 @@ public final class NativeCore {
 
     /** Atomic runtime counters only; safe off the Unity thread, never invokes game methods. */
     public static native long[] runtimeHealth();
+
+    /** Stores a finger-down time (uptimeMillis) in one atomic; never invokes game methods. */
+    private static native void touchDown(long uptimeMs);
+
+    /** Set once the gameplay core is loaded and registered (under translation, the ARM copy). */
+    static volatile boolean touchBound;
+
+    /**
+     * Map catch's tap and hold: the game reports a tap when the finger lifts, and the native side
+     * measures the hold from this time. Called for every first finger down; never throws.
+     */
+    static void noteTouchDown(long uptimeMs) {
+        if (!touchBound) return;
+        try { touchDown(uptimeMs); } catch (Throwable error) { touchBound = false; }
+    }
 }

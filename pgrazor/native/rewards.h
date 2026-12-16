@@ -1,4 +1,4 @@
-// Rewards the game showed nowhere (no item bubbles or reward toasts for them), for a pop-up after the batch: Radius spin (radius_spin.cpp) and catches on the
+// Rewards the game showed nowhere (no item bubbles or reward toasts for them), for a pop-up after the batch: Area spin (radius_spin.cpp) and catches on the
 // map (map_catch.cpp). Pure C++: each module reads the response with its own il2cpp helpers, adds it here and emits
 // the wire text as op-19 "rewards"; Java (RewardToast) shows it when Show rewards is on.
 // Wire: "kind|count|xp|stardust|candy|xl|Name:n,Name:n" (kind spin or catch; names are the game's Item enum names).

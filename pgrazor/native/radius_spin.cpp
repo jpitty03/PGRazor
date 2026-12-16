@@ -1,4 +1,4 @@
-// Radius spin: a player's tap on a PokéStop the game has in range (blue, no Team GO Rocket) spins it and every
+// Area spin: a player's tap on a PokéStop the game has in range (blue, no Team GO Rocket) spins it and every
 // other PokéStop in range instead of opening it, with no zoom and no spin screen. map_catch.cpp's MapPokestop.OnTap
 // hook asks pgr_radius_spin_tap; purple, out-of-range and Rocket stops open as usual. The range is the game's own
 // (the server refused every stop past 80 m in testing, and the game's in-range flag matched each answer).
@@ -112,7 +112,7 @@ void cooldown_record(){
 }
 
 // --- Permission -----------------------------------------------------------------------------
-// ok: Radius spin or Quick spin is on and the snapshot is usable. off: a valid config with both off. Neither: the
+// ok: Area spin or Quick spin is on and the snapshot is usable. off: a valid config with both off. Neither: the
 // snapshot could not be read this frame (brief), or the game is not on the map in the foreground. radius 0 with
 // ok: Quick spin alone, so a tap spins only the tapped stop.
 struct Permission {bool ok=false,off=false,rewards=false;int radius=0;double lat=0,lon=0;};
@@ -154,6 +154,7 @@ Root service(void *contract){
 // --- Batch ---------------------------------------------------------------------------------
 constexpr int64_t kResultTimeoutMs=12000,kGapMs=300,kTapStaleMs=30000;  // taps wait while a batch runs
 constexpr size_t kMaxStops=100,kMaxTaps=4;
+constexpr int64_t kBagFullMs=60000;  // after an InventoryFull answer, taps open the stop instead
 constexpr int64_t kNoPermissionMs=10000;  // a batch without a usable snapshot this long stops
 struct Target {Root stop;Fort fort;double from_player=0;bool in_range=false;};
 struct Batch {
@@ -166,10 +167,11 @@ struct Batch {
 struct Tap {Root stop;int64_t ms=0;};
 Batch batch;
 std::deque<Tap> taps;     // player taps taken by the hook, started by the tick
-bool spin_on=false;       // the last tick's permission: Radius spin on and the game on the map
+bool spin_on=false;       // the last tick's permission: Area spin on and the game on the map
 bool show_rewards=false;  // the last usable permission's Show rewards
 int64_t unusable_since=0;
 int64_t failed_until=0;   // after an error, taps go back to the game for a while
+int64_t bag_full_until=0; // the server said the bag is full: taps open stops for a while
 constexpr int64_t kFailureBackoffMs=60000;
 constexpr int64_t kMaxCooldownMs=24LL*60*60*1000;
 
@@ -297,7 +299,7 @@ void ring(const std::vector<Fix> &fix,double reach_m){
  PgrRuntimeTransportString s[]={{"area-ring",9},{out.c_str(),uint32_t(out.size())}};tr->emit(19,nullptr,0,s,2);
 }
 
-// Whether a player's tap on this stop is Radius spin's: in range, not cooling down, no Team GO Rocket.
+// Whether a player's tap on this stop is Area spin's: in range, not cooling down, no Team GO Rocket.
 bool spinnable(void *stop){
  if(!place_flag(stop,pgr_shared_meta::H_VGP_M_RANGE,false))return false;
  if(place_flag(stop,pgr_shared_meta::H_VGP_M_COOLING,true))return false;
@@ -387,7 +389,7 @@ void read_result(uint64_t tid){
    if(n<=0)batch.rewards.add(got);  // no bubbles for this spin: it goes in the pop-up
    const int64_t deadline=field<int64_t>(response.get(),"CooldownComplete","System.Int64");
    if(deadline>wall_ms()&&deadline-wall_ms()<=kMaxCooldownMs){int64_t d=deadline;void *args[]={&d};try{place_call(t.stop.get(),pgr_shared_meta::H_VGP_M_COOLDOWN,args);}catch(const Failure&){}}
-  }else{++batch.refused;batch.reasons[words]++;}
+  }else{++batch.refused;batch.reasons[words]++;if(words=="InventoryFull")bag_full_until=clock_ms()+kBagFullMs;}
   event(describe(t)+": "+words);
  }
  batch.promise.reset();batch.sent=0;++batch.next;batch.wait_until=clock_ms()+kGapMs;
@@ -424,7 +426,7 @@ void step(uint64_t tid){
  spin_on=p.ok;if(p.ok)show_rewards=p.rewards;
  {const int mode=p.ok?(p.radius>0?2:1):p.off?0:-1;static int logged=-2;
   if(mode>=0&&mode!=logged){logged=mode;event(mode==2?"on: taps spin every stop in range":mode==1?"on: Quick spin taps spin the tapped stop":"off");}}
- if(p.off){taps.clear();if(batch.active&&!batch.sent){finish("stopped: Radius spin and Quick spin turned off");return;}}
+ if(p.off){taps.clear();if(batch.active&&!batch.sent){finish("stopped: Area spin and Quick spin turned off");return;}}
  if(p.ok)unusable_since=0;else if(!unusable_since)unusable_since=now;
  while(!taps.empty()&&now-taps.front().ms>kTapStaleMs)taps.pop_front();
  if(!batch.active){
@@ -458,7 +460,7 @@ void pgr_radius_spin_stop(uint64_t tid){
  if(owner!=tid||busy)return;
  batch=Batch{};taps.clear();spin_on=false;bubble_scope.reset();
 }
-// map_catch.cpp installs the map tap hook while this is true (Radius spin or Quick spin on, on the map).
+// map_catch.cpp installs the map tap hook while this is true (Area spin or Quick spin on, on the map).
 extern "C" bool pgr_radius_spin_wants_hook(){return ready&&spin_on;}
 // MapPokestop.OnTap from a player (map_catch.cpp's hook, Unity owner thread). True: queued here, so the game does
 // not open the stop. Any doubt (off, not ready, wrong thread, a read failing) leaves the tap to the game.
@@ -471,6 +473,10 @@ extern "C" bool pgr_radius_spin_tap(void *stop){
    const bool range=place_flag(stop,pgr_shared_meta::H_VGP_M_RANGE,false),cooling=place_flag(stop,pgr_shared_meta::H_VGP_M_COOLING,true);
    event(std::string("tap left to the game: ")+(!range?"out of range":cooling?"already spun":"Team GO Rocket or unreadable"));return false;
   }
+  // A full bag: a spin gives nothing, so the stop opens as usual (the game's own screen says why).
+  bool full=clock_ms()<bag_full_until;
+  if(!full){try{Root bag=service(cls("Niantic.Holoholo.Services","IItemBagService"));full=bag&&unbox<bool>(call(bag.get(),"get_IsFull"));}catch(const Failure&){}}
+  if(full){event("tap left to the game: bag full");return false;}
   Tap tap;tap.stop=Root(stop);tap.ms=clock_ms();taps.push_back(std::move(tap));return true;
  }catch(...){return false;}
 }

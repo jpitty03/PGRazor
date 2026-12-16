@@ -30,6 +30,7 @@ public final class BridgeRewriter {
     }
     static {
         new Spec("Lcom/nianticlabs/platform/authgooglesignin/SignInManager$Companion;","signIn","V",false,"signin",ACTIVITY,"Lcom/google/android/gms/auth/api/signin/GoogleSignInClient;","Lkotlin/jvm/functions/Function1;");
+        new Spec("Lcom/nianticlabs/platform/authgooglesignin/SignInManager$Companion;","silentSignIn","V",false,"silent",ACTIVITY,"Lcom/google/android/gms/auth/api/signin/GoogleSignInClient;","Lkotlin/jvm/functions/Function1;");
         new Spec("Lcom/unity3d/player/UnityPermissions;","hasUserAuthorizedPermission","Z",true,"permission","Landroid/content/Context;",STRING);
         new Spec("Lcom/unity3d/plugin/UnityAndroidPermissions;","IsPermissionGranted","Z",false,"permissionActivity",ACTIVITY,STRING);
         new Spec("Lcom/nianticlabs/platform/niaadvsyncpermissions/internal/InternalPermissionManager;","permissionStatus",PERMISSION,false,"status","J");
@@ -58,6 +59,16 @@ public final class BridgeRewriter {
             b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
             b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
             helper(b,"signIn","V",Arrays.asList(ACTIVITY,OBJECT),p,p+2);
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
+        }else if(s.kind.equals("silent")){
+            // A saved Google sign-in renews here; otherwise the game's own silent sign-in runs.
+            helper(b,"browserSignInEnabled","Z",Collections.emptyList());
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            helper(b,"silentSignIn","Z",Arrays.asList(ACTIVITY,OBJECT),p,p+2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
             b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
             b.addLabel("original");original(b,m,words);
         }else if(s.kind.startsWith("permission")){

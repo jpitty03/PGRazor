@@ -72,6 +72,8 @@ final class AccountSessionVault {
     private static final String DEFAULT_ID = "default";
     /** Reserved id for the cross-restart switch journal blob, not a real profile. */
     private static final String SWITCH_JOURNAL_ID = "switch-journal";
+    /** The live account's saved Google renewal (see AccountSessions#saveGoogle). Mirrors AccountSessionTransaction#GOOGLE. */
+    private static final String GOOGLE_ID = "google-signin";
     /** Canonical, lower-case UUID only — matches the ids {@link AccountProfileStore} mints. */
     private static final Pattern UUID_LOWER_RE = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -206,6 +208,7 @@ final class AccountSessionVault {
         if (id == null) return false;
         return DEFAULT_ID.equals(id)
                 || SWITCH_JOURNAL_ID.equals(id)
+                || GOOGLE_ID.equals(id)
                 || UUID_LOWER_RE.matcher(id).matches();
     }
 

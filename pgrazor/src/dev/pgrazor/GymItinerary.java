@@ -3,7 +3,6 @@ package dev.pgrazor;
 import java.util.ArrayList;
 import java.util.Locale;
 
-/** An imported list retains the Auto Gym area in effect when it was pasted. */
 final class GymItinerary {
     static final long FOLLOW_UP_MS=8*60*60_000L;
     static final int MAX_LINES=200,MAX_CHARS=65536;
@@ -18,7 +17,8 @@ final class GymItinerary {
         double metersFrom(double a,double b){return 1000*CooldownState.distance(a,b,lat,lon);}
     }
     static GymItinerary parse(String text,double originLat,double originLon,int radius){
-        if(!CooldownState.valid(originLat,originLon)||!AutoGymPreferences.validRadius(radius))
+        if(text.length()>MAX_CHARS)throw new IllegalArgumentException("List too long.");
+        if(radius!=0&&(!CooldownState.valid(originLat,originLon)||!AutoGymPreferences.validRadius(radius)))
             throw new IllegalArgumentException("A known location and Auto Gym area are required.");
         String[] lines=text.split("\\r?\\n");
         if(lines.length>MAX_LINES)throw new IllegalArgumentException("Paste at most "+MAX_LINES+" lines.");
@@ -32,12 +32,21 @@ final class GymItinerary {
                 double lat=Double.parseDouble(cols[0].trim()),lon=Double.parseDouble(cols[1].trim());
                 if(!CooldownState.valid(lat,lon))throw new NumberFormatException();
                 Entry entry=new Entry(lat,lon,cols.length==3?cols[2].trim():"");
+                if(entry.name.length()>120||entry.name.indexOf('\r')>=0||entry.name.indexOf('\0')>=0){
+                    list.rejected.add("Line "+(i+1)+": invalid gym name (120 characters max)");continue;
+                }
+                if(radius==0){list.entries.add(entry);continue;}
                 double meters=entry.metersFrom(originLat,originLon);
                 if(meters<=radius){list.entries.add(entry);continue;}
                 reason=entry.label()+" is "+Math.round(meters)+" m from the list origin (radius "+radius+" m)";
             }catch(NumberFormatException e){reason="expected latitude −90…90 and longitude −180…180";}
             list.rejected.add("Line "+(i+1)+": "+reason);
         }
+        return list;
+    }
+    static GymItinerary saved(String text){
+        GymItinerary list=parse(text,0,0,0);
+        if(!list.rejected.isEmpty()||!list.encode().equals(text))throw new IllegalArgumentException("Invalid gym list");
         return list;
     }
     String encode(){

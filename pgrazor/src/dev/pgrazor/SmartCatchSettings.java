@@ -22,9 +22,9 @@ public final class SmartCatchSettings {
     private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
     private static long checkedAt,checkedStatsVersion=-1;
     private static String checkedKey="";
-    // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2).
-    private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)"};
-    private static final int[] SPEED_VALUES={4,3,0,1,2};
+    // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2, 5 after that).
+    private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)","Ludicrous"};
+    private static final int[] SPEED_VALUES={4,3,0,1,2,5};
     private static int speedIndex(int speed){for(int i=0;i<SPEED_VALUES.length;i++)if(SPEED_VALUES[i]==speed)return i;return 2;}
     private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry",
         new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
@@ -157,7 +157,7 @@ public final class SmartCatchSettings {
         CheckBox curved=new CheckBox(ui);curved.setText("Curveball");curved.setChecked(preferences.curve());options.addView(curved);
         curved.setOnCheckedChangeListener((v,on)->{set("Curve",on);});
         row(activity,options,"Catch speed",SPEED_NAMES,speedIndex(preferences.speed()),index->{set("Speed",SPEED_VALUES[index]);});
-        TextView speedHelp=new TextView(ui);speedHelp.setText("How long Autopilot waits before each throw and before looking for the next Pokémon. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");options.addView(speedHelp);
+        TextView speedHelp=new TextView(ui);speedHelp.setText("How long Autopilot waits before each throw and before looking for the next Pokémon. Ludicrous throws as soon as the server answers. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");options.addView(speedHelp);
         CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gym discs");gymSpin.setChecked(preferences.spinGyms());options.addView(gymSpin);
         TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While Autopilot is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});

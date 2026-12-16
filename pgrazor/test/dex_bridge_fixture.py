@@ -34,6 +34,8 @@ public final class GameBridgeDispatch {
  public static String log=""; public static Object consumer; public static long wide;public static boolean browser=true;
  public static boolean browserSignInEnabled(){return browser;}
  public static void signIn(android.app.Activity a,Object c){consumer=c;log+="signin;";}
+ public static boolean saved=true;
+ public static boolean silentSignIn(android.app.Activity a,Object c){consumer=c;log+="silent;";return saved;}
  public static boolean locationPermission(String p){return "location".equals(p);}
  public static Object permissionStatus(long p){wide=p;return p==42?com.nianticlabs.platform.niaadvsynccore.permission.PermissionStatus.GRANTED:null;}
  public static void afterStart(Object x){log+="afterStart;";} public static void afterResume(Object x){log+="afterResume;";}
@@ -45,6 +47,7 @@ public final class GameBridgeDispatch {
     'com/nianticlabs/platform/authgooglesignin/SignInManager.java': '''package com.nianticlabs.platform.authgooglesignin;
 public class SignInManager { public static class Companion {
  public final void signIn(android.app.Activity a,com.google.android.gms.auth.api.signin.GoogleSignInClient c,kotlin.jvm.functions.Function1 f){dev.pgrazor.GameBridgeDispatch.log+="originalSignIn;";}
+ public final void silentSignIn(android.app.Activity a,com.google.android.gms.auth.api.signin.GoogleSignInClient c,kotlin.jvm.functions.Function1 f){dev.pgrazor.GameBridgeDispatch.log+="originalSilent;";}
 }}''',
     'com/unity3d/player/UnityPermissions.java': '''package com.unity3d.player;
 public class UnityPermissions { public static boolean hasUserAuthorizedPermission(android.content.Context c,String p){dev.pgrazor.GameBridgeDispatch.log+="permission-original;";return false;} }''',
@@ -88,6 +91,14 @@ public class BridgeFixture {
   check(GameBridgeDispatch.consumer==f&&GameBridgeDispatch.log.equals("signin;"));
   GameBridgeDispatch.browser=false;new com.nianticlabs.platform.authgooglesignin.SignInManager.Companion().signIn(null,null,f);
   check(GameBridgeDispatch.log.equals("signin;originalSignIn;"));GameBridgeDispatch.browser=true;
+  GameBridgeDispatch.log="";kotlin.jvm.functions.Function1 g=x->null;
+  new com.nianticlabs.platform.authgooglesignin.SignInManager.Companion().silentSignIn(null,null,g);
+  check(GameBridgeDispatch.consumer==g&&GameBridgeDispatch.log.equals("silent;"));
+  GameBridgeDispatch.saved=false;new com.nianticlabs.platform.authgooglesignin.SignInManager.Companion().silentSignIn(null,null,g);
+  check(GameBridgeDispatch.log.equals("silent;silent;originalSilent;"));
+  GameBridgeDispatch.browser=false;new com.nianticlabs.platform.authgooglesignin.SignInManager.Companion().silentSignIn(null,null,g);
+  check(GameBridgeDispatch.log.equals("silent;silent;originalSilent;originalSilent;"));GameBridgeDispatch.browser=true;GameBridgeDispatch.saved=true;
+  GameBridgeDispatch.log="";
   check(com.unity3d.player.UnityPermissions.hasUserAuthorizedPermission(null,"location"));
   check(!com.unity3d.player.UnityPermissions.hasUserAuthorizedPermission(null,"camera"));
   com.unity3d.plugin.UnityAndroidPermissions plugin=new com.unity3d.plugin.UnityAndroidPermissions();
@@ -106,7 +117,7 @@ public class BridgeFixture {
    java.lang.reflect.Method m=c.getDeclaredMethod("onCreate",android.os.Bundle.class);m.setAccessible(true);m.invoke(o,new Object[]{null});
   }
   check(GameBridgeDispatch.log.equals("originalDialog;onClickCancel;originalDialog;onClickCancel;originalDialog;onClickClose;"));
-  System.out.println("PASS ART DEX bridges: auth identity, permission fallback/null Activity, exact64, lifecycle order/exceptions, private dispatch, dialogs");
+  System.out.println("PASS ART DEX bridges: auth identity, silent renewal/fallback, permission fallback/null Activity, exact64, lifecycle order/exceptions, private dispatch, dialogs");
   System.out.flush();System.exit(0);
  }
 }''',

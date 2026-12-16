@@ -10,15 +10,27 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
-**Unreleased · Smart hunt** — Open **Feeds → Nearby → Hunt**. Select species and traits, then tap **Start hunt**. To compare against your collection, tap **Read storage** on the game map. **View collection** lists stored species and missing saved targets. The snapshot stays in memory and excludes eggs. Refresh it after catches or transfers. A missing species may have been caught before. Hunt settings and an optional catch goal are saved per profile; catches and encounters since the hunt began are reported separately, with incomplete measurement labelled a lower bound.
-
-The feature list and how-to guides live on the website, so there is one place to keep them current:
+The feature listand how-to guides live on the website, so there is one place to keep them current:
 
 - **[PGRazor website](https://jpitty03.github.io/PGRazor/)**: overview, screenshots, and the cooldown chart.
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-In the unreleased build, open Automation → PokéStop Tour, choose **Import Discord GPX** and paste the link to a GPX attachment to save its stops as a tour.
+### Unreleased features
+
+Open **Feeds → Nearby → Hunt**. Select species and traits, then tap **Start hunt**. To compare against your collection, tap **Read storage** on the game map. **View collection** lists stored species and missing saved targets. The snapshot stays in memory and excludes eggs. Refresh it after catches or transfers. A missing species may have been caught before. Hunt settings and an optional catch goal are saved per profile; catches and encounters since the hunt began are reported separately, with incomplete measurement labelled a lower bound.
+
+Open Automation → PokéStop Tour, choose **Import Discord GPX** and paste the link to a GPX attachment to save its stops as a tour.
+
+[Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
+
+With **Catch & Collect → Berries** on and a priority list selected, **Golden Razz first in raids** is optional for hand throws and Auto Throw. It starts off. If you turn it on and run out, your regular list still applies. Auto-Raid has separate berry controls.
+
+Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport. Turn off the distance limit to include gyms outside your area. Backups include saved gym coordinates, but leave out the eight-hour reminder.
+
+From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. Placement time is optional. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
+
+Paste a request in **Received battle requests** to review it before saving. Reports are unverified. To cancel, find the same request reference under **My cancellation codes** and send its code to the recipients. Each recipient must paste it and tap **Check code** to remove the request. This leaves the original chat message intact. Older requests still expire after 24 hours and have no cancellation code.
 
 ## Install
 
@@ -79,13 +91,3 @@ website/              React site and feature guides, deployed to GitHub Pages
 ## License
 
 Original PGRazor source is available under the [MIT License](LICENSE). Third-party components retain their own licenses. Pokémon GO and its assets are not covered by this license. PGRazor is an independent project and is not affiliated with the game publisher.
-
-**Unreleased** — [Record an in-game walk](docs/SHARED_ROUTES.md#record-a-walk) from Auto-walk. Mark stops as you go and save either the full path or just the marked stops as a GPX route.
-
-**Unreleased** — With **Catching → Berries** on and a priority list selected, **Golden Razz first in raids** is optional for hand throws and Auto Throw. It starts off. If you turn it on and run out, your regular list still applies. Auto-Raid has separate berry controls.
-
-**Unreleased:** Open Automation → My gym defenders for placement timers, estimated coins and shared battle requests. Auto Gym → Gym list accepts pasted coordinates and shows the distance and estimated cooldown before you walk or teleport.
-
-From a defender, choose **Share battle request** to review the gym name, exact coordinates, species and report time. Placement time is optional. Requests expire 1, 8 or 24 hours after the report. Anyone with the message can forward it.
-
-Paste a request in **Received battle requests** to review it before saving. Reports are unverified. To cancel, find the same request reference under **My cancellation codes** and send its code to the recipients. Each recipient must paste it and tap **Check code** to remove the request. This leaves the original chat message intact. Older requests still expire after 24 hours and have no cancellation code.

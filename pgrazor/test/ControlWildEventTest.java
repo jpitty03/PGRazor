@@ -8,7 +8,7 @@ public final class ControlWildEventTest {
         dev.pgrazor.events.EventSettings.vgpSafari=true;
         dev.pgrazor.events.EventSettings.autoSafari=true;
         check(Control.smartCatchConfig().split(";",-1)[14].equals("0"));
-        check(Control.catchChanceConfig().endsWith("|0|1|0|0|0|1")); // onMap off, Catch preview on, Block non-shiny, Area catch and Radius spin off, Show rewards on by default
+        check(Control.catchChanceConfig().endsWith("|0|1|0|0|0|1")); // onMap off, Catch preview on, Block non-shiny, Area catch and Area spin off, Show rewards on by default
         host.set(null,new android.app.Application());
         for(int mask=0;mask<4;mask++) {
             dev.pgrazor.events.EventSettings.vgpSafari=(mask&1)!=0;

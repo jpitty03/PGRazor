@@ -41,7 +41,7 @@ class NativeSchemaTests(unittest.TestCase):
         self.assertEqual((len(classes), len(fields), len(methods)), (15, 24, 18))
         self.assertEqual(list(indices.values()), list(range(15)))
         output = ROUTES.render(source)
-        self.assertEqual(body_digest(output), '4a7bca8e44b3c3abcdd354ea15d94b6965acddc7d85a02cb44fed738359172eb')
+        self.assertEqual(body_digest(output), 'b898e8d74ab14e3b41e83cae6d6f0bcb4894ea0bc236c07cfe0063a632e894aa')
         # read_text normalizes line endings so a CRLF checkout of the LF
         # header still matches; raw bytes would differ under core.autocrlf.
         self.assertEqual(output, ROUTES.OUTPUT.read_text(encoding='utf-8'))
@@ -50,7 +50,7 @@ class NativeSchemaTests(unittest.TestCase):
         values = GIFTS.parse(json.dumps(self.gifts))
         self.assertEqual((len(values['GIFT_TYPES']), len(values['GIFT_CODE'])), (11, 36))
         output = GIFTS.render(values)
-        self.assertEqual(body_digest(output), 'a67a81b3b35bcf3923582d4f9c9923a3b76db3c0e9f01130a70af0f6c7e8f978')
+        self.assertEqual(body_digest(output), 'ea5d502d3ac2b57cd6f216e7df485c01c9dab5b5de408c7fb026fb1faffb5ace')
         self.assertEqual(output, GIFTS.OUTPUT.read_text(encoding='utf-8'))
 
     def test_production_inputs_are_neutral_json(self):

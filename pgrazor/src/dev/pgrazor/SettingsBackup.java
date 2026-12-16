@@ -30,7 +30,7 @@ final class SettingsBackup {
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
         int p=MapTheme.dp(ui,20);root.setPadding(p,p,p,p);
         root.addView(SettingsUi.title(ui,"Settings backup"));
-        TextView detail=SettingsUi.caption(ui,"Save a copy outside the app before reinstalling. Backups include Favorites and their coordinates. Keep the file private.");
+        TextView detail=SettingsUi.caption(ui,"Save a copy outside the app before reinstalling. Backups include Favorites and gym list coordinates. Keep the file private.");
         detail.setPadding(0,p,0,p);root.addView(detail);
         export=SettingsUi.button(ui,"Export settings");root.addView(export);
         TextView explain=SettingsUi.caption(ui,"Review changes before restoring. Keep your Favorites, add new places or replace the list.");
@@ -127,6 +127,7 @@ final class SettingsBackup {
         switch(key){
             case BackupReview.SETTINGS:return "Feature settings";
             case BackupReview.SPEED:return "Walking speed";
+            case "gym-itinerary-v1":return "Gym list";
             case "pgrazor-map":return "Map layers";
             case "pgrazor-overlays":return "Overlay positions";
             default:return "Feed preferences";
@@ -270,6 +271,7 @@ final class SettingsBackup {
                     writeGroup(context,SCOPES[i],group,group,KEYS[i]);
                 }
                 if(core)Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
+                if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
                 return core;
             }catch(Exception error){
                 JSONObject old=previous.getJSONObject("preferences");

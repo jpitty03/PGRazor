@@ -160,7 +160,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto ball", "Pick the cheapest ball that reaches your target catch chance.");
         put(DESCRIPTIONS, "Auto ball target", "Catch chance target used by Auto ball.");
         put(DESCRIPTIONS, "Auto throw", "Throw automatically using your ball, berry and throw settings.");
-        put(DESCRIPTIONS, "Catch on map (tap Pokémon)", "Catch a tapped wild, lure or incense Pokémon without opening it.");
+        put(DESCRIPTIONS, "Catch on map (tap Pokémon)", "Catch a tapped wild, lure or incense Pokémon without opening it. Hold one to open it instead.");
         put(DESCRIPTIONS, "Area catch", "Tapping a Pokémon also catches every Pokémon around it.");
         put(DESCRIPTIONS, "Catch berries & overlay", "Use berries automatically and show the berry picker overlay.");
         put(DESCRIPTIONS, "Golden Razz first in raids", "Prefer Golden Razz for raid bosses before your usual catch berries.");
@@ -190,7 +190,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "High CP threshold", "Use the premium ball and berry above this CP.");
         put(DESCRIPTIONS, "High level threshold", "Use the premium ball and berry above this level.");
         put(DESCRIPTIONS, "Curveball", "Curve Autopilot throws.");
-        put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan.");
+        put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan, or Ludicrous: as fast as the server answers.");
         put(DESCRIPTIONS, "Auto-spin Gym discs", "Spin nearby Gym discs while Autopilot is running.");
         put(DESCRIPTIONS, "Candy species (Pinap)", "Species that receive Pinap berries.");
         put(DESCRIPTIONS, "Catch only shinies", "Open every Pokémon but throw only at shinies.");
@@ -202,12 +202,12 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Autopilot collect Max Particles at Power Spots within 30 m, without opening them.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Autopilot during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
-        put(DESCRIPTIONS, "Radius spin", "Tap a PokéStop to spin it and every PokéStop in range, without opening it.");
+        put(DESCRIPTIONS, "Area spin", "Tap a PokéStop to spin it and every PokéStop in range, without opening it.");
         put(DESCRIPTIONS, "Show rewards", "The game's item bubbles over tapped stops and its Stardust and Candy toasts after catches on the map.");
         put(DESCRIPTIONS, "Auto Lucky Egg", "Use a Lucky Egg whenever none is active.");
         put(DESCRIPTIONS, "Auto Star Piece", "Use a Star Piece whenever none is active.");
         put(DESCRIPTIONS, "Auto-transfer items", "Trim inventory items down to limits you choose.");
-        put(DESCRIPTIONS, "Smart battling", "Fill teams with counters and swap to the best counter.");
+        put(DESCRIPTIONS, "Smart battling", "Counters, swaps, the better charged attack, and smarter shields and dodges.");
         put(DESCRIPTIONS, "Smart healing", "Heal and revive automatically between battles.");
         put(DESCRIPTIONS, "Heal timing", "Choose when Smart healing runs.");
         put(DESCRIPTIONS, "Heal threshold", "Choose how much HP missing starts healing.");
@@ -299,6 +299,9 @@ final class SettingsSearch {
         put(SYNONYMS, "Autopilot status", "auto catch banner hide status pill overlay virtual go plus vgp");
         put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
+        put(SYNONYMS, "Area spin", "radius spin pokestop stops range nearby");
+        put(SYNONYMS, "Smart battling", "charged attack shield dodge counter swap raid rocket");
+        put(SYNONYMS, "Catch speed", "ludicrous turbo fast quick parallel autopilot");
         put(SYNONYMS, "Auto Lucky Egg", "xp boost double xp egg");
         put(SYNONYMS, "Auto Star Piece", "stardust boost dust");
         put(SYNONYMS, "Catch preview", "caught fled broke free result toast");

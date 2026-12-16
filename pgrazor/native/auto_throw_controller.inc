@@ -65,9 +65,9 @@ ManualThrowPermission throw_permission() {
 bool manual_throw_owner() {
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
     if(!gui)return false;
-    Root interaction(call_obj(gui.get(),"bvps"));
+    Root interaction(call_obj(gui.get(),"bvpy"));
     if(!interaction||interaction.get()!=manual_throw.interaction.get())return false;
-    Root state(call_obj(gui.get(),"bvpr"));
+    Root state(call_obj(gui.get(),"bvpx"));
     if(!state)return false;
     if(manual_throw.state && state.get()!=manual_throw.state.get())return false;
     if(!manual_throw.state)manual_throw.state=std::move(state);
@@ -169,6 +169,10 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     // A reward Pokemon collected from a menu (Go Pass, research) is thrown by hand. Ending that
     // encounter directly, as finish_manual_throw does, skips the game's own ending; with another
     // reward still waiting, the screen it returned to stopped responding (MuMu, 2026-11-13).
+    // Tap and hold on the map opens an encounter for the player to throw in.
+    if(!manual_throw.attempts&&pgr_map_held_encounter&&pgr_map_held_encounter(manual_throw.pokemon.get())){
+        manual_throw.blocked=true;throw_event("manual","Held open on the map: throw by hand");return;
+    }
     if(!manual_throw.attempts&&obj_class_name(manual_throw.pokemon.get())=="QuestMapPokemon"){
         manual_throw.blocked=true;throw_event("manual","Reward Pokemon: throw by hand; Auto Throw skips these");return;
     }
