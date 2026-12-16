@@ -39,7 +39,9 @@ public final class Control {
     public static void accountSignInResetComplete(){AccountProfiles.signInResetComplete();}
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
+    static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
+        recorder.clear();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
         AutoRaid.reset();
@@ -1236,6 +1238,7 @@ public final class Control {
     public static void teleport(double latitude, double longitude) {
         gameRoutes.stop("Destination changed");
         engine.position(latitude, longitude); engine.stop();
+        recorder.finish("Teleport detected. Kept the path before the jump.");
         engine.enabled = foreground && canEnable();
         saveState();
     }
@@ -1265,6 +1268,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        recorder.finish("Recording ended when the app left the foreground.");
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
@@ -1404,10 +1408,20 @@ public final class Control {
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        boolean recording=recorder.active();
+        if(recording&&(!foreground||!canEnable())){
+            recorder.finish("Recording ended when location controls became unavailable.");recording=false;
+        }
+        engine.setIdleWalkingAllowed(!recording&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
-        engine.step(seconds);
+        if(recording){
+            synchronized(engine){
+                double lat=engine.latitude,lon=engine.longitude;
+                engine.step(seconds);
+                recorder.sample(lat,lon,engine.latitude,engine.longitude);
+            }
+        }else engine.step(seconds);
     }
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
@@ -1634,6 +1648,7 @@ public final class Control {
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
             finally{if(out!=null)settingsFile.failWrite(out);}
             loadSettings(app); // Restores preferences and explicitly leaves VGP off.
+            recorder.finish("Recording ended during settings import.");
             engine.stop();engine.speed(speed);mapTapEpoch++;restoreRuntime("settings-import");saveState(); // Keep current coordinates; never resume a route.
         }
     }

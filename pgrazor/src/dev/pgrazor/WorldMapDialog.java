@@ -46,6 +46,33 @@ public final class WorldMapDialog {
      * route builder is reopened. Cleared when the route is started or the draft is cleared.
      */
     static volatile GpxRoute pendingRoute;
+    static AlertDialog showGpx(Activity activity,GpxRoute incoming) {
+        double lat=Control.engine.latitude, lon=Control.engine.longitude;
+        GpxRoute previous=pendingRoute;
+        pendingRoute=incoming;
+        try {
+            return show(activity, lat, lon, (x,y) -> {
+                if (!ready(activity)) return false;
+                Control.teleport(x,y); return true;
+            }, (x,y) -> {
+                if (!ready(activity)) return false;
+                Control.walkTo(x,y); return true;
+            }, (points,loop) -> {
+                if (!ready(activity)) return false;
+                try {
+                    Control.startAutoWalk(points,loop);
+                    return true;
+                }
+                catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
+            });
+        } finally { pendingRoute=previous; }
+    }
+
+    private static boolean ready(Activity activity) {
+        if (Control.canEnable()) return true;
+        Toast.makeText(activity,"Location adapter is not ready.",Toast.LENGTH_SHORT).show();
+        return false;
+    }
 
     /**
      * How the walking route's stops are numbered on the map: a GPX route started part-way keeps its own

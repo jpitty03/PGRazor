@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Record a walk** (Auto-Walk): Record a path, mark stops and save or export it as GPX. Teleporting ends the recording before the jump.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
