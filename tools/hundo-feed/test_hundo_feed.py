@@ -2,6 +2,7 @@ import json
 import tempfile
 import io
 import urllib.error
+import urllib.request
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -395,6 +396,51 @@ class FeedTests(unittest.TestCase):
         live.rows, city.rows = rows, [spot]
         merged, spots, _ = feed.merge([live, city], NOW)
         self.assertEqual(([r[0] for r in merged], spots), (['9', str((1 << 64) - 1)], []))
+
+    def test_webhook_normalizes_golbat_and_poracle(self):
+        golbat = {'type': 'pokemon_iv', 'message': {
+            'encounter_id': '123', 'pokemon_id': 25, 'latitude': 40.0, 'longitude': -74.0,
+            'disappear_time': (NOW + 600_000) / 1000, 'individual_attack': 15,
+            'individual_defense': 15, 'individual_stamina': 15, 'cp': 500, 'level': 20, 'form': 0}}
+        poracle = {'type': 'pokemon', 'message': {
+            'encounter_id': 456, 'pokemon_id': 1, 'lat': 41.0, 'lon': -73.0,
+            'despawn_time': NOW + 600_000, 'atk_iv': 15, 'def_iv': 15, 'sta_iv': 15,
+            'cp': 100, 'level': 10}}
+        self.assertEqual(feed.normalize_webhook('golbat', golbat, NOW),
+                         [['123', 25, 0, 40.0, -74.0, NOW + 600_000, 500, 20]])
+        self.assertEqual(feed.normalize_webhook('poracle', poracle, NOW),
+                         [['456', 1, 0, 41.0, -73.0, NOW + 600_000, 100, 10]])
+        not_hundo = json.loads(json.dumps(golbat))
+        not_hundo['message']['individual_attack'] = 14
+        self.assertEqual(feed.normalize_webhook('golbat', not_hundo, NOW), [])
+        self.assertEqual(feed.normalize_webhook('golbat', {'type': 'raid', 'message': {}}, NOW), [])
+
+    @patch.object(feed.time, 'time', return_value=NOW / 1000)
+    def test_webhook_source_accepts_signed_post(self, clock):
+        source = feed.WebhookSource('golbat', '127.0.0.1', 0, '/webhook', 'secret')
+        try:
+            port = source.server.server_address[1]
+            body = json.dumps({'type': 'pokemon_iv', 'message': {
+                'encounter_id': '789', 'pokemon_id': 1, 'latitude': 42.0, 'longitude': -71.0,
+                'disappear_time': (NOW + 600_000) / 1000, 'individual_attack': 15,
+                'individual_defense': 15, 'individual_stamina': 15}}).encode('utf-8')
+            request = urllib.request.Request('http://127.0.0.1:%d/webhook' % port, data=body,
+                                             headers={'Authorization': 'Bearer secret',
+                                                      'Content-Type': 'application/json'}, method='POST')
+            with urllib.request.urlopen(request, timeout=5) as response:
+                self.assertEqual(response.status, 204)
+            rows, error = source.poll()
+            self.assertIsNone(error)
+            self.assertEqual([row[0] for row in rows], ['789'])
+            bad = urllib.request.Request('http://127.0.0.1:%d/webhook' % port, data=body,
+                                         headers={'Authorization': 'Bearer wrong'}, method='POST')
+            with self.assertRaises(urllib.error.HTTPError) as caught:
+                urllib.request.urlopen(bad, timeout=5)
+            self.assertEqual(caught.exception.code, 401)
+        finally:
+            source.close()
+        # close() is idempotent: a second call must not raise or hang.
+        source.close()
 
     @patch.object(feed.time, 'time', return_value=NOW / 1000)
     def test_merged_file_restores_exact_cache(self, clock):
