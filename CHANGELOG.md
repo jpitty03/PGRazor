@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Settings navigation** (Settings): Return to your previous position on the Settings home page after opening a section.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

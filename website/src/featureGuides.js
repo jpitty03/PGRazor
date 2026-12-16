@@ -721,6 +721,7 @@ export const featureGuides = [
       'Light/dark themes, overlay scaling, a parent-off gating behavior for dependent controls, and JSON export/import.',
     where: 'Settings > Display & Performance > Interface (Dark theme, UI scale) and Quick menu entries, and Settings > Accounts & Backup > Account & data > Export / import settings.',
     steps: [
+      "Unreleased: Return to your previous position on the Settings home page after opening a section.",
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
       'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
