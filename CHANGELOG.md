@@ -4,7 +4,14 @@
 
 ### New features
 
+- **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
 - **Gym list** (Automation > Auto Gym): Preview each trip and get a reminder for the next gym after eight hours.
+
+### Improvements & fixes
+
+- **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
+- **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
+- **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
 
 ## v0.3.25
 

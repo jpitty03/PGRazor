@@ -757,6 +757,12 @@ public final class Control {
     public static String concealUsernameText(){return concealUsernameText;}
     public static void setConcealUsernameText(String value){if(!validConcealUsernameText(value)||value.equals(concealUsernameText))return;concealUsernameText=value;saveSettings();event("conceal-username-text",value);}
     public static String concealUsernameConfig(){return "U2|"+(concealUsername?1:0)+"|"+concealUsernameText;}
+    // Bulk transfer any Pokemon (off by default): lets the game's storage multi-select pick shiny, lucky,
+    // legendary, mythical and Mega-levelled Pokemon. Native bulk_transfer.cpp, slot 31, "B1|enabled".
+    private static volatile boolean bulkTransferSpecials;
+    public static boolean bulkTransferSpecials(){return bulkTransferSpecials;}
+    public static void setBulkTransferSpecials(boolean on){bulkTransferSpecials=on;saveSettings();event("bulk-transfer",on?"ON":"OFF");}
+    public static String bulkTransferConfig(){return "B1|"+(bulkTransferSpecials?1:0);}
     public static boolean catchChanceShown(){return catchChanceShown;}
     public static void setCatchChanceShown(boolean shown){catchChanceShown=shown;saveSettings();event("catch-chance-overlay",shown?"ON":"OFF");}
     public static boolean autoBall(){return autoBall;}
@@ -1555,6 +1561,7 @@ public final class Control {
                 skipCutscenes=Boolean.parseBoolean(p.getProperty("skipCutscenes","false"));
                 friendLevelUpLuckyEgg=Boolean.parseBoolean(p.getProperty("friendLevelUpLuckyEgg","false"));
                 concealUsername=Boolean.parseBoolean(p.getProperty("concealUsername","false"));
+                bulkTransferSpecials=Boolean.parseBoolean(p.getProperty("bulkTransferSpecials","false"));
                 String savedConceal=p.getProperty("concealUsernameText",CONCEAL_USERNAME_DEFAULT);
                 concealUsernameText=validConcealUsernameText(savedConceal)?savedConceal:CONCEAL_USERNAME_DEFAULT;
                 routeGiftExchange=Boolean.parseBoolean(p.getProperty("routeGiftExchange","false"));
@@ -1678,7 +1685,7 @@ public final class Control {
         p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
         p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny)); p.setProperty("areaCatch",String.valueOf(areaCatch)); p.setProperty("radiusSpin",String.valueOf(radiusSpin)); p.setProperty("showRewards",String.valueOf(showRewards));
-        p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
+        p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("bulkTransferSpecials",String.valueOf(bulkTransferSpecials)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
         p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
         p.setProperty("smartBattle",String.valueOf(smartBattle));
         p.setProperty("smartHealEnabled",String.valueOf(healEnabled)); p.setProperty("smartHealRevive",String.valueOf(healRevive)); p.setProperty("smartHealFull",String.valueOf(healFull));
