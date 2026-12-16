@@ -37,7 +37,7 @@ public final class QuickMenu {
         ACCOUNTS = MenuIcon.ACCOUNTS, SETTINGS = MenuIcon.SETTINGS, EVENTS = MenuIcon.EVENTS, AUTOMATION = MenuIcon.AUTOMATION, HIDE = MenuIcon.HIDE, ROUTES = MenuIcon.ROUTES, RESEARCH = MenuIcon.RESEARCH;
 
     // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
-    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Catch only shinies", "Transfer catches", "Mini window"};
+    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window"};
     private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
     /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
     private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
@@ -94,8 +94,8 @@ public final class QuickMenu {
         }, MAP_TAP_BIT);
         mapTapLabel = (TextView) tapRow.getChildAt(1);
         row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
-        // The VGP+ "Catch only shinies" option; it stays open like the other toggles.
-        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Only shinies", true, () -> {
+        // Autopilot's "Catch only shinies" option (no other catching reads it); it stays open like the other toggles.
+        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Autopilot shinies only", true, () -> {
             SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
         }, SHINY_ONLY_BIT);
         shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
@@ -156,7 +156,7 @@ public final class QuickMenu {
         if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
         String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
         String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
-        String shinies = "Only shinies: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
+        String shinies = "Autopilot shinies only: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
         String transfer = "Transfer catches: " + (Control.autoTransferEnabled() ? "On" : "Off");
         boolean changed = !throwing.contentEquals(autoThrowLabel.getText()) || !tapping.contentEquals(mapTapLabel.getText()) || !shinies.contentEquals(shinyOnlyLabel.getText())
             || !transfer.contentEquals(autoTransferLabel.getText());

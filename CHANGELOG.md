@@ -19,6 +19,7 @@
 - **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
 - **Berry priority:** Silver Pinap Berry now shows your real count and is fed when chosen; it used to show 0 and never be used.
 - **Autopilot status:** A catch kept by Keep raid Pokémon now says "Kept: raid" instead of "could not be checked".
+- **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
 
 ## v0.3.25
 
