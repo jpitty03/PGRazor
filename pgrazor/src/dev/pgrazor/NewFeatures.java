@@ -17,7 +17,8 @@ final class NewFeatures {
     private NewFeatures() {}
 
     /** Row labels as the settings panel shows them; "Label: value" rows match on their label. */
-    static final String[] LABELS = {"Area spin", "Area catch"};
+    static final String[] LABELS = {"Area spin", "Area catch", "Bulk transfer any Pokémon", "Keep research Pokemon",
+        "Auto Rocket", "PokéStop Tour"};
     /** What the chip adds to a label's text: a no-break space and the placeholder the chip draws over. */
     static final String MARK = " ￼";
 

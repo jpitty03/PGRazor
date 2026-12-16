@@ -5,7 +5,7 @@
 ### New features
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
-- **Grunt types** (Map, Auto Rocket): Rocket stops on the PGRazor map show the grunt's type, such as Water or Dragon. Auto Rocket can battle only the grunt types you pick; picking none battles every grunt.
+- **Grunt types** (Map, Auto Rocket): Rocket stops on the PGRazor map show the grunt's type, such as Water or Dragon. Auto Rocket can battle only the grunt types you pick from a grid of type icons; picking none battles every grunt.
 - **Location backgrounds in storage** (Pokémon & Transfer): Pokémon with a location background show it softly behind them in the storage list. It follows the game's own background setting.
 - **Encounter card** (Pokémon & Transfer): The IV line is now a card under the game's nameplate, with your Candy and XL Candy for that Pokémon in the game's own candy art.
 - **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.

@@ -9,7 +9,6 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -147,27 +146,86 @@ public final class AutoRocketDialog {
     private static void chooseGrunts(Activity a, AutoRocketPreferences draft, Runnable update) {
         Context ui = MapTheme.wrap(a);
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); list.setPadding(pad, 0, pad, 0);
-        // Typed grunts only; none ticked (or all ticked) battles every grunt, untyped ones included.
+        int pad = MapTheme.dp(ui, 16); list.setPadding(pad, MapTheme.dp(ui, 4), pad, 0);
+        // Typed grunts only; none picked (or all picked) battles every grunt, untyped ones included.
         final boolean all = (draft.gruntTypes & AutoRocketPreferences.GRUNTS_ALL) == AutoRocketPreferences.GRUNTS_ALL;
-        final CheckBox[] boxes = new CheckBox[19];
+        final boolean[] ticks = new boolean[19];
+        final LinearLayout[] tiles = new LinearLayout[19];
+        TextView note = new TextView(ui); note.setTextSize(13); note.setTextColor(MapTheme.muted());
+        note.setPadding(0, 0, 0, MapTheme.dp(ui, 8));
+        final Runnable refresh = () -> {
+            int picked = 0;
+            for (int t = 1; t <= 18; t++) { styleTile(ui, tiles[t], ticks[t]); if (ticks[t]) picked++; }
+            note.setText(picked == 0 ? "None picked: battles every grunt" : picked + " picked");
+        };
+        list.addView(note);
+        LinearLayout row = null;
         for (int t = 1; t <= 18; t++) {
-            CheckBox box = new CheckBox(ui); box.setText(PokemonTypes.name(t));
-            box.setChecked(!all && (draft.gruntTypes >> t & 1) != 0); boxes[t] = box; list.addView(box);
+            if ((t - 1) % 3 == 0) {
+                row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL);
+                list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            final int type = t;
+            ticks[t] = !all && (draft.gruntTypes >> t & 1) != 0;
+            LinearLayout tile = typeTile(ui, t);
+            tile.setOnClickListener(v -> { ticks[type] = !ticks[type]; refresh.run(); });
+            tiles[t] = tile;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            int gap = MapTheme.dp(ui, 4); lp.setMargins(gap, gap, gap, gap);
+            row.addView(tile, lp);
         }
+        refresh.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(list);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Grunts (none = all)").setView(scroll)
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(list); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
             d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
-            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (int t = 1; t <= 18; t++) boxes[t].setChecked(false); });
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { java.util.Arrays.fill(ticks, false); refresh.run(); });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                boolean[] ticks = new boolean[19]; for (int t = 1; t <= 18; t++) ticks[t] = boxes[t].isChecked();
                 draft.gruntTypes = AutoRocketPreferences.gruntMask(ticks); apply(a, draft, update); d.dismiss();
             });
         });
         d.show();
+    }
+
+    /** A grunt-type tile: the game's type icon above its name. */
+    private static LinearLayout typeTile(Context ui, int type) {
+        LinearLayout tile = new LinearLayout(ui); tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int p = MapTheme.dp(ui, 8); tile.setPadding(p, p, p, p);
+        tile.setClickable(true); tile.setFocusable(true);
+        tile.setContentDescription(PokemonTypes.name(type) + " grunts");
+        android.widget.ImageView icon = new android.widget.ImageView(ui);
+        try (java.io.InputStream in = PgAssets.open(ui, "pgrazor/map-icons/type-" + type + ".png")) {
+            icon.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
+        } catch (Exception missing) {
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL); dot.setColor(PokemonTypes.color(type));
+            icon.setImageDrawable(dot);
+        }
+        int size = MapTheme.dp(ui, 40);
+        tile.addView(icon, new LinearLayout.LayoutParams(size, size));
+        TextView name = new TextView(ui); name.setText(PokemonTypes.name(type)); name.setTextSize(13);
+        name.setGravity(android.view.Gravity.CENTER); name.setSingleLine(true);
+        name.setPadding(0, MapTheme.dp(ui, 4), 0, 0);
+        tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        return tile;
+    }
+
+    /** Picked: accent outline, tinted fill, full colour. Not picked: faint outline, dimmed. */
+    private static void styleTile(Context ui, LinearLayout tile, boolean picked) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(MapTheme.dp(ui, 12));
+        int accent = MapTheme.accent();
+        if (picked) { bg.setColor((accent & 0x00ffffff) | 0x26000000); bg.setStroke(MapTheme.dp(ui, 2), accent); }
+        else { bg.setColor(0x00000000); bg.setStroke(MapTheme.dp(ui, 1), (MapTheme.muted() & 0x00ffffff) | 0x40000000); }
+        tile.setBackground(bg);
+        tile.getChildAt(0).setAlpha(picked ? 1f : 0.45f);
+        TextView name = (TextView) tile.getChildAt(1);
+        name.setTextColor(picked ? MapTheme.ink() : MapTheme.muted());
+        name.setTypeface(null, picked ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        tile.setSelected(picked);
     }
 
     private static void intInput(Activity a, AutoRocketPreferences draft, Runnable update, String title, int min, int max, int current) {
