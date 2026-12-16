@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Encounter history** (Nearby): Open History in Nearby to see recent confirmed encounters stored on this device for the current account.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
