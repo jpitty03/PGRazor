@@ -11,6 +11,7 @@
 #include "catch_presentation.h"
 #include "transfer_execution.h"
 #include "evolve_transfer.h"
+#include "hatch_transfer.h"
 #include "transfer_facts.h"
 #include "transfer_observers.h"
 #include "pvp_keep.h"
@@ -386,7 +387,7 @@ void transfer_drain(){if(!(capabilities&PGR_SHH_TRANSFER))return;PgrTransferExec
  auto external=std::find(external_tokens.begin(),external_tokens.end(),e.token);
  if(e.token&&external!=external_tokens.end()){
   if(e.kind!=PGR_TX_EVENT_REQUEST)*external=0;
-  if(pgr_evolve_transfer_event(&e))continue;
+  if(pgr_evolve_transfer_event(&e)||pgr_hatch_transfer_event(&e))continue;
   if(external_count==external_events.size()){fault(-30);return;}
   external_events[(external_head+external_count++)%external_events.size()]=e;
   continue;
