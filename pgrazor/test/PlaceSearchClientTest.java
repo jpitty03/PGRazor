@@ -34,6 +34,19 @@ public class PlaceSearchClientTest {
         check(PlaceSearchClient.readBounded(new ByteArrayInputStream(new byte[16])).length==16,"Bounded body read");
         rejects(()->PlaceSearchClient.readBounded(new ByteArrayInputStream(new byte[PlaceSearchClient.MAX_BYTES+1])));
         PlaceSearchClient closed=new PlaceSearchClient();closed.close();rejects(()->closed.search("park",0,0));
+        int[] requests={0};
+        PlaceSearchClient limited=new PlaceSearchClient(endpoint->new java.net.HttpURLConnection(endpoint){
+            public void connect(){}
+            public void disconnect(){}
+            public boolean usingProxy(){return false;}
+            public int getResponseCode(){requests[0]++;return 429;}
+            public String getHeaderField(String key){return "Retry-After".equals(key)?"120":null;}
+        });
+        try { limited.search("park",0,0);throw new AssertionError("Accepted throttled response"); }
+        catch(PlaceSearchClient.Busy busy){check(busy.getMessage().contains("120 seconds"),"Provider delay");}
+        rejects(()->limited.search("museum",0,0));
+        check(requests[0]==1,"Provider limit applies across queries");
+        limited.close();
         System.out.println("PASS: place search validation, URL encoding, coordinate order, malformed results, dedupe, limits and cancellation");
     }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Search by map link** (Map): Paste a map link or coordinates in World Map search, or find a saved place by name.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
