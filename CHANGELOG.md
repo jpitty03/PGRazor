@@ -10,7 +10,7 @@
 - **Nearby** adds Smart Hunt, storage comparisons, catch and Stardust goals, private encounter history and alerts for feed-reported Kecleon. [Nests](docs/NESTS.md) uses dated reports.
 - **My gym defenders** shows time in each gym and estimated coins on return. You can share a request with a cancellation code or plan visits from a pasted gym list in Auto Gym.
 - **Golden Razz first in raids** is optional for raids you join yourself. Auto-Raid keeps its own settings.
-- **Quick Menu** adds icon shortcuts, active tasks and movable status overlays. Settings backups let you review changes before restoring.
+- **Quick Menu** switches between Grid and List without changing shortcut order. Edit shortcuts directly from the menu. Settings backups let you review changes before restoring.
 
 ### Improvements & fixes
 

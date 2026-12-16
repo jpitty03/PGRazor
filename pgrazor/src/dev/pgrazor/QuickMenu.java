@@ -61,7 +61,8 @@ public final class QuickMenu {
     private final Listener listener;
     private final View anchor;
     private final FrameLayout root;
-    private final LinearLayout card;
+    private final LinearLayout panel,card;
+    private final TextView gridChoice,listChoice,editChoice;
     private final ScrollView viewport;
     private final Shortcut[] entries=new Shortcut[CUSTOMIZABLE.length+1];
     private Shortcut walk,autoThrow,mapTap,shiny,transfer,automation;
@@ -103,7 +104,14 @@ public final class QuickMenu {
         add(Entry.SETTINGS,listener::onSettings);
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.setElevation(dp(10));viewport.setClipToOutline(true);
-        viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
+        panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout modes=new LinearLayout(activity);modes.setPadding(dp(INSET),dp(INSET),dp(INSET),0);
+        gridChoice=choice(modes,"Grid","Compact icon grid",()->selectLayout(false));
+        listChoice=choice(modes,"List","List with names",()->selectLayout(true));
+        editChoice=choice(modes,"Edit","Edit shortcuts",()->{hide();listener.onCustomizeMenu();});
+        panel.addView(modes,new LinearLayout.LayoutParams(-1,-2));
+        panel.addView(card,new LinearLayout.LayoutParams(-1,-2));
+        viewport.addView(panel,new ScrollView.LayoutParams(-1,-2));
         root.addView(viewport,new FrameLayout.LayoutParams(dp(Control.quickMenuLabels()?LIST_WIDTH:CARD_WIDTH),-2));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
@@ -111,6 +119,27 @@ public final class QuickMenu {
         parent.addView(root, new FrameLayout.LayoutParams(-1, -1));
         root.setVisibility(View.GONE);
         applyTheme();
+    }
+
+    private TextView choice(LinearLayout row,String name,String description,Runnable click){
+        TextView item=SettingsUi.text(activity,name,13,SettingsUi.ink());
+        item.setGravity(Gravity.CENTER);item.setTypeface(SettingsUi.medium());item.setMinHeight(dp(48));
+        item.setFocusable(true);item.setContentDescription(description);item.setOnClickListener(v->click.run());
+        row.addView(item,new LinearLayout.LayoutParams(0,-2,1f));return item;
+    }
+    private void selectLayout(boolean list){
+        if(Control.quickMenuLabels()==list)return;
+        Control.setQuickMenuLabels(list);
+        position();
+    }
+    private void styleChoice(TextView item,boolean selected){
+        item.setSelected(selected);
+        item.setTextColor(selected?SettingsUi.accent():SettingsUi.ink());
+        item.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,selected?SettingsUi.accentSoft():0,10)));
+    }
+    private void styleChoices(){
+        boolean list=Control.quickMenuLabels();
+        styleChoice(gridChoice,!list);styleChoice(listChoice,list);styleChoice(editChoice,false);
     }
 
     private Shortcut add(Entry entry,Runnable action){
@@ -207,6 +236,7 @@ public final class QuickMenu {
         int[] saved=Control.quickMenuOrder();
         boolean inline=list&&width<dp(206*activity.getResources().getConfiguration().fontScale);
         if(inline==inlineValue&&cols==columns&&list==labels&&mask==hidden&&java.util.Arrays.equals(saved,order))return;
+        styleChoices();
         inlineValue=inline;
         labels=list;columns=cols;hidden=mask;order=saved;
         for(int i=0;i<card.getChildCount();i++)((LinearLayout)card.getChildAt(i)).removeAllViews();
@@ -264,9 +294,9 @@ public final class QuickMenu {
         int width=UiViewportPolicy.menuExtent(dp(desired),safe.width(),scale);
         arrange(width);
         alignCaptions();
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+        panel.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         // Keep some of the game visible and let the viewport scroll the rest; it is a menu, not a sheet.
-        int height=Math.min(UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale),
+        int height=Math.min(UiViewportPolicy.menuExtent(panel.getMeasuredHeight(),safe.height(),scale),
             Math.max(1,Math.round(safe.height()*0.82f/scale)));
         ViewGroup.LayoutParams lp=viewport.getLayoutParams();
         if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
@@ -282,6 +312,7 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
+        styleChoices();
         viewport.setBackground(SettingsUi.cardBackground(activity));
         for(Shortcut item:entries)item.render();
         if(isShowing())schedulePosition();
