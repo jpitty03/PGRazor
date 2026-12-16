@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **GO Dex stamp rallies** (PokéStop Tour): Browse rally tours from Tours and Saved GPX, with the stops for each route.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
