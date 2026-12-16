@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **World Map tile caching** (Map): Pan and zoom with cached map tiles. The map uses CARTO street tiles that follow the light or dark theme.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
