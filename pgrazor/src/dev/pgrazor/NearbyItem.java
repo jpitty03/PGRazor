@@ -44,6 +44,8 @@ final class NearbyItem {
         int rocketType;
         int battleLevel, stationBoss;
         long stationEnd;
+        /** Kecleon expiry reported by a feed (epoch ms); 0 = none reported. */
+        long kecleonUntil;
 
         Fort(Type type, double lat, double lon, String source) {
             this.type = type; this.lat = lat; this.lon = lon;
@@ -56,6 +58,7 @@ final class NearbyItem {
             f.raidTier = raidTier; f.raidEggFlag = raidEggFlag; f.raidBoss = raidBoss; f.raidStart = raidStart; f.raidEnd = raidEnd;
             f.incident = incident; f.incidentEnd = incidentEnd; f.rocketType = rocketType;
             f.battleLevel = battleLevel; f.stationBoss = stationBoss; f.stationEnd = stationEnd;
+            f.kecleonUntil = kecleonUntil;
             return f;
         }
 
@@ -71,6 +74,8 @@ final class NearbyItem {
             }
         }
         boolean stationEnded(long now) { return stationEnd > 0 && stationEnd <= now; }
+        /** Kecleon reported at this stop and not yet expired at {@code now} (re-checked live). */
+        boolean kecleonActive(long now) { return kecleonUntil > now; }
 
         Kind kind(long now) {
             switch (type) {
@@ -109,6 +114,25 @@ final class NearbyItem {
         return new NearbyItem(Kind.POKEMON, record.lat, record.lon, null, record, sources, null);
     }
     static NearbyItem place(Fort fort, long now) { return new NearbyItem(fort.kind(now), fort.lat, fort.lon, null, null, null, fort); }
+
+    /** Remembers which Kecleon stops have already been alerted, once per stop + expiry. */
+    static final class KecleonSeen {
+        private final java.util.LinkedHashMap<String, Boolean> seen = new java.util.LinkedHashMap<>();
+        void clear() { seen.clear(); }
+        /** Stops in {@code items} whose Kecleon is still active at {@code now} and not yet alerted. */
+        List<NearbyItem> fresh(List<NearbyItem> items, long now) {
+            List<NearbyItem> fresh = new ArrayList<>();
+            for (NearbyItem item : items) {
+                if (item.fort == null || !item.fort.kecleonActive(now)) continue;
+                String key = item.fort.id + "|" + item.fort.kecleonUntil;
+                if (seen.containsKey(key)) continue;
+                if (seen.size() >= 4096) seen.remove(seen.keySet().iterator().next());
+                seen.put(key, Boolean.TRUE);
+                fresh.add(item);
+            }
+            return fresh;
+        }
+    }
 
     boolean isPokemon() { return kind == Kind.POKEMON; }
     /** On the game's own map: a loaded Pokémon, or a place the game reported. */

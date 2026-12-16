@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Kecleon sightings** (Nearby): Alerts you when the live feed reports Kecleon on a PokéStop. Tap the stop in the game to check it.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
