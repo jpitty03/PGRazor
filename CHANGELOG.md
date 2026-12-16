@@ -6,6 +6,8 @@
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
 
+- **Live feed refresh interval**. Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.
+
 ### Improvements & fixes
 
 - **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.

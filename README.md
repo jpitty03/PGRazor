@@ -16,6 +16,8 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
+**Unreleased · Live feed refresh interval** — Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.
