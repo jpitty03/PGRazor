@@ -55,6 +55,9 @@ typedef void *(*BtxuFn)(void *self, void *method);
 typedef void  (*CompletionFn)(void *self, void *response, void *method);
 // auto_raid.cpp (weak: fixture builds without it keep every catch).
 extern "C" void pgr_queue_caught_transfer(void *response) __attribute__((weak));
+// auto_raid.cpp: an ordinary Quick catch flee whose ball animation has finished; the encounter is closed
+// on the next Auto throw tick (as Auto throw does) so the game's run-away scene is skipped.
+extern "C" void pgr_quick_catch_fled() __attribute__((weak));
 extern "C" void pgr_catch_record(void *response, void *target, const char *kind) __attribute__((weak));
 
 // --- lifetime / publication --------------------------------------------------------
@@ -75,6 +78,7 @@ std::atomic<PgrObsMaxContext> g_max_context{nullptr};
 
 // --- policy window (armed by update) -----------------------------------------------
 std::atomic<int>      g_enabled{0};
+std::atomic<bool>     g_quick_flee{false}; // ordinary flee seen by btxu, awaiting its ball completion
 std::atomic<uint64_t> g_lease_deadline{0}; // CLOCK_BOOTTIME ms; 0 == closed
 std::atomic<uint64_t> g_tid{0};            // proven Unity thread id
 std::atomic<uint64_t> g_cleanup_tid{0};    // retained after the window closes, for prune
@@ -388,9 +392,10 @@ void *btxu_replacement(void *self, void *method) {
             if(kind==1)bread=1;
             else if(kind<0)emit(PGR_OBS_A_SKIP,24,status); // observable, ordinary fallback remains
         }
-        // Ordinary flee behavior remains unchanged. Max flee uses the same scoped
-        // animator ownership as catch/escape, with per-tick end/reset/destroy cleanup.
-        if (!bread && status == g_config.status_flee) break;
+        // Flee (ordinary or Max) uses the same scoped animator ownership as catch/escape,
+        // with per-tick end/reset/destroy cleanup; the engine restores it with reason "fled".
+        // An ordinary flee also closes the encounter once the ball has finished (completion_body).
+        if (!bread && status == g_config.status_flee) g_quick_flee.store(true, std::memory_order_release);
         const auto *max_speed=g_max_speed.load(std::memory_order_acquire);
         float max_baseline=0;
         if (bread) {
@@ -486,6 +491,12 @@ void completion_body(void *self, void *response, void *method, CompletionFn orig
     void *fwd_response = resp_h != nullptr ? gc_target(resp_h) : response;
     orig(fwd_self, fwd_response, method);
     observer.leave();
+    // Quick catch, ordinary flee: the ball is done; hand the rest of the flee to the encounter closer.
+    if (g_quick_flee.exchange(false, std::memory_order_acq_rel) && pgr_quick_catch_fled &&
+        response != nullptr && (!response || resp_h) &&
+        exact(resp_h ? gc_target(resp_h) : fwd_response, g_config.class_response) &&
+        read_i32(resp_h ? gc_target(resp_h) : fwd_response, g_config.field_status) == g_config.status_flee)
+        pgr_quick_catch_fled();
 
     // Free the non-return roots first, then the response root last (the forward above is the final
     // managed use; gchandle_free is non-relocating), keeping both pinned until all cleanup is done.
