@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
+- **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on.
+
+### Improvements & fixes
+
+- Manual gym disc spins now count toward the cooldown.
+- Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
+- Session stats has a Last 7 days card next to Last hour and Last 24 hours.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

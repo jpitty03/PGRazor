@@ -51,6 +51,7 @@ public final class EzDailies {
     private static int incenseMinutes;
     private static boolean incenseWalkStarted;
     private static long routeBegan;
+    private static boolean giftRetried;  // the gift pass was cut off once and started again
     private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
     private static String message = "Not running";
     private static boolean buddyCycle;
@@ -129,12 +130,12 @@ public final class EzDailies {
     public static void start(int mask) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
+        if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
             || GiftBatchSettings.running()||Friends.running()||Trade.running() || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation first.");
         synchronized (LOCK) {
             if (running) return;
-            steps = mask & ALL; queue = steps; current = -1; started = false; token++; running = true;
+            steps = mask & ALL; queue = steps; current = -1; started = false; token++; running = true; giftRetried = false;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             boolean allDone = true;
             for (Step s : Step.values()) if ((steps & s.bit()) != 0 && !doneToday(s)) allDone = false;
@@ -224,7 +225,16 @@ public final class EzDailies {
             if (current < 0) {
                 int next = -1;
                 for (Step s : ORDER) if ((queue & s.bit()) != 0) { next = s.ordinal(); break; }
-                if (next < 0) { running = false; message = "Done"; Control.saveSettings(); Control.event("ez-dailies-session", "Done"); return; }
+                if (next < 0) {
+                    StringBuilder bad = new StringBuilder();
+                    for (Step s : ORDER) {
+                        String r = results[s.ordinal()];
+                        if (r != null && (r.startsWith("Stopped") || r.startsWith("Error") || r.toLowerCase(Locale.US).startsWith("batch stopped")))
+                            bad.append(bad.length() == 0 ? "" : ", ").append(s.label);
+                    }
+                    running = false; message = bad.length() == 0 ? "Done" : "Done; didn't finish: " + bad;
+                    Control.saveSettings(); Control.event("ez-dailies-session", message); return;
+                }
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
@@ -286,7 +296,19 @@ public final class EzDailies {
         String result = GiftBatchSettings.status();
         int cut = result.indexOf('\n');
         String line = cut < 0 ? result : result.substring(0, cut);
-        synchronized (LOCK) { if (current(Step.GIFTS)) finishStep(Step.GIFTS, line, !line.toLowerCase(Locale.US).contains("error")); }
+        // A pass cut off by the game (not by Stop, which ends the session first) gets one more try.
+        String low = line.toLowerCase(Locale.US);
+        boolean interrupted = low.startsWith("batch stopped") || low.startsWith("stopping");
+        synchronized (LOCK) {
+            if (!current(Step.GIFTS)) return;
+            if (interrupted && !giftRetried) {
+                giftRetried = true; started = false; message = Step.GIFTS.label + ": retrying";
+                Control.event("ez-dailies-step", Step.GIFTS.label + ": " + line + "; retrying");
+                return;
+            }
+            // A stopped pass isn't done: it must not count as today's gifts, so the next run tries again.
+            finishStep(Step.GIFTS, line, !low.contains("error") && !interrupted);
+        }
     }
 
     private static void tickRoute(boolean begin) {

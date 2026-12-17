@@ -179,7 +179,13 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
-        if (Trade.overlayVisible()) TradeDialog.show(activity);
+        MultiAccount.Kind multi = MultiAccount.overlayVisible() ? MultiAccount.kind() : null;
+        if (multi == MultiAccount.Kind.RAID) AutoRaidDialog.show(activity);
+        else if (multi == MultiAccount.Kind.GYM) AutoGymDialog.show(activity);
+        else if (multi == MultiAccount.Kind.ROCKET) AutoRocketDialog.show(activity);
+        else if (multi == MultiAccount.Kind.MAX) AutoMaxDialog.show(activity);
+        else if (multi == MultiAccount.Kind.DAILIES) EzDailiesDialog.show(activity);
+        else if (Trade.overlayVisible()) TradeDialog.show(activity);
         else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
