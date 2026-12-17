@@ -20,7 +20,7 @@ import java.nio.charset.StandardCharsets;
 /**
  * PGRazor Root run log, shown as an in-game dialog on the game's own activity. The patched APK uses
  * {@link LogActivity}, a private activity it declares in its manifest; the untouched game APK has no
- * such entry, so the same run log is surfaced here with {@link MapTheme} styling instead.
+ * such entry, so the same run log is surfaced here with {@link Theme} styling instead.
  *
  * <p>Viewing mirrors {@link LogActivity}: it shows the last 64&nbsp;KiB of {@link Control#currentLog()}
  * and offers a Refresh. Export cannot use the Storage Access Framework (there is no activity-result
@@ -35,8 +35,8 @@ final class RootedLogDialog {
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
-        int pad = MapTheme.dp(activity, 16);
+        Context ui = Theme.wrap(activity);
+        int pad = Theme.dp(activity, 16);
 
         LinearLayout body = new LinearLayout(ui);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -105,9 +105,9 @@ final class RootedLogDialog {
         bundle.setOnClickListener(export);
 
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog);
-            MapTheme.style(body);
-            MapTheme.styleButtons(dialog);
+            Theme.fullScreen(dialog);
+            Theme.style(body);
+            Theme.chrome(dialog);
             reload.run();
         });
         DialogLifecycle.bind(activity, dialog, null);

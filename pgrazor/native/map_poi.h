@@ -85,7 +85,8 @@ enum PgrMapPoiFlags {
   PGR_MP_FLAG_LEVEL = 4,   // level valid (raw signed enum)
   PGR_MP_FLAG_BOSS  = 8,   // boss valid (1..99999)
   PGR_MP_FLAG_EGG   = 16,  // active raid is an unhatched egg (battle_ms > wall)
-  PGR_MP_FLAG_INCIDENT = 32 // stop: active incident (incident valid; its end ms in raid_end)
+  PGR_MP_FLAG_INCIDENT = 32, // stop: active incident (incident valid; its end ms in raid_end)
+  PGR_MP_FLAG_CHARACTER = 64 // stop: the incident's raw InvasionCharacter is in `boss`
 };
 
 // Fixed LP64 config (328 bytes): 8-byte header + 40 pointers in the EXACT slot order below. Slots 0..30 are
@@ -163,9 +164,14 @@ struct PgrMapPoiConfig {
   void *f_incDone;        // 48 display -> bool IncidentCompleted
   void *m_incActive;      // 49 instance boxed-bool IsIncidentActive() on the stop candidate (MapPokestop):
                           //    false once the player beat it (the game's own local completion), like the map
+
+  // OPTIONAL incident character group (slots 50-52, all-or-none, needs the incident group): who is at the stop.
+  void *f_incMap;         // 50 display -> System.Object map-display oneof value (CharacterDisplayProto when a character)
+  void *class_character;  // 51 CharacterDisplayProto class (exact)
+  void *f_character;      // 52 CharacterDisplayProto -> int32 InvasionCharacter Character
 };
 
-static_assert(sizeof(PgrMapPoiConfig) == 408, "PgrMapPoiConfig must remain 408 bytes on LP64");
+static_assert(sizeof(PgrMapPoiConfig) == 432, "PgrMapPoiConfig must remain 432 bytes on LP64");
 
 // Fixed LP64 request (32 bytes). tid is the proven owner tid (nonzero and == the current OS tid). remaining_ms
 // is the residual lease (clamped to PGR_MP_MAX_LEASE_MS; 0 refuses). wall_ms is the host wall clock in ms

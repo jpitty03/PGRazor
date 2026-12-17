@@ -27,7 +27,7 @@ public final class DailyCellsTest {
         check(DailyCells.dayKey(day13, gmt).equals("2026-12-13"), "day key");
         DailyCells cells = new DailyCells();
         check(cells.count(day13, gmt) == 0, "empty day");
-        check(cells.line(day13, gmt).equals("Zygarde Cells today: 0 of 3 goal (confirmed by you)."), "empty line");
+        check(cells.line(day13, gmt).equals("Zygarde Cells today: 0/3 (confirmed by you)."), "empty line");
 
         cells.record(day13, gmt);
         cells.record(day13, gmt);
@@ -35,8 +35,13 @@ public final class DailyCellsTest {
         check(!cells.goalMet(day13, gmt), "goal not met at 2");
         cells.record(day13, gmt);
         check(cells.goalMet(day13, gmt), "goal met at 3");
-        check(cells.line(day13, gmt).equals("Zygarde Cells today: 3 of 3 goal reached (confirmed by you)."), "met line");
+        check(cells.line(day13, gmt).equals("Zygarde Cells today: 3/3 (confirmed by you)."), "met line");
 
+        cells.record(day13, gmt);
+        check(cells.count(day13, gmt) == DailyCells.GOAL, "fourth confirmation ignored");
+        DailyCells previous = new DailyCells();
+        previous.load("2026-12-13=100", day13, gmt);
+        check(previous.count(day13, gmt) == DailyCells.GOAL, "old counters capped on load");
         check(cells.count(day14, gmt) == 0, "next day starts fresh");
         cells.record(day14, gmt);
         check(cells.count(day14, gmt) == 1 && cells.count(day13, gmt) == 3, "days kept separate");

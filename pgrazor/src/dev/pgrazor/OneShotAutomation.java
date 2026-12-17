@@ -31,17 +31,22 @@ public final class OneShotAutomation {
         return incenseMessage+" · "+(seconds/60)+":"+String.format(java.util.Locale.US,"%02d",seconds%60)+" remaining";
     }
     public static synchronized String remoteFeedStatus(){return remoteMessage;}
-    private static void ready(){
+    private static void ready(){ready(false);}
+    /** forDailies: EZ Button Dailies itself starts the walk as its incense step. */
+    private static void ready(boolean forDailies){
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running())throw new IllegalStateException("Finish or stop the current automation first.");
+        if((!forDailies&&EzDailies.running())||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running())throw new IllegalStateException("Finish or stop the current automation first.");
     }
     public static synchronized void startIncense(double heading){startIncense(heading,15);}
     /** Walks a straight line at 10.5 km/h for 15 or 30 minutes (30 for events that double the incense). */
-    public static synchronized void startIncense(double heading,int minutes){
-        if(minutes!=15&&minutes!=30)throw new IllegalArgumentException("A session is 15 or 30 minutes.");
+    public static synchronized void startIncense(double heading,int minutes){startIncense(heading,minutes,false);}
+    /** EZ Button Dailies' incense step: the incense is already active and lasts `minutes` (from the game). */
+    public static synchronized void startDailiesIncense(double heading,int minutes){startIncense(heading,minutes,true);}
+    private static void startIncense(double heading,int minutes,boolean forDailies){
+        if(forDailies?minutes<1||minutes>60:minutes!=15&&minutes!=30)throw new IllegalArgumentException(forDailies?"A session is 1 to 60 minutes.":"A session is 15 or 30 minutes.");
         if(!Double.isFinite(heading)||heading<0||heading>=360)throw new IllegalArgumentException("Heading must be 0–359 degrees.");
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
-        ready();
+        ready(forDailies);
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop your current walk or Route first.");
         double lat=Math.toRadians(Control.currentLatitude()),lon=Math.toRadians(Control.currentLongitude());
         double b=Math.toRadians(heading),meters=10500.0*minutes/60,d=meters/6371008.8;

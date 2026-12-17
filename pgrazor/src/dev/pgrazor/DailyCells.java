@@ -17,7 +17,6 @@ import java.util.TreeMap;
 final class DailyCells {
     static final int GOAL = 3;
     static final int KEEP_DAYS = 30;
-    private static final int MAX_DAY = 100;
     private static final long DAY_MS = 24L * 60 * 60 * 1000;
 
     private final TreeMap<String, Integer> counts = new TreeMap<>();
@@ -55,7 +54,7 @@ final class DailyCells {
         prune(nowMs, zone);
         String day = format(nowMs, zone);
         int n = counts.getOrDefault(day, 0);
-        if (n < MAX_DAY) counts.put(day, n + 1);
+        if (n < GOAL) counts.put(day, n + 1);
     }
 
     int count(long nowMs, TimeZone zone) {
@@ -68,8 +67,7 @@ final class DailyCells {
 
     String line(long nowMs, TimeZone zone) {
         int n = count(nowMs, zone);
-        return "Zygarde Cells today: " + n + " of " + GOAL + " goal"
-            + (n >= GOAL ? " reached" : "") + " (confirmed by you).";
+        return "Zygarde Cells today: " + n + "/" + GOAL + " (confirmed by you).";
     }
 
     String save() {
@@ -92,7 +90,7 @@ final class DailyCells {
                 if (!validDay(day)) continue;
                 try {
                     int n = Integer.parseInt(part.substring(eq + 1));
-                    if (n > 0) counts.put(day, Math.min(n, MAX_DAY));
+                    if (n > 0) counts.put(day, Math.min(n, GOAL));
                 } catch (NumberFormatException bad) {
                     // skip malformed entry
                 }

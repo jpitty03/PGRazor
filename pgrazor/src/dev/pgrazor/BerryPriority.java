@@ -5,8 +5,22 @@ import java.util.function.IntPredicate;
 /** Ordered, unique berry choices; no inventory data is persisted in the policy. */
 public final class BerryPriority {
     private BerryPriority() {}
-    /** Encounter (catch screen) berries. */
-    public static boolean validId(int id) { return id==701||id==703||id==705||id==706||id==707; }
+    /**
+     * Encounter (catch screen) berries. Silver Pinap is 708; 707 (Golden Nanab) was once saved under the
+     * Silver Pinap label, so it is still accepted and {@link #migrate} turns it into 708 on load.
+     */
+    public static boolean validId(int id) { return id==701||id==703||id==705||id==706||id==707||id==708; }
+    /** A saved encounter list with the old Silver Pinap id (707) rewritten to 708, duplicates dropped. */
+    public static String migrate(String value) {
+        if(value==null||value.isEmpty())return value;
+        StringBuilder out=new StringBuilder();java.util.Set<String> seen=new java.util.HashSet<>();
+        for(String part:value.split(",",-1)){
+            String id=part.equals("707")?"708":part;
+            if(!seen.add(id))continue;
+            if(out.length()>0)out.append(',');out.append(id);
+        }
+        return out.toString();
+    }
     /** VGP+ standard berries. */
     public static boolean validVgpId(int id) { return id==701||id==703||id==705||id==706||id==708; }
     public static int[] parse(String value) { return parse(value,BerryPriority::validId); }

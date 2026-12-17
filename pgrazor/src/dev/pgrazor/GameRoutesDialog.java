@@ -34,11 +34,11 @@ public final class GameRoutesDialog {
         if (activity.isFinishing() || activity.isDestroyed()) return null;
         // A run is already active: there is nothing to set up, so show its live details instead.
         if (Control.gameRoutesRunning()) return GameRoutesDetailsDialog.show(activity);
-        Context ctx = MapTheme.wrap(activity);
+        Context ctx = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ctx, 18);
-        layout.setPadding(pad, MapTheme.dp(ctx, 8), pad, 0);
+        int pad = Theme.dp(ctx, 18);
+        layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
 
         layout.addView(label(ctx, "Walk eligible in-game Routes automatically, shortest total walk first. Each Route is "
             + "started, walked once and completed in game before the next.", 13));
@@ -46,27 +46,27 @@ public final class GameRoutesDialog {
         LinearLayout countRow = new LinearLayout(ctx);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
         countRow.setGravity(Gravity.CENTER_VERTICAL);
-        countRow.setPadding(0, MapTheme.dp(ctx, 10), 0, 0);
+        countRow.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         countRow.addView(label(ctx, "Max completions (1–" + MAX_COMPLETIONS + "):", 15), new LinearLayout.LayoutParams(0, -2, 1));
         EditText countField = new EditText(ctx);
         countField.setInputType(InputType.TYPE_CLASS_NUMBER);
         countField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
         countField.setText(String.valueOf(DEFAULT_COMPLETIONS));
         countField.setSingleLine(true);
-        countRow.addView(countField, new LinearLayout.LayoutParams(MapTheme.dp(ctx, 72), -2));
+        countRow.addView(countField, new LinearLayout.LayoutParams(Theme.dp(ctx, 72), -2));
         layout.addView(countRow);
 
         TextView status = label(ctx, "Waiting for Route support…", 13);
-        status.setPadding(0, MapTheme.dp(ctx, 10), 0, 0);
+        status.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         layout.addView(status);
         TextView nearby = label(ctx, "", 13);
-        nearby.setPadding(0, MapTheme.dp(ctx, 8), 0, MapTheme.dp(ctx, 4));
+        nearby.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
         layout.addView(nearby);
         TextView cells = label(ctx, "", 13);
-        cells.setPadding(0, MapTheme.dp(ctx, 4), 0, MapTheme.dp(ctx, 4));
+        cells.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
         layout.addView(cells);
         Button cellButton = new Button(ctx);
-        cellButton.setText("I collected a Zygarde Cell");
+        cellButton.setText("Confirm Cell");
         cellButton.setTextSize(13);
         layout.addView(cellButton);
 
@@ -80,7 +80,7 @@ public final class GameRoutesDialog {
 
         Controller controller = new Controller(activity, dialog, countField, status, nearby, cells, cellButton);
         DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
+        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }
@@ -102,8 +102,7 @@ public final class GameRoutesDialog {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             cellButton.setOnClickListener(v -> {
-                DailyCellsStore.confirmCell();
-                Toast.makeText(activity, "Zygarde Cell recorded for today.", Toast.LENGTH_SHORT).show();
+                if (DailyCellsStore.confirmCell()) Toast.makeText(activity, "Cell recorded.", Toast.LENGTH_SHORT).show();
                 poll();
             });
             poll();
@@ -119,6 +118,7 @@ public final class GameRoutesDialog {
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
             cells.setText(DailyCellsStore.todayLine());
+            cellButton.setEnabled(DailyCellsStore.canConfirm());
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (start != null) start.setEnabled(ready && !running);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);

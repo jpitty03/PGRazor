@@ -11,7 +11,8 @@ int main() {
     assert(parse("D1|42|2|15|35.681236|-139.767125", c));
     assert(c.token == 42 && c.step == BUDDY && c.options == 15 && c.latitude > 35.68 && c.longitude < -139.76);
     assert(parse("D1|7|6|0|0|0", c) && c.step == LEADER && c.options == 0);
-    const char *bad[] = {"D2|42|2|15|0|0", "D1|0|2|15|0|0", "D1|42|0|15|0|0", "D1|42|7|15|0|0", "D1|42|2|256|0|0",
+    assert(parse("D1|7|7|0|0|0", c) && c.step == INCENSE && c.options == 0);
+    const char *bad[] = {"D2|42|2|15|0|0", "D1|0|2|15|0|0", "D1|42|0|15|0|0", "D1|42|8|15|0|0", "D1|42|2|256|0|0",
                          "D1|42|2|15|91|0", "D1|42|2|15|0|181", "D1|42|2|15|0", "D1|42|2|15|0|0|", "D1|42|2|15|1e2|0",
                          "D1|42|2|15|0|-", "D1|42|2|15|--1|0", "D1||2|15|0|0", "D1|42|2|1x|0|0", "D1|42|2|15| 1|0"};
     for (const char *s : bad) { if (parse(s, c)) std::printf("accepted %s\n", s); assert(!parse(s, c)); }

@@ -74,9 +74,9 @@ final class PogoFeedModeFilterDialog {
             .create();
         if (sink != null) sink.track(dialog);
         dialog.setOnShowListener(d -> {
-            FeedTheme.style(scroll); FeedTheme.styleGameButtons(scroll);
+            Theme.style(scroll); Theme.buttons(scroll);
             b.refresh();
-            FeedTheme.styleButtons(dialog); FeedTheme.gameFooter(dialog, null);
+            Theme.chrome(dialog);
         });
         dialog.show();
     }
@@ -216,7 +216,7 @@ final class PogoFeedModeFilterDialog {
             }
             // Refreshers added while building this box are tagged so a later rebuild can drop them.
             for (int i = start; i < refreshers.size(); i++) refreshers.set(i, new BoxRefresher(box, refreshers.get(i)));
-            FeedTheme.style(box); FeedTheme.styleGameButtons(box);
+            Theme.style(box); Theme.buttons(box);
             refresh();
         }
 
@@ -319,14 +319,14 @@ final class PogoFeedModeFilterDialog {
 
         void sectionIn(LinearLayout parent, String title) {
             TextView t = new TextView(ui);
-            t.setText(title); t.setTextSize(13.5f); t.setTypeface(FeedTheme.medium());
+            t.setText(title); t.setTextSize(13.5f); t.setTypeface(Theme.medium());
             t.setPadding(dp(2), dp(12), 0, dp(6));
             parent.addView(t);
         }
 
         TextView note(String text) {
             TextView t = new TextView(ui);
-            t.setText(text); t.setTextSize(12.5f); t.setTextColor(FeedTheme.muted());
+            t.setText(text); t.setTextSize(12.5f); t.setTextColor(Theme.muted());
             t.setPadding(dp(2), dp(4), 0, dp(2));
             return t;
         }
@@ -338,7 +338,7 @@ final class PogoFeedModeFilterDialog {
             final Button[] buttons = new Button[labels.length];
             Runnable sync = () -> {
                 String cur = spec.optString(key, values[0]);
-                for (int i = 0; i < buttons.length; i++) FeedTheme.gameSelected(buttons[i], values[i].equals(cur));
+                for (int i = 0; i < buttons.length; i++) Theme.selected(buttons[i], values[i].equals(cur));
                 if (onChange != null) onChange.run();
             };
             for (int i = 0; i < labels.length; i++) {
@@ -357,7 +357,7 @@ final class PogoFeedModeFilterDialog {
             FlowLayout flow = new FlowLayout(ui, dp(6), dp(6));
             final List<Button> buttons = new ArrayList<>();
             final List<String> keys = new ArrayList<>();
-            Runnable sync = () -> { for (int i = 0; i < buttons.size(); i++) FeedTheme.gameSelected(buttons.get(i), sel.on(keys.get(i))); };
+            Runnable sync = () -> { for (int i = 0; i < buttons.size(); i++) Theme.selected(buttons.get(i), sel.on(keys.get(i))); };
             for (String[] o : options) {
                 Button b = chip(o[0]);
                 final String key = o[1];
@@ -373,7 +373,7 @@ final class PogoFeedModeFilterDialog {
         View searchableChips(List<String[]> options, Selector sel, String hint) {
             LinearLayout box = new LinearLayout(ui);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(FeedTheme.mintBlock(ui));
+            box.setBackground(Theme.mintBlock(ui));
             box.setPadding(dp(8), dp(8), dp(8), dp(8));
             EditText search = new EditText(ui);
             search.setHint(hint); search.setSingleLine(true); search.setTextSize(13.5f);
@@ -388,7 +388,7 @@ final class PogoFeedModeFilterDialog {
                 String q = search.getText().toString().trim().toLowerCase(Locale.ROOT);
                 for (int i = 0; i < buttons.size(); i++) {
                     boolean on = sel.on(opts.get(i)[1]);
-                    FeedTheme.gameSelected(buttons.get(i), on);
+                    Theme.selected(buttons.get(i), on);
                     buttons.get(i).setVisibility(on || q.isEmpty() || opts.get(i)[0].toLowerCase(Locale.ROOT).contains(q) ? View.VISIBLE : View.GONE);
                 }
             };
@@ -421,7 +421,7 @@ final class PogoFeedModeFilterDialog {
 
             LinearLayout box = new LinearLayout(ui);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(FeedTheme.mintBlock(ui));
+            box.setBackground(Theme.mintBlock(ui));
             box.setPadding(dp(8), dp(8), dp(8), dp(8));
 
             final Button categoryButton = chip("Category: " + PokemonCategories.LABELS[PokemonCategories.ALL]);
@@ -456,7 +456,7 @@ final class PogoFeedModeFilterDialog {
                     String key = opts.get(i)[1];
                     boolean on = sel.on(key);
                     if (on) selected++;
-                    FeedTheme.gameSelected(buttons.get(i), on);
+                    Theme.selected(buttons.get(i), on);
                     boolean show = PokemonOptionFilter.visible(category[0], q, opts.get(i), on);
                     buttons.get(i).setVisibility(show ? View.VISIBLE : View.GONE);
                     if (show) visible++;
@@ -517,7 +517,7 @@ final class PogoFeedModeFilterDialog {
             ChoiceList.attach(d, labels, index -> { category[0] = cats.get(index); onPicked.run(); });
             if (activity != null) DialogLifecycle.bind(activity, d, null);
             if (sink != null) sink.track(d);
-            d.setOnShowListener(x -> FeedTheme.styleButtons(d));
+            d.setOnShowListener(x -> Theme.chrome(d));
             d.show();
         }
 
