@@ -12,14 +12,17 @@ final class FeedChooser {
                            "LivePokeMap\nNearby Pokémon, stops, gyms, raids and power spots",
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in"};
-        AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Feeds")
+        AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create(), labels, which -> {
                 if (which == 0) NearbyDialog.show(activity);
                 else if (which == 1) LiveFeedDialog.show(activity);
                 else if (which == 2) PogoFeedDialog.show(activity); else HotRaidsDialog.show(activity);
             });
         DialogLifecycle.bind(activity, choose, null);
-        choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+        // The full dialog styling, not just the button colours: it is what gives the window its
+        // rounded surface. Without it the chooser opened on the platform's grey dialog background,
+        // alone among the map dialogs, which all sit on the app surface.
+        choose.setOnShowListener(d -> Theme.chrome(choose));
         choose.show();
     }
 }

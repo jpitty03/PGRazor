@@ -271,6 +271,150 @@
       "sha256": "1418c602090a064872b27b685d7823ff717596b9ae423c59ac44afd41f634ef1",
       "upstream_blob_sha": "af180e6c65eeae8c9499a9824f75ecf41a6c15b8",
       "bytes": 37818
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_NORMAL.png",
+      "name": "type-1.png",
+      "purpose": "Normal type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "4e1b9444656f39fa50c57e0a1673da95977c819cb3ae17d3332a9509d40f7c6a",
+      "upstream_blob_sha": "0598ede4345ba9d579f004a989508584e689339c",
+      "bytes": 2837
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_FIGHTING.png",
+      "name": "type-2.png",
+      "purpose": "Fighting type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "6541624341c7eccb7a66d9c94dc2799511d25567c41230a92651c5d244e164bf",
+      "upstream_blob_sha": "0ad2ad535478be59a98575af901935136f191884",
+      "bytes": 2699
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_FLYING.png",
+      "name": "type-3.png",
+      "purpose": "Flying type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "4b796fa40a186d23846f406da2505e6f54e41c5ed1a0e02ff76b7b765c628c4f",
+      "upstream_blob_sha": "efb9e0dd586ea1b6f5fc671cb55dd9212a693c57",
+      "bytes": 2676
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_POISON.png",
+      "name": "type-4.png",
+      "purpose": "Poison type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "fa2bc32254b59abc0d332b3b42761aa162d926671e250824a7688718663c9e79",
+      "upstream_blob_sha": "e83865016eeeba9ac03529dfdce78f2d8b575efb",
+      "bytes": 2981
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_GROUND.png",
+      "name": "type-5.png",
+      "purpose": "Ground type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "accf81aeb7fd329b0bb6f46b5452be93057f2ffb4464572509d8622a68c69bc7",
+      "upstream_blob_sha": "9e195b072fa4b936bbfde4ef00694a3952d2e0de",
+      "bytes": 2761
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_ROCK.png",
+      "name": "type-6.png",
+      "purpose": "Rock type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "3f518e07ed5ad9c9a6d7a8801f83a0e0ab9bcbd83e6df9b199c7f33b8f44d330",
+      "upstream_blob_sha": "c1945e42ed379dbb7a550957cc8e8a425f84b6c3",
+      "bytes": 2633
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_BUG.png",
+      "name": "type-7.png",
+      "purpose": "Bug type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "28117a14fb8a3b415daa4e132b4b03de37fb1d73f12004530b205a53ad0b8771",
+      "upstream_blob_sha": "d59db23a74f892d8bf263cfd6484b13f101b598a",
+      "bytes": 3199
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_GHOST.png",
+      "name": "type-8.png",
+      "purpose": "Ghost type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "298803f91fdb65e3153869beeefb4c38f093e4360ea9c44f0b65acade352e8f6",
+      "upstream_blob_sha": "d40e8e6318a8d61d1d4934b6a4ebe4f324b15e64",
+      "bytes": 2929
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_STEEL.png",
+      "name": "type-9.png",
+      "purpose": "Steel type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "62d53a0813c9f37897e867419c930bf86ae3feff773dbca0b76762228baf5021",
+      "upstream_blob_sha": "fa646c5d86a126fb264853f77e80656bce2bf87d",
+      "bytes": 2902
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_FIRE.png",
+      "name": "type-10.png",
+      "purpose": "Fire type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "1be6e7cbeb0f99f63e4c5f5ccd7b2ea33ad07c79415a522512b5fdf6653fc475",
+      "upstream_blob_sha": "cf3a80c55c4f559f8938ff89addee29ef9b16876",
+      "bytes": 2779
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_WATER.png",
+      "name": "type-11.png",
+      "purpose": "Water type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "58a18a762f38c2c5d5bd1a616f468a9564af289b8617856d0d96813fd8e0005f",
+      "upstream_blob_sha": "8507727492f601fb456d73e41575350297b1923e",
+      "bytes": 2823
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_GRASS.png",
+      "name": "type-12.png",
+      "purpose": "Grass type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "dcd98674040a3a80d0376702d14326377ef38b09b14451ff80be2fdd23c7d710",
+      "upstream_blob_sha": "9287fd3aca1d56b6843fcd078375637269156b37",
+      "bytes": 3307
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_ELECTRIC.png",
+      "name": "type-13.png",
+      "purpose": "Electric type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "7bf213edeb35a2c43e76db0eb4fed3e98d7b481c91b608a7b5edf4ee092e9599",
+      "upstream_blob_sha": "820d53e3e3d839b94e234d8c4b21f618e7ba0926",
+      "bytes": 2465
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_PSYCHIC.png",
+      "name": "type-14.png",
+      "purpose": "Psychic type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "9c2ab1f3b100bd54338b3692cd9bc65d847aed681919bb2ee0173fe4913927f5",
+      "upstream_blob_sha": "199ed79dc5702c9f0f54e187acc301a99f1b0111",
+      "bytes": 3353
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_ICE.png",
+      "name": "type-15.png",
+      "purpose": "Ice type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "c8dc20f4bb0b70207de2ba9541b2458416bb44abef7038e8c69df8efb31680f6",
+      "upstream_blob_sha": "4160b84584fd25b219699e4c0f685fa6c5179c4d",
+      "bytes": 3183
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_DRAGON.png",
+      "name": "type-16.png",
+      "purpose": "Dragon type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "97db9b48bbe37d6d3735db1dab10fe04164e4d264c2103daea62df76259e3f0a",
+      "upstream_blob_sha": "9c6c210268069436e784a35e6f5695b11432833b",
+      "bytes": 3107
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_DARK.png",
+      "name": "type-17.png",
+      "purpose": "Dark type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "7a3fd1668cd7f4d8f3e2d226c21ea6a65f5599e90bb0dc8cf941064b64f3aaf1",
+      "upstream_blob_sha": "1750ec46219e22c7e3da354d3b98d3ef6488c4cf",
+      "bytes": 3276
+    },
+    {
+      "source": "Images/Types/POKEMON_TYPE_FAIRY.png",
+      "name": "type-18.png",
+      "purpose": "Fairy type icon for the Auto Rocket grunt-type picker.",
+      "sha256": "82abc6f27db2093f244c8f5c971a2848da4ca455df3f9c57e5392bb10128061d",
+      "upstream_blob_sha": "2c2b3af5b8e15f53c9a0af088cc0d16d9bcd01ce",
+      "bytes": 2589
     }
   ],
   "species_names": {

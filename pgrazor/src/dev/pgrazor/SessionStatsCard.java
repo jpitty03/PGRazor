@@ -50,10 +50,10 @@ final class SessionStatsCard {
         Page(String name) {
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
-            heading = text(name.toUpperCase(Locale.US), (int)SettingsUi.TYPE_MICRO, SettingsUi.accent()); heading.setTypeface(SettingsUi.medium());
+            heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
             heading.setLetterSpacing(0.08f);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
-            note = text("", (int)SettingsUi.TYPE_MICRO, SettingsUi.faint()); top.addView(note);
+            note = text("", (int)Theme.TYPE_MICRO, Theme.faint()); top.addView(note);
             view.addView(top);
             for (int row = 0; row < (TILES.length + 1) / 2; row++) {
                 LinearLayout line = new LinearLayout(activity);
@@ -62,8 +62,8 @@ final class SessionStatsCard {
                     int i = row * 2 + col;
                     if (i >= TILES.length) { line.addView(new View(activity), new LinearLayout.LayoutParams(0, 0, 1f)); continue; }
                     LinearLayout tile = new LinearLayout(activity); tile.setOrientation(LinearLayout.VERTICAL);
-                    values[i] = text("–", (int)SettingsUi.TYPE_READOUT, SettingsUi.ink()); values[i].setTypeface(SettingsUi.medium()); values[i].setSingleLine(true);
-                    labels[i] = text(LABELS[i], (int)SettingsUi.TYPE_MICRO, SettingsUi.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
+                    values[i] = text("–", (int)Theme.TYPE_READOUT, Theme.ink()); values[i].setTypeface(Theme.medium()); values[i].setSingleLine(true);
+                    labels[i] = text(LABELS[i], (int)Theme.TYPE_MICRO, Theme.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
                     tile.addView(values[i]); tile.addView(labels[i]);
                     line.addView(tile, new LinearLayout.LayoutParams(0, -2, 1f));
                 }
@@ -81,10 +81,10 @@ final class SessionStatsCard {
         LinearLayout header = new LinearLayout(activity); header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(12), dp(12), dp(12));
         header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
-        title = text("Session stats", (int)SettingsUi.TYPE_BODY, SettingsUi.ink()); title.setTypeface(SettingsUi.medium());
+        title = text("Session stats", (int)Theme.TYPE_BODY, Theme.ink()); title.setTypeface(Theme.medium());
         header.addView(title);
         // Two lines let the XP/dust summary stay readable at large font scales instead of truncating.
-        summary = text("", (int)SettingsUi.TYPE_MICRO, SettingsUi.muted()); summary.setMaxLines(2); summary.setGravity(Gravity.END);
+        summary = text("", (int)Theme.TYPE_MICRO, Theme.muted()); summary.setMaxLines(2); summary.setGravity(Gravity.END);
         summary.setLineSpacing(0, 1.15f);
         // On a phone at a large font scale the summary column is too narrow for a single word;
         // the expanded card still shows every number.
@@ -180,7 +180,7 @@ final class SessionStatsCard {
     }
     private void updateDots() {
         for (int i = 0; i < 2; i++) {
-            dots[i].setBackground(SettingsUi.rounded(activity, i == page ? SettingsUi.accent() : SettingsUi.border(), 3));
+            dots[i].setBackground(SettingsUi.rounded(activity, i == page ? Theme.accent() : Theme.border(), 3));
         }
     }
 
@@ -228,12 +228,12 @@ final class SessionStatsCard {
     /** Re-applies the palette after the Settings tree was restyled for a theme switch. */
     void applyTheme() {
         root.setBackground(SettingsUi.cardBackground(activity));
-        title.setTextColor(SettingsUi.ink()); summary.setTextColor(SettingsUi.muted()); chevron.invalidate();
+        title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
-            p.heading.setTextColor(SettingsUi.accent()); p.note.setTextColor(SettingsUi.faint());
-            for (TextView v : p.values) v.setTextColor(SettingsUi.ink());
-            for (TextView l : p.labels) l.setTextColor(SettingsUi.muted());
-            p.values[0].setTextColor(SettingsUi.accent()); p.values[1].setTextColor(SettingsUi.accent());
+            p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());
+            for (TextView v : p.values) v.setTextColor(Theme.ink());
+            for (TextView l : p.labels) l.setTextColor(Theme.muted());
+            p.values[0].setTextColor(Theme.accent()); p.values[1].setTextColor(Theme.accent());
         }
         updateDots();
     }

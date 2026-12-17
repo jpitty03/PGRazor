@@ -99,6 +99,8 @@ public final class PogoApiStatsTest {
                     clock[0] - PogoApiStats.TTL_MS - 1000, "\"moves-stale\"", movesJson),
                 "stale moves cache write succeeds");
             PogoApiStats.install(directory, PogoApiStats.TTL_MS, () -> clock[0]);
+            check(PogoApiStats.cachedMaxCpFor(25, 1) == 0, "UI lookup never opens a cold disk cache");
+            PogoApiStats.maxCp();
             PogoApiStats.Fetcher savedFetcher = PogoApiStats.fetcher;
             CountDownLatch fetchStarted = new CountDownLatch(1);
             CountDownLatch fetchRelease = new CountDownLatch(1);
@@ -133,6 +135,18 @@ public final class PogoApiStatsTest {
                 fetchRelease.countDown();
                 PogoApiStats.fetcher = savedFetcher;
             }
+
+            PogoApiStats.install(directory, 1, () -> clock[0] + PogoApiStats.TTL_MS);
+            PogoApiStats.fetcher = (kind, etag) -> { throw new IllegalStateException("offline"); };
+            try {
+                check(PogoApiStats.statsFor(25, 0).attack == 192, "throwing fetch keeps stale stats");
+                check(PogoApiStats.cachedStatsFor(25, 0).attack == 192, "offline stats available in memory");
+            } finally {
+                PogoApiStats.fetcher = savedFetcher;
+            }
+            check(PogoApiStats.parseMaxCp("{\"25\":4294967297}").isEmpty(), "wrapped CP rejected");
+            check(PogoApiStats.parseMaxCp("[{\"dex\":25,\"cp\":1e30},{\"dex\":26,\"cp\":1.5}]").isEmpty(),
+                "out of range or fractional CP rejected");
 
             // No cache directory: empty datasets, never a crash.
             PogoApiStats.install(null);

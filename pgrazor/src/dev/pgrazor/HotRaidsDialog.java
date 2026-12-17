@@ -107,7 +107,7 @@ final class HotRaidsDialog {
     static boolean shows(Raid r, int g) { return g == ALL || group(r.kind, r.level) == g; }
 
     private static int tierColor(String kind, int level) {
-        if ("max".equals(kind)) return 0xffc2185b;
+        if ("max".equals(kind)) return Theme.MARK_MAX;
         if (level == 8) return 0xff2f80ed;
         if (level == 9) return 0xffb03a2e;
         if (level == 10) return 0xffd98324;
@@ -156,15 +156,15 @@ final class HotRaidsDialog {
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
-            AlertDialog ask = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Hot raids")
+            AlertDialog ask = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Hot raids")
                 .setMessage("Sign in to Shiny Sniper with Discord first.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
             DialogLifecycle.bind(activity, ask, null);
-            ask.setOnShowListener(d -> MapTheme.styleButtons(ask));
+            ask.setOnShowListener(d -> Theme.chrome(ask));
             ask.show();
             return;
         }
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Hot raids").setView(root)
             .setNegativeButton("Close", null).setPositiveButton("Refresh", null).create();
@@ -195,10 +195,10 @@ final class HotRaidsDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             build();
-            MapTheme.style(root);
-            MapTheme.styleButtons(dialog);
+            Theme.style(root);
+            Theme.chrome(dialog);
             highlight();
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> load());
             load();
@@ -250,8 +250,7 @@ final class HotRaidsDialog {
         }
 
         private static void mark(Button b, boolean on) {
-            b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
-            b.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
+            Theme.selected(b, on);
         }
 
         private void load() {
@@ -320,7 +319,7 @@ final class HotRaidsDialog {
                     if (open(r)) TeleportDialog.confirm(activity, r.lat, r.lon, (lat, lon) -> go(r, true));
                 }).create();
             DialogLifecycle.bind(activity, ask, null);
-            ask.setOnShowListener(d -> MapTheme.styleButtons(ask));
+            ask.setOnShowListener(d -> Theme.chrome(ask));
             ask.show();
         }
 
@@ -370,10 +369,10 @@ final class HotRaidsDialog {
             else h.players.setVisibility(View.GONE);
             boolean upcoming = r.startsAt > now;
             h.time.setText(when(r, now));
-            h.time.setTextColor(upcoming ? MapTheme.accent() : r.endsAt - now <= SOON_MS ? 0xffe5534b : MapTheme.ink());
+            h.time.setTextColor(upcoming ? Theme.accent() : r.endsAt - now <= SOON_MS ? Theme.danger() : Theme.ink());
             String km = distance(r.distanceKm);
             h.place.setText((km != null ? km + " · " : "") + r.sources());
-            h.place.setTextColor(r.ours ? MapTheme.accent() : MapTheme.muted());
+            h.place.setTextColor(r.ours ? Theme.accent() : Theme.muted());
         }
 
         private Holder buildRow(Context context) {
@@ -393,7 +392,7 @@ final class HotRaidsDialog {
 
             LinearLayout text = new LinearLayout(context); text.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(context); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
-            h.name = new TextView(context); h.name.setTextSize(16); h.name.setTypeface(null, Typeface.BOLD); h.name.setTextColor(MapTheme.ink());
+            h.name = new TextView(context); h.name.setTextSize(16); h.name.setTypeface(null, Typeface.BOLD); h.name.setTextColor(Theme.ink());
             h.name.setSingleLine(true); h.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(h.name, new LinearLayout.LayoutParams(-2, -2, 0));
             h.tier = new TextView(context); h.tier.setTextSize(11); h.tier.setTypeface(null, Typeface.BOLD); h.tier.setTextColor(Color.WHITE);
@@ -425,7 +424,7 @@ final class HotRaidsDialog {
 
         private static final class Holder { View view; ImageView icon; TextView name, tier, time, place, players; GradientDrawable tierShape; }
 
-        private int dp(float v) { return MapTheme.dp(ui, v); }
+        private int dp(float v) { return Theme.dp(ui, v); }
         private Button button(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(12.5f);
             b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(dp(2), 0, dp(2), 0);

@@ -78,7 +78,7 @@ public final class PogoFeedDialog {
     /** Entry point wired by the coordinator from the quick menu / {@link Pad}. */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = FeedTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui)
@@ -206,16 +206,11 @@ public final class PogoFeedDialog {
         }
 
         void attach() {
-            FeedTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             render();
-            FeedTheme.styleButtons(dialog);
-            // Game page: big upper-case title, no hairline, and our round close instead of the button bar.
-            FeedTheme.pageTitle(dialog);
-            int barId = ui.getResources().getIdentifier("buttonPanel", "id", "android");
-            View bar = barId == 0 ? null : dialog.getWindow().findViewById(barId);
-            if (bar != null) bar.setVisibility(View.GONE);
+            Theme.chrome(dialog);
             main.removeCallbacks(tick);
             main.postDelayed(tick, 1000);
         }
@@ -227,13 +222,7 @@ public final class PogoFeedDialog {
             feedStatus = null; modeButtons = null; globalBtn = null; radiusInput = null;
             radiusRow = filtersRow = intervalRow = null; feedCards.clear(); feedHeaders.clear();
             if (showingLogin) buildLogin(); else buildFeed();
-            // The game's round close button, centred at the bottom of the page.
-            FeedTheme.CloseButton close = new FeedTheme.CloseButton(ui);
-            close.setOnClickListener(v -> dialog.dismiss());
-            LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(dp(58), dp(58));
-            cl.gravity = Gravity.CENTER_HORIZONTAL; cl.topMargin = dp(10); cl.bottomMargin = dp(8);
-            root.addView(close, cl);
-            FeedTheme.style(root); FeedTheme.styleGameButtons(root);
+            Theme.style(root); Theme.buttons(root);
             if (!showingLogin) { styleFeedPage(); highlightAll(); }
         }
 
@@ -453,7 +442,7 @@ public final class PogoFeedDialog {
                 .create();
             trackOwn(ask);
             ask.setOnShowListener(d -> {
-                FeedTheme.style(box); FeedTheme.styleGameButtons(box); FeedTheme.styleButtons(ask);
+                Theme.style(box); Theme.buttons(box); Theme.chrome(ask);
                 ask.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     String token = input.getText().toString().trim().replaceAll("^\"|\"$", "");
                     if (!token.startsWith("eyJ") || token.split("\\.").length != 3) { input.setError("That doesn't look like a token (it starts with eyJ…)."); return; }
@@ -591,7 +580,7 @@ public final class PogoFeedDialog {
                 String[] names = new String[REFRESH_LABELS.length];
                 for (int i = 0; i < names.length; i++)
                     names[i] = REFRESH_NAMES[i] + (i == refreshIntervalIndex ? "   \u2713" : "");
-                AlertDialog dlg = FeedTheme.showListDialog(ui, "Auto refresh", names, (d, which) -> {
+                AlertDialog dlg = Theme.showListDialog(ui, "Auto refresh", names, (d, which) -> {
                     if (which == refreshIntervalIndex) return;
                     boolean wasManual = manualMode;
                     refreshIntervalIndex = which;
@@ -607,7 +596,7 @@ public final class PogoFeedDialog {
                 });
                 trackOwn(dlg);
                 dlg.setOnShowListener(x -> {
-                    FeedTheme.styleButtons(dlg); FeedTheme.gameFooter(dlg, null);
+                    Theme.chrome(dlg);
                     if (dlg.getWindow() != null) tintTick(dlg.getWindow().getDecorView());
                 });
                 dlg.show();
@@ -700,7 +689,7 @@ public final class PogoFeedDialog {
             feedHeaders.add(t);
             if (action != null) {
                 TextView a = new TextView(ui); a.setText(action); a.setPadding(dp(10), dp(4), dp(4), dp(4));
-                a.setClickable(true); a.setFocusable(true); a.setBackground(FeedTheme.rowRipple(ui));
+                a.setClickable(true); a.setFocusable(true); a.setBackground(Theme.rowRipple(ui));
                 a.setOnClickListener(v -> onAction.run());
                 a.setTag("action");
                 h.addView(a, new LinearLayout.LayoutParams(-2, -2));
@@ -715,7 +704,7 @@ public final class PogoFeedDialog {
         private LinearLayout card(LinearLayout parent) {
             LinearLayout c = new LinearLayout(ui);
             c.setOrientation(LinearLayout.VERTICAL);
-            c.setPadding(dp(FeedTheme.Size.CARD_PADDING_DP), dp(2), dp(FeedTheme.Size.CARD_PADDING_DP), dp(2));
+            c.setPadding(dp(Theme.Size.CARD_PADDING_DP), dp(2), dp(Theme.Size.CARD_PADDING_DP), dp(2));
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
             lp.leftMargin = lp.rightMargin = dp(2);
             parent.addView(c, lp);
@@ -725,15 +714,15 @@ public final class PogoFeedDialog {
 
         /** Game look for the feed page, re-applied after the generic dialog styling. */
         private void styleFeedPage() {
-            for (View c : feedCards) { c.setBackground(FeedTheme.cardBackground(ui)); FeedTheme.elevate(c, 2.5f); }
+            for (View c : feedCards) { c.setBackground(Theme.cardBackground(ui)); Theme.elevate(c, 2.5f); }
             for (TextView t : feedHeaders) {
-                if ("action".equals(t.getTag())) { t.setTextColor(FeedTheme.accent()); t.setTypeface(FeedTheme.bold()); t.setTextSize(13.5f); }
-                else FeedTheme.sectionHeader(t);
+                if ("action".equals(t.getTag())) { t.setTextColor(Theme.accent()); t.setTypeface(Theme.medium()); t.setTextSize(13.5f); }
+                else Theme.sectionHeader(t);
             }
             for (Button b : new Button[]{radiusRow, filtersRow, intervalRow})
                 if (b != null && b.getParent() instanceof View) FeedUi.styleTree(ui, (View) b.getParent());
-            if (feedStatus != null) { feedStatus.setTextColor(FeedTheme.muted()); feedStatus.setTextSize(12.5f); }
-            if (emptyCard != null) { emptyCard.setTextColor(FeedTheme.muted()); emptyCard.setTextSize(14); emptyCard.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE); }
+            if (feedStatus != null) { feedStatus.setTextColor(Theme.muted()); feedStatus.setTextSize(12.5f); }
+            if (emptyCard != null) { emptyCard.setTextColor(Theme.muted()); emptyCard.setTextSize(14); emptyCard.setVisibility(visible.isEmpty() ? View.VISIBLE : View.GONE); }
         }
 
         /** Current values on the SEARCH rows. */
@@ -784,7 +773,7 @@ public final class PogoFeedDialog {
                 .create();
             trackOwn(d);
             radiusInput.setOnEditorActionListener((v, actionId, ev) -> { applyRadiusInput(); d.dismiss(); return true; });
-            d.setOnShowListener(x -> { FeedTheme.style(body); FeedTheme.styleButtons(d); FeedTheme.gameFooter(d, null); });
+            d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d); });
             d.show();
         }
 
@@ -896,14 +885,14 @@ public final class PogoFeedDialog {
         }
 
         private void highlightAll() {
-            if (modeButtons != null) for (int i = 0; i < modeButtons.length; i++) if (modeButtons[i] != null) FeedTheme.gamePill(modeButtons[i], i == mode.ordinal());
+            if (modeButtons != null) for (int i = 0; i < modeButtons.length; i++) if (modeButtons[i] != null) Theme.selected(modeButtons[i], i == mode.ordinal());
             if (globalBtn != null) highlight(new Button[]{globalBtn}, radiusKm > 0 ? -1 : 0);
         }
 
         private void highlight(Button[] buttons, int selected) {
             if (buttons == null) return;
             for (int i = 0; i < buttons.length; i++) {
-                FeedTheme.gameSelected(buttons[i], i == selected);
+                Theme.selected(buttons[i], i == selected);
             }
         }
 
@@ -1300,15 +1289,15 @@ public final class PogoFeedDialog {
             row.addView(iconHolder, iconLp);
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
-            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(FeedTheme.ink()); h.title.setTypeface(FeedTheme.bold());
-            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(FeedTheme.muted());
+            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(Theme.ink()); h.title.setTypeface(Theme.medium());
+            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(Theme.muted());
             text.addView(h.title); text.addView(h.subtitle);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             // PGRazorX: a section title (NEWS / UNSEEN / SEEN) above the first row of each group.
             LinearLayout outer = new LinearLayout(context);
             outer.setOrientation(LinearLayout.VERTICAL);
             h.section = new TextView(context);
-            h.section.setTextSize(11); h.section.setTypeface(FeedTheme.bold()); h.section.setTextColor(FeedTheme.muted());
+            h.section.setTextSize(11); h.section.setTypeface(Theme.medium()); h.section.setTextColor(Theme.muted());
             h.section.setLetterSpacing(.06f); h.section.setPadding(dp(16), dp(12), dp(16), 0); h.section.setVisibility(View.GONE);
             outer.addView(h.section, new LinearLayout.LayoutParams(-1, -2));
             outer.addView(row, new LinearLayout.LayoutParams(-1, -2));
@@ -1322,11 +1311,11 @@ public final class PogoFeedDialog {
         private android.graphics.drawable.Drawable rowCard(boolean first, boolean last) {
             float r = dp(14);
             GradientDrawable bg = new GradientDrawable();
-            bg.setColor(FeedTheme.card());
+            bg.setColor(Theme.surface());
             bg.setCornerRadii(new float[]{first ? r : 0, first ? r : 0, first ? r : 0, first ? r : 0, last ? r : 0, last ? r : 0, last ? r : 0, last ? r : 0});
             if (first) return bg;
             GradientDrawable line = new GradientDrawable();
-            line.setColor(FeedTheme.dlgHair());
+            line.setColor(Theme.border());
             android.graphics.drawable.LayerDrawable d = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{bg, line});
             d.setLayerInset(1, dp(16), 0, dp(16), 0);
             d.setLayerGravity(1, Gravity.TOP | Gravity.FILL_HORIZONTAL);
@@ -1394,7 +1383,7 @@ public final class PogoFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                FeedTheme.style(body); FeedTheme.styleGameButtons(body); FeedTheme.styleButtons(detail);
+                Theme.style(body); Theme.buttons(body); Theme.chrome(detail);
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
                 teleport.setOnClickListener(v -> {
@@ -1423,7 +1412,7 @@ public final class PogoFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                FeedTheme.style(body); FeedTheme.styleGameButtons(body); FeedTheme.styleButtons(detail);
+                Theme.style(body); Theme.buttons(body); Theme.chrome(detail);
                 get.setOnClickListener(v -> {
                     get.setEnabled(false); get.setText("Getting coords…");
                     final String id = e.id.startsWith("shiny:") ? e.id.substring(6) : e.id.startsWith("pokemon:") ? e.id.substring(8) : e.id;
@@ -1508,7 +1497,7 @@ public final class PogoFeedDialog {
                 if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
                 int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
                 if (knownMoves != null && knownMoves.length > 0)
-                    sb.append("Current moves: ").append(knownMoves.length).append(" known\n");
+                    sb.append("Known moves: ").append(knownMoves.length).append('\n');
             }
             return sb.toString().trim();
         }
@@ -1537,7 +1526,7 @@ public final class PogoFeedDialog {
                 CharSequence t = ((TextView) v).getText(); int at = t == null ? -1 : t.toString().lastIndexOf('\u2713');
                 if (at >= 0) {
                     android.text.SpannableString sp = new android.text.SpannableString(t.toString());
-                    sp.setSpan(new android.text.style.ForegroundColorSpan(FeedTheme.accent()), at, at + 1, 0);
+                    sp.setSpan(new android.text.style.ForegroundColorSpan(Theme.accent()), at, at + 1, 0);
                     sp.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), at, at + 1, 0);
                     ((TextView) v).setText(sp);
                 }
@@ -1632,17 +1621,17 @@ public final class PogoFeedDialog {
     }
 
     private static int kindColor(PogoFeedData.Kind kind) {
-        if (kind == null) return Color.rgb(120, 120, 120);
+        if (kind == null) return Theme.MARK_OTHER;
         switch (kind) {
-            case POKEMON: return Color.rgb(46, 160, 100);
-            case STOP: return Color.rgb(30, 120, 210);
-            case GYM: return Color.rgb(223, 124, 35);
-            case RAID: return Color.rgb(151, 65, 205);
-            case STATION: return Color.rgb(0, 150, 160);
-            case QUEST: return Color.rgb(30, 120, 210);
-            case WEATHER: return Color.rgb(90, 160, 220);
-            case ROCKET: return Color.rgb(200, 50, 60);
-            default: return Color.rgb(120, 120, 120);
+            case POKEMON: return Theme.MARK_POKEMON;
+            case STOP: return Theme.MARK_STOP;
+            case GYM: return Theme.MARK_GYM;
+            case RAID: return Theme.MARK_RAID;
+            case STATION: return Theme.MARK_STATION;
+            case QUEST: return Theme.MARK_STOP;
+            case WEATHER: return Theme.MARK_WEATHER;
+            case ROCKET: return Theme.MARK_ROCKET_FEED;
+            default: return Theme.MARK_OTHER;
         }
     }
 

@@ -16,7 +16,7 @@ import android.widget.Toast;
 /**
  * One-shot "Send &amp; Open Gifts" dialog. Drives the coordinator-owned {@link GiftBatchSettings}
  * runtime: a single pass sends available gifts and then opens received gifts, with the native
- * coordinator handling each eligible friend once. Chrome follows {@link MapTheme}; polling and the
+ * coordinator handling each eligible friend once. Chrome follows {@link Theme}; polling and the
  * dialog stay scoped through {@link DialogLifecycle}, refreshing only the visible dialog once a second.
  */
 public final class GiftBatchDialog {
@@ -24,9 +24,9 @@ public final class GiftBatchDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
         description.setText("Sends your gifts to friends, then opens the ones you've received. Daily limits still apply.");
@@ -54,7 +54,7 @@ public final class GiftBatchDialog {
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Send & Open Gifts").setView(scroll)
-            .setPositiveButton("Close", null).create();
+            .setNegativeButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
             boolean busy = GiftBatchSettings.running();
@@ -77,8 +77,8 @@ public final class GiftBatchDialog {
         stop.setOnClickListener(v -> { GiftBatchSettings.stop(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            // The quick menu's panel look (Feeds, Autowalk): centred title with a short rule, rounded card, pill buttons.
+            Theme.style(body); Theme.buttons(body); Theme.chrome(dialog);
             handler.post(refresh);
         });
         dialog.show();

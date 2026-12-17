@@ -13,6 +13,8 @@ public final class AutoRocketPreferences {
     public static final int MAX_BATTLES_DEFAULT = 20, MAX_BATTLES_MIN = 1, MAX_BATTLES_MAX = 999;
     /** Allowed distance limits in kilometres; 0 is no limit. */
     public static final int[] DISTANCE_CHOICES_KM = {0, 1, 2, 5, 10};
+    /** Grunt types: bit 0 mixed (untyped) grunts, bit t the HoloPokemonType t (1 Normal .. 18 Fairy). */
+    public static final int GRUNTS_ALL = (1 << 19) - 1;
 
     /** Which Rocket battles to take on: {@link #TARGETS_GRUNTS} or {@link #TARGETS_GRUNTS_AND_LEADERS}. */
     public int targets = TARGETS_GRUNTS;
@@ -24,6 +26,23 @@ public final class AutoRocketPreferences {
     public int maxDistanceKm = 2;
     /** Hand each caught shadow Pokémon to the transfer rules; false keeps every catch. */
     public boolean useTransferRules = false;
+    /** Which grunts to battle ({@link #GRUNTS_ALL} for every grunt); leaders are not affected. */
+    public int gruntTypes = GRUNTS_ALL;
+
+    /** "All", one or two type names, or "N types". */
+    /** Picker ticks (index = type 1..18) to a mask: none or every type ticked means all grunts. */
+    static int gruntMask(boolean[] ticks) {
+        int mask = 0, ticked = 0;
+        for (int t = 1; t <= 18 && t < ticks.length; t++) if (ticks[t]) { mask |= 1 << t; ticked++; }
+        return ticked == 0 || ticked == 18 ? GRUNTS_ALL : mask;
+    }
+    public static String gruntSummary(int mask) {
+        if ((mask & GRUNTS_ALL) == GRUNTS_ALL) return "All";
+        java.util.List<String> names = new java.util.ArrayList<>();
+        for (int t = 1; t <= 18; t++) if ((mask >> t & 1) != 0) names.add(PokemonTypes.name(t));
+        if (names.isEmpty()) return "All";
+        return names.size() <= 2 ? String.join(", ", names) : names.size() + " types";
+    }
 
     public static boolean validDistance(int km) {
         for (int choice : DISTANCE_CHOICES_KM) if (choice == km) return true;
@@ -38,6 +57,7 @@ public final class AutoRocketPreferences {
         c.walk = walk;
         c.maxDistanceKm = maxDistanceKm;
         c.useTransferRules = useTransferRules;
+        c.gruntTypes = gruntTypes;
         return c;
     }
 
@@ -49,6 +69,8 @@ public final class AutoRocketPreferences {
             throw new IllegalArgumentException("Maximum battles must be " + MAX_BATTLES_MIN + "-" + MAX_BATTLES_MAX + ".");
         if (!validDistance(maxDistanceKm))
             throw new IllegalArgumentException("Choose a distance limit of 1, 2, 5 or 10 km, or no limit.");
+        if (gruntTypes <= 0 || gruntTypes > GRUNTS_ALL)
+            throw new IllegalArgumentException("Choose at least one grunt type.");
     }
 
     private static int number(Properties p, String key, int fallback, int min, int max) {
@@ -67,6 +89,8 @@ public final class AutoRocketPreferences {
         maxDistanceKm = number(p, "MaxDistanceKm", 2, 0, 10);
         if (!validDistance(maxDistanceKm)) maxDistanceKm = 2;
         useTransferRules = flag(p, "TransferRules", false);
+        gruntTypes = number(p, "GruntTypes", GRUNTS_ALL, 1, GRUNTS_ALL);
+        if ((gruntTypes & ~1) == 0) gruntTypes = GRUNTS_ALL;  // no type chosen means every grunt
     }
 
     public synchronized void write(Properties p) {
@@ -75,5 +99,6 @@ public final class AutoRocketPreferences {
         p.setProperty("autoRocketWalk", String.valueOf(walk));
         p.setProperty("autoRocketMaxDistanceKm", String.valueOf(maxDistanceKm));
         p.setProperty("autoRocketTransferRules", String.valueOf(useTransferRules));
+        p.setProperty("autoRocketGruntTypes", String.valueOf(gruntTypes));
     }
 }

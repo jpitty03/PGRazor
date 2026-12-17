@@ -26,8 +26,8 @@ final class LocalTimeOverlay extends TextView {
     }
 
     void applyTheme() {
-        setBackground(SettingsUi.rounded(getContext(), Control.darkTheme() ? 0xcc141b25 : 0xccf1f5f8, 10));
-        setTextColor(SettingsUi.ink());
+        setBackground(SettingsUi.rounded(getContext(), (Theme.surface() & 0x00ffffff) | 0xcc000000, 10));
+        setTextColor(Theme.ink());
     }
 
     void refresh(boolean allowed) {
