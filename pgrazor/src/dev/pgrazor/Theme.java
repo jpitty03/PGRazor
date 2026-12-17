@@ -368,41 +368,69 @@ public final class Theme {
             if (lp instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams)lp; m.leftMargin = m.rightMargin = 0; panel.setLayoutParams(m); }
         }
         styleDialogTree(decor);
-        int pillWidth = Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.62f);
+        // Action pills sit side by side (Cancel left, primary right); stacking squeezes them in short windows.
         java.util.List<Button> shown = new java.util.ArrayList<>();
-        for (int id : new int[]{android.R.id.button1, android.R.id.button2, android.R.id.button3}) {
+        for (int id : new int[]{android.R.id.button3, android.R.id.button2, android.R.id.button1}) {
             View found = decor.findViewById(id);
-            Button b = found instanceof Button ? (Button) found : null;
-            if (b == null) continue;
+            if (found instanceof Button && found.getVisibility() == View.VISIBLE) shown.add((Button) found);
+        }
+        int single = Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.62f);
+        for (Button b : shown) {
             b.setAllCaps(false); b.setLetterSpacing(0.01f); b.setTypeface(medium()); b.setTextSize(14); b.setStateListAnimator(null);
-            b.setMinHeight(dp(c, Size.PILL_HEIGHT_DP)); b.setMinimumHeight(dp(c, Size.PILL_HEIGHT_DP)); b.setPadding(dp(c, 24), 0, dp(c, 24), 0);
-            if (id == android.R.id.button1) { b.setBackground(primaryPill(c)); b.setTextColor(Color.WHITE); elevate(b, 2); }
+            b.setMinHeight(dp(c, Size.PILL_HEIGHT_DP)); b.setMinimumHeight(dp(c, Size.PILL_HEIGHT_DP)); b.setPadding(dp(c, 12), 0, dp(c, 12), 0);
+            b.setSingleLine(true); b.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            // Close and Cancel always read as the secondary action, whichever slot the dialog put them in.
+            boolean primary = b.getId() == android.R.id.button1 && !isDismissLabel(b.getText());
+            if (primary) { b.setBackground(primaryPill(c)); b.setTextColor(Color.WHITE); elevate(b, 2); }
             else { b.setBackground(secondaryPill(c)); b.setTextColor(states(faint(), accent())); b.setElevation(0); }
-            // Wide pills make the platform button bar stack them vertically (primary on top).
-            b.setMinWidth(pillWidth); b.setMinimumWidth(pillWidth);
+            int min = shown.size() == 1 ? single : 0;
+            b.setMinWidth(min); b.setMinimumWidth(min);
             ViewGroup.LayoutParams lp = b.getLayoutParams();
-            if (lp instanceof LinearLayout.LayoutParams) { LinearLayout.LayoutParams m = (LinearLayout.LayoutParams)lp; m.gravity = Gravity.CENTER_HORIZONTAL; m.topMargin = m.bottomMargin = dp(c, 5); m.leftMargin = m.rightMargin = dp(c, 4); b.setLayoutParams(m); }
-            if (b.getVisibility() == View.VISIBLE) shown.add(b);
+            if (lp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams m = (LinearLayout.LayoutParams) lp;
+                m.gravity = Gravity.CENTER_VERTICAL; m.topMargin = m.bottomMargin = dp(c, 4); m.leftMargin = m.rightMargin = dp(c, 4);
+                if (shown.size() > 1) { m.width = 0; m.weight = 1; }
+                b.setLayoutParams(m);
+            }
         }
         if (!shown.isEmpty() && shown.get(0).getParent() instanceof LinearLayout) {
-            final LinearLayout bar = (LinearLayout)shown.get(0).getParent();
-            if (bar.getParent() instanceof View) { View host = (View)bar.getParent(); host.setPadding(host.getPaddingLeft(), dp(c, 6), host.getPaddingRight(), dp(c, 14)); }
-            bar.post(() -> {
-                if (bar.getOrientation() == LinearLayout.VERTICAL) { bar.setGravity(Gravity.CENTER_HORIZONTAL); return; }
-                // A bar that cannot stack (or a single button): centre the pills side by side instead.
-                int spacerId = c.getResources().getIdentifier("spacer", "id", "android");
-                View spacer = spacerId == 0 ? null : bar.findViewById(spacerId);
-                if (spacer != null) spacer.setVisibility(View.GONE);
-                bar.setGravity(Gravity.CENTER_HORIZONTAL);
-                int visible = 0; for (Button b : shown) if (b.getVisibility() == View.VISIBLE) visible++;
-                for (Button b : shown) {
-                    if (visible > 1) { b.setMinWidth(0); b.setMinimumWidth(0); }
-                    ViewGroup.LayoutParams lp = b.getLayoutParams();
-                    if (visible > 1 && lp instanceof LinearLayout.LayoutParams) { LinearLayout.LayoutParams m = (LinearLayout.LayoutParams)lp; m.width = 0; m.weight = 1; b.setLayoutParams(m); }
-                }
-            });
+            LinearLayout bar = (LinearLayout) shown.get(0).getParent();
+            bar.setOrientation(LinearLayout.HORIZONTAL); bar.setGravity(Gravity.CENTER);
+            int spacerId = c.getResources().getIdentifier("spacer", "id", "android");
+            View spacer = spacerId == 0 ? null : bar.findViewById(spacerId);
+            if (spacer != null) spacer.setVisibility(View.GONE);
+            bar.setPadding(dp(c, 12), bar.getPaddingTop(), dp(c, 12), bar.getPaddingBottom());
+            if (bar.getParent() instanceof View) {
+                View host = (View) bar.getParent();
+                host.setPadding(host.getPaddingLeft(), dp(c, 6), host.getPaddingRight(), dp(c, 12));
+                // The platform dialog layout gives the button area only its minimum height when the
+                // content is tall; make that minimum the full pill row so it is never clipped.
+                int need = dp(c, Size.PILL_HEIGHT_DP + 8) + dp(c, 6) + dp(c, 12) + bar.getPaddingTop() + bar.getPaddingBottom();
+                host.setMinimumHeight(need); bar.setMinimumHeight(dp(c, Size.PILL_HEIGHT_DP + 8));
+            }
         }
+        if (!full && w != null) capHeight(decor, w, c);
     }
+    private static boolean isDismissLabel(CharSequence text) {
+        String t = text == null ? "" : text.toString().trim();
+        return t.equalsIgnoreCase("Close") || t.equalsIgnoreCase("Cancel");
+    }
+    /**
+     * A floating dialog never grows past the screen: it keeps a margin above and below, and its content
+     * scrolls inside while the title and action pills stay fully visible.
+     */
+    private static void capHeight(View decor, Window w, Context c) {
+        if (decor.getTag(TAG_CAPPED) != null) return;
+        decor.setTag(TAG_CAPPED, Boolean.TRUE);
+        decor.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int top = 0, bottom = 0;
+            WindowInsets insets = v.getRootWindowInsets();
+            if (insets != null) { top = insets.getSystemWindowInsetTop(); bottom = insets.getSystemWindowInsetBottom(); }
+            int max = c.getResources().getDisplayMetrics().heightPixels - top - bottom - 2 * dp(c, 24);
+            if (b - t > max && w.getAttributes().height != max) w.setLayout(w.getAttributes().width, max);
+        });
+    }
+    private static final int TAG_CAPPED = 0x0f0f0101;
     /** Fields, switches and choices anywhere in a dialog, whichever code built the content. */
     private static void styleDialogTree(View v) {
         if (v instanceof android.widget.EditText) styleField((android.widget.EditText) v);
@@ -423,16 +451,14 @@ public final class Theme {
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
         stretchContent(dialog, w);
-        // Keep the bottom pill buttons clear of the screen edge.
-        int barId = dialog.getContext().getResources().getIdentifier("buttonPanel", "id", "android");
-        View bar = barId == 0 ? null : w.findViewById(barId);
-        if (bar != null && bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
-            ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
-            m.bottomMargin = dp(dialog.getContext(), 16); bar.setLayoutParams(m);
-        }
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         final View decor = w.getDecorView();
-        decor.setOnApplyWindowInsetsListener((v, insets) -> { applyInsets(v, insets); return insets; });
+        final int gap = dp(dialog.getContext(), 12);  // keeps the bottom pills off the screen edge
+        decor.setOnApplyWindowInsetsListener((v, insets) -> {
+            applyInsets(v, insets);
+            v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + gap);
+            return insets;
+        });
         decor.requestApplyInsets();
     }
     /**
