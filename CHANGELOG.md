@@ -1,5 +1,8 @@
 # Changelog
 
+**Unreleased**
+- Added raid timing adjustments to allow auto-joining a raid up to 15 seconds before the start.
+ 
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
