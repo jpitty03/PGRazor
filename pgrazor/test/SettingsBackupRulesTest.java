@@ -42,6 +42,10 @@ public class SettingsBackupRulesTest {
         pocket.getJSONObject("settings").put("proximityPocketMode","false");SettingsBackupRules.validate(pocket);
         pocket.getJSONObject("settings").put("proximityPocketMode","yes");rejects(pocket);
 
+        JSONObject stats=valid();stats.getJSONObject("preferences").put("pgrazor-session-stats",new JSONObject().put("acc1","1700000000000,100,10,20,50,1,0,0,0,5000"));
+        SettingsBackupRules.validate(stats);
+        stats.getJSONObject("preferences").put("pgrazor-session-stats",new JSONObject().put("acc1",123));rejects(stats);
+
         JSONObject legacyTrigger=valid();legacyTrigger.getJSONObject("settings").put("vgpTriggerEnabled","true").put("vgpTriggerMetric","2").put("vgpTriggerWindow","0").put("vgpTriggerOff","100000").put("vgpTriggerOn","0");
         SettingsBackupRules.validate(legacyTrigger);
 

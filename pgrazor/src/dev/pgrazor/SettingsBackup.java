@@ -15,7 +15,7 @@ import org.json.*;
 
 /** User-selected, bounded backups. Never enumerates account or game storage. */
 final class SettingsBackup {
-    private static final int EXPORT=71, IMPORT=72, LIMIT=512*1024;
+    private static final int EXPORT=71, IMPORT=72, LIMIT=1024*1024;
     private static final String[] SCOPES={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1"};
     private static final String[][] KEYS={{"Stops","Gyms","Raids"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2"},{"entries"}};
     private final Activity activity;
@@ -106,7 +106,9 @@ final class SettingsBackup {
         JSONObject prefs=new JSONObject();for(int i=0;i<SCOPES.length;i++){
             Map<String,?> all=AccountProfiles.preferences(context,SCOPES[i]).getAll();JSONObject group=new JSONObject();
             for(String key:KEYS[i])if(all.containsKey(key))group.put(key,all.get(key));prefs.put(SCOPES[i],group);
-        }result.put("preferences",prefs);return result;
+        }
+        JSONObject stats=SessionStats.exportBackup(context);if(stats!=null&&stats.length()>0)prefs.put("pgrazor-session-stats",stats);
+        result.put("preferences",prefs);return result;
     }
     private static void writeGroup(Context c,String scope,JSONObject data,String[] keys)throws Exception{
         SharedPreferences.Editor edit=AccountProfiles.preferences(c,scope).edit();for(String key:keys)edit.remove(key);
@@ -122,10 +124,12 @@ final class SettingsBackup {
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
         try{
             for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i]))writeGroup(context,SCOPES[i],prefs.getJSONObject(SCOPES[i]),KEYS[i]);
+            if(prefs.has("pgrazor-session-stats"))SessionStats.importBackup(context,prefs.getJSONObject("pgrazor-session-stats"));
             Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
             if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
         }catch(Exception error){
             JSONObject old=previous.getJSONObject("preferences");for(int i=0;i<SCOPES.length;i++)try{writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),KEYS[i]);}catch(Exception rollback){error.addSuppressed(rollback);}
+            if(prefs.has("pgrazor-session-stats"))try{SessionStats.importBackup(context,old.optJSONObject("pgrazor-session-stats"));}catch(Exception rollback){error.addSuppressed(rollback);}
             throw error;
         }
     }

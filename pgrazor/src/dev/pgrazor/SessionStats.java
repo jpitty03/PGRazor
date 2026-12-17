@@ -2,6 +2,9 @@ package dev.pgrazor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.IOException;
+import java.util.Iterator;
+import java.util.Map;
 import org.json.JSONObject;
 
 /**
@@ -13,7 +16,7 @@ import org.json.JSONObject;
 public final class SessionStats {
     private SessionStats() {}
     private static final Object LOCK = new Object();
-    private static final long SAVE_MS = 5 * 60_000L;
+    private static final long SAVE_MS = 60_000L;
     private static final SessionStatsHistory history = new SessionStatsHistory();
     private static SharedPreferences store;
     private static String account = "";
@@ -178,5 +181,41 @@ public final class SessionStats {
     }
     static void flush() {
         synchronized (LOCK) { if (store != null && dirty && !account.isEmpty()) { store.edit().putString(account, history.save()).apply(); savedAt = System.currentTimeMillis(); dirty = false; } }
+    }
+    static JSONObject exportBackup(Context context) {
+        prepare(context);
+        JSONObject out = new JSONObject();
+        synchronized (LOCK) {
+            if (store == null) return out;
+            if (dirty && !account.isEmpty()) {
+                store.edit().putString(account, history.save()).apply();
+                savedAt = System.currentTimeMillis();
+                dirty = false;
+            }
+            for (Map.Entry<String, ?> entry : store.getAll().entrySet()) {
+                if (entry.getValue() instanceof String) {
+                    try { out.put(entry.getKey(), entry.getValue()); } catch (Exception ignored) {}
+                }
+            }
+        }
+        return out;
+    }
+    static void importBackup(Context context, JSONObject data) throws IOException {
+        prepare(context);
+        synchronized (LOCK) {
+            if (store == null) throw new IOException("Session stats storage unavailable");
+            SharedPreferences.Editor edit = store.edit().clear();
+            if (data != null) {
+                for (Iterator<String> it = data.keys(); it.hasNext(); ) {
+                    String k = it.next();
+                    Object v = data.opt(k);
+                    if (v instanceof String) edit.putString(k, (String) v);
+                }
+            }
+            if (!edit.commit()) throw new IOException("Could not save session stats");
+            account = "";
+            follow(System.currentTimeMillis());
+            version++;
+        }
     }
 }
