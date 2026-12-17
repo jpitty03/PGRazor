@@ -112,7 +112,7 @@ public final class AutoRocketDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -137,7 +137,7 @@ public final class AutoRocketDialog {
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }
@@ -180,7 +180,7 @@ public final class AutoRocketDialog {
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { java.util.Arrays.fill(ticks, false); refresh.run(); });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 draft.gruntTypes = AutoRocketPreferences.gruntMask(ticks); apply(a, draft, update); d.dismiss();

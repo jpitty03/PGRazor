@@ -114,7 +114,7 @@ public final class AutoMaxDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -168,7 +168,7 @@ public final class AutoMaxDialog {
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (mask[0] == 0) { toast(a, "Choose at least one kind of Max Battle."); return; }
                 draft.tierMask = mask[0]; apply(a, draft, update); d.dismiss();
@@ -185,7 +185,7 @@ public final class AutoMaxDialog {
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }

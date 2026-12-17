@@ -225,8 +225,12 @@ final class SettingsUi {
         }
     }
 
+    /**
+     * The context every dialog is built on. {@link DialogWindow} holds the stock first frame back and
+     * fades the window in, so a dialog never flashes or scales into place, wherever it is opened.
+     */
     static Context dialogContext(Context context) {
-        return new android.view.ContextThemeWrapper(context,
+        return new DialogWindow(context,
             Control.darkTheme() ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
     }
 

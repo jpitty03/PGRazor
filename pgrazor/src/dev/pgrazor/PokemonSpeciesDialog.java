@@ -190,7 +190,7 @@ final class PokemonSpeciesDialog {
             if (track != null) track.accept(dialog);
             dialog.setOnShowListener(d -> {
                 MapTheme.style(body); MapTheme.styleButtons(dialog);
-                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+                MapTheme.card(dialog);
                 // Clear only empties the selection; the user can still Save or Cancel afterwards.
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                     selected.clear(); onSelectionChanged();
@@ -289,7 +289,7 @@ final class PokemonSpeciesDialog {
             DialogLifecycle.bind(activity, d, () -> { if (categoryDialog == d) categoryDialog = null; });
             if (track != null) track.accept(d);
             d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-                d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+                MapTheme.card(d); });
             d.show();
         }
 

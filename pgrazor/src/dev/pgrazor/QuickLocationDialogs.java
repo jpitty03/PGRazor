@@ -4,7 +4,6 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
 import android.text.InputType;
-import android.view.ContextThemeWrapper;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Toast;
@@ -54,6 +53,7 @@ public final class QuickLocationDialogs {
         AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
+            FeedTheme.style(form); FeedTheme.styleButtons(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 double[] point;
                 try { point=CoordinateInput.parse(coordinates.getText().toString()); }
@@ -256,6 +256,10 @@ public final class QuickLocationDialogs {
 
     private static void show(Activity activity,AlertDialog dialog){
         DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        // The quick menu's panel look (centred title, rule, rounded card, pill buttons) for every dialog
+        // here: Favorites, its actions, Rename, Delete and Save. Applied after show() so each dialog's own
+        // show listener (button handlers) stays in place; styling twice is harmless.
+        FeedTheme.styleButtons(dialog);
     }
 
     /** Names and saves a location as a favorite (the World map's Favorites). */
@@ -299,7 +303,7 @@ public final class QuickLocationDialogs {
         return e;
     }
     private static Context themed(Activity a) {
-        return new ContextThemeWrapper(a, Control.darkTheme() ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return MapTheme.wrap(a);
     }
     private static int dp(Context c, float x) { return Math.round(x * c.getResources().getDisplayMetrics().density); }
 }

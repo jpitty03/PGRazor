@@ -136,7 +136,7 @@ public final class StampRallyDialog {
         DialogLifecycle.bind(activity, dialog, () -> MAIN.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             MAIN.post(refresh);
         });
         dialog.show();
@@ -178,7 +178,7 @@ public final class StampRallyDialog {
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try { store.rename(rally.id, edit.getText().toString()); d.dismiss(); update.run(); }
                 catch (IllegalArgumentException | IOException e) { edit.setError(e.getMessage()); }
@@ -241,7 +241,7 @@ public final class StampRallyDialog {
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }
@@ -252,7 +252,7 @@ public final class StampRallyDialog {
             .setPositiveButton(action, (x, w) -> yes.run()).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }

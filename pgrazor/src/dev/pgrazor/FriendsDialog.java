@@ -121,7 +121,7 @@ public final class FriendsDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -138,7 +138,7 @@ public final class FriendsDialog {
         for (int i = 0; i < choices.length; i++) labels[i] = label.apply(choices[i]);
         ChoiceList.attach(d, labels, i -> chosen.accept(choices[i]));
         DialogLifecycle.bind(activity, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d); d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+        d.setOnShowListener(x -> { MapTheme.styleButtons(d); MapTheme.card(d); });
         d.show();
     }
 
@@ -165,7 +165,7 @@ public final class FriendsDialog {
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> {
             MapTheme.style(list); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }

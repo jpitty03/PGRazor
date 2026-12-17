@@ -59,7 +59,7 @@ public final class TradeDialog {
             AlertDialog d = new AlertDialog.Builder(ui).setTitle("Trade with").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, i -> { chosen[0] = partners.get(i).id; update.run(); });
             DialogLifecycle.bind(activity, d, null);
-            d.setOnShowListener(x -> { MapTheme.styleButtons(d); d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            d.setOnShowListener(x -> { MapTheme.styleButtons(d); MapTheme.card(d); });
             d.show();
         });
         start.setOnClickListener(v -> {
@@ -76,7 +76,7 @@ public final class TradeDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

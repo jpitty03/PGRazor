@@ -227,7 +227,7 @@ public final class BatchEvolutionSettings {
         });
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

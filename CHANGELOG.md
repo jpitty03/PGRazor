@@ -11,6 +11,7 @@
 - **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.
 - **Keep research Pokémon** (Pokémon & Transfer): A new Always keep rule stops auto-transfer from sending away Pokémon caught from research encounters. It is off until you tick it.
 - **Visit only** (PokéStop Tour): Goes to every stop of a tour without stamping, spinning or catching. When teleporting, it waits for the map to load at each stop before moving on. The tour's saved progress is left as it was.
+- **Gym list** (Automation > Auto Gym): Preview each trip and get a reminder for the next gym after eight hours.
 
 ### Improvements & fixes
 
@@ -23,6 +24,7 @@
 - **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
 - **Quick catch:** When a Pokémon flees, the encounter closes right after the ball instead of playing the run-away scene, like Auto throw. Raid, Rocket, Max Battle and research reward encounters keep the game's own ending.
 - **EZ Button Dailies:** Daily Incense Session is now the last daily, "Daily Incense walk". It uses today's Daily Adventure Incense itself, walks for as long as the incense lasts, and is skipped when there is none left.
+- **Dialogs:** Open more smoothly and match the app's theme.
 
 ## v0.3.25
 

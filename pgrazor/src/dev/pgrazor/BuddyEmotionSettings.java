@@ -75,7 +75,7 @@ public final class BuddyEmotionSettings {
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));handler.post(refresh);});dialog.show();
+        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);MapTheme.card(dialog);handler.post(refresh);});dialog.show();
     }
     private static TextView button(LinearLayout body,String text){
         android.widget.Button b=new android.widget.Button(body.getContext());b.setText(text);b.setAllCaps(false);body.addView(b);return b;

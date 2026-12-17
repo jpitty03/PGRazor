@@ -10,7 +10,6 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
-import android.view.ContextThemeWrapper;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -303,50 +302,7 @@ final class FeedTheme {
     // ---------------------------------------------------------------------------------------
     /** A dialog-themed context so nested AlertDialogs follow the chosen dark/light appearance. */
     static Context wrap(Activity activity) {
-        return new FirstFrameGate(activity, dark()
-            ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-    }
-    /**
-     * PGRazorX: a dialog is drawn once before its OnShowListener restyles it, so for a frame the stock Material
-     * dialog showed through. Every dialog built on this context (its layout is inflated through it) holds back that
-     * first frame until the show listener has run; at most a few frames are held, so a dialog is never left blank.
-     */
-    private static final class FirstFrameGate extends ContextThemeWrapper {
-        private static final java.util.Map<View, Boolean> SEEN = new java.util.WeakHashMap<>();
-        private android.view.LayoutInflater inflater;
-        FirstFrameGate(Context base, int theme) { super(base, theme); }
-        @Override public Object getSystemService(String name) {
-            if (!LAYOUT_INFLATER_SERVICE.equals(name)) return super.getSystemService(name);
-            if (inflater == null) {
-                android.view.LayoutInflater li = android.view.LayoutInflater.from(getBaseContext()).cloneInContext(this);
-                try {
-                    li.setFactory2(new android.view.LayoutInflater.Factory2() {
-                        public View onCreateView(View parent, String tag, Context c, android.util.AttributeSet attrs) { if (parent != null) watch(parent); return null; }
-                        public View onCreateView(String tag, Context c, android.util.AttributeSet attrs) { return null; }
-                    });
-                } catch (RuntimeException alreadySet) { /* another factory owns this inflater: no gate */ }
-                inflater = li;
-            }
-            return inflater;
-        }
-        private static void watch(View parent) {
-            if (SEEN.put(parent, Boolean.TRUE) != null) return;
-            parent.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
-                public void onViewAttachedToWindow(View v) { v.removeOnAttachStateChangeListener(this); hold(v.getRootView()); }
-                public void onViewDetachedFromWindow(View v) {}
-            });
-        }
-        private static void hold(View root) {
-            if (SEEN.put(root, Boolean.TRUE) != null) return;
-            final boolean[] ready = {false}; final int[] held = {0};
-            root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
-                public boolean onPreDraw() {
-                    if (!ready[0] && held[0]++ == 0) root.post(() -> { ready[0] = true; root.invalidate(); });
-                    if (ready[0] || held[0] > 6) { root.getViewTreeObserver().removeOnPreDrawListener(this); return true; }
-                    return false;
-                }
-            });
-        }
+        return SettingsUi.dialogContext(activity);
     }
 
     /** Recolours a content tree: transparent root over the page gradient, inked text, themed controls. */
@@ -403,17 +359,40 @@ final class FeedTheme {
      */
     static void styleButtons(AlertDialog dialog) {
         Window w = dialog.getWindow();
-        Context c = dialog.getContext();
-        if (w != null) {
-            boolean floating = FLOATING.containsKey(w);
-            boolean full = w.getAttributes().width == ViewGroup.LayoutParams.MATCH_PARENT && !floating;
-            if (!full && !floating) w.setBackgroundDrawable(dialogBackground(c));
+        if (w == null) return;
+        styleChrome(w.getDecorView(), w, dialog.getContext());
+    }
+
+    /** Decor views whose chrome has been applied, so the {@link DialogWindow} safety net skips them. */
+    private static final java.util.Map<View, Boolean> STYLED = new java.util.WeakHashMap<>();
+
+    /**
+     * Safety net for dialogs whose code never styled them: called by {@link DialogWindow} once the
+     * dialog's own show listener has run. Only platform AlertDialog layouts are touched.
+     */
+    static void styleUnstyled(View decor) {
+        if (decor == null || STYLED.containsKey(decor)) return;
+        Context c = decor.getContext();
+        int parent = c.getResources().getIdentifier("parentPanel", "id", "android");
+        if (parent == 0 || decor.findViewById(parent) == null) return;
+        styleChrome(decor, null, c);
+    }
+
+    /** {@link #styleButtons} on a decor view; {@code w} may be null when only the view is known. */
+    private static void styleChrome(View decor, Window w, Context c) {
+        STYLED.put(decor, Boolean.TRUE);
+        {
+            boolean floating = w != null && FLOATING.containsKey(w);
+            ViewGroup.LayoutParams params = decor.getLayoutParams();
+            int width = w != null ? w.getAttributes().width : params != null ? params.width : ViewGroup.LayoutParams.WRAP_CONTENT;
+            boolean full = width == ViewGroup.LayoutParams.MATCH_PARENT && !floating;
+            if (!full && !floating) { if (w != null) w.setBackgroundDrawable(dialogBackground(c)); else decor.setBackground(dialogBackground(c)); }
             int titleId = c.getResources().getIdentifier("alertTitle", "id", "android");
-            View title = titleId == 0 ? null : w.findViewById(titleId);
+            View title = titleId == 0 ? null : decor.findViewById(titleId);
             if (title instanceof TextView) {
                 TextView t = (TextView)title;
                 t.setAllCaps(false); t.setLetterSpacing(0.01f); t.setTypeface(SettingsUi.medium()); t.setTextSize(18f);
-                t.setTextColor(dlgInk()); t.setGravity(Gravity.CENTER);
+                t.setTextColor(dlgInk()); t.setGravity(Gravity.CENTER); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
                 t.setSingleLine(false); t.setMaxLines(2); t.setEllipsize(null);
                 ViewGroup.LayoutParams lp = t.getLayoutParams(); if (lp != null) { lp.width = ViewGroup.LayoutParams.MATCH_PARENT; t.setLayoutParams(lp); }
                 // Short centred hairline under the title, like "PARTY PLAY".
@@ -421,12 +400,12 @@ final class FeedTheme {
                 rule.setLayerGravity(0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); rule.setLayerSize(0, dp(c, 110), dp(c, 2));
                 t.setBackground(rule); t.setPadding(dp(c, 8), dp(c, 6), dp(c, 8), dp(c, 14));
             }
-            View message = w.findViewById(android.R.id.message);
+            View message = decor.findViewById(android.R.id.message);
             if (message instanceof TextView) { TextView m = (TextView)message; m.setTextColor(dlgInk()); m.setGravity(Gravity.CENTER_HORIZONTAL); m.setLineSpacing(dp(c, 2), 1f); }
             // Content sits directly on the white card, inset from its rounded edges.
             if (!full) for (String name : new String[]{"contentPanel", "customPanel"}) {
                 int id = c.getResources().getIdentifier(name, "id", "android");
-                View panel = id == 0 ? null : w.findViewById(id);
+                View panel = id == 0 ? null : decor.findViewById(id);
                 if (panel == null || panel.getVisibility() != View.VISIBLE) continue;
                 panel.setBackground(null); panel.setElevation(0); panel.setClipToOutline(false);
                 int side = dp(c, floating ? 4 : 16);
@@ -434,12 +413,13 @@ final class FeedTheme {
                 ViewGroup.LayoutParams lp = panel.getLayoutParams();
                 if (lp instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams)lp; m.leftMargin = m.rightMargin = 0; panel.setLayoutParams(m); }
             }
-            styleDialogTree(w.getDecorView());
+            styleDialogTree(decor);
         }
         int pillWidth = Math.round(c.getResources().getDisplayMetrics().widthPixels * 0.62f);
         java.util.List<Button> shown = new java.util.ArrayList<>();
         for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
-            Button b = dialog.getButton(which);
+            View found = decor.findViewById(which == AlertDialog.BUTTON_POSITIVE ? android.R.id.button1 : which == AlertDialog.BUTTON_NEGATIVE ? android.R.id.button2 : android.R.id.button3);
+            Button b = found instanceof Button ? (Button) found : null;
             if (b == null) continue;
             b.setAllCaps(false); b.setLetterSpacing(0.01f); b.setTypeface(SettingsUi.medium()); b.setTextSize(14); b.setStateListAnimator(null);
             b.setMinHeight(dp(c, 46)); b.setMinimumHeight(dp(c, 46)); b.setPadding(dp(c, 24), 0, dp(c, 24), 0);
