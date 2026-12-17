@@ -8,8 +8,8 @@ import java.util.Locale;
 /** Account chooser; authentication remains in the game's Google/PTC sign-in flow. */
 final class AccountsDialog {
     static void show(Activity activity) {
-        android.content.Context ui=MapTheme.wrap(activity);
-        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=MapTheme.dp(activity,16);body.setPadding(pad,pad,pad,pad);
+        android.content.Context ui=Theme.wrap(activity);
+        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=Theme.dp(activity,16);body.setPadding(pad,pad,pad,pad);
         TextView status=new TextView(ui);status.setText(AccountProfiles.status());status.setTextSize(16);body.addView(status);
         TextView explanation=new TextView(ui);
         explanation.setText("Each account keeps its own settings, location and sign-in. Switching restarts the game.");
@@ -42,7 +42,7 @@ final class AccountsDialog {
         if(store!=null)for(AccountProfileStore.Profile profile:store.list()){
             LinearLayout row=new LinearLayout(ui);row.setOrientation(0);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,pad/4,0,pad/4);
             rowIds.put(row,profile.id);
-            DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(MapTheme.dp(activity,36),MapTheme.dp(activity,48)));
+            DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(Theme.dp(activity,36),Theme.dp(activity,48)));
             LinearLayout info=new LinearLayout(ui);info.setOrientation(1);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
             TextView label=new TextView(ui);label.setText(title(profile.id,profile.label));label.setTextSize(17);info.addView(label);
             labels.put(profile.id,label);names.put(profile.id,profile.label);
@@ -55,7 +55,7 @@ final class AccountsDialog {
             if(!current)switches.add(change);
             change.setOnClickListener(v->confirm(activity,profile));
             Button more=new Button(ui);more.setText("⋯");more.setMinWidth(0);more.setMinimumWidth(0);more.setContentDescription("More for "+profile.label);
-            row.addView(more,new LinearLayout.LayoutParams(MapTheme.dp(activity,52),-2));
+            row.addView(more,new LinearLayout.LayoutParams(Theme.dp(activity,52),-2));
             more.setOnClickListener(v->{
                 java.util.ArrayList<String> options=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
                 options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).show();});
@@ -95,7 +95,7 @@ final class AccountsDialog {
             if(store!=null)for(java.util.Map.Entry<String,TextView> entry:detailsMap.entrySet()){AccountProfileStore.Profile p=store.get(entry.getKey());if(p!=null)bindDetail(p,entry.getValue());}
             handler.postDelayed(this,500);
         }};
-        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(body);MapTheme.styleButtons(dialog);handler.post(refresh);});
+        dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(body);Theme.chrome(dialog);handler.post(refresh);});
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));dialog.show();
     }
     private static String title(String id,String label){
@@ -112,9 +112,9 @@ final class AccountsDialog {
         detail.setVisibility(value.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
     }
     private static void choose(Activity activity,String title,String[] options,java.util.function.IntConsumer pick){
-        AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(title).setNegativeButton("Cancel",null).create();
+        AlertDialog d=new AlertDialog.Builder(Theme.wrap(activity)).setTitle(title).setNegativeButton("Cancel",null).create();
         ChoiceList.attach(d,options,pick);DialogLifecycle.bind(activity,d,null);
-        d.setOnShowListener(x->{MapTheme.styleButtons(d);MapTheme.card(d);});
+        d.setOnShowListener(x->{Theme.chrome(d);Theme.card(d);});
         d.show();
     }
     private static void bindCoords(AccountProfileStore store,String profileId,TextView coords){
@@ -158,7 +158,7 @@ final class AccountsDialog {
                 ?"The game restarts and this account uses "+mainName+"'s spoofed location. This account's own saved location is kept for when sync location is off."
                 :"The game restarts with this account's own saved location.";
         }
-        new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(title).setMessage(message)
+        new AlertDialog.Builder(Theme.wrap(activity)).setTitle(title).setMessage(message)
             .setNegativeButton("Cancel",(d,w)->{if(cancelled!=null)cancelled.run();})
             .setOnCancelListener(d->{if(cancelled!=null)cancelled.run();})
             .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,syncLocation,main,saved)).show();
@@ -167,7 +167,7 @@ final class AccountsDialog {
         String detail=AccountProfiles.globalLocation()
             ?"Movement and automation will stop. The game will restart with this account's saved sign-in at the synced location. Sign in if this account hasn't been saved yet."
             :"Movement and automation will stop. The game will restart with this account's saved sign-in and location. Sign in if this account hasn't been saved yet.";
-        new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Switch to "+profile.label+"?")
+        new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Switch to "+profile.label+"?")
             .setMessage(detail)
             .setNegativeButton("Cancel",null).setPositiveButton("Switch",(d,w)->AccountProfiles.switchTo(activity,profile.id)).show();
     }

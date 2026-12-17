@@ -193,7 +193,7 @@ final class Updater {
     /** "What's new" for the offered release, with Update and Later. */
     private static void showNotes(Activity activity) {
         if (activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         // Section headings (the lines that are not bullets) in bold.
         SpannableStringBuilder shown = new SpannableStringBuilder(notes);
         for (int at = 0; at < shown.length(); ) {
@@ -202,14 +202,14 @@ final class Updater {
             at = end + 1;
         }
         TextView text = new TextView(ui); text.setText(shown);
-        int pad = MapTheme.dp(ui, 16); text.setPadding(pad, pad / 2, pad, pad / 2);
+        int pad = Theme.dp(ui, 16); text.setPadding(pad, pad / 2, pad, pad / 2);
         ScrollView scroll = new ScrollView(ui); scroll.addView(text);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("What's new in " + tag).setView(scroll)
             .setPositiveButton("Update", (d, w) -> start(activity)).setNegativeButton("Later", null).create();
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
-            MapTheme.style(text); MapTheme.styleButtons(dialog);
-            MapTheme.card(dialog);
+            Theme.style(text); Theme.chrome(dialog);
+            Theme.card(dialog);
         });
         dialog.show();
     }

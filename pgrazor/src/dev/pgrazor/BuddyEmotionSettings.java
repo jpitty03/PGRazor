@@ -68,14 +68,14 @@ public final class BuddyEmotionSettings {
     }
     public static void show(Activity activity){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         Runnable update=populate(activity,body);ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);MapTheme.card(dialog);handler.post(refresh);});dialog.show();
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     private static TextView button(LinearLayout body,String text){
         android.widget.Button b=new android.widget.Button(body.getContext());b.setText(text);b.setAllCaps(false);body.addView(b);return b;
@@ -90,7 +90,7 @@ public final class BuddyEmotionSettings {
     }
     private static boolean sameAccount(String initial){return java.util.Objects.equals(initial,AccountProfiles.currentId());}
     private static void priorityPicker(Activity activity,Runnable refresh){
-        Context ui=MapTheme.wrap(activity);String account=AccountProfiles.currentId();
+        Context ui=Theme.wrap(activity);String account=AccountProfiles.currentId();
         java.util.ArrayList<String> order=new java.util.ArrayList<>();
         if(!preferences.berries().isEmpty())java.util.Collections.addAll(order,preferences.berries().split(","));
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
@@ -107,21 +107,21 @@ public final class BuddyEmotionSettings {
         TextView clear=button(actions,"Clear"),reset=button(actions,"Reset");
         for(TextView action:new TextView[]{clear,reset}){
             action.setLayoutParams(new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f));
-            action.setMinHeight(MapTheme.dp(ui,48));
+            action.setMinHeight(Theme.dp(ui,48));
         }
         clear.setOnClickListener(v->{order.clear();redraw.run();});
         reset.setOnClickListener(v->{order.clear();java.util.Collections.addAll(order,"703","701","705");redraw.run();});
         redraw.run();ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog d=new AlertDialog.Builder(ui).setTitle("Feeding priority").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{MapTheme.style(body);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(body);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(sameAccount(account)&&preferences.enabled())set("Berries",android.text.TextUtils.join(",",order));refresh.run();d.dismiss();
         });});d.show();
     }
     private static void reservePicker(Activity activity,Runnable refresh){
-        Context ui=MapTheme.wrap(activity);String account=AccountProfiles.currentId();EditText edit=new EditText(ui);
+        Context ui=Theme.wrap(activity);String account=AccountProfiles.currentId();EditText edit=new EditText(ui);
         edit.setSingleLine(true);edit.setText(String.valueOf(preferences.reserve()));edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog d=new AlertDialog.Builder(ui).setTitle("Reserve per berry (0-1000)").setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(!sameAccount(account)||!preferences.enabled()){refresh.run();d.dismiss();return;}
             try{int n=Integer.parseInt(edit.getText().toString().trim());if(n<0||n>1000)throw new NumberFormatException();set("Reserve",n);refresh.run();d.dismiss();}
             catch(NumberFormatException invalid){edit.setError("Enter a whole number from 0 to 1000.");}

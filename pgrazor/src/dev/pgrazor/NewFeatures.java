@@ -45,7 +45,7 @@ final class NewFeatures {
         private static final String WORD = "NEW";
         private final Paint chip = new Paint(Paint.ANTI_ALIAS_FLAG);
         private Paint label(Paint base) {
-            Paint p = new Paint(base); p.setTextSize(base.getTextSize() * 0.6f); p.setTypeface(SettingsUi.medium());
+            Paint p = new Paint(base); p.setTextSize(base.getTextSize() * 0.6f); p.setTypeface(Theme.medium());
             p.setLetterSpacing(0.08f); p.setFakeBoldText(true); return p;
         }
         @Override public int getSize(Paint paint, CharSequence text, int start, int end, Paint.FontMetricsInt fm) {
@@ -58,9 +58,9 @@ final class NewFeatures {
             Paint.FontMetrics m = paint.getFontMetrics();
             float mid = y + (m.ascent + m.descent) / 2f;
             RectF r = new RectF(x, mid - h / 2f, x + w, mid + h / 2f);
-            chip.setColor((SettingsUi.accent() & 0x00ffffff) | 0x33000000);
+            chip.setColor((Theme.accent() & 0x00ffffff) | 0x33000000);
             c.drawRoundRect(r, h / 2f, h / 2f, chip);
-            p.setColor(SettingsUi.accent()); p.setTextAlign(Paint.Align.CENTER);
+            p.setColor(Theme.accent()); p.setTextAlign(Paint.Align.CENTER);
             Paint.FontMetrics lm = p.getFontMetrics();
             c.drawText(WORD, r.centerX(), mid - (lm.ascent + lm.descent) / 2f, p);
         }

@@ -109,9 +109,9 @@ public final class GymAutomationSettings {
     private static void persist(){Control.saveSettings();}
     public static void show(Activity activity){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView description=new TextView(ui);
         TextView progress=new TextView(ui);progress.setText(status());body.addView(progress);
         description.setText("Works on the map screen, within 80 m of a Gym. Places Pokémon with your defender tag, never your buddy or favorites. Feeds Nanab before Razz, down to your reserves. Remote feeding also covers the Gyms you defend elsewhere.");body.addView(description);
@@ -151,7 +151,7 @@ public final class GymAutomationSettings {
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);MapTheme.card(dialog);handler.post(refresh);});dialog.show();
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     /** The row that shows and changes the defender tag; Auto Gym's dialog has it too. */
     static TextView tagButton(Activity activity,LinearLayout body){
@@ -178,10 +178,10 @@ public final class GymAutomationSettings {
     }
     /** Asks for one value; a refused one keeps the dialog open and shows why. */
     private static void edit(Activity a,String title,String initial,int type,Value save){
-            Context ui=MapTheme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(initial);
+            Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(initial);
             edit.setInputType(type);edit.setSelection(edit.length());
             AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);MapTheme.card(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);Theme.card(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{save.set(edit.getText().toString());d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
             });});d.show();

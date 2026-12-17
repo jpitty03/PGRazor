@@ -26,7 +26,7 @@ final class SettingsBackup {
     SettingsBackup(Activity activity){this.activity=activity;}
     void show(){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
-        int p=MapTheme.dp(activity,20);root.setPadding(p,p*3,p,p*2);
+        int p=Theme.dp(activity,20);root.setPadding(p,p*3,p,p*2);
         TextView title=new TextView(activity);title.setText("Settings backup");title.setTextSize(22);root.addView(title);
         TextView detail=new TextView(activity);detail.setText("Save a backup outside the app to keep settings through reinstalls. Includes Favorites and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nImport replaces the included settings and favorites. Autopilot stays off.");detail.setPadding(0,p,0,p);root.addView(detail);
         export=new Button(activity);export.setText("Export settings");root.addView(export);
@@ -34,10 +34,10 @@ final class SettingsBackup {
         status=new TextView(activity);status.setPadding(0,p,0,p);root.addView(status);
         back=new Button(activity);back.setText("Back to game");back.setOnClickListener(v->{if(dialog!=null)dialog.dismiss();else activity.finish();});root.addView(back);
         export.setOnClickListener(v->pick(EXPORT));restore.setOnClickListener(v->pick(IMPORT));
-        ScrollView scroll=new ScrollView(activity);scroll.addView(root);MapTheme.style(scroll);
+        ScrollView scroll=new ScrollView(activity);scroll.addView(root);Theme.style(scroll);
         if(PgAssets.rooted()){
             detail.append("\n\nRoot uses a fixed file in the game's external files folder. Copy it elsewhere before uninstalling the game; to import, place your backup at this path:\n"+rootedFile());
-            dialog=new android.app.AlertDialog.Builder(MapTheme.wrap(activity)).setView(scroll).create();
+            dialog=new android.app.AlertDialog.Builder(Theme.wrap(activity)).setView(scroll).create();
             dialog.setCancelable(false);dialog.show();
         }else{
             // The page draws from the top of the window: drop the bare app-name bar and keep the content below the status bar.
@@ -51,7 +51,7 @@ final class SettingsBackup {
         if(PgAssets.rooted()){
             File file=rootedFile();
             if(file==null){status.setText("External storage is unavailable.");return;}
-            new android.app.AlertDialog.Builder(MapTheme.wrap(activity))
+            new android.app.AlertDialog.Builder(Theme.wrap(activity))
                 .setMessage(code==EXPORT?"Replace the settings backup at "+file+"?":"Replace settings with the backup at "+file+"? Autopilot will stay off.")
                 .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))).show();
             return;

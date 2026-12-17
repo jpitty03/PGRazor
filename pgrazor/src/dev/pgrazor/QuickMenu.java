@@ -127,12 +127,12 @@ public final class QuickMenu {
         TextView t = new TextView(activity); t.setText(label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
         if (kind == WALK) {
-            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(SettingsUi.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
+            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(Theme.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
             r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
         }
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(SettingsUi.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
             r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
         }
         rows.add(r); visibilityBits.add(visibilityBit);
@@ -219,13 +219,13 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        card.setBackground(SettingsUi.shape(activity, SettingsUi.surface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
+        card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_CARD, Theme.border()));
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
-            rowLabels.get(i).setTextColor(rowEnabled.get(i) ? SettingsUi.ink() : SettingsUi.muted());
+            rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
             rowIcons.get(i).invalidate();
         }
-        if (walkLabel != null) walkLabel.setTextColor(SettingsUi.accent());
+        if (walkLabel != null) walkLabel.setTextColor(Theme.accent());
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }

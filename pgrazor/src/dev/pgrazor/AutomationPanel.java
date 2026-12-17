@@ -25,7 +25,7 @@ import android.widget.Toast;
  * "Automation" section. Shiny Sniper runs until stopped; every other task runs once when the user starts it, with no recurring
  * toggles. The Daily Incense Session and Remote Gym Feeding dialogs drive the coordinator-owned
  * {@link OneShotAutomation} runtime; Mass Evolve reuses the existing {@link BatchEvolutionSettings}.
- * Chrome follows {@link MapTheme}; polling and dialogs stay scoped through {@link DialogLifecycle}.
+ * Chrome follows {@link Theme}; polling and dialogs stay scoped through {@link DialogLifecycle}.
  */
 public final class AutomationPanel {
     private AutomationPanel() {}
@@ -37,9 +37,9 @@ public final class AutomationPanel {
      */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, MapTheme.dp(ui, 4), pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 4), pad, pad);
         final AlertDialog[] holder = new AlertDialog[1];
         final java.util.List<Runnable> recolor = new java.util.ArrayList<>();
         category(ui, body, "Daily", recolor);
@@ -79,17 +79,17 @@ public final class AutomationPanel {
         holder[0] = dialog;
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
+            Theme.style(body); Theme.chrome(dialog);
             for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
-            MapTheme.card(dialog);
+            Theme.card(dialog);
         });
         dialog.show();
     }
 
     private static void category(Context ui, LinearLayout body, String label, java.util.List<Runnable> recolor) {
-        TextView t = new TextView(ui); t.setText(label); t.setTextSize(13); t.setTypeface(SettingsUi.medium());
-        t.setPadding(MapTheme.dp(ui, 4), MapTheme.dp(ui, body.getChildCount() == 0 ? 4 : 16), 0, MapTheme.dp(ui, 6));
-        body.addView(t); recolor.add(() -> t.setTextColor(SettingsUi.accent()));
+        TextView t = new TextView(ui); t.setText(label); t.setTextSize(13); t.setTypeface(Theme.medium());
+        t.setPadding(Theme.dp(ui, 4), Theme.dp(ui, body.getChildCount() == 0 ? 4 : 16), 0, Theme.dp(ui, 6));
+        body.addView(t); recolor.add(() -> t.setTextColor(Theme.accent()));
     }
 
     /** One task row: icon tile, name, a line about it (or "Running"), chevron; tapping opens its dialog. */
@@ -99,7 +99,7 @@ public final class AutomationPanel {
         final boolean travel = label.endsWith("*"); final String name = travel ? label.substring(0, label.length() - 1) : label;
         final boolean off = travel && !running && !Control.desiredEnabled();
         LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(MapTheme.dp(ui, 60)); row.setPadding(MapTheme.dp(ui, 10), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8), MapTheme.dp(ui, 8));
+        row.setMinimumHeight(Theme.dp(ui, 60)); row.setPadding(Theme.dp(ui, 10), Theme.dp(ui, 8), Theme.dp(ui, 8), Theme.dp(ui, 8));
         row.setClickable(true); row.setFocusable(true); row.setContentDescription(name);
         LinearLayout tile = new LinearLayout(ui); tile.setGravity(Gravity.CENTER);
         ImageView image = new ImageView(ui); image.setScaleType(ImageView.ScaleType.FIT_CENTER);
@@ -107,25 +107,25 @@ public final class AutomationPanel {
         try (java.io.InputStream in = PgAssets.open(ui, "pgrazor/map-icons/" + icon)) { bitmap = BitmapFactory.decodeStream(in); }
         catch (Exception missing) { }
         if (bitmap != null) {
-            image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(MapTheme.dp(ui, 28), MapTheme.dp(ui, 28)));
-            if (tint) recolor.add(() -> image.setColorFilter(SettingsUi.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
+            image.setImageBitmap(bitmap); tile.addView(image, new LinearLayout.LayoutParams(Theme.dp(ui, 28), Theme.dp(ui, 28)));
+            if (tint) recolor.add(() -> image.setColorFilter(Theme.accent(), PorterDuff.Mode.SRC_IN));  // white art: theme accent
         } else {
             MenuIcon glyph = new MenuIcon(ui, MenuIcon.AUTOMATION); glyph.accent = true;
-            tile.addView(glyph, new LinearLayout.LayoutParams(MapTheme.dp(ui, 20), MapTheme.dp(ui, 20)));
+            tile.addView(glyph, new LinearLayout.LayoutParams(Theme.dp(ui, 20), Theme.dp(ui, 20)));
         }
-        row.addView(tile, new LinearLayout.LayoutParams(MapTheme.dp(ui, 40), MapTheme.dp(ui, 40)));
-        LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(MapTheme.dp(ui, 12), 0, 0, 0);
-        TextView title = new TextView(ui); title.setText(NewFeatures.matches(name) ? NewFeatures.withChip(name) : name); title.setTextSize(15); title.setTypeface(SettingsUi.medium()); texts.addView(title);
+        row.addView(tile, new LinearLayout.LayoutParams(Theme.dp(ui, 40), Theme.dp(ui, 40)));
+        LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(Theme.dp(ui, 12), 0, 0, 0);
+        TextView title = new TextView(ui); title.setText(NewFeatures.matches(name) ? NewFeatures.withChip(name) : name); title.setTextSize(15); title.setTypeface(Theme.medium()); texts.addView(title);
         TextView line = new TextView(ui); line.setText(running ? "Running" : off ? "Needs Location spoofing" : about); line.setTextSize(12); line.setMaxLines(2);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END); texts.addView(line);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        row.addView(new SettingsUi.Chevron(ui), new LinearLayout.LayoutParams(MapTheme.dp(ui, 24), MapTheme.dp(ui, 24)));
+        row.addView(new SettingsUi.Chevron(ui), new LinearLayout.LayoutParams(Theme.dp(ui, 24), Theme.dp(ui, 24)));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        params.bottomMargin = MapTheme.dp(ui, 6); body.addView(row, params);
+        params.bottomMargin = Theme.dp(ui, 6); body.addView(row, params);
         recolor.add(() -> {
             row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
-            tile.setBackground(SettingsUi.rounded(ui, SettingsUi.accentSoft(), 10));
-            line.setTextColor(running ? SettingsUi.accent() : SettingsUi.muted());
+            tile.setBackground(SettingsUi.rounded(ui, Theme.accentSoft(), 10));
+            line.setTextColor(running ? Theme.accent() : Theme.muted());
         });
         if (off) { row.setAlpha(0.45f); row.setOnClickListener(v -> Toast.makeText(ui, Control.NEEDS_SPOOFING, Toast.LENGTH_SHORT).show()); return; }
         row.setOnClickListener(v -> { if (holder[0] != null) holder[0].dismiss(); open.run(); });
@@ -147,9 +147,9 @@ public final class AutomationPanel {
 
     public static void showIncense(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
         description.setText("Activate Daily Adventure Incense in the game first. This steers a straight line at 10.5 km/h "
             + "for up to 15 minutes, or 30 when an event doubles the incense. Stop any time. "
@@ -185,8 +185,8 @@ public final class AutomationPanel {
         stop.setOnClickListener(v -> { OneShotAutomation.stopIncense(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            MapTheme.card(dialog);
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -195,9 +195,9 @@ public final class AutomationPanel {
     /** Remote Gym Feeding: one batch across currently defended gyms, using surplus berries. */
     public static void showRemoteFeed(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
         description.setText("Feeds the gyms you currently defend once, using surplus berries. Nanab is fed down to its "
             + "reserve, then surplus Razz. Pinap is optional and off by default. A single batch runs now — there is no "
@@ -248,8 +248,8 @@ public final class AutomationPanel {
         stop.setOnClickListener(v -> { OneShotAutomation.stopRemoteFeed(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            MapTheme.card(dialog);
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

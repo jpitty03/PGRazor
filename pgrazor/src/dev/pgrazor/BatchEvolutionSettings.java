@@ -131,9 +131,9 @@ public final class BatchEvolutionSettings {
 
     public static void show(Activity activity) {
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView explanation=new TextView(ui);
         explanation.setText("Choose a tag to preview eligible Pokemon. Each is evolved once, without the animation. Favorites, your buddy, deployed Pokemon, eggs, Shadow and purified Pokemon, and evolutions needing a branch choice or special condition are skipped. Candy and items are checked before each evolution. Start your Lucky Egg yourself if wanted.");
         body.addView(explanation);
@@ -202,7 +202,7 @@ public final class BatchEvolutionSettings {
             String cost=(candy>=0&&items>=0)
                 ?"Up to "+candy+" candy and "+items+" evolution items may be consumed. Each cost is checked before evolving."
                 :"Candy and evolution item totals are unavailable; each cost is checked before evolving.";
-            AlertDialog confirm=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Start batch evolution?")
+            AlertDialog confirm=new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start batch evolution?")
                 .setMessage(count+" eligible Pokemon will be evolved once. "+cost
                     +(removeAfter?" The selected tag will be removed after each confirmed evolution.":"")
                     +" No Lucky Egg will be used automatically.")
@@ -215,7 +215,7 @@ public final class BatchEvolutionSettings {
                     refreshControls(status,tagInput,remove,preview,start,stop);
                 }).create();
             DialogLifecycle.bind(activity,confirm,null);
-            confirm.setOnShowListener(d->MapTheme.styleButtons(confirm));confirm.show();
+            confirm.setOnShowListener(d->Theme.chrome(confirm));confirm.show();
         });
         stop.setOnClickListener(v->{
             synchronized(LOCK) {
@@ -226,8 +226,8 @@ public final class BatchEvolutionSettings {
             refreshControls(status,tagInput,remove,preview,start,stop);
         });
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);
-            MapTheme.card(dialog);
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

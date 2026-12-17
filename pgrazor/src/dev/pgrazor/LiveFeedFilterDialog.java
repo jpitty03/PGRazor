@@ -95,7 +95,7 @@ public final class LiveFeedFilterDialog {
                 .create();
             if (sink != null) sink.track(dialog);
             dialog.setOnShowListener(d -> {
-                MapTheme.style(scroll); MapTheme.styleButtons(dialog);
+                Theme.style(scroll); Theme.chrome(dialog);
                 refreshSpeciesMode();
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> onApplyClicked());
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> onResetClicked());
@@ -122,7 +122,7 @@ public final class LiveFeedFilterDialog {
             speciesSection();
             pvpSection();
             shiniesSection();
-            MapTheme.style(content);
+            Theme.style(content);
             refreshSpeciesMode();
         }
 
@@ -352,7 +352,7 @@ public final class LiveFeedFilterDialog {
                         presets.remove(n); names.remove(n); writePresets(presets);
                         rebuild[0].run();
                     });
-                    MapTheme.style(row);
+                    Theme.style(row);
                 }
             };
             save.setOnClickListener(v -> {
@@ -374,7 +374,7 @@ public final class LiveFeedFilterDialog {
                 } catch (JSONException e) { toast("Couldn't save that preset."); }
             });
 
-            manager.setOnShowListener(d -> { MapTheme.style(body); MapTheme.styleButtons(manager); rebuild[0].run(); });
+            manager.setOnShowListener(d -> { Theme.style(body); Theme.chrome(manager); rebuild[0].run(); });
             manager.show();
         }
 
@@ -420,20 +420,20 @@ public final class LiveFeedFilterDialog {
             TextView t = label(text, 13);
             t.setAllCaps(true);
             t.setTypeface(null, android.graphics.Typeface.BOLD);
-            t.setTextColor(MapTheme.accent());
+            t.setTextColor(Theme.accent());
             t.setPadding(0, dp(14), 0, dp(4));
             content.addView(t);
         }
 
         private TextView caption(String text) {
             TextView t = label(text, 12);
-            t.setTextColor(MapTheme.muted());
+            t.setTextColor(Theme.muted());
             t.setPadding(0, 0, 0, dp(4));
             return t;
         }
 
         private void highlight(Button b, boolean on) {
-            b.setTextColor(on ? MapTheme.accent() : MapTheme.ink());
+            b.setTextColor(on ? Theme.accent() : Theme.ink());
             b.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         }
 

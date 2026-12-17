@@ -28,9 +28,9 @@ final class GymItineraryDialog {
     }
 
     static void show(Activity a){
-        Context ui=MapTheme.wrap(a);
+        Context ui=Theme.wrap(a);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         SharedPreferences p=prefs(a);
         TextView info=new TextView(ui);
         int radius=AutoGym.preferences().radiusM;
@@ -58,7 +58,7 @@ final class GymItineraryDialog {
                 GymItinerary.Entry entry=list.entries.get(i);
                 Button gym=button(rows,entry.label());gym.setOnClickListener(v->review(a,list,index));
             }
-            MapTheme.style(rows);
+            Theme.style(rows);
         };
         importButton.setOnClickListener(v->{
             if(limit.isChecked()&&!Control.locationKnown()){report.setText("Waiting for your current location.");return;}
@@ -83,14 +83,14 @@ final class GymItineraryDialog {
             .setTitle("Clear gym list and reminder?").setNegativeButton("Cancel",null)
             .setPositiveButton("Clear",(dialog,w)->{p.edit().clear().apply();render.run();}).create()));
         render.run();
-        ScrollView scroll=new ScrollView(ui);scroll.addView(body);MapTheme.style(body);
+        ScrollView scroll=new ScrollView(ui);scroll.addView(body);Theme.style(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym list").setView(scroll).setPositiveButton("Done",null).create();
         SharedPreferences.OnSharedPreferenceChangeListener changes=(prefs,key)->{
             if("due".equals(key)||"entries".equals(key))render.run();
         };
         p.registerOnSharedPreferenceChangeListener(changes);
         DialogLifecycle.bind(a,dialog,()->p.unregisterOnSharedPreferenceChangeListener(changes));
-        dialog.setOnShowListener(d->{MapTheme.styleButtons(dialog);MapTheme.card(dialog);});dialog.show();
+        dialog.setOnShowListener(d->{Theme.chrome(dialog);Theme.card(dialog);});dialog.show();
     }
 
     private static void review(Activity a,GymItinerary list,int index){
@@ -101,7 +101,7 @@ final class GymItineraryDialog {
         String description=String.format(Locale.US,"%s\n%.0f m from here · estimated cooldown %d:%02d:%02d",
             e.coordinates(),distance,seconds/3600,seconds/60%60,seconds%60);
         if(list.next(index)!=null)description+="\nNext gym reminder in 8 hours.";
-        AlertDialog dialog=new AlertDialog.Builder(MapTheme.wrap(a)).setTitle(e.label()).setMessage(description)
+        AlertDialog dialog=new AlertDialog.Builder(Theme.wrap(a)).setTitle(e.label()).setMessage(description)
             .setNeutralButton("Cancel",null).setNegativeButton("Walk",(d,w)->travel(a,list,index,true))
             .setPositiveButton("Teleport",(d,w)->travel(a,list,index,false)).create();
         display(a,dialog);
@@ -145,7 +145,7 @@ final class GymItineraryDialog {
         Button b=new Button(parent.getContext());b.setAllCaps(false);b.setText(label);parent.addView(b);return b;
     }
     private static void display(Activity a,AlertDialog dialog){
-        DialogLifecycle.bind(a,dialog,null);dialog.setOnShowListener(d->{MapTheme.styleButtons(dialog);MapTheme.card(dialog);});dialog.show();
+        DialogLifecycle.bind(a,dialog,null);dialog.setOnShowListener(d->{Theme.chrome(dialog);Theme.card(dialog);});dialog.show();
     }
     private static void toast(Activity a,String message){Toast.makeText(a,message,Toast.LENGTH_LONG).show();}
 }

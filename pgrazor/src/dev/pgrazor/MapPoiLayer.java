@@ -138,7 +138,7 @@ final class MapPoiLayer {
                 paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(Math.max(2, radius / 5f)); paint.setColor(Color.rgb(242, 110, 30));
                 canvas.drawCircle(x, y, radius + 2, paint); paint.setStyle(Paint.Style.FILL);
             }
-            drawIconOrFallback(canvas, loadIcon(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Color.rgb(151, 65, 205));
+            drawIconOrFallback(canvas, loadIcon(raidIcon(point)), x, y, radius, point.optBoolean("egg") ? "E" : "R", Theme.MARK_RAID);
             if (point.optBoolean("egg")) { paint.setColor(Color.rgb(65, 45, 85)); canvas.drawCircle(x + radius * .8f, y + radius * .8f, radius * .45f, paint); paint.setColor(Color.WHITE); paint.setTextAlign(Paint.Align.CENTER); paint.setTextSize(radius * .65f); canvas.drawText("E", x + radius * .8f, y + radius * 1.02f, paint); }
         } else if (stop) {
             Bitmap stopIcon = loadIcon("stop.png");
@@ -174,7 +174,7 @@ final class MapPoiLayer {
         } else { // gym: a team-colour ring sits behind the disc
             paint.setColor(Color.WHITE); canvas.drawCircle(x, y, radius + 3, paint);
             paint.setColor(teamColor(point.optString("team", null))); canvas.drawCircle(x, y, radius + 1, paint);
-            drawIconOrFallback(canvas, loadIcon("gym.png"), x, y, radius * 0.92f, "G", Color.rgb(223, 124, 35));
+            drawIconOrFallback(canvas, loadIcon("gym.png"), x, y, radius * 0.92f, "G", Theme.MARK_GYM);
         }
         if (!stop) drawDefenderLabel(canvas, point, x, y, radius); // gyms and gym-hosted raids; never stops
     }
@@ -275,7 +275,7 @@ final class MapPoiLayer {
         if (teleport != null) builder.setPositiveButton("Teleport", null);
         final AlertDialog dialog = builder.create();
         dialog.setOnShowListener(d -> {
-            MapTheme.styleButtons(dialog);
+            Theme.chrome(dialog);
             if (walk != null) {
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(valid);
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {

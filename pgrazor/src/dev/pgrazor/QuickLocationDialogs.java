@@ -35,12 +35,12 @@ public final class QuickLocationDialogs {
         here.addView(hereText, new LinearLayout.LayoutParams(0, -2, 1));
         android.widget.Button copy = new android.widget.Button(ctx); copy.setText("Copy"); copy.setAllCaps(false); copy.setTextSize(13);
         copy.setContentDescription("Copy your current coordinates");
-        MapTheme.setButtonBackground(copy);
+        Theme.setButtonBackground(copy);
         copy.setOnClickListener(v -> CoordinateClipboard.copy(activity, hereLat, hereLon, "Your location copied"));
         here.addView(copy, new LinearLayout.LayoutParams(dp(ctx, 76), dp(ctx, 48)));
         android.widget.Button favorite = new android.widget.Button(ctx); favorite.setText("Favorite"); favorite.setAllCaps(false); favorite.setTextSize(13);
         favorite.setContentDescription("Save your current location to Favorites");
-        MapTheme.setButtonBackground(favorite);
+        Theme.setButtonBackground(favorite);
         favorite.setOnClickListener(v -> saveFavorite(activity, hereLat, hereLon));
         LinearLayout.LayoutParams favoriteLp = new LinearLayout.LayoutParams(dp(ctx, 92), dp(ctx, 48)); favoriteLp.leftMargin = dp(ctx, 6);
         here.addView(favorite, favoriteLp);
@@ -53,7 +53,7 @@ public final class QuickLocationDialogs {
         AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
-            FeedTheme.style(form); FeedTheme.styleButtons(dialog);
+            Theme.style(form); Theme.chrome(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 double[] point;
                 try { point=CoordinateInput.parse(coordinates.getText().toString()); }
@@ -259,7 +259,7 @@ public final class QuickLocationDialogs {
         // The quick menu's panel look (centred title, rule, rounded card, pill buttons) for every dialog
         // here: Favorites, its actions, Rename, Delete and Save. Applied after show() so each dialog's own
         // show listener (button handlers) stays in place; styling twice is harmless.
-        FeedTheme.styleButtons(dialog);
+        Theme.chrome(dialog);
     }
 
     /** Names and saves a location as a favorite (the World map's Favorites). */
@@ -303,7 +303,7 @@ public final class QuickLocationDialogs {
         return e;
     }
     private static Context themed(Activity a) {
-        return MapTheme.wrap(a);
+        return Theme.wrap(a);
     }
     private static int dp(Context c, float x) { return Math.round(x * c.getResources().getDisplayMetrics().density); }
 }

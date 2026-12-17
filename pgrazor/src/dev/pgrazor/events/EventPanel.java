@@ -23,13 +23,13 @@ public final class EventPanel {
             .setNegativeButton("Close", null).create(), new String[]{"Halloween 2026", "Go Wild November 2026"},
             index -> { if (index == 0) showHalloween(activity, dark); else showGoWild(activity, dark); });
         bind(activity, dialog, () -> {});
-        dialog.setOnShowListener(ignored -> dev.pgrazor.ThemedDialogs.apply(dialog, null));
+        dialog.setOnShowListener(ignored -> dev.pgrazor.Theme.apply(dialog, null));
         dialog.show();
     }
 
     /** The app's shared dialog look; it follows PGRazor's own dark/light setting. */
     private static Context theme(Activity activity, boolean dark) {
-        return dev.pgrazor.ThemedDialogs.context(activity);
+        return dev.pgrazor.Theme.wrap(activity);
     }
 
     public static void showHalloween(Activity activity, boolean dark) {
@@ -76,7 +76,7 @@ public final class EventPanel {
             button.setChecked(EventSettings.boxCollectorEnabled(activity));
         });
         bind(activity, dialog, () -> handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(ignored -> { dev.pgrazor.ThemedDialogs.apply(dialog, scroller); refresh.run(); });
+        dialog.setOnShowListener(ignored -> { dev.pgrazor.Theme.apply(dialog, scroller); refresh.run(); });
         dialog.show();
     }
 
@@ -145,7 +145,7 @@ public final class EventPanel {
             dev.pgrazor.Control.event("event-wild-safari", "auto_ball=" + (checked ? "ON" : "OFF"));
         });
         bind(activity, dialog, () -> {});
-        dialog.setOnShowListener(ignored -> dev.pgrazor.ThemedDialogs.apply(dialog, scroller));
+        dialog.setOnShowListener(ignored -> dev.pgrazor.Theme.apply(dialog, scroller));
         dialog.show();
     }
 
