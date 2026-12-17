@@ -124,29 +124,29 @@ public final class ShundoOverlay extends LinearLayout {
         setVisibility(visible && ShundoSniper.overlayShown() ? VISIBLE : GONE);
         if (getVisibility() != VISIBLE) return;
         boolean running = ShundoSniper.active();
-        setBackground(SettingsUi.rounded(activity, MapTheme.surface(), 12));
+        setBackground(SettingsUi.rounded(activity, Theme.surface(), 12));
         if (lastRunning == null || running != lastRunning) {
             lastRunning = running;
             dot.setBackground(SettingsUi.rounded(activity, running ? GREEN : 0xFF8A8F98, 4));
             toggle.setText(running ? "Stop" : "Start");
-            toggle.setTextColor(running ? MapTheme.ink() : Color.WHITE);
+            toggle.setTextColor(running ? Theme.ink() : Color.WHITE);
             toggle.setBackground(SettingsUi.rounded(activity, running ? 0x22808080 : GREEN, 15));
             dark.setVisibility(running ? VISIBLE : GONE);
             dark.setBackground(SettingsUi.rounded(activity, 0x22808080, 16));
             setContentDescription("Shiny Sniper " + (running ? "running" : "stopped") + ". Drag to reposition.");
         }
-        title.setTextColor(MapTheme.ink());
-        step.setTextColor(MapTheme.muted());
-        dark.setTextColor(MapTheme.ink());
-        close.setTextColor(MapTheme.muted());
+        title.setTextColor(Theme.ink());
+        step.setTextColor(Theme.muted());
+        dark.setTextColor(Theme.ink());
+        close.setTextColor(Theme.muted());
         String nowStep = ShundoSniper.overlayStep();
         if (!nowStep.equals(lastStep)) { lastStep = nowStep; step.setText(nowStep); }
         int[] counts = ShundoSniper.overlayCounts();
         for (int i = 0; i < numbers.length && i < counts.length; i++) {
             if (counts[i] != lastCounts[i]) { lastCounts[i] = counts[i]; numbers[i].setText(compact(counts[i])); }
             boolean hit = (i == 2 || i == 3) && counts[i] > 0;  // shiny and caught stand out once there are any
-            numbers[i].setTextColor(hit ? GOLD : MapTheme.ink());
-            labels[i].setTextColor(MapTheme.muted());
+            numbers[i].setTextColor(hit ? GOLD : Theme.ink());
+            labels[i].setTextColor(Theme.muted());
         }
     }
 

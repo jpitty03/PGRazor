@@ -14,14 +14,20 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
+        itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
+        gyms.put("due",1);rejects(itinerary);gyms.remove("due");
+        for(Object bad:new Object[]{42,"NaN,0,X\n","91.0,2.0,X\n","bad","0,0,Unfinished"}){
+            gyms.put("entries",bad);rejects(itinerary);
+        }
         JSONObject conceal=valid();conceal.getJSONObject("settings").put("concealUsername","true").put("concealUsernameText","Player42");SettingsBackupRules.validate(conceal);
         for(String name:new String[]{"","bad name","bad|name","1234567890123456789012345"}){JSONObject invalid=valid();invalid.getJSONObject("settings").put("concealUsernameText",name);rejects(invalid);}
         JSONObject protect=valid();protect.getJSONObject("settings").put("transferProtect","255").put("transferProtectSplit","1");
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");
         SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","4095");SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","4096");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","8191");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","8192");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
@@ -93,7 +99,10 @@ public class SettingsBackupRulesTest {
         JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
         JSONObject labels=valid();labels.getJSONObject("settings").put("quickMenuLabels","true");SettingsBackupRules.validate(labels);
-        labels.getJSONObject("settings").put("quickMenuLabels","1");rejects(labels);
+        labels.getJSONObject("settings").put("quickMenuLabels","false");SettingsBackupRules.validate(labels);
+        for(String bad:new String[]{"1","yes","on"}){
+            labels.getJSONObject("settings").put("quickMenuLabels",bad);rejects(labels);
+        }
         for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
         for(String order:new String[]{"0,0","18,18","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         // One bad value is left out of an export; everything else stays, and the result can be imported.
@@ -126,6 +135,10 @@ public class SettingsBackupRulesTest {
         if(!BerryPriority.select(choices,706).equals("706"))throw new AssertionError("Fourth choice must reset");
         if(!BerryPriority.select(choices,0).isEmpty())throw new AssertionError("Off must clear all");
         if(!BerryPriority.select("707,705",707).equals("707,705"))throw new AssertionError("Duplicate priority");
+        if(!BerryPriority.migrate("705,707").equals("705,708"))throw new AssertionError("Old Silver Pinap id kept");
+        if(!BerryPriority.migrate("708,707,701").equals("708,701"))throw new AssertionError("Migrated duplicate kept");
+        if(!BerryPriority.migrate("").isEmpty())throw new AssertionError("Empty list changed");
+        if(!BerryPriority.select("701",708).equals("701,708"))throw new AssertionError("Silver Pinap not selectable");
         JSONObject berries=valid();berries.getJSONObject("settings").put("berryPriority",choices);SettingsBackupRules.validate(berries);
         berries.getJSONObject("settings").put("berryPriority","");SettingsBackupRules.validate(berries);
         for(String bad:new String[]{"701,701","701,703,705,706","702","701,","701, 703","0"}){berries.getJSONObject("settings").put("berryPriority",bad);rejects(berries);}

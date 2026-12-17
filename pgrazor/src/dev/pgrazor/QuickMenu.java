@@ -42,7 +42,7 @@ public final class QuickMenu {
         CATCH("Auto throw",MenuIcon.CATCH),
         MAP_TAP("Game map tap",MenuIcon.MAP_TAP,true),
         GIFTS("Send & Open Gifts",MenuIcon.GIFTS),
-        SHINY("Catch only shinies",MenuIcon.SHINY),
+        SHINY("Autopilot shinies only",MenuIcon.SHINY),
         TRANSFER("Transfer catches",MenuIcon.TRANSFER),
         PIP("Mini window",MenuIcon.PIP),
         SETTINGS("Settings",MenuIcon.SETTINGS);
@@ -121,8 +121,8 @@ public final class QuickMenu {
     }
 
     private TextView choice(LinearLayout row,String name,String description,Runnable click){
-        TextView item=SettingsUi.text(activity,name,13,SettingsUi.ink());
-        item.setGravity(Gravity.CENTER);item.setTypeface(SettingsUi.medium());item.setMinHeight(dp(48));
+        TextView item=SettingsUi.text(activity,name,13,Theme.ink());
+        item.setGravity(Gravity.CENTER);item.setTypeface(Theme.medium());item.setMinHeight(dp(48));
         item.setFocusable(true);item.setContentDescription(description);item.setOnClickListener(v->click.run());
         row.addView(item,new LinearLayout.LayoutParams(0,-2,1f));return item;
     }
@@ -133,8 +133,8 @@ public final class QuickMenu {
     }
     private void styleChoice(TextView item,boolean selected){
         item.setSelected(selected);
-        item.setTextColor(selected?SettingsUi.accent():SettingsUi.ink());
-        item.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,selected?SettingsUi.accentSoft():0,10)));
+        item.setTextColor(selected?Theme.accent():Theme.ink());
+        item.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,selected?Theme.accentSoft():0,10)));
     }
     private void styleChoices(){
         boolean list=Control.quickMenuLabels();
@@ -158,8 +158,8 @@ public final class QuickMenu {
             super(activity);name=entry.name;travel=entry.travel;
             bit=entry==Entry.SETTINGS?0:1<<entry.ordinal();
             icon=new MenuIcon(activity,entry.icon);addView(icon);
-            title=SettingsUi.text(activity,name,14,SettingsUi.ink());title.setTypeface(SettingsUi.medium());addView(title);
-            value=SettingsUi.text(activity,"",11,SettingsUi.muted());value.setTypeface(SettingsUi.medium());addView(value);
+            title=SettingsUi.text(activity,name,14,Theme.ink());title.setTypeface(Theme.medium());addView(title);
+            value=SettingsUi.text(activity,"",11,Theme.muted());value.setTypeface(Theme.medium());addView(value);
             setFocusable(true);setContentDescription(bit==0?"Settings. Hold to customize shortcuts.":name);
             setOnLongClickListener(v->{
                 if(bit==0){hide();listener.onCustomizeMenu();return true;}
@@ -200,9 +200,9 @@ public final class QuickMenu {
         void render(){
             title.setText(inlineValue&&!detail.isEmpty()?name+" · "+detail:name);
             value.setText(labels?detail:shortText);value.setVisibility(inlineValue||value.length()==0?GONE:VISIBLE);
-            title.setTextColor(SettingsUi.ink());value.setTextColor(active?SettingsUi.accent():SettingsUi.muted());
+            title.setTextColor(Theme.ink());value.setTextColor(active?Theme.accent():Theme.muted());
             icon.accent=true;icon.invalidate();
-            int fill=active?SettingsUi.accentSoft():bit==0?SettingsUi.raised():android.graphics.Color.TRANSPARENT;
+            int fill=active?Theme.accentSoft():bit==0?Theme.raised():android.graphics.Color.TRANSPARENT;
             setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,fill,12)));
         }
     }
@@ -266,7 +266,8 @@ public final class QuickMenu {
     private void schedulePosition(){card.removeCallbacks(reposition);card.post(reposition);}
     public void onRefresh(){
         if(!isShowing())return;
-        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels())schedulePosition();
+        if(hidden!=Control.quickMenuHidden()||labels!=Control.quickMenuLabels()
+                ||!Control.quickMenuOrderMatches(order))schedulePosition();
         updateControls();
     }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}

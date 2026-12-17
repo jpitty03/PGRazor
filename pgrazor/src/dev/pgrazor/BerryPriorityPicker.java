@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /** Shared persistent, ordered berry editor: catch berries on the map or in an encounter, and the VGP+ standard berries. */
 final class BerryPriorityPicker {
-    static final int[] IDS={0,701,703,705,706,707};
+    static final int[] IDS={0,701,703,705,706,708};
     static final String[] NAMES={"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"};
     /** The berries a picker offers, and where it reads and saves their ordered list. */
     static final class Source {
@@ -52,8 +52,8 @@ final class BerryPriorityPicker {
         // VGP+ Silver Pinap (708) uses the bundled Silver Pinap icon (berry-707.png). A berry without a bundled icon keeps an empty icon slot.
         for(int i=1;i<source.ids.length;i++)try(InputStream in=PgAssets.open(activity,"pgrazor/map-icons/berry-"+(source.ids[i]==708?707:source.ids[i])+".png")){icons[i]=BitmapFactory.decodeStream(in);}catch(Exception ignored){}
     }
-    private int dp(float n){return MapTheme.dp(activity,n);}
-    private int pickerDp(float n){return MapTheme.dp(pickerContext,n);}
+    private int dp(float n){return Theme.dp(activity,n);}
+    private int pickerDp(float n){return Theme.dp(pickerContext,n);}
     void close(){if(picker!=null)picker.dismiss();}
     static String summary(){return CATCH.summary();}
     void show(){
@@ -64,7 +64,7 @@ final class BerryPriorityPicker {
         density.densityDpi=Math.max(1,Math.round(activity.getResources().getDisplayMetrics().densityDpi*scale));
         ui.applyOverrideConfiguration(density);pickerContext=ui;
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(pickerDp(12),pickerDp(4),pickerDp(12),pickerDp(4));
-        TextView help=new TextView(ui);help.setText("Choose up to 3. The next choice starts a new list.");help.setTextSize(12);help.setTextColor(MapTheme.ink());help.setPadding(pickerDp(6),0,pickerDp(6),pickerDp(8));body.addView(help);
+        TextView help=new TextView(ui);help.setText("Choose up to 3. The next choice starts a new list.");help.setTextSize(12);help.setTextColor(Theme.ink());help.setPadding(pickerDp(6),0,pickerDp(6),pickerDp(8));body.addView(help);
         rows=new LinearLayout[source.ids.length];labels=new TextView[source.ids.length];ranks=new TextView[source.ids.length];
         for(int i=0;i<source.ids.length;i++){
             final int id=source.ids[i];LinearLayout row=new LinearLayout(ui);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(pickerDp(8),pickerDp(3),pickerDp(8),pickerDp(3));rows[i]=row;
@@ -81,7 +81,7 @@ final class BerryPriorityPicker {
         picker.show();
         int baseWidth=Math.min(dp(400),activity.getResources().getDisplayMetrics().widthPixels-dp(48));
         if(picker.getWindow()!=null)picker.getWindow().setLayout(Math.max(1,Math.round(baseWidth*scale)),android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        MapTheme.styleButtons(picker);poll.run();
+        Theme.chrome(picker);poll.run();
     }
     void refresh(){
         if(picker==null||rows==null)return;
@@ -90,8 +90,8 @@ final class BerryPriorityPicker {
             int rank=0;for(int j=0;j<priority.length;j++)if(priority[j]==source.ids[i])rank=j+1;
             boolean selected=rank>0||(source.ids[i]==0&&priority.length==0);
             labels[i].setText(source.names[i]+(source.ids[i]==0?"":" ("+Math.max(0,Control.berryCount(source.ids[i]))+")"));
-            labels[i].setTextColor(MapTheme.ink());ranks[i].setText(rank==0?"":String.valueOf(rank));ranks[i].setTextColor(MapTheme.accent());
-            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(pickerDp(10));bg.setColor(MapTheme.surface());if(selected)bg.setStroke(Math.max(1,pickerDp(1)),MapTheme.accent());rows[i].setBackground(bg);
+            labels[i].setTextColor(Theme.ink());ranks[i].setText(rank==0?"":String.valueOf(rank));ranks[i].setTextColor(Theme.accent());
+            GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(pickerDp(10));bg.setColor(Theme.surface());if(selected)bg.setStroke(Math.max(1,pickerDp(1)),Theme.accent());rows[i].setBackground(bg);
             // No stock gating: priorities are retained and become usable when inventory replenishes.
             rows[i].setContentDescription(source.names[i]+(rank==0?"":", priority "+rank));
         }

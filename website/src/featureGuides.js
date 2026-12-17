@@ -322,6 +322,23 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'gym-list',
+    title: 'Gym list',
+    category: 'Automation',
+    summary: 'Unreleased: Review one gym visit at a time.',
+    where: 'Settings > Automation > Auto Gym > Gym list.',
+    steps: [
+      'Paste one lat,lon or lat,lon,name per line. Choose whether to limit the list to the Auto Gym area.',
+      'Review rejected lines, then save the accepted gyms. Saving replaces your previous list.',
+      'Choose a gym to check distance and estimated cooldown. Select Walk or Teleport to start moving.',
+      'After eight hours, a reminder points to the next gym. Open Gym list to review that trip.',
+    ],
+    notes: [
+      'Travel never starts from a reminder. This list does not deploy or recall defenders.',
+      'Settings backups include saved gym names and coordinates. Reminders stay on this device.',
+    ],
+  },
+  {
     id: 'remote-gym-feeding',
     title: 'Remote Gym Feeding',
     category: 'Automation',
@@ -707,7 +724,7 @@ export const featureGuides = [
       "Unreleased: Tap Grid for icons or List for names. Edit shortcuts without losing your order or hidden entries.",
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
-      'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
+      'Under Display & Performance > Quick menu entries, show or hide any of the 19 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
       'Auto throw in the quick menu switches encounter throws on or off. Map tap cycles Off, Walk, Teleport, and Walk / double tap teleport. Both show the current setting and keep the menu open.',
       'Drag the cooldown timer, local time clock, Autopilot button, and Keep All toggle to reposition them.',
       'Use Settings > Accounts & Backup > Export / import settings to save a JSON file and restore it on another phone or after reinstalling.',

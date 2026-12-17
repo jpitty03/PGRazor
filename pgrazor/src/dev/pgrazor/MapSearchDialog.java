@@ -49,7 +49,7 @@ public final class MapSearchDialog {
         double lat = (Double.isFinite(biasLat) && Math.abs(biasLat) <= 90) ? biasLat : 0;
         double lon = (Double.isFinite(biasLon) && Math.abs(biasLon) <= 180) ? biasLon : 0;
 
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ui);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 12);
@@ -100,7 +100,7 @@ public final class MapSearchDialog {
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
+            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
             if (controller.client == null) {
                 searchButton.setEnabled(false);
                 status.setText("Place search is unavailable right now.");
@@ -134,7 +134,7 @@ public final class MapSearchDialog {
 
         Controller(Activity activity, double biasLat, double biasLon, EditText input, Button searchButton,
                    TextView status, LinearLayout resultList, Selection callback) {
-            this.activity = activity; this.ui = MapTheme.wrap(activity);
+            this.activity = activity; this.ui = Theme.wrap(activity);
             this.biasLat = biasLat; this.biasLon = biasLon;
             this.input = input; this.searchButton = searchButton; this.status = status;
             this.resultList = resultList; this.callback = callback;

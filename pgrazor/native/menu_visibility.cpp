@@ -3,6 +3,7 @@
 #include "runtime_transport.h"
 #include "hook_engine.h"
 #include <atomic>
+#include <time.h>
 #include <cstdio>
 #include <cstring>
 #include <android/log.h>
@@ -15,6 +16,9 @@ Action original_dismiss=nullptr;
 std::atomic<bool> menu_open{false};
 bool attempted=false,ready=false;
 uint64_t last_emit=0;
+// CLOCK_BOOTTIME of the first sample in the current run of clear samples (0: not clear), and of the last sample.
+uint64_t clear_since=0,last_sample=0;
+uint64_t boot_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 const void *getter=nullptr;
 const void *top_getter=nullptr,*visible_getter=nullptr,*open_getter=nullptr;
 // One bounded managed root; replaced on a new map and released on map dismissal.
@@ -223,6 +227,12 @@ void install(){
  if(ok)install_toasts(api,b,base.klass);
 }
 }
+int64_t pgr_menu_map_clear_ms(){
+ if(attempted&&!ready)return -1;
+ const uint64_t t=boot_ms();
+ if(!clear_since||!last_sample||t-last_sample>1000)return 0;
+ return int64_t(t-clear_since);
+}
 void pgr_menu_visibility_tick(uint64_t now_ms){
  if(!attempted)install();
  if(now_ms-last_emit<200)return;
@@ -231,6 +241,7 @@ void pgr_menu_visibility_tick(uint64_t now_ms){
  // The map controls are sampled even while the menu is open, so a toast cannot hide a change.
  Reason reason=ready?map_controls_state():R_UNSUPPORTED;
  if(ready&&menu_open.load(std::memory_order_acquire))reason=R_MENU_OPEN;
+ {const uint64_t t=boot_ms();last_sample=t;if(reason!=R_CLEAR)clear_since=0;else if(!clear_since)clear_since=t;}
  char detail[64];snprintf(detail,sizeof(detail),"%llu|%d",static_cast<unsigned long long>(now_ms),reason==R_CLEAR?1:0);
  PgrRuntimeTransportString strings[]={{"joystick-menu",13},{detail,uint32_t(strlen(detail))}};
  if(tr->emit(19,nullptr,0,strings,2)==0)last_emit=now_ms;

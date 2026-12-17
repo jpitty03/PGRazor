@@ -9,7 +9,7 @@
 // and the Mega choice). No game calls.
 namespace pgr_dailies {
 // Steps run by the native controller. Gifts and the Route are Java-side reuses of existing features.
-enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6};
+enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6,INCENSE=7};
 // Buddy options (bits). CYCLE: after the current buddy, swap through the Pokemon with the command's tag.
 enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8,CYCLE=16};
 constexpr size_t kMaxTagBytes=64;
@@ -46,7 +46,7 @@ inline bool parse(const char *s,size_t n,Command &out){
  if(parts<5)return false;
  Command c;uint64_t step=0,options=0;
  if(!number(part[0],len[0],UINT64_MAX,c.token)||!c.token)return false;
- if(!number(part[1],len[1],LEADER,step)||step<BOX)return false;
+ if(!number(part[1],len[1],INCENSE,step)||step<BOX)return false;
  if(!number(part[2],len[2],255,options))return false;
  if(!coordinate(part[3],len[3],90,c.latitude)||!coordinate(part[4],len[4],180,c.longitude))return false;
  c.step=int(step);c.options=unsigned(options);
