@@ -1,5 +1,44 @@
 package dev.pgrazor;
 
+import static dev.pgrazor.Theme.dark;
+import static dev.pgrazor.Theme.bg;
+import static dev.pgrazor.Theme.surface;
+import static dev.pgrazor.Theme.raised;
+import static dev.pgrazor.Theme.border;
+import static dev.pgrazor.Theme.ink;
+import static dev.pgrazor.Theme.muted;
+import static dev.pgrazor.Theme.faint;
+import static dev.pgrazor.Theme.accent;
+import static dev.pgrazor.Theme.accentFill;
+import static dev.pgrazor.Theme.accentInk;
+import static dev.pgrazor.Theme.accentSoft;
+import static dev.pgrazor.Theme.success;
+import static dev.pgrazor.Theme.warn;
+import static dev.pgrazor.Theme.danger;
+import static dev.pgrazor.Theme.rippleColor;
+import static dev.pgrazor.Theme.textColors;
+import static dev.pgrazor.Theme.switchThumb;
+import static dev.pgrazor.Theme.switchTrack;
+import static dev.pgrazor.Theme.choiceTint;
+import static dev.pgrazor.Theme.medium;
+import static dev.pgrazor.Theme.mono;
+import static dev.pgrazor.Theme.RADIUS_CONTROL;
+import static dev.pgrazor.Theme.RADIUS_FIELD;
+import static dev.pgrazor.Theme.RADIUS_CARD;
+import static dev.pgrazor.Theme.RADIUS_SHEET;
+import static dev.pgrazor.Theme.TYPE_TITLE;
+import static dev.pgrazor.Theme.TYPE_SECTION;
+import static dev.pgrazor.Theme.TYPE_BODY;
+import static dev.pgrazor.Theme.TYPE_META;
+import static dev.pgrazor.Theme.TYPE_MICRO;
+import static dev.pgrazor.Theme.TYPE_READOUT;
+import static dev.pgrazor.Theme.SPACE_1;
+import static dev.pgrazor.Theme.SPACE_2;
+import static dev.pgrazor.Theme.SPACE_3;
+import static dev.pgrazor.Theme.SPACE_4;
+import static dev.pgrazor.Theme.SPACE_5;
+import static dev.pgrazor.Theme.SPACE_6;
+
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -25,7 +64,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 /**
- * Shared PGRazor design language. One home for the palette, shape, type and spacing tokens plus the
+ * Settings-page building blocks (rows, cards, captions, responsive sizes). Colours, type, shape and
+ * spacing tokens come from {@link Theme}; this class holds none of its own. Also the
  * recursive {@code styleTree} so {@link Pad} (overlays/launcher/joystick), {@link SettingsPanel} (the
  * settings body), {@link QuickMenu} and the dialogs that opt in all draw from the same system.
  *
@@ -37,8 +77,6 @@ final class SettingsUi {
     private SettingsUi() {}
 
     // ---------------------------------------------------------------- spacing and shape scale
-    static final int SPACE_1 = 4, SPACE_2 = 8, SPACE_3 = 12, SPACE_4 = 16, SPACE_5 = 20, SPACE_6 = 24;
-    static final int RADIUS_CONTROL = 10, RADIUS_FIELD = 12, RADIUS_CARD = 14, RADIUS_SHEET = 20;
     /** The widest phone settings column; larger windows move to {@link #contentMaxDp}. */
     static final int CONTENT_MAX_DP = 620;
 
@@ -82,35 +120,6 @@ final class SettingsUi {
         }
     }
 
-    // ---------------------------------------------------------------- type scale (sp)
-    static final float TYPE_TITLE = 22, TYPE_SECTION = 16, TYPE_BODY = 15, TYPE_META = 13, TYPE_MICRO = 12;
-    /** Large monospaced values (telemetry readouts), not running text. */
-    static final float TYPE_READOUT = 20;
-
-    // ---------------------------------------------------------------- palette
-    static boolean dark() { return Control.darkTheme(); }
-    /** Full-screen backdrop behind cards. */
-    static int bg()      { return dark() ? 0xff0d131a : 0xfff3f6f9; }
-    /** Cards, dialogs, menus, floating pills. */
-    static int surface() { return dark() ? 0xff121a23 : 0xffffffff; }
-    /** Fields, action rows and the second surface step. */
-    static int raised()  { return dark() ? 0xff19222d : 0xfff7fafc; }
-    /** Hairline borders on cards, fields and pills. */
-    static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
-    static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
-    static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
-    static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
-    static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
-    /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
-    static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
-    /** Text drawn on an accent fill. */
-    static int accentInk() { return dark() ? 0xff06231d : 0xffffffff; }
-    static int accentSoft() { return (accent() & 0x00ffffff) | 0x1f000000; }
-    static int success() { return dark() ? 0xff4ed8a0 : 0xff0f7b53; }
-    static int warn()    { return dark() ? 0xfff2b75e : 0xff9a5b00; }
-    static int danger()  { return dark() ? 0xfff07a72 : 0xffb3261e; }
-    static int rippleColor() { return (accent() & 0x00ffffff) | 0x33000000; }
-
     static int dp(Context context, float x) { return Math.round(x * context.getResources().getDisplayMetrics().density); }
 
     /**
@@ -139,8 +148,6 @@ final class SettingsUi {
     }
 
     // ---------------------------------------------------------------- type
-    static Typeface medium() { return Typeface.create("sans-serif-medium", Typeface.NORMAL); }
-    static Typeface mono() { return Typeface.MONOSPACE; }
 
     static TextView text(Context context, String label, int size, int color) {
         TextView v = new TextView(context);
@@ -194,23 +201,6 @@ final class SettingsUi {
     }
 
     // ---------------------------------------------------------------- text colours / controls
-    static ColorStateList textColors() {
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{faint(), ink()});
-    }
-    static ColorStateList switchThumb() {
-        int off = dark() ? 0xff4a5a6a : 0xffb4c2ce;
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), off});
-    }
-    static ColorStateList switchTrack() {
-        int off = dark() ? 0xff2c3742 : 0xffd7e0e7;
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, off});
-    }
-    static ColorStateList choiceTint() {
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{faint(), accent(), muted()});
-    }
 
     static void enabled(View view, boolean enabled) {
         float alpha = enabled ? 1f : 0.45f;
@@ -225,11 +215,6 @@ final class SettingsUi {
         }
     }
 
-    static Context dialogContext(Context context) {
-        return new android.view.ContextThemeWrapper(context,
-            Control.darkTheme() ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
-    }
-
     static Button button(Context context, String label) { return new RowButton(context, label); }
 
     /**
@@ -240,6 +225,9 @@ final class SettingsUi {
     static final class RowButton extends Button {
         /** Inside a group card the row is flat: the card paints the surface and the divider separates rows. */
         private boolean flat;
+        /** Shows {@link NewFeatures}' chip after the text, kept when the text changes. */
+        private boolean fresh;
+        void markNew() { if (fresh) return; fresh = true; setText(getText()); }
         RowButton(Context context, String label) {
             super(context);
             int min = dp(context, rowMinHeight(context));
@@ -269,14 +257,14 @@ final class SettingsUi {
             if (text != null && text.length() > 0) super.setText(format(text.toString()), BufferType.NORMAL);
         }
         private SpannableStringBuilder format(CharSequence source) {
-            String text = source == null ? "" : source.toString();
+            String text = NewFeatures.plain(source == null ? "" : source.toString());
             SpannableStringBuilder out = new SpannableStringBuilder(text);
             int split = text.indexOf(": ");
-            if (split <= 0 || split + 2 >= text.length()) return out;
+            if (split <= 0 || split + 2 >= text.length()) return fresh ? NewFeatures.withChip(out) : out;
             int valueStart = split + 2;
             out.setSpan(new ForegroundColorSpan(accent()), valueStart, out.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
             out.setSpan(new TypefaceSpan(medium()), valueStart, out.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
-            return out;
+            return fresh ? NewFeatures.withChip(out) : out;
         }
     }
 

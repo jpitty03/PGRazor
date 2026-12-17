@@ -14,6 +14,16 @@ public final class RaidLineupTest {
     }
 
     public static void main(String[] args) throws Exception {
+        java.io.File cache = java.io.File.createTempFile("raid-lineup", ".json");
+        try {
+            RaidLineup.writeCache(cache, new byte[]{1});
+            RaidLineup.writeCache(cache, new byte[]{2});
+            try {
+                RaidLineup.writeCache(cache, new byte[4 * 1024 * 1024 + 1]);
+                throw new AssertionError("oversized cache accepted");
+            } catch (java.io.IOException expected) {}
+            eq((byte) 2, java.nio.file.Files.readAllBytes(cache.toPath())[0]);
+        } finally { cache.delete(); }
         TimeZone utc = TimeZone.getTimeZone("UTC");
         long now = 1796263200000L; // 2026-12-03T00:00:00Z
         Map<String, Integer> names = new HashMap<>();

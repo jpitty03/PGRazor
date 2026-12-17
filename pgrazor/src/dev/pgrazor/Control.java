@@ -77,6 +77,8 @@ public final class Control {
     public static boolean mapPoiAllowed(){return (mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&hostLive();}
     public static void setMapPoiSnapshot(String value){if((mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&value!=null&&value.length()<160000){mapPoiSnapshot=value;mapPoiAt=SystemClock.elapsedRealtime();}}
     public static String mapPoiSnapshot(){return SystemClock.elapsedRealtime()-mapPoiAt<10000?mapPoiSnapshot:"";}
+    /** When the current map snapshot arrived (elapsedRealtime), 0 for none. */
+    public static long mapPoiAt(){return mapPoiAt;}
     // Nearby Pokemon: a read-only list of the wild Pokemon the game has loaded, read natively only while the
     // Nearby view is open and the game is live. Slot 28, "Y1|<session>|<on>"; snapshots come back as
     // "nearby" events, which are not logged.
@@ -578,7 +580,7 @@ public final class Control {
     public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
     /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
     public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
-    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=4095?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
+    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=8191?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
     /** Main transfer permission; manual Keep All is applied only by the encounter consumer. */
@@ -1498,7 +1500,7 @@ public final class Control {
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
                 int legacyBerry;try{legacyBerry=Integer.parseInt(p.getProperty("autoBerry","0"));}catch(NumberFormatException ignored){legacyBerry=0;}
                 if(!BerryPriority.validId(legacyBerry))legacyBerry=0;
-                berryPriority=p.getProperty("berryPriority",legacyBerry==0?"":String.valueOf(legacyBerry));
+                berryPriority=BerryPriority.migrate(p.getProperty("berryPriority",legacyBerry==0?"":String.valueOf(legacyBerry)));
                 try{BerryPriority.parse(berryPriority);}catch(IllegalArgumentException invalid){berryPriority="";}
                 // Migration: installs that had an active berry keep the overlay enabled; otherwise it defaults off.
                 encounterBerryEnabled=Boolean.parseBoolean(p.getProperty("encounterBerry",String.valueOf(!berryPriority.isEmpty())));
@@ -1512,7 +1514,7 @@ public final class Control {
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
                 quickSpinEnabled=Boolean.parseBoolean(p.getProperty("quickSpin","false"));
                 autoTransferEnabled=Boolean.parseBoolean(p.getProperty("autoTransfer","false"));
-                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>4095)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
+                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>8191)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
                 // Keep shadow Pokemon (bit 256) arrived later: settings saved before it keep shadows too.
                 if(p.getProperty("transferProtectShadow")==null)transferProtect|=256;
                 // Keep Dynamax (512) and Keep Gigantamax (1024) arrived later still: older settings keep both.
