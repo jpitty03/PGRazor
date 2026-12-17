@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## v0.3.26
+
+[Full release notes](docs/releases/v0.3.26.md)
 
 ### New features
 
@@ -24,7 +26,8 @@
 - **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
 - **Quick catch:** When a Pokémon flees, the encounter closes right after the ball instead of playing the run-away scene, like Auto throw. Raid, Rocket, Max Battle and research reward encounters keep the game's own ending.
 - **EZ Button Dailies:** Daily Incense Session is now the last daily, "Daily Incense walk". It uses today's Daily Adventure Incense itself, walks for as long as the incense lasts, and is skipped when there is none left.
-- **Dialogs:** Open more smoothly and match the app's theme.
+- **Menus and dialogs:** One look everywhere: centred titles, rounded cards, side-by-side buttons that are no longer cut off at the bottom, and the Settings toggle. Dialogs open more smoothly.
+- **Automation:** Tasks are shown in two columns.
 
 ## v0.3.25
 
