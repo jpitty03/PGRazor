@@ -503,7 +503,7 @@ void step_travel(const Permission &p,int64_t now){
    if(session.message!="Arriving at the gym")status("waiting","Arriving at the gym");return;
   }
   if(session.command.walk&&vgp_busy()&&now-session.close_ms<kVgpFinishMs){
-   if(session.message!="Waiting for VGP+ to finish")status("waiting","Waiting for VGP+ to finish");return;
+   if(session.message!="Waiting for Autopilot to finish")status("waiting","Waiting for Autopilot to finish");return;
   }
   session.vgp_closed=true;
  }
@@ -787,7 +787,8 @@ void step(const Permission &p,int64_t now){
 }
 // Stop is honoured right away while only looking or travelling; at a gym its screens are closed before a
 // battle starts, and a battle (with its repeated rounds) or a defender being placed finishes first.
-bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal;}
+// Waiting to place (a locked gym, the cooldown) is on the map with nothing in flight, so a stop ends there too.
+bool stop_point(){return session.stage==Stage::Scan||session.stage==Stage::Travel||session.stage==Stage::Settle||session.stage==Stage::Heal||(session.stage==Stage::Deploy&&!session.deploy_started);}
 // Stop leaves the gym at once, mid-battle too.
 bool stop_leaves(){return session.stage==Stage::Open||session.stage==Stage::Approach||session.stage==Stage::Prep||session.stage==Stage::Battle;}
 

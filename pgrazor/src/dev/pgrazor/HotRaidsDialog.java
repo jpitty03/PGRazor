@@ -36,7 +36,7 @@ import org.json.JSONObject;
  * Feeds > Hot raids: raids with the most players, from the PGRazor Live server, which combines the public
  * hot raids feed with raids PGRazor users report while sharing on the live map. Needs the Shiny Sniper
  * Discord sign-in (the same members-only access). Quick filters pick a tier group and near/worldwide;
- * tap a raid to teleport there.
+ * tap a raid to walk or teleport there.
  */
 final class HotRaidsDialog {
     private HotRaidsDialog() {}
@@ -107,7 +107,7 @@ final class HotRaidsDialog {
     static boolean shows(Raid r, int g) { return g == ALL || group(r.kind, r.level) == g; }
 
     private static int tierColor(String kind, int level) {
-        if ("max".equals(kind)) return 0xffc2185b;
+        if ("max".equals(kind)) return Theme.MARK_MAX;
         if (level == 8) return 0xff2f80ed;
         if (level == 9) return 0xffb03a2e;
         if (level == 10) return 0xffd98324;
@@ -145,18 +145,26 @@ final class HotRaidsDialog {
         return km < 10 ? String.format(Locale.US, "%.1f km", km) : String.format(Locale.US, "%,.0f km", km);
     }
 
+    /** How long a straight walk takes ("8 min", "3 h"); null when it can't be told. */
+    static String walkTime(double km, double speedKmh) {
+        double minutes = km / speedKmh * 60;
+        if (!Double.isFinite(minutes) || minutes < 0) return null;
+        if (minutes < 90) return Math.max(1, (long) Math.ceil(minutes)) + " min";
+        return String.format(Locale.US, "%,d h", Math.round(minutes / 60));
+    }
+
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
-            AlertDialog ask = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Hot raids")
+            AlertDialog ask = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Hot raids")
                 .setMessage("Sign in to Shiny Sniper with Discord first.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
             DialogLifecycle.bind(activity, ask, null);
-            ask.setOnShowListener(d -> MapTheme.styleButtons(ask));
+            ask.setOnShowListener(d -> Theme.chrome(ask));
             ask.show();
             return;
         }
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Hot raids").setView(root)
             .setNegativeButton("Close", null).setPositiveButton("Refresh", null).create();
@@ -187,10 +195,10 @@ final class HotRaidsDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             build();
-            MapTheme.style(root);
-            MapTheme.styleButtons(dialog);
+            Theme.style(root);
+            Theme.chrome(dialog);
             highlight();
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> load());
             load();
@@ -225,7 +233,7 @@ final class HotRaidsDialog {
             holder.addView(list, new FrameLayout.LayoutParams(-1, -1));
             holder.addView(empty, new FrameLayout.LayoutParams(-1, -2));
             list.setEmptyView(empty);
-            list.setOnItemClickListener((parent, view, position, id) -> { if (position >= 0 && position < shown.size()) teleport(shown.get(position)); });
+            list.setOnItemClickListener((parent, view, position, id) -> { if (position >= 0 && position < shown.size()) choose(shown.get(position)); });
             root.addView(holder, new LinearLayout.LayoutParams(-1, 0, 1));
         }
 
@@ -242,8 +250,7 @@ final class HotRaidsDialog {
         }
 
         private static void mark(Button b, boolean on) {
-            b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
-            b.setTypeface(null, on ? Typeface.BOLD : Typeface.NORMAL);
+            Theme.selected(b, on);
         }
 
         private void load() {
@@ -295,17 +302,40 @@ final class HotRaidsDialog {
             String what = group == ALL ? "raids" : GROUP_LABELS[group] + " raids";
             if (failure != null) status.setText(failure);
             else if (!loaded) status.setText("Loading…");
-            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where + " · tap to teleport");
+            else status.setText(shown.size() + " " + (shown.size() == 1 ? what.replace("raids", "raid") : what) + where + " · tap to go");
             empty.setText(failure != null || !loaded ? "" : "No " + what + where + " right now.");
         }
 
-        private void teleport(Raid r) {
-            if (!r.valid(System.currentTimeMillis())) { Toast.makeText(activity, "That raid has ended.", Toast.LENGTH_SHORT).show(); return; }
-            TeleportDialog.confirm(activity, r.lat, r.lon, (lat, lon) -> {
-                if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready.", Toast.LENGTH_SHORT).show(); return false; }
-                Control.teleport(lat, lon); dialog.dismiss(); return true;
-            });
+        /** A tapped raid: walk or teleport there. */
+        private void choose(Raid r) {
+            if (!open(r)) return;
+            long now = System.currentTimeMillis();
+            double km = CooldownState.distance(Control.engine.latitude, Control.engine.longitude, r.lat, r.lon);
+            String walk = walkTime(km, Control.engine.speedKmh), away = distance(km);
+            AlertDialog ask = new AlertDialog.Builder(ui).setTitle(r.name + " · " + tier(r.kind, r.level))
+                .setMessage("Raid " + when(r, now) + (away == null ? "" : "\n" + away + " away" + (walk == null ? "" : ", " + walk + " walk")))
+                .setNegativeButton("Cancel", null).setNeutralButton("Walk here", (d, w) -> go(r, false))
+                .setPositiveButton("Teleport", (d, w) -> {
+                    if (open(r)) TeleportDialog.confirm(activity, r.lat, r.lon, (lat, lon) -> go(r, true));
+                }).create();
+            DialogLifecycle.bind(activity, ask, null);
+            ask.setOnShowListener(d -> Theme.chrome(ask));
+            ask.show();
         }
+
+        private boolean open(Raid r) {
+            if (r.valid(System.currentTimeMillis())) return true;
+            toast("That raid has ended."); return false;
+        }
+
+        private boolean go(Raid r, boolean teleport) {
+            if (!open(r)) return false;
+            if (!Control.canEnable()) { toast("Location adapter is not ready."); return false; }
+            if (teleport) Control.teleport(r.lat, r.lon); else { Control.walkTo(r.lat, r.lon); toast("Walking to " + r.name + "."); }
+            dialog.dismiss(); return true;
+        }
+
+        private void toast(String text) { Toast.makeText(activity, text, Toast.LENGTH_SHORT).show(); }
 
         void close() {
             if (closed) return;
@@ -339,10 +369,10 @@ final class HotRaidsDialog {
             else h.players.setVisibility(View.GONE);
             boolean upcoming = r.startsAt > now;
             h.time.setText(when(r, now));
-            h.time.setTextColor(upcoming ? MapTheme.accent() : r.endsAt - now <= SOON_MS ? 0xffe5534b : MapTheme.ink());
+            h.time.setTextColor(upcoming ? Theme.accent() : r.endsAt - now <= SOON_MS ? Theme.danger() : Theme.ink());
             String km = distance(r.distanceKm);
             h.place.setText((km != null ? km + " · " : "") + r.sources());
-            h.place.setTextColor(r.ours ? MapTheme.accent() : MapTheme.muted());
+            h.place.setTextColor(r.ours ? Theme.accent() : Theme.muted());
         }
 
         private Holder buildRow(Context context) {
@@ -362,7 +392,7 @@ final class HotRaidsDialog {
 
             LinearLayout text = new LinearLayout(context); text.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(context); top.setOrientation(LinearLayout.HORIZONTAL); top.setGravity(Gravity.CENTER_VERTICAL);
-            h.name = new TextView(context); h.name.setTextSize(16); h.name.setTypeface(null, Typeface.BOLD); h.name.setTextColor(MapTheme.ink());
+            h.name = new TextView(context); h.name.setTextSize(16); h.name.setTypeface(null, Typeface.BOLD); h.name.setTextColor(Theme.ink());
             h.name.setSingleLine(true); h.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             top.addView(h.name, new LinearLayout.LayoutParams(-2, -2, 0));
             h.tier = new TextView(context); h.tier.setTextSize(11); h.tier.setTypeface(null, Typeface.BOLD); h.tier.setTextColor(Color.WHITE);
@@ -394,7 +424,7 @@ final class HotRaidsDialog {
 
         private static final class Holder { View view; ImageView icon; TextView name, tier, time, place, players; GradientDrawable tierShape; }
 
-        private int dp(float v) { return MapTheme.dp(ui, v); }
+        private int dp(float v) { return Theme.dp(ui, v); }
         private Button button(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(12.5f);
             b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(dp(2), 0, dp(2), 0);

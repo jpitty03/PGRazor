@@ -142,19 +142,19 @@ final class NearbyOverlay extends LinearLayout {
         int a = feeds.overlayAlpha();
         if (a == alpha) return;
         alpha = a;
-        int surface = MapTheme.surface();
+        int surface = Theme.surface();
         background.setColor(Color.argb(Math.round(a * 2.55f), Color.red(surface), Color.green(surface), Color.blue(surface)));
         // The ⚙ keeps a small disc of its own so it reads over the sprite beneath it.
-        cog.setTextColor(MapTheme.ink());
+        cog.setTextColor(Theme.ink());
         cogBackground.setColor(Color.argb(Math.round(Math.max(a, 60) * 2.55f), Color.red(surface), Color.green(surface), Color.blue(surface)));
-        gripPaint.setColor(MapTheme.ink()); gripPaint.setAlpha(150);
+        gripPaint.setColor(Theme.ink()); gripPaint.setAlpha(150);
         renderedKeys = "";  // cells pick up the shadow on rebuild
         invalidate();
     }
 
     /** Over a see-through background the map shows behind the text; a soft shadow keeps it legible. */
     private void shadow(TextView t) {
-        if (MapTheme.dark() && alpha < 80) t.setShadowLayer(dp(2), 0, dp(0.5f), 0xC0000000); else t.setShadowLayer(0, 0, 0, 0);
+        if (Theme.dark() && alpha < 80) t.setShadowLayer(dp(2), 0, dp(0.5f), 0xC0000000); else t.setShadowLayer(0, 0, 0, 0);
     }
 
     private void render() {
@@ -194,7 +194,7 @@ final class NearbyOverlay extends LinearLayout {
                 empty = new TextView(activity); empty.setTextSize(10);
                 empty.setGravity(Gravity.CENTER_VERTICAL); empty.setPadding(dp(2), 0, dp(2), 0);
             }
-            empty.setTextColor(MapTheme.muted()); shadow(empty);
+            empty.setTextColor(Theme.muted()); shadow(empty);
             empty.setText(view.state == NearbyController.NativeState.WAITING && view.items.isEmpty() ? "Waiting for the map…" : "Nothing nearby");
             list.addView(empty, new LayoutParams(-1, dp(Math.min(cellH, TILE_H))));
             return;
@@ -264,7 +264,7 @@ final class NearbyOverlay extends LinearLayout {
         }
         // No distance on the overlay; narrow tiles use the compact line.
         String name = feeds.title(item, now), line = feeds.overlayLine(item, now, cellW < COMPACT_TILE_W);
-        cell.text.setTextColor(MapTheme.ink()); shadow(cell.text);
+        cell.text.setTextColor(Theme.ink()); shadow(cell.text);
         cell.text.setText(line);
         String where = NearbyFeeds.distanceTo(item);
         view.setContentDescription(name + (line.isEmpty() ? "" : ", " + line) + (where.isEmpty() ? "" : ", " + where));

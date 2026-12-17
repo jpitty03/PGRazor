@@ -19,6 +19,15 @@ public final class UpdateRulesTest {
         check(UpdateRules.parse("0.3") == null && UpdateRules.parse("v0.3.6.1") == null && UpdateRules.parse("v0..6") == null, "malformed versions are rejected");
         check(UpdateRules.parse("v1234567.0.0") == null, "over-long numbers are rejected");
 
+        String body = "# PGRazor v0.3.18\r\n\r\n## New features\r\n\r\n- **Trade (Experimental)** (Automation): Trades tagged Pokémon.\r\n\r\n## Improvements & fixes\r\n\r\n"
+            + "- **Auto Gym:** Stop ends the run ([#67](https://github.com/jpitty03/PGRazor/issues/67)).\r\n- `second` line\r\n\r\n[Non-root APK](https://github.com/x) · [GitHub release](https://github.com/y)\r\n\r\n---\r\n\r\nEnjoying PGRazor? [Ko-fi](https://ko-fi.com/pgrazor)";
+        String shown = UpdateRules.notes(body);
+        check(shown.equals("New features\n\n• Trade (Experimental) (Automation): Trades tagged Pokémon.\n\nImprovements & fixes\n\n• Auto Gym: Stop ends the run (#67).\n• second line"), "release notes become plain text: " + shown);
+        check(UpdateRules.notes(null).isEmpty() && UpdateRules.notes("# Title\n\n---\nfooter").isEmpty(), "missing notes are empty");
+        StringBuilder longBody = new StringBuilder();
+        for (int i = 0; i < 2000; i++) longBody.append("- line ").append(i).append("\n");
+        check(UpdateRules.notes(longBody.toString()).length() <= UpdateRules.MAX_NOTES + 1, "long notes are cut");
+
         String hash = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789ABCDEF";
         String list = hash + "  PGRazor.apk\n" + "ff" + hash.substring(2) + " *PGRazor-Root.apk\n";
         check(hash.toLowerCase(java.util.Locale.US).equals(UpdateRules.checksum(list, "PGRazor.apk")), "checksum is found and lower-cased");

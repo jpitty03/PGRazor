@@ -140,6 +140,38 @@ public final class GameGoogleSignIn {
 
     }
 
+    /**
+     * Answers the game's silent sign-in with the live account's saved Google sign-in, renewed in the
+     * background: no browser. Returns false (the game's own silent sign-in runs) when nothing is saved.
+     * The consumer is called once on the main thread; a refused or failed renewal reports Fail, after
+     * which the game asks for a normal (browser) sign-in.
+     */
+    public boolean silentSignIn(final Object consumer) {
+        if (consumer == null || closed) return false;
+        if (!GoogleBrowserAuth.hasRenewal()) { log("Silent sign-in: none saved"); return false; }
+        log("Silent sign-in: renewing the saved Google sign-in");
+        Thread worker = new Thread(new Runnable() { public void run() {
+            final String raw = GoogleBrowserAuth.renew();
+            Runnable deliver = new Runnable() { public void run() { deliverSilent(consumer, raw); } };
+            if (!post(deliver, 0)) log("Silent sign-in result dropped");
+        } }, "pgrazor-google-renew");
+        worker.setDaemon(true);
+        worker.start();
+        return true;
+    }
+
+    private void deliverSilent(Object consumer, String raw) {
+        if (closed) { invokeConsumer(consumer, CANCELLED, null, null); return; }
+        try {
+            JSONObject result = new JSONObject(raw == null ? "{}" : raw);
+            if (SUCCESS.equals(requireString(result, "status"))) {
+                String email = requireString(result, "email"), token = requireString(result, "idToken");
+                if (!email.isEmpty() && !token.isEmpty()) { invokeConsumer(consumer, SUCCESS, email, token); return; }
+            }
+        } catch (Throwable malformed) { /* never logged: falls through to Fail */ }
+        invokeConsumer(consumer, FAIL, null, null);
+    }
+
     // --- Handler-thread work ----------------------------------------------------------------------
 
     private void signInOnMain(Activity activity, Object consumer) {

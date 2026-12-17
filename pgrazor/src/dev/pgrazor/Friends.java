@@ -33,7 +33,9 @@ public final class Friends {
     private static final String PREFS = "pgrazor-friends-v1";
     private static final int MAX_CODES = 200, POOL_BATCH = 25, ACCEPT_MAX = 50;
     private static final long SHARE_EVERY_MS = 3L * 24 * 3600 * 1000, SHARE_RETRY_MS = 10L * 60 * 1000,
-        ACCEPT_EVERY_MS = 30L * 60 * 1000, ACK_TIMEOUT_MS = 90_000, RUN_LIMIT_MS = 60L * 60 * 1000;
+        // Requests are looked for every 5 minutes; a check that fails or gets no answer is retried after 1 (it
+        // used to wait 30 minutes either way, so requests seemed to be accepted only after a toggle).
+        ACCEPT_EVERY_MS = 5L * 60 * 1000, ACCEPT_RETRY_MS = 60_000, ACK_TIMEOUT_MS = 90_000, RUN_LIMIT_MS = 60L * 60 * 1000;
     private static final String IDLE_MESSAGE = "";
     private static final Pattern CODE = Pattern.compile("(?<!\\d)(\\d{4})[ \\t-]?(\\d{4})[ \\t-]?(\\d{4})(?!\\d)");
     private static final Random random = new Random();
@@ -417,6 +419,7 @@ public final class Friends {
     private static void lost() {
         boolean forRun = cmdForRun; int op = cmdOp;
         cmdToken = 0; cmdForRun = false;
+        if (op == ACCEPT && !forRun) acceptAt = SystemClock.elapsedRealtime() + ACCEPT_RETRY_MS;
         if (!forRun || !running) return;
         if (op == ADD) { failed++; nextAt = SystemClock.elapsedRealtime() + pause(); }
         if (++errorsInRow >= 3) endRun("error", "No answer from the game; stopped");
@@ -450,6 +453,7 @@ public final class Friends {
                 } else if (op == ACCEPT) {
                     accepted += Math.max(0, e.optLong("accepted", 0));
                     if (forRun) message = text;
+                    else if (!"done".equals(ePhase)) acceptAt = SystemClock.elapsedRealtime() + ACCEPT_RETRY_MS;
                 } else if (op == ADD && forRun) {
                     report = addResult(ePhase, result, text, arg);
                 } else if (op == LIST && forRun) {
@@ -488,7 +492,7 @@ public final class Friends {
         }
         if (result.equals("AlreadyFriends") || result.equals("AlreadySent") || result.equals("OwnCode") || result.equals("PlayerNotFound")
             || r.contains("already") || r.contains("exist") || r.contains("pending") || r.contains("notfound")) {
-            skipped++; nextAt = now + 1500; message = pretty(code) + ": " + readable(result);
+            skipped++; nextAt = now + 300; message = pretty(code) + ": " + readable(result);
             return false;
         }
         failed++;
@@ -525,8 +529,8 @@ public final class Friends {
         }
     }
 
-    // 4 to 7 seconds between requests, so a long list does not look like a burst.
-    private static long pause() { return 4000 + random.nextInt(3001); }
+    // 1 to 2 seconds between requests (each one already waits for the server's answer).
+    private static long pause() { return 1000 + random.nextInt(1001); }
 
     private static void shareOwn(String code) {
         Context app = Control.application();
@@ -554,7 +558,7 @@ public final class Friends {
     static String status() {
         synchronized (LOCK) {
             String label = phase.isEmpty() ? "" : phase.substring(0, 1).toUpperCase(Locale.US) + phase.substring(1);
-            String line = message.isEmpty() ? "" : label + ": " + message;
+            String line = message.isEmpty() ? "" : message.startsWith(label) ? message : label + ": " + message;
             if (mode == Mode.REMOVING && (running || removed + failed > 0))
                 line += (line.isEmpty() ? "" : "\n") + "Removed " + removed + (failed > 0 ? "   Failed " + failed : "") + (queue.isEmpty() ? "" : "   Left " + queue.size());
             else if (mode == Mode.ADDING && (running || stopping || sent + skipped + failed > 0))

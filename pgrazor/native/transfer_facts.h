@@ -66,7 +66,11 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_SHADOW_KNOWN = 1u << 10, // set whenever the shadow fact was read
   PGR_TF_FLAG_DYNAMAX    = 1u << 11,  // Dynamax (BreadModeEnum BreadMode)
   PGR_TF_FLAG_GIGANTAMAX = 1u << 12,  // Gigantamax (BreadDoughMode, BreadDoughMode2, BreadSpecialMode)
-  PGR_TF_FLAG_MAX_KNOWN  = 1u << 13   // set whenever the Max fact was read
+  PGR_TF_FLAG_MAX_KNOWN  = 1u << 13,  // set whenever the Max fact was read
+  PGR_TF_FLAG_RAID       = 1u << 14,  // caught in a raid (origin detail RaidDetail)
+  PGR_TF_FLAG_RAID_KNOWN = 1u << 15,  // set whenever the raid fact was read
+  PGR_TF_FLAG_RESEARCH   = 1u << 16,  // caught in a research encounter (origin detail QuestDetail)
+  PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17  // set whenever the research fact was read
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or
@@ -193,6 +197,17 @@ extern "C" void pgr_transfer_facts_set_shadow(void *alignment_field, int32_t sha
 // Optional Max fact, likewise: the display's BreadModeEnum field, its Dynamax value and up to three
 // Gigantamax values (-1 for any the game lacks). Until set, no Pokemon is reported as Max.
 extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, int32_t gmax_a, int32_t gmax_b, int32_t gmax_c);
+// Optional raid fact, likewise: the Pokemon's originDetail_ field, its oneof-case field and the RaidDetail
+// value. A Pokemon without an origin detail is not from a raid. Until set, no Pokemon is reported as raid.
+extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value);
+// Optional research fact: the same origin and case fields, compared with the QuestDetail value.
+extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_field, int32_t research_value);
+// Keep costume also covers costume forms (event forms with no Costume value, e.g. anniversary or balloon
+// Pikachu): the display's Form field, answered by pgr_form_is_costume (Game Master FormProto.IsCostume).
+// Unset: only the Costume fields count.
+extern "C" void pgr_transfer_facts_set_form_costume(void *form_field);
+// form_costume.cpp: 1 costume form, 0 not, -1 unknown. Game thread, live GameMasterData.
+extern "C" int pgr_form_is_costume(void *gm, int32_t species, int32_t form);
 
 struct PgrTransferFactsApi {
   uint32_t version;  // == PGR_TF_API_VERSION

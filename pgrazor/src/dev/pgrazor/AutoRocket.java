@@ -34,14 +34,17 @@ public final class AutoRocket {
     /** VGP+ stays off for a teleporting session; a walking one lets the native controller run it between stops. */
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
     public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxBattles+" battles");}}
-    public static void start(AutoRocketPreferences value){
+    public static void start(AutoRocketPreferences value){start(value,true);}
+    /** save=false: a multi-account run uses its own settings without writing them into this account's. */
+    static void start(AutoRocketPreferences value,boolean save){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(EzDailies.running()||AutoRaid.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
+        if(MultiAccount.blocks(MultiAccount.Kind.ROCKET)||EzDailies.running()||AutoRaid.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting Auto Rocket.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
-        configure(value);
-        synchronized(LOCK){session=preferences.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Team GO Rocket stops";}
+        AutoRocketPreferences copy=value.copy();copy.validate();
+        if(save)configure(copy);
+        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Team GO Rocket stops";}
         Control.event("auto-rocket-session","Started; "+AutoRocketPreferences.TARGET_LABELS[value.targets]+", "+(value.useTransferRules?"transfer rules":"keep all"));
     }
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping after the current battle";stopMovement();}}
@@ -61,7 +64,7 @@ public final class AutoRocket {
         synchronized(LOCK){
             if((!running&&!stopping)||session==null)return null;
             AutoRocketPreferences p=session;
-            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000;
+            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.gruntTypes;
         }
     }
     public static void publish(String detail){

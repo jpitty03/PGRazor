@@ -1,15 +1,26 @@
 #include "gym_automation.h"
+#include "batch_evolution_policy.h"
 #include <cmath>
 #include <algorithm>
 namespace pgr_gym {
 // Base local Gym interaction radius; server responses still decide eligibility.
 bool within_interaction_range(double meters){return std::isfinite(meters)&&meters>=0&&meters<=80;}
 bool parse(const char *p,size_t len,Settings &out){
- out={};if(!p||len>64)return false;int v[7]{},n=0,digits=0;
+ out={};if(!p||len>kMaxConfig)return false;
+ std::string tag="Gym";bool remote=false;
+ if(len>2&&p[0]=='3'&&p[1]==';'){
+  // The eighth separator starts the tag; what is before it is checked as a version 2 text.
+  size_t at=0;int separators=0;while(at<len&&separators<8)if(p[at++]==';')++separators;
+  if(separators<8||at<4||(p[at-2]!='0'&&p[at-2]!='1')||p[at-3]!=';'||!pgr_evolution::valid_tag(p+at,len-at))return false;
+  tag.assign(p+at,len-at);remote=p[at-2]=='1';
+  std::string v2(p,at-3);v2[0]='2';if(!parse(v2.data(),v2.size(),out))return false;
+  out.remote=remote;out.tag=tag;return true;
+ }
+ if(len>64)return false;int v[7]{},n=0,digits=0;
  for(size_t i=0;i<=len;++i){char c=i==len?';':p[i];if(c==';'){if(!digits||n>=7)return false;++n;digits=0;}
   else {if(c<'0'||c>'9'||n>=7||++digits>4)return false;v[n]=v[n]*10+c-'0';}}
  if(!((n==6&&v[0]==1)||(n==7&&v[0]==2))||v[1]>1||v[2]>1||v[3]>1||v[4]>1000||v[5]>1000||v[6]>1)return false;
- out={bool(v[1]),bool(v[2]),bool(v[3]),v[4],v[5],bool(v[6])};return true;
+ out={bool(v[1]),bool(v[2]),bool(v[3]),v[4],v[5],bool(v[6]),remote,tag};return true;
 }
 double distance(double a,double b,double c,double d){
  if(!std::isfinite(a)||!std::isfinite(b)||!std::isfinite(c)||!std::isfinite(d)||std::abs(a)>90||std::abs(c)>90||std::abs(b)>180||std::abs(d)>180)return INFINITY;

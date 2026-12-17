@@ -36,11 +36,19 @@ final class AccountSessions {
                 public void save(String id,byte[] bytes)throws IOException{vault.save(id,bytes);}
                 public void delete(String id)throws IOException{vault.delete(id);}
             });
-            if(action==1)transaction.switchPending();else if(action==2)transaction.cancel();else {
+            // Remember whose saved sign-in this switch applies, so the game's first identity check can tell
+            // whether it really is that account's (see AccountProfiles).
+            String target=action==2?"":new AccountProfileStore(context.getFilesDir()).pendingId();
+            if(action!=2&&!target.isEmpty()){
+                java.nio.file.Files.deleteIfExists(appliedFile(context).toPath());
+                try{if(vault.read(target)==null)target="";}catch(IOException unreadable){target="";}
+            }
+            if(action==1){transaction.switchPending();markApplied(context,target);}else if(action==2)transaction.cancel();else {
                 try{
                     // A leftover journal is a crash mid-swap to replay. Without one on PGRazor Root,
                     // switchPending() applies a pending switch (and is a no-op when none is queued).
                     if(journal)transaction.recover();else transaction.switchPending();
+                    markApplied(context,target);
                 }
                 catch(IOException damagedJournal){
                     if(!journal&&!new File(context.getNoBackupFilesDir(),"pgrazor-account-sessions-v1/switch-journal.bin").exists())throw damagedJournal;
@@ -52,6 +60,68 @@ final class AccountSessions {
             return true;
         }
     }
+    /**
+     * The profile whose saved sign-in the last switch put in place, until the game confirms who signed in.
+     * If the game then signs in as a different account, that saved sign-in is not this profile's.
+     */
+    private static File appliedFile(Context context){return new File(context.getNoBackupFilesDir(),"pgrazor-account-sessions-v1/applied-target");}
+    private static void markApplied(Context context,String target){
+        if(target==null||target.isEmpty())return;
+        try{if(!new AccountProfileStore(context.getFilesDir()).selected().id.equals(target))return;
+            AccountSessionTransaction.atomic(appliedFile(context),target.getBytes(java.nio.charset.StandardCharsets.UTF_8));}
+        catch(IOException ignored){}
+    }
+    static String appliedTarget(){
+        try{File f=appliedFile(Control.application());return f.isFile()?new String(java.nio.file.Files.readAllBytes(f.toPath()),java.nio.charset.StandardCharsets.UTF_8).trim():"";}
+        catch(Exception error){return "";}
+    }
+    static void clearApplied(){try{java.nio.file.Files.deleteIfExists(appliedFile(Control.application()).toPath());}catch(Exception ignored){}}
+    private static final String NOTICE_PREFS="pgrazor-account-notice",NOTICE_KEY="text";
+    /**
+     * Drops a profile's saved sign-in that turned out to be another account's, so the next switch to it asks
+     * to sign in, and keeps a notice to show after the restart.
+     */
+    static void discardWrong(String id,String label) throws IOException {
+        Context context=Control.application();
+        File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
+        try(RandomAccessFile lock=new RandomAccessFile(lockFile,"rw");FileLock held=acquire(lock)){
+            if(new File(context.getNoBackupFilesDir(),"pgrazor-account-sessions-v1/switch-journal.bin").exists())throw new IOException("Switch in progress");
+            new AccountSessionVault(context).delete(id);
+        }
+        clearApplied();
+        context.getSharedPreferences(NOTICE_PREFS,Context.MODE_PRIVATE).edit().putString(NOTICE_KEY,label+" needs a new sign-in. Switch to it and sign in.").commit();
+    }
+    /**
+     * The live account's Google sign-in renewal ({email, refresh token}), or null. It is kept in the
+     * encrypted session vault and saved/restored with the account on every switch. Never logged.
+     */
+    static String[] savedGoogle(){
+        try{byte[] plain=googleVault(vault->vault.read(AccountSessionTransaction.GOOGLE));if(plain==null)return null;
+            try(java.io.DataInputStream in=new java.io.DataInputStream(new java.io.ByteArrayInputStream(plain))){
+                if(in.readInt()!=1)return null;String email=in.readUTF(),token=in.readUTF();
+                return email.isEmpty()||token.isEmpty()?null:new String[]{email,token};
+            }
+        }catch(Exception unreadable){return null;}
+    }
+    static void saveGoogle(String email,String token) throws IOException {
+        java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+        try(java.io.DataOutputStream out=new java.io.DataOutputStream(buffer)){out.writeInt(1);out.writeUTF(email);out.writeUTF(token);}
+        googleVault(vault->{vault.save(AccountSessionTransaction.GOOGLE,buffer.toByteArray());return null;});
+    }
+    static void clearGoogle(){try{googleVault(vault->{vault.delete(AccountSessionTransaction.GOOGLE);return null;});}catch(Exception ignored){}}
+    private interface VaultStep{byte[] run(AccountSessionVault vault) throws IOException;}
+    private static byte[] googleVault(VaultStep step) throws IOException {
+        Context context=Control.application();
+        File lockFile=new File(context.getNoBackupFilesDir(),"pgrazor-account-switch.lock");
+        try(RandomAccessFile lock=new RandomAccessFile(lockFile,"rw");FileLock held=acquire(lock)){return step.run(new AccountSessionVault(context));}
+    }
+    static String takeNotice(){
+        Context context=Control.application();if(context==null)return "";
+        android.content.SharedPreferences prefs=context.getSharedPreferences(NOTICE_PREFS,Context.MODE_PRIVATE);
+        String text=prefs.getString(NOTICE_KEY,"");if(!text.isEmpty())prefs.edit().remove(NOTICE_KEY).apply();
+        return text;
+    }
+    static void toast(android.app.Activity activity,String text){if(activity!=null)android.widget.Toast.makeText(activity,text,android.widget.Toast.LENGTH_LONG).show();}
     private static FileLock acquire(RandomAccessFile file) throws IOException {
         long deadline=android.os.SystemClock.elapsedRealtime()+1500;
         do{

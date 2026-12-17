@@ -181,7 +181,7 @@ public final class BootstrapProvider extends ContentProvider {
                         NativeRuntimeTransport transport=NativeRuntimeTransport.create(500,2048,1048576,1048576);
                         transport.tick();
                         if(transport.isStopped())throw new IOException("Native transport initialization failed");
-                        nativeTransport=transport;
+                        nativeTransport=transport;NativeCore.touchBound=true;
                         if(compiledHost)transport.ownLifecycle();
                         transport.start();
                         if(transport.isStopped())throw new IOException("Native transport scheduling failed");
@@ -317,7 +317,7 @@ public final class BootstrapProvider extends ContentProvider {
         NativeRuntimeTransport transport=NativeRuntimeTransport.create(500,2048,1048576,1048576);
         transport.tick();
         if(transport.isStopped())throw new IOException("Native transport initialization failed");
-        nativeTransport=transport;
+        nativeTransport=transport;NativeCore.touchBound=true;
         transport.ownLifecycle();
         transport.start();
         if(transport.isStopped())throw new IOException("Native transport scheduling failed");

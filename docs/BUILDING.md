@@ -43,10 +43,10 @@ The first two commands verify dependency commits/gitlinks, source cleanliness, p
 
 ## Local playable build
 
-Supply your own unmodified, Niantic-signed ARM64 game APK/APKM/APKS. The supported input is Pokémon GO 0.441.0, version code 2026120302. The release workflow additionally pins its SHA-256:
+Supply your own unmodified, Niantic-signed ARM64 game APK/APKM/APKS. The supported input is Pokémon GO 0.441.2, version code 2026121002. The release workflow additionally pins its SHA-256:
 
 ```text
-b96f5ea3509cc9e437553b26e392af01f5b2ae0d9bdda8a58ffa2edaa76c5a35
+028ccec72420b8a752623fad0b836b63dd0b0741f30e2e798278fb1079d037ef
 ```
 
 Keep the original under the ignored `pgrazor/input/` directory. From the repository root:

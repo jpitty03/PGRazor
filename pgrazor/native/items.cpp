@@ -946,7 +946,9 @@ void *hook_list(void *self, void *p0, int32_t p1, void *p2, void *p3, void *p4, 
     OwnerScope frame(unity != 0 && current_tid() == unity);
     if (unity != 0 && current_tid() == unity) {            // onEnter: capture service + filters
         capture_service(self);
-        capture_filters(p0, p2, p3);
+        // Only the bag's own listing has the cleanup's filters. Item pickers (berries, potions,
+        // ...) pass narrower ones that would hide over-cap items, e.g. fresh rewards.
+        if (context == kListContextMainMenu) capture_filters(p0, p2, p3);
     }
     return orig(self, p0, p1, p2, p3, p4, context, method);
 }

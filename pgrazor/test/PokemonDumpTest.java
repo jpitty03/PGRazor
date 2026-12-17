@@ -24,13 +24,17 @@ public final class PokemonDumpTest {
 
     private static final String FULL_DETAILS = ",\"id\":\"4939236159174654793\",\"shiny\":true,\"lucky\":false,"
         + "\"purified\":false,\"form\":\"RAICHU_ALOLA\",\"costume\":null,\"gender\":\"FEMALE\",\"size\":\"XXL\","
-        + "\"caughtAt\":1794051371366,\"tradedAt\":null,\"favorite\":true,\"deployed\":false";
+        + "\"caughtAt\":1794051371366,\"tradedAt\":null,\"favorite\":true,\"deployed\":false,"
+        + "\"max\":\"GIGANTAMAX\",\"background\":\"LC_2023_OSAKA_GOFEST_001\",\"tags\":[\"2762375616219112132\"],"
+        + "\"originEvents\":[\"gofest2026_tag\",\"say \\\"hi\\\"\"],\"inContest\":false,\"strong\":false";
     private static final String NULL_DETAILS = ",\"id\":null,\"shiny\":null,\"lucky\":null,\"purified\":null,\"form\":null,"
-        + "\"costume\":null,\"gender\":null,\"size\":null,\"caughtAt\":null,\"tradedAt\":null,\"favorite\":null,\"deployed\":null";
+        + "\"costume\":null,\"gender\":null,\"size\":null,\"caughtAt\":null,\"tradedAt\":null,\"favorite\":null,\"deployed\":null,"
+        + "\"max\":null,\"background\":null,\"tags\":[],\"originEvents\":[],\"inContest\":null,\"strong\":null";
 
     public static void main(String[] args) throws Exception {
         formats();
         nativeRows();
+        tagList();
         System.out.println("PokemonDump tests passed");
     }
 
@@ -64,17 +68,18 @@ public final class PokemonDumpTest {
         PokemonDump.Entry emptyMoves = entry(1, "Bulbasaur", false, 100, 20, 1, 1, 1, "", "", "");
         expect("bulbasaur,none,none,none,10,1,1,1".equals(PokemonDump.pvpokeRow(emptyMoves)), "missing moves become none");
         Map<String, Integer> none = Collections.emptyMap();
-        expect("Exported 5 Pokemon to Download/PGRazor/.".equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, none)),
+        expect("Exported 5 Pokemon to Download/PGRazor/.".equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, none, null)),
             "clean summary");
         expect(("Exported 5 Pokemon to Download/PGRazor/. 2 without a known level are left out of the CSV."
-            + " Move names unavailable; move ids were written.").equals(PokemonDump.summary(5, "Download/PGRazor/", 2, false, none)),
+            + " Move names unavailable; move ids were written.").equals(PokemonDump.summary(5, "Download/PGRazor/", 2, false, none, null)),
             "summary includes missing level and move id notes");
         Map<String, Integer> missing = new LinkedHashMap<>();
         missing.put("size", 5);
-        missing.put("tradedAt", 1);
-        expect(("Exported 5 Pokemon to Download/PGRazor/. Not available, written as null:"
-            + " size (5 Pokemon), tradedAt (1 Pokemon).").equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, missing)),
-            "summary names each unavailable field and how many Pokemon lack it");
+        missing.put("tags", 1);
+        expect(("Exported 5 Pokemon to Download/PGRazor/. Tag names not written: tag cache not ready."
+            + " Not available, written as null or []: size (5 Pokemon), tags (1 Pokemon).")
+            .equals(PokemonDump.summary(5, "Download/PGRazor/", 0, true, missing, "tag cache not ready")),
+            "summary names the tag problem, each unavailable field and how many Pokemon lack it");
     }
 
     private static void nativeRows() throws Exception {
@@ -82,9 +87,10 @@ public final class PokemonDumpTest {
             + "\"fast\":\"THUNDER_SHOCK_FAST\",\"charged\":[\"WILD_CHARGE\",\"\"],\"nickname\":\"Sparky \\\"1\\\"\"";
         JSONArray rows = new JSONArray("["
             + base + FULL_DETAILS + "},"
-            // A build without size_ and tradedTimeMs_: the native side leaves the keys out.
+            // A build without size_, tradedTimeMs_, BreadModeEnum and pokemonTagIds_: the native side leaves the keys out.
             + base + ",\"id\":\"18446744073709551615\",\"shiny\":false,\"lucky\":true,\"purified\":true,\"form\":null,"
-            + "\"costume\":\"FALL_2018\",\"gender\":\"GENDERLESS\",\"caughtAt\":1,\"favorite\":false,\"deployed\":true},"
+            + "\"costume\":\"FALL_2018\",\"gender\":\"GENDERLESS\",\"caughtAt\":1,\"favorite\":false,\"deployed\":true,"
+            + "\"background\":null,\"originEvents\":[],\"inContest\":true,\"strong\":true},"
             // A row from an older export without any detail.
             + base + "}]");
         JSONObject names = new JSONObject("{\"26\":\"Raichu\"}");
@@ -98,15 +104,20 @@ public final class PokemonDumpTest {
         expect(("[{\"dex\":26,\"name\":\"Raichu\",\"shadow\":false,\"cp\":1800,\"level\":30,\"atk\":15,\"def\":14,\"hp\":13,"
             + "\"fast\":\"THUNDER_SHOCK_FAST\",\"charged\":[\"WILD_CHARGE\",\"\"],\"nickname\":\"Sparky \\\"1\\\"\""
             + FULL_DETAILS + "}]").equals(fullJson), "the new fields follow nickname in the documented order: " + fullJson);
-        expect(new JSONArray(fullJson).getJSONObject(0).getString("id").equals("4939236159174654793"),
-            "the 64-bit id stays exact text");
+        JSONObject parsed = new JSONArray(fullJson).getJSONObject(0);
+        expect(parsed.getString("id").equals("4939236159174654793"), "the 64-bit id stays exact text");
+        expect(parsed.getJSONArray("tags").getString(0).equals("2762375616219112132"), "64-bit tag ids stay exact text");
+        expect(parsed.getJSONArray("originEvents").getString(1).equals("say \"hi\""), "origin events are escaped and round-trip");
+        expect("GIGANTAMAX".equals(parsed.getString("max")) && "LC_2023_OSAKA_GOFEST_001".equals(parsed.getString("background")),
+            "max and background are read");
 
         PokemonDump.Entry partial = entries.get(1);
-        expect(Arrays.asList("size", "tradedAt").equals(partial.missing), "keys left out by the game build are missing");
+        expect(Arrays.asList("size", "tradedAt", "max", "tags").equals(partial.missing), "keys left out by the game build are missing");
         String partialJson = PokemonDump.json(Collections.singletonList(partial));
         expect(partialJson.contains(",\"id\":\"18446744073709551615\",\"shiny\":false,\"lucky\":true,\"purified\":true,"
             + "\"form\":null,\"costume\":\"FALL_2018\",\"gender\":\"GENDERLESS\",\"size\":null,\"caughtAt\":1,\"tradedAt\":null,"
-            + "\"favorite\":false,\"deployed\":true}"), "missing fields are written as null: " + partialJson);
+            + "\"favorite\":false,\"deployed\":true,\"max\":null,\"background\":null,\"tags\":[],\"originEvents\":[],"
+            + "\"inContest\":true,\"strong\":true}"), "missing fields are written as null or []: " + partialJson);
 
         PokemonDump.Entry old = entries.get(2);
         expect(old.missing.equals(PokemonDump.DETAIL_FIELDS), "an old row misses every new field");
@@ -116,10 +127,27 @@ public final class PokemonDumpTest {
 
         Map<String, Integer> counts = PokemonDump.missingCounts(entries);
         expect(Arrays.asList("id", "shiny", "lucky", "purified", "form", "costume", "gender", "size", "caughtAt", "tradedAt",
-            "favorite", "deployed").equals(Arrays.asList(counts.keySet().toArray())), "counts follow JSON order");
+            "favorite", "deployed", "max", "background", "tags", "originEvents", "inContest", "strong")
+            .equals(Arrays.asList(counts.keySet().toArray())), "counts follow JSON order");
         expect(counts.get("size") == 2 && counts.get("tradedAt") == 2 && counts.get("id") == 1, "counts are per Pokemon");
+        expect(counts.get("tags") == 2 && counts.get("max") == 2 && counts.get("strong") == 1, "new fields are counted per Pokemon");
         expect(PokemonDump.missingCounts(entries.subList(0, 1)).isEmpty(), "complete rows report nothing");
 
         expect("#26".equals(PokemonDump.entries(rows, null).get(0).name), "unknown names fall back to the dex number");
+
+        // A present null list is an empty list and not missing.
+        PokemonDump.Entry nullList = PokemonDump.entries(new JSONArray("[" + base + ",\"tags\":null}]"), names).get(0);
+        expect(!nullList.missing.contains("tags") && PokemonDump.json(Collections.singletonList(nullList)).contains("\"tags\":[]"),
+            "a null tag list is written as []");
+    }
+
+    private static void tagList() throws Exception {
+        JSONArray tags = new JSONArray("[{\"id\":\"18446744073709551615\",\"name\":\"Raid \\\"A\\\"\",\"color\":\"BLUE\"},"
+            + "{\"id\":\"2762375616219112132\",\"name\":\"PvP\",\"color\":null}]");
+        String json = PokemonDump.tagsJson(tags);
+        expect(("[{\"id\":\"18446744073709551615\",\"name\":\"Raid \\\"A\\\"\",\"color\":\"BLUE\"},"
+            + "{\"id\":\"2762375616219112132\",\"name\":\"PvP\",\"color\":null}]").equals(json), "tag file keeps id, name and color: " + json);
+        expect(new JSONArray(json).getJSONObject(0).getString("id").equals("18446744073709551615"), "tag ids stay exact text");
+        expect("[]".equals(PokemonDump.tagsJson(new JSONArray())), "no tags gives an empty list");
     }
 }

@@ -18,6 +18,7 @@ extern int pgrazor_hook(void*,void*,void**);
 #include "vgp_marker.h"
 #include "vgp_aux.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -36,6 +37,8 @@ extern int pgrazor_hook(void*,void*,void**);
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
 // auto_rocket.cpp (weak: a build without Auto Rocket has no session keeping its catches).
 extern "C" int pgr_auto_rocket_keeps_catches() __attribute__((weak));
+// map_catch.cpp: the encounter of a Pokemon the player held open on the map (thrown by hand). Weak: not in every build.
+extern "C" bool pgr_map_held_encounter(void* pokemon) __attribute__((weak));
 // map_catch.cpp: hands a confirmed catch to the transfer rules (1 handed off, 0 not yet, -1 kept).
 extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid) __attribute__((weak));
 
@@ -670,9 +673,24 @@ void step_scan(const TransportPermission& perm, int64_t now_ms) {
     const int64_t game_now_ms = adapter().read_game_time_ms();
     double dist_m = 0.0;
     size_t beyond = 0;
+    // A raid that ends before the cooldown does cannot be entered, so it is not worth walking to.
+    const int64_t min_remaining_ms = std::max(pgr_auto_raid::kDefaultMinRemainingRaidMs, perm.cooldown_ms);
     const int idx = pgr_auto_raid::select_nearest_raid(
         candidates, session.command, tracker, perm.latitude, perm.longitude, game_now_ms, &dist_m,
-        pgr_auto_raid::kDefaultMinRemainingRaidMs, now_ms, session.anchor_lat, session.anchor_lon, &beyond);
+        min_remaining_ms, now_ms, session.anchor_lat, session.anchor_lon, &beyond);
+    if (idx < 0 && perm.cooldown_ms > 0 &&
+        pgr_auto_raid::select_nearest_raid(
+            candidates, session.command, tracker, perm.latitude, perm.longitude, game_now_ms, nullptr,
+            pgr_auto_raid::kDefaultMinRemainingRaidMs, now_ms, session.anchor_lat, session.anchor_lon) >= 0) {
+        const std::string message = "Cooldown " + std::to_string((perm.cooldown_ms + 59999) / 60000) +
+                                    " min: raids here end sooner";
+        if (session.last_message != message) {
+            emit_status(session.command.token, "scanning", message, tracker.completed_raids);
+        } else {
+            maybe_emit_heartbeat(now_ms);
+        }
+        return;
+    }
 
     if (idx < 0 || static_cast<size_t>(idx) >= candidates.size()) {
         // The game only loads gyms around the player, so look again from the start point once
@@ -937,12 +955,16 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
+    // The window's flag only says that one of the raid's entry costs is Max Particles (item 1410, offered
+    // by Mega Enhanced raids). It does not describe the selected cost, so it must not veto a selected
+    // pass: the selected cost itself is checked (one allowed pass, held in the bag), and a Max Particle
+    // or any other cost is still refused there.
     if (pgr_auto_raid::verify_modal_selected_cost(
             session.command,
             session.pass_decision.expected_cost_kind,
             modal_cost,
             session.target.is_free,
-            coin_flag)) {
+            false)) {
         session.uncertain_action = true;
         adapter().confirm_modal_ticket(session.ticket_modal.get());
         session.lobby_entered_ms = now_ms;
@@ -950,7 +972,7 @@ void step_confirm_modal_pass(int64_t now_ms) {
         return;
     }
 
-    if (!coin_flag && session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
+    if (session.modal_cycle_attempts < kMaxPassCurrencyCycles) {
         ++session.modal_cycle_attempts;
         adapter().cycle_modal_currency(session.ticket_modal.get());
         return;
@@ -958,7 +980,8 @@ void step_confirm_modal_pass(int64_t now_ms) {
 
     adapter().dismiss_modal_ticket(session.ticket_modal.get());
     adapter().exit_raid_or_gym(session.approach_ui.get(), session.raid_state.get(), session.gym_root_state.get());
-    finish_session("error", "UseRaidTicketGuiController selected unauthorized or coin pass; aborted");
+    finish_session("error", coin_flag ? "The allowed raid pass could not be selected (raid also takes Max Particles); aborted"
+                                    : "The allowed raid pass could not be selected; aborted");
 }
 
 void step_lobby(int64_t now_ms) {
@@ -1041,6 +1064,15 @@ void step_lobby(int64_t now_ms) {
 
 void step_resolve(int64_t now_ms);
 
+// True when the raid was lost, and then it is already handled. Reading a loss closes its results
+// screen, so whoever reads one must act on it: the next poll finds nothing.
+bool take_raid_loss(int battle_status, int64_t now_ms) {
+    const bool timed_out = battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT;
+    if (!timed_out && battle_status != pgr_auto_raid::BATTLE_STATUS_DEFEAT) return false;
+    handle_raid_loss(timed_out ? "timed out" : "defeat", now_ms);
+    return true;
+}
+
 void step_battle(int64_t now_ms) {
     if (now_ms - session.stage_started_ms >= kBattleTimeoutMs) {
         finish_session("error", "Battle progress timed out; outcome not confirmed, so no retry was sent");
@@ -1057,7 +1089,7 @@ void step_battle(int64_t now_ms) {
     bool advanced = false;
     if (adapter().poll_resolve_state(session.resolve_ui, battle_status, advanced)) {
         transition_stage(RaidStage::Resolve, now_ms, "rewards", "Raid battle finished; resolving outcome");
-        step_resolve(now_ms);
+        if (!take_raid_loss(battle_status, now_ms)) step_resolve(now_ms);
         return;
     }
 
@@ -1118,12 +1150,7 @@ void step_resolve(int64_t now_ms) {
         return;
     }
 
-    if (battle_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT ||
-        battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
-        handle_raid_loss(battle_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT ? "timed out" : "defeat",
-                         now_ms);
-        return;
-    }
+    if (take_raid_loss(battle_status, now_ms)) return;
     if (advanced) {
         session.resolve_confirmed = true;
     }
@@ -1507,7 +1534,7 @@ bool map_pokemon_place(void* target,double& lat,double& lon){
 Root encounter_map_pokemon(){
     try{
         Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));if(!gui)return Root();
-        Root state(call_obj(gui.get(),"bvpr"));if(!state)return Root();
+        Root state(call_obj(gui.get(),"bvpx"));if(!state)return Root();
         return Root(call_obj(state.get(),"get_MapPokemon"));
     }catch(...){return Root();}
 }
@@ -1693,6 +1720,28 @@ extern "C" void pgr_encounter_record_map(void* target,void* pokemon){
     }catch(...){}
 }
 
+// catch_observers.cpp: Quick catch threw a ball, the Pokemon fled and the (sped-up) ball animation has
+// finished. Like Auto throw, close the encounter now instead of playing the game's run-away scene.
+// Raid/Rocket, Max and reward encounters keep the game's own ending.
+std::atomic<int64_t> quick_flee_ms{0};
+extern "C" void pgr_quick_catch_fled(){quick_flee_ms.store(clock_ms(),std::memory_order_release);}
+void step_quick_flee(){
+    const int64_t at=quick_flee_ms.exchange(0,std::memory_order_acq_rel);
+    if(!at||clock_ms()-at>2000)return;
+    Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+    if(!gui)return;
+    Root state(call_obj(gui.get(),"bvpx"));
+    if(!state||unbox_val<bool>(call_obj(state.get(),"get_IsRaidOrIncidentEncounter")))return;
+    Root pokemon(call_obj(state.get(),"get_MapPokemon"));
+    if(!pokemon||!unity_obj_alive(pokemon.get()))return;
+    const std::string kind=obj_class_name(pokemon.get());
+    if(kind=="QuestMapPokemon"||kind=="RaidMapPokemon"||kind.find("Max")!=std::string::npos)return;
+    int32_t result=read_enum_literal(resolve_class("Niantic.Holoholo.Encounter","EncounterResult"),"PokemonFled");
+    void* args[]={&result};
+    throw_event("quick-flee","Pokemon fled; encounter closed");
+    call_obj(state.get(),"EncounterStateComplete",1,args);
+}
+
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {
     if(busy||!tid||tid!=static_cast<uint64_t>(gettid())||(owner&&owner!=tid))return;
     struct Guard {Guard(){busy=true;}~Guard(){busy=false;}} guard;
@@ -1705,6 +1754,7 @@ void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bo
             boot_ready=true;
         }
         try{pump_catch_records(tid);}catch(...){if(!catch_records.empty())catch_records.erase(catch_records.begin());}
+        try{step_quick_flee();}catch(...){throw_event("quick-flee","Could not close the fled encounter; left to the game");}
         step_manual_throw(tid,raid_owns_game);
     } catch(const Failure& f){throw_block(f.where);}
     catch(...){throw_block("Unexpected native failure; no automatic retry");}

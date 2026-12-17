@@ -105,12 +105,12 @@ final class PokemonSpeciesDialog {
 
         Picker(Activity activity, String title, String noun, int max, java.util.function.Supplier<String> load,
                java.util.function.Consumer<String> save, Runnable onSaved, String emptyLabel, boolean raid, java.util.function.Consumer<AlertDialog> track) {
-            this.activity = activity; this.ui = MapTheme.wrap(activity); this.onSaved = onSaved;
+            this.activity = activity; this.ui = Theme.wrap(activity); this.onSaved = onSaved;
             this.title = title; this.noun = noun; this.max = max; this.load = load; this.save = save;
             this.emptyLabel = emptyLabel; this.raid = raid; this.track = track;
         }
 
-        private int dp(float v) { return MapTheme.dp(ui, v); }
+        private int dp(float v) { return Theme.dp(ui, v); }
 
         void open() {
             // Seed from the saved canonical list (already validated and bounded by Control).
@@ -189,8 +189,8 @@ final class PokemonSpeciesDialog {
             });
             if (track != null) track.accept(dialog);
             dialog.setOnShowListener(d -> {
-                MapTheme.style(body); MapTheme.styleButtons(dialog);
-                dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+                Theme.style(body); Theme.chrome(dialog);
+                Theme.card(dialog);
                 // Clear only empties the selection; the user can still Save or Cancel afterwards.
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                     selected.clear(); onSelectionChanged();
@@ -288,8 +288,8 @@ final class PokemonSpeciesDialog {
             categoryDialog = d;
             DialogLifecycle.bind(activity, d, () -> { if (categoryDialog == d) categoryDialog = null; });
             if (track != null) track.accept(d);
-            d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-                d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            d.setOnShowListener(x -> { Theme.chrome(d);
+                Theme.card(d); });
             d.show();
         }
 
@@ -331,8 +331,8 @@ final class PokemonSpeciesDialog {
             public View getView(int position, View convertView, ViewGroup parent) {
                 CheckBox cb = convertView instanceof CheckBox ? (CheckBox) convertView : new CheckBox(ui);
                 if (convertView == null) {
-                    cb.setTextColor(MapTheme.ink());
-                    cb.setButtonTintList(android.content.res.ColorStateList.valueOf(MapTheme.accent()));
+                    cb.setTextColor(Theme.ink());
+                    cb.setButtonTintList(android.content.res.ColorStateList.valueOf(Theme.accent()));
                     cb.setClickable(false); cb.setFocusable(false); // the row click owns the toggle
                     cb.setMinHeight(dp(48)); cb.setPadding(dp(8), dp(8), dp(8), dp(8));
                 }

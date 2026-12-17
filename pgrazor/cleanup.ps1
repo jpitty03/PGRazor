@@ -4,6 +4,8 @@ Prune obsolete generated APK replicas, retaining evidence and usable rollbacks.
 .DESCRIPTION
 Dry-run by default. -Apply deletes only planned top-level APK files under
 build/nonroot; reports, logs, screenshots, keys and nested directories remain.
+It also deletes ART compile sessions (build/art/<utc stamp>, ~400 MB each) that
+no retained run or rooted build report names; recent sessions are kept.
 Update build-retention.json pinnedRuns before replacing a current/rollback run.
 Use complete run directory names, not paths; keep old rollback pins until the
 replacement has passed device checks. Run again without -Apply to review changes.
@@ -162,6 +164,44 @@ foreach ($run in @($runs | Where-Object { -not $_.retained })) {
         }
     }
 }
+# ART compile sessions are scratch for one build: keep those a retained run (or any
+# rooted build) names in its report, recent ones, and any containing a link.
+$artSessions = @()
+$artRoot = Join-Path $build 'art'
+if (Test-Path -LiteralPath $artRoot -PathType Container) {
+    $artRoot = Assert-PlainPath $artRoot $project
+    $artKeep = @{}
+    $reports = @($runs | Where-Object { $_.retained } | ForEach-Object { Join-Path $_.path 'report.json' })
+    $rootedBuilds = Join-Path $build 'rooted'
+    if (Test-Path -LiteralPath $rootedBuilds -PathType Container) {
+        $reports += @(Get-ChildItem -LiteralPath $rootedBuilds -Directory | ForEach-Object { Join-Path $_.FullName 'report.json' })
+    }
+    foreach ($report in $reports) {
+        if (-not (Test-Path -LiteralPath $report -PathType Leaf)) { continue }
+        foreach ($match in [regex]::Matches((Get-Content -LiteralPath $report -Raw), 'build[\\/]+art[\\/]+(\d{8}-\d{6}-\d{6})')) {
+            $artKeep[$match.Groups[1].Value] = $true
+        }
+    }
+    foreach ($session in Get-ChildItem -LiteralPath $artRoot -Directory -Force) {
+        $checked = Assert-PlainPath $session.FullName $project
+        [long]$bytes = 0; $newest = $session.LastWriteTimeUtc; $linked = $false
+        foreach ($item in Get-ChildItem -LiteralPath $checked -Recurse -Force) {
+            if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $linked = $true }
+            if (-not $item.PSIsContainer) { $bytes += $item.Length }
+            if ($item.LastWriteTimeUtc -gt $newest) { $newest = $item.LastWriteTimeUtc }
+        }
+        $reason = $null
+        if ($session.Name -notmatch '^\d{8}-\d{6}-\d{6}$') { $reason = 'Unrecognized session name' }
+        elseif ($artKeep.ContainsKey($session.Name)) { $reason = 'Named by a retained build report' }
+        elseif ($linked) { $reason = 'Contains a reparse point' }
+        elseif ($newest -gt $cutoff) { $reason = "Modified within $MinAgeMinutes minutes" }
+        $artSessions += [pscustomobject]@{
+            session = $session.Name; path = $checked; bytes = $bytes; newestWriteUtc = $newest.ToString('o')
+            reason = [string]$reason
+            status = $(if ($null -ne $reason) { 'kept' } elseif ($Apply) { 'planned' } else { 'dry-run' }); error = $null
+        }
+    }
+}
 $receiptDirectory = Join-Path $build 'cleanup'
 if (-not (Test-Path -LiteralPath $receiptDirectory)) { $null = New-Item -ItemType Directory -Path $receiptDirectory }
 $null = Assert-PlainPath $receiptDirectory $project
@@ -172,9 +212,11 @@ $receipt = [ordered]@{
     keepLatest = $KeepLatest; minAgeMinutes = $MinAgeMinutes
     status = $(if ($Apply) { 'applying' } else { 'dry-run' })
     runs = $runs; files = $entries; deletedBytes = 0
+    artSessions = $artSessions; artDeletedBytes = 0
 }
 function Save-Receipt { $receipt | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $receiptPath -Encoding UTF8 }
 Save-Receipt
+$entry = $null; $art = $null
 if ($Apply) {
     try {
         foreach ($entry in $entries) {
@@ -200,14 +242,30 @@ if ($Apply) {
             $entry.status = 'deleted'; $receipt.deletedBytes += $entry.bytes
             Save-Receipt
         }
+        $entry = $null
+        foreach ($art in @($artSessions | Where-Object { $_.status -eq 'planned' })) {
+            if ((Get-FileHash -LiteralPath $retentionPath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $retentionHash) {
+                throw 'Retention pins changed during cleanup; rerun to review the new plan.'
+            }
+            $checked = Assert-PlainPath $art.path $project
+            if ((Get-Item -LiteralPath $checked).LastWriteTimeUtc -gt $cutoff) { $art.status = 'skipped-changed'; Save-Receipt; continue }
+            # Sessions holding a link were kept above; .NET's recursive delete never follows links anyway.
+            [IO.Directory]::Delete($checked, $true)
+            $art.status = 'deleted'; $receipt.artDeletedBytes += $art.bytes
+            Save-Receipt
+        }
         $receipt.status = 'complete'
     } catch {
         $receipt.status = 'stopped-on-error'
         if ($null -ne $entry) { $entry.status = 'error'; $entry.error = $_.Exception.Message }
+        elseif ($null -ne $art) { $art.status = 'error'; $art.error = $_.Exception.Message }
         throw
     } finally { Save-Receipt }
 }
 [long]$total = 0
 foreach ($entry in $entries) { $total += $entry.bytes }
 Write-Output ("{0}: {1} APK files; {2:N3} GiB selected; {3:N3} GiB deleted." -f $(if ($Apply) {'Applied'} else {'Dry run'}), $entries.Count, ($total/1GB), ($receipt.deletedBytes/1GB))
+[long]$artTotal = 0
+foreach ($art in @($artSessions | Where-Object { $_.status -ne 'kept' })) { $artTotal += $art.bytes }
+Write-Output ("ART compile sessions: {0} of {1} selected; {2:N3} GiB selected; {3:N3} GiB deleted." -f @($artSessions | Where-Object { $_.status -ne 'kept' }).Count, $artSessions.Count, ($artTotal/1GB), ($receipt.artDeletedBytes/1GB))
 Write-Output ("Protected {0} of {1} run directories. Receipt: {2}" -f @($runs | Where-Object retained).Count, $runs.Count, $receiptPath)

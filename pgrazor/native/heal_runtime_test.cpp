@@ -43,6 +43,7 @@ void *field_lookup(void *,const char *name){auto &f=fields[name];if(!f){
  if(n=="id_"){off=16;t="System.UInt64";}else if(n=="stamina_")off=24;else if(n=="maxStamina_")off=28;
  else if(n=="isEgg_"){off=32;t="System.Boolean";}else if(n=="deployedFortId_"){off=40;t="System.String";}
  else if(n=="deployedStationId_"){off=48;t="System.String";}else if(n=="pokemonId_")off=56;
+ else if(n=="isComponent_"){off=64;t="System.Boolean";}else if(n=="inEscrow_"){off=65;t="System.Boolean";}
  f.reset(new Field{n,t,off});}return f.get();}
 int field_flags(void *p){return static_cast<Field*>(p)->offset?0:0x8050;}
 void static_value(void *p,void *out){for(int i=0;i<6;i++)if(static_cast<Field*>(p)->name==kItemFields[i]){*static_cast<int*>(out)=i+1;return;}assert(false);}
@@ -115,6 +116,9 @@ void tests(){
  reset();a=mon(1,100);baseline();put(a,24,50);tick();now+=4000;assert(tick()==0&&sends==0);
  reset();a=mon(1,100);revive=false;baseline();put(a,24,0);tick();now+=4000;assert(tick()==0&&sends==0);
  reset();a=mon(1,100);baseline();put(a,24,0);assert(tick()==1&&sends==1&&(sent_item==5||sent_item==6));
+ // A fusion's stored component and a Pokemon held for a trade are never given items (the game refuses them).
+ reset();a=mon(1,100);put(a,64,true);baseline();put(a,24,0);tick();now+=4000;assert(tick()==0&&sends==0);
+ reset();a=mon(1,100);put(a,65,true);baseline();put(a,24,0);tick();now+=4000;assert(tick()==0&&sends==0);
  reset();a=mon(1,100);baseline();put(a,24,20);for(int &v:stock_count)v=0;tick();now+=4000;assert(tick()==0&&sends==0);
  // Disabling either permission during a managed lookup must prevent the item side effect.
  for(int i=0;i<2;i++){reset();a=mon(1,100);baseline();put(a,24,20);lookup_callback=[i](){if(i)enabled=false;else permission=false;};tick();assert(sends==0);}

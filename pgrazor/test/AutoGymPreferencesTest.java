@@ -26,7 +26,7 @@ public final class AutoGymPreferencesTest {
 
         AutoGymPreferences set = new AutoGymPreferences();
         set.radiusM = 5000; set.maxGyms = 12; set.walk = false; set.deploy = false;
-        Properties saved = new Properties(); set.write(saved); eq(4, saved.size());
+        Properties saved = new Properties(); set.write(saved); eq(5, saved.size());
         AutoGymPreferences back = new AutoGymPreferences(); back.read(saved);
         eq(5000, back.radiusM); eq(12, back.maxGyms); eq(false, back.walk); eq(false, back.deploy);
 

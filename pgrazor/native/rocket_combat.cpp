@@ -22,6 +22,7 @@
 //     frames) stays nonzero while any frame runs.
 
 #include "rocket_combat.h"
+#include "smart_battle.h"
 #include "rocket_actions.h"  // feature 20 policy table, reused internally (never its JS controller)
 
 #include <atomic>
@@ -523,33 +524,57 @@ void vnext_tick(uint64_t tid, uint64_t epoch, uint32_t mask, uint64_t ticket) {
   if (stale(epoch) || !g_vui_handle) return;
   if (blocked) { gate(PGR_RC_GATE_VN_BLOCKED); return; }
 
+  // Charged attack: every live button with whether it can be pressed now. With Smart battling on,
+  // battle_tactics.h picks (bait shields, finish with fast attacks, ...); else the first ready one.
   if (mask & 2u) {
-    for (uint32_t i = 0; i < g_charge_count; ++i) {
+    Root held[8];
+    void *objs[8] = {nullptr};
+    bool ready[8] = {false};
+    int held_n = 0, first_ready = -1;
+    for (uint32_t i = 0; i < g_charge_count && held_n < 8; ++i) {
       if (stale(epoch)) return;
       if (i >= g_charge_count) break;
       void *candidate=gc_target(g_charges[i]);if(stale(epoch))return;
-      Root c;c.acquire(candidate,&err);if(stale(epoch))return;if(err){fault(tid);return;}
+      Root &c=held[held_n];c.acquire(candidate,&err);if(stale(epoch))return;if(err){fault(tid);return;}
       bool calive = m_is_alive(c.target(), &err);
-      bool charged = !err && calive && invoke_bool(g_cfg.vm_charged, c.target(), nullptr, &err);
+      if (err) { if(!stale(epoch))fault(tid); return; }
+      if (stale(epoch)) return;
+      if (!calive) continue;
+      bool charged = invoke_bool(g_cfg.vm_charged, c.target(), nullptr, &err);
       bool cvis = !err && charged && invoke_bool(g_cfg.vm_visible, c.target(), nullptr, &err);
       if (err) { if(!stale(epoch))fault(tid); return; }
       if (stale(epoch)) return;
-      if (!calive || !charged || !cvis) continue;
-      void *button = read_ref(c.target(), g_cfg.vf_button);
-      if (!button) continue;
-      Root b; b.acquire(button, &err);if(stale(epoch))return;if(err){fault(tid);return;}
-      bool balive = m_is_alive(b.target(), &err);
-      bool binter = !err && balive && invoke_bool(g_cfg.m_interactable, b.target(), nullptr, &err);
-      if (err) { if(!stale(epoch))fault(tid); return; }
+      bool can_press = charged && cvis;
+      if (can_press) {
+        void *button = read_ref(c.target(), g_cfg.vf_button);
+        can_press = button != nullptr;
+        if (can_press) {
+          Root b; b.acquire(button, &err);if(stale(epoch))return;if(err){fault(tid);return;}
+          bool balive = m_is_alive(b.target(), &err);
+          bool binter = !err && balive && invoke_bool(g_cfg.m_interactable, b.target(), nullptr, &err);
+          if (err) { if(!stale(epoch))fault(tid); return; }
+          if (stale(epoch)) return;
+          can_press = balive && binter;
+        }
+      }
+      objs[held_n] = c.target(); ready[held_n] = can_press;
+      if (can_press && first_ready < 0) first_ready = held_n;
+      ++held_n;
+    }
+    if (first_ready >= 0) {
+      int pick = pgr_smart_battle_pick_charge(objs, ready, held_n, PGR_TACTICS_ROCKET);
       if (stale(epoch)) return;
-      if (!balive || !binter) continue;
-      void *target = c.target();  // final lookup (c is rooted -> current)
-      if (!target || !final_ok(epoch)) return;
-      if (!pol_claim(ticket, PGR_ROCKET_VNEXT_CHARGE, tid)) return;
-      invoke(g_cfg.vm_charge, target, nullptr, &err);
-      if (err) { if(!stale(epoch))fault(tid); return; }
-      emit_action(PGR_RC_ACT_CHARGED, 2);  // bit1: vNext path
-      return;
+      if (pick == -2 || pick >= held_n || (pick >= 0 && !ready[pick])) pick = first_ready;
+      if (pick >= 0) {
+        void *target = held[pick].target();  // final lookup (rooted -> current)
+        if (!target || !final_ok(epoch)) return;
+        if (!pol_claim(ticket, PGR_ROCKET_VNEXT_CHARGE, tid)) return;
+        invoke(g_cfg.vm_charge, target, nullptr, &err);
+        if (err) { if(!stale(epoch))fault(tid); return; }
+        emit_action(PGR_RC_ACT_CHARGED, 2);  // bit1: vNext path
+        return;
+      }
+      // pick == -1: keep fast attacking for now.
     }
   }
 
@@ -585,6 +610,21 @@ void vnext_tick(uint64_t tid, uint64_t epoch, uint32_t mask, uint64_t ticket) {
   }
 }
 
+// With Smart battling on, a shield prompt that battle_tactics.h says to let through is answered once:
+// nothing is pressed and the hit lands. Unknown (or Smart battling off): the shield is used, as before.
+bool shield_declined(void *modal, uint64_t epoch) {
+  void *objs[8] = {nullptr};
+  int n = 0;
+  for (uint32_t i = 0; i < g_charge_count && n < 8; ++i)
+    if (void *o = gc_target(g_charges[i])) objs[n++] = o;
+  if (!n) return false;
+  const int verdict = pgr_smart_battle_shield(objs, n, read_s32(modal, g_cfg.f_shields), PGR_TACTICS_ROCKET);
+  if (stale(epoch)) return true;
+  if (verdict != 0) return false;
+  g_shield_used = true;  // this prompt is decided
+  return true;
+}
+
 void tick_body(uint64_t tid, uint64_t now) {
   const uint32_t mask = g_mask.load(std::memory_order_acquire);
   const uint64_t lease = g_lease_until_ms.load(std::memory_order_acquire);
@@ -616,7 +656,7 @@ void tick_body(uint64_t tid, uint64_t now) {
       if (cs == PGR_RC_CLOSED_STATE) {
         drop_shield(tid);
       } else if ((mask & 4u) && !g_shield_used && cs == g_cfg.state_open &&
-                 read_s32(gui, g_cfg.f_shields) > 0) {
+                 read_s32(gui, g_cfg.f_shields) > 0 && !shield_declined(gui, epoch)) {
         void *button = read_ref(gui, g_cfg.f_button);
         if (button) {
           Root b; b.acquire(button, &err); if (err) { if(!stale(epoch))fault(tid); return; }

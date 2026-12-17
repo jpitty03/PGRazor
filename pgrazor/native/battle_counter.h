@@ -44,6 +44,7 @@ struct Move {
     double seconds = 1;
     double energy = 0;  // Fast move: energy gained. Charged move: energy spent, as a positive number.
     bool known = false;
+    bool charged = false;  // spends energy (a charged attack)
 };
 
 struct Fighter {

@@ -6,8 +6,9 @@ public final class SmartCatchPreferencesTest {
     static void reject(Runnable action){checks++;try{action.run();}catch(IllegalArgumentException expected){return;}throw new AssertionError("Accepted invalid input");}
     public static void main(String[] args){
         SmartCatchPreferences p=new SmartCatchPreferences();
-        String defaults="5;0;1;;1;1500;30;3;1;0;75;;;0";
+        String defaults="5;1;1;;1;1500;30;3;1;0;75;;;0";
         eq(defaults,p.config());
+        {Properties off=new Properties();off.setProperty("smartCatchEnabled","false");p.read(off);eq(true,p.enabled());reject(()->p.set("Enabled","false"));p.read(new Properties());}
         eq(false,p.spinGyms());
         eq(true,p.premium());eq(true,p.premiumIv());eq(true,p.premiumRare());
         p.set("PremiumRare","false");eq(false,p.premiumRare());eq(true,p.premium());eq(true,p.premiumIv());
@@ -42,7 +43,7 @@ public final class SmartCatchPreferencesTest {
         p.set("CatchSpecies"," 415,415 ");eq("415",p.catchSpecies());eq("5;1;3;708,701;0;10000;50;0;0;1;85;1,25,2000;415;0",p.config());
         p.set("CatchSpecies","");eq("",p.catchSpecies());p.set("CatchSpecies","415,25");eq("5;1;3;708,701;0;10000;50;0;0;1;85;1,25,2000;25,415;0",p.config());
         Properties saved=new Properties();p.write(saved);eq(19,saved.size());eq("false",saved.getProperty("smartCatchBackgroundOnly"));p.set("BackgroundOnly","true");eq(true,p.backgroundOnly());p.set("BackgroundOnly","false");eq("false",saved.getProperty("smartCatchShinyOnly"));p.set("ShinyOnly","true");eq(true,p.shinyOnly());try{p.set("ShinyOnly","yes");throw new AssertionError("shiny-only yes accepted");}catch(IllegalArgumentException expected){}eq(true,p.shinyOnly());p.set("ShinyOnly","false");eq("0",saved.getProperty("smartCatchSpeed"));
-        p.set("Speed","2");eq(2,p.speed());p.set("Speed","4");eq(4,p.speed());try{p.set("Speed","5");throw new AssertionError("speed 5 accepted");}catch(IllegalArgumentException expected){}eq(4,p.speed());p.set("Speed","0");eq("25,415",saved.getProperty("smartCatchCatchSpecies"));
+        p.set("Speed","2");eq(2,p.speed());p.set("Speed","4");eq(4,p.speed());p.set("Speed","5");eq(5,p.speed());try{p.set("Speed","6");throw new AssertionError("speed 6 accepted");}catch(IllegalArgumentException expected){}eq(5,p.speed());p.set("Speed","0");eq("25,415",saved.getProperty("smartCatchCatchSpecies"));
         SmartCatchPreferences restored=new SmartCatchPreferences();restored.read(saved);eq(p.config(),restored.config());eq(true,restored.spinGyms());
         Properties legacy=new Properties();legacy.setProperty("gymAutomationSpin","true");
         restored.read(legacy);eq(true,restored.spinGyms());

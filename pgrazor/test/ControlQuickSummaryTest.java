@@ -34,6 +34,8 @@ public final class ControlQuickSummaryTest {
         Control.setAutoTransferEnabled(false);
         check(!Control.autoTransferAllowed(),"Main master off blocks background transfer even with Keep All");
         Control.setTransferKeepAll(false);
+        Control.setTransferOverlayEnabled(true);Control.setTransferKeepAll(true);Control.setTransferOverlayEnabled(false);
+        check(!Control.transferKeepAll(),"Hiding the Keep all button turns Keep all off");
         check(!Control.autoTransferAllowed(),"Overlay cannot enable the main transfer master");
         foreground(false);
         check(!Control.quickSummaryAllowed() && Control.quickSummaryEnabled(),"Background suspends permission without changing intent");

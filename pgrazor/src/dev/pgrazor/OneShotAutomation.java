@@ -31,17 +31,22 @@ public final class OneShotAutomation {
         return incenseMessage+" · "+(seconds/60)+":"+String.format(java.util.Locale.US,"%02d",seconds%60)+" remaining";
     }
     public static synchronized String remoteFeedStatus(){return remoteMessage;}
-    private static void ready(){
+    private static void ready(){ready(false);}
+    /** forDailies: EZ Button Dailies itself starts the walk as its incense step. */
+    private static void ready(boolean forDailies){
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running())throw new IllegalStateException("Finish or stop the current automation first.");
+        if((!forDailies&&EzDailies.running())||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||incense||remote||BatchEvolutionSettings.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running())throw new IllegalStateException("Finish or stop the current automation first.");
     }
     public static synchronized void startIncense(double heading){startIncense(heading,15);}
     /** Walks a straight line at 10.5 km/h for 15 or 30 minutes (30 for events that double the incense). */
-    public static synchronized void startIncense(double heading,int minutes){
-        if(minutes!=15&&minutes!=30)throw new IllegalArgumentException("A session is 15 or 30 minutes.");
+    public static synchronized void startIncense(double heading,int minutes){startIncense(heading,minutes,false);}
+    /** EZ Button Dailies' incense step: the incense is already active and lasts `minutes` (from the game). */
+    public static synchronized void startDailiesIncense(double heading,int minutes){startIncense(heading,minutes,true);}
+    private static void startIncense(double heading,int minutes,boolean forDailies){
+        if(forDailies?minutes<1||minutes>60:minutes!=15&&minutes!=30)throw new IllegalArgumentException(forDailies?"A session is 1 to 60 minutes.":"A session is 15 or 30 minutes.");
         if(!Double.isFinite(heading)||heading<0||heading>=360)throw new IllegalArgumentException("Heading must be 0–359 degrees.");
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
-        ready();
+        ready(forDailies);
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop your current walk or Route first.");
         double lat=Math.toRadians(Control.currentLatitude()),lon=Math.toRadians(Control.currentLongitude());
         double b=Math.toRadians(heading),meters=10500.0*minutes/60,d=meters/6371008.8;
@@ -64,7 +69,7 @@ public final class OneShotAutomation {
     public static synchronized void startRemoteFeed(int n,int r,boolean p,int pr){
         if(n<0||r<0||pr<0||n>1000||r>1000||pr>1000)throw new IllegalArgumentException("Reserves must be 0–1000.");
         ready();
-        if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and VGP+ gym spinning before starting this batch.");
+        if(GymAutomationSettings.running()||SmartCatchSettings.gymSpinActive())throw new IllegalStateException("Stop Gym automation and Autopilot gym spinning before starting this batch.");
         token++;nanab=n;razz=r;pinap=p;pinapReserve=pr;remote=true;remoteDeadline=SystemClock.elapsedRealtime()+1800000;
         remoteMessage="Finding your deployed defenders";
     }
@@ -95,7 +100,7 @@ public final class OneShotAutomation {
                 incenseMessage=data.optString("message","Encounter opening requested");
             }else if(incense&&"incense-bird".equals(kind)){
                 Control.setVgpEnabled(false);
-                finishIncense("Galarian bird found! Walking and VGP stopped. Handle the encounter manually.",true);
+                finishIncense("Galarian bird found! Walking and Autopilot stopped. Handle the encounter manually.",true);
                 notifyBird();
             }else if(incense&&"incense-session".equals(kind)){
                 if("error".equals(data.optString("phase"))){Control.setVgpEnabled(false);finishIncense(data.optString("message","Observer unavailable"),true);}
@@ -107,7 +112,7 @@ public final class OneShotAutomation {
         new android.os.Handler(android.os.Looper.getMainLooper()).post(()->{
             android.app.Activity activity=Control.accountActivity();
             if(activity==null||activity.isFinishing())return;
-            if(!Control.overlaysHidden())android.widget.Toast.makeText(activity,"Galarian bird found — walking and VGP stopped",android.widget.Toast.LENGTH_LONG).show();
+            if(!Control.overlaysHidden())android.widget.Toast.makeText(activity,"Galarian bird found — walking and Autopilot stopped",android.widget.Toast.LENGTH_LONG).show();
             try{
                 final android.media.ToneGenerator tone=new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION,90);
                 tone.startTone(android.media.ToneGenerator.TONE_PROP_BEEP2,1000);
