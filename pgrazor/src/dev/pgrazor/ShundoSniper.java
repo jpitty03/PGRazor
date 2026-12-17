@@ -427,6 +427,7 @@ public final class ShundoSniper {
     // Under LOCK: forget the spawn in progress and every timer, as a fresh start does.
     private static void resetRunLocked() {
         dark = false; readinessWait = "";
+        holding = go = heldShiny = heldBackground = false; targetSince = 0;
         target = null; teleporting = false; candidates.clear(); nextPick = nextLive = nextPogo = nextMoonani = nextShared = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
         startLat = startLon = Double.NaN; startAt = 0;
     }
@@ -1054,9 +1055,9 @@ public final class ShundoSniper {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         // Experimental, and it teleports and catches far more than a player could: say so before anything else.
         TextView warning = new TextView(ui);
         warning.setText("Experimental. Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.");
@@ -1094,7 +1095,7 @@ public final class ShundoSniper {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Min IV")
                 .setNegativeButton("Cancel", null).create(), MIN_IV_LABELS, i -> setMinIv(MIN_IVS[i], () -> minIvButton.setText(minIvLabel())));
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         CheckBox allBox = new CheckBox(ui); allBox.setText("Catch non-shiny too (needed for Zorua)");
@@ -1115,7 +1116,7 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "teleport gap " + GAPS[i] + " s");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         android.widget.Button maxKmButton = new android.widget.Button(ui); maxKmButton.setAllCaps(false);
@@ -1126,7 +1127,7 @@ public final class ShundoSniper {
                     setMaxKm(MAX_KMS[i]); maxKmButton.setText(maxKmLabel());
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         android.widget.Button extraButton = new android.widget.Button(ui); extraButton.setAllCaps(false);
@@ -1141,7 +1142,7 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "extra wait " + EXTRA_MINS[i] + " min");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         android.widget.Button liveIntervalButton = new android.widget.Button(ui); liveIntervalButton.setAllCaps(false);
@@ -1158,7 +1159,7 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "livepokemap refresh " + chosen + " s");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         TextView state = new TextView(ui); state.setText(statusText()); state.setPadding(0, pad / 2, 0, 0); body.addView(state);
@@ -1190,9 +1191,9 @@ public final class ShundoSniper {
         };
         DialogLifecycle.bind(activity, dialog, () -> main.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            warning.setTextColor(MapTheme.dark() ? android.graphics.Color.rgb(255, 196, 87) : android.graphics.Color.rgb(150, 90, 0));
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            warning.setTextColor(Theme.warn());
+            Theme.card(dialog);
             main.post(refresh);
         });
         dialog.show();
