@@ -4,3 +4,7 @@
 // validates the pointer-sized GC handle ABI. Observe the top UI and main menu only;
 // never change the game's menu or automation state.
 void pgr_menu_visibility_tick(uint64_t now_ms);
+// How long (ms, CLOCK_BOOTTIME) the map controls have been on top with no screen over them (toasts
+// allowed), as of the last sample: 0 while anything else is on top or the sample is over 1 s old,
+// -1 when this observer is unsupported. Unity thread only.
+int64_t pgr_menu_map_clear_ms();
