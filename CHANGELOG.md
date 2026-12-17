@@ -29,6 +29,11 @@
 - **Menus and dialogs:** One look everywhere: centred titles, rounded cards, side-by-side buttons that are no longer cut off at the bottom, and the Settings toggle. Dialogs open more smoothly.
 - **Automation:** Tasks are shown in two columns.
 
+### Contributors
+
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for smoother dialogs ([#50](https://github.com/jpitty03/PGRazor/pull/50)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for the Gym list ([#78](https://github.com/jpitty03/PGRazor/pull/78)).
+
 ## v0.3.25
 
 [Full release notes](docs/releases/v0.3.25.md)

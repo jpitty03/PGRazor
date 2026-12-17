@@ -543,7 +543,7 @@ bool read_candy(int family,int &candy,int &xl){
   int f=family;void *args[]={&f};
   const int c=unbox<int>(call(player,"GetCandyCountForPokemonFamily",1,args));
   const int x=unbox<int>(call(player,"GetXlCandyCountForPokemonFamily",1,args));
-  require(c>=0&&c<100000000&&x>=0&&x<100000000,"candy count");
+  require(c>=0&&c<10000000&&x>=0&&x<10000000,"candy count");
   candy_cache={family,c,x,now};candy_failures=0;candy=c;xl=x;
   if(!candy_announced){candy_announced=true;status("candy","Candy row ready");}
   return true;
