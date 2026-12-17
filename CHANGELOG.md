@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **My gym defenders** (Battles > Gyms): See time in each gym and estimated coins on return.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)
