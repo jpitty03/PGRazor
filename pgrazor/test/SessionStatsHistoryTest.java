@@ -125,6 +125,16 @@ public final class SessionStatsHistoryTest {
         check(est.refreshAt == tBase + 60 * MIN + SessionStatsHistory.DAY_MS, "exact refreshAt after 100 oldest spins age out: " + est.refreshAt);
         check(est.partialHistory, "short history marked partial");
 
+        // Native catch_dust tracks Stardust immediately even while balance is -1 or stale, and reconciles cleanly when balance catches up.
+        SessionStatsHistory cd = new SessionStatsHistory();
+        check(cd.record(T0, v(10_000, 10, 10, 5, 1.0, 0, 50_000), 0), "initial sample");
+        check(cd.record(T0 + MIN, v(11_000, 15, 15, 6, 1.1, 0, 50_000), 750), "catch_dust while wallet balance stale");
+        near(750, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "catch_dust credited immediately");
+        check(cd.record(T0 + 2 * MIN, v(11_200, 15, 15, 6, 1.1, 0, 50_750), 750), "delayed wallet balance catches up");
+        near(750, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "no double-counting when wallet sync arrives");
+        check(cd.record(T0 + 3 * MIN, v(11_500, 16, 16, 6, 1.1, 1, 52_050), 850), "new catch plus egg hatch dust");
+        near(2050, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "catch + extra wallet gain both counted accurately");
+
         System.out.println("SessionStatsHistory: " + checks + " checks passed");
     }
 }

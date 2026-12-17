@@ -49,6 +49,7 @@ final class ScreenBlankOverlay {
     private long sessionActivatedAtMs;
     private long baselineAtMs;
     private double[] baselineValues;
+    private double baselineDustBalance = -1.0;
     private boolean pendingBaseline;
 
     private final Runnable refreshTick = this::updateDisplayAndSchedule;
@@ -78,6 +79,7 @@ final class ScreenBlankOverlay {
         sessionActivatedAtMs = nowMs;
         baselineAtMs = SessionStats.latestTime();
         baselineValues = SessionStats.snapshotLatest();
+        baselineDustBalance = SessionStats.latestBalance();
         pendingBaseline = (baselineValues == null || baselineAtMs <= 0L);
     }
 
@@ -274,8 +276,13 @@ final class ScreenBlankOverlay {
             if (snap != null && latestAt > 0L) {
                 baselineAtMs = latestAt;
                 baselineValues = snap;
+                baselineDustBalance = SessionStats.latestBalance();
                 pendingBaseline = false;
             }
+        }
+        double currentDustBalance = SessionStats.latestBalance();
+        if (baselineDustBalance < 0.0 && currentDustBalance >= 0.0) {
+            baselineDustBalance = currentDustBalance;
         }
         if (pendingBaseline || baselineValues == null) {
             setStatValues("—", "—", "—", "—", "—");
@@ -288,6 +295,7 @@ final class ScreenBlankOverlay {
             if (snap != null && latestAt > 0L) {
                 baselineAtMs = latestAt;
                 baselineValues = snap;
+                baselineDustBalance = currentDustBalance;
                 change = SessionStats.since(baselineAtMs, baselineValues);
             }
         }
@@ -296,7 +304,11 @@ final class ScreenBlankOverlay {
             return;
         }
         long xp = Math.max(0L, Math.round(change.get(SessionStatsHistory.XP)));
-        long dust = Math.max(0L, Math.round(change.get(SessionStatsHistory.DUST)));
+        long dustEarned = Math.max(0L, Math.round(change.get(SessionStatsHistory.DUST)));
+        long netDust = (baselineDustBalance >= 0.0 && currentDustBalance >= 0.0)
+                ? Math.max(0L, Math.round(currentDustBalance - baselineDustBalance))
+                : 0L;
+        long dust = Math.max(dustEarned, netDust);
         long caught = Math.max(0L, Math.round(change.get(SessionStatsHistory.CAUGHT)));
         long stops = Math.max(0L, Math.round(change.get(SessionStatsHistory.STOPS)));
         double km = Math.max(0.0, change.get(SessionStatsHistory.KM));
@@ -340,6 +352,8 @@ final class ScreenBlankOverlay {
         caughtVal = null;
         stopsVal = null;
         kmVal = null;
+        baselineValues = null;
+        baselineDustBalance = -1.0;
         statusView = null;
         if (d != null && d.isShowing()) {
             try { d.dismiss(); }
