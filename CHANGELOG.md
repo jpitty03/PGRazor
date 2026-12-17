@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### New features
+
+- **PokéStop Spin Manager & cooldown routine** (Automation > One-shot tasks & Quick menu > Automation): Track PokéStops spun in a rolling 24-hour window (`1h / 6h / 12h / 24h` log), pause spinning (and optionally Pokémon catching or manual Quick spin / Area spin) at a configurable spin limit (default `1,150`), and resume automatically once a configured roll-forward batch (default `100`, e.g., down to `1,050`) and any minimum wait expire. Waits for any active cooldown battle (Auto-Raid, Auto Rocket, Auto Max, Auto Gym) to finish completely before resuming PokéStop spins, and lets you toggle the on-screen 24h PokéStop counter directly from the manager.
+- **PokéStop spin counter** (Location & Map, Automation > PokéStop Spin Manager, Settings header): Shows your rolling 24-hour PokéStop count alongside the PGRazor title (`PokéStops` out of your configured limit or 1,200) and on an optional draggable map badge with active spin cooldown remaining time.
+- **Session stats Reset** (Settings > Session stats): Added a **Reset** action on the Last hour card to measure gains from a chosen moment without erasing the rolling history, with a **Rolling** toggle to return to the rolling 1-hour view.
+- **Matte black screen (AMOLED)** (Display & Performance > Matte black screen (AMOLED)): Optional Always-On-Display-style pure-black blackout mode with an optional draggable icon-only button on the game screen. Displays the current time, day/date, live current-session stats measured since activating the matte black screen (`XP`, stardust, catches, PokéStops, `km`, elapsed time), and a **Return to game** button while lowering native 3D render load to reduce heat while charging.
+
 ## v0.3.26
 
 [Full release notes](docs/releases/v0.3.26.md)

@@ -365,7 +365,7 @@ public final class AutoWalkDialog {
     }
 
     /** Null means a parse error or an explicit error snapshot; an empty array means no points yet. */
-    private static double[][] parse(String snapshot) {
+    static double[][] parse(String snapshot) {
         try {
             JSONObject root = new JSONObject(snapshot);
             if (root.has("error")) return null;

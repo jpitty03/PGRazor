@@ -88,6 +88,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | --- | --- |
 | Motion, routes, ABI, projection, location state, camera steering/heading | `build.py --test-only` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
+| Rolling 24h spin limits, cooldown state machine, stats history/reset baseline | `test/test_spin_cooldown_java.py`, `test/test_session_stats_history_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
 | Feed parsing/filtering and settings backup rules | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |

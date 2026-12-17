@@ -16,7 +16,10 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+**Unreleased:**
+- In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+- In **Automation → PokéStop Spin Manager** (and Quick menu → **Automation**), track rolling 24-hour PokéStop spins (`1h / 6h / 12h / 24h`), pause spinning at a configurable limit (default `1,150`) until your roll-forward batch clears (default `100`, resuming at `1,050`) and/or a minimum wait expires, toggle the on-screen PokéStop counter, and run cooldown activities (catching, Auto-walk as usual, Auto-Raid, Auto Max, Auto Team GO Rocket, Auto Gym, Routes, Nearby Power Spots), completing any active battle before PokéStop spinning resumes.
+- In **Display & Performance → Matte black screen (AMOLED)**, optionally show a draggable matte-black crescent icon on the screen (or tap **Turn screen matte black now**) to open a pure-black AMOLED clock showing time, day/date, live current-session stats since activation, and a **Return to game** button while lowering rendering load during charging.
 
 ## Install
 

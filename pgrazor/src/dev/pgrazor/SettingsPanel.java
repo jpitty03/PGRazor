@@ -77,9 +77,10 @@ final class SettingsPanel {
     private Button evolveTransferStages, evolveTransferMaxCandy, evolveTransferMode, evolveTransferList;
     // Boolean settings use proper switches.
     private Switch skipTeleportSwitch;
-    private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
+    private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spinCounterSwitch, spinOverlaySwitch, spawnSwitch, autoTransferSwitch,
         quickSpinSwitch, bulkTransferSwitch, radiusSpinSwitch, showRewardsSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
-        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch;
+        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch, screenBlankSwitch, screenBlankOverlaySwitch;
+    private Button screenBlankNowBtn, spinCooldownBtn;
     private Button autoBallTarget, berryPriority, areaCatch;
     // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
     private LinearLayout transferKeepIvRow;
@@ -350,7 +351,7 @@ final class SettingsPanel {
         home.setVisibility(index<0?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
         searchBar.setVisibility(index<0?View.VISIBLE:View.GONE);
-        set(title,index<0?EncounterCounter.title():pageTitles.get(index));
+        set(title,index<0?SpinCounter.headerTitle():pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
         // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
         themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
@@ -577,6 +578,12 @@ final class SettingsPanel {
         encounterOverlaySwitch = switchRow(encounters, "Show the count on the map"); encounterOverlaySwitch.setChecked(Control.encounterOverlay());
         encounterOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterOverlay())return; Control.setEncounterOverlay(encounterOverlaySwitch.isChecked()); host.refresh(); });
         caption(encounters, "Pokémon this account has encountered in the last 24 hours, shown next to the PGRazor title: the game's own count, the same as Seen in Session stats. Every encounter counts, including raids, research, lures, Rocket battles and play on other devices. Until PGRazor has run for 24 hours it counts from when it started.");
+        LinearLayout spins = group(loc, "PokéStop spin counter");
+        spinCounterSwitch = switchRow(spins, "Count 24h PokéStop spins"); spinCounterSwitch.setChecked(Control.spinCounter());
+        spinCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinCounter())return; Control.setSpinCounter(spinCounterSwitch.isChecked()); host.refresh(); });
+        spinOverlaySwitch = switchRow(spins, "Show spin count on the map"); spinOverlaySwitch.setChecked(Control.spinOverlay());
+        spinOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinOverlay())return; Control.setSpinOverlay(spinOverlaySwitch.isChecked()); host.refresh(); });
+        caption(spins, "PokéStops spun by this account in the rolling last 24 hours, shown next to the PGRazor title and on the map as PokéStops: X / Y. Reads the game's own PokéStop counter, so it includes manual play and play on other devices.");
     }
 
     private void buildCatchingPage() {
@@ -832,6 +839,8 @@ final class SettingsPanel {
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
         vgpStatus=caption(vgpC,Control.vgpStatus());
         smartRefresh=SmartCatchSettings.populate(activity,vgpC);
+        spinCooldownBtn=button("PokéStop Spin Manager: OFF");vgpC.addView(spinCooldownBtn);
+        spinCooldownBtn.setOnClickListener(v->SpinCooldownUi.show(activity,host::refresh));
     }
 
     /** PokéStops, Routes, Items and Boosts: the end of the Catch & Collect page. */
@@ -1010,6 +1019,7 @@ final class SettingsPanel {
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
+        launch(tasks, "PokéStop Spin Manager", () -> SpinCooldownUi.show(activity, host::refresh));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
@@ -1043,6 +1053,15 @@ final class SettingsPanel {
         concealUsernameValue = button("Replacement name: " + Control.concealUsernameText()); look.addView(concealUsernameValue);
         concealUsernameValue.setOnClickListener(v -> editConcealUsernameText());
         concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
+
+        LinearLayout blank = group(page, "Matte black screen (AMOLED)");
+        screenBlankSwitch = switchRow(blank, "Matte black screen (AMOLED)"); screenBlankSwitch.setChecked(Control.screenBlankEnabled());
+        screenBlankSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.screenBlankEnabled()){ Control.setScreenBlankEnabled(checked); host.refresh(); } });
+        screenBlankOverlaySwitch = switchRow(blank, "Show matte black icon on screen"); screenBlankOverlaySwitch.setChecked(Control.screenBlankOverlay());
+        screenBlankOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.screenBlankOverlay()){ Control.setScreenBlankOverlay(checked); host.refresh(); } });
+        screenBlankNowBtn = button("Turn screen matte black now"); blank.addView(screenBlankNowBtn);
+        screenBlankNowBtn.setOnClickListener(v -> { Control.setScreenBlankActive(true); host.refresh(); });
+        caption(blank, "Pure-black AMOLED overlay showing current time, day, live session stats since activation, and a Return to game button while reducing render load so your phone stays cooler while charging.");
 
         LinearLayout battery = group(page, "Battery usage");
         caption(battery, "Lower graphics to save battery and keep the phone cooler. Each turns back to the game's own setting when switched off.");
@@ -1156,12 +1175,12 @@ final class SettingsPanel {
         summary(0,active("Spoofing",Control.desiredEnabled(),"Joystick",Control.joystickVisible(),"Idle walk",Control.idleWalking(),"Cooldown",Control.cooldownOverlay(),"Local time",Control.localTimeOverlay()));
         summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(2,active("Auto-transfer",Control.autoTransferEnabled(),"Evolve first",Control.autoTransferEnabled()&&Control.evolveTransferEnabled(),"IVs shown",Control.ivCatchMode()!=0||Control.ivOwnedMode()!=0||Control.storageIvMode()!=0));
-        summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
+        summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown(),"24h spin cooldown",SpinCooldownController.enabled()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
         summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
-        summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
+        summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":"")+(Control.screenBlankEnabled()?" · Matte black screen":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
     }
 
@@ -1457,6 +1476,9 @@ final class SettingsPanel {
         if(concealUsernameValue!=null)set(concealUsernameValue,"Replacement name: "+Control.concealUsernameText());if(concealUsernameValue!=null)concealUsernameValue.setEnabled(Control.concealUsername());
         routeGiftSwitch.setChecked(Control.routeGiftExchange());
         batteryResSwitch.setChecked(Control.batteryLowRes());batteryFpsSwitch.setChecked(Control.batteryFps20());batteryQualitySwitch.setChecked(Control.batteryLowQuality());proximityPocketSwitch.setChecked(Control.proximityPocketMode());
+        screenBlankSwitch.setChecked(Control.screenBlankEnabled());screenBlankOverlaySwitch.setChecked(Control.screenBlankOverlay());
+        SettingsUi.enabled(screenBlankOverlaySwitch,Control.screenBlankEnabled());
+        SettingsUi.enabled(screenBlankNowBtn,Control.screenBlankEnabled());
         status(cutsceneStatus,Control.cutsceneSkipStatus());
         refreshHealing();
         refreshSmartBattle();
@@ -1467,6 +1489,13 @@ final class SettingsPanel {
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
         SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
         SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());smartRefresh.run();
+        if(spinCooldownBtn!=null){
+            if(SpinCooldownController.isCoolingDown())set(spinCooldownBtn,"PokéStop Spin Manager: Cooldown ("+SpinCooldownController.shortRemaining()+")");
+            else if(SpinCooldownController.enabled())set(spinCooldownBtn,"PokéStop Spin Manager: ON ("+String.format(Locale.US,"%,d",SpinCooldownController.preferences().limit)+")");
+            else set(spinCooldownBtn,"PokéStop Spin Manager: OFF");
+        }
+        SettingsUi.enabled(screenBlankOverlaySwitch,Control.screenBlankEnabled());
+        SettingsUi.enabled(screenBlankNowBtn,Control.screenBlankEnabled());
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
@@ -1621,7 +1650,9 @@ final class SettingsPanel {
         skipTeleportSwitch.setChecked(Control.skipTeleportConfirm());
         encounterCounterSwitch.setChecked(Control.encounterCounter());encounterOverlaySwitch.setChecked(Control.encounterOverlay());
         SettingsUi.enabled(encounterOverlaySwitch,Control.encounterCounter());
-        if(current<0)set(title,EncounterCounter.title());
+        spinCounterSwitch.setChecked(Control.spinCounter());spinOverlaySwitch.setChecked(Control.spinOverlay());
+        SettingsUi.enabled(spinOverlaySwitch,Control.spinCounter());
+        if(current<0)set(title,SpinCounter.headerTitle());
     }
 
     // Indexed by IV mode: 0 off, 1 level and attack/defense/stamina, 2 level and percent, 3 all three.

@@ -44,11 +44,12 @@ public final class Pad {
     private NearbyOverlay nearbyOverlay;
     // Shiny Scanner: the latest shiny found, shown on the map until it expires or is tapped away; drag to move it.
     private TextView shinyBadge,shinyMark;private ShinyGate.Layer nonShinyMarks;private AreaRing.Layer areaRing;private TextView rewardsPill;private OverlayDrag shinyDrag;private AlertDialog shinyPopup;
-    // Encounter counter badge (optional): this account's encounters in the last 24 hours; drag to move it.
-    private TextView encounterBadge;private OverlayDrag encounterDrag;
+    // Encounter and spin counter badges plus the icon-only AMOLED matte-black screen trigger; drag to move each.
+    private TextView encounterBadge, spinBadge;private MatteBlackButton screenBlankBtn;private OverlayDrag encounterDrag, spinDrag, screenBlankDrag;
     // Shiny Sniper's black screen: above the game, below PGRazor's overlays. Its hint fades after a few s.
     private FrameLayout blackScreen;private TextView blackHint;private boolean blackShown;
     private final ProximityPocketMode proximityPocketMode;
+    private final ScreenBlankOverlay screenBlankOverlay;
     private TextView gymAutomationStatus;
     private TextView automationStatus;
     private OverlayDrag automationDrag;
@@ -94,8 +95,9 @@ public final class Pad {
         if(encounterBerry!=null)encounterBerry.invalidate();
         if(cooldownTimer!=null)cooldownTimer.setBackground(SettingsUi.pillBackground(activity));
         if(localTime!=null)localTime.applyTheme();
+        if(screenBlankBtn!=null)screenBlankBtn.invalidate();
         // Status pill colours depend only on the theme; refresh() must not reallocate them every tick.
-        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,shinyBadge,rewardsPill}){
+        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,spinBadge,shinyBadge,rewardsPill}){
             if(pill!=null){pill.setBackground(SettingsUi.pillBackground(activity));pill.setTextColor(ink());}
         }
         if(transferToggle!=null)transferToggle.invalidate();
@@ -119,6 +121,18 @@ public final class Pad {
             Path r=new Path();r.moveTo(13,11);r.lineTo(29,11);r.lineTo(36,18);r.lineTo(29,26);r.lineTo(36,37);r.lineTo(26,37);r.lineTo(19,26);r.lineTo(19,37);r.lineTo(12,37);r.lineTo(17,19);r.lineTo(24,19);r.lineTo(23,22);r.lineTo(27,22);r.lineTo(30,18);r.lineTo(27,16);r.lineTo(12,16);r.close();c.drawPath(r,paint);
             // Status dot: the launcher doubles as a quiet "spoofing on" indicator.
             paint.setColor(Control.desiredEnabled()?accent():Theme.faint());c.drawCircle(38,38,3.6f,paint);
+            c.restore();}
+    }
+    private final class MatteBlackButton extends View {
+        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+        MatteBlackButton(Context c){super(c);setContentDescription("Turn screen matte black (AMOLED). Drag to reposition.");setFocusable(true);setClickable(true);}
+        protected void onDraw(Canvas c){super.onDraw(c);float scale=Math.min(getWidth(),getHeight())/48f;c.save();c.scale(scale,scale);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(surface());c.drawCircle(24,24,22.5f,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(Theme.border());c.drawCircle(24,24,22.1f,paint);
+            // Inner pure-black disc with crisp crescent moon icon so the AMOLED blackout purpose is legible at a glance.
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0xFF0A0A0D);c.drawCircle(24,24,14.5f,paint);
+            paint.setColor(0xFFE6E8EC);c.drawCircle(23.2f,24.4f,7.4f,paint);
+            paint.setColor(0xFF0A0A0D);c.drawCircle(26.8f,21.2f,6.2f,paint);
             c.restore();}
     }
 
@@ -214,6 +228,13 @@ public final class Pad {
         EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
+        spinBadge=text("",12,ink());spinBadge.setPadding(dp(10),dp(6),dp(10),dp(6));spinBadge.setSingleLine(true);spinBadge.setBackground(rounded(surface(),10));
+        FrameLayout.LayoutParams spinLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);spinLayout.rightMargin=dp(12);spinLayout.topMargin=dp(224);
+        overlays.addView(spinBadge,spinLayout);spinBadge.setVisibility(View.GONE);spinDrag=OverlayDrag.attach(overlays,spinBadge,"spin");
+        screenBlankBtn=new MatteBlackButton(activity);
+        screenBlankBtn.setOnClickListener(v->{Control.setScreenBlankActive(true);refresh();});
+        FrameLayout.LayoutParams blankLayout=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);blankLayout.rightMargin=dp(12);blankLayout.topMargin=dp(262);
+        overlays.addView(screenBlankBtn,blankLayout);screenBlankBtn.setVisibility(View.GONE);screenBlankDrag=OverlayDrag.attach(overlays,screenBlankBtn,"screen-blank");
         nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
         areaRing=new AreaRing.Layer(activity);overlays.addView(areaRing,new FrameLayout.LayoutParams(-1,-1));
         // Show rewards: what a Area spin or catches on the map gave, styled like the other map pills; untouchable.
@@ -253,13 +274,14 @@ public final class Pad {
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
-        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge}){
+        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge,spinBadge}){
             if(pill==null)continue;
             pill.setTextSize(11);pill.setTypeface(Theme.mono());
         }
         settings.hide();refreshJoystickVisibility();applyTheme();
         unhideWatcher=new ThreeFingerWatcher(host);parent.addView(unhideWatcher,new FrameLayout.LayoutParams(-1,-1));
         proximityPocketMode=new ProximityPocketMode(host,parent);
+        screenBlankOverlay=new ScreenBlankOverlay(activity,this::refresh);
         refresh();parent.post(this::applyMapScale); handler.post(tick);
     }
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
@@ -393,7 +415,7 @@ public final class Pad {
         Rect previousSafe=appliedWindowBounds.isEmpty()?safe:new Rect(appliedWindowBounds);
         appliedWindowBounds.set(safe);appliedWindowWidth=parent.getWidth();appliedWindowHeight=parent.getHeight();
         appliedUiScale=percent;float scale=percent/100f;
-        for(View view:new View[]{launcher,joystickOverlay,cooldownTimer,localTime,vgpToggle,vgpActivity,vgpMarker,mapCatchBadge,transferToggle,gameRoutesOverlay,gymFeedOverlay,gymAutomationStatus,shundoOverlay,nearbyOverlay,shinyBadge,shinyMark,encounterBadge}){
+        for(View view:new View[]{launcher,joystickOverlay,cooldownTimer,localTime,vgpToggle,vgpActivity,vgpMarker,mapCatchBadge,transferToggle,gameRoutesOverlay,gymFeedOverlay,gymAutomationStatus,shundoOverlay,nearbyOverlay,shinyBadge,shinyMark,encounterBadge,spinBadge,screenBlankBtn}){
             if(view==null)continue;
             float x=view.getX(),y=view.getY();
             int oldWidth=OverlayDrag.visualWidth(view),oldHeight=OverlayDrag.visualHeight(view);
@@ -437,9 +459,16 @@ public final class Pad {
             if(black){blackHint.setVisibility(View.VISIBLE);handler.postDelayed(()->{if(blackHint!=null)blackHint.setVisibility(View.GONE);},4000);}
         }
         if(proximityPocketMode!=null)proximityPocketMode.sync(Control.proximityPocketMode());
+        if(screenBlankOverlay!=null)screenBlankOverlay.sync(Control.screenBlankActive());
+        if(screenBlankBtn!=null){boolean showBlank=Control.screenBlankOverlayVisible()&&!Control.screenBlankActive()&&!settings.isVisible()&&(quickMenu==null||!quickMenu.isShowing());
+            screenBlankBtn.setVisibility(showBlank?View.VISIBLE:View.GONE);
+            if(showBlank&&screenBlankDrag!=null)screenBlankDrag.refreshBounds();}
         if(encounterBadge!=null){String count=!Control.encounterOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":EncounterCounter.label();
             encounterBadge.setVisibility(count.isEmpty()?View.GONE:View.VISIBLE);
             if(!count.isEmpty()){setTextIfChanged(encounterBadge,count);if(encounterDrag!=null)encounterDrag.refreshBounds();}}
+        if(spinBadge!=null){String spins=!Control.spinOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":SpinCounter.label();
+            spinBadge.setVisibility(spins.isEmpty()?View.GONE:View.VISIBLE);
+            if(!spins.isEmpty()){setTextIfChanged(spinBadge,spins);if(spinDrag!=null)spinDrag.refreshBounds();}}
         if(nonShinyMarks!=null)nonShinyMarks.sync(settings.isVisible());if(areaRing!=null)areaRing.sync(settings.isVisible());
         if(shinyMark!=null){boolean mark=ShinyScanner.targetVisible()&&!settings.isVisible();shinyMark.setVisibility(mark?View.VISIBLE:View.GONE);
             if(mark){// The point is the top of the Pokémon; the symbol sits just above it.
@@ -716,6 +745,8 @@ public final class Pad {
         if(catchChanceDrag!=null){catchChanceDrag.detach();catchChanceDrag=null;}if(catchChance!=null){overlays.removeView(catchChance);catchChance=null;}
         if(gymFeedDrag!=null){gymFeedDrag.detach();gymFeedDrag=null;}
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}
+        if(spinDrag!=null){spinDrag.detach();spinDrag=null;}if(spinBadge!=null){overlays.removeView(spinBadge);spinBadge=null;}
+        if(screenBlankDrag!=null){screenBlankDrag.detach();screenBlankDrag=null;}if(screenBlankBtn!=null){overlays.removeView(screenBlankBtn);screenBlankBtn=null;}
         if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}if(nonShinyMarks!=null){overlays.removeView(nonShinyMarks);nonShinyMarks=null;}if(areaRing!=null){overlays.removeView(areaRing);areaRing=null;}
         if(shinyDrag!=null){shinyDrag.detach();shinyDrag=null;}if(shinyBadge!=null){overlays.removeView(shinyBadge);shinyBadge=null;}
         if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}
@@ -728,6 +759,7 @@ public final class Pad {
         parent.removeView(overlays);if(unhideWatcher!=null)parent.removeView(unhideWatcher);
         if(blackScreen!=null){blackScreen.setOnClickListener(null);parent.removeView(blackScreen);blackScreen=null;blackHint=null;}
         if(proximityPocketMode!=null)proximityPocketMode.close();
+        if(screenBlankOverlay!=null)screenBlankOverlay.close();
         ShundoSniper.setDark(false);  // leaving the game ends the black screen; it is not brought back on return
         settings.view().setOnApplyWindowInsetsListener(null);
         stick.release();

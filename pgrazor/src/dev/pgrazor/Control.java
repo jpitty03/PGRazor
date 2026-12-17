@@ -49,6 +49,9 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
+        screenBlankActive = false; pocketBlackout = false;
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
@@ -238,12 +241,17 @@ public final class Control {
         Control::event, Control::saveSettings);
     public static boolean vgpEnabled(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
     public static boolean vgpOverlay(){return vgpOverlay;}
-    public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
+    public static void setVgpOverlay(boolean value){vgp.setOverlay(value);if(!vgpEnabled){SpinCooldownController.reset();SpinCooldownCoordinator.stopForVgpDisable();}}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
     public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
-    /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
-    public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
+    /** The VGP+ options native runs with: user choice plus spin-cooldown extras, minus held lanes. */
+    private static int effectiveVgpOptions(){
+        int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
+        int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
+        return (vgpOptions|SpinCooldownController.extraVgpLanes())&~allHeld;
+    }
+    public static int vgpOptions(){return effectiveVgpOptions();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
     public static final int VGP_POWER_SPOTS=8;
     /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
@@ -258,7 +266,7 @@ public final class Control {
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
      * clears any guard reason.
      */
-    public static void setVgpEnabled(boolean value){vgp.setEnabled(value);}
+    public static void setVgpEnabled(boolean value){vgp.setEnabled(value);if(!vgpEnabled){SpinCooldownController.reset();SpinCooldownCoordinator.stopForVgpDisable();}}
     /**
      * Arms or disarms the optional cooldown safety. Arming it while VGP is already active and a
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
@@ -269,14 +277,22 @@ public final class Control {
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
     /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
-    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
-    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
+    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&(!SmartCatchSettings.vgpHeldStatus().isEmpty()||SpinCooldownController.isSpinHeld()||SpinCooldownCoordinator.isFinishingBattle()));}
+    public static String vgpStatus(){
+        if(!vgpEnabled)return vgp.status();
+        if(SpinCooldownCoordinator.isFinishingBattle())return "Finishing battle before resuming PokéStop spins";
+        int effective=effectiveVgpOptions();
+        String spinHeld=SpinCooldownController.vgpStatus(vgpOptions,effective);
+        if(!spinHeld.isEmpty())return spinHeld;
+        String held=SmartCatchSettings.vgpHeldStatus(vgpOptions);
+        return held.isEmpty()?vgp.status():held;
+    }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
      * happens with no lock held and logs only on the single off transition.
      */
-    private static void guardVgpCooldown(){vgp.guardCooldown();}
+    private static void guardVgpCooldown(){vgp.guardCooldown();if(!vgpEnabled)SpinCooldownController.reset();}
     public static void setVgpTarget(boolean visible,double x,double y,boolean spin){vgp.setTarget(visible,x,y,spin);}
     public static boolean vgpMapVisible(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return buddyMapSample>0&&age>=0&&age<1500;}
     // The same icon marks a Pokemon being caught by a map tap, which works with VGP+ off as well.
@@ -288,7 +304,12 @@ public final class Control {
 
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
-    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
+    private static boolean vgpTriggerHoldsAll(){
+        int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
+        int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
+        int effective=(vgpOptions|SpinCooldownController.extraVgpLanes())&~allHeld;
+        return allHeld!=0&&(effective&VGP_LANES)==0;
+    }
     public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
     public static void vgpResult(String action,boolean success){vgp.result(action,success);}
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
@@ -365,11 +386,15 @@ public final class Control {
     public static boolean localTimeOverlay(){return localTimeOverlay;}
     public static void setLocalTimeOverlay(boolean value){localTimeOverlay=value;saveSettings();}
     // Encounter counter (rolling 24 hours, per account) and its optional map badge.
-    private static volatile boolean encounterCounter=true,encounterOverlay;
+    private static volatile boolean encounterCounter=true,encounterOverlay,spinCounter=true,spinOverlay;
     public static boolean encounterCounter(){return encounterCounter;}
     public static void setEncounterCounter(boolean value){encounterCounter=value;saveSettings();}
     public static boolean encounterOverlay(){return encounterOverlay;}
     public static void setEncounterOverlay(boolean value){encounterOverlay=value;saveSettings();}
+    public static boolean spinCounter(){return spinCounter;}
+    public static void setSpinCounter(boolean value){spinCounter=value;saveSettings();}
+    public static boolean spinOverlay(){return spinOverlay;}
+    public static void setSpinOverlay(boolean value){spinOverlay=value;saveSettings();}
     public static void setCooldownEncounter(String value){cooldownEncounter=value==null?"":value.toLowerCase(java.util.Locale.US);}
     public static void cooldownAction(String action){
         if(action.equals("Ball throw"))LiveShare.noteThrow(cooldownEncounter);  // names a hand-thrown catch's encounter
@@ -481,7 +506,7 @@ public final class Control {
     public static String quickSpinStatus() { return quickSpinStatus; }
     public static void setQuickSpinEnabled(boolean value) { quickSpinEnabled=value; saveSettings(); event("quick-spin-setting",value?"ON":"OFF"); }
     public static void setQuickSpinReady(boolean value,String status) { quickSpinReady=value; quickSpinStatus=status; }
-    public static boolean quickSpinAllowed() { return quickSpinEnabled && quickSpinReady && quickSummaryReady() && hostLive() && !StampRally.running(); }  // a Stamp Rally never spins the stamp PokéStop
+    public static boolean quickSpinAllowed() { return quickSpinEnabled && quickSpinReady && quickSummaryReady() && hostLive() && !StampRally.running() && !SpinCooldownController.blocksManualSpin(); }  // a Stamp Rally never spins the stamp PokéStop; optional spin-cooldown block applies to manual spins too
     private static volatile boolean cameraSteeringConfigured;
     private static final CameraHeadingState cameraHeading = new CameraHeadingState();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -811,7 +836,7 @@ public final class Control {
         boolean safari=app!=null&&dev.pgrazor.events.EventSettings.wildAutoBallSafari(app);
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
-        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
+        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -852,19 +877,31 @@ public final class Control {
     // Battery usage (each off by default): the native module draws the 3D view at a lower resolution, caps
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.
-    private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout;
+    private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout, screenBlankEnabled, screenBlankOverlay, screenBlankActive;
     public static boolean batteryLowRes(){return batteryLowRes;}
     public static boolean batteryFps20(){return batteryFps20;}
     public static boolean batteryLowQuality(){return batteryLowQuality;}
     public static boolean proximityPocketMode(){return proximityPocketMode;}
     public static boolean pocketBlackout(){return pocketBlackout;}
+    public static boolean screenBlankEnabled(){return screenBlankEnabled;}
+    public static boolean screenBlankOverlay(){return screenBlankOverlay;}
+    public static boolean screenBlankOverlayVisible(){return screenBlankEnabled&&screenBlankOverlay&&hostLive();}
+    public static boolean screenBlankActive(){return screenBlankActive;}
     public static void setBatteryLowRes(boolean on){batteryLowRes=on;saveSettings();event("battery","lower resolution "+(on?"ON":"OFF"));}
     public static void setBatteryFps20(boolean on){batteryFps20=on;saveSettings();event("battery","20 fps cap "+(on?"ON":"OFF"));}
     public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","low graphics quality "+(on?"ON":"OFF"));}
     public static void setProximityPocketMode(boolean on){proximityPocketMode=on;if(!on)pocketBlackout=false;saveSettings();event("battery","proximity pocket mode "+(on?"ON":"OFF"));}
+    public static void setScreenBlankEnabled(boolean on){screenBlankEnabled=on;if(!on)screenBlankActive=false;saveSettings();event("battery","screen blank "+(on?"ON":"OFF"));}
+    public static void setScreenBlankOverlay(boolean on){screenBlankOverlay=on;saveSettings();event("battery","screen blank button "+(on?"ON":"OFF"));}
+    public static void setScreenBlankActive(boolean on){
+        boolean next=on&&screenBlankEnabled&&foreground;
+        if(screenBlankActive==next)return;
+        screenBlankActive=next;
+        event("screen-blank",next?"ON":"OFF");
+    }
     static void setPocketBlackout(boolean on){pocketBlackout=on;}
     /** "B2|lowRes|fps20|lowQuality|blackScreen" for the native graphics module (transport slot 20). */
-    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout)?1:0);}
+    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0);}
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent
     // of max HP, 100 = any missing HP. healStatus is the module's last problem or this session's items.
@@ -1133,6 +1170,7 @@ public final class Control {
         cameraDiagnosticStatus = text.length() > 320 ? text.substring(0, 320) : text;
     }
     public static boolean canEnable() { return desiredEnabled && connected() && (preview || backendReady); }
+    static boolean foregroundActive() { return foreground && canEnable(); }
     public static void connect() {
         engine.pause();
         invalidateCameraHeading("Adapter reconnecting");
@@ -1276,6 +1314,9 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
+        screenBlankActive = false; pocketBlackout = false;
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
@@ -1403,6 +1444,7 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
+        SpinCooldownCoordinator.tick(joystickHeld);
         LiveShare.tick();
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
@@ -1426,6 +1468,8 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
             if(settingsFile==null) {
@@ -1444,6 +1488,7 @@ public final class Control {
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
+            SpinCooldownController.read(new Properties());
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
@@ -1459,6 +1504,7 @@ public final class Control {
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
+                SpinCooldownController.read(p);
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
@@ -1484,6 +1530,7 @@ public final class Control {
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
+                spinCounter=Boolean.parseBoolean(p.getProperty("spinCounter","true"));spinOverlay=Boolean.parseBoolean(p.getProperty("spinOverlay","false"));
                 quickSummaryEnabled=Boolean.parseBoolean(p.getProperty("autoDismiss","false"));
                 spawnBooster=Boolean.parseBoolean(p.getProperty("spawnBooster","false"));
                 try{giftOptions=Integer.parseInt(p.getProperty("giftOptions","0"));}catch(NumberFormatException ignored){giftOptions=0;}
@@ -1571,6 +1618,9 @@ public final class Control {
                 batteryFps20=Boolean.parseBoolean(p.getProperty("batteryFps20","false"));
                 batteryLowQuality=Boolean.parseBoolean(p.getProperty("batteryLowQuality","false"));
                 proximityPocketMode=Boolean.parseBoolean(p.getProperty("proximityPocketMode","false"));
+                screenBlankEnabled=Boolean.parseBoolean(p.getProperty("screenBlankEnabled","false"));
+                screenBlankOverlay=Boolean.parseBoolean(p.getProperty("screenBlankOverlay","false"));
+                screenBlankActive=false;pocketBlackout=false;
                 healEnabled=Boolean.parseBoolean(p.getProperty("smartHealEnabled","false"));
                 smartBattle=Boolean.parseBoolean(p.getProperty("smartBattle","false"));
                 healRevive=Boolean.parseBoolean(p.getProperty("smartHealRevive","true"));
@@ -1648,6 +1698,7 @@ public final class Control {
     private static Properties settingsSnapshot() {
         Properties p=new Properties();
         SmartCatchSettings.write(p);
+        SpinCooldownController.write(p);
         GymAutomationSettings.write(p);
         AutoRaid.write(p);
         AutoRocket.write(p);
@@ -1675,7 +1726,7 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("spinCounter",String.valueOf(spinCounter));p.setProperty("spinOverlay",String.valueOf(spinOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
@@ -1688,7 +1739,7 @@ public final class Control {
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
         p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny)); p.setProperty("areaCatch",String.valueOf(areaCatch)); p.setProperty("radiusSpin",String.valueOf(radiusSpin)); p.setProperty("showRewards",String.valueOf(showRewards));
         p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("bulkTransferSpecials",String.valueOf(bulkTransferSpecials)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
-        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
+        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode)); p.setProperty("screenBlankEnabled",String.valueOf(screenBlankEnabled)); p.setProperty("screenBlankOverlay",String.valueOf(screenBlankOverlay));
         p.setProperty("smartBattle",String.valueOf(smartBattle));
         p.setProperty("smartHealEnabled",String.valueOf(healEnabled)); p.setProperty("smartHealRevive",String.valueOf(healRevive)); p.setProperty("smartHealFull",String.valueOf(healFull));
         p.setProperty("smartHealWhen",String.valueOf(healWhen)); p.setProperty("smartHealThreshold",String.valueOf(healThreshold));

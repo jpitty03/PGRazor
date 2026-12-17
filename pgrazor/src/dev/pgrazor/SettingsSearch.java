@@ -148,6 +148,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show local time", "Show the wall-clock time at the spoofed coordinates.");
         put(DESCRIPTIONS, "Count encounters", "Count wild encounters for this account in a rolling 24 hours.");
         put(DESCRIPTIONS, "Show the count on the map", "Show the encounter count next to the PGRazor title.");
+        put(DESCRIPTIONS, "Count 24h PokéStop spins", "Count PokéStops spun for this account in a rolling 24 hours.");
+        put(DESCRIPTIONS, "Show spin count on the map", "Show PokéStops: X / Y on the map in a draggable badge.");
         put(DESCRIPTIONS, "Quick catch", "Speed up or skip the catch summary after a throw.");
         put(DESCRIPTIONS, "Faster catch summary", "Speed up or skip the catch summary after a throw.");
         put(DESCRIPTIONS, "Throw rating", "Set the throw quality used for automatic throws.");
@@ -199,6 +201,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Nearby PokéStops", "Let Autopilot spin nearby PokéStops.");
         put(DESCRIPTIONS, "Push notifications", "Notify when Autopilot acts.");
         put(DESCRIPTIONS, "Nearby Power Spots (Max Particles)", "Let Autopilot collect Max Particles at Power Spots within 30 m, without opening them.");
+        put(DESCRIPTIONS, "PokéStop Spin Manager", "Automatically pause spinning (and optionally catching) at a configurable 24h PokéStop threshold, show rolling spin stats and map counter, and run cooldown activities.");
         put(DESCRIPTIONS, "Stop on cooldown (estimated)", "Pause Autopilot during the estimated cooldown.");
         put(DESCRIPTIONS, "Quick spin", "Spin PokéStops automatically.");
         put(DESCRIPTIONS, "Area spin", "Tap a PokéStop to spin it and every PokéStop in range, without opening it.");
@@ -255,6 +258,9 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
         put(DESCRIPTIONS, "Low graphics quality", "Turn off shadows, fog, reflections and other heavy effects.");
+        put(DESCRIPTIONS, "Matte black screen (AMOLED)", "Turn on the optional pure-black AMOLED overlay showing time, day, live session stats and a Return to game button while reducing heat.");
+        put(DESCRIPTIONS, "Show matte black icon on screen", "Show a draggable matte black icon button on the game screen.");
+        put(DESCRIPTIONS, "Turn screen matte black now", "Turn the screen matte black now with an Always-On clock, live session stats and Return to game button.");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
@@ -297,6 +303,9 @@ final class SettingsSearch {
         put(SYNONYMS, "Autopilot button", "auto catch go plus virtual vgp vgp+ overlay");
         put(SYNONYMS, "Autopilot status", "auto catch banner hide status pill overlay virtual go plus vgp");
         put(SYNONYMS, "Nearby Power Spots (Max Particles)", "max particles mp power spot powerspot dynamax collect vgp");
+        put(SYNONYMS, "PokéStop Spin Manager", "1200 spin limit rolling 24h cooldown pokestop rollforward rotation pause catching routine");
+        put(SYNONYMS, "Count 24h PokéStop spins", "1200 pokestop spin counter rolling 24 hours quota");
+        put(SYNONYMS, "Show spin count on the map", "pokestop spin counter overlay badge 1200");
         put(SYNONYMS, "Quick spin", "pokestop spin stop");
         put(SYNONYMS, "Area spin", "radius spin pokestop stops range nearby");
         put(SYNONYMS, "Smart battling", "charged attack shield dodge counter swap raid rocket");
@@ -319,6 +328,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");
         put(SYNONYMS, "Low graphics quality", "graphics quality battery performance shadows");
         put(SYNONYMS, "Proximity pocket mode", "pocket proximity sensor screen off blackout battery");
+        put(SYNONYMS, "Matte black screen (AMOLED)", "screen blank blackout matte black amoled oled always on display aod overheat charging sleep session stats");
+        put(SYNONYMS, "Show matte black icon on screen", "screen blank matte black icon overlay floating button on screen overlap");
         put(SYNONYMS, "Export / import settings", "backup restore settings");
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");

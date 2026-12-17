@@ -62,6 +62,8 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
         category(ui, body, group, "Exploring", recolor);
+        task(ui, group, holder, recolor, "stop.png", false, "PokéStop Spin Manager", "Pauses near 24h PokéStop limit and runs cooldown activities",
+            SpinCooldownController.isCoolingDown() || SpinCooldownController.enabled(), () -> SpinCooldownUi.show(activity));
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
         category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
