@@ -46,14 +46,40 @@ final class SessionStatsCard {
     private final class Page {
         final LinearLayout view;
         final TextView heading, note;
+        final TextView resetAction, rollingAction;
         final TextView[] values = new TextView[TILES.length], labels = new TextView[TILES.length];
-        Page(String name) {
+        Page(String name, boolean allowReset) {
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
             heading.setLetterSpacing(0.08f);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
             note = text("", (int)Theme.TYPE_MICRO, Theme.faint()); top.addView(note);
+            if (allowReset) {
+                rollingAction = text("Rolling", (int)Theme.TYPE_MICRO, Theme.muted());
+                rollingAction.setTypeface(Theme.medium());
+                rollingAction.setPadding(dp(8), dp(4), dp(4), dp(4));
+                rollingAction.setGravity(Gravity.CENTER);
+                rollingAction.setMinimumHeight(dp(32));
+                rollingAction.setClickable(true); rollingAction.setFocusable(true);
+                rollingAction.setContentDescription("Return to rolling 1-hour stats");
+                rollingAction.setVisibility(View.GONE);
+                rollingAction.setOnClickListener(v -> { SessionStats.clearHourReset(); refresh(true); });
+                top.addView(rollingAction);
+
+                resetAction = text("Reset", (int)Theme.TYPE_MICRO, Theme.accent());
+                resetAction.setTypeface(Theme.medium());
+                resetAction.setPadding(dp(8), dp(4), dp(4), dp(4));
+                resetAction.setGravity(Gravity.CENTER);
+                resetAction.setMinimumHeight(dp(32));
+                resetAction.setClickable(true); resetAction.setFocusable(true);
+                resetAction.setContentDescription("Reset stats counter to zero from now");
+                resetAction.setOnClickListener(v -> { SessionStats.resetHourBaseline(); refresh(true); });
+                top.addView(resetAction);
+            } else {
+                resetAction = null;
+                rollingAction = null;
+            }
             view.addView(top);
             for (int row = 0; row < (TILES.length + 1) / 2; row++) {
                 LinearLayout line = new LinearLayout(activity);
@@ -101,7 +127,7 @@ final class SessionStatsCard {
         body.setPadding(dp(14), 0, dp(14), dp(12));
         pager = new FrameLayout(activity); pager.setClipChildren(true);
         for (int i = 0; i < 2; i++) {
-            pages[i] = new Page(TITLES[i]);
+            pages[i] = new Page(TITLES[i], i == 0);
             pager.addView(pages[i].view, new FrameLayout.LayoutParams(-1, -2));
             pages[i].view.setVisibility(i == page ? View.VISIBLE : View.INVISIBLE);
         }
@@ -189,17 +215,21 @@ final class SessionStatsCard {
         long elapsed = SystemClock.elapsedRealtime();
         if (!now && elapsed - refreshedAt < 1000) return;
         refreshedAt = elapsed;
-        SessionStatsHistory.Change hour = SessionStats.change(SessionStatsHistory.HOUR_MS);
+        SessionStatsHistory.Change hour = SessionStats.hourOrResetChange();
+        boolean resetActive = SessionStats.isHourResetActive();
         if (hour == null) {
             summary.setText("Collecting…");
         } else {
-            summary.setText(String.format(Locale.US, "+%,d XP · +%,d dust · last hour",
-                (long) hour.get(SessionStatsHistory.XP), (long) hour.get(SessionStatsHistory.DUST)));
+            summary.setText(String.format(Locale.US, "+%,d XP · +%,d dust · %s",
+                (long) hour.get(SessionStatsHistory.XP), (long) hour.get(SessionStatsHistory.DUST),
+                resetActive ? "since reset" : "last hour"));
         }
         if (!expanded && !now) return;
-        for (int p = 0; p < 2; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p]);
+        for (int p = 0; p < 2; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p], p == 0 && resetActive);
     }
-    private void fill(Page p, SessionStatsHistory.Change c, long window) {
+    private void fill(Page p, SessionStatsHistory.Change c, long window, boolean resetActive) {
+        if (p.rollingAction != null) p.rollingAction.setVisibility(resetActive ? View.VISIBLE : View.GONE);
+        p.heading.setText((resetActive ? "Since reset" : p == pages[0] ? TITLES[0] : TITLES[1]).toUpperCase(Locale.US));
         if (c == null) {
             for (TextView v : p.values) v.setText("–");
             p.note.setText("Waiting for the game");
@@ -214,8 +244,11 @@ final class SessionStatsCard {
         p.values[4].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.STOPS)));
         p.values[5].setText(String.format(Locale.US, "%.1f km", c.get(SessionStatsHistory.KM)));
         p.values[6].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.HATCHED)));
-        // A history shorter than the window says since when it counts.
-        if (c.coveredMs + 120_000 < window) {
+        if (resetActive) {
+            long at = SessionStats.hourResetAt();
+            p.note.setText(at > 0 ? "since " + DateFormat.getTimeFormat(activity).format(new Date(at)) : "since reset");
+        } else if (c.coveredMs + 120_000 < window) {
+            // A history shorter than the window says since when it counts.
             Date since = new Date(c.updatedAt - c.coveredMs);
             p.note.setText("since " + DateFormat.getTimeFormat(activity).format(since));
         } else if (window == SessionStatsHistory.DAY_MS && xp > 0) {
@@ -231,6 +264,8 @@ final class SessionStatsCard {
         title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());
+            if (p.resetAction != null) { p.resetAction.setTextColor(Theme.accent()); p.resetAction.setBackground(SettingsUi.pressable(activity)); }
+            if (p.rollingAction != null) { p.rollingAction.setTextColor(Theme.muted()); p.rollingAction.setBackground(SettingsUi.pressable(activity)); }
             for (TextView v : p.values) v.setTextColor(Theme.ink());
             for (TextView l : p.labels) l.setTextColor(Theme.muted());
             p.values[0].setTextColor(Theme.accent()); p.values[1].setTextColor(Theme.accent());

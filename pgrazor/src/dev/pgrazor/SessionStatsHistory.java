@@ -26,6 +26,22 @@ public final class SessionStatsHistory {
     private long latestAt;
     private double[] latest;
 
+    /** Prediction for when rolling 24-hour PokéStop spins will drop to a target count. */
+    public static final class SpinRefreshEstimate {
+        public final long currentStops24h, coveredMs, updatedAt, earliestSpinAt, refreshAt, waitMs;
+        public final boolean partialHistory;
+        SpinRefreshEstimate(long currentStops24h, long coveredMs, long updatedAt,
+                            long earliestSpinAt, long refreshAt, long waitMs, boolean partialHistory) {
+            this.currentStops24h = currentStops24h;
+            this.coveredMs = coveredMs;
+            this.updatedAt = updatedAt;
+            this.earliestSpinAt = earliestSpinAt;
+            this.refreshAt = refreshAt;
+            this.waitMs = waitMs;
+            this.partialHistory = partialHistory;
+        }
+    }
+
     /** What changed over a window: the per-counter change and how much of the window the history covers. */
     public static final class Change {
         public final double[] values;
@@ -106,6 +122,116 @@ public final class SessionStatsHistory {
         double[] out = new double[DUST_SPENT + 1];
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
+    }
+    /** Change since a caller-captured baseline reading, or null if unavailable or if counters reset. */
+    public synchronized Change since(long baselineAt, double[] baselineValues) {
+        if (latest == null || baselineValues == null || baselineValues.length < GAME_COUNTERS || baselineAt <= 0 || latestAt < baselineAt) return null;
+        for (int i = 0; i < GAME_COUNTERS; i++) if (latest[i] < baselineValues[i] - (i == KM ? 0.01 : 0.5)) return null;
+        double[] out = new double[DUST_SPENT + 1];
+        int limit = Math.min(out.length, baselineValues.length);
+        for (int i = 0; i < limit; i++) out[i] = Math.max(0, latest[i] - baselineValues[i]);
+        return new Change(out, Math.max(0, latestAt - baselineAt), latestAt);
+    }
+    /** Copy of the latest internal sample vector (length {@code COUNT}), or null when empty. */
+    public synchronized double[] snapshotLatest() { return latest == null ? null : latest.clone(); }
+    public synchronized long latestTime() { return latestAt; }
+    /**
+     * Estimates when rolling 24-hour PokéStop spins will drop to {@code targetCount} based on
+     * recorded samples in the last 24 hours, plus the timestamp of the earliest recorded spin in
+     * that window. Returns null when no reading has been recorded yet.
+     */
+    public synchronized SpinRefreshEstimate stopsRefreshEstimate(int targetCount) {
+        Change day = change(DAY_MS);
+        if (day == null || latest == null || samples.isEmpty()) return null;
+        long currentStops = Math.max(0L, Math.round(day.get(STOPS)));
+        boolean partial = day.coveredMs + 120_000L < DAY_MS;
+        long firstAt = (long) samples.firstEntry().getValue()[0];
+        long startTime = Math.max(latestAt - DAY_MS, firstAt);
+        double startStops = Math.max(0.0, latest[STOPS] - day.get(STOPS));
+
+        // Build chronological points inside [startTime, latestAt] so segment walks handle both full and partial 24h windows.
+        int cap = samples.size() + 2;
+        long[] ts = new long[cap];
+        double[] vs = new double[cap];
+        int count = 0;
+        ts[count] = startTime;
+        vs[count++] = startStops;
+        for (double[] s : samples.values()) {
+            long t = (long) s[0];
+            if (t > startTime && t <= latestAt) {
+                ts[count] = t;
+                vs[count++] = s[1 + STOPS];
+            }
+        }
+        if (latestAt > ts[count - 1]) {
+            ts[count] = latestAt;
+            vs[count++] = latest[STOPS];
+        }
+
+        long earliestSpinAt = -1L;
+        if (currentStops > 0) {
+            for (int i = 1; i < count; i++) {
+                if (vs[i] > startStops + 0.5) {
+                    if (vs[i - 1] >= startStops + 1.0) {
+                        earliestSpinAt = ts[i - 1];
+                    } else {
+                        double span = vs[i] - vs[i - 1];
+                        double target = startStops + Math.min(1.0, span);
+                        double frac = span <= 0 ? 1.0 : Math.max(0.0, Math.min(1.0, (target - vs[i - 1]) / span));
+                        earliestSpinAt = ts[i - 1] + Math.round(frac * (ts[i] - ts[i - 1]));
+                    }
+                    break;
+                }
+            }
+        }
+
+        long clampedTarget = Math.max(0, targetCount);
+        long refreshAt = -1L;
+        long waitMs = 0L;
+        if (currentStops > clampedTarget) {
+            double neededBase = latest[STOPS] - clampedTarget;
+            long tStar = latestAt;
+            for (int i = 1; i < count; i++) {
+                if (vs[i - 1] >= neededBase - 1e-9) {
+                    tStar = ts[i - 1];
+                    break;
+                }
+                if (vs[i] >= neededBase - 1e-9) {
+                    double span = vs[i] - vs[i - 1];
+                    double frac = span <= 0 ? 0.0 : Math.max(0.0, Math.min(1.0, (neededBase - vs[i - 1]) / span));
+                    tStar = ts[i - 1] + Math.round(frac * (ts[i] - ts[i - 1]));
+                    break;
+                }
+            }
+            refreshAt = tStar + DAY_MS;
+            waitMs = Math.max(0L, refreshAt - latestAt);
+        }
+        return new SpinRefreshEstimate(currentStops, day.coveredMs, latestAt, earliestSpinAt, refreshAt, waitMs, partial);
+    }
+    /** Encodes a single timestamp + sample vector for external baseline persistence. */
+    static String encodeSample(long at, double[] v) {
+        if (at <= 0 || v == null || v.length < COUNT) return "";
+        StringBuilder out = new StringBuilder();
+        append(out, at, v, 0);
+        return out.toString();
+    }
+    /** Decodes a single baseline sample written by {@link #encodeSample}. Returns null when invalid. */
+    static double[] decodeSample(String stored, long[] outAt) {
+        if (stored == null || stored.isEmpty() || outAt == null || outAt.length < 1) return null;
+        int colon = stored.indexOf(':');
+        if (colon <= 0) return null;
+        try {
+            long at = Long.parseLong(stored.substring(0, colon));
+            String[] fields = stored.substring(colon + 1).split(";");
+            if (fields.length != COUNT || at <= 0) return null;
+            double[] v = new double[COUNT];
+            for (int i = 0; i < COUNT; i++) v[i] = Double.parseDouble(fields[i]);
+            boolean ok = v[XP] > 0;
+            for (int i = 0; i < COUNT; i++) ok &= finite(v[i]) && v[i] >= (i == BALANCE ? -1 : 0);
+            if (!ok) return null;
+            outAt[0] = at;
+            return v;
+        } catch (NumberFormatException ignored) { return null; }
     }
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {

@@ -265,10 +265,29 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);
         v=valid();v.getJSONObject("settings").put("researchCatch","yes");rejects(v);
         // Every draggable overlay's position is kept.
-        v=valid();for(String key:new String[]{"automation","buddy-emotion","catch-chance","encounters","game-routes","shiny","shundo"})
+        v=valid();for(String key:new String[]{"automation","buddy-emotion","catch-chance","encounters","spin","screen-blank","game-routes","shiny","shundo"})
             v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put(key+".fx",0.4).put(key+".fy",0.6);
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankEnabled","true").put("screenBlankOverlay","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankEnabled","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankOverlay","1");rejects(v);
         v=valid();v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("shiny.fx",1.5);rejects(v);
-        System.out.println("PASS settings backup: valid settings/favorites, schema, credential and VGP exclusion, bounds, IV display booleans, transfer keep list/Keep All/overlay validation, evolve-before-transfer enable/mode/stages/species validation, Always Hit/research automation, every overlay position and preference types");
+
+        // Rolling 24h spin counter & spin cooldown preferences + validation bounds.
+        JSONObject spinCd=valid();spinCd.getJSONObject("settings")
+            .put("spinCounter","true").put("spinOverlay","true")
+            .put("spinCooldownEnabled","true").put("spinCooldownLimit","1150").put("spinCooldownRotation","100")
+            .put("spinCooldownMinMinutes","90").put("spinCooldownCatchPokemon","false").put("spinCooldownPowerSpots","true")
+            .put("spinCooldownAutoRaid","true").put("spinCooldownAutoRocket","true").put("spinCooldownAutoMax","false")
+            .put("spinCooldownAutoGym","true").put("spinCooldownGameRoutes","true").put("spinCooldownAutoWalk","true")
+            .put("spinCooldownAutoWalkMode","1").put("spinCooldownAutoWalkRouteId","12345678-1234-1234-1234-1234567890ab")
+            .put("spinCooldownAutoWalkRouteName","Downtown Loop").put("spinCooldownBlockManualSpin","true");
+        SettingsBackupRules.validate(spinCd);
+        for(String[] badSpin:new String[][]{{"spinCounter","yes"},{"spinOverlay","1"},{"spinCooldownEnabled","maybe"},
+                {"spinCooldownLimit","0"},{"spinCooldownLimit","100001"},{"spinCooldownRotation","-1"},{"spinCooldownMinMinutes","1441"},
+                {"spinCooldownAutoWalkMode","2"},{"spinCooldownAutoWalkRouteId","bad-id"},{"spinCooldownBlockManualSpin","yes"}}){
+            JSONObject bad=valid();bad.getJSONObject("settings").put(badSpin[0],badSpin[1]);rejects(bad);
+        }
+        System.out.println("PASS settings backup: valid settings/favorites, schema, credential and VGP exclusion, bounds, IV display booleans, transfer keep list/Keep All/overlay validation, evolve-before-transfer enable/mode/stages/species validation, Always Hit/research automation, spin cooldown/counter, every overlay position and preference types");
     }
 }

@@ -20,6 +20,9 @@ public final class SessionStats {
     private static long savedAt;
     private static long version;
     private static boolean dirty;
+    private static long resetAt;
+    private static double[] resetValues;
+    private static boolean pendingReset;
 
     private static String key() {
         String id = AccountProfiles.currentId();
@@ -42,8 +45,31 @@ public final class SessionStats {
         if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
         account = current;
         history.load(store == null ? "" : store.getString(current, ""), now);
+        loadResetLocked();
         version++;
         dirty = false; savedAt = now;
+    }
+    private static void loadResetLocked() {
+        resetAt = 0; resetValues = null; pendingReset = false;
+        if (store == null || account.isEmpty()) return;
+        long[] outAt = new long[1];
+        double[] decoded = SessionStatsHistory.decodeSample(store.getString(account + ":reset", ""), outAt);
+        if (decoded != null && history.since(outAt[0], decoded) != null) {
+            resetAt = outAt[0];
+            resetValues = decoded;
+        }
+    }
+    private static void saveResetLocked() {
+        if (store == null || account.isEmpty()) return;
+        if (resetValues != null && resetAt > 0) {
+            store.edit().putString(account + ":reset", SessionStatsHistory.encodeSample(resetAt, resetValues)).apply();
+        } else {
+            store.edit().remove(account + ":reset").apply();
+        }
+    }
+    private static void clearResetLocked() {
+        resetAt = 0; resetValues = null; pendingReset = false;
+        saveResetLocked();
     }
     /** A native "session-stats" event: the counters read just now. */
     static void publish(String detail) {
@@ -63,6 +89,14 @@ public final class SessionStats {
         synchronized (LOCK) {
             follow(now);
             if (!history.record(now, values)) return;
+            if (pendingReset) {
+                resetAt = history.latestTime();
+                resetValues = history.snapshotLatest();
+                pendingReset = false;
+                saveResetLocked();
+            } else if (resetValues != null && history.since(resetAt, resetValues) == null) {
+                clearResetLocked();
+            }
             version++;
             dirty = true;
             if (store != null && now - savedAt >= SAVE_MS) { store.edit().putString(account, history.save()).apply(); savedAt = now; dirty = false; }
@@ -71,6 +105,72 @@ public final class SessionStats {
     /** The change over the last {@code windowMs} for the signed-in account, or null before the first reading. */
     static SessionStatsHistory.Change change(long windowMs) {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
+    }
+    /** Sets the custom session-card baseline to the latest reading (or the next arriving reading). */
+    static void resetHourBaseline() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            double[] snap = history.snapshotLatest();
+            long at = history.latestTime();
+            if (snap != null && at > 0) {
+                resetAt = at; resetValues = snap; pendingReset = false;
+            } else {
+                resetAt = 0; resetValues = null; pendingReset = true;
+            }
+            saveResetLocked();
+            version++;
+        }
+    }
+    /** Returns the first stats card to the rolling 1-hour window. */
+    static void clearHourReset() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            clearResetLocked();
+            version++;
+        }
+    }
+    static boolean isHourResetActive() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return pendingReset || resetValues != null; }
+    }
+    static long hourResetAt() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return resetAt; }
+    }
+    /** Gains since Reset when active, otherwise the rolling 1-hour window. */
+    static SessionStatsHistory.Change hourOrResetChange() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            if (pendingReset) return null;
+            if (resetValues != null) {
+                SessionStatsHistory.Change c = history.since(resetAt, resetValues);
+                if (c == null) clearResetLocked();
+                return c;
+            }
+            return history.change(SessionStatsHistory.HOUR_MS);
+        }
+    }
+    /** Prediction for when rolling 24-hour PokéStop spins drop to {@code targetCount}. */
+    static SessionStatsHistory.SpinRefreshEstimate stopsRefreshEstimate(int targetCount) {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.stopsRefreshEstimate(targetCount); }
+    }
+    /** Copy of the latest recorded game counter sample, or null before any reading. */
+    static double[] snapshotLatest() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.snapshotLatest(); }
+    }
+    /** Timestamp of the latest recorded sample, or 0 before any reading. */
+    static long latestTime() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.latestTime(); }
+    }
+    /** Gains since an explicit baseline sample captured earlier, or null if unavailable/reset. */
+    static SessionStatsHistory.Change since(long baselineAt, double[] baselineValues) {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.since(baselineAt, baselineValues); }
+    }
+    /** Latest raw lifetime PokéStop counter, or -1 before any reading. */
+    static double latestStops() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            double[] snap = history.snapshotLatest();
+            return snap == null ? -1.0 : snap[SessionStatsHistory.STOPS];
+        }
     }
     /** Increments whenever the active account's readings change. */
     static long version() {

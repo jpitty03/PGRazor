@@ -92,6 +92,39 @@ public final class SessionStatsHistoryTest {
         near(7 * 24 * 60 * 10.0, weekAfterLoad.get(SessionStatsHistory.XP), "reloaded week XP");
         d.load("garbage|12:1;2|" + saved.substring(0, 20), T0);
         check(d.change(SessionStatsHistory.HOUR_MS) == null, "malformed storage is ignored");
+
+        // Manual baseline snapshot + since() tracks gains without touching rolling 24h history, and encodes/decodes cleanly.
+        SessionStatsHistory resetHist = new SessionStatsHistory();
+        check(resetHist.record(T0 + 0 * MIN, v(1_000, 10, 20, 100, 1.0, 0, 500)), "reset initial");
+        check(resetHist.record(T0 + 30 * MIN, v(2_500, 25, 40, 130, 2.5, 1, 700)), "reset mid");
+        double[] baseSnap = resetHist.snapshotLatest();
+        long baseAt = resetHist.latestTime();
+        check(baseSnap != null && baseAt == T0 + 30 * MIN, "snapshot time/data captured");
+        long[] decodedAt = new long[1];
+        double[] decoded = SessionStatsHistory.decodeSample(SessionStatsHistory.encodeSample(baseAt, baseSnap), decodedAt);
+        check(decoded != null && decodedAt[0] == baseAt, "encode/decode sample roundtrip");
+        check(SessionStatsHistory.decodeSample("bad-data", decodedAt) == null, "reject invalid sample");
+        near(0, resetHist.since(decodedAt[0], decoded).get(SessionStatsHistory.XP), "zero gain immediately after reset");
+        check(resetHist.record(T0 + 45 * MIN, v(3_200, 30, 50, 150, 3.0, 1, 900)), "reset gain");
+        SessionStatsHistory.Change sinceReset = resetHist.since(decodedAt[0], decoded);
+        near(700, sinceReset.get(SessionStatsHistory.XP), "since-reset XP");
+        near(20, sinceReset.get(SessionStatsHistory.STOPS), "since-reset stops");
+        near(50, resetHist.change(SessionStatsHistory.DAY_MS).get(SessionStatsHistory.STOPS), "rolling 24h stops preserved after reset");
+        check(resetHist.since(T0 + 10 * MIN, v(9_999, 99, 99, 999, 99.0, 99, 0)) == null, "lower counter invalidates reset baseline");
+
+        // Rolling 24h spin refresh estimate: earliest spin time and exact time until oldest batch ages out.
+        SessionStatsHistory spins = new SessionStatsHistory();
+        long tBase = T0;
+        check(spins.record(tBase, v(10_000, 0, 0, 1000, 0, 0, 0)), "spin window start");
+        check(spins.record(tBase + 60 * MIN, v(11_000, 0, 0, 1100, 0, 0, 0)), "oldest 100 spins");
+        check(spins.record(tBase + 120 * MIN, v(20_000, 0, 0, 2150, 0, 0, 0)), "hit 1150 total spins in 24h");
+        SessionStatsHistory.SpinRefreshEstimate est = spins.stopsRefreshEstimate(1050);
+        check(est != null && est.currentStops24h == 1150, "est 24h stops == 1150");
+        check(est.earliestSpinAt > tBase && est.earliestSpinAt < tBase + 5 * MIN, "earliest spin interpolated near window start");
+        // To drop from 1150 to 1050 requires aging out 100 spins (reached at tBase + 60m -> refreshAt == tBase + 60m + 24h).
+        check(est.refreshAt == tBase + 60 * MIN + SessionStatsHistory.DAY_MS, "exact refreshAt after 100 oldest spins age out: " + est.refreshAt);
+        check(est.partialHistory, "short history marked partial");
+
         System.out.println("SessionStatsHistory: " + checks + " checks passed");
     }
 }
