@@ -10,7 +10,7 @@ import android.widget.*;
  * Shared PGRazor settings styling. Single home for the theme palette and the recursive
  * {@code styleTree} implementation so {@link Pad} (overlays/launcher/joystick) and
  * {@link SettingsPanel} (the settings body) apply identical colors without duplicating it.
- * PGRazorX: the palette and sizes come from the {@link FeedTheme} game-style design system.
+ * PGRazorX: the palette and sizes come from the {@link Theme} game-style design system.
  */
 /** PR #2 settings widgets (RowButton, styleTree), used only by the PoGoCoordinates feed. */
 final class FeedUi {
@@ -25,20 +25,20 @@ final class FeedUi {
     }
 
     static int dp(Context context, float x) { return Math.round(x * context.getResources().getDisplayMetrics().density); }
-    static int ink() { return FeedTheme.ink(); }
-    static int muted() { return FeedTheme.muted(); }
-    static int surface() { return FeedTheme.surface(); }
-    static int accent() { return FeedTheme.accent(); }
+    static int ink() { return Theme.ink(); }
+    static int muted() { return Theme.muted(); }
+    static int surface() { return Theme.bg(); }
+    static int accent() { return Theme.accent(); }
     static GradientDrawable rounded(Context context,int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(context,radius));return d;}
 
-    static Context dialogContext(Context context){return FeedTheme.wrap((android.app.Activity)context);}
+    static Context dialogContext(Context context){return Theme.wrap((android.app.Activity)context);}
 
     static TextView text(Context context,String label,int size,int color){
         TextView v = new TextView(context); v.setText(label); v.setTextSize(size); v.setTextColor(color); return v;
     }
     /** A list row with a chevron, as used throughout the game's settings. */
     static Button button(Context context,String label){
-        Button v = new RowButton(context); v.setText(label); v.setAllCaps(false); v.setTextSize(FeedTheme.Size.ROW_TEXT_SP); return v;
+        Button v = new RowButton(context); v.setText(label); v.setAllCaps(false); v.setTextSize(Theme.Size.ROW_TEXT_SP); return v;
     }
     /** A plain floating button for on-map overlays (berry picker, cooldown timer). */
     static Button overlayButton(Context context,String label){
@@ -59,7 +59,7 @@ final class FeedUi {
         b.setEnabled(enabled);
         if(b instanceof RowButton){b.setText(label);((RowButton)b).setValue(value);return;}
         android.text.SpannableString t=new android.text.SpannableString(label+"   "+value);int start=label.length()+3;
-        t.setSpan(new android.text.style.ForegroundColorSpan(enabled?FeedTheme.value():muted()),start,t.length(),0);b.setText(t);
+        t.setSpan(new android.text.style.ForegroundColorSpan(enabled?Theme.accent():muted()),start,t.length(),0);b.setText(t);
     }
 
     /** True when the nearest visible sibling above is also a list row, so a divider belongs between them. */
@@ -69,7 +69,7 @@ final class FeedUi {
         return false;
     }
     private static final Paint DIVIDER=new Paint();
-    private static void drawRowDivider(View v,Canvas c){if(!rowAbove(v))return;DIVIDER.setColor(FeedTheme.outline());c.drawRect(0,0,v.getWidth(),Math.max(1,v.getResources().getDisplayMetrics().density),DIVIDER);}
+    private static void drawRowDivider(View v,Canvas c){if(!rowAbove(v))return;DIVIDER.setColor(Theme.border());c.drawRect(0,0,v.getWidth(),Math.max(1,v.getResources().getDisplayMetrics().density),DIVIDER);}
     /** A list row container (switch rows, info rows) that draws its own top divider. */
     static final class RowLayout extends LinearLayout {
         RowLayout(Context c){super(c);setWillNotDraw(false);}
@@ -80,7 +80,7 @@ final class FeedUi {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private String value;
         private String drawnValue;
-        RowButton(Context c){super(c);setSingleLine(false);setMaxLines(Integer.MAX_VALUE);setAllCaps(false);setGravity(Gravity.CENTER_VERTICAL|Gravity.START);setStateListAnimator(null);paint.setTypeface(FeedTheme.medium());}
+        RowButton(Context c){super(c);setSingleLine(false);setMaxLines(Integer.MAX_VALUE);setAllCaps(false);setGravity(Gravity.CENTER_VERTICAL|Gravity.START);setStateListAnimator(null);paint.setTypeface(Theme.medium());}
         private int dp(float x){return FeedUi.dp(getContext(),x);}
         void setValue(String v){if(v!=null&&v.equals(value))return;value=v;updateReserve();invalidate();}
         /** Keeps room on the right for the value and chevron so a long label wraps instead of overlapping. */
@@ -97,9 +97,9 @@ final class FeedUi {
         }
         protected void onDraw(Canvas c){super.onDraw(c);drawRowDivider(this,c);
             float cy=getHeight()/2f,right=getWidth()-dp(4);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.8f));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setColor(FeedTheme.chevron());
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(dp(1.8f));paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setColor(Theme.faint());
             float h=dp(6);c.drawLine(right-h,cy-h,right,cy,paint);c.drawLine(right,cy,right-h,cy+h,paint);
-            if(value!=null){paint.setStyle(Paint.Style.FILL);paint.setTextSize(getTextSize()*0.94f);paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(isEnabled()?FeedTheme.value():muted());
+            if(value!=null){paint.setStyle(Paint.Style.FILL);paint.setTextSize(getTextSize()*0.94f);paint.setTextAlign(Paint.Align.RIGHT);paint.setColor(isEnabled()?Theme.accent():muted());
                 c.drawText(drawnValue==null?"":drawnValue,right-dp(18),cy-(paint.descent()+paint.ascent())/2f,paint);}
         }
     }
@@ -109,12 +109,12 @@ final class FeedUi {
             t.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{muted(),ink()}));
             if(!(view instanceof Button))t.setPadding(0,dp(context,3),0,dp(context,3));
         }
-        if(view instanceof RowButton){RowButton b=(RowButton)view;b.setTextSize(FeedTheme.Size.ROW_TEXT_SP);b.setTypeface(FeedTheme.bold());b.setMinHeight(dp(context,FeedTheme.Size.ROW_HEIGHT_DP));b.setMinimumHeight(dp(context,FeedTheme.Size.ROW_HEIGHT_DP));b.setBackground(FeedTheme.rowRipple(context));b.updateReserve();}
-        else if(view instanceof Button&&!(view instanceof CompoundButton)){Button b=(Button)view;b.setBackground(FeedTheme.secondaryPill(context));b.setTypeface(FeedTheme.bold());b.setTextColor(FeedTheme.value());b.setStateListAnimator(null);FeedTheme.elevate(b,1.5f);}
-        if(view instanceof CompoundButton){FeedTheme.styleCompound((CompoundButton)view);
-            if(!(view instanceof Switch)){TextView t=(TextView)view;t.setTextSize(FeedTheme.Size.ROW_TEXT_SP-1);t.setTypeface(FeedTheme.medium());t.setMinHeight(dp(context,44));t.setPadding(dp(context,8),dp(context,6),0,dp(context,6));}}
-        if(view instanceof Switch){Switch s=(Switch)view;s.setText("");s.setMinHeight(dp(context,48));s.setMinimumHeight(dp(context,48));s.setMinimumWidth(dp(context,48));s.setPadding(dp(context,8),0,0,0);FeedTheme.styleSwitch(s);}
-        if(view instanceof EditText)FeedTheme.styleField((EditText)view);
+        if(view instanceof RowButton){RowButton b=(RowButton)view;b.setTextSize(Theme.Size.ROW_TEXT_SP);b.setTypeface(Theme.medium());b.setMinHeight(dp(context,Theme.Size.ROW_HEIGHT_DP));b.setMinimumHeight(dp(context,Theme.Size.ROW_HEIGHT_DP));b.setBackground(Theme.rowRipple(context));b.updateReserve();}
+        else if(view instanceof Button&&!(view instanceof CompoundButton)){Button b=(Button)view;b.setBackground(Theme.secondaryPill(context));b.setTypeface(Theme.medium());b.setTextColor(Theme.accent());b.setStateListAnimator(null);Theme.elevate(b,1.5f);}
+        if(view instanceof CompoundButton){Theme.styleCompound((CompoundButton)view);
+            if(!(view instanceof Switch)){TextView t=(TextView)view;t.setTextSize(Theme.Size.ROW_TEXT_SP-1);t.setTypeface(Theme.medium());t.setMinHeight(dp(context,44));t.setPadding(dp(context,8),dp(context,6),0,dp(context,6));}}
+        if(view instanceof Switch){Switch s=(Switch)view;s.setText("");s.setMinHeight(dp(context,48));s.setMinimumHeight(dp(context,48));s.setMinimumWidth(dp(context,48));s.setPadding(dp(context,8),0,0,0);Theme.styleSwitch(s);}
+        if(view instanceof EditText)Theme.styleField((EditText)view);
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)styleTree(context,group.getChildAt(i));}
     }
 }

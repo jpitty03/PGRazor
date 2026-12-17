@@ -343,14 +343,21 @@ struct PgrIvPanelHooks {
   bool (*available)();  // runtime ready and not faulted; false keeps the rewrite + Outline path
   // pvp: Great, Ultra and Master League ranks to show (pvp_keep.h PgrPvpBest; a 0 rank shows nothing).
   // background: the Pokemon has a location or natural-art background (a "Background" badge row).
+  // family: the encounter Pokemon's HoloPokemonFamilyId for the Candy / XL Candy row (0 = no row; always 0
+  // on the details screen, which shows the game's own candy).
   bool (*show)(bool owned, void *text_obj, int32_t level_half, int atk, int def, int sta, const struct PgrPvpBest *pvp,
-               bool background);
+               bool background, int32_t family);
   void (*hide)(void *text_obj);
   // Whether a caller-rooted Holoholo.Rpc.PokemonProto has a background (the game's own
   // PokemonDisplayProto.HasLocationCard / IsNaturalArtPokemon); false when unreadable.
   bool (*has_background)(void *pokemon);
   // Every tick, for a shown details-screen panel: hides it while the screen's action menu covers the card.
   void (*menu_sync)(void *text_obj);
+  // The family of a caller-rooted Holoholo.Rpc.PokemonProto (PokemonProto.GetFamilyId(IGameMasterData) with
+  // the caller-rooted game master); 0 when unreadable. Never faults the panel.
+  int32_t (*family)(void *pokemon, void *game_master);
+  // Every tick, for the shown encounter panel: paints the family's candy colors once they have loaded.
+  void (*card_tick)(void *text_obj);
 };
 void pgr_iv_display_set_panel_hooks(const PgrIvPanelHooks *hooks);
 #endif

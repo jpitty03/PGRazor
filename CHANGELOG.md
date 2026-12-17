@@ -2,17 +2,43 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- Live feeds limit server-supplied refresh intervals to five seconds through ten minutes.
+
+## v0.3.26
+
+[Full release notes](docs/releases/v0.3.26.md)
+
 ### New features
 
 - **Bulk transfer any Pokémon** (Pokémon & Transfer): The game's storage multi-select can now pick and transfer shiny, lucky, legendary and mythical Pokémon too. Favorites, your buddy, gym defenders and Pokémon the game never lets you transfer (such as Zygarde) stay out, and the game's own warning still asks before legendaries go.
-
-- **Live feed refresh interval**. Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.
+- **Grunt types** (Map, Auto Rocket): Rocket stops on the PGRazor map show the grunt's type, such as Water or Dragon. Auto Rocket can battle only the grunt types you pick from a grid of type icons; picking none battles every grunt.
+- **Location backgrounds in storage** (Pokémon & Transfer): Pokémon with a location background show it softly behind them in the storage list. It follows the game's own background setting.
+- **Encounter card** (Pokémon & Transfer): The IV line is now a card under the game's nameplate, with your Candy and XL Candy for that Pokémon in the game's own candy art.
+- **NEW tags** (Settings): New features are marked with a small "NEW" tag on their row, card and category, so you can see what an update added.
+- **Keep research Pokémon** (Pokémon & Transfer): A new Always keep rule stops auto-transfer from sending away Pokémon caught from research encounters. It is off until you tick it.
+- **Visit only** (PokéStop Tour): Goes to every stop of a tour without stamping, spinning or catching. When teleporting, it waits for the map to load at each stop before moving on. The tour's saved progress is left as it was.
+- **Gym list** (Automation > Auto Gym): Preview each trip and get a reminder for the next gym after eight hours.
 
 ### Improvements & fixes
 
 - **Auto transfer:** Hatched Pokémon now follow your transfer rules too, the same as catches. Only Pokémon that hatch while Auto transfer is on are checked; ones already in storage are never touched.
 - **Auto Rocket:** Opening the PGRazor panel or a quick-menu item while it waits at a stop no longer ends the run.
 - **Smart healing:** No longer tries to heal Pokémon stored in a fusion or held for a trade, which the game refuses.
+- **EZ Button Dailies:** Each account now keeps its own "done for today"; switching accounts no longer shows every account as done.
+- **Berry priority:** Silver Pinap Berry now shows your real count and is fed when chosen; it used to show 0 and never be used.
+- **Autopilot status:** A catch kept by Keep raid Pokémon now says "Kept: raid" instead of "could not be checked".
+- **Quick menu:** "Only shinies" is now "Autopilot shinies only", since it only changes what Autopilot catches.
+- **Quick catch:** When a Pokémon flees, the encounter closes right after the ball instead of playing the run-away scene, like Auto throw. Raid, Rocket, Max Battle and research reward encounters keep the game's own ending.
+- **EZ Button Dailies:** Daily Incense Session is now the last daily, "Daily Incense walk". It uses today's Daily Adventure Incense itself, walks for as long as the incense lasts, and is skipped when there is none left.
+- **Menus and dialogs:** One look everywhere: centred titles, rounded cards, side-by-side buttons that are no longer cut off at the bottom, and the Settings toggle. Dialogs open more smoothly.
+- **Automation:** Tasks are shown in two columns.
+
+### Contributors
+
+- Thanks to [@dhanush-c-c](https://github.com/dhanush-c-c) for smoother dialogs ([#50](https://github.com/jpitty03/PGRazor/pull/50)).
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for the Gym list ([#78](https://github.com/jpitty03/PGRazor/pull/78)).
 
 ## v0.3.25
 

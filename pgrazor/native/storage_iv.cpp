@@ -7,6 +7,7 @@
 #include "runtime_transport.h"
 #include "shared_metadata.h"
 #include "pvp_keep.h"
+#include "storage_background.h"
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -21,15 +22,20 @@
 // shows a Pokemon (cells are reused while scrolling). After the game's own Initialize, a copy of the
 // cell's CP label, on a soft off-white panel named PGRazorIv, is placed just under it and shows the
 // Pokemon's level and IVs, and the CP header is drawn in front of the Pokemon image. Turning the setting off
-// hides the panel; the game's own label text is never changed. The hook is installed the first time
-// the setting is on and stays for the process, like every other code hook.
+// hides the panel; the game's own label text is never changed. The hook is installed once the runtime
+// is ready, whether or not the setting is on, and stays for the process, like every other code hook:
+// it also drives storage_background.cpp (location backgrounds behind the Pokemon), which has no setting
+// of its own. Its entry points are weak so fixtures that do not link it still build.
+void pgr_storage_background_cell(void *cell,void *pokemon) __attribute__((weak));
+void pgr_storage_background_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata) __attribute__((weak));
 namespace {
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};uint64_t owner=0;bool ready=false,busy=false;
 std::atomic<int> mode{0};
-std::atomic<bool> installed{false},faulted{false};
+std::atomic<bool> installed{false},faulted{false};  // faulted: the IV label stopped
+bool install_failed=false;
 bool pokemon_arg=false;  // Initialize(Initializer) confirmed; the Pokemon is Initializer.PokemonProto
 using Init=void(*)(void*,void*,const void*);
 std::atomic<Init> original{nullptr};
@@ -366,8 +372,13 @@ void render(void *cell,void *pokemon){
 }
 void hook_initialize(void *self,void *initializer,const void *info){
  original.load(std::memory_order_acquire)(self,initializer,info);
- if(faulted.load(std::memory_order_acquire)||!self||!pokemon_arg)return;
- try{render(self,initializer?field<void*>(initializer,"PokemonProto","Holoholo.Rpc.PokemonProto"):nullptr);}
+ if(!self||!pokemon_arg)return;
+ void *pokemon=nullptr;
+ try{pokemon=initializer?field<void*>(initializer,"PokemonProto","Holoholo.Rpc.PokemonProto"):nullptr;}
+ catch(...){if(!faulted.exchange(true))status("error","Storage IVs stopped: PokemonProto");return;}
+ if(pgr_storage_background_cell)pgr_storage_background_cell(self,pokemon);  // never throws
+ if(faulted.load(std::memory_order_acquire))return;
+ try{render(self,pokemon);}
  catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs stopped: ")+f.where);}
  catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs stopped: native failure");}
 }
@@ -409,12 +420,16 @@ void pgr_storage_iv_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;owner=tid;md=metadata;
  const int m=configured_mode();mode.store(m,std::memory_order_release);
- if(m&&installed.load(std::memory_order_acquire)&&!faulted.load(std::memory_order_acquire))tick_levels();
- if(!m||installed.load(std::memory_order_acquire)||faulted.load(std::memory_order_acquire))return;
+ if(installed.load(std::memory_order_acquire)){
+  if(m&&!faulted.load(std::memory_order_acquire))tick_levels();
+  if(pgr_storage_background_tick)pgr_storage_background_tick(tid,metadata);
+  return;
+ }
+ if(install_failed)return;
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
   install();
- }catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs unavailable: ")+f.where);}
- catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs unavailable: native failure");}
+ }catch(const Failure &f){install_failed=true;faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs unavailable: ")+f.where);}
+ catch(...){install_failed=true;faulted.store(true,std::memory_order_release);status("error","Storage IVs unavailable: native failure");}
 }
 void pgr_storage_iv_stop(){mode.store(0,std::memory_order_release);}
