@@ -256,6 +256,10 @@ public final class QuickLocationDialogs {
 
     private static void show(Activity activity,AlertDialog dialog){
         DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        // The quick menu's panel look (centred title, rule, rounded card, pill buttons) for every dialog
+        // here: Favorites, its actions, Rename, Delete and Save. Applied after show() so each dialog's own
+        // show listener (button handlers) stays in place; styling twice is harmless.
+        FeedTheme.styleButtons(dialog);
     }
 
     /** Names and saves a location as a favorite (the World map's Favorites). */
