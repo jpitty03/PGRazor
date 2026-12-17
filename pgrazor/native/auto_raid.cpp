@@ -772,11 +772,11 @@ void step_travel(const TransportPermission& perm, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
-    if (perm.cooldown_ms > 0) {
+    if (perm.cooldown_ms > 15000) {
         if (session.last_phase != "cooldown" ||
             now_ms - session.last_heartbeat_ms >= kHeartbeatIntervalMs) {
             emit_status(session.command.token, "cooldown",
-                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms + 999) / 1000) + "s)",
+                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms - 14001) / 1000) + "s)",
                         tracker.completed_raids);
         }
         return;
