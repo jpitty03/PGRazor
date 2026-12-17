@@ -258,6 +258,7 @@ public final class Cooldown {
  public static void flush() throws java.io.IOException {}
  public static long remaining(){return remaining;}
  public static void record(String action){recorded.add(action);}
+ static void noteCatch(String json){}
 }''',
     'dev/pgrazor/GoogleBrowserAuth.java': '''package dev.pgrazor;
 public final class GoogleBrowserAuth {
