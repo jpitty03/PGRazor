@@ -12,6 +12,7 @@
 - Manual gym disc spins now count toward the cooldown.
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.
+- Auto-Raid joins a lobby with up to 15 s of cooldown left, and leaves it if the battle would start before the cooldown ends. Thanks sadiesilverhand.
 
 ## v0.3.26
 
