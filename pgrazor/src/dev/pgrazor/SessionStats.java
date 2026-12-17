@@ -13,7 +13,7 @@ import org.json.JSONObject;
 public final class SessionStats {
     private SessionStats() {}
     private static final Object LOCK = new Object();
-    private static final long SAVE_MS = 5 * 60_000L;
+    private static final long SAVE_MS = 60_000L;
     private static final SessionStatsHistory history = new SessionStatsHistory();
     private static SharedPreferences store;
     private static String account = "";
@@ -178,5 +178,12 @@ public final class SessionStats {
     }
     static void flush() {
         synchronized (LOCK) { if (store != null && dirty && !account.isEmpty()) { store.edit().putString(account, history.save()).apply(); savedAt = System.currentTimeMillis(); dirty = false; } }
+    }
+    static void reload() {
+        synchronized (LOCK) {
+            if (store == null) return;
+            account = "";
+            follow(System.currentTimeMillis());
+        }
     }
 }

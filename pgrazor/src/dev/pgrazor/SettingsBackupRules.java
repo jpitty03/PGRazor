@@ -33,7 +33,7 @@ public final class SettingsBackupRules {
         for(String key:keys(settings))setting(key,settings.get(key));
         JSONObject preferences=root.getJSONObject("preferences");
         for(String scope:keys(preferences)){JSONObject group=preferences.getJSONObject(scope);
-            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1").contains(scope),"Unknown settings group");
+            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1","pgrazor-session-stats").contains(scope),"Unknown settings group");
             for(String key:keys(group))preference(scope,key,group.get(key));
         }
     }
@@ -141,6 +141,7 @@ public final class SettingsBackupRules {
             try{GymItinerary.saved((String)value);}catch(IllegalArgumentException e){throw new JSONException("Invalid gym list");}
         }
         else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
+        else if(scope.equals("pgrazor-session-stats")){require(value instanceof String&&((String)value).length()<=350000,"Invalid session stats");}
         else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","spin.fx","spin.fy","screen-blank.fx","screen-blank.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
         else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
         else if(key.equals("category"))integer(value,5,key);
