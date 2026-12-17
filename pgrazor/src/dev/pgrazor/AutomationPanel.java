@@ -85,8 +85,33 @@ public final class AutomationPanel {
             Theme.style(body); Theme.chrome(dialog);
             for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
             Theme.card(dialog);
+            fitWidth(dialog, body);
         });
         dialog.show();
+    }
+
+    /** Narrows the window to two tiles as wide as the longest task name needs (never wider than the screen). */
+    private static void fitWidth(AlertDialog dialog, LinearLayout body) {
+        android.view.Window w = dialog.getWindow();
+        if (w == null) return;
+        Context c = dialog.getContext();
+        float longest = 0;
+        java.util.ArrayDeque<View> todo = new java.util.ArrayDeque<>(); todo.add(body);
+        while (!todo.isEmpty()) {
+            View v = todo.poll();
+            if (v.getTag() instanceof TextView) {
+                TextView t = (TextView) v.getTag();
+                longest = Math.max(longest, android.text.Layout.getDesiredWidth(t.getText(), t.getPaint()));
+            }
+            if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) todo.add(((android.view.ViewGroup) v).getChildAt(i));
+        }
+        if (longest <= 0) return;
+        // Tile: padding 8 + icon 36 + gap 8 + name + padding 6, plus a little slack; then the 6dp gap between
+        // tiles, the body padding (16 a side) and the card's content inset (16 a side).
+        int tile = Math.round(longest) + Theme.dp(c, 8 + 36 + 8 + 6 + 12);
+        int want = 2 * tile + Theme.dp(c, 6 + 32 + 32);
+        int screen = c.getResources().getDisplayMetrics().widthPixels - Theme.dp(c, 24);
+        w.setLayout(Math.min(want, screen), w.getAttributes().height);
     }
 
     private static void category(Context ui, LinearLayout body, java.util.List<View> group, String label, java.util.List<Runnable> recolor) {
@@ -141,6 +166,7 @@ public final class AutomationPanel {
         line.setEllipsize(android.text.TextUtils.TruncateAt.END); line.setVisibility(running || off ? View.VISIBLE : View.GONE); texts.addView(line);
         row.setContentDescription(name + ". " + about);
         row.addView(texts, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.setTag(title);  // fitWidth() sizes the window to the longest name
         group.add(row);
         recolor.add(() -> {
             row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(ui)));
