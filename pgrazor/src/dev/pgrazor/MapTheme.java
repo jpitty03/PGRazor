@@ -81,7 +81,10 @@ final class MapTheme {
             t.setLinkTextColor(accent()); // keep the OpenStreetMap attribution link legible and tappable
             if (view instanceof android.widget.EditText) t.setHintTextColor(SettingsUi.faint());
         }
-        if (view instanceof Button && !(view instanceof CompoundButton) && !(view instanceof SettingsUi.RowButton)) setButtonBackground(view);
+        if (view instanceof Button && !(view instanceof CompoundButton) && !(view instanceof SettingsUi.RowButton)) {
+            setButtonBackground(view);
+            ((Button) view).setAllCaps(false);  // every dialog's buttons read in sentence case
+        }
         if (view instanceof CompoundButton) ((CompoundButton) view).setButtonTintList(SettingsUi.choiceTint());
         if (view instanceof android.widget.Switch) {
             android.widget.Switch s = (android.widget.Switch) view;
@@ -93,12 +96,23 @@ final class MapTheme {
         }
     }
 
-    /** Accent the dialog's action buttons so Teleport / Walk here / Done stay obvious. */
+    /**
+     * Dialog chrome, the same for every PGRazor dialog: the quick menu's panel look (centred title with
+     * a short rule, rounded card, pill action buttons; see {@link FeedTheme#styleButtons}).
+     */
     static void styleButtons(AlertDialog dialog) {
-        for (int which : new int[]{AlertDialog.BUTTON_POSITIVE, AlertDialog.BUTTON_NEGATIVE, AlertDialog.BUTTON_NEUTRAL}) {
-            Button b = dialog.getButton(which);
-            if (b != null) { b.setTextColor(accent()); b.setAllCaps(false); }
-        }
+        FeedTheme.styleButtons(dialog);
+    }
+
+    /**
+     * The dialog's window background: the rounded card for floating dialogs, a solid surface for
+     * full-screen ones (which paint their own page).
+     */
+    static void card(android.app.Dialog dialog) {
+        Window w = dialog == null ? null : dialog.getWindow();
+        if (w == null) return;
+        boolean full = w.getAttributes().width == ViewGroup.LayoutParams.MATCH_PARENT;
+        w.setBackgroundDrawable(full ? new ColorDrawable(surface()) : FeedTheme.dialogBackground(dialog.getContext()));
     }
 
     /**
@@ -120,8 +134,18 @@ final class MapTheme {
             View panel = id == 0 ? null : w.findViewById(id);
             if (panel != null && panel.getLayoutParams() != null) {
                 ViewGroup.LayoutParams lp = panel.getLayoutParams();
-                lp.height = ViewGroup.LayoutParams.MATCH_PARENT; panel.setLayoutParams(lp);
+                // The content panel takes the space left over, so the action buttons stay on screen.
+                if (name.equals("customPanel") && lp instanceof android.widget.LinearLayout.LayoutParams) {
+                    android.widget.LinearLayout.LayoutParams l = (android.widget.LinearLayout.LayoutParams) lp; l.height = 0; l.weight = 1; panel.setLayoutParams(l);
+                } else { lp.height = ViewGroup.LayoutParams.MATCH_PARENT; panel.setLayoutParams(lp); }
             }
+        }
+        // Keep the bottom pill buttons clear of the screen edge.
+        int barId = dialog.getContext().getResources().getIdentifier("buttonPanel", "id", "android");
+        View bar = barId == 0 ? null : w.findViewById(barId);
+        if (bar != null && bar.getLayoutParams() instanceof ViewGroup.MarginLayoutParams) {
+            ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams) bar.getLayoutParams();
+            m.bottomMargin = dp(dialog.getContext(), 16); bar.setLayoutParams(m);
         }
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         final View decor = w.getDecorView();

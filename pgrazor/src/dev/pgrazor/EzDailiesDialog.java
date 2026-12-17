@@ -101,7 +101,7 @@ public final class EzDailiesDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -117,7 +117,7 @@ public final class EzDailiesDialog {
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> {
             MapTheme.style(edit); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try { EzDailies.setBuddyTag(edit.getText().toString()); row.setText("Buddy tag: #" + EzDailies.buddyTag()); d.dismiss(); }
                 catch (IllegalArgumentException refused) { edit.setError(refused.getMessage()); }

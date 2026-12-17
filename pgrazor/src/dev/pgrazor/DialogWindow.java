@@ -103,9 +103,12 @@ final class DialogWindow extends ContextThemeWrapper {
         final int[] held = {0};
         root.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
             public boolean onPreDraw() {
-                if (!ready[0] && held[0]++ == 0) root.post(() -> { ready[0] = true; root.invalidate(); });
+                // Posted behind the dialog's show listener: a dialog its code never styled still gets
+                // the shared chrome before its first visible frame.
+                if (!ready[0] && held[0]++ == 0) root.post(() -> { ready[0] = true; FeedTheme.styleUnstyled(root); root.invalidate(); });
                 if (ready[0] || held[0] > 6) {
                     root.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (!ready[0]) FeedTheme.styleUnstyled(root);
                     // If the first frame could not be held, the dialog is already visible: fade nothing.
                     if (held[0] <= 6) fadeIn(root);
                     return true;

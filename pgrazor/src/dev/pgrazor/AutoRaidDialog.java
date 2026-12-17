@@ -141,7 +141,7 @@ public final class AutoRaidDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -230,7 +230,7 @@ public final class AutoRaidDialog {
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (EditText e : edits) e.setText(""); });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 StringBuilder out = new StringBuilder();
@@ -300,7 +300,7 @@ public final class AutoRaidDialog {
         }, index -> { draft.walk = index == 1; apply(a, draft, update); });
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }
@@ -317,7 +317,7 @@ public final class AutoRaidDialog {
         ChoiceList.attach(d, labels, index -> { draft.maxDistanceKm = choices[index]; apply(a, draft, update); });
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(d);
         });
         d.show();
     }

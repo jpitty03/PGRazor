@@ -651,7 +651,7 @@ final class LiveShare {
                 .setPositiveButton("Share", (d, w) -> { answerNotice(true); share.setChecked(true); state.setText(statusLine()); })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, consent, null);
-            consent.setOnShowListener(d -> { MapTheme.styleButtons(consent); consent.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            consent.setOnShowListener(d -> { MapTheme.styleButtons(consent); MapTheme.card(consent); });
             consent.show();
         });
         saveName.setOnClickListener(v -> {
@@ -682,13 +682,13 @@ final class LiveShare {
                 })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, confirm, null);
-            confirm.setOnShowListener(d -> { MapTheme.styleButtons(confirm); confirm.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            confirm.setOnShowListener(d -> { MapTheme.styleButtons(confirm); MapTheme.card(confirm); });
             confirm.show();
         });
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
             MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
             refresh[0].run();
         });
         dialog.show();

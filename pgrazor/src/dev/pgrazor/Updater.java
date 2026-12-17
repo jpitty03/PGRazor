@@ -209,7 +209,7 @@ final class Updater {
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
             MapTheme.style(text); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            MapTheme.card(dialog);
         });
         dialog.show();
     }

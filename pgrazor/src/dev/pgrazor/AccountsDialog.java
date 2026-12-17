@@ -114,7 +114,7 @@ final class AccountsDialog {
     private static void choose(Activity activity,String title,String[] options,java.util.function.IntConsumer pick){
         AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(title).setNegativeButton("Cancel",null).create();
         ChoiceList.attach(d,options,pick);DialogLifecycle.bind(activity,d,null);
-        d.setOnShowListener(x->{MapTheme.styleButtons(d);d.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));});
+        d.setOnShowListener(x->{MapTheme.styleButtons(d);MapTheme.card(d);});
         d.show();
     }
     private static void bindCoords(AccountProfileStore store,String profileId,TextView coords){
