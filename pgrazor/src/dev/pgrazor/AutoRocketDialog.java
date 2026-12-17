@@ -25,9 +25,9 @@ public final class AutoRocketDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         final AutoRocketPreferences draft = AutoRocket.preferences();
 
@@ -41,6 +41,7 @@ public final class AutoRocketDialog {
         TextView status = new TextView(ui); body.addView(status);
 
         final TextView targets = button(body, "");
+        final TextView grunts = button(body, "");
         final TextView maxBattles = button(body, "");
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
@@ -52,11 +53,12 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, maxBattles, travel, distance, catches};
+        final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
         final Runnable update = () -> {
             boolean running = AutoRocket.running();
             status.setText(AutoRocket.status());
             targets.setText("Battle: " + AutoRocketPreferences.TARGET_LABELS[draft.targets]);
+            grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
@@ -70,6 +72,7 @@ public final class AutoRocketDialog {
             "Grunts only\nRegular grunts at invaded PokéStops",
             "Grunts and leaders\nAlso Arlo, Cliff and Sierra when a Rocket Radar is equipped"
         }, i -> { draft.targets = i; apply(activity, draft, update); }));
+        grunts.setOnClickListener(v -> chooseGrunts(activity, draft, update));
         maxBattles.setOnClickListener(v -> intInput(activity, draft, update, "Maximum battles ("
             + AutoRocketPreferences.MAX_BATTLES_MIN + "-" + AutoRocketPreferences.MAX_BATTLES_MAX + ")",
             AutoRocketPreferences.MAX_BATTLES_MIN, AutoRocketPreferences.MAX_BATTLES_MAX, draft.maxBattles));
@@ -108,8 +111,8 @@ public final class AutoRocketDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -129,24 +132,110 @@ public final class AutoRocketDialog {
     private interface Chosen { void pick(int index); }
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
 
+    /** Ticks for each grunt type; at least one must stay ticked. */
+    private static void chooseGrunts(Activity a, AutoRocketPreferences draft, Runnable update) {
+        Context ui = Theme.wrap(a);
+        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL);
+        int pad = Theme.dp(ui, 16); list.setPadding(pad, Theme.dp(ui, 4), pad, 0);
+        // Typed grunts only; none picked (or all picked) battles every grunt, untyped ones included.
+        final boolean all = (draft.gruntTypes & AutoRocketPreferences.GRUNTS_ALL) == AutoRocketPreferences.GRUNTS_ALL;
+        final boolean[] ticks = new boolean[19];
+        final LinearLayout[] tiles = new LinearLayout[19];
+        TextView note = new TextView(ui); note.setTextSize(13); note.setTextColor(Theme.muted());
+        note.setPadding(0, 0, 0, Theme.dp(ui, 8));
+        final Runnable refresh = () -> {
+            int picked = 0;
+            for (int t = 1; t <= 18; t++) { styleTile(ui, tiles[t], ticks[t]); if (ticks[t]) picked++; }
+            note.setText(picked == 0 ? "None picked: battles every grunt" : picked + " picked");
+        };
+        list.addView(note);
+        LinearLayout row = null;
+        for (int t = 1; t <= 18; t++) {
+            if ((t - 1) % 3 == 0) {
+                row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL);
+                list.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            final int type = t;
+            ticks[t] = !all && (draft.gruntTypes >> t & 1) != 0;
+            LinearLayout tile = typeTile(ui, t);
+            tile.setOnClickListener(v -> { ticks[type] = !ticks[type]; refresh.run(); });
+            tiles[t] = tile;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -2, 1);
+            int gap = Theme.dp(ui, 4); lp.setMargins(gap, gap, gap, gap);
+            row.addView(tile, lp);
+        }
+        refresh.run();
+        ScrollView scroll = new ScrollView(ui); scroll.addView(list);
+        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Grunts (none = all)").setView(scroll)
+            .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(a, d, null);
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { java.util.Arrays.fill(ticks, false); refresh.run(); });
+            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
+                draft.gruntTypes = AutoRocketPreferences.gruntMask(ticks); apply(a, draft, update); d.dismiss();
+            });
+        });
+        d.show();
+    }
+
+    /** A grunt-type tile: the game's type icon above its name. */
+    private static LinearLayout typeTile(Context ui, int type) {
+        LinearLayout tile = new LinearLayout(ui); tile.setOrientation(LinearLayout.VERTICAL);
+        tile.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int p = Theme.dp(ui, 8); tile.setPadding(p, p, p, p);
+        tile.setClickable(true); tile.setFocusable(true);
+        tile.setContentDescription(PokemonTypes.name(type) + " grunts");
+        android.widget.ImageView icon = new android.widget.ImageView(ui);
+        try (java.io.InputStream in = PgAssets.open(ui, "pgrazor/map-icons/type-" + type + ".png")) {
+            icon.setImageBitmap(android.graphics.BitmapFactory.decodeStream(in));
+        } catch (Exception missing) {
+            android.graphics.drawable.GradientDrawable dot = new android.graphics.drawable.GradientDrawable();
+            dot.setShape(android.graphics.drawable.GradientDrawable.OVAL); dot.setColor(PokemonTypes.color(type));
+            icon.setImageDrawable(dot);
+        }
+        int size = Theme.dp(ui, 40);
+        tile.addView(icon, new LinearLayout.LayoutParams(size, size));
+        TextView name = new TextView(ui); name.setText(PokemonTypes.name(type)); name.setTextSize(13);
+        name.setGravity(android.view.Gravity.CENTER); name.setSingleLine(true);
+        name.setPadding(0, Theme.dp(ui, 4), 0, 0);
+        tile.addView(name, new LinearLayout.LayoutParams(-1, -2));
+        return tile;
+    }
+
+    /** Picked: accent outline, tinted fill, full colour. Not picked: faint outline, dimmed. */
+    private static void styleTile(Context ui, LinearLayout tile, boolean picked) {
+        android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        bg.setCornerRadius(Theme.dp(ui, 12));
+        int accent = Theme.accent();
+        if (picked) { bg.setColor((accent & 0x00ffffff) | 0x26000000); bg.setStroke(Theme.dp(ui, 2), accent); }
+        else { bg.setColor(0x00000000); bg.setStroke(Theme.dp(ui, 1), (Theme.muted() & 0x00ffffff) | 0x40000000); }
+        tile.setBackground(bg);
+        tile.getChildAt(0).setAlpha(picked ? 1f : 0.45f);
+        TextView name = (TextView) tile.getChildAt(1);
+        name.setTextColor(picked ? Theme.ink() : Theme.muted());
+        name.setTypeface(null, picked ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        tile.setSelected(picked);
+    }
+
     private static void intInput(Activity a, AutoRocketPreferences draft, Runnable update, String title, int min, int max, int current) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try {
                     int n = Integer.parseInt(edit.getText().toString().trim());

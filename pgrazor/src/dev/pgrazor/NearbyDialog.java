@@ -37,7 +37,7 @@ final class NearbyDialog {
 
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Nearby").setView(root).setNegativeButton("Close", null).create();
@@ -69,10 +69,10 @@ final class NearbyDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             build();
-            MapTheme.style(root);
-            MapTheme.styleButtons(dialog);
+            Theme.style(root);
+            Theme.chrome(dialog);
             highlight();
             tick();
         }
@@ -159,8 +159,7 @@ final class NearbyDialog {
         }
 
         private static void mark(Button b, boolean on) {
-            b.setTextColor(on ? MapTheme.accent() : MapTheme.muted());
-            b.setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            Theme.selected(b, on);
         }
 
         private void pickMinIv() {
@@ -214,7 +213,7 @@ final class NearbyDialog {
                 .setPositiveButton("Save", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(slider.getProgress() * 5); highlight(); } })
                 .setNeutralButton("Default", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(NearbyFeeds.OVERLAY_ALPHA_DEFAULT); highlight(); } })
                 .setNegativeButton("Cancel", null).create();
-            d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d); });
+            d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d); });
             children.add(d); d.setOnDismissListener(x -> children.remove(d));
             d.show();
         }
@@ -273,7 +272,7 @@ final class NearbyDialog {
             int pad = dp(10); row.setPadding(pad, pad, pad, pad);
             FrameLayout iconHolder = new FrameLayout(context);
             h.fallback = new TextView(context); h.fallback.setGravity(Gravity.CENTER); h.fallback.setTextColor(Color.WHITE); h.fallback.setTextSize(14);
-            h.fallbackShape = new GradientDrawable(); h.fallbackShape.setShape(GradientDrawable.OVAL); h.fallbackShape.setColor(Color.rgb(46, 160, 100));
+            h.fallbackShape = new GradientDrawable(); h.fallbackShape.setShape(GradientDrawable.OVAL); h.fallbackShape.setColor(Theme.MARK_POKEMON);
             h.fallback.setBackground(h.fallbackShape);
             iconHolder.addView(h.fallback, new FrameLayout.LayoutParams(-1, -1));
             h.icon = new ImageView(context); h.icon.setScaleType(ImageView.ScaleType.FIT_CENTER); h.icon.setAdjustViewBounds(true);
@@ -281,8 +280,8 @@ final class NearbyDialog {
             LinearLayout.LayoutParams iconLp = new LinearLayout.LayoutParams(dp(44), dp(44)); iconLp.rightMargin = dp(12);
             row.addView(iconHolder, iconLp);
             LinearLayout text = new LinearLayout(context); text.setOrientation(LinearLayout.VERTICAL);
-            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
-            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
+            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(Theme.ink());
+            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(Theme.muted());
             text.addView(h.title); text.addView(h.subtitle);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             row.setTag(h); h.view = row;
@@ -302,7 +301,7 @@ final class NearbyDialog {
             children.clear();
         }
 
-        private int dp(float v) { return MapTheme.dp(ui, v); }
+        private int dp(float v) { return Theme.dp(ui, v); }
         private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); return v; }
         private Button button(String text) {
             Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(12.5f);

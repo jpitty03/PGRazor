@@ -22,7 +22,7 @@
 // managed exceptions surface through runtime_invoke's exc out-param, never a C++ throw. No mutex is held
 // across a managed call.
 
-static_assert(sizeof(PgrMapPoiConfig) == 408, "config 408");
+static_assert(sizeof(PgrMapPoiConfig) == 432, "config 432");
 static_assert(offsetof(PgrMapPoiConfig, f_incDone) == 392, "config incident end");     // 8 + 48*8
 static_assert(sizeof(PgrMapPoiRequest) == 32, "request 32");
 static_assert(sizeof(PgrMapPoiPoint) == 576, "point 576");
@@ -48,7 +48,7 @@ namespace {
 
 constexpr uint64_t kMaxLeaseMs = PGR_MP_MAX_LEASE_MS;
 constexpr int kMandatoryPtrCount = 31;        // slots 0..30, all non-null
-constexpr int kTotalPtrCount = 50;            // slots 0..49
+constexpr int kTotalPtrCount = 53;            // slots 0..52
 constexpr double kMaxSafeInteger = 9007199254740991.0;  // 2^53 - 1 (JS Number.MAX_SAFE_INTEGER)
 
 using New        = uintptr_t (*)(void *, int);
@@ -77,6 +77,7 @@ bool g_has_slots = false;
 bool g_has_level = false;
 bool g_has_boss = false;
 bool g_has_incident = false;
+bool g_has_character = false;
 
 // Permanent Unity owner, latched once from a genuine on-thread call.
 std::atomic<uint64_t> g_owner_tid{0};
@@ -232,6 +233,14 @@ bool read_display(void *display, uint64_t wall, PgrMapPoiPoint *pt) {
   pt->flags |= PGR_MP_FLAG_INCIDENT;
   pt->incident = static_cast<uint32_t>(type);
   pt->raid_end = static_cast<double>(end);
+  if (g_has_character) {
+    void *shown = nullptr; int32_t character = 0;
+    get(display, g_cfg.f_incMap, &shown);
+    if (shown && is_exact(shown, g_cfg.class_character)) {
+      get(shown, g_cfg.f_character, &character);
+      if (character > 0) { pt->flags |= PGR_MP_FLAG_CHARACTER; pt->boss = character; }
+    }
+  }
   return true;
 }
 void read_optional_incident_data(const Root &fort, PgrMapPoiPoint *pt, uint64_t wall) {
@@ -263,7 +272,7 @@ int read_optional_incident(const Root &obj, const Root &fort, PgrMapPoiPoint *pt
   if (call(g_cfg.m_incActive, &obj, nullptr, box, /*allowNull=*/true) == CALL_OK && is_exact(box.get(), g_cfg.class_bool)) {
     uint8_t v = 0; active = unbox_copy(box, &v, 1) && v != 0;
   }
-  if (!active) { pt->flags &= ~uint32_t(PGR_MP_FLAG_INCIDENT); pt->incident = 0; pt->raid_end = 0; }
+  if (!active) { pt->flags &= ~uint32_t(PGR_MP_FLAG_INCIDENT | PGR_MP_FLAG_CHARACTER); pt->incident = 0; pt->raid_end = 0; pt->boss = 0; }
   return PGR_MP_OK;
 }
 
@@ -526,7 +535,7 @@ bool group_ok(void *const *ptrs, const int *slots, int n, bool *enabled) {
 }
 
 bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots, bool *level, bool *boss,
-                     bool *incident) {
+                     bool *incident, bool *character) {
   if (c == nullptr) { *rc = PGR_MP_ERR_NULL_ARG; return false; }
   if (c->version != PGR_MP_CONFIG_VERSION) { *rc = PGR_MP_ERR_BAD_VERSION; return false; }
   if (c->size != sizeof(PgrMapPoiConfig)) { *rc = PGR_MP_ERR_BAD_SIZE; return false; }
@@ -541,8 +550,10 @@ bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots,
   const int slot_slots[] = {33, 34, 35};
   const int boss_slots[] = {37, 38, 39};
   const int incident_slots[] = {40, 41, 42, 43, 44, 45, 46, 47, 48, 49};
+  const int character_slots[] = {50, 51, 52};
   if (!group_ok(ptrs, team_slots, 2, team) || !group_ok(ptrs, slot_slots, 3, slots) ||
-      !group_ok(ptrs, boss_slots, 3, boss) || !group_ok(ptrs, incident_slots, 10, incident)) {
+      !group_ok(ptrs, boss_slots, 3, boss) || !group_ok(ptrs, incident_slots, 10, incident) ||
+      !group_ok(ptrs, character_slots, 3, character) || (*character && !*incident)) {
     *rc = PGR_MP_ERR_BAD_CONFIG;
     return false;
   }
@@ -553,8 +564,8 @@ bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots,
 
 int api_install(const PgrMapPoiConfig *config) {
   int rc = PGR_MP_OK;
-  bool team = false, slots = false, level = false, boss = false, incident = false;
-  if (!validate_config(config, &rc, &team, &slots, &level, &boss, &incident)) return rc;
+  bool team = false, slots = false, level = false, boss = false, incident = false, character = false;
+  if (!validate_config(config, &rc, &team, &slots, &level, &boss, &incident, &character)) return rc;
   uint64_t probe = 0;
   if (!read_boottime_ms(&probe)) return PGR_MP_ERR_CLOCK;
 
@@ -571,6 +582,7 @@ int api_install(const PgrMapPoiConfig *config) {
     g_has_level = level;
     g_has_boss = boss;
     g_has_incident = incident;
+    g_has_character = character;
     g_busy = false;
   }
   g_installed.store(true, std::memory_order_release);
