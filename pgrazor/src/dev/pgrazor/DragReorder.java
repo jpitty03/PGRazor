@@ -56,7 +56,7 @@ final class DragReorder {
                 scale = scale(list); scroller = scroller(list);
                 restingBackground = row.getBackground();
                 Context c = row.getContext();
-                row.setBackground(SettingsUi.shape(c, SettingsUi.raised(), SettingsUi.RADIUS_CONTROL, SettingsUi.border()));
+                row.setBackground(SettingsUi.shape(c, Theme.raised(), Theme.RADIUS_CONTROL, Theme.border()));
                 row.setElevation(SettingsUi.dp(c, 6));
                 return true;
             }
@@ -163,7 +163,7 @@ final class DragReorder {
         @Override protected void onDraw(Canvas c) {
             super.onDraw(c);
             float cx = getWidth() / 2f, cy = getHeight() / 2f, w = SettingsUi.dp(getContext(), 7), gap = SettingsUi.dp(getContext(), 5);
-            paint.setColor(SettingsUi.muted()); paint.setStrokeWidth(SettingsUi.dp(getContext(), 2)); paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setColor(Theme.muted()); paint.setStrokeWidth(SettingsUi.dp(getContext(), 2)); paint.setStrokeCap(Paint.Cap.ROUND);
             for (int i = -1; i <= 1; i++) c.drawLine(cx - w, cy + i * gap, cx + w, cy + i * gap, paint);
         }
     }

@@ -31,9 +31,8 @@ import org.json.JSONObject;
 /**
  * Live map sharing requires explicit opt-in. Older installs used the same preference
  * for automatic and manual activation, so both need to confirm once after upgrading.
- * The server issues a random
- * install id and secret, kept in an app-private preferences file and left out of settings backups (a
- * restored backup must never switch sharing on without the consent screen).
+ * The server issues a random install id and secret. Private preferences keep them out of settings
+ * backups so restoring a backup cannot switch sharing on.
  */
 final class LiveShare {
     private LiveShare() {}
@@ -83,7 +82,7 @@ final class LiveShare {
             SharedPreferences p = prefs();
             if (p == null) return;
             synchronized (LOCK) { if (started) return; started = true; }
-            enabled = p.getBoolean("sharingOptIn", false);
+            enabled = Boolean.TRUE.equals(p.getAll().get("sharingOptIn"));
             displayName = p.getString("displayName", "");
             Thread loop = new Thread(LiveShare::loop, "pgrazor-live");
             loop.setDaemon(true);
@@ -585,9 +584,9 @@ final class LiveShare {
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         tick();
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView about = new TextView(ui);
         about.setText("Shows your spoofed position and catches on the PGRazor live map.");
         body.addView(about);
@@ -618,7 +617,7 @@ final class LiveShare {
                 .setPositiveButton("Share", (d, w) -> { setEnabled(true); share.setChecked(true); state.setText(statusLine()); })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, consent, null);
-            consent.setOnShowListener(d -> { MapTheme.styleButtons(consent); consent.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            consent.setOnShowListener(d -> { Theme.chrome(consent); Theme.card(consent); });
             consent.show();
         });
         saveName.setOnClickListener(v -> {
@@ -649,13 +648,13 @@ final class LiveShare {
                 })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, confirm, null);
-            confirm.setOnShowListener(d -> { MapTheme.styleButtons(confirm); confirm.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            confirm.setOnShowListener(d -> { Theme.chrome(confirm); Theme.card(confirm); });
             confirm.show();
         });
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             refresh[0].run();
         });
         dialog.show();
