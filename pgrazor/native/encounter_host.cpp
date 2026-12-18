@@ -2,6 +2,7 @@
 #include "scene_cache.h"
 #include "encounter_host.h"
 #include "pulse_perf.h"
+#include "raid_premium_flag.h"
 
 #include <dlfcn.h>
 #include <atomic>
@@ -201,6 +202,13 @@ static int32_t g_last_vgp_status = -1;
 static int g_marker_log_phase = -1;
 static uint64_t g_marker_log_ms = 0;
 static char g_last_berry_prio_str[128] = {};
+// Raid premium catch: while the user's setting is on and the live encounter is a legendary,
+// mythical or Ultra Beast raid boss, the berry list is forced to Golden Razz (706) regardless
+// of the user's berry settings (raid_premium_flag.h).
+static const int32_t k_premium_berry_ids[1] = {706};
+static inline bool raid_premium_berry_active() {
+  return pgr_raid_premium_setting_on() && pgr_raid_premium_boss_live();
+}
 static char g_last_keep_species_str[10000] = {};
 static bool g_last_vgp_enabled = false;
 static uint32_t g_last_vgp_mask = 0;
@@ -1714,9 +1722,12 @@ static void sync_from_transport(uint64_t tid) {
   }
 
   if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
-    uint32_t cnt = g_opts.berries_allowed ? g_opts.berry_priority_count : 0u;
-    uint64_t lease = (g_opts.berries_allowed && cnt > 0) ? g_opts.lease_remaining_ms : 0ULL;
-    g_berries->update(cnt ? g_opts.berry_priority_ids : nullptr, cnt, lease, tid);
+    const bool premium = raid_premium_berry_active();
+    uint32_t cnt = premium ? 1u : (g_opts.berries_allowed ? g_opts.berry_priority_count : 0u);
+    uint64_t lease = premium ? (g_opts.lease_remaining_ms > 0 ? g_opts.lease_remaining_ms : 2500ULL)
+                             : ((g_opts.berries_allowed && cnt > 0) ? g_opts.lease_remaining_ms : 0ULL);
+    const int32_t *ids = premium ? k_premium_berry_ids : (cnt ? g_opts.berry_priority_ids : nullptr);
+    g_berries->update(ids, cnt, lease, tid);
   }
 
   bool vgp_en = (g_opts.vgp_allowed && g_opts.vgp_enabled);
@@ -2747,11 +2758,14 @@ static int api_update_options(const PgrEncounterHostOptions *options, uint64_t p
   g_lease_deadline_ms = lease > 0 ? (monotonic_ms() + lease) : 0ULL;
 
   if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
-    uint32_t cnt = (options->berries_allowed && options->berry_priority_count <= 3)
+    const bool premium = raid_premium_berry_active();
+    uint32_t cnt = premium ? 1u : ((options->berries_allowed && options->berry_priority_count <= 3)
                        ? options->berry_priority_count
-                       : 0u;
-    g_berries->update(cnt ? options->berry_priority_ids : nullptr, cnt,
-                      options->berries_allowed ? lease : 0ULL, tid);
+                       : 0u);
+    const uint64_t feed_lease = premium ? (lease > 0 ? lease : 2500ULL)
+                                        : (options->berries_allowed ? lease : 0ULL);
+    const int32_t *ids = premium ? k_premium_berry_ids : (cnt ? options->berry_priority_ids : nullptr);
+    g_berries->update(ids, cnt, feed_lease, tid);
   }
 
   bool vgp_en = (options->vgp_allowed && options->vgp_enabled);

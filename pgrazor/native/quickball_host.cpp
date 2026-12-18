@@ -1,5 +1,6 @@
 #include "quickball_host.h"
 #include "max_catch_flag.h"
+#include "raid_premium_flag.h"
 #include "always_hit.h"
 #include "ar_throw.h"
 #include "catch_animation.h"
@@ -326,6 +327,8 @@ void poll_options(){
  // Reader positions are the immutable52 typed settings schema.
  p.quick_allowed=b(23);p.throw_allowed=b(29);p.ar_allowed=p.throw_allowed&&b(33);
  p.map_allowed=b(22);p.iv_allowed=b(19);p.grade=uint32_t(n(7));p.curve=b(34);
+ const bool raid_premium=b(41);pgr_set_raid_premium_setting(raid_premium);
+ if(raid_premium&&pgr_raid_premium_boss_live())p.grade=3; // Excellent for legendary/mythic/Ultra Beast raid bosses
  p.always_hit=b(30)&&b(31);p.ar_enabled=b(32);p.map_mode=uint32_t(n(5));p.map_epoch=uint64_t(n(4));
  p.iv_catch=b(18);p.iv_owned=b(20);
  {char raw[96]{};uint32_t len=0;const bool ok=tr->get_string&&tr->get_string(15,raw,sizeof(raw),&len)==0&&len<sizeof(raw);
