@@ -8,3 +8,4 @@ void pgr_auto_throw_enter(void* interaction);
 void pgr_auto_throw_exit(void* interaction);
 void pgr_auto_throw_stop();
 bool pgr_auto_throw_pending();
+bool pgr_manual_raid_golden(void* interaction) noexcept;

@@ -391,14 +391,21 @@ public final class Control {
         Cooldown.record(action);
     }
     private static volatile String berryPriority="";
-    private static volatile boolean encounterBerryEnabled;
+    private static volatile boolean encounterBerryEnabled,raidGoldenRazz;
     private static volatile boolean berryReady;
     /** Effective choice the native feeder reads: 0 (no feeding) whenever the overlay master is off. */
     public static int autoBerry(){return encounterBerryEnabled?autoBerrySelected():0;}
     /** Raw user selection shown in the overlay; retained while the master is off so it can be re-enabled. */
     public static int autoBerrySelected(){int[] ids=BerryPriority.parse(berryPriority);for(int id:ids)if(berryCount(id)>0)return id;return ids.length==0?0:ids[0];}
     public static String berryPriority(){return berryPriority;}
-    public static String effectiveBerryPriority(){return encounterBerryEnabled?berryPriority:"";}
+    // Transport string slot 2 appends the optional raid policy only to a nonempty berry list.
+    public static String effectiveBerryPriority(){
+        String order=berryPriority;
+        if(!encounterBerryEnabled||order.isEmpty())return "";
+        return raidGoldenRazz?order+";raid=706":order;
+    }
+    public static boolean raidGoldenRazz(){return raidGoldenRazz;}
+    public static void setRaidGoldenRazz(boolean enabled){raidGoldenRazz=enabled;saveSettings();}
     public static boolean encounterBerryEnabled(){return encounterBerryEnabled;}
     public static void setEncounterBerryEnabled(boolean enabled){encounterBerryEnabled=enabled;saveSettings();event("encounter-berry-overlay",enabled?"ON":"OFF; feeding stopped, choice retained");}
     public static void setAutoBerry(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=id==0?"":String.valueOf(id);saveSettings();}
@@ -1519,6 +1526,7 @@ public final class Control {
                 try{BerryPriority.parse(berryPriority);}catch(IllegalArgumentException invalid){berryPriority="";}
                 // Migration: installs that had an active berry keep the overlay enabled; otherwise it defaults off.
                 encounterBerryEnabled=Boolean.parseBoolean(p.getProperty("encounterBerry",String.valueOf(!berryPriority.isEmpty())));
+                raidGoldenRazz=Boolean.parseBoolean(p.getProperty("raidGoldenRazz","false"));
                 try{battleOptions=Integer.parseInt(p.getProperty("battleOptions","0"));}catch(NumberFormatException ignored){battleOptions=0;}
                 if(battleOptions<0||battleOptions>1023)battleOptions=0;
                 gymRepeatEnabled=Boolean.parseBoolean(p.getProperty("gymRepeatEnabled","false"));
@@ -1693,6 +1701,7 @@ public final class Control {
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
         p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
+        p.setProperty("raidGoldenRazz",String.valueOf(raidGoldenRazz));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));

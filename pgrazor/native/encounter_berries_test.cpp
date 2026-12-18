@@ -20,6 +20,10 @@
 // Managed objects are simulated. The timeout and cross-thread cases use the real
 // monotonic clock and a second OS thread; they do not replace live gameplay checks.
 #include "encounter_berries.h"
+#ifdef PGR_BERRY_DIRECT_TEST
+static bool raid_golden=false;
+bool pgr_manual_raid_golden(void*) noexcept {return raid_golden;}
+#endif
 
 #include <cstdint>
 #include <cstdio>
@@ -229,6 +233,15 @@ int scenario(int which) {
     if (g_live_roots != 1) return 6;                   // only the scope root remains
     return 0;
   }
+#ifdef PGR_BERRY_DIRECT_TEST
+  case 25: case 26: case 27: {
+    g_api->observe_enter(&scope,tid);arm(ids3,3,tid);
+    raid_golden=which!=27;
+    g_stock[706]=which==26?0:1;g_stock[705]=2;
+    g_api->submit(&ball,1,0,nullptr,tid);g_api->tick(tid,0);
+    return g_cb_pool.berry==(which==25?706:705)&&g_direct_calls==1?0:1;
+  }
+#endif
   case 1: {  // first-stocked priority: 701 empty, 703 stocked -> 703 fed
     g_api->observe_enter(&scope, tid); arm(ids3, 3, tid);
     g_stock[703] = 4;
@@ -562,7 +575,11 @@ int main(int argc, char **argv) {
   bad = c; bad.reserved0 = 1;
   if (g_api->install(&bad) != PGR_BERRY_ERR_BAD_CONFIG) { std::puts("FAIL reserved"); return 3; }
 
+#ifdef PGR_BERRY_DIRECT_TEST
+  const int cases = 28;
+#else
   const int cases = 25;
+#endif
   for (int i = 0; i < cases; ++i) {
     pid_t pid = fork();
     if (pid == 0) _exit(scenario(i));

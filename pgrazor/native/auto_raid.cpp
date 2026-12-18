@@ -1786,6 +1786,14 @@ void pgr_auto_throw_stop() {
 }
 // map_catch.cpp: its tap hook leaves taps made by these ticks to the game, as when it lived here.
 extern "C" bool pgr_auto_raid_busy(){return busy;}
+bool pgr_manual_raid_golden(void* interaction) noexcept {
+    if(!boot_ready||!interaction||owner!=static_cast<uint64_t>(gettid())||interaction!=manual_throw.interaction.get())return false;
+    try{
+        const auto permission=throw_permission();
+        return permission.coherent&&permission.foreground&&permission.config.berry&&permission.raid_golden&&
+            manual_throw_owner()&&manual_raid_target();
+    }catch(...){return false;}
+}
 bool pgr_auto_throw_pending() {return manual_throw.uncertain&&!manual_throw.blocked;}
 // catch_observers.cpp: a Max Battle catch thrown by hand, confirmed caught; handed to the transfer rules
 // on the next Auto throw tick, like Auto throw's own Max catches.

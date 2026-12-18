@@ -30,6 +30,10 @@ public class SettingsBackupRulesTest {
         protect.getJSONObject("settings").put("transferProtect","8192");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
+        JSONObject raidBerry=valid();raidBerry.getJSONObject("settings").put("raidGoldenRazz","true");
+        SettingsBackupRules.validate(raidBerry);
+        raidBerry.getJSONObject("settings").put("raidGoldenRazz","false");SettingsBackupRules.validate(raidBerry);
+        raidBerry.getJSONObject("settings").put("raidGoldenRazz","yes");rejects(raidBerry);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
         SettingsBackupRules.validate(autoThrow);
         autoThrow.getJSONObject("settings").put("autoThrowOnMap","false");SettingsBackupRules.validate(autoThrow);

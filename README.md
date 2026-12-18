@@ -17,6 +17,7 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+**Unreleased:** In **Catch & Collect → Berries**, enable catch berries, choose a fallback list and turn on **Golden Razz first in raids** for raids you join yourself. Auto-Raid keeps its own settings.
 
 ## Install
 
