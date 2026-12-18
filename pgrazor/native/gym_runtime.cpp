@@ -8,6 +8,7 @@
 #include "runtime_transport.h"
 #include "vgp_results.h"
 #include "inventory_host.h"
+#include "runtime_metadata.h"
 #include <android/log.h>
 #include <dlfcn.h>
 #include <unistd.h>
@@ -16,7 +17,9 @@
 #include <algorithm>
 #include <set>
 #include <utility>
+#include <atomic>
 #include <cmath>
+int pgrazor_hook(void *address,void *replacement,void **original);  // hook_engine.h, without its Dobby include for the tests
 namespace {
 using namespace pgr_shared_meta;
 using namespace pgr_gym;
@@ -614,6 +617,46 @@ void watch_manual(){
   manual_log(std::string("Placement check paused 30 s: ")+f.where);
  }
 }
+// A gym disc spun by hand counts toward the cooldown too. PokéStop spins are counted by quick_spin's result
+// hook; the gym screen hands its own spinner state (GymApproachSpinnerState) each FortSearch result, so that
+// handler is hooked here. A successful result is noted by the hook and recorded on the next tick. Automation's
+// own spins go straight to the RPC and never reach this state, so they are not counted twice.
+using SpinResult=void(*)(void*,void*,const void*);
+std::atomic<void*> orig_spin{nullptr};
+std::atomic<uint32_t> manual_spins{0};
+void *spin_out_class=nullptr,*spin_result_field=nullptr;int spin_success=1;bool spin_hook_tried=false;
+void hook_spin(void *self,void *proto,const void *m){
+ bool counted=false;
+ if(proto&&reinterpret_cast<void*(*)(void*)>(boot.runtime.object_get_class)(proto)==spin_out_class){
+  int n=0;reinterpret_cast<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(proto,spin_result_field,&n);counted=n==spin_success;
+ }
+ reinterpret_cast<SpinResult>(orig_spin.load(std::memory_order_acquire))(self,proto,m);
+ if(counted)manual_spins.fetch_add(1,std::memory_order_relaxed);
+}
+void install_spin_hook(){
+ spin_hook_tried=true;  // one try a session; gym automation runs either way
+ try{
+  void *k=cls("Niantic.Holoholo.Gym.Approach","GymApproachSpinnerState");
+  const auto *api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));require(api&&api->validate_method,"metadata validate");
+  static const uint8_t bytes[]=PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_BYTES;static_assert(sizeof(bytes)==24,"24-byte prologue");
+  PgrMetaMethodQuery q{};q.version=1;q.size=sizeof(q);q.owner=k;q.name=PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_NAME;q.return_type="System.Void";q.return_match=PGR_MD_MATCH_EXACT;
+  q.param_count=1;q.expected_code=static_cast<const char*>(boot.module_base)+PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_RVA;q.prologue=bytes;q.prologue_len=24;
+  PgrMetaMethodResult r{};require(api->validate_method(&q,&r)==0&&r.code,"gym spin result handler");
+  spin_out_class=cls("Holoholo.Rpc","FortSearchOutProto");
+  spin_result_field=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(spin_out_class,"Result");require(spin_result_field,"spin Result");
+  spin_success=literal(fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(spin_result_field)),"Success");
+  void *o=nullptr;require(pgrazor_hook(const_cast<void*>(r.code),reinterpret_cast<void*>(hook_spin),&o)==0&&o,"gym spin hook");
+  orig_spin.store(o,std::memory_order_release);
+  __android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual gym spin watch ready");
+ }catch(const Failure &f){
+  __android_log_print(ANDROID_LOG_WARN,"PGRazorGym","Manual gym spin watch unavailable: %s",f.where);
+  manual_log(std::string("Spin check unavailable: ")+f.where);
+ }
+}
+void record_manual_spins(){
+ uint32_t n=manual_spins.exchange(0,std::memory_order_relaxed);if(n>16)n=16;
+ for(;n;--n){__android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual gym spin recorded");cooldown("Gym disc spin");manual_log("Spin counted for cooldown");}
+}
 }
 void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
@@ -626,6 +669,8 @@ void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   static std::string seen_config;if(p.valid_config&&p.config!=seen_config){seen_config=p.config;no_defender_until=0;}
   if(!initialized){if(!(p.allowed||p.game_ready)||paused)return;auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"runtime bootstrap");md=metadata;require(md,"shared metadata");owner=tid;validate_bindings();initialized=true;}
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner not attached");
+  if(!spin_hook_tried)install_spin_hook();
+  record_manual_spins();
   if(p.game_ready&&!pending.phase)watch_manual();
   if(p.allowed){
    // The account check walks the scene to find the player service: once a second, not every frame.

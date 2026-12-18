@@ -22,7 +22,7 @@ public final class OneShotAutomation {
         token++;remoteDeadline=SystemClock.elapsedRealtime()+60_000L;
         defenderMessage="Reading defenders…";
     }
-    private static String incenseMessage="Activate Daily Adventure Incense in game, then start a session.",remoteMessage="Ready";
+    private static String incenseMessage="Not running",remoteMessage="Ready";
     public static synchronized boolean incenseRunning(){return incense;}
     public static synchronized boolean remoteFeedRunning(){return remote;}
     public static synchronized boolean idleBlocked(){return incense||hold;}
@@ -50,23 +50,28 @@ public final class OneShotAutomation {
     }
     public static synchronized void startIncense(double heading){startIncense(heading,15);}
     /** Walks a straight line at 10.5 km/h for 15 or 30 minutes (30 for events that double the incense). */
-    public static synchronized void startIncense(double heading,int minutes){startIncense(heading,minutes,false);}
-    /** EZ Button Dailies' incense step: the incense is already active and lasts `minutes` (from the game). */
-    public static synchronized void startDailiesIncense(double heading,int minutes){startIncense(heading,minutes,true);}
-    private static void startIncense(double heading,int minutes,boolean forDailies){
-        if(forDailies?minutes<1||minutes>60:minutes!=15&&minutes!=30)throw new IllegalArgumentException(forDailies?"A session is 1 to 60 minutes.":"A session is 15 or 30 minutes.");
+    public static synchronized void startIncense(double heading,int minutes){
+        if(minutes!=15&&minutes!=30)throw new IllegalArgumentException("A session is 15 or 30 minutes.");
+        startIncense(heading,minutes*60000L,false);
+    }
+    /** EZ Button Dailies' incense step: the incense is already active and has `ms` left (from the game). */
+    public static synchronized void startDailiesIncense(double heading,long ms){
+        if(ms<1000||ms>3600000L)throw new IllegalArgumentException("The incense has under a second left.");
+        startIncense(heading,ms,true);
+    }
+    private static void startIncense(double heading,long ms,boolean forDailies){
         if(!Double.isFinite(heading)||heading<0||heading>=360)throw new IllegalArgumentException("Heading must be 0–359 degrees.");
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         ready(forDailies);
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop your current walk or Route first.");
         double lat=Math.toRadians(Control.currentLatitude()),lon=Math.toRadians(Control.currentLongitude());
-        double b=Math.toRadians(heading),meters=10500.0*minutes/60,d=meters/6371008.8;
+        double b=Math.toRadians(heading),meters=10500.0*ms/3600000.0,d=meters/6371008.8;
         double target=Math.asin(Math.sin(lat)*Math.cos(d)+Math.cos(lat)*Math.sin(d)*Math.cos(b));
         double dest=lon+Math.atan2(Math.sin(b)*Math.sin(d)*Math.cos(lat),Math.cos(d)-Math.sin(lat)*Math.sin(target));
         previousSpeed=Control.engine.speedKmh;
         Control.walkRoute(new double[][]{{Math.toDegrees(target),(Math.toDegrees(dest)+540)%360-180}});
         Control.engine.speed(10.5);route=Control.engine.activeRouteToken();
-        token++;hold=false;incense=true;incenseMeters=meters;deadline=SystemClock.elapsedRealtime()+minutes*60000L;
+        token++;hold=false;incense=true;incenseMeters=meters;deadline=SystemClock.elapsedRealtime()+ms;
         incenseMessage="Walking; starting bird observer";
     }
     private static void finishIncense(String message,boolean birdHold){
