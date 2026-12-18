@@ -35,6 +35,7 @@ public final class EncounterHistoryStore {
             if (store != null) return;
             try { store = context.getApplicationContext().getSharedPreferences("pgrazor-encounter-history", Context.MODE_PRIVATE); }
             catch (RuntimeException unavailable) { return; }
+            AccountProfiles.trackPreferences(store);
             account = "";
             follow(System.currentTimeMillis());
         }
@@ -44,10 +45,18 @@ public final class EncounterHistoryStore {
     private static void follow(long now) {
         String current = key();
         if (current.equals(account)) return;
-        if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
+        savePending();
         account = current;
         history.load(store == null ? "" : store.getString(current, ""), now);
         dirty = false;
+    }
+
+    static void savePending() {
+        synchronized (LOCK) {
+            if (store == null || !dirty || account.isEmpty()) return;
+            store.edit().putString(account, history.save()).apply();
+            dirty = false;
+        }
     }
 
     /** Records one confirmed encounter for the signed-in account. Returns false when not kept. */
@@ -63,9 +72,7 @@ public final class EncounterHistoryStore {
                 WRITER.execute(() -> {
                     synchronized (LOCK) {
                         scheduled = false;
-                        if (!dirty) return;
-                        store.edit().putString(account, history.save()).apply();
-                        dirty = false;
+                        savePending();
                     }
                 });
             }
