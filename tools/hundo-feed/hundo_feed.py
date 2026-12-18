@@ -912,7 +912,7 @@ def stamp_ms(value):
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(number) or number <= 0:
         return None
@@ -925,7 +925,7 @@ def hatch_ms(value, now_ms):
         return None
     try:
         number = float(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not math.isfinite(number) or number <= 0:
         return None
@@ -935,7 +935,7 @@ def hatch_ms(value, now_ms):
 
 
 def as_int(value, minimum, maximum):
-    if isinstance(value, bool) or value is None:
+    if isinstance(value, bool) or value is None or (isinstance(value, float) and not value.is_integer()):
         return None
     try:
         number = int(value)
@@ -1022,7 +1022,7 @@ def golbat_raid_row(payload, now_ms=None):
     try:
         lat = float(pick("gym_lat", "latitude", "lat"))
         lon = float(pick("gym_lon", "gym_lng", "longitude", "lon", "lng"))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     if not (math.isfinite(lat) and math.isfinite(lon) and -90 <= lat <= 90 and -180 <= lon <= 180):
         return None
@@ -1134,6 +1134,7 @@ class GolbatRaidFeed:
 
         class Handler(http.server.BaseHTTPRequestHandler):
             server_version = "PGRazor-golbat-raid/1.0"
+            timeout = TIMEOUT_S
 
             def log_message(self, fmt, *args):
                 log("%s %s" % (self.command, urllib.parse.urlsplit(self.path).path))
@@ -1155,26 +1156,18 @@ class GolbatRaidFeed:
                 if not feed.token:
                     return True
                 header = self.headers.get("Authorization", "")
-                return hmac.compare_digest(header, "Bearer " + feed.token)
+                return hmac.compare_digest(header.encode("utf-8"), ("Bearer " + feed.token).encode("utf-8"))
 
             def body(self):
-                length = self.headers.get("Content-Length")
-                if length is not None:
-                    try:
-                        size = int(length)
-                    except ValueError:
-                        raise ValueError("bad Content-Length")
-                    if size < 0:
-                        raise ValueError("bad Content-Length")
-                    if size > GOLBAT_MAX_BODY:
-                        raise BodyTooLarge()
-                    data = self.rfile.read(size)
-                    if len(data) != size:
-                        raise ValueError("short body")
-                    return data
-                data = self.rfile.read(GOLBAT_MAX_BODY + 1)
-                if len(data) > GOLBAT_MAX_BODY:
+                lengths = self.headers.get_all("Content-Length", [])
+                if "Transfer-Encoding" in self.headers or len(lengths) != 1 or not re.fullmatch(r"[0-9]+", lengths[0]):
+                    raise ValueError("invalid request framing")
+                size = int(lengths[0])
+                if size > GOLBAT_MAX_BODY:
                     raise BodyTooLarge()
+                data = self.rfile.read(size)
+                if len(data) != size:
+                    raise ValueError("short body")
                 return data
 
             def do_GET(self):
@@ -1197,7 +1190,7 @@ class GolbatRaidFeed:
                     return
                 try:
                     payload = json.loads(raw.decode("utf-8"))
-                except (UnicodeDecodeError, json.JSONDecodeError):
+                except (ValueError, RecursionError):
                     self.reply(400, {"error": "invalid JSON"})
                     return
                 if golbat_raid_body(payload) is None:

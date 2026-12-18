@@ -1,6 +1,7 @@
 import json
 import tempfile
 import io
+import http.client
 import http.server
 import threading
 import time
@@ -442,6 +443,8 @@ class FeedTests(unittest.TestCase):
             self.assertEqual(set(feed.PogoLookup('test-token', out).cache), {'7'})
 
     def test_golbat_raid_normalization(self):
+        self.assertIsNone(feed.golbat_raid_row(golbat_payload(level=1.5), NOW))
+        self.assertIsNone(feed.golbat_raid_row(golbat_payload(gym_lat=10 ** 400), NOW))
         row = feed.golbat_raid_row(golbat_payload(), NOW)
         self.assertEqual(row, {
             'id': 'gym-1#%d' % ((NOW // 1000 + 600) * 1000), 'gym_id': 'gym-1', 'gym_name': 'Central Park',
@@ -484,7 +487,19 @@ class FeedTests(unittest.TestCase):
                 self.assertEqual(feed_request(server, 'POST', '/', b'{bad', token='s3cret')[0], 400)
                 status, ignored = feed_request(server, 'POST', '/', json.dumps({'type': 'pokemon'}).encode(), token='s3cret')
                 self.assertEqual((status, ignored['ignored']), (202, True))
-                self.assertEqual(feed_request(server, 'POST', '/', b'x' * (feed.GOLBAT_MAX_BODY + 1), token='s3cret')[0], 413)
+                # The handler rejects the declared length before reading. Sending a full body races its close.
+                for length, expected in ((str(feed.GOLBAT_MAX_BODY + 1), 413), (None, 400), ("-1", 400)):
+                    with self.subTest(length=length):
+                        conn = http.client.HTTPConnection(*server.server_address, timeout=5)
+                        try:
+                            conn.putrequest("POST", "/")
+                            conn.putheader("Authorization", "Bearer s3cret")
+                            if length is not None:
+                                conn.putheader("Content-Length", length)
+                            conn.endheaders()
+                            self.assertEqual(conn.getresponse().status, expected)
+                        finally:
+                            conn.close()
                 saved = json.loads(Path(out).read_text())
                 self.assertEqual((saved['v'], saved['source'], saved['interval_s']), (1, 'golbat-raid', 30))
                 self.assertEqual(saved['raids'][0]['id'], json.loads(body)['message']['raid']['gym_id'] + '#'
