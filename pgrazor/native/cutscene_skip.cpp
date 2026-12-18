@@ -189,7 +189,7 @@ PendingTap pending_taps[kPendingTaps]={};int pending_tap_count=0;
 void *friend_class=nullptr,*friend_end=nullptr,*friend_egg=nullptr,*egg_visible=nullptr,*friend_use_egg=nullptr;
 void *friend_note=nullptr,*friend_note_proto=nullptr,*friend_milestone=nullptr,*friend_bag=nullptr;int32_t friend_ultra=-1;
 void *buff_class=nullptr,*buff_use=nullptr;  // the Lucky Egg's Use screen and its Use button
-uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false;
+uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false,pending_friend_hidden=false;
 uintptr_t pending_buff=0;bool pending_buff_pressed=false;int32_t friend_eggs_before=-1;
 constexpr uint64_t kFriendSettleMs=1200,kFriendWatchMs=20000,kFriendEggWaitMs=5000;
 constexpr int32_t kLuckyEgg=301;
@@ -579,7 +579,8 @@ void hook_gui_open(void *self,const void *m){
  }
  reinterpret_cast<GuiOpen>(gui_open_original.load(std::memory_order_acquire))(self,m);
  if((active()||friend_egg_active())&&self&&gui_state&&friend_class&&friend_end&&!pending_friend){
-  try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;}}catch(...){}
+  try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;pending_friend_hidden=false;
+   if(active()&&root_canvas&&canvas_alpha){set_alpha(self,0.f);pending_friend_hidden=true;}}}catch(...){}
  }
  // The Lucky Egg's Use screen, opened by the egg tap on a friend level-up (only then: the bag's own
  // Use screens are the player's).
@@ -777,7 +778,15 @@ void advance_taps(){
  pending_tap_count=kept;
 }
 void release_buff(){if(pending_buff)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_buff);pending_buff=0;pending_buff_pressed=false;}
-void release_friend(){if(pending_friend)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_friend);pending_friend=0;release_buff();}
+void set_alpha(void *gui,float alpha);
+// A hidden friend level-up is shown again whenever it is let go of, so it is never left invisible.
+void release_friend(){
+ if(pending_friend){
+  if(pending_friend_hidden){void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_friend);if(gui){try{set_alpha(gui,1.f);}catch(...){}}}
+  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_friend);
+ }
+ pending_friend=0;pending_friend_hidden=false;release_buff();
+}
 // The friendship level the screen announces (FriendshipLevelMilestone), or -1 when it cannot be read.
 int32_t friend_level_of(void *gui){
  if(!friend_note||!friend_note_proto||!friend_milestone)return -1;
@@ -810,6 +819,8 @@ void advance_friend(){
  try{
   const int32_t state=gui?int_field(gui,gui_state):0;
   if(pending_friend_egg)press_buff_use();
+  // Hidden while Skip cutscenes closes it; every tick, as its own transitions may restore the alpha.
+  if(pending_friend_hidden&&gui&&state!=0&&state!=3){if(skip)set_alpha(gui,0.f);else{set_alpha(gui,1.f);pending_friend_hidden=false;}}
   if(!gui||state==0||state==3){
    if(pending_friend_ended){
     std::string egg;

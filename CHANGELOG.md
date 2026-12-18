@@ -20,6 +20,8 @@
 - Log export saves the whole run, not just its newest 1 MB segment.
 - Settings export and import now include the research task list, so imported research picks show up without seeing each task again.
 - Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
+- **Send & Open Gifts:** checks several friends at once and no longer pauses after a friend it skips, so long friend lists go much faster. Friends who still have your unopened gift are shown as one running count instead of a line each. A request the game doesn't answer now skips that one gift instead of ending the batch. It also no longer skips friends who can be sent a gift: the game's own record wrongly marked many of them as still holding yours.
+- **Skip cutscenes:** the friend level-up screen should no longer flash on screen while it is being closed (not yet confirmed on a live level-up).
 
 ## v0.3.26
 
