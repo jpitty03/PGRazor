@@ -396,8 +396,8 @@ float star_inside(float x,float y,float cx,float cy,float r,float p){
  const float u=std::fabs(x-cx)/r,v=std::fabs(y-cy)/r;
  return u>1||v>1?2.f:std::pow(u,p)+std::pow(v,p);
 }
-// The sparkle sprite, drawn once at a size that stays sharp in a cell: three gold stars, white at the
-// heart, with a dark rim so they read on light, dark and location backgrounds alike. Flagged
+// The sparkle sprite, drawn once at a size that stays sharp in a cell: seven small gold stars, white at the
+// heart, with a thin rim so they read on light, dark and location backgrounds alike. Flagged
 // DontUnloadUnusedAsset (32) so the game's asset cleanup keeps it.
 uintptr_t sparkle_sprite=0;
 void *sparkle_art(){
@@ -409,8 +409,8 @@ void *sparkle_art(){
  constexpr int N=320,SS=3;
  struct Star{float x,y,r;};
  // Low and to the sides: the IV panel covers the top of the Pokemon image and the Pokemon its middle.
- static const Star stars[]={{0.23f,0.48f,0.19f},{0.80f,0.30f,0.15f},{0.77f,0.60f,0.08f}};
- constexpr float rim=0.03f;  // outline width, in texture units
+ static const Star stars[]={{0.20f,0.47f,0.115f},{0.82f,0.30f,0.095f},{0.79f,0.60f,0.055f},{0.13f,0.24f,0.05f},{0.33f,0.20f,0.04f},{0.92f,0.46f,0.038f},{0.10f,0.66f,0.035f}};
+ constexpr float rim=0.012f;  // outline width, in texture units
  void *texture=fn<void*(*)(void*)>(boot.runtime.object_new)(class_of("UnityEngine","Texture2D"));require(texture,"sparkle texture");
  int w=N,h=N,format=4;bool mips=false;void *ctor_args[]={&w,&h,&format,&mips};  // RGBA32, no mipmaps
  invoke(overload_n("UnityEngine","Texture2D",".ctor",{"System.Int32","System.Int32","UnityEngine.TextureFormat","System.Boolean"}),texture,ctor_args);
@@ -431,8 +431,8 @@ void *sparkle_art(){
    else if(near)edge+=1;
   }
   const float n=SS*SS,a_fill=fill/n,a_edge=edge/n,t=fill>0?std::min(1.f,heart/fill*1.8f):0;
-  // Gold (255,196,30) toward white at the heart, over a dark amber rim.
-  const float fr=255,fg=196+59*t,fb=30+225*t,er=120,eg=60,eb=0,ea=0.95f;
+  // Soft gold (255,214,96) toward white at the heart, over a thin, half-clear amber rim.
+  const float fr=255,fg=214+41*t,fb=96+159*t,er=150,eg=96,eb=20,ea=0.5f;
   const float a=a_fill+a_edge*ea;
   uint8_t *c=px+(y*N+x)*4;
   if(a<=0){c[0]=c[1]=c[2]=c[3]=0;continue;}
@@ -475,7 +475,7 @@ void sparkles(void *cell,void *pokemon,bool on){
   image=invoke(get_component,mine,image_type);require(image,"sparkle image");
   bool no=false;void *hit[]={&no};call(image,"set_raycastTarget",1,hit);
   bool keep=true;void *aspect[]={&keep};call(image,"set_preserveAspect",1,aspect);
-  float color[4]={1,1,1,1};void *color_args[]={color};call(image,"set_color",1,color_args);
+  float color[4]={1,1,1,0.88f};void *color_args[]={color};call(image,"set_color",1,color_args);
  }else image=invoke(get_component,mine,image_type);
  require(image,"sparkle image");
  if(call(image,"get_sprite")!=sprite){void *a[]={sprite};call(image,"set_sprite",1,a);}
@@ -484,7 +484,7 @@ void sparkles(void *cell,void *pokemon,bool on){
  const V2 pos=unbox<V2>(call(icon,"get_anchoredPosition")),size=unbox<V2>(call(icon,"get_sizeDelta"));
  set_vector(mine,"set_anchorMin",amin.x,amin.y);set_vector(mine,"set_anchorMax",amax.x,amax.y);set_vector(mine,"set_pivot",pivot.x,pivot.y);
  set_vector(mine,"set_sizeDelta",size.x,size.y);set_vector(mine,"set_anchoredPosition",pos.x,pos.y);
- float scale[3]={1.1f,1.1f,1};void *scale_args[]={scale};call(mine,"set_localScale",1,scale_args);
+ float scale[3]={1.05f,1.05f,1};void *scale_args[]={scale};call(mine,"set_localScale",1,scale_args);
  bool show=true;void *active[]={&show};call(call(mine,"get_gameObject"),"SetActive",1,active);
  // Just before the Pokemon image (after the location background, which is first).
  const int at=unbox<int>(call(icon,"GetSiblingIndex")),now=unbox<int>(call(mine,"GetSiblingIndex"));
