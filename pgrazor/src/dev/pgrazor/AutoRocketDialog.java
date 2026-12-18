@@ -35,7 +35,8 @@ public final class AutoRocketDialog {
         description.setText("Goes to the nearest Team GO Rocket stop the game has loaded, battles, catches the shadow Pokémon "
             + "with its Premier Balls, then moves on to the next. Battles use the Rocket auto attack and shield, Smart battling "
             + "and Smart healing if they are on. Stops at the battle limit or after two losses in a row; Stop ends the session "
-            + "after the current battle.");
+            + "after the current battle. With Pokémon to catch chosen, a grunt whose first Pokémon (the one you catch) is "
+            + "not one of them is left as soon as the battle opens, without counting, and its stop is skipped.");
         body.addView(description);
 
         TextView status = new TextView(ui); body.addView(status);
@@ -46,6 +47,8 @@ public final class AutoRocketDialog {
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final TextView catches = button(body, "");
+        final TextView species = button(body, "");
+        final org.json.JSONObject[] names = {null};
         TextView note = new TextView(ui);
         note.setText("Leaders need an equipped Rocket Radar. Giovanni is never battled automatically.");
         body.addView(note);
@@ -54,7 +57,7 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
+        final View[] config = {targets, grunts, maxBattles, travel, distance, catches, species};
         final Runnable update = () -> {
             boolean running = AutoRocket.running() || multi.running();
             status.setText(multi.status(AutoRocket.status()));
@@ -65,6 +68,7 @@ public final class AutoRocketDialog {
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
             catches.setText("Caught Pokémon: " + (draft.useTransferRules ? "Use my transfer rules" : "Keep all"));
+            species.setText("Catch only: " + AutoMaxDialog.bossSummary(draft.species, names[0]));
             for (View v : config) SettingsUi.enabled(v, !running);
             start.setEnabled(!running);
             stop.setEnabled(running);
@@ -96,6 +100,12 @@ public final class AutoRocketDialog {
                 + "With Keep shadow Pokémon on in those rules, shadows are always kept"
         }, i -> { draft.useTransferRules = i == 1; apply(activity, draft, update); }));
 
+        species.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Pokémon to catch", "Pokémon",
+            AutoRocketPreferences.MAX_SPECIES, () -> draft.species, value -> {
+                draft.species = AutoRocketPreferences.normalizeSpecies(value);
+                apply(activity, draft, update);
+            }, null, "Any (no selection)", null));
+
         start.setOnClickListener(v -> {
             try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRocket.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
@@ -118,6 +128,14 @@ public final class AutoRocketDialog {
             handler.post(refresh);
         });
         dialog.show();
+        new Thread(() -> {
+            org.json.JSONObject loaded = PokemonSpeciesDialog.readNames(activity);
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
+                names[0] = loaded;
+                update.run();
+            });
+        }, "pgrazor-rocket-names").start();
     }
 
     /** Saves the draft through the controller, reverting it and reporting any rejection. */
