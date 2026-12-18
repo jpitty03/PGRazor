@@ -42,7 +42,7 @@ public final class TeleportDialog {
         int pad=Theme.dp(ui,24);body.setPadding(pad,Theme.dp(ui,8),pad,0);
         TextView message=new TextView(ui);message.setText(warning(lat,lon));message.setTextSize(15);body.addView(message);
         CheckBox dontShow=new CheckBox(ui);dontShow.setText("Don't show this again");body.addView(dontShow);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Teleport cooldown")
+        AlertDialog dialog=Theme.builder(ui).setTitle("Teleport cooldown")
             .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Teleport",null).create();
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){message.setText(warning(lat,lon));main.postDelayed(this,1000);}}};
         active=dialog;

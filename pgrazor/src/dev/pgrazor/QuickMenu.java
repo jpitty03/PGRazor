@@ -1,6 +1,7 @@
 package dev.pgrazor;
 
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.drawable.RippleDrawable;
@@ -39,32 +40,36 @@ public final class QuickMenu {
     // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
     static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window"};
     private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
-    /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
-    private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
-    private boolean dimmed;
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
     private final List<View> rows = new ArrayList<>();
     private final List<Integer> visibilityBits = new ArrayList<>();
     private int appliedHidden = -1;
     private int[] appliedOrder;
+    private int appliedIconMode = -1;
+    private int shownX=-1,shownY=-1,shownWidth=-1,shownHeight=-1;
     private final Activity activity;
     private final Listener listener;
+    private final ViewGroup parent;
     private final View anchor;
     private final FrameLayout root;
     private final LinearLayout card;
     private final ScrollView viewport;
+    private final Dialog popup;
     private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
     private final List<Boolean> rowEnabled = new ArrayList<>();
     private static final int CARD_WIDTH = 208;
+    private static final int ICON_CARD_WIDTH = 72;
+    private static final int CARD_MAX_HEIGHT = 540;
+    private final View.OnLayoutChangeListener parentLayoutListener=(v,l,t,r,b,ol,ot,or,ob)->{
+        if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();
+    };
 
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
-        this.activity = activity; this.anchor = anchor; this.listener = listener;
+        this.activity = activity; this.parent=parent; this.anchor = anchor; this.listener = listener;
         root = new FrameLayout(activity);
-        // A transparent scrim catches outside taps to dismiss without dimming the game.
-        View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> hide());
-        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        root.setClipChildren(false);root.setClipToPadding(false);
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
@@ -78,7 +83,7 @@ public final class QuickMenu {
         row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
         row(FEEDS, "Feeds", true, listener::onFeeds, 16);
         row(FAVORITES, "Favorites", true, listener::onFavorites, 32);
-        row(MAP, "Hotspots", true, listener::onHotspots, 64);
+        row(MenuIcon.HOTSPOTS, "Hotspots", true, listener::onHotspots, 64);
         row(TELEPORT, "Teleport", true, listener::onTeleport, 128);
         row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256);
         row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
@@ -89,13 +94,13 @@ public final class QuickMenu {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
         }, AUTO_THROW_BIT);
         autoThrowLabel = (TextView) throwRow.getChildAt(1);
-        LinearLayout tapRow = (LinearLayout) row(MAP, "Game map tap", true, () -> {
+        LinearLayout tapRow = (LinearLayout) row(MenuIcon.MAP_TAP, "Game map tap", true, () -> {
             Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
         }, MAP_TAP_BIT);
         mapTapLabel = (TextView) tapRow.getChildAt(1);
         row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
         // Autopilot's "Catch only shinies" option (no other catching reads it); it stays open like the other toggles.
-        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Autopilot shinies only", true, () -> {
+        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.SHINY, "Autopilot shinies only", true, () -> {
             SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
         }, SHINY_ONLY_BIT);
         shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
@@ -110,12 +115,25 @@ public final class QuickMenu {
         arrange();
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(CARD_WIDTH),-2));
+        root.addView(viewport,new FrameLayout.LayoutParams(-1,-1));
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
         root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
+        parent.addOnLayoutChangeListener(parentLayoutListener);
 
-        parent.addView(root, new FrameLayout.LayoutParams(-1, -1));
-        root.setVisibility(View.GONE);
+        popup=new Dialog(activity,android.R.style.Theme_Material_Panel);
+        popup.setContentView(root,new ViewGroup.LayoutParams(-1,-1));
+        popup.setCancelable(true);popup.setCanceledOnTouchOutside(true);
+        popup.setOnDismissListener(d->{
+            shownX=shownY=shownWidth=shownHeight=-1;
+        });
+        Window popupWindow=popup.getWindow();
+        if(popupWindow!=null){
+            popupWindow.setBackgroundDrawable(SettingsUi.rounded(activity,0x01000000,Theme.RADIUS_CARD));
+            popupWindow.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            popupWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+            popupWindow.setDimAmount(0);popupWindow.setGravity(Gravity.TOP|Gravity.LEFT);popupWindow.setWindowAnimations(0);
+            Theme.configureAcrylicWindow(popupWindow,activity);
+        }
         applyTheme();
     }
 
@@ -133,7 +151,13 @@ public final class QuickMenu {
         if (enabled && action != null) {
             r.setClickable(true); r.setFocusable(true);
             r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
-            r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
+            r.setOnClickListener(v -> {
+                boolean closesMenu=kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT;
+                // Dismiss synchronously, then invoke the action in this click. Deferring through
+                // the popup's OnDismiss callback can race activity/dialog lifecycle transitions.
+                if(closesMenu&&popup.isShowing())hide();
+                action.run();
+            });
         }
         rows.add(r); visibilityBits.add(visibilityBit);
         rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
@@ -152,8 +176,6 @@ public final class QuickMenu {
     }
 
     private void updateControls() {
-        boolean dim=!Control.desiredEnabled();
-        if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
         String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
         String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
         String shinies = "Autopilot shinies only: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
@@ -164,6 +186,13 @@ public final class QuickMenu {
         if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
         if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
         if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
+        for(int i=0;i<rowIcons.size();i++){
+            int bit=visibilityBits.get(i);
+            if(bit==AUTO_THROW_BIT)rowIcons.get(i).setOff(!Control.autoThrow());
+            else if(bit==MAP_TAP_BIT){rowIcons.get(i).setMode(Control.mapTapMode());rowIcons.get(i).setOff(Control.mapTapMode()==0);}
+            else if(bit==SHINY_ONLY_BIT)rowIcons.get(i).setOff(!SmartCatchSettings.shinyOnly());
+            else if(bit==AUTO_TRANSFER_BIT)rowIcons.get(i).setOff(!Control.autoTransferEnabled());
+        }
         if(changed && isShowing())card.post(this::position);
     }
 
@@ -185,41 +214,106 @@ public final class QuickMenu {
         for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
         if(isShowing())card.post(this::position);
     }
-    public void onRefresh() { if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
+    public void onRefresh() { updateIconMode(); if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
     public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
-    public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
+    public boolean isShowing() { return popup.isShowing(); }
     public void toggle() { if (isShowing()) hide(); else show(); }
-    public void hide() { root.setVisibility(View.GONE); }
+    public void hide() { if(popup.isShowing())popup.dismiss(); }
     public void show() {
+        updateIconMode();
         updateVisibility();
         updateWalk();
         updateControls();
-        root.setVisibility(View.VISIBLE); root.bringToFront();
-        card.post(this::position);
+        position();
+        if(!popup.isShowing())popup.show();
+        position();
+        Theme.configureAcrylicWindow(popup.getWindow(),activity);
+    }
+    private void updateIconMode() {
+        boolean compact=Control.quickMenuIconsOnly();
+        int mode=compact?1:0;
+        if(appliedIconMode==mode)return;
+        appliedIconMode=mode;
+        int width=dp(compact?ICON_CARD_WIDTH:CARD_WIDTH);
+        ViewGroup.LayoutParams params=viewport.getLayoutParams();
+        if(params.width!=width){params.width=width;viewport.setLayoutParams(params);}
+        for(int i=0;i<rows.size();i++){
+            LinearLayout row=(LinearLayout)rows.get(i); boolean speed=i==1;
+            row.setOrientation(compact&&speed?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
+            row.setGravity(compact?Gravity.CENTER:Gravity.CENTER_VERTICAL);
+            row.setMinimumWidth(dp(compact?ICON_CARD_WIDTH:0));
+            row.setMinimumHeight(dp(compact?56:48));
+            row.setPadding(compact?0:dp(12),dp(4),compact?0:dp(14),dp(4));
+            View icon=rowIcons.get(i);ViewGroup.LayoutParams ip=icon.getLayoutParams();ip.width=ip.height=dp(compact?24:20);icon.setLayoutParams(ip);
+            for(int child=1;child<((ViewGroup)row).getChildCount();child++){
+                boolean keepSpeed=compact&&speed&&child==2;
+                ((ViewGroup)row).getChildAt(child).setVisibility(compact&&!keepSpeed?View.GONE:View.VISIBLE);
+            }
+            if(speed&&((ViewGroup)row).getChildCount()>2){TextView speedLabel=(TextView)((ViewGroup)row).getChildAt(2);speedLabel.setTextSize(compact?9:12);speedLabel.setIncludeFontPadding(false);speedLabel.setGravity(Gravity.CENTER);}
+            row.setContentDescription(compact?rowLabels.get(i).getText():null);
+            row.setClickable(true);row.setFocusable(true);
+        }
+        if(isShowing())card.post(this::position);
     }
     private void position() {
-        if(root.getWidth()<=0||root.getHeight()<=0)return;
-        android.graphics.Rect safe=UiViewport.bounds(root);
+        android.graphics.Rect safe=UiViewport.bounds(parent);
+        if(safe.width()<=0||safe.height()<=0)return;
         int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
         float scale=Math.max(.01f,viewport.getScaleX());
-        int width=UiViewportPolicy.menuExtent(dp(CARD_WIDTH),safe.width(),scale);
+        int[] anchorPos=new int[2],parentPos=new int[2];anchor.getLocationOnScreen(anchorPos);parent.getLocationOnScreen(parentPos);
+        int ax=anchorPos[0]-parentPos[0],ay=anchorPos[1]-parentPos[1];
+        android.graphics.Rect anchorRect=new android.graphics.Rect(ax,ay,ax+OverlayDrag.visualWidth(anchor),ay+OverlayDrag.visualHeight(anchor));
+        int gap=dp(8),desiredWidth=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH),desiredHeight=dp(CARD_MAX_HEIGHT);
+        android.graphics.Rect[] spaces={
+            new android.graphics.Rect(safe.left,Math.min(safe.bottom,anchorRect.bottom+gap),safe.right,safe.bottom),
+            new android.graphics.Rect(safe.left,safe.top,safe.right,Math.max(safe.top,anchorRect.top-gap)),
+            new android.graphics.Rect(Math.min(safe.right,anchorRect.right+gap),safe.top,safe.right,safe.bottom),
+            new android.graphics.Rect(safe.left,safe.top,Math.max(safe.left,anchorRect.left-gap),safe.bottom)
+        };
+        int chosen=-1;long bestArea=-1;
+        for(int i=0;i<spaces.length;i++){
+            android.graphics.Rect space=spaces[i];int availW=Math.max(0,space.width()),availH=Math.max(0,space.height());long area=(long)availW*availH;
+            if(availW>=Math.round(desiredWidth*scale)&&availH>=Math.round(desiredHeight*scale)){chosen=i;break;}
+            if(availW>=Math.round(dp(ICON_CARD_WIDTH)*scale)&&availH>=Math.round(dp(120)*scale)&&area>bestArea){chosen=i;bestArea=area;}
+        }
+        if(chosen<0)for(int i=0;i<spaces.length;i++){long area=(long)Math.max(0,spaces[i].width())*Math.max(0,spaces[i].height());if(area>bestArea){chosen=i;bestArea=area;}}
+        if(chosen<0)return;
+        android.graphics.Rect space=spaces[chosen];
+        int width=Math.max(1,Math.min(desiredWidth,UiViewportPolicy.menuExtent(desiredWidth,space.width(),scale)));
         card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int height=UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale);
-        ViewGroup.LayoutParams lp=viewport.getLayoutParams();
-        if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
-        int cw=Math.round(width*scale),ch=Math.round(height*scale),gap=dp(8);
-        float x=anchor.getX(),y=anchor.getY()+OverlayDrag.visualHeight(anchor)+gap;
-        if(y+ch>safe.bottom)y=anchor.getY()-ch-gap;
-        viewport.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,cw));
-        viewport.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,ch));
+        int wantedHeight=Math.min(desiredHeight,card.getMeasuredHeight());
+        int height=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale)));
+        int viewportHeight=height;
+        ViewGroup.LayoutParams vlp=viewport.getLayoutParams();
+        if(vlp.width!=width||vlp.height!=viewportHeight){vlp.width=width;vlp.height=viewportHeight;viewport.setLayoutParams(vlp);}
+        ViewGroup.LayoutParams clp=card.getLayoutParams();
+        if(clp.width!=width||clp.height!=height){clp.width=width;clp.height=height;card.setLayoutParams(clp);}
+        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
+        int cardWidth=Math.round(width*scale),cardHeight=Math.round(height*scale);float centerX=(anchorRect.left+anchorRect.right)/2f,centerY=(anchorRect.top+anchorRect.bottom)/2f;
+        float rawX,rawY;
+        if(chosen==0){rawX=centerX-cardWidth/2f;rawY=space.top;}
+        else if(chosen==1){rawX=centerX-cardWidth/2f;rawY=space.bottom-cardHeight;}
+        else if(chosen==2){rawX=space.left;rawY=centerY-cardHeight/2f;}
+        else {rawX=space.right-cardWidth;rawY=centerY-cardHeight/2f;}
+        int x=Math.round(Math.max(space.left,Math.min(Math.max(space.left,space.right-cardWidth),rawX)));
+        int y=Math.round(Math.max(space.top,Math.min(Math.max(space.top,space.bottom-cardHeight),rawY)));
+        card.setX(0);card.setY(0);
+        Window w=popup.getWindow();
+        int screenX=parentPos[0]+x,screenY=parentPos[1]+y;
+        if(w!=null&&(screenX!=shownX||screenY!=shownY||cardWidth!=shownWidth||cardHeight!=shownHeight)){
+            w.setLayout(cardWidth,cardHeight);android.view.WindowManager.LayoutParams a=w.getAttributes();
+            a.gravity=Gravity.TOP|Gravity.LEFT;a.x=screenX;a.y=screenY;w.setAttributes(a);
+        }
+        shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
     public void destroy() {
         hide();
-        if (root.getParent() instanceof ViewGroup) ((ViewGroup) root.getParent()).removeView(root);
+        parent.removeOnLayoutChangeListener(parentLayoutListener);
     }
 
     public void applyTheme() {
         card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_CARD, Theme.border()));
+        Theme.configureAcrylicWindow(popup.getWindow(),activity);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
