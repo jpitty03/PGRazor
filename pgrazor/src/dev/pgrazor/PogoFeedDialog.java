@@ -119,6 +119,7 @@ public final class PogoFeedDialog {
         private final AlertDialog dialog;
         private final LinearLayout root;
         private final SharedPreferences prefs;
+        private final HashMap<String,org.json.JSONObject> catalogs = new HashMap<>();
         private final Handler main = new Handler(Looper.getMainLooper());
         private final ExecutorService net = Executors.newSingleThreadExecutor(task -> {
             Thread t = new Thread(task, "pgrazor-pogofeed"); t.setDaemon(true); return t;
@@ -829,7 +830,7 @@ public final class PogoFeedDialog {
         /** Filters of the other modes: loads the mode's option catalog (cached) and opens its dialog. */
         private void openModeFilters(PogoFeedModes.Mode m) {
             final String catalog = PogoFeedModeFilterDialog.catalogPath(m);
-            if (catalog != null && PogoFeedModeFilterDialog.cached(catalog) == null) {
+            if (catalog != null && !catalogs.containsKey(catalog)) {
                 toast("Loading " + m.label + " options…");
                 net.execute(() -> {
                     org.json.JSONObject data = null;
@@ -837,7 +838,7 @@ public final class PogoFeedDialog {
                     final org.json.JSONObject got = data;
                     main.post(() -> {
                         if (closed || mode != m) return;
-                        if (got != null) PogoFeedModeFilterDialog.cache(catalog, got);
+                        if (got != null) catalogs.put(catalog, got);
                         showModeFilters(m);
                     });
                 });
@@ -848,7 +849,7 @@ public final class PogoFeedDialog {
 
         private void showModeFilters(PogoFeedModes.Mode m) {
             org.json.JSONObject working = PogoFeedModes.load(prefs, m);
-            PogoFeedModeFilterDialog.show(activity, ui, m, working, this::trackOwn, edited -> {
+            PogoFeedModeFilterDialog.show(activity, ui, m, working, catalogs.get(PogoFeedModeFilterDialog.catalogPath(m)), this::trackOwn, edited -> {
                 if (closed) return;
                 PogoFeedModes.save(prefs, m, edited);
                 if (mode != m) return;
