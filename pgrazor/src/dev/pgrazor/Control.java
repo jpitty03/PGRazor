@@ -251,9 +251,13 @@ public final class Control {
     public static void setGiftStatus(String status){giftStatus=status;}
     public static String giftStatus(){return giftStatus;}
     public static boolean giftsAllowed(){return giftsReady&&quickSummaryReady()&&hostLive();}
+    static String giftsDiagnostic(){return "gifts="+giftsReady+" summary="+quickSummaryReady()+" foreground="+foreground+" backend="+backendReady+" connected="+connected()+" account="+AccountProfiles.allowed();}
     private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
+    /** Autopilot switches itself off this many minutes after it is turned on; 0 is off. */
+    private static volatile int vgpTimerMinutes;
+    public static final int[] VGP_TIMER_MINUTES={0,15,30,60,90,120,180,240};
     private static volatile int vgpOptions=3;
     /**
      * Runtime-only VGP state (guard reason, status text, on-screen target), the enable/cooldown
@@ -286,6 +290,10 @@ public final class Control {
     /** The user's VGP+ options, for Settings. */
     public static int vgpOptionsSetting(){return vgpOptions;}
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
+    public static int vgpTimerMinutes(){return vgpTimerMinutes;}
+    static boolean validVgpTimer(int minutes){for(int m:VGP_TIMER_MINUTES)if(m==minutes)return true;return false;}
+    /** Takes effect now: a running Autopilot counts down from this change. */
+    public static void setVgpTimerMinutes(int minutes){if(!validVgpTimer(minutes))return;vgpTimerMinutes=minutes;vgp.setTimer(minutes);saveSettings();}
     /**
      * VGP active state is runtime only (never persisted). Turning it on while the cooldown
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
@@ -361,9 +369,9 @@ public final class Control {
     // premium catching. Version 11 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
-        if(base.startsWith("5;"))base="11;"+base.substring(2);
+        if(base.startsWith("5;"))base="12;"+base.substring(2);
         Application app=hostApplication;
-        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0)+";"+SmartCatchSettings.maxBall();
     }
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
@@ -1437,6 +1445,7 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
+        MultiAccount.tick();
         LiveShare.tick();
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
@@ -1446,6 +1455,10 @@ public final class Control {
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
     private static final JoystickVisibilityState joystickMapState=new JoystickVisibilityState();
+    // The map's own buttons showed at least once in this process. A boot that stalls behind the loading
+    // screen never shows them, although location, items and the map camera all report ready.
+    private static volatile boolean mapShownOnce,mapShownUnknown;
+    static boolean mapShown(){return mapShownOnce||mapShownUnknown;}
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
@@ -1529,6 +1542,8 @@ public final class Control {
                 vgpOverlay=Boolean.parseBoolean(p.getProperty("vgpOverlay","false"));
                 vgpStatusOverlay=Boolean.parseBoolean(p.getProperty("vgpStatusOverlay","true"));
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
+                try{int m=Integer.parseInt(p.getProperty("vgpTimerMinutes","0"));vgpTimerMinutes=validVgpTimer(m)?m:0;}catch(NumberFormatException ignored){vgpTimerMinutes=0;}
+                vgp.setTimer(vgpTimerMinutes);
                 try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
@@ -1705,6 +1720,7 @@ public final class Control {
         p.setProperty("vgpOverlay",String.valueOf(vgpOverlay));
         p.setProperty("vgpStatusOverlay",String.valueOf(vgpStatusOverlay));
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
+        p.setProperty("vgpTimerMinutes",String.valueOf(vgpTimerMinutes));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
@@ -1827,7 +1843,7 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
+        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
@@ -1835,6 +1851,7 @@ public final class Control {
         if("rewards".equals(kind)){RewardToast.show(detail);return;}  // not logged: the batch's own event says what happened
         if("area-ring".equals(kind)){AreaRing.show(detail);return;}  // not logged: one ring per Area catch tap
         if("area-sound".equals(kind)){AreaRing.scooped(detail);return;}  // not logged: the "area" catch event says it
+        if("joystick-visibility".equals(kind)&&detail!=null&&detail.startsWith("unsupported"))mapShownUnknown=true;  // can't tell: don't wait on it
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{
@@ -1843,6 +1860,7 @@ public final class Control {
                     sampled=Long.parseLong(parts[0]);clear=true;
                 }
             }catch(Exception ignored){}
+            if(clear)mapShownOnce=true;
             // Publish once, after parsing: clearing first races the UI on every heartbeat.
             joystickMapState.menu(clear,sampled,SystemClock.elapsedRealtime());
             return;
