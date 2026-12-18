@@ -253,7 +253,9 @@ export const featureGuides = [
       'Premium rules take priority over candy rules. Empty selected stock falls back to available regular balls or skips the berry; Master Balls are never used.',
       'Turn off Autopilot status to hide the label under the button; it still appears while Autopilot is paused, for example by a cooldown.',
       'Catching, transfer, and protection rules follow your existing settings, and ratings do not guarantee a catch.',
-      'Unreleased: Open Settings > Automation > One-shot tasks > PokéStop Spin Manager (or Quick Menu > Automation) to track rolling 24-hour PokéStop counts, toggle the map spin counter overlay, pause spinning at a configurable threshold (default 1,150) until your roll-forward batch clears (default 100, resuming at 1,050), and run chosen cooldown activities (catching, Auto-walk as usual, Power Spots, Auto-Raid, Auto Max, Auto Team GO Rocket, Auto Gym, In-game Routes) while letting any active battle finish before PokéStop spinning resumes.',
+      'Unreleased: Open Automation > PokéStop Spin Manager to set a rolling 24-hour limit. The default is 1,200 spins. Two nearby stops reporting range errors can trigger an estimate, which you can correct in the manager. Use the badge to start or stop Autopilot. Nearby Auto-walk defaults to 100 points of interest. Select All to save the maximum immediately.',
+      'Unreleased: In PokéStop Spin Manager, enable Prioritise catching Pokémon when the item bag is full. Spinning pauses until each ball type reaches its reserve. Zero allows all balls of that type to be used. Catching can continue above the reserves while spins refill the bag.',
+      'Unreleased: For a PokéStop Spin Manager gym detour, tap a gym on the AOD map and choose Auto Gym to use the saved radius, travel, defender and feeding settings for that gym only. Active raid bosses are excluded. Normal completion resumes a suspended AutoWalk. Manual movement cancels automatic resumption. Walk to gym only changes your destination.',
     ],
   },
   {
@@ -639,7 +641,7 @@ export const featureGuides = [
       'Each battery option returns to the game’s own setting when you switch it off.',
       'The three battery options are independent; combine them for the largest saving.',
       'The clock follows your spoofed location, not your phone’s time zone.',
-      'Unreleased: Under Display & Performance > Matte black screen (AMOLED), add an optional draggable icon-only button on the screen (or tap Turn screen matte black now) that opens a pure-black Always-On display with current time, day/date, live current-session stats since activation, and a Return to game button while lowering render load during charging.',
+      'Unreleased: Open Display & Performance > Matte black screen (AMOLED) to see session stats and trainer XP. Switch between Text and Map. Tap a location to walk there, then choose Resume AutoWalk to continue your route. Tap a Pokémon to inspect available level and IV details, catch it or choose Catch & keep to skip automatic transfer for that catch.',
     ],
   },
   {

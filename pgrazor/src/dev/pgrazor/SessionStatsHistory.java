@@ -21,12 +21,18 @@ public final class SessionStatsHistory {
     static final int BALANCE = 8, COUNT = 9, GAME_COUNTERS = 6;
     public static final long HOUR_MS = 3600_000L, DAY_MS = 24 * HOUR_MS, WEEK_MS = 7 * DAY_MS;
     static final long SLOT_MS = 5 * 60_000L, KEEP_MS = WEEK_MS + HOUR_MS;
-    private static final int MAX_SAMPLES = 2200, MAX_STORED_CHARS = 300_000;
+    private static final int MAX_SAMPLES = 14000, MAX_STORED_CHARS = 2_000_000;
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
     private double[] latest;
     private double lastCatchDust = -1;
     private double pendingCatchDust;
+    // A new AOD session waits for a live sample. Cached readings can predate entry.
+    private double aodDustStart = -1;
+    public synchronized void beginAodDust() { aodDustStart = -1; }
+    public synchronized long aodDust() {
+        return latest == null || aodDustStart < 0 ? 0 : Math.max(0L, Math.round(latest[DUST] - aodDustStart));
+    }
 
     /** Prediction for when rolling 24-hour PokéStop spins will drop to a target count. */
     public static final class SpinRefreshEstimate {
@@ -96,6 +102,7 @@ public final class SessionStatsHistory {
         } else {
             pendingCatchDust = 0;
         }
+        if (before == null || aodDustStart < 0) aodDustStart = v[DUST];
         v[BALANCE] = balance;
         put(now, v);
         return true;
@@ -106,33 +113,45 @@ public final class SessionStatsHistory {
         boolean ok = now >= latestAt;  // the clock went back otherwise
         // Km is stored rounded, so it may read a hair lower than the saved value.
         for (int i = 0; ok && i < GAME_COUNTERS; i++) if (v[i] < latest[i] - (i == KM ? 0.01 : 0.5)) ok = false;
-        if (!ok) { samples.clear(); latest = null; }
+        if (!ok) { samples.clear(); latest = null; floorStops=added=adjustedAt=0; }
         return ok;
     }
+    private long floorStops, added, adjustedAt;
+    synchronized void correct(long now,int count) {
+        floorStops=added=adjustedAt=0;
+        if(count<0 || latest==null)return;
+        long raw=Math.round(change(DAY_MS,now).get(STOPS));
+        adjustedAt=now;
+        if(raw>count)floorStops=Math.round(latest[STOPS])-count;
+        else added=count-raw;
+    }
+    private boolean adjusted(long now){return adjustedAt>0 && now>=adjustedAt && now-adjustedAt<DAY_MS;}
     private void put(long now, double[] v) {
         long slot = now / SLOT_MS;
-        if (!samples.containsKey(slot)) {
+        if (samples.isEmpty() || samples.lastKey()/SLOT_MS != slot || latest == null || latest[STOPS] != v[STOPS]) {
             double[] s = new double[COUNT + 1];
             s[0] = now;
             System.arraycopy(v, 0, s, 1, COUNT);
-            samples.put(slot, s);
+            samples.put(now, s);
         }
         latest = v; latestAt = now;
         prune(now);
     }
     private void prune(long now) {
-        long oldest = (now - KEEP_MS) / SLOT_MS;
+        long oldest = now - KEEP_MS;
         while (!samples.isEmpty() && (samples.firstKey() < oldest || samples.size() > MAX_SAMPLES)) samples.pollFirstEntry();
     }
     /** The change over the {@code windowMs} up to the newest reading, or null with no reading yet. */
     public synchronized Change change(long windowMs) {
         if (latest == null || samples.isEmpty()) return null;
+        return change(windowMs, latestAt);
+    }
+
+    synchronized Change change(long windowMs, long now) {
+        if (latest == null || samples.isEmpty()) return null;
         long start = latestAt - windowMs;
-        double[] before = null, after = null;
-        for (double[] s : samples.values()) {
-            if ((long) s[0] <= start) before = s;
-            else { after = s; break; }
-        }
+        java.util.Map.Entry<Long,double[]> low=samples.floorEntry(start),high=samples.higherEntry(start);
+        double[] before=low==null?null:low.getValue(),after=high==null?null:high.getValue();
         double[] base = new double[COUNT];
         long covered;
         if (before == null) {  // history shorter than the window
@@ -145,10 +164,19 @@ public final class SessionStatsHistory {
         } else {
             double span = after[0] - before[0], f = span <= 0 ? 0 : (start - before[0]) / span;
             for (int i = 0; i < COUNT; i++) base[i] = before[i + 1] + (after[i + 1] - before[i + 1]) * f;
+            base[STOPS] = before[STOPS + 1]; // Discrete events never expire early.
             covered = windowMs;
+        }
+        // Spins expire on wall time even between readings. Keep updatedAt honest
+        // so the controller still holds automation when game data goes stale.
+        if (now > latestAt) {
+            java.util.Map.Entry<Long,double[]> cutoff = samples.floorEntry(now - windowMs);
+            if (cutoff != null) base[STOPS] = cutoff.getValue()[STOPS + 1];
         }
         double[] out = new double[DUST_SPENT + 1];
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
+        if(windowMs==DAY_MS && adjusted(now))
+            out[STOPS]=Math.max(0,latest[STOPS]-Math.max(floorStops,base[STOPS]))+added;
         return new Change(out, Math.max(0, covered), latestAt);
     }
     /** Change since a caller-captured baseline reading, or null if unavailable or if counters reset. */
@@ -169,71 +197,39 @@ public final class SessionStatsHistory {
      * that window. Returns null when no reading has been recorded yet.
      */
     public synchronized SpinRefreshEstimate stopsRefreshEstimate(int targetCount) {
-        Change day = change(DAY_MS);
+        return stopsRefreshEstimate(targetCount, latestAt);
+    }
+
+    synchronized SpinRefreshEstimate stopsRefreshEstimate(int targetCount, long now) {
+        now = Math.max(now, latestAt);
+        Change day = change(DAY_MS, now);
         if (day == null || latest == null || samples.isEmpty()) return null;
         long currentStops = Math.max(0L, Math.round(day.get(STOPS)));
         boolean partial = day.coveredMs + 120_000L < DAY_MS;
         long firstAt = (long) samples.firstEntry().getValue()[0];
-        long startTime = Math.max(latestAt - DAY_MS, firstAt);
+        long startTime = Math.max(now - DAY_MS, firstAt);
         double startStops = Math.max(0.0, latest[STOPS] - day.get(STOPS));
 
-        // Build chronological points inside [startTime, latestAt] so segment walks handle both full and partial 24h windows.
-        int cap = samples.size() + 2;
-        long[] ts = new long[cap];
-        double[] vs = new double[cap];
-        int count = 0;
-        ts[count] = startTime;
-        vs[count++] = startStops;
-        for (double[] s : samples.values()) {
-            long t = (long) s[0];
-            if (t > startTime && t <= latestAt) {
-                ts[count] = t;
-                vs[count++] = s[1 + STOPS];
+        long earliestSpinAt = -1, refreshAt = -1;
+        long extra=adjusted(now)?added:0;
+        double threshold = latest[STOPS] - Math.max(0,targetCount);
+        boolean needsSlot=currentStops>Math.max(0,targetCount);
+        if(extra>0){
+            startStops+=extra;
+            earliestSpinAt=adjustedAt;
+            // The manual batch expires between older and newer recorded spins.
+            if(needsSlot && samples.floorEntry(adjustedAt)!=null && samples.floorEntry(adjustedAt).getValue()[STOPS+1]>=threshold)
+                refreshAt=adjustedAt+DAY_MS;
+        }
+        for(double[] sample : samples.tailMap(startTime,false).values()){
+            long at=(long)sample[0];
+            if(sample[STOPS+1]>startStops && (earliestSpinAt<0 || at<earliestSpinAt)) earliestSpinAt=at;
+            if(needsSlot && sample[STOPS+1]>=threshold+(at<adjustedAt?extra:0)){
+                if(refreshAt<0 || at+DAY_MS<refreshAt)refreshAt=at+DAY_MS;
+                break;
             }
         }
-        if (latestAt > ts[count - 1]) {
-            ts[count] = latestAt;
-            vs[count++] = latest[STOPS];
-        }
-
-        long earliestSpinAt = -1L;
-        if (currentStops > 0) {
-            for (int i = 1; i < count; i++) {
-                if (vs[i] > startStops + 0.5) {
-                    if (vs[i - 1] >= startStops + 1.0) {
-                        earliestSpinAt = ts[i - 1];
-                    } else {
-                        double span = vs[i] - vs[i - 1];
-                        double target = startStops + Math.min(1.0, span);
-                        double frac = span <= 0 ? 1.0 : Math.max(0.0, Math.min(1.0, (target - vs[i - 1]) / span));
-                        earliestSpinAt = ts[i - 1] + Math.round(frac * (ts[i] - ts[i - 1]));
-                    }
-                    break;
-                }
-            }
-        }
-
-        long clampedTarget = Math.max(0, targetCount);
-        long refreshAt = -1L;
-        long waitMs = 0L;
-        if (currentStops > clampedTarget) {
-            double neededBase = latest[STOPS] - clampedTarget;
-            long tStar = latestAt;
-            for (int i = 1; i < count; i++) {
-                if (vs[i - 1] >= neededBase - 1e-9) {
-                    tStar = ts[i - 1];
-                    break;
-                }
-                if (vs[i] >= neededBase - 1e-9) {
-                    double span = vs[i] - vs[i - 1];
-                    double frac = span <= 0 ? 0.0 : Math.max(0.0, Math.min(1.0, (neededBase - vs[i - 1]) / span));
-                    tStar = ts[i - 1] + Math.round(frac * (ts[i] - ts[i - 1]));
-                    break;
-                }
-            }
-            refreshAt = tStar + DAY_MS;
-            waitMs = Math.max(0L, refreshAt - latestAt);
-        }
+        long waitMs=Math.max(0,refreshAt-now);
         return new SpinRefreshEstimate(currentStops, day.coveredMs, latestAt, earliestSpinAt, refreshAt, waitMs, partial);
     }
     /** Encodes a single timestamp + sample vector for external baseline persistence. */
@@ -264,6 +260,7 @@ public final class SessionStatsHistory {
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {
         StringBuilder out = new StringBuilder();
+        if(adjustedAt>0)out.append("adjust,").append(adjustedAt).append(",").append(floorStops).append(",").append(added);
         for (double[] s : samples.values()) append(out, (long) s[0], s, 1);
         if (latest != null) append(out, latestAt, latest, 0);
         return out.toString();
@@ -280,9 +277,19 @@ public final class SessionStatsHistory {
     /** Replaces the history with a stored value; anything malformed is skipped. Entries saved before
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
-        samples.clear(); latest = null; latestAt = 0; lastCatchDust = -1; pendingCatchDust = 0;
+        floorStops=added=adjustedAt=0; samples.clear(); latest = null; latestAt = 0; lastCatchDust = -1; pendingCatchDust = 0; aodDustStart = -1;
         if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {
+            if(part.startsWith("adjust,")){
+                String[] fields=part.split(",");
+                if(fields.length==4)try{
+                    long at=Long.parseLong(fields[1]),floor=Long.parseLong(fields[2]),extra=Long.parseLong(fields[3]);
+                    if(at<=now&&at>now-DAY_MS&&floor>=0&&extra>=0&&extra<=100000){
+                        adjustedAt=at;floorStops=floor;added=extra;
+                    }
+                }catch(NumberFormatException ignored){}
+                continue;
+            }
             int colon = part.indexOf(':');
             if (colon <= 0) continue;
             try {

@@ -23,6 +23,8 @@ void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 uint64_t owner=0,next_sample=0,services_at=0,sent_at=0;bool busy=false,ready=false;
+uint64_t next_mode_check=0;
+bool aod=false;
 std::string sent;
 std::atomic<long long> g_catch_dust{0};
 // A reading every 10 s is two managed calls and a few field reads. The service lookup, which searches the
@@ -71,9 +73,21 @@ void event(const std::string &json){
  PgrRuntimeTransportString strings[]={{"session-stats",13},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,strings,2);
 }
 Root player,iap;  // cached game services
+// The AOD requests a one-second sample. Other screens retain the normal cadence.
+void check_aod(uint64_t now){
+ if(now<next_mode_check)return;
+ next_mode_check=now+1000;
+ bool active=false;
+ auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
+ PgrRuntimeTransportSample sample{};char config[16]{};uint32_t n=0;
+ if(tr&&!tr->sample(&sample)&&sample.snapshot_fresh&&!sample.fault
+    &&!tr->get_string(20,config,sizeof(config)-1,&n)&&n==12
+    &&std::memcmp(config,"B2|",3)==0&&config[10]=='|'&&config[11]=='1')active=true;
+ if(active!=aod){aod=active;next_sample=0;}
+}
 void step(){
  if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(md&&api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
- const uint64_t now=clock_ms();if(now<next_sample)return;next_sample=now+kRetryMs;
+ const uint64_t now=clock_ms();check_aod(now);if(now<next_sample)return;next_sample=now+kRetryMs;
  // Looked up again each minute: the game rebuilds its services after an account switch.
  if(!player||now-services_at>=kServicesMs){
   player=resolve("Niantic.Holoholo","IPlayerService");services_at=now;
@@ -85,6 +99,8 @@ void step(){
  Root stats(call(player.get(),"get_PlayerStats"));if(!stats)return;  // not loaded yet after sign-in
  require(class_name(stats.get())=="PlayerStatsProto","Player stats identity");
  const long long xp=field<int64_t>(stats.get(),"Experience","System.Int64");
+ int level=0;
+ try{level=field<int32_t>(stats.get(),"Level","System.Int32");}catch(const Failure&){}
  const int caught=field<int32_t>(stats.get(),"NumPokemonCaptured","System.Int32");
  const int seen=field<int32_t>(stats.get(),"NumPokemonEncountered","System.Int32");
  const int stops=field<int32_t>(stats.get(),"PokeStopVisits","System.Int32");
@@ -101,10 +117,11 @@ void step(){
     if(v>=0)dust=v;}}}
  catch(const Failure&){iap.reset();}
  const long long catch_dust=g_catch_dust.load(std::memory_order_relaxed);
- char json[320];
- std::snprintf(json,sizeof(json),"{\"xp\":%lld,\"caught\":%d,\"seen\":%d,\"stops\":%d,\"km\":%.3f,\"hatched\":%d,\"dust\":%lld,\"catch_dust\":%lld}",xp,caught,seen,stops,double(km),hatched,dust,catch_dust);
- if(sent!=json||now-sent_at>=kResendMs){event(json);sent=json;sent_at=now;}
- next_sample=now+kSampleMs;
+ char json[352];
+ std::snprintf(json,sizeof(json),"{\"xp\":%lld,\"level\":%d,\"caught\":%d,\"seen\":%d,\"stops\":%d,\"km\":%.3f,\"hatched\":%d,\"dust\":%lld,\"catch_dust\":%lld}",xp,level,caught,seen,stops,double(km),hatched,dust,catch_dust);
+ // Reopening the overlay needs a fresh baseline even if the counters did not change.
+ if(aod||sent!=json||now-sent_at>=kResendMs){event(json);sent=json;sent_at=now;}
+ next_sample=now+(aod?1000:kSampleMs);
 }
 }  // namespace
 
@@ -112,8 +129,9 @@ extern "C" void pgr_session_stats_add_stardust(int32_t amount){
  if(amount>0&&amount<1000000)g_catch_dust.fetch_add(amount,std::memory_order_relaxed);
 }
 
-void pgr_session_stats_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
+void pgr_session_stats_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata,bool aod_only){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid)||!metadata)return;
+ if(aod_only){check_aod(clock_ms());if(!aod)return;}
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  owner=tid;md=metadata;
  try{step();}

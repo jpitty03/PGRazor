@@ -428,6 +428,14 @@ int main(int argc, char **argv) {
     PgrMapPoiRequest r = make_request(tid, 2500, WALL);
     assert(api->scan(&r, out) == PGR_MP_OK && out->count == 512);
     assert(g_handles.empty());
+
+    // Even a full stop list must leave space for loaded gym markers.
+    static FakeArray gyms{&cls_objarray, 0, 0, 1, {&gym0}};
+    g_gymArray = &gyms;
+    assert(api->scan(&r, out) == PGR_MP_OK && out->count == 512);
+    assert(id_is(out->points[510], "s510"));
+    assert(out->points[511].kind == PGR_MP_KIND_GYM && id_is(out->points[511], "gymA"));
+    assert(out->points[511].team_id == 2 && g_handles.empty());
   }
 
   // 8. raid states: hidden / future spawn / expired end / unsafe timestamp -> ordinary gym (no raid fields);

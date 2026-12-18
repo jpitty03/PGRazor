@@ -1431,6 +1431,10 @@ int map_real_transfer(void* raw_response,uint64_t tid){return pgr_map_catch_tran
 
 } // namespace
 
+bool pgr_auto_raid_walking() {
+    return session.active && session.command.walk && session.stage == RaidStage::Travel;
+}
+
 bool pgr_auto_raid_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata) {
     if (busy || tid == 0 || tid != static_cast<uint64_t>(gettid()) || (owner != 0 && owner != tid)) {
         return session.active;

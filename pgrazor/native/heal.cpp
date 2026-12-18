@@ -329,18 +329,31 @@ void gym_abort_round(){gym.token=0;gym.healing=false;gym.scans=0;}
 void gym_disarm(){gym=Gym{};}
 }  // namespace
 
+// Ask the regular map tick for a fresh scan before party selection. Keep thresholds,
+ // item permissions, retry suppression and the existing in-flight operation intact.
+static bool rocket_scan=false;
+void pgr_heal_before_rocket(){
+ bool map=false;
+ rocket_scan=!faulted&&configured(map).on&&map;
+}
 void pgr_heal_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  bool on_map=false;const Config c=configured(on_map);const uint64_t now=clock_ms();
  try{
+  if(!c.on||!on_map)rocket_scan=false;
   if(!c.on&&!st.promise){if(st.baseline||!st.queue.empty()){st.last_hp.clear();st.baseline=false;reset_queue();}return;}
   ensure_init(metadata,tid,now);
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
   if(st.promise){poll_use(now);return;}  // an item in use is always followed to its answer
   if(!c.on||!on_map)return;
   prepare();
-  if(now>=st.next_scan){st.next_scan=now+kScanMs;scan(c,now);}
+  if(rocket_scan){
+   rocket_scan=false;
+   Config sweep=c;sweep.when=2;st.next_sweep=0;
+   scan(sweep,now);st.next_scan=now+kScanMs;
+   event("{\"phase\":\"rocket-scan\",\"queued\":"+std::to_string(st.queue.size())+"}");
+  }else if(now>=st.next_scan){st.next_scan=now+kScanMs;scan(c,now);}
   if(now>=st.next_action)heal_next(c,now);
  }catch(const Failure &f){
   st.promise.reset();st.use_id=0;reset_queue();
@@ -349,12 +362,13 @@ void pgr_heal_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  }catch(...){faulted=true;st.promise.reset();status("error","Smart healing stopped after an unexpected error");}
 }
 void pgr_heal_stop(uint64_t tid){
+ rocket_scan=false;
  if(!initialized||tid!=owner||tid!=uint64_t(gettid()))return;
  st.promise.reset();st.use_id=0;reset_queue();st.last_hp.clear();st.baseline=false;st.bag.reset();st.items.reset();gym_reset();
 }
 // Read-only: inspects only the raw promise handle and queue size; never dereferences a
 // GC handle or issues a managed call, so it is safe to poll from the owner thread.
-int pgr_heal_busy(){return (initialized&&(st.promise.h!=0||!st.queue.empty()))?1:0;}
+int pgr_heal_busy(){return rocket_scan||(initialized&&(st.promise.h!=0||!st.queue.empty()))?1:0;}
 
 // Records the pre-first-round HP baseline and arms the off-map gym session. Read only.
 void pgr_heal_gym_baseline(uint64_t tid,const PgrSharedMetadataOutput *metadata){

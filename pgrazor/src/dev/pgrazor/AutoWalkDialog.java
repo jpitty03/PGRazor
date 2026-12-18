@@ -49,6 +49,10 @@ public final class AutoWalkDialog {
 
     /** Bound to one dialog lifetime; all timers and the snapshot request stop on dismiss/destroy. */
     public static AlertDialog show(Activity activity) {
+        return show(activity,"50");
+    }
+
+    static AlertDialog show(Activity activity,String initialCount) {
         if(activity.isFinishing()||activity.isDestroyed())return null;
         Context ctx = Theme.wrap(activity);
 
@@ -83,7 +87,7 @@ public final class AutoWalkDialog {
         countField.setInputType(InputType.TYPE_CLASS_NUMBER);
         countField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(String.valueOf(NEARBY_LIMIT).length())});
         countField.setHint("All");
-        countField.setText("50");
+        countField.setText(initialCount);
         countField.setSingleLine(true);
         countField.setContentDescription("Number of stops to visit; leave blank for all nearby locations");
         countRow.addView(countField, new LinearLayout.LayoutParams(dp(activity, 72), -2));
@@ -250,7 +254,7 @@ public final class AutoWalkDialog {
 
         private void updateRunning() {
             MotionEngine.RouteProgress progress = Control.engine.routeProgress();
-            running.setText(Control.engine.speedKmh==0 ? "Speed is 0 km/h. Use the walking icon to resume travel." : progress.active
+            running.setText(Control.engine.speedKmh==0 ? "Speed is 0 km/h. Starting a walk sets it to 5 km/h." : progress.active
                 ? String.format(Locale.US, "A route is running: %d of %d stops done.", progress.visited, progress.total)
                 : "");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(progress.active);
@@ -270,7 +274,7 @@ public final class AutoWalkDialog {
             if (text.isEmpty()) count = maximum;
             else try { count = Integer.parseInt(text); }
             catch (NumberFormatException e) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
-            if (count < 1 || count > maximum) { countField.setError("Enter 1–" + maximum + ", or leave blank for all"); return; }
+            if (count < 1 || count > NEARBY_LIMIT) { countField.setError("Enter 1–" + NEARBY_LIMIT + ", or leave blank for all"); return; }
 
             AutoWalkPlanner.Plan plan;
             try { plan = AutoWalkPlanner.plan(Control.engine.latitude, Control.engine.longitude, points, count); }
@@ -278,7 +282,7 @@ public final class AutoWalkDialog {
             if (plan.empty()) { toast("No nearby locations are loaded yet. Move around in-game, then try again."); return; }
 
             boolean looping = loop.isChecked();
-            try { Control.startAutoWalk(plan.route, looping); }
+            try { Control.startUserAutoWalk(plan.route, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
             Control.event("autowalk-started", String.format(Locale.US,
                 "requested=%d selected=%d available=%d loop=%s", plan.requested, plan.selected(), plan.available, looping));
@@ -331,7 +335,7 @@ public final class AutoWalkDialog {
         /** Walks the route as given; {@code first} is the saved stop it begins at, for the log and toast. */
         private void walkGpx(GpxRoute route, double[][] points, boolean looping, int first) {
             if (closed) return;
-            try { Control.startAutoWalk(points, looping); }
+            try { Control.startUserAutoWalk(points, looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
             WorldMapDialog.noteRouteStart(first, route.points().length);  // the map numbers its stops as in the GPX
             Control.event("autowalk-gpx-started", String.format(Locale.US, "name=%s stops=%d from=%d loop=%s",
@@ -345,7 +349,7 @@ public final class AutoWalkDialog {
         private void stop() {
             if (closed) return;
             if (!Control.engine.routeProgress().active) { updateRunning(); return; }
-            Control.engine.stop();
+            SpinCooldownCoordinator.manual(32); Control.engine.stop();
             Control.saveState();
             Control.event("autowalk-stopped", "User stopped the active route from Auto-walk");
             updateRunning();
@@ -365,7 +369,8 @@ public final class AutoWalkDialog {
     }
 
     /** Null means a parse error or an explicit error snapshot; an empty array means no points yet. */
-    static double[][] parse(String snapshot) {
+    static double[][] parse(String snapshot) {return parse(snapshot,false);}
+    static double[][] parse(String snapshot,boolean stopsOnly) {
         try {
             JSONObject root = new JSONObject(snapshot);
             if (root.has("error")) return null;
@@ -374,7 +379,7 @@ public final class AutoWalkDialog {
             List<double[]> points = new ArrayList<>();
             for (int i = 0; i < array.length(); i++) {
                 JSONObject point = array.optJSONObject(i);
-                if (point == null || "station".equals(point.optString("kind"))) continue;
+                if (point == null || (stopsOnly && "gym".equals(point.optString("kind"))) || "station".equals(point.optString("kind"))) continue;
                 points.add(new double[]{point.optDouble("lat", Double.NaN), point.optDouble("lon", Double.NaN)});
             }
             return points.toArray(new double[points.size()][]);

@@ -51,7 +51,7 @@ public final class Control {
         EzDailies.reset();
         SpinCooldownCoordinator.reset();
         SpinCooldownController.reset();
-        screenBlankActive = false; pocketBlackout = false;
+        powerMode=0; screenBlankActive = false; pocketBlackout = false;
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
@@ -89,7 +89,65 @@ public final class Control {
         public long monotonicMs(){return SystemClock.elapsedRealtime();}
         public long unixMs(){return System.currentTimeMillis();}
     });
-    public static String nearbyConfig(){return nearby.config(hostLive());}
+    private static volatile String aodCatchCommand="",aodCatchStatus="";
+    private static volatile long aodCatchAt;
+    static final class AodDetails {
+        final String id;
+        final Double level;
+        final NearbyData.Ivs ivs;
+        AodDetails(String id,Double level,NearbyData.Ivs ivs){this.id=id;this.level=level;this.ivs=ivs;}
+    }
+    private static volatile AodDetails aodDetails;
+    static AodDetails aodDetails(String id){
+        AodDetails d=aodDetails;return d!=null&&d.id.equals(id)?d:null;
+    }
+    private static void acceptAodDetails(String detail){
+        try{
+            org.json.JSONObject o=new org.json.JSONObject(detail);
+            String id=NearbyData.normalizeEncounterId(o.optString("id"));
+            if(id==null)return;
+            aodDetails=new AodDetails(id,PokemonLevel.fromMultiplier(o.optDouble("multiplier",0)),
+                NearbyData.Ivs.of(o.optInt("attack",-1),o.optInt("defense",-1),o.optInt("stamina",-1)));
+        }catch(org.json.JSONException ignored){}
+    }
+    public static String nearbyConfig(){
+        String command=aodCatchCommand;
+        if(!command.isEmpty()&&hostLive()&&SystemClock.elapsedRealtime()-aodCatchAt<8000)
+            return "Y2|"+nearby.session()+"|1|"+command;
+        return nearby.config(hostLive());
+    }
+    static synchronized void requestAodCatch(String id,boolean keep){
+        requestAodAction(id,keep?1:0);
+    }
+    static synchronized void requestAodInspect(String id){
+        requestAodAction(id,2);
+    }
+    private static void requestAodAction(String id,int action){
+        String valid=NearbyData.normalizeEncounterId(id);
+        if(valid==null||!hostLive()){aodCatchStatus="Game unavailable";return;}
+        if(!aodCatchCommand.isEmpty()&&SystemClock.elapsedRealtime()-aodCatchAt<8000){
+            aodCatchStatus="A catch request is already pending";return;
+        }
+        long serial=Math.max(SystemClock.elapsedRealtime(),aodCatchAt+1);
+        aodCatchAt=serial;aodCatchCommand=serial+"|"+valid+"|"+action;
+        aodCatchStatus=action==2?"Reading Pokémon details":action==1?"Catch and keep requested":"Catch requested";
+    }
+    static String aodCatchStatus(){
+        if(!aodCatchCommand.isEmpty()&&SystemClock.elapsedRealtime()-aodCatchAt>=8000){
+            aodCatchCommand="";aodCatchStatus="Catch request timed out";
+        }
+        return aodCatchStatus;
+    }
+    private static synchronized void acceptAodCatch(String detail){
+        try{
+            org.json.JSONObject result=new org.json.JSONObject(detail);
+            String command=aodCatchCommand;
+            if(command.isEmpty()||!command.startsWith(result.getLong("request")+"|"))return;
+            boolean inspect=command.endsWith("|2");
+            aodCatchCommand="";
+            aodCatchStatus=result.getBoolean("accepted")?(inspect?"Reading Pokémon details":"Catch queued"):"Request unavailable or Pokémon gone";
+        }catch(org.json.JSONException ignored){}
+    }
     /** True while the game is up and usable; the Nearby overlay shows (and keeps feeds running) only then. */
     static boolean nearbyLive(){return hostLive();}
     public static final MotionEngine engine = new MotionEngine();
@@ -128,6 +186,7 @@ public final class Control {
     public static volatile long latitudeReads, longitudeReads;
     private static PrintWriter log;
     private static File logFile;
+    private static final long runStartNs=System.nanoTime();
     private static long logBytes;
     private static int logSegment;
     private static Pad pad;
@@ -240,7 +299,10 @@ public final class Control {
         () -> foreground, () -> vgpOptions,
         () -> Cooldown.remaining(), Control::cooldownAction,
         Control::event, Control::saveSettings);
-    public static boolean vgpEnabled(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
+    static boolean spinArmed(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
+    public static boolean autopilotOn(){return spinArmed()&&!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused;}
+    // The native catch-only worker shares the transport enable bit with normal Autopilot.
+    public static boolean vgpEnabled(){return autopilotOn()||(spinArmed()&&SpinCooldownCoordinator.catching());}
     public static boolean vgpOverlay(){return vgpOverlay;}
     public static void setVgpOverlay(boolean value){vgp.setOverlay(value);if(!vgpEnabled){SpinCooldownController.reset();SpinCooldownCoordinator.stopForVgpDisable();}}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
@@ -248,9 +310,11 @@ public final class Control {
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
     /** The VGP+ options native runs with: user choice plus spin-cooldown extras, minus held lanes. */
     private static int effectiveVgpOptions(){
+        if(SpinCooldownCoordinator.held||SpinCooldownCoordinator.paused)
+            return SpinCooldownCoordinator.catching()?1&~SmartCatchSettings.vgpHeldLanes():0;
         int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
         int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
-        return (vgpOptions|SpinCooldownController.extraVgpLanes())&~allHeld;
+        return (vgpOptions|SpinCooldownController.extraVgpLanes()|(SmartCatchSettings.bagPriority()?3:0))&~allHeld;
     }
     public static int vgpOptions(){return effectiveVgpOptions();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
@@ -286,7 +350,9 @@ public final class Control {
         String spinHeld=SpinCooldownController.vgpStatus(vgpOptions,effective);
         if(!spinHeld.isEmpty())return spinHeld;
         String held=SmartCatchSettings.vgpHeldStatus(vgpOptions);
-        return held.isEmpty()?vgp.status():held;
+        if(!held.isEmpty())return held;
+        String bagStatus=BagCatchWalk.status();
+        return bagStatus.isEmpty()?vgp.status():bagStatus;
     }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
@@ -306,13 +372,17 @@ public final class Control {
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
     private static boolean vgpTriggerHoldsAll(){
+        if(SpinCooldownCoordinator.held)return effectiveVgpOptions()==0;
         int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
         int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
         int effective=(vgpOptions|SpinCooldownController.extraVgpLanes())&~allHeld;
         return allHeld!=0&&(effective&VGP_LANES)==0;
     }
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
-    public static void vgpResult(String action,boolean success){vgp.result(action,success);}
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled()&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&(!AutoRaid.running()||SpinCooldownCoordinator.catching())&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
+    public static void vgpResult(String action,boolean success){
+        if(success)SpinCooldownController.completed(action);
+        vgp.result(action,success);
+    }
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
     public static boolean autoIncubate(){return autoIncubate;}
@@ -352,8 +422,18 @@ public final class Control {
         String base=SmartCatchSettings.config();
         if(base.startsWith("5;"))base="11;"+base.substring(2);
         Application app=hostApplication;
-        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        String normal=base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        if(!normal.startsWith("11;"))return normal;
+        int[] bag=SmartCatchSettings.bagReserves();
+        if(!SpinCooldownCoordinator.catching()){
+            return SmartCatchSettings.bagPriority()?"13;"+normal.substring(3)+";"+bag[0]+";"+bag[1]+";"+bag[2]:normal;
+        }
+        SpinCooldownPreferences p=SpinCooldownController.preferences();
+        if(SmartCatchSettings.bagPriority())for(int i=0;i<3;i++)p.reserve[i]=Math.max(p.reserve[i],bag[i]);
+        return "12;1;"+normal.substring(5)+";"+SpinCooldownCoordinator.budgetId+";"+p.catches+";"+p.throwsMax
+            +";"+p.reserve[0]+";"+p.reserve[1]+";"+p.reserve[2];
     }
+    public static String bagPriorityConfig(){return SmartCatchSettings.bagConfig();}
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
@@ -892,9 +972,19 @@ public final class Control {
     public static void setBatteryFps20(boolean on){batteryFps20=on;saveSettings();event("battery","20 fps cap "+(on?"ON":"OFF"));}
     public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","low graphics quality "+(on?"ON":"OFF"));}
     public static void setProximityPocketMode(boolean on){proximityPocketMode=on;if(!on)pocketBlackout=false;saveSettings();event("battery","proximity pocket mode "+(on?"ON":"OFF"));}
-    public static void setScreenBlankEnabled(boolean on){screenBlankEnabled=on;if(!on)screenBlankActive=false;saveSettings();event("battery","screen blank "+(on?"ON":"OFF"));}
+    public static void setScreenBlankEnabled(boolean on){screenBlankEnabled=on;if(!on&&powerMode<2)screenBlankActive=false;saveSettings();event("battery","screen blank "+(on?"ON":"OFF"));}
     public static void setScreenBlankOverlay(boolean on){screenBlankOverlay=on;saveSettings();event("battery","screen blank button "+(on?"ON":"OFF"));}
+    static final String[] POWER_NAMES={"Standard","Ultra Low 3D","Minimal 2D Map","AMOLED Text Only"};
+    private static volatile int powerMode;
+    static int powerMode(){return powerMode;}
+    static String powerName(){return POWER_NAMES[powerMode];}
+    static void setPowerMode(int mode){
+        powerMode=mode>=0&&mode<POWER_NAMES.length?mode:0;
+        screenBlankActive=powerMode>=2&&foreground;
+        event("power-mode",powerName());
+    }
     public static void setScreenBlankActive(boolean on){
+        if(!on&&powerMode>=2)powerMode=0;
         boolean next=on&&screenBlankEnabled&&foreground;
         if(screenBlankActive==next)return;
         screenBlankActive=next;
@@ -902,7 +992,7 @@ public final class Control {
     }
     static void setPocketBlackout(boolean on){pocketBlackout=on;}
     /** "B2|lowRes|fps20|lowQuality|blackScreen" for the native graphics module (transport slot 20). */
-    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0);}
+    public static String batteryConfig(){boolean save=powerMode!=0;return "B2|"+(save||batteryLowRes?1:0)+"|"+(save||batteryFps20?1:0)+"|"+(save||batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0)+"|"+(screenBlankActive?1:0);}
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent
     // of max HP, 100 = any missing HP. healStatus is the module's last problem or this session's items.
@@ -925,6 +1015,8 @@ public final class Control {
     public static String healStatus(){return healEnabled?healStatus:"";}
     // Smart battling: one switch, off by default. Native smart_battle.cpp owns all of the behaviour.
     private static volatile boolean smartBattle;
+    static final AodCatches aodCatches=new AodCatches();
+    static final BattleFeed battleFeed=new BattleFeed();
     private static volatile String smartBattleStatus="";
     public static boolean smartBattle(){return smartBattle;}
     public static void setSmartBattle(boolean on){smartBattle=on;if(!on)smartBattleStatus="";saveSettings();event("smart-battle",on?"ON":"OFF");}
@@ -1292,9 +1384,14 @@ public final class Control {
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
+    static void startUserAutoWalk(double[][] waypoints,boolean loop) {
+        startAutoWalk(waypoints,loop);
+        if(SpinCooldownCoordinator.held)SpinCooldownCoordinator.pause();
+    }
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
+        if(engine.speedKmh==0)engine.speed(5);
         engine.walkRoute(waypoints,loop);saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
@@ -1304,6 +1401,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        battleFeed.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
@@ -1317,7 +1415,7 @@ public final class Control {
         EzDailies.reset();
         SpinCooldownCoordinator.reset();
         SpinCooldownController.reset();
-        screenBlankActive = false; pocketBlackout = false;
+        powerMode=0; screenBlankActive = false; pocketBlackout = false;
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
@@ -1445,10 +1543,13 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
-        SpinCooldownCoordinator.tick(joystickHeld);
+        if(!AutoGym.selectedActive()){
+            SpinCooldownCoordinator.tick(joystickHeld);
+            BagCatchWalk.tick(joystickHeld);
+        }
         MultiAccount.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1626,7 +1727,7 @@ public final class Control {
                 proximityPocketMode=Boolean.parseBoolean(p.getProperty("proximityPocketMode","false"));
                 screenBlankEnabled=Boolean.parseBoolean(p.getProperty("screenBlankEnabled","false"));
                 screenBlankOverlay=Boolean.parseBoolean(p.getProperty("screenBlankOverlay","false"));
-                screenBlankActive=false;pocketBlackout=false;
+                powerMode=0;screenBlankActive=false;pocketBlackout=false;
                 healEnabled=Boolean.parseBoolean(p.getProperty("smartHealEnabled","false"));
                 smartBattle=Boolean.parseBoolean(p.getProperty("smartBattle","false"));
                 healRevive=Boolean.parseBoolean(p.getProperty("smartHealRevive","true"));
@@ -1850,9 +1951,19 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
+        if(kind!=null&&(kind.startsWith("battle-")||kind.startsWith("rocket-")||kind.startsWith("auto-")||"aod-battle".equals(kind))){
+            battleFeed.accept(kind,detail,SystemClock.elapsedRealtime());
+            if("aod-battle".equals(kind))return;
+        }
+        if("spin-range-refused".equals(kind)){SpinCooldownController.noteInRangeRefusal(detail);return;}
+        if("bag-priority".equals(kind)){BagCatchWalk.observe(detail);return;}
+        if("catch-record".equals(kind)){
+            if(screenBlankActive)aodCatches.add(detail,SystemClock.elapsedRealtime());
+            Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
+        if("aod-catch-request".equals(kind)){acceptAodCatch(detail);return;}
+        if("aod-pokemon-details".equals(kind)){acceptAodDetails(detail);return;}
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("shiny-marks".equals(kind)){ShinyGate.marks(detail);return;}  // not logged: mark positions several times a second
         if("rewards".equals(kind)){RewardToast.show(detail);return;}  // not logged: the batch's own event says what happened
@@ -1917,6 +2028,7 @@ public final class Control {
         if("catch-chance".equals(kind))CatchChance.publish(detail);
         if("smart-battle".equals(kind)&&detail.startsWith("{")){
             try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");
+                if(o.has("me")&&o.has("foe"))battleFeed.accept("smart-battle",detail,SystemClock.elapsedRealtime());
                 if("error".equals(phase))smartBattleStatus=o.optString("message","");
                 else if("ready".equals(phase))smartBattleStatus="";
                 else if("team".equals(phase))smartBattleStatus="Team set to counter "+o.optInt("foes")+(o.optInt("foes")==1?" opponent":" opponents");
@@ -1960,7 +2072,7 @@ public final class Control {
         if("runtime-gates".equals(kind)||"state-activation".equals(kind)||"panel-closed".equals(kind)||"disconnected".equals(kind)||"heartbeat-expired".equals(kind))
             detail+="; foreground="+foreground+" backendReady="+backendReady+" connected="+connected()+" accountAllowed="+AccountProfiles.allowed();
         synchronized (logLock) {
-            String line = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(new Date()) + " [" + kind + "] " + detail;
+            String line = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSXXX", Locale.US).format(new Date()) + " [+" + ((System.nanoTime()-runStartNs)/1000000L) + "ms] [" + kind + "] " + detail;
             byte[] encoded=(line+"\n").getBytes(StandardCharsets.UTF_8);
             // Apply the same bound to logcat and disk before deciding whether to rotate.
             if(encoded.length>65536){line=line.substring(0,Math.min(line.length(),16000))+" [truncated]";encoded=(line+"\n").getBytes(StandardCharsets.UTF_8);}

@@ -37,9 +37,17 @@ public final class SpinCounter {
     /** "PokéStops: 1,150 / 1,200" (plus cooldown remaining if active), or empty while the counter is off. */
     static String label() {
         if (!Control.spinCounter()) return "";
+        return "PokéStops: "+count()+" / "+formattedLimit();
+    }
+    static String details(){
         String base = "PokéStops: " + count() + " / " + formattedLimit();
-        String rem = SpinCooldownController.shortRemaining();
-        return rem.isEmpty() ? base : base + " · CD " + rem;
+        int free=limit()-total();
+        if(total()<0)return base;
+        if(free>0)return base+" · "+free+" available";
+        SessionStatsHistory.SpinRefreshEstimate e=SessionStats.stopsRefreshEstimate(limit()-1);
+        if(e==null||e.refreshAt<=0)return base+" · checking";
+        long sec=Math.max(0,(e.refreshAt-System.currentTimeMillis()+999)/1000);
+        return base+String.format(Locale.US,"\nNext slot ~%02d:%02d:%02d · %s",sec/3600,sec/60%60,sec%60,SpinCooldownController.formatTime(e.refreshAt));
     }
 
     /**

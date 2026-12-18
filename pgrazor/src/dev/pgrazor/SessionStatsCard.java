@@ -48,9 +48,11 @@ final class SessionStatsCard {
     private final class Page {
         final LinearLayout view;
         final TextView heading, note;
+        final String title;
         final TextView resetAction, rollingAction;
         final TextView[] values = new TextView[TILES.length], labels = new TextView[TILES.length];
         Page(String name, boolean allowReset) {
+            title = name;
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
@@ -231,7 +233,7 @@ final class SessionStatsCard {
     }
     private void fill(Page p, SessionStatsHistory.Change c, long window, boolean resetActive) {
         if (p.rollingAction != null) p.rollingAction.setVisibility(resetActive ? View.VISIBLE : View.GONE);
-        p.heading.setText((resetActive ? "Since reset" : p == pages[0] ? TITLES[0] : TITLES[1]).toUpperCase(Locale.US));
+        p.heading.setText((resetActive ? "Since reset" : p.title).toUpperCase(Locale.US));
         if (c == null) {
             for (TextView v : p.values) v.setText("–");
             p.note.setText("Waiting for the game");

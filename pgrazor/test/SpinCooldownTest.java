@@ -14,7 +14,9 @@ public final class SpinCooldownTest {
     public static void main(String[] args) {
         // Preferences read/write roundtrip + validation/sanitization.
         SpinCooldownPreferences prefs = new SpinCooldownPreferences();
-        check(!prefs.enabled && prefs.limit == 1150 && prefs.rotation == 100 && prefs.catchPokemon && !prefs.blockManualSpin, "defaults");
+        check(!prefs.enabled && prefs.limit == 1200 && prefs.rotation == 1 && prefs.catchPokemon && !prefs.blockManualSpin, "defaults");
+        check(!prefs.continuousWalk,"continuous walking requires opt-in");
+        prefs.continuousWalk = prefs.walkAll = true;
         prefs.enabled = true;
         prefs.limit = 1150;
         prefs.rotation = 100;
@@ -37,6 +39,7 @@ public final class SpinCooldownTest {
         prefs.write(p);
         SpinCooldownPreferences reloaded = new SpinCooldownPreferences();
         reloaded.read(p);
+        check(reloaded.copy().continuousWalk && reloaded.walkAll,"continuous walk and All survive reload");
         check(reloaded.enabled && reloaded.limit == 1150 && reloaded.rotation == 100 && reloaded.minWaitMinutes == 90, "reloaded numeric prefs");
         check(!reloaded.catchPokemon && reloaded.powerSpots && reloaded.autoRaid && reloaded.autoRocket && reloaded.autoMax && reloaded.autoGym && reloaded.gameRoutes && reloaded.autoWalk, "reloaded activity flags");
         check(reloaded.autoWalkMode == SpinCooldownPreferences.WALK_GPX && reloaded.autoWalkRouteId.equals(prefs.autoWalkRouteId), "reloaded gpx route");
@@ -110,6 +113,35 @@ public final class SpinCooldownTest {
         check(!staleState.evaluate(baseWall, baseMono, rotPrefs, true, false, 0, -1, null), "stale startup not cooling");
         check(staleState.isWaitingForStats() && staleState.heldVgpLanes(rotPrefs) == VgpTriggerPreferences.LANE_SPIN, "stale holds spin lane until reading arrives");
 
+        SpinCooldownPreferences plan=new SpinCooldownPreferences();
+        plan.order=new int[]{2,8,16,64,1,4,32};plan.limits[1]=2;plan.cycles=3;
+        plan.catches=50;plan.reserve=new int[]{1,5,10};plan.gifts=true;
+        Properties saved=new Properties();plan.write(saved);
+        SpinCooldownPreferences restored=new SpinCooldownPreferences();restored.read(saved);
+        check(plan.plan().equals(restored.plan()),"priority, repeats, budget and reserves round trip");
+        check(restored.travelActivityMask()==64,"combined gifts");
+        restored.waitOnly=true;check(restored.travelActivityMask()==0,"wait only suppresses sequence");
+        plan.gifts=false;plan.autoRocket=plan.autoGym=plan.gameRoutes=true;plan.limits[4]=2;
+        int[] done=new int[7];long[] backoff=new long[65];
+        for(int kind:new int[]{2,2,8,16,16}){
+            check(plan.next(done,1,backoff,50)==kind,"next unit "+kind);
+            check(plan.next(done,1,backoff,100)==kind,"refill keeps cursor");
+            done[Integer.numberOfTrailingZeros(kind)]++;
+        }
+        check(plan.next(done,1,backoff,100)==-1,"repeat after full cycle");
+        check(plan.next(done,3,backoff,100)==0,"wait after last cycle");
+        plan.cycles=0;check(plan.next(done,30,backoff,100)==-1,"repeat indefinitely");
+        backoff[2]=200;check(plan.next(new int[7],1,backoff,100)==8,"skip unavailable Rocket");
+        plan.enabled=plan.autoRaid=plan.autoWalk=plan.autoMax=true;
+        for(int kind:new int[]{1,2,4,8,16,32}){
+            check(plan.catchOnTravel(kind,true,true,false,false),"catch on foot "+kind);
+            check(!plan.catchOnTravel(kind,false,true,false,false),"no stationary catch "+kind);
+            check(!plan.catchOnTravel(kind,true,true,true,false),"manual pause "+kind);
+        }
+        check(!plan.catchOnTravel(32,true,true,false,true),"parking stays idle");
+        check(!plan.catchOnTravel(64,true,true,false,false),"no gift catches");
+        plan.catchPokemon=false;
+        check(!plan.catchOnTravel(16,true,true,false,false),"disabled on Route");
         System.out.println("SpinCooldown: " + checks + " checks passed");
     }
 }

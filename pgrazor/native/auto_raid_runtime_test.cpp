@@ -494,6 +494,10 @@ int main() {
     // Tick 1: starts session, scans gyms, selects "gym-near", emits travel event with travel=1
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(session.active && session.stage == RaidStage::Travel);
+    assert(!pgr_auto_raid_walking()); // Teleport mode
+    session.command.walk=true;
+    assert(pgr_auto_raid_walking());
+    session.command.walk=false;
     assert(session.target.fort_id == "gym-near");
     assert(t_events.back().find("\"phase\":\"travel\"") != std::string::npos);
     assert(t_events.back().find("\"travel\":1") != std::string::npos);
@@ -517,6 +521,9 @@ int main() {
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(world.gym_clicks == 1 && session.stage == RaidStage::OpenGym);
 
+    session.command.walk=true;
+    assert(!pgr_auto_raid_walking()); // On foot, but the gym is open
+    session.command.walk=false;
     // Advance to VerifyPass
     test_clock_override_ms += 600;
     assert(pgr_auto_raid_tick(tid, &metadata));

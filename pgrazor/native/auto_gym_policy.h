@@ -25,6 +25,7 @@ struct Command {
     int64_t cooldown_ms = 0;
     int max_gyms = 0;
     bool deploy = false;
+    std::string target_id; // A2|fortId| followed by the seven A1 fields
 };
 
 inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
@@ -40,18 +41,27 @@ inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
 }
 
 inline bool parse_command(const char* data, size_t size, Command& out) {
-    if (!data || size < 18 || size > 128 || data[0] != 'A' || data[1] != '1' || data[2] != '|') return false;
+    if (!data || size < 18 || size > 320 || data[0] != 'A' || (data[1] != '1' && data[1] != '2') || data[2] != '|') return false;
     static const uint64_t limits[7] = {static_cast<uint64_t>(INT64_MAX), 1, 1, 10000, 7200000, 1000, 1};
     uint64_t v[7]{};
     size_t field = 0, start = 3;
-    for (size_t i = 3; i <= size; ++i) {
+    Command c;
+    if (data[1] == '2') {
+        while (start < size && data[start] != '|') {
+            if (data[start] < 33 || data[start] > 126) return false;
+            ++start;
+        }
+        if (start == 3 || start > 195 || start == size) return false;
+        c.target_id.assign(data + 3, start - 3);
+        ++start;
+    }
+    for (size_t i = start; i <= size; ++i) {
         if (i < size && data[i] != '|') continue;
         if (field >= 7 || !parse_u64(data + start, i - start, limits[field], v[field])) return false;
         ++field;
         start = i + 1;
     }
     if (field != 7 || v[0] == 0 || v[3] < 100) return false;
-    Command c;
     c.token = v[0];
     c.running = v[1] == 1;
     c.walk = v[2] == 1;
@@ -136,6 +146,7 @@ inline int select_target(const std::vector<Gym>& gyms, double lat, double lon, c
     Kind best_kind = Kind::Skip;
     for (size_t i = 0; i < gyms.size(); ++i) {
         const Gym& g = gyms[i];
+        if (!cmd.target_id.empty() && g.fort_id != cmd.target_id) continue;
         if (!valid_coordinates(g.lat, g.lon)) continue;
         if (distance_m(anchor_lat, anchor_lon, g.lat, g.lon) > double(cmd.radius_m)) continue;
         auto q = quarantine.find(g.fort_id);

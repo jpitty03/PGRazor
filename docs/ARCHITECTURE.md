@@ -113,3 +113,7 @@ UiViewportPolicy.java owns the device-free bounds policy. tools/check.py discove
 pgrazor/test/test_ui_viewport_policy_java.py, which compiles the production policy and
 UiViewportPolicyTest.java and runs its 3,360-case geometry matrix. This does not replace
 on-device rendering and accessibility validation.
+
+### Always-on display tests
+
+`pgrazor/build.py` runs `TrainerXpProgressTest.java` for XP boundaries. `pgrazor/test/test_map_walk_detour_java.py` exercises route restoration and cancellation with the Java motion engine.

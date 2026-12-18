@@ -93,68 +93,48 @@ public final class SpinCooldownUi {
         TextView liveSummary = captionText(ui, root, "");
 
         CheckBox enableBox = new CheckBox(ui);
-        enableBox.setText("Enable 24h PokéStop spin limit & cooldown");
+        enableBox.setText("Apply the 24-hour spin limit");
         root.addView(enableBox);
+        OptionHelp.attach(enableBox, "Spin limits and estimates",
+            "The default of 1,200 spins in a rolling 24-hour window comes from player reports. Each spin expires 24 hours after it was recorded.\n\n"
+            + "Two out-of-range responses at different stops within 40 m in two minutes can set the local count to your limit. This is an estimate. Location errors can also cause these responses.\n\n"
+            + "The Gym Defender Bonus has a separate daily limit of 50 PokéCoins.");
 
         CheckBox overlayBox = new CheckBox(ui);
-        overlayBox.setText("Show 24h PokéStop count on screen");
+        overlayBox.setText("Show the 24-hour spin counter");
         root.addView(overlayBox);
-
-        captionText(ui, root, "Tracks actual PokéStop spins in a rolling 24-hour window from your log. When Autopilot hits the spin limit, spinning pauses until the roll-forward batch clears (e.g., 1,150 limit with 100 roll-forward resumes at 1,050) and any minimum wait expires.");
 
         LinearLayout options = new LinearLayout(ui);
         options.setOrientation(LinearLayout.VERTICAL);
+        CheckBox continuous=new CheckBox(ui);
+        continuous.setText("AutoWalk while Autopilot is on");
+        root.addView(continuous);
+        OptionHelp.attach(continuous, "Continuous AutoWalk",
+            "While Autopilot is on, walk between nearby points of interest (POIs). Each time a route ends, plan another from the latest nearby locations. All uses every available POI up to the route limit.\n\n"
+            + "During a spin cooldown, your cooldown activities take priority. Continuous AutoWalk resumes when the cooldown ends.");
+        Button nearbyCount=actionButton(root,"");
+        SmartCatchSettings.addWalkingAndBagControls(activity, root);
         root.addView(options);
 
         Button limitBtn = actionButton(options, "");
-        Button rotationBtn = actionButton(options, "");
-        Button minWaitBtn = actionButton(options, "");
+        Button adjust=actionButton(options,"Edit the 24-hour count");
+        OptionHelp.attach(adjust, "Adjusting the counter",
+            "Edits affect only this device’s count. Lowering the count removes the oldest spins first. Added spins expire after 24 hours. Choose Restore recorded count to undo the correction. The game’s limits still apply.");
+        Button restore=actionButton(options,"Restore recorded count");
 
-        captionText(ui, options, "Example: with limit 1,150 and roll-forward 100, spinning pauses at 1,150 until the oldest 100 spins clear (~1,050 in 24h), then spins 100 more and repeats. Set Minimum wait (e.g., 60 or 120 min) to guarantee at least that much downtime.");
-
-        CheckBox catchBox = new CheckBox(ui);
-        catchBox.setText("Continue catching Pokémon during cooldown");
-        options.addView(catchBox);
-
-        CheckBox manualSpinBox = new CheckBox(ui);
-        manualSpinBox.setText("Pause Quick spin & Area spin during cooldown");
-        options.addView(manualSpinBox);
-
-        captionText(ui, options, "Cooldown actions (multi-select; any active raid, Max Battle, or Rocket battle finishes completely before PokéStop spinning resumes):");
-
-        final Runnable[] refreshHolder = new Runnable[1];
-
-        CheckBox walkBox = new CheckBox(ui);
-        walkBox.setText("Auto-walk as usual");
-        options.addView(walkBox);
-
-        Button walkRouteBtn = actionButton(options, "");
-        walkRouteBtn.setOnClickListener(v -> showWalkModeDialog(activity, () -> {
-            if (refreshHolder[0] != null) refreshHolder[0].run();
-        }));
-
-        CheckBox powerSpotsBox = new CheckBox(ui);
-        powerSpotsBox.setText("Collect Nearby Power Spots");
-        options.addView(powerSpotsBox);
-
-        CheckBox raidBox = new CheckBox(ui);
-        Button raidSettingsBtn = actionRow(ui, options, "Auto-Raid", raidBox, "Configure", () -> AutoRaidDialog.show(activity));
-
-        CheckBox maxBox = new CheckBox(ui);
-        Button maxSettingsBtn = actionRow(ui, options, "Auto Max (Max Battles)", maxBox, "Configure", () -> AutoMaxDialog.show(activity));
-
-        CheckBox rocketBox = new CheckBox(ui);
-        Button rocketSettingsBtn = actionRow(ui, options, "Auto Team GO Rocket", rocketBox, "Configure", () -> AutoRocketDialog.show(activity));
-
-        CheckBox gymBox = new CheckBox(ui);
-        Button gymSettingsBtn = actionRow(ui, options, "Auto Gym (battle & deploy)", gymBox, "Configure", () -> AutoGymDialog.show(activity));
-
-        CheckBox routesBox = new CheckBox(ui);
-        routesBox.setText("Walk in-game Routes");
-        options.addView(routesBox);
-
-        captionText(ui, options, "If an Auto-walk route is already running before cooldown starts, \"Auto-walk as usual\" keeps it going unless a battle temporarily pauses it, then resumes it afterward.");
-
+        LinearLayout commands=new LinearLayout(ui);
+        options.addView(commands);
+        Button startStop=actionButton(commands,""),pauseResume=actionButton(commands,"");
+        for(Button b:new Button[]{startStop,pauseResume})b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+        startStop.setOnClickListener(v->{
+            if(Control.spinArmed()){SpinCooldownCoordinator.reset();Control.setVgpEnabled(false);}
+            else {if(!Control.vgpOverlay())Control.setVgpOverlay(true);Control.setVgpEnabled(true);}
+        });
+        pauseResume.setOnClickListener(v->{
+            if(SpinCooldownCoordinator.paused)SpinCooldownCoordinator.resume();else SpinCooldownCoordinator.pause();
+        });
+        LinearLayout plan=new LinearLayout(ui);plan.setOrientation(LinearLayout.VERTICAL);options.addView(plan);
+        String[] drawn={""};
         final long[] lastSummaryAt = {0L};
         final long[] lastSummaryVer = {-1L};
         final String[] lastSummaryKey = {""};
@@ -169,18 +149,31 @@ public final class SpinCooldownUi {
                 lastSummaryKey[0] = key;
                 lastSummaryVer[0] = ver;
                 lastSummaryAt[0] = nowMono;
-                String summary = SpinCooldownController.settingsStatusSummary();
+                String summary = SpinCounter.details()+"\n"+SpinCooldownCoordinator.progress()+"\n"+SpinCooldownController.diagnostics();
                 if (!summary.equals(lastSummaryText[0])) {
                     lastSummaryText[0] = summary;
                     liveSummary.setText(summary);
                 }
             }
-            refreshView(liveSummary, enableBox, overlayBox, options, limitBtn, rotationBtn, minWaitBtn, catchBox, manualSpinBox,
-                powerSpotsBox, raidBox, raidSettingsBtn, rocketBox, rocketSettingsBtn, maxBox, maxSettingsBtn,
-                gymBox, gymSettingsBtn, routesBox, walkBox, walkRouteBtn);
+            continuous.setChecked(p.continuousWalk);
+            setTextIfChanged(nearbyCount,"Nearby POIs · "+(p.walkAll?"All":String.valueOf(p.limits[5])));
+            enableBox.setChecked(p.enabled);
+            overlayBox.setChecked(Control.spinCounter()&&Control.spinOverlay());
+            options.setVisibility(p.enabled?View.VISIBLE:View.GONE);
+            startStop.setText(Control.spinArmed()?"Stop":"Start");
+            pauseResume.setText(SpinCooldownCoordinator.paused?"Resume":"Pause");
+            pauseResume.setEnabled(Control.spinArmed());
+            limitBtn.setText("24-hour limit · "+p.limit);
+            if(!drawn[0].equals(p.key())){
+                drawn[0]=p.key();
+                drawPlan(activity,plan,p,()->{drawn[0]="";drawPlanRefresh(plan,activity);});
+            }
         };
-        refreshHolder[0] = refresh;
-
+        plan.setTag(refresh);
+        continuous.setOnCheckedChangeListener((v,on)->{
+            if(on!=SpinCooldownController.preferences().continuousWalk)edit(p->p.continuousWalk=on);
+        });
+        nearbyCount.setOnClickListener(v->showNearbyWalkCount(activity,refresh,false));
         enableBox.setOnCheckedChangeListener((v, on) -> {
             if (on != SpinCooldownController.preferences().enabled) {
                 edit(p -> p.enabled = on);
@@ -194,90 +187,73 @@ public final class SpinCooldownUi {
                 refresh.run();
             }
         });
+        adjust.setOnClickListener(v->{
+            int current=SpinCounter.total();
+            if(current>=0)promptInt(activity,"Spins in the last 24 hours",current,(q,n)->SessionStats.correctSpins(n),refresh);
+            else android.widget.Toast.makeText(activity,"Waiting for game statistics",android.widget.Toast.LENGTH_SHORT).show();
+        });
+        restore.setOnClickListener(v->{SessionStats.correctSpins(-1);refresh.run();});
         limitBtn.setOnClickListener(v -> promptInt(activity, "24-hour spin limit (1–" + SpinCooldownPreferences.MAX_LIMIT + ")",
             SpinCooldownController.preferences().limit,
             (p, val) -> {
                 p.limit = val;
                 if (p.rotation > p.limit) p.rotation = p.limit;
             }, refresh));
-        rotationBtn.setOnClickListener(v -> {
-            int maxRot = SpinCooldownController.preferences().limit;
-            promptInt(activity, "Roll-forward PokéStops (0–" + maxRot + "; 0 = timer only)",
-                SpinCooldownController.preferences().rotation,
-                (p, val) -> p.rotation = val, refresh);
-        });
-        minWaitBtn.setOnClickListener(v -> promptInt(activity, "Minimum cooldown wait in minutes (0–1440)",
-            SpinCooldownController.preferences().minWaitMinutes,
-            (p, val) -> p.minWaitMinutes = val, refresh));
-
-        catchBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().catchPokemon) { edit(p -> p.catchPokemon = on); refresh.run(); } });
-        manualSpinBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().blockManualSpin) { edit(p -> p.blockManualSpin = on); refresh.run(); } });
-        powerSpotsBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().powerSpots) { edit(p -> p.powerSpots = on); refresh.run(); } });
-        raidBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().autoRaid) { edit(p -> p.autoRaid = on); refresh.run(); } });
-        rocketBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().autoRocket) { edit(p -> p.autoRocket = on); refresh.run(); } });
-        maxBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().autoMax) { edit(p -> p.autoMax = on); refresh.run(); } });
-        gymBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().autoGym) { edit(p -> p.autoGym = on); refresh.run(); } });
-        routesBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().gameRoutes) { edit(p -> p.gameRoutes = on); refresh.run(); } });
-        walkBox.setOnCheckedChangeListener((v, on) -> { if (on != SpinCooldownController.preferences().autoWalk) { edit(p -> p.autoWalk = on); refresh.run(); } });
-
         refresh.run();
         return refresh;
     }
-
-    private static void refreshView(
-            TextView liveSummary,
-            CheckBox enableBox,
-            CheckBox overlayBox,
-            LinearLayout options,
-            Button limitBtn,
-            Button rotationBtn,
-            Button minWaitBtn,
-            CheckBox catchBox,
-            CheckBox manualSpinBox,
-            CheckBox powerSpotsBox,
-            CheckBox raidBox, Button raidSettingsBtn,
-            CheckBox rocketBox, Button rocketSettingsBtn,
-            CheckBox maxBox, Button maxSettingsBtn,
-            CheckBox gymBox, Button gymSettingsBtn,
-            CheckBox routesBox,
-            CheckBox walkBox, Button walkRouteBtn) {
-        SpinCooldownPreferences p = SpinCooldownController.preferences();
-        enableBox.setChecked(p.enabled);
-        overlayBox.setChecked(Control.spinCounter() && Control.spinOverlay());
-        options.setVisibility(p.enabled ? View.VISIBLE : View.GONE);
-        setTextIfChanged(limitBtn, String.format(Locale.US, "24h PokéStop limit: %,d", p.limit));
-        setTextIfChanged(rotationBtn, p.rotation == 0
-            ? "Roll-forward PokéStops: 0 (use minimum wait only)"
-            : String.format(Locale.US, "Roll-forward PokéStops: %,d (resume at %,d)", p.rotation, p.resumeTarget()));
-        setTextIfChanged(minWaitBtn, p.minWaitMinutes == 0
-            ? "Minimum cooldown wait: Auto (from earliest spins)"
-            : formatWaitButton(p.minWaitMinutes));
-        catchBox.setChecked(p.catchPokemon);
-        manualSpinBox.setChecked(p.blockManualSpin);
-        powerSpotsBox.setChecked(p.powerSpots);
-        raidBox.setChecked(p.autoRaid);
-        rocketBox.setChecked(p.autoRocket);
-        maxBox.setChecked(p.autoMax);
-        gymBox.setChecked(p.autoGym);
-        routesBox.setChecked(p.gameRoutes);
-        walkBox.setChecked(p.autoWalk);
-        SettingsUi.enabled(raidSettingsBtn, p.enabled);
-        SettingsUi.enabled(rocketSettingsBtn, p.enabled);
-        SettingsUi.enabled(maxSettingsBtn, p.enabled);
-        SettingsUi.enabled(gymSettingsBtn, p.enabled);
-        SettingsUi.enabled(walkRouteBtn, p.enabled && p.autoWalk);
-        String walkLabel = p.autoWalkMode == SpinCooldownPreferences.WALK_GPX && !p.autoWalkRouteId.isEmpty()
-            ? "Auto-walk route: GPX — " + (p.autoWalkRouteName.isEmpty() ? "Saved route" : p.autoWalkRouteName)
-            : "Auto-walk route: Nearby POIs (loop)";
-        setTextIfChanged(walkRouteBtn, walkLabel);
+    private static void drawPlanRefresh(LinearLayout plan,Activity a){plan.post((Runnable)plan.getTag());}
+    private static void drawPlan(Activity a,LinearLayout panel,SpinCooldownPreferences p,Runnable redraw){
+        panel.removeAllViews();
+        Context ui=panel.getContext();
+        CheckBox wait=new CheckBox(ui);wait.setText("Only wait at the nearest PokéStop");wait.setChecked(p.waitOnly);
+        panel.addView(wait);
+        OptionHelp.attach(wait, "Cooldown activities",
+            "At the limit, spinning pauses. Each cycle runs the selected activities in order. Tap ↑ to move one up. Unavailable activities are skipped.\n\n"
+            + "Set cycles to 0 to repeat indefinitely. Choose the wait option to skip activities and wait at the nearest PokéStop.");
+        wait.setOnCheckedChangeListener((v,on)->{edit(q->q.waitOnly=on);redraw.run();});
+        if(p.waitOnly)return;
+        actionButton(panel,p.cycles==0?"Repeat forever":"Run "+p.cycles+(p.cycles==1?" cycle":" cycles")+", then wait at the nearest PokéStop")
+            .setOnClickListener(v->promptInt(a,"Total cycles · 0 repeats forever",p.cycles,(q,n)->q.cycles=n,redraw));
+        captionText(ui,panel,"Priority · tap ↑ to move an activity earlier. Unavailable activities are skipped.");
+        for(int k=0;k<p.order.length;k++){
+            int pos=k,kind=p.order[k],i=Integer.numberOfTrailingZeros(kind);
+            LinearLayout row=new LinearLayout(ui);panel.addView(row);
+            CheckBox box=new CheckBox(ui);box.setText(SpinCooldownCoordinator.kindLabel(kind));
+            box.setChecked((p.travelActivityMask()&kind)!=0);row.addView(box,new LinearLayout.LayoutParams(0,-2,1));
+            box.setOnCheckedChangeListener((v,on)->{edit(q->{switch(kind){
+                case 1:q.autoRaid=on;break;case 2:q.autoRocket=on;break;case 4:q.autoMax=on;break;
+                case 8:q.autoGym=on;break;case 16:q.gameRoutes=on;break;case 32:q.autoWalk=on;break;case 64:q.gifts=on;
+            }});redraw.run();});
+            Button up=actionButton(row,"↑");up.setLayoutParams(new LinearLayout.LayoutParams(-2,-2));up.setEnabled(k>0);
+            up.setContentDescription("Move "+box.getText()+" up");
+            up.setOnClickListener(v->{edit(q->{q.order[pos]=q.order[pos-1];q.order[pos-1]=kind;});redraw.run();});
+            if(!box.isChecked())continue;
+            String unit=kind==32&&p.autoWalkMode==0?"POIs":kind==8?"whole gyms":kind==16?"routes":"runs";
+            if(kind!=64)actionButton(panel,unit+" per cycle · "+p.limits[i]).setOnClickListener(v->{
+                if(kind==32&&p.autoWalkMode==SpinCooldownPreferences.WALK_NEARBY)showNearbyWalkCount(a,redraw);
+                else promptInt(a,box.getText()+" · "+unit,p.limits[i],(q,n)->q.limits[i]=n,redraw);
+            });
+            if(kind!=16)actionButton(panel,kind==32?(p.autoWalkMode==0?"Nearby POIs":"GPX · "+p.autoWalkRouteName):"Configure "+box.getText()).setOnClickListener(v->{
+                switch(kind){case 1:AutoRaidDialog.show(a);break;case 2:AutoRocketDialog.show(a);break;
+                case 4:AutoMaxDialog.show(a);break;case 8:AutoGymDialog.show(a);break;
+                case 32:showWalkModeDialog(a,redraw);break;case 64:GiftBatchDialog.show(a);}
+            });
+        }
+        CheckBox catching=new CheckBox(ui);catching.setText("Catch Pokémon");
+        catching.setChecked(p.catchPokemon);panel.addView(catching);
+        catching.setOnCheckedChangeListener((v,on)->{edit(q->q.catchPokemon=on);redraw.run();});
+        captionText(ui,panel,"Catch while walking between POIs, along Routes and on the way to gyms, raids, Max Battles and Rocket encounters. Pauses for battles and waiting.");
+        if(!p.catchPokemon)return;
+        String[] names={"Pokémon caught","Balls used","Reserve Poké Balls","Reserve Great Balls","Reserve Ultra Balls"};
+        for(int j=0;j<names.length;j++){
+            int idx=j,n=j==0?p.catches:j==1?p.throwsMax:p.reserve[j-2];
+            actionButton(panel,names[j]+" · "+(j<2&&n==0?"Unlimited":n)).setOnClickListener(v->
+                promptInt(a,names[idx]+(idx<2?" · 0 for unlimited":""),n,(q,x)->{
+                    if(idx==0)q.catches=x;else if(idx==1)q.throwsMax=x;else q.reserve[idx-2]=x;
+                },redraw));
+        }
     }
-
-    private static String formatWaitButton(int minutes) {
-        int h = minutes / 60, m = minutes % 60;
-        String dur = h > 0 && m > 0 ? h + "h " + m + "m" : h > 0 ? h + "h" : m + "m";
-        return "Minimum cooldown wait: " + minutes + " min (" + dur + ")";
-    }
-
     private static TextView captionText(Context ui, LinearLayout parent, String text) {
         TextView view = new TextView(ui);
         view.setText(text);
@@ -338,6 +314,7 @@ public final class SpinCooldownUi {
                     return;
                 }
                 SpinCooldownPreferences copy = SpinCooldownController.preferences();
+                if(parsed<0||parsed>100000){edit.setError("Use 0–100000");return;}
                 setter.set(copy, parsed);
                 try {
                     SpinCooldownController.configure(copy);
@@ -354,7 +331,7 @@ public final class SpinCooldownUi {
 
     private static void showWalkModeDialog(Activity a, Runnable onSaved) {
         if (a == null || a.isFinishing() || a.isDestroyed()) return;
-        String[] items = { "Nearby POIs (nearest 50, looping)", "Choose a saved GPX route…" };
+        String[] items = { "Nearby POIs", "Choose a saved GPX route…" };
         AlertDialog d = ChoiceList.attach(
             new AlertDialog.Builder(Theme.wrap(a))
                 .setTitle("Cooldown Auto-walk route")
@@ -364,7 +341,7 @@ public final class SpinCooldownUi {
             which -> {
                 if (which == 0) {
                     edit(p -> { p.autoWalkMode = SpinCooldownPreferences.WALK_NEARBY; });
-                    if (onSaved != null) onSaved.run();
+                    showNearbyWalkCount(a,onSaved);
                 } else {
                     pickSavedGpxRoute(a, onSaved);
                 }
@@ -372,6 +349,48 @@ public final class SpinCooldownUi {
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> Theme.chrome(d));
         d.show();
+    }
+
+    private static void showNearbyWalkCount(Activity a,Runnable onSaved){
+        showNearbyWalkCount(a,onSaved,true);
+    }
+    private static void showNearbyWalkCount(Activity a,Runnable onSaved,boolean selectNearby){
+        Context ui=Theme.wrap(a);
+        LinearLayout box=new LinearLayout(ui);box.setOrientation(LinearLayout.VERTICAL);
+        TextView available=new TextView(ui);box.addView(available);
+        EditText count=new EditText(ui);count.setInputType(InputType.TYPE_CLASS_NUMBER);
+        count.setText(String.valueOf(SpinCooldownController.preferences().limits[5]));
+        count.setHint("POIs to visit");box.addView(count);
+        CheckBox all=new CheckBox(ui);all.setText("All");all.setChecked(SpinCooldownController.preferences().walkAll);
+        count.setEnabled(!all.isChecked());box.addView(all);
+        AlertDialog d=new AlertDialog.Builder(ui).setTitle("Nearby Auto-walk")
+            .setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
+        Handler handler=new Handler(Looper.getMainLooper());
+        Runnable poll=new Runnable(){public void run(){
+            if(!d.isShowing())return;
+            Control.leaseMapPoi();
+            double[][] points=AutoWalkDialog.parse(Control.mapPoiSnapshot());
+            available.setText(points==null?"Waiting for nearby POIs…":
+                AutoWalkPlanner.filter(points).length+" nearby POIs loaded");
+            handler.postDelayed(this,1000);
+        }};
+        DialogLifecycle.bind(a,d,()->handler.removeCallbacks(poll));
+        d.show();Theme.chrome(d);handler.post(poll);
+        all.setOnCheckedChangeListener((v,on)->{
+            count.setEnabled(!on);
+            if(on){
+                edit(p->{if(selectNearby)p.autoWalkMode=SpinCooldownPreferences.WALK_NEARBY;p.walkAll=true;p.limits[5]=AutoWalkPlanner.MAX_STOPS;});
+                d.dismiss();if(onSaved!=null)onSaved.run();
+            }
+        });
+        d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            try{
+                int n=all.isChecked()?AutoWalkPlanner.MAX_STOPS:Integer.parseInt(count.getText().toString().trim());
+                if(n<1||n>AutoWalkPlanner.MAX_STOPS)throw new NumberFormatException();
+                edit(p->{if(selectNearby)p.autoWalkMode=SpinCooldownPreferences.WALK_NEARBY;p.walkAll=all.isChecked();p.limits[5]=n;});
+                d.dismiss();if(onSaved!=null)onSaved.run();
+            }catch(NumberFormatException invalid){count.setError("Enter 1–"+AutoWalkPlanner.MAX_STOPS);}
+        });
     }
 
     private static void pickSavedGpxRoute(Activity a, Runnable onSaved) {

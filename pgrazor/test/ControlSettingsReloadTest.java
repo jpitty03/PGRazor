@@ -129,7 +129,7 @@ public final class ControlSettingsReloadTest {
         Control.importSettings(app,spinProps,9.3); Control.flushSettings(5000);
         load.invoke(null,app);
         SpinCooldownPreferences loadedSpin=SpinCooldownController.preferences();
-        if(Control.spinCounter()||!Control.spinOverlay()||!loadedSpin.enabled||loadedSpin.limit!=1180||loadedSpin.rotation!=120||loadedSpin.minWaitMinutes!=90||loadedSpin.catchPokemon||!loadedSpin.powerSpots||!loadedSpin.autoRaid||!loadedSpin.autoRocket||!loadedSpin.autoMax||!loadedSpin.autoGym||!loadedSpin.gameRoutes||!loadedSpin.autoWalk||!loadedSpin.blockManualSpin||!Control.screenBlankEnabled()||!Control.screenBlankOverlay()||Control.screenBlankActive())
+        if(Control.spinCounter()||!Control.spinOverlay()||!loadedSpin.enabled||loadedSpin.limit!=1180||loadedSpin.rotation!=1||loadedSpin.minWaitMinutes!=0||loadedSpin.catchPokemon||loadedSpin.powerSpots||!loadedSpin.autoRaid||!loadedSpin.autoRocket||!loadedSpin.autoMax||!loadedSpin.autoGym||!loadedSpin.gameRoutes||!loadedSpin.autoWalk||!loadedSpin.blockManualSpin||!Control.screenBlankEnabled()||!Control.screenBlankOverlay()||Control.screenBlankActive())
             throw new AssertionError("Spin cooldown/counter/screen-blank preferences did not survive reload");
         System.out.println("PASS: export/import ordering, migration, evolve-transfer corrupt-config fail-safe and failed-save reload isolation");
     }

@@ -240,6 +240,10 @@ void next(int64_t now,const std::string &why){
   default:break;
  }
  if(session.stop_requested){finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return;}
+ if(!session.command.target_id.empty()){
+  pgr_gym_battle_won("");
+  finish("done",why.empty()?"Selected gym finished":why);return;
+ }
  session.target=Gym{};session.kind=Kind::Skip;
  session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
  session.deploy_from=session.deploy_started=session.lockout_end=session.winner_lock=0;session.won=false;pgr_gym_battle_won("");session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
@@ -444,6 +448,10 @@ void step_scan(const Permission &p,int64_t now){
  Kind kind=Kind::Skip;
  const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall,session.anchor_lat,session.anchor_lon,deploy_possible(now),&kind);
  if(pick<0){
+  if(!session.command.target_id.empty()){
+   if(now-session.stage_ms<3000)return;
+   finish("done","Selected gym unavailable or ineligible for Auto Gym");return;
+  }
   if(!session.returned_to_anchor&&distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
    session.returned_to_anchor=true;session.target=Gym{};session.target.lat=session.anchor_lat;session.target.lon=session.anchor_lon;
    ++session.travel_seq;status("travel","Going back to the start to look for gyms",travel_extra(session.anchor_lat,session.anchor_lon));

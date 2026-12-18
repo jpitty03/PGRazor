@@ -79,8 +79,8 @@ final class SettingsPanel {
     private Switch skipTeleportSwitch;
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spinCounterSwitch, spinOverlaySwitch, spawnSwitch, autoTransferSwitch,
         quickSpinSwitch, bulkTransferSwitch, radiusSpinSwitch, showRewardsSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
-        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch, screenBlankSwitch, screenBlankOverlaySwitch;
-    private Button screenBlankNowBtn, spinCooldownBtn;
+        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch, screenBlankOverlaySwitch;
+    private Button spinCooldownBtn,powerModeButton;
     private Button autoBallTarget, berryPriority, areaCatch;
     // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
     private LinearLayout transferKeepIvRow;
@@ -351,7 +351,7 @@ final class SettingsPanel {
         home.setVisibility(index<0?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
         searchBar.setVisibility(index<0?View.VISIBLE:View.GONE);
-        set(title,index<0?SpinCounter.headerTitle():pageTitles.get(index));
+        set(title,index<0?"PGRazor":pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
         // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
         themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
@@ -577,13 +577,13 @@ final class SettingsPanel {
         encounterCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterCounter())return; Control.setEncounterCounter(encounterCounterSwitch.isChecked()); host.refresh(); });
         encounterOverlaySwitch = switchRow(encounters, "Show the count on the map"); encounterOverlaySwitch.setChecked(Control.encounterOverlay());
         encounterOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterOverlay())return; Control.setEncounterOverlay(encounterOverlaySwitch.isChecked()); host.refresh(); });
-        caption(encounters, "Pokémon this account has encountered in the last 24 hours, shown next to the PGRazor title: the game's own count, the same as Seen in Session stats. Every encounter counts, including raids, research, lures, Rocket battles and play on other devices. Until PGRazor has run for 24 hours it counts from when it started.");
+        caption(encounters, "Pokémon this account has encountered in the last 24 hours, using the game's own count, the same as Seen in Session stats. Every encounter counts, including raids, research, lures, Rocket battles and play on other devices. Until PGRazor has run for 24 hours it counts from when it started.");
         LinearLayout spins = group(loc, "PokéStop spin counter");
         spinCounterSwitch = switchRow(spins, "Count 24h PokéStop spins"); spinCounterSwitch.setChecked(Control.spinCounter());
         spinCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinCounter())return; Control.setSpinCounter(spinCounterSwitch.isChecked()); host.refresh(); });
         spinOverlaySwitch = switchRow(spins, "Show spin count on the map"); spinOverlaySwitch.setChecked(Control.spinOverlay());
         spinOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinOverlay())return; Control.setSpinOverlay(spinOverlaySwitch.isChecked()); host.refresh(); });
-        caption(spins, "PokéStops spun by this account in the rolling last 24 hours, shown next to the PGRazor title and on the map as PokéStops: X / Y. Reads the game's own PokéStop counter, so it includes manual play and play on other devices.");
+        caption(spins, "PokéStops spun by this account in the rolling last 24 hours, optionally shown on the map as PokéStops: X / Y. Reads the game's own PokéStop counter, so it includes manual play and play on other devices.");
     }
 
     private void buildCatchingPage() {
@@ -1045,6 +1045,22 @@ final class SettingsPanel {
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+        Button sizes=button("Overlay size · global and individual");look.addView(sizes);
+        sizes.setOnClickListener(v->OverlayOptions.show(activity,host::refresh));
+        caption(look,"Sizes multiply UI scale. Tap an individual label to inherit the global size.");
+        LinearLayout restart=group(page,"Experimental restart");
+        android.content.SharedPreferences rp=OverlayOptions.prefs(activity);
+        android.widget.CompoundButton enabled=switchRow(restart,"Restart when idle");
+        enabled.setChecked(rp.getBoolean("restart",false));
+        enabled.setOnCheckedChangeListener((v,on)->OverlayOptions.schedule(activity,on));
+        Button interval=button("Every "+rp.getInt("hours",2)+" hours");restart.addView(interval);
+        interval.setOnClickListener(v->new AlertDialog.Builder(dialogContext()).setItems(new String[]{"1 hour","2 hours","3 hours","4 hours","6 hours","8 hours"},(d,i)->{
+            int h=new int[]{1,2,3,4,6,8}[i];rp.edit().putInt("hours",h).apply();
+            interval.setText("Every "+h+" h");OverlayOptions.schedule(activity,enabled.isChecked());
+        }).show());
+        android.widget.CompoundButton timer=switchRow(restart,"Show next restart on screen");
+        timer.setChecked(rp.getBoolean("timer",false));timer.setOnCheckedChangeListener((v,on)->rp.edit().putBoolean("timer",on).apply());
+        caption(restart,"Waits for idle, including a completed cooldown cycle. Recovery needs a verified account and a fresh game reading. Sign-in may be required.");
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
@@ -1054,14 +1070,26 @@ final class SettingsPanel {
         concealUsernameValue.setOnClickListener(v -> editConcealUsernameText());
         concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
 
-        LinearLayout blank = group(page, "Matte black screen (AMOLED)");
-        screenBlankSwitch = switchRow(blank, "Matte black screen (AMOLED)"); screenBlankSwitch.setChecked(Control.screenBlankEnabled());
-        screenBlankSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.screenBlankEnabled()){ Control.setScreenBlankEnabled(checked); host.refresh(); } });
-        screenBlankOverlaySwitch = switchRow(blank, "Show matte black icon on screen"); screenBlankOverlaySwitch.setChecked(Control.screenBlankOverlay());
-        screenBlankOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.screenBlankOverlay()){ Control.setScreenBlankOverlay(checked); host.refresh(); } });
-        screenBlankNowBtn = button("Turn screen matte black now"); blank.addView(screenBlankNowBtn);
-        screenBlankNowBtn.setOnClickListener(v -> { Control.setScreenBlankActive(true); host.refresh(); });
-        caption(blank, "Pure-black AMOLED overlay showing current time, day, live session stats since activation, and a Return to game button while reducing render load so your phone stays cooler while charging.");
+        LinearLayout power = group(page,"Extreme Power Saving");
+        caption(power,"Session only. Both views use 25% render scale and a 20 FPS cap. Tap the map to inspect nearby objects. Return to game restores your settings.");
+        powerModeButton=button(Control.powerName());Button mode=powerModeButton;power.addView(mode);
+        mode.setOnClickListener(v->new AlertDialog.Builder(dialogContext()).setTitle("Extreme Power Saving")
+            .setSingleChoiceItems(new String[]{"Standard","Minimal 2D Map","AMOLED Text Only"},Math.max(0,Control.powerMode()-1),(d,index)->{
+                int i=index==0?0:index+1;
+                d.dismiss();Control.setPowerMode(i);mode.setText(Control.powerName());
+                if(i!=0)hide();
+                host.refresh();
+            }).setNegativeButton("Cancel",null).show());
+        power.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){mode.setText(Control.powerName());}
+            public void onViewDetachedFromWindow(View v){}
+        });
+        screenBlankOverlaySwitch = switchRow(power, "Show AMOLED shortcut on screen");
+        screenBlankOverlaySwitch.setOnCheckedChangeListener((v,on)->{
+            if(on&&!Control.screenBlankEnabled())Control.setScreenBlankEnabled(true);
+            if(on!=Control.screenBlankOverlay())Control.setScreenBlankOverlay(on);
+            host.refresh();
+        });
 
         LinearLayout battery = group(page, "Battery usage");
         caption(battery, "Lower graphics to save battery and keep the phone cooler. Each turns back to the game's own setting when switched off.");
@@ -1180,7 +1208,7 @@ final class SettingsPanel {
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
         summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
-        summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":"")+(Control.screenBlankEnabled()?" · Matte black screen":""));
+        summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":"")+(Control.screenBlankOverlay()?" · AMOLED shortcut":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
     }
 
@@ -1475,10 +1503,9 @@ final class SettingsPanel {
         skipCutscenesSwitch.setChecked(Control.skipCutscenes());friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());concealUsernameSwitch.setChecked(Control.concealUsername());if(bulkTransferSwitch!=null)bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         if(concealUsernameValue!=null)set(concealUsernameValue,"Replacement name: "+Control.concealUsernameText());if(concealUsernameValue!=null)concealUsernameValue.setEnabled(Control.concealUsername());
         routeGiftSwitch.setChecked(Control.routeGiftExchange());
+        set(powerModeButton,Control.powerName());
         batteryResSwitch.setChecked(Control.batteryLowRes());batteryFpsSwitch.setChecked(Control.batteryFps20());batteryQualitySwitch.setChecked(Control.batteryLowQuality());proximityPocketSwitch.setChecked(Control.proximityPocketMode());
-        screenBlankSwitch.setChecked(Control.screenBlankEnabled());screenBlankOverlaySwitch.setChecked(Control.screenBlankOverlay());
-        SettingsUi.enabled(screenBlankOverlaySwitch,Control.screenBlankEnabled());
-        SettingsUi.enabled(screenBlankNowBtn,Control.screenBlankEnabled());
+        screenBlankOverlaySwitch.setChecked(Control.screenBlankEnabled()&&Control.screenBlankOverlay());
         status(cutsceneStatus,Control.cutsceneSkipStatus());
         refreshHealing();
         refreshSmartBattle();
@@ -1494,8 +1521,6 @@ final class SettingsPanel {
             else if(SpinCooldownController.enabled())set(spinCooldownBtn,"PokéStop Spin Manager: ON ("+String.format(Locale.US,"%,d",SpinCooldownController.preferences().limit)+")");
             else set(spinCooldownBtn,"PokéStop Spin Manager: OFF");
         }
-        SettingsUi.enabled(screenBlankOverlaySwitch,Control.screenBlankEnabled());
-        SettingsUi.enabled(screenBlankNowBtn,Control.screenBlankEnabled());
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
@@ -1652,7 +1677,7 @@ final class SettingsPanel {
         SettingsUi.enabled(encounterOverlaySwitch,Control.encounterCounter());
         spinCounterSwitch.setChecked(Control.spinCounter());spinOverlaySwitch.setChecked(Control.spinOverlay());
         SettingsUi.enabled(spinOverlaySwitch,Control.spinCounter());
-        if(current<0)set(title,SpinCounter.headerTitle());
+        if(current<0)set(title,"PGRazor");
     }
 
     // Indexed by IV mode: 0 off, 1 level and attack/defense/stamina, 2 level and percent, 3 all three.

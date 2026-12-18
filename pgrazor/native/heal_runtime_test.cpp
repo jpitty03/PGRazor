@@ -95,6 +95,12 @@ void reset(){
  boot_api.snapshot=boot_snapshot;meta_api.resolve_class=resolve_class;transport_api.sample=sample;transport_api.get_bool=get_bool;transport_api.get_string=get_string;transport_api.emit=emit;results_api.poll=poll;
 }
 void tests(){
+ // A fainted party member can predate the first after-battle HP baseline.
+ reset();mon(1,0);on_map=true;pgr_heal_before_rocket();assert(pgr_heal_busy());
+ pgr_heal_tick(tid(),&metadata);assert(sends==1);
+ reset();mon(1,0);on_map=true;revive=false;pgr_heal_before_rocket();pgr_heal_tick(tid(),&metadata);assert(sends==0);
+ reset();mon(1,0);on_map=true;enabled=false;pgr_heal_before_rocket();assert(!pgr_heal_busy());
+
  reset();auto *a=mon(1,100);baseline();put(a,24,20);pgr_heal_tick(tid(),&metadata);assert(sends==0);assert(tick()==1&&sends==1);assert(tick()==1&&sends==1);
  answer(100);assert(tick()==1);now+=4000;assert(tick()==0&&sends==1);int count=scans;assert(tick()==0&&scans==count);
  // A second round with less damage must compare against HEALED HP, not old damaged HP.
