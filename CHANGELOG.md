@@ -13,6 +13,9 @@
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.
 - Auto-Raid joins a lobby with up to 15 s of cooldown left, and leaves it if the battle would start before the cooldown ends. Thanks sadiesilverhand.
+- Evolve before transferring works about twice as fast and no longer keeps catches when it falls behind: a full queue transfers them without evolving, opening a menu no longer drops the queue, and a long session no longer stops it. Evolutions are no longer kept when catches add candy during them.
+- Log export saves the whole run, not just its newest 1 MB segment.
+- Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
 
 ## v0.3.26
 

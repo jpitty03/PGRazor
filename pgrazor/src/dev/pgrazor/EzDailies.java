@@ -47,9 +47,13 @@ public final class EzDailies {
     private static int queue, current = -1;
     private static boolean started;  // the current step's work was handed out
     private static boolean walkingRoute;
-    /** Incense step: the native side has the incense going (minutes > 0), and the walk was started. */
-    private static int incenseMinutes;
+    /** Incense step: when the incense ends (elapsedRealtime; 0 until the native side has it going), its
+     *  length in seconds when reported, and whether the walk was started. */
+    private static long incenseUntil;
+    private static int incenseSeconds;
     private static boolean incenseWalkStarted;
+    /** The walk's heading, from the Daily Incense Session; NaN walks the way the player faces. */
+    private static double incenseHeading = Double.NaN;
     private static long routeBegan;
     private static boolean giftRetried;  // the gift pass was cut off once and started again
     private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
@@ -127,7 +131,10 @@ public final class EzDailies {
         doneMask |= s.bit();
     }
 
-    public static void start(int mask) {
+    public static void start(int mask) { start(mask, Double.NaN, true); }
+    /** The Daily Incense Session: only the incense step, walking {@code heading}; the EZ Dailies choice is kept. */
+    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false); }
+    private static void start(int mask, double heading, boolean remember) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
@@ -135,10 +142,11 @@ public final class EzDailies {
             throw new IllegalStateException("Stop the current automation first.");
         synchronized (LOCK) {
             if (running) return;
-            steps = mask & ALL; queue = steps; current = -1; started = false; token++; running = true; giftRetried = false;
+            if (remember) steps = mask & ALL;
+            queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false; incenseHeading = heading;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             boolean allDone = true;
-            for (Step s : Step.values()) if ((steps & s.bit()) != 0 && !doneToday(s)) allDone = false;
+            for (Step s : Step.values()) if ((queue & s.bit()) != 0 && !doneToday(s)) allDone = false;
             again = allDone;
             java.util.Arrays.fill(results, null);
             message = "Starting";
@@ -170,7 +178,7 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (!running || current < 0 || !started) return null;
             Step s = Step.values()[current];
-            if (s.nativeStep == 0 || (s == Step.INCENSE && incenseMinutes > 0)) return null;
+            if (s.nativeStep == 0 || (s == Step.INCENSE && incenseUntil > 0)) return null;
             boolean cycle = s == Step.BUDDY && buddyCycle;
             return "D1|" + token + "|" + s.nativeStep + "|" + (s == Step.BUDDY ? BUDDY_OPTIONS | (cycle ? BUDDY_CYCLE : 0) : 0) + "|"
                 + String.format(Locale.US, "%.6f", Control.currentLatitude()) + "|" + String.format(Locale.US, "%.6f", Control.currentLongitude())
@@ -192,12 +200,14 @@ public final class EzDailies {
                 String text = event.optString("message", "");
                 if ("running".equals(phase)) { message = s.label + ": " + text; since = SystemClock.elapsedRealtime(); return; }
                 if ("done".equals(phase) && s == Step.INCENSE) {
-                    // The incense is going; the walk follows ("... · 15 min").
-                    int minutes = 15;
-                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+) min$").matcher(text);
-                    if (m.find()) minutes = Math.max(1, Math.min(60, Integer.parseInt(m.group(1))));
-                    incenseMinutes = minutes; incenseWalkStarted = false;
-                    message = s.label + ": incense on, walking " + minutes + " min";
+                    // The incense is going; the walk follows ("... · 490 s" left, or "... · 15 min" from older
+                    // native code). Its end is fixed now, so a slow start of the walk doesn't move it.
+                    int seconds = 15 * 60;
+                    java.util.regex.Matcher m = java.util.regex.Pattern.compile("(\\d+) (s|min)$").matcher(text);
+                    if (m.find()) seconds = Integer.parseInt(m.group(1)) * ("min".equals(m.group(2)) ? 60 : 1);
+                    seconds = Math.max(1, Math.min(3600, seconds));
+                    incenseSeconds = seconds; incenseUntil = SystemClock.elapsedRealtime() + seconds * 1000L; incenseWalkStarted = false;
+                    message = s.label + ": incense on, walking " + clock(seconds);
                     return;
                 }
                 if ("done".equals(phase)) finishStep(s, text, true);
@@ -213,7 +223,7 @@ public final class EzDailies {
     private static void finishStep(Step s, String text, boolean done) {
         results[s.ordinal()] = text.isEmpty() ? (done ? "Done" : "Skipped") : text;
         if (done) markDone(s);
-        current = -1; started = false; token++; incenseMinutes = 0; incenseWalkStarted = false;
+        current = -1; started = false; token++; incenseUntil = 0; incenseWalkStarted = false;
         Control.event("ez-dailies-step", s.label + ": " + results[s.ordinal()]);
     }
 
@@ -241,10 +251,10 @@ public final class EzDailies {
                 // A buddy cycle spends the game's daily buddy swaps, so a second run waits for tomorrow too.
                 if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
                 if ((s == Step.ROUTE || s == Step.INCENSE) && !Control.desiredEnabled()) { results[next] = "Skipped: needs Location spoofing"; current = -1; return; }
-                incenseMinutes = 0; incenseWalkStarted = false;
+                incenseUntil = 0; incenseWalkStarted = false;
             }
             step = Step.values()[current]; begin = !started;
-            if (step == Step.INCENSE && incenseMinutes > 0) begin = !incenseWalkStarted;
+            if (step == Step.INCENSE && incenseUntil > 0) begin = !incenseWalkStarted;
             else if (step.nativeStep != 0) {
                 started = true;
                 if (SystemClock.elapsedRealtime() - since > (step == Step.LEADER ? LEADER_LIMIT_MS : NATIVE_LIMIT_MS)) finishStep(step, "Error: no answer from the game", false);
@@ -260,11 +270,12 @@ public final class EzDailies {
     /** The walk after the native side started the incense: the 10.5 km/h straight line, as long as the incense. */
     private static void tickIncense(boolean begin) {
         if (begin) {
-            int minutes;
-            synchronized (LOCK) { if (!current(Step.INCENSE)) return; minutes = incenseMinutes; incenseWalkStarted = true; }
-            double bearing = Control.engine.bearing;
+            long left;
+            double chosen;
+            synchronized (LOCK) { if (!current(Step.INCENSE)) return; left = incenseUntil - SystemClock.elapsedRealtime(); incenseWalkStarted = true; chosen = incenseHeading; }
+            double bearing = Double.isFinite(chosen) ? chosen : Control.engine.bearing;
             double heading = Double.isFinite(bearing) ? ((Math.round(bearing) % 360) + 360) % 360 : 0;
-            try { OneShotAutomation.startDailiesIncense(heading, minutes); }
+            try { OneShotAutomation.startDailiesIncense(heading, left); }
             catch (IllegalStateException | IllegalArgumentException refused) {
                 synchronized (LOCK) { if (current(Step.INCENSE)) finishStep(Step.INCENSE, "Error: incense on, but the walk did not start: " + refused.getMessage(), false); }
             }
@@ -276,10 +287,11 @@ public final class EzDailies {
             if (!current(Step.INCENSE)) return;
             if (walking) { message = Step.INCENSE.label + ": " + status; return; }
             boolean done = status.startsWith("Session complete") || status.startsWith("Galarian bird found");
-            finishStep(Step.INCENSE, status.startsWith("Session complete") ? "Walked the incense (" + incenseMinutes + " min)" : status, done);
+            finishStep(Step.INCENSE, status.startsWith("Session complete") ? "Walked the incense (" + clock(incenseSeconds) + ")" : status, done);
         }
     }
 
+    private static String clock(int seconds) { return seconds / 60 + ":" + String.format(Locale.US, "%02d", seconds % 60); }
     private static boolean current(Step step) { return running && current == step.ordinal(); }
 
     private static void tickGifts(boolean begin) {
