@@ -77,15 +77,18 @@ public final class AutomationPanel {
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         flush(ui, body, group);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(scroll)
             .setPositiveButton("Close", null).create();
         holder[0] = dialog;
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body);
             for (Runnable r : recolor) r.run();  // after style(), which inks every label alike
-            Theme.card(dialog);
+            // Size the window before applying Acrylic. At creation Android can report MATCH_PARENT;
+            // styling that first and narrowing it afterwards skips the floating-window blur setup.
             fitWidth(dialog, body);
+            Theme.chrome(dialog);
+            Theme.card(dialog);
         });
         dialog.show();
     }
@@ -219,7 +222,7 @@ public final class AutomationPanel {
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Daily Incense Session").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Daily Incense Session").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
@@ -271,7 +274,7 @@ public final class AutomationPanel {
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start feed"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop feed"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {

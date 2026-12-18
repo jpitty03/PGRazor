@@ -128,7 +128,9 @@ final class SettingsUi {
      * battery wash out on the light backdrop.
      */
     static void systemBars(android.app.Activity activity, boolean darkIcons) {
-        android.view.Window window = activity.getWindow();
+        systemBars(activity.getWindow(),darkIcons);
+    }
+    static void systemBars(android.view.Window window, boolean darkIcons) {
         if (window == null) return;
         android.view.View decor = window.getDecorView();
         if (android.os.Build.VERSION.SDK_INT >= 30) {

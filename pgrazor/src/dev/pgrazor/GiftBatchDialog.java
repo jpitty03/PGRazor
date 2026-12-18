@@ -53,7 +53,7 @@ public final class GiftBatchDialog {
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Send & Open Gifts").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Send & Open Gifts").setView(scroll)
             .setNegativeButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
@@ -78,6 +78,7 @@ public final class GiftBatchDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             // The quick menu's panel look (Feeds, Autowalk): centred title with a short rule, rounded card, pill buttons.
+            Theme.applyPanelMinimumWidth(dialog);
             Theme.style(body); Theme.buttons(body); Theme.chrome(dialog);
             handler.post(refresh);
         });

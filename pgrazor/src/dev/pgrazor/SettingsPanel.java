@@ -33,6 +33,10 @@ final class SettingsPanel {
         void openMap();
         /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
         void editLocation();
+        /** Show or dismiss the window that hosts this full-screen panel. */
+        void onSettingsVisibilityChanged(boolean visible);
+        /** Set system bar icons on whichever window currently hosts settings. */
+        void applySettingsSystemBars(boolean darkIcons);
     }
 
     private final Activity activity;
@@ -47,7 +51,7 @@ final class SettingsPanel {
     private SettingsUi.Dot homeDot;
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
-    private Switch darkSwitch;
+    private Switch darkSwitch, acrylicSwitch, iconsOnlySwitch;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -1038,9 +1042,11 @@ final class SettingsPanel {
         LinearLayout look = group(page, "Interface");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
+        acrylicSwitch = switchRow(look, "Acrylic UI"); acrylicSwitch.setChecked(Control.acrylicUi());
+        acrylicSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.acrylicUi())return; Control.setAcrylicUi(checked); host.applyTheme(); });
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
-            new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+            Theme.show(Theme.builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null));});
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
@@ -1066,6 +1072,8 @@ final class SettingsPanel {
 
         LinearLayout menu = group(page,"Quick menu entries");
         caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
+        iconsOnlySwitch = switchRow(menu, "Icons only"); iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
+        iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
@@ -1174,19 +1182,19 @@ final class SettingsPanel {
     /** The root panel view; Pad owns attachment to the window and insets wiring. */
     View view(){return panel;}
     boolean isVisible(){return panel.getVisibility()==View.VISIBLE;}
-    /** Bring the full-screen panel up; Pad applies current insets immediately after. */
-    void show(){homeScroll=0;open(-1);panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
+    /** Bring the full-screen panel up; Pad hosts it in its own translucent window. */
+    void show(){homeScroll=0;open(-1);panel.setVisibility(View.VISIBLE);host.onSettingsVisibilityChanged(true);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
     /**
      * Applies the bar glyphs now and once more after layout. Unity re-applies its own window
      * appearance while it is starting up, so a single call during show() can be undone before the
      * frame is drawn; the posted repeat lands after that.
      */
     private void syncSystemBars(){
-        SettingsUi.systemBars(activity,!Theme.dark());
-        panel.postDelayed(()->{if(panel.getVisibility()==View.VISIBLE)SettingsUi.systemBars(activity,!Theme.dark());},250);
+        host.applySettingsSystemBars(!Theme.dark());
+        panel.postDelayed(()->{if(panel.getVisibility()==View.VISIBLE)host.applySettingsSystemBars(!Theme.dark());},250);
     }
     /** Hidden state matches the original startup and the close affix: returns to the game underneath. */
-    void hide(){panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);}
+    void hide(){panel.setVisibility(View.GONE);host.onSettingsVisibilityChanged(false);SettingsUi.systemBars(activity,false);}
     /** Release this panel's dialog polling when its owning activity panel is detached. */
     void close(){
         if(berryPicker!=null)berryPicker.close();
@@ -1414,10 +1422,10 @@ final class SettingsPanel {
         Runnable dependencies=()->{for(java.util.Map.Entry<Integer,CheckBox> entry:boxes.entrySet()){SettingsUi.enabled(entry.getValue(),enabled.isChecked());SettingsUi.enabled(inputs.get(entry.getKey()),enabled.isChecked()&&entry.getValue().isChecked());}};
         enabled.setOnCheckedChangeListener((v,on)->dependencies.run());dependencies.run();
         TextView status=new TextView(activity);status.setText(Control.itemStatus());form.addView(status);
-        AlertDialog dialog=new AlertDialog.Builder(dialogContext()).setTitle("Auto-transfer inventory items").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save & apply",null).create();
+        AlertDialog dialog=Theme.builder(dialogContext()).setTitle("Auto-transfer inventory items").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save & apply",null).create();
         final Runnable[] poll=new Runnable[1];poll[0]=()->{if(!dialog.isShowing())return;Control.requestItemCatalog();populate.run();dependencies.run();status.setText(Control.itemStatus());handler.postDelayed(poll[0],1000);};
         itemDialogs.add(dialog);
-        dialog.setOnDismissListener(d->{handler.removeCallbacks(poll[0]);itemDialogs.remove(dialog);});dialog.show();styleTree(form);handler.post(poll[0]);
+        dialog.setOnDismissListener(d->{handler.removeCallbacks(poll[0]);itemDialogs.remove(dialog);});dialog.show();Theme.chrome(dialog);styleTree(form);handler.post(poll[0]);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{StringBuilder rules=new StringBuilder(),all=new StringBuilder();for(java.util.Map.Entry<Integer,EditText> e:inputs.entrySet()){int cap;try{cap=Integer.parseInt(e.getValue().getText().toString().trim());if(cap<0||cap>100000)throw new NumberFormatException();}catch(NumberFormatException invalid){e.getValue().setError("Enter 0 to 100000");return;}String rule=e.getKey()+":"+cap+";";all.append(rule);if(boxes.get(e.getKey()).isChecked())rules.append(rule);}
             Control.saveItemRules(enabled.isChecked(),rules.toString(),all.toString());dialog.dismiss();host.refresh();});
     }
@@ -1429,7 +1437,7 @@ final class SettingsPanel {
         field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(Control.CONCEAL_USERNAME_MAX_LEN)});
         form.addView(field);
-        AlertDialog dialog=new AlertDialog.Builder(dialogContext()).setTitle("Conceal username as").setView(form)
+        AlertDialog dialog=Theme.builder(dialogContext()).setTitle("Conceal username as").setView(form)
             .setNeutralButton("Default",(d,w)->{Control.setConcealUsernameText(Control.CONCEAL_USERNAME_DEFAULT);host.refresh();})
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
         DialogLifecycle.bind(activity,dialog,null);
@@ -1444,6 +1452,8 @@ final class SettingsPanel {
         Updater.check(activity);
         refreshHome();
         darkSwitch.setChecked(Control.darkTheme());
+        acrylicSwitch.setChecked(Control.acrylicUi());
+        iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
         refreshLocationStatus();
         refreshDiagnostics();
         refreshSummaryVisibility();

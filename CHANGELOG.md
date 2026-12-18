@@ -11,6 +11,8 @@
 
 ### Improvements & fixes
 
+- **Acrylic UI:** Optional translucent surfaces and background blur now follow the selected theme across dialogs, feeds, overlays, and the quick menu. The quick menu also supports a compact icon-only layout.
+
 - Manual gym disc spins now count toward the cooldown.
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.

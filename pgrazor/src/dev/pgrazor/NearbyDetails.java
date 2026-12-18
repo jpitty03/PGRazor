@@ -40,7 +40,7 @@ final class NearbyDetails {
         actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         body.addView(actions);
-        AlertDialog detail = new AlertDialog.Builder(ui).setTitle(feeds.title(item, now)).setView(body).setNegativeButton("Close", null).create();
+        AlertDialog detail = Theme.builder(ui).setTitle(feeds.title(item, now)).setView(body).setNegativeButton("Close", null).create();
         track(children, detail);
         detail.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(detail);

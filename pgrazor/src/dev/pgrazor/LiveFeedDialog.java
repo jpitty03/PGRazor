@@ -61,7 +61,7 @@ public final class LiveFeedDialog {
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
             .setTitle("LivePokeMap")
             .setView(root)
             .setNegativeButton("Close", null)
@@ -682,7 +682,7 @@ public final class LiveFeedDialog {
             actions.addView(walk, new LinearLayout.LayoutParams(0, dp(48), 1));
             actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(48), 1));
             body.addView(actions);
-            AlertDialog detail = new AlertDialog.Builder(ui)
+            AlertDialog detail = Theme.builder(ui)
                 .setTitle(displayName(e))
                 .setView(body)
                 .setNegativeButton("Close", null)

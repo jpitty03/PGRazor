@@ -71,7 +71,7 @@ public final class BuddyEmotionSettings {
         Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         Runnable update=populate(activity,body);ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
@@ -112,7 +112,7 @@ public final class BuddyEmotionSettings {
         clear.setOnClickListener(v->{order.clear();redraw.run();});
         reset.setOnClickListener(v->{order.clear();java.util.Collections.addAll(order,"703","701","705");redraw.run();});
         redraw.run();ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog d=new AlertDialog.Builder(ui).setTitle("Feeding priority").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        AlertDialog d=Theme.builder(ui).setTitle("Feeding priority").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(body);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(sameAccount(account)&&preferences.enabled())set("Berries",android.text.TextUtils.join(",",order));refresh.run();d.dismiss();
         });});d.show();
@@ -120,7 +120,7 @@ public final class BuddyEmotionSettings {
     private static void reservePicker(Activity activity,Runnable refresh){
         Context ui=Theme.wrap(activity);String account=AccountProfiles.currentId();EditText edit=new EditText(ui);
         edit.setSingleLine(true);edit.setText(String.valueOf(preferences.reserve()));edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d=new AlertDialog.Builder(ui).setTitle("Reserve per berry (0-1000)").setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+        AlertDialog d=Theme.builder(ui).setTitle("Reserve per berry (0-1000)").setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(!sameAccount(account)||!preferences.enabled()){refresh.run();d.dismiss();return;}
             try{int n=Integer.parseInt(edit.getText().toString().trim());if(n<0||n>1000)throw new NumberFormatException();set("Reserve",n);refresh.run();d.dismiss();}

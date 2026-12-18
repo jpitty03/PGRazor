@@ -717,10 +717,11 @@ export const featureGuides = [
     title: 'Settings, themes & backup',
     category: 'Interface',
     summary:
-      'Light/dark themes, overlay scaling, a parent-off gating behavior for dependent controls, and JSON export/import.',
+      'Light/dark themes, optional Acrylic surfaces with background blur, overlay scaling, a parent-off gating behavior for dependent controls, and JSON export/import.',
     where: 'Settings > Display & Performance > Interface (Dark theme, UI scale) and Quick menu entries, and Settings > Accounts & Backup > Account & data > Export / import settings.',
     steps: [
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
+      'In Interface, turn Acrylic UI on for translucent surfaces and background blur across the PGRazor interface. Turn it off to use solid surfaces.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
       'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
       'Auto throw in the quick menu switches encounter throws on or off. Map tap cycles Off, Walk, Teleport, and Walk / double tap teleport. Both show the current setting and keep the menu open.',

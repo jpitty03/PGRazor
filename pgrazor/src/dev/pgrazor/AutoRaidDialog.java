@@ -134,7 +134,7 @@ public final class AutoRaidDialog {
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Auto-Raid").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Auto-Raid").setView(scroll)
             .setPositiveButton("Done", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
@@ -175,7 +175,7 @@ public final class AutoRaidDialog {
         Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
+        AlertDialog d = Theme.builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
@@ -228,7 +228,7 @@ public final class AutoRaidDialog {
             ids.add(id); edits.add(edit);
         }
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Per-boss limits").setView(scroll)
+        AlertDialog d = Theme.builder(ui).setTitle("Per-boss limits").setView(scroll)
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
@@ -281,7 +281,7 @@ public final class AutoRaidDialog {
             body.addView(row);
         }
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Raid tiers").setView(scroll)
+        AlertDialog d = Theme.builder(ui).setTitle("Raid tiers").setView(scroll)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
@@ -294,7 +294,7 @@ public final class AutoRaidDialog {
 
     private static void travelPicker(Activity a, AutoRaidPreferences draft, Runnable update) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Travel to raids")
+        AlertDialog d = Theme.builder(ui).setTitle("Travel to raids")
             .setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, new String[]{
             "Teleport\nJump straight to the raid",
@@ -309,7 +309,7 @@ public final class AutoRaidDialog {
 
     private static void distancePicker(Activity a, AutoRaidPreferences draft, Runnable update) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Stay within")
+        AlertDialog d = Theme.builder(ui).setTitle("Stay within")
             .setNegativeButton("Cancel", null).create();
         final int[] choices = AutoRaidPreferences.DISTANCE_CHOICES_KM;
         String[] labels = new String[choices.length];
