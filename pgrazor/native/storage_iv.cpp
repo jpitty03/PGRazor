@@ -486,6 +486,9 @@ void sparkles(void *cell,void *pokemon,bool on){
  set_vector(mine,"set_sizeDelta",size.x,size.y);set_vector(mine,"set_anchoredPosition",pos.x,pos.y);
  float scale[3]={1.05f,1.05f,1};void *scale_args[]={scale};call(mine,"set_localScale",1,scale_args);
  bool show=true;void *active[]={&show};call(call(mine,"get_gameObject"),"SetActive",1,active);
+ // The game's own small shiny mark is not needed next to these; it sets it again for the cell's next Pokemon.
+ void *find_stock[]={managed_string("ModifiersBelow/SpecialIcons/ShinyIcon")};
+ if(void *stock=invoke(find_child,root,find_stock)){bool off=false;void *a[]={&off};call(call(stock,"get_gameObject"),"SetActive",1,a);}
  // Just before the Pokemon image (after the location background, which is first).
  const int at=unbox<int>(call(icon,"GetSiblingIndex")),now=unbox<int>(call(mine,"GetSiblingIndex"));
  int to=now<at?at-1:at;
