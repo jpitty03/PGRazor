@@ -27,6 +27,7 @@ public final class RoutePerformanceStore {
             if (store != null) return;
             try { store = context.getApplicationContext().getSharedPreferences("pgrazor-route-performance", Context.MODE_PRIVATE); }
             catch (RuntimeException unavailable) { return; }
+            AccountProfiles.trackPreferences(store);
             account = "";
             follow(System.currentTimeMillis());
         }
