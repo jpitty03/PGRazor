@@ -118,6 +118,15 @@ struct Job : Pending {
  Candidate sending;Root promise;std::set<int> evolved_species;
 };
 Job job;std::deque<Pending> queue;std::set<std::pair<std::string,uint64_t>> seen;
+// Oldest first, so the seen set stays bounded: it used to fill after 4096 catches and evolutions and then
+// kept every later catch until the game restarted. A Pokemon handled that long ago is not offered again.
+std::deque<std::pair<std::string,uint64_t>> seen_order;
+bool remember(const std::string &account,uint64_t id){
+ if(!seen.insert({account,id}).second)return false;
+ seen_order.push_back({account,id});
+ while(seen_order.size()>pgr_evolve_transfer::kSeenLimit){seen.erase(seen_order.front());seen_order.pop_front();}
+ return true;
+}
 void status(const std::string &message){
  __android_log_print(ANDROID_LOG_INFO,"PGRazorEvolveTransfer","%s",message.c_str());
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
@@ -217,7 +226,7 @@ void act(){
  const int final_candy=candy_stock(next.family);require(final_candy>=0,"Candy count unavailable");
  if(final_candy<next.candy){release(fresh,settings);return;}
  if(!same_rules(settings,permission())){finish("Kept: evolve/transfer permission changed");return;}
- job.sending=next;job.candy_before=final_candy;job.since=clock_ms();job.next=job.since+1500;
+ job.sending=next;job.candy_before=final_candy;job.since=clock_ms();job.next=job.since+500;  // was 1500: about 1.3 s of every cycle was this wait, slower than Autopilot catches
  void *args[]={fresh.get(),req.get()};job.promise=Root(call(job.bag.get(),"EvolvePokemon",2,args));
  require(bool(job.promise),"Evolution outcome unknown; Pokemon kept");status("Evolving before transfer");
 }
@@ -231,7 +240,10 @@ void poll(){
   int a=original?field<int>(original.get(),"pokemonId_","System.Int32"):0,b=replacement?field<int>(replacement.get(),"pokemonId_","System.Int32"):0;
   const bool matches=reconciled_identity(job.sending.id,job.result_id,job.sending.target,bool(original),a,bool(replacement),b);
   const bool costs=candy_stock(job.sending.family)<=int64_t(job.candy_before)-job.sending.candy+job.candy_awarded;
-  if(matches&&costs){job.id=job.result_id;++job.completed;job.evolved_species.insert(job.sending.target);job.await_inventory=false;status("Evolution confirmed; rechecking transfer rules");return;}
+  // Catches of the same family add candy meanwhile (Autopilot catches about once a second), so the count
+  // may never show the cost. Once the Pokemon itself has changed, wait at most 3 s for the candy too; the
+  // next stage rereads the stock before it evolves.
+  if(matches&&(costs||clock_ms()-job.since>=3000)){job.id=job.result_id;++job.completed;job.evolved_species.insert(job.sending.target);job.await_inventory=false;status("Evolution confirmed; rechecking transfer rules");return;}
   require(clock_ms()-job.since<15000,"Evolution inventory update unconfirmed; Pokemon kept");return;
  }
  auto vr=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(vr,"Evolution promise observer unavailable");
@@ -243,7 +255,7 @@ void poll(){
  if(evolved){require(klass(evolved.get())==cls("Holoholo.Rpc","PokemonProto"),"Unexpected evolution identity");result_id=field<uint64_t>(evolved.get(),"id_","System.UInt64");species=field<int>(evolved.get(),"pokemonId_","System.Int32");}
  require(species==0||species==job.sending.target,"Evolution returned a different species; Pokemon kept");
  job.result_id=result_id?result_id:job.sending.id;
- if(job.result_id!=job.sending.id){require(seen.size()<pgr_evolve_transfer::kSeenLimit&&seen.insert({job.account,job.result_id}).second,"Evolution returned an already processed Pokemon; kept");}
+ if(job.result_id!=job.sending.id){require(remember(job.account,job.result_id),"Evolution returned an already processed Pokemon; kept");}
  job.candy_awarded=field<int>(response.get(),"CandyAwarded","System.Int32");require(job.candy_awarded>=0,"Invalid evolution award");
  job.await_inventory=true;job.since=clock_ms();status("Evolution accepted; waiting for inventory confirmation");
 }
@@ -257,7 +269,9 @@ int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual)
   if(!settings.config.selects(request->input.species)){status("Kept: not in the evolve/transfer list");return 2;}
   if(manual&&settings.keep_all)return 2;
   initialize();require(owner==uint64_t(gettid()),"Wrong evolution thread");
-  require(queue.size()<pgr_evolve_transfer::kQueueLimit&&seen.size()<pgr_evolve_transfer::kSeenLimit,"Evolution queue full; Pokemon kept");
+  // Catching outpaces evolving (about 1.7 s each). A full queue hands the catch to the normal transfer
+  // instead of keeping it.
+  if(queue.size()>=pgr_evolve_transfer::kQueueLimit){status("Evolution queue full; transferring without evolving");return 0;}
   Pending pending;pending.id=request->captured_id;pending.species=request->input.species;pending.manual=manual;pending.config=settings.config;
   pending.bag=Root(request->bag);require(bool(pending.bag),"Catch inventory unavailable");
   pending.gm=reference(pending.bag.get(),PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME,"IGameMasterData");
@@ -267,7 +281,7 @@ int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual)
   pending.player=resolve("Niantic.Holoholo","IPlayerService");pending.buddy=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(pending.player&&pending.buddy,"Evolution services unavailable; Pokemon kept");
   pending.account=string(call(pending.player.get(),"get_PlayerId"));require(!pending.account.empty(),"Account identity unavailable");
   auto final=permission();if(!final.allowed||!(final.config==settings.config)||(manual&&final.keep_all))return 2;
-  if(!seen.insert({pending.account,pending.id}).second)return 2;
+  if(!remember(pending.account,pending.id))return 2;
   queue.push_back(std::move(pending));status("Queued to evolve before transfer");return 1;
  }catch(const Failure&e){status(e.where);}catch(...){status("Evolution queue failed; Pokemon kept");}return 2;
 }
@@ -277,7 +291,10 @@ void pgr_evolve_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metada
  try{
   if(queue.empty()&&!job.id)return;
   initialize(metadata);const auto settings=permission();
-  if(!settings.allowed){queue.clear();if(job.id)finish("Evolve/transfer stopped; pending Pokemon kept");return;}
+  // Switched off: drop the queue. Only paused (a menu or game screen covers the map): keep the queue for
+  // when it reopens; it used to be dropped, keeping every queued catch. The Pokemon in hand is let go.
+  if(settings.valid&&!settings.config.enabled){queue.clear();if(job.id)finish("Evolve/transfer stopped; pending Pokemon kept");return;}
+  if(!settings.allowed){if(job.id)finish("Evolve/transfer paused; this Pokemon kept");return;}
   if(job.id&&(!authorized(settings)||!identity())){finish("Evolve/transfer stopped; rules or account changed");return;}
   if(job.promise||job.await_inventory||job.release_token){poll();return;}
   if(pgr_evolution_busy())return;

@@ -73,6 +73,7 @@ public final class AutoRaidDialog {
             + "Auto-Raid uses Excellent curveballs with Always Hit (never miss). Pokémon can still break out.");
         body.addView(berryNote);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.RAID);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -80,8 +81,9 @@ public final class AutoRaidDialog {
         final View[] config = {tiers, bosses, bossLimits, maxRaids, minPlayers, waitSeconds, travel, distance, stopShiny, freePass, premiumPass, razzBerry, goldenRazzBerry};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoRaid.running();
-            status.setText(AutoRaid.status());
+            boolean running = AutoRaid.running() || multi.running();
+            status.setText(multi.status(AutoRaid.status()));
+            multi.refresh(running);
             tiers.setText("Raid tiers: " + AutoRaidPreferences.tierSummary(draft.tierMask));
             bosses.setText("Raid bosses: " + bossSummary(draft.bosses, names[0]));
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
@@ -124,11 +126,11 @@ public final class AutoRaidDialog {
         goldenRazzBerry.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.goldenRazzBerry = on; apply(activity, draft, update); } });
 
         start.setOnClickListener(v -> {
-            try { AutoRaid.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRaid.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoRaid.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoRaid::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
