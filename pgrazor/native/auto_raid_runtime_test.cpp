@@ -488,8 +488,8 @@ int main() {
     auto near_raid = make_active_raid("gym-near", 444, 37.7790, -122.4194, pgr_auto_raid::RAID_LEVEL_5, 150);
     world.gyms = {egg_raid, expired_raid, far_raid, near_raid};
 
-    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=12000
-    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|12000";
+    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=20000 (over the 15 s join grace)
+    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|20000";
 
     // Tick 1: starts session, scans gyms, selects "gym-near", emits travel event with travel=1
     assert(pgr_auto_raid_tick(tid, &metadata));
@@ -503,7 +503,7 @@ int main() {
     pgr_auto_raid_stop(tid + 1);
     assert(session.active && session.stage == RaidStage::Travel);
 
-    // Arrive at gym coordinates, but cooldownMs is still 12000 -> must wait in Travel and emit cooldown phase!
+    // Arrive at gym coordinates, but cooldownMs is still 20000 -> must wait in Travel and emit cooldown phase!
     t_lat = near_raid.latitude;
     t_lon = near_raid.longitude;
     test_clock_override_ms += 1000;

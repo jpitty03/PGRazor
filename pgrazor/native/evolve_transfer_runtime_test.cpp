@@ -112,7 +112,7 @@ int poll_response(void*,uint32_t,uint64_t,PgrVgpResultsResult*out){*out={};if(po
 }
 PgrRuntimeTransportApi transport_api{};PgrMetaApi meta_api{};PgrBootApi boot_api{};PgrSharedHostApi host_api{};PgrSharedHostTransferApi broker_api{};PgrTransferFactsApi facts_api{};PgrVgpResultsApi result_api{};
 void fixture(){
- queue.clear();job=Job{};assert(handles.empty());seen.clear();objects.clear();inventory.clear();messages.clear();initialized=false;busy=false;owner=0;boot={};md=nullptr;
+ queue.clear();job=Job{};assert(handles.empty());seen.clear();seen_order.clear();objects.clear();inventory.clear();messages.clear();initialized=false;busy=false;owner=0;boot={};md=nullptr;
  move_on_root=false;iv_attack=1;iv_defense=2;iv_stamina=3;config="1|1|0|1|";keep_config="";pvp_config="P2|0|0|0|150";allowed=fresh=true;keep_all=pvp_protected=response_ready=poll_error=foreign_bag=batch_busy=not_evolvable=special=cancel_during_check=change_account=false;synchronous=true;protect=127;stock=100;cost=12;evolution_calls=release_calls=0;next_target=2;returned_id=10;returned_species=2;result_status=1;
  for(auto n:{"System.Int32","System.UInt64","System.Boolean","System.Single","Test.Enum"})type(n)->value=true;type("Test.Enum")->enumeration=true;
  bag=object("Bag");gm=object("IGameMasterData");bag->data[PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME]=reinterpret_cast<uint64_t>(gm);
@@ -132,6 +132,8 @@ void fixture(){
 }
 int offer(bool manual=true){PgrTransferExecRequest q{1,sizeof(q),10,1,uint64_t(gettid()),bag,pk,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,manual);}
 void tick(){job.next=0;pgr_evolve_transfer_tick(gettid(),&fixture_md);}
+int offer_id(uint64_t id){O *p=object("Holoholo.Rpc.PokemonProto");p->data["id_"]=id;p->data["pokemonId_"]=1;inventory[id]=p;
+ PgrTransferExecRequest q{1,sizeof(q),id,1,uint64_t(gettid()),bag,p,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,true);}
 void accept(){response_ready=true;tick();assert(job.await_inventory);}
 void reconcile(uint64_t id=10){O *p=object("Holoholo.Rpc.PokemonProto");p->data["id_"]=id;p->data["pokemonId_"]=next_target;inventory.erase(job.sending.id);inventory[id]=p;stock-=cost-1;tick();}
 }
@@ -145,6 +147,20 @@ bool pgr_evolution_busy(){return batch_busy;}
 // The map lookup goes through the scene cache (scene_cache.h); answer it with the fixture's own "find".
 int pgr_scene_cache_map(void*,void *find,void **out){void *ex=nullptr;*out=invoke_fixture(find,nullptr,nullptr,&ex);return 1;}
 int main(){
+ // Blocked for a moment (a menu covers the map): the queue waits; switched off: it is dropped.
+ fixture();batch_busy=true;assert(offer_id(200)==1&&offer_id(201)==1);allowed=false;tick();assert(queue.size()==2);
+ allowed=true;config="1|0|0|1|";tick();assert(queue.empty());pgr_evolve_transfer_stop(gettid());assert(handles.empty());
+ // A full queue hands the catch to the normal transfer (0) instead of keeping it.
+ fixture();batch_busy=true;for(unsigned i=0;i<pgr_evolve_transfer::kQueueLimit;++i)assert(offer_id(100+i)==1);assert(offer_id(999)==0);pgr_evolve_transfer_stop(gettid());assert(handles.empty());
+ // The seen set stays bounded: past the limit the oldest is forgotten and new catches still queue.
+ fixture();batch_busy=true;
+ for(unsigned i=0;i<pgr_evolve_transfer::kSeenLimit+100;++i){assert(offer_id(1000+i)==1);if(queue.size()==pgr_evolve_transfer::kQueueLimit)pgr_evolve_transfer_stop(gettid());}
+ assert(seen.size()==pgr_evolve_transfer::kSeenLimit&&seen_order.size()==seen.size());
+ assert(offer_id(1000+pgr_evolve_transfer::kSeenLimit+99)==2);assert(offer_id(1000)==1);pgr_evolve_transfer_stop(gettid());assert(handles.empty());
+ // Candy that never shows the cost (catches add candy meanwhile) confirms 3 s after the Pokemon changed.
+ fixture();assert(offer()==1);tick();accept();
+ {O *p=object("Holoholo.Rpc.PokemonProto");p->data["id_"]=10;p->data["pokemonId_"]=next_target;inventory.erase(10);inventory[10]=p;}
+ tick();assert(job.await_inventory&&job.completed==0);job.since=clock_ms()-3500;tick();assert(job.completed==1&&!job.await_inventory);pgr_evolve_transfer_stop(gettid());
  fixture();assert(offer()==1);tick();assert(evolution_calls==1&&release_calls==0);tick();assert(release_calls==0);accept();tick();assert(release_calls==0);reconcile();assert(job.completed==1);tick();assert(release_calls==1);tick();assert(!job.id&&handles.empty());
  fixture();stock=0;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
  fixture();special=true;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
