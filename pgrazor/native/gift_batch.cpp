@@ -113,7 +113,7 @@ struct Friend {std::string id,nia,name;};  // name: codename, for the log only
 struct Gift {uint64_t id=0;std::string sender,nia;Root details;bool pinnable=false,tried=false;std::string postcard;};
 enum Stage {LIST,DISCOVER,SEND_CHECK,SEND,OPEN,PIN,UNPIN,DONE};
 struct Session {
- Command command;bool active=false,canceled=false;std::string account;
+ Command command;bool active=false,canceled=false;std::string account,cancel_why;
  Root player,friends,gifting,rpc,postcards,promise,enumerator;
  std::vector<Friend> recipients;std::vector<uint64_t> sendable;std::vector<Gift> received;
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
@@ -389,10 +389,15 @@ void pgr_gift_batch_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    if(session.command.pin){session.postcards=resolve("Niantic.Holoholo.Collections","IPostcardCollectionService");require(bool(session.postcards),"Postcard service unavailable");}
    submit(LIST,session.friends.get(),"GetFriendsListWithCacheRefresh");event("running","Loading friends");return;
   }
-  if(!p.valid||!p.allowed||!p.command.enabled||p.command.token!=session.command.token||clock_ms()-session.started>=1800000)session.canceled=true;
+  if(!session.canceled){
+   // Name the reason: "Batch stopped" alone can't tell a Stop press from gifts becoming unavailable.
+   const char *why=!p.valid?"no command":!p.allowed?"gifts not allowed":!p.command.enabled?"stop requested":
+    p.command.token!=session.command.token?"command replaced":clock_ms()-session.started>=1800000?"time limit":nullptr;
+   if(why){session.canceled=true;session.cancel_why=why;}
+  }
   require(string(call(session.player.get(),"get_PlayerId"))==session.account,"Account changed; batch stopped");
   if(session.promise){poll();return;}
-  if(session.canceled){finish("stopped","Batch stopped");return;}
+  if(session.canceled){finish("stopped",session.cancel_why.empty()?"Batch stopped":"Batch stopped: "+session.cancel_why);return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Gift batch stopped: native failure");}

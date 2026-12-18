@@ -38,6 +38,10 @@ final class VgpController {
     private volatile long targetAt;
     private volatile boolean targetSpin;
     private volatile Application application;
+    /** Auto-off timer: minutes from switching on (0 off), and when it ends (elapsedRealtime; 0 none). */
+    private volatile int timerMinutes;
+    private volatile long offAt;
+    private static final String TIMER_ENDED = "Timer ended; tap Autopilot to start";
 
     private final BooleanSupplier enabled;
     private final Consumer<Boolean> enabledWriter;
@@ -70,7 +74,7 @@ final class VgpController {
 
     /** The overlay toggle persists; turning it off also clears the runtime enable, target and guard. */
     void setOverlay(boolean value) {
-        synchronized(lock) { overlayWriter.accept(value); if(!value)enabledWriter.accept(false); targetAt=0; guardReason=""; }
+        synchronized(lock) { overlayWriter.accept(value); if(!value){enabledWriter.accept(false);offAt=0;} targetAt=0; guardReason=""; }
         save.run();
     }
     /**
@@ -78,14 +82,14 @@ final class VgpController {
      * armed and a cooldown is live is refused with a visible reason; turning it off clears the guard.
      */
     void setEnabled(boolean value) {
-        if(!value){synchronized(lock){enabledWriter.accept(false);targetAt=0;guardReason="";status="Off";}return;}
+        if(!value){synchronized(lock){enabledWriter.accept(false);targetAt=0;guardReason="";status="Off";offAt=0;}return;}
         // Read Cooldown before taking the lock so the two locks are never nested.
         boolean cooldownActive=stopOnCooldown.getAsBoolean()&&cooldownRemaining.getAsLong()>0;
         boolean refused=false,on=false;
         synchronized(lock){
             if(!overlay.getAsBoolean()||!foreground.getAsBoolean()){enabledWriter.accept(false);targetAt=0;}
             else if(cooldownActive){enabledWriter.accept(false);targetAt=0;guardReason="Cooldown active; tap Autopilot after it clears";refused=true;}
-            else{enabledWriter.accept(true);guardReason="";on=true;}
+            else{enabledWriter.accept(true);guardReason="";on=true;offAt=deadline(timerMinutes);}
         }
         if(refused)event.accept("vgp-cooldown-guard","Enable refused; cooldown active");
         else if(on)event.accept("vgp-enabled","ON; runtime only");
@@ -111,6 +115,7 @@ final class VgpController {
      * lock held and logs only on the single off transition.
      */
     void guardCooldown() {
+        guardTimer();
         if(!(enabled.getAsBoolean()&&stopOnCooldown.getAsBoolean()))return;
         if(cooldownRemaining.getAsLong()<=0)return;
         boolean tripped=false;
@@ -119,9 +124,29 @@ final class VgpController {
         }
         if(tripped)event.accept("vgp-cooldown-guard","Autopilot switched off; cooldown active");
     }
+    private static long deadline(int minutes) { return minutes>0?SystemClock.elapsedRealtime()+minutes*60000L:0; }
+    /** A new timer length restarts the countdown of a running Autopilot; 0 cancels it. */
+    void setTimer(int minutes) {
+        synchronized(lock) { timerMinutes=Math.max(0,minutes); offAt=enabled.getAsBoolean()?deadline(timerMinutes):0; }
+    }
+    /** The auto-off timer: switches Autopilot off once, with a reason that stays until it is turned on again. */
+    void guardTimer() {
+        long end=offAt;
+        if(end<=0||SystemClock.elapsedRealtime()<end)return;
+        boolean tripped=false;
+        synchronized(lock){
+            if(offAt>0&&SystemClock.elapsedRealtime()>=offAt){offAt=0;if(enabled.getAsBoolean()){enabledWriter.accept(false);targetAt=0;guardReason=TIMER_ENDED;tripped=true;}}
+        }
+        if(tripped)event.accept("vgp-timer","Autopilot switched off; timer ended");
+    }
+    /** Minutes left on the auto-off timer while it runs, else 0. */
+    int timerMinutesLeft() {
+        long end=offAt;if(end<=0||!enabled.getAsBoolean())return 0;
+        long left=end-SystemClock.elapsedRealtime();return left<=0?0:(int)((left+59999)/60000);
+    }
     void setStatus(String value) { status = value; }
     /** A guard reason (cooldown pause/refusal) is shown in place of a generic native status. */
-    String status() { String reason=guardReason; return reason.length()>0?reason:status; }
+    String status() { String reason=guardReason; if(reason.length()>0)return reason; int left=timerMinutesLeft(); return left>0?status+" · off in "+left+" min":status; }
     /** A cooldown refusal or pause the player needs to see even with the status pill hidden. */
     boolean hasGuardReason() { String reason=guardReason; return reason.length()>0&&(!reason.equals(LEFT_FOREGROUND)||suspendedWhileOn); }
 
