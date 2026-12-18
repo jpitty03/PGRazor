@@ -221,6 +221,7 @@ public final class Control {
     public static void setGiftStatus(String status){giftStatus=status;}
     public static String giftStatus(){return giftStatus;}
     public static boolean giftsAllowed(){return giftsReady&&quickSummaryReady()&&hostLive();}
+    static String giftsDiagnostic(){return "gifts="+giftsReady+" summary="+quickSummaryReady()+" foreground="+foreground+" backend="+backendReady+" connected="+connected()+" account="+AccountProfiles.allowed();}
     private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
@@ -1445,6 +1446,7 @@ public final class Control {
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         SpinCooldownCoordinator.tick(joystickHeld);
+        MultiAccount.tick();
         LiveShare.tick();
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
@@ -1454,6 +1456,10 @@ public final class Control {
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
     private static final JoystickVisibilityState joystickMapState=new JoystickVisibilityState();
+    // The map's own buttons showed at least once in this process. A boot that stalls behind the loading
+    // screen never shows them, although location, items and the map camera all report ready.
+    private static volatile boolean mapShownOnce,mapShownUnknown;
+    static boolean mapShown(){return mapShownOnce||mapShownUnknown;}
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
@@ -1844,7 +1850,7 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
+        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
@@ -1852,6 +1858,7 @@ public final class Control {
         if("rewards".equals(kind)){RewardToast.show(detail);return;}  // not logged: the batch's own event says what happened
         if("area-ring".equals(kind)){AreaRing.show(detail);return;}  // not logged: one ring per Area catch tap
         if("area-sound".equals(kind)){AreaRing.scooped(detail);return;}  // not logged: the "area" catch event says it
+        if("joystick-visibility".equals(kind)&&detail!=null&&detail.startsWith("unsupported"))mapShownUnknown=true;  // can't tell: don't wait on it
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{
@@ -1860,6 +1867,7 @@ public final class Control {
                     sampled=Long.parseLong(parts[0]);clear=true;
                 }
             }catch(Exception ignored){}
+            if(clear)mapShownOnce=true;
             // Publish once, after parsing: clearing first races the UI on every heartbeat.
             joystickMapState.menu(clear,sampled,SystemClock.elapsedRealtime());
             return;

@@ -8,7 +8,7 @@ import java.util.Map;
 import org.json.JSONObject;
 
 /**
- * Session stats: what the signed-in account gained in the last hour and the last 24 hours. The native side
+ * Session stats: what the signed-in account gained in the last hour, 24 hours and 7 days. The native side
  * reports the game's lifetime counters about once a minute (see session_stats.cpp); this keeps a rolling
  * history per account in its own preferences file, outside the settings backup. The counters are the
  * account's own, so they include play on other devices between readings.

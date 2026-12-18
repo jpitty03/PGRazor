@@ -8,6 +8,18 @@
 - **PokéStop spin counter** (Location & Map, Automation > PokéStop Spin Manager, Settings header): Shows your rolling 24-hour PokéStop count alongside the PGRazor title (`PokéStops` out of your configured limit or 1,200) and on an optional draggable map badge with active spin cooldown remaining time.
 - **Session stats Reset & Backup** (Settings > Session stats, Accounts & Backup): Added a **Reset** action on the Last hour card to measure gains from a chosen moment without erasing the rolling history (with a **Rolling** toggle to return to the rolling 1-hour view), persists `SessionStats` rolling history every 1 minute when updated, and includes rolling `SessionStats` history in **Export / import settings** so 24-hour spin and encounter counts survive reinstalls.
 - **Matte black screen (AMOLED)** (Display & Performance > Matte black screen (AMOLED)): Optional Always-On-Display-style pure-black blackout mode with an optional draggable icon-only button on the game screen. Displays the current time, day/date, live current-session stats measured since activating the matte black screen (`XP`, stardust, catches, PokéStops, `km`, elapsed time), and a **Return to game** button while lowering native 3D render load to reduce heat while charging.
+- **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
+- **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on.
+
+### Improvements & fixes
+
+- Manual gym disc spins now count toward the cooldown.
+- Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
+- Session stats has a Last 7 days card next to Last hour and Last 24 hours.
+- Auto-Raid joins a lobby with up to 15 s of cooldown left, and leaves it if the battle would start before the cooldown ends. Thanks sadiesilverhand.
+- Evolve before transferring works about twice as fast and no longer keeps catches when it falls behind: a full queue transfers them without evolving, opening a menu no longer drops the queue, and a long session no longer stops it. Evolutions are no longer kept when catches add candy during them.
+- Log export saves the whole run, not just its newest 1 MB segment.
+- Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
 
 ## v0.3.26
 
