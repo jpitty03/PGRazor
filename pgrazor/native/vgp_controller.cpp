@@ -723,9 +723,11 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
   if(berryPhase){
     int result=pgr_smart_berry_success(rootGet(value),owner);
     rootFree(value);
-    // Berries work on incense encounters; if one is ever refused there, throw without it instead of pausing.
-    const bool incense=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(cur->target),k);})!=nullptr;
-    if(result==PGR_SMART_NOT_SUCCESS&&incense){
+    // The server refused the berry (the encounter moved on, or the game won't take one here): throw
+    // without it. Only a failed read pauses Autopilot; a refusal used to pause catching and spinning
+    // until Autopilot was switched off and on again.
+    if(result==PGR_SMART_NOT_SUCCESS){
+      smartEvent(0,-1,cur->attempts+1);  // berry=-1: refused, throwing without one
       rootFree(cur->promise);rootFree(cur->reflection);cur->berry_done=true;cur->phase=PGR_VGC_PH_SMART_WAIT;
       setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
     }
