@@ -46,6 +46,7 @@ public final class AutoMaxDialog {
         final CheckBox collect = new CheckBox(ui);
         collect.setText("Collect Max Particles"); body.addView(collect);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.MAX);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -53,8 +54,9 @@ public final class AutoMaxDialog {
         final View[] config = {tiers, bosses, maxBattles, minPlayers, travel, distance, station, collect};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoMax.running();
-            status.setText(AutoMax.status());
+            boolean running = AutoMax.running() || multi.running();
+            status.setText(multi.status(AutoMax.status()));
+            multi.refresh(running);
             tiers.setText("Battles: " + AutoMaxPreferences.tierSummary(draft.tierMask));
             bosses.setText("Bosses: " + bossSummary(draft.bosses, names[0]));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
@@ -97,11 +99,11 @@ public final class AutoMaxDialog {
         collect.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.collect = on; apply(activity, draft, update); } });
 
         start.setOnClickListener(v -> {
-            try { AutoMax.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoMax.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoMax.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoMax::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

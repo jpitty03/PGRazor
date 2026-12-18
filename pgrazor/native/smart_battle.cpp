@@ -222,7 +222,7 @@ const Species *species_of(int id,int form){
 }
 Move move_of(int id){auto it=moves.find(id);return it==moves.end()?Move{}:it->second;}
 
-struct ProtoFields {void *k=nullptr;size_t id=0,species=0,hp=0,max_hp=0,move1=0,move2=0,move3=0,iva=0,ivd=0,ivs=0,cpm=0,extra=0,egg=0,fort=0,station=0,display=0;};
+struct ProtoFields {void *k=nullptr;size_t id=0,species=0,hp=0,max_hp=0,move1=0,move2=0,move3=0,iva=0,ivd=0,ivs=0,cpm=0,extra=0,egg=0,fort=0,station=0,display=0,fusion=0;};
 ProtoFields pf;size_t display_form=0,display_align=0;
 void load_proto_fields(){
  if(pf.k)return;
@@ -231,8 +231,16 @@ void load_proto_fields(){
  f.max_hp=off(f.k,"maxStamina_");
  f.iva=off(f.k,"individualAttack_");f.ivd=off(f.k,"individualDefense_");f.ivs=off(f.k,"individualStamina_");f.cpm=off(f.k,"cpMultiplier_");f.extra=off(f.k,"additionalCpMultiplier_");
  f.egg=off(f.k,"isEgg_");f.fort=off(f.k,"deployedFortId_");f.station=off(f.k,"deployedStationId_");f.display=off(f.k,"pokemonDisplay_");
+ // Optional: a game without it just skips the fused-component check.
+ try{f.fusion=off(f.k,"isFusion_");}catch(const Failure&){f.fusion=0;}
  void *d=cls("Holoholo.Rpc","PokemonDisplayProto");display_form=off(d,"Form");display_align=off(d,"Alignment");
  pf=f;
+}
+// Reshiram, Zekrom, Solgaleo or Lunala held inside a fused Kyurem/Necrozma: still listed, but the game
+// refuses it in a party (issue #111).
+bool fused_in(void *p){
+ if(!pf.fusion||!at<bool>(p,pf.fusion))return false;
+ const int32_t s=at<int32_t>(p,pf.species);return s==643||s==644||s==791||s==792;
 }
 bool has_text(void *o,size_t offset){void *s=at<void*>(o,offset);return s&&at<int32_t>(s,0x10)>0;}
 
@@ -293,7 +301,7 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
  struct Rated {void *p;std::vector<double> scores;double best;};
  std::vector<Rated> rated;rated.reserve(all.size());
  for(void *p:all){
-  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p))continue;
+  if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p)||fused_in(p))continue;
   Fighter f;if(!fighter_of(p,f))continue;
   f.hp=pgr_smart_party::selection_hp(at<int32_t>(p,pf.hp),at<int32_t>(p,pf.max_hp),healing);
   Rated r{p,{},0};for(const Foe &e:foes){const double s=matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}

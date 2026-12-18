@@ -819,6 +819,26 @@ static void test_lobby() {
           == LobbyDecision::LeaveUnderMin);
     CHECK(evaluate_lobby_decision(cmd, false, false, 2, deadline_ms + 10, false, 0)
           == LobbyDecision::LeaveUnderMin);
+
+    // Joined with cooldown left: stay only while the countdown outlasts it by the margin.
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, true, 30'000, 10'000)
+          == LobbyDecision::StayReady);
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, true, 13'001, 10'000)
+          == LobbyDecision::StayReady);
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, true, 13'000, 10'000)
+          == LobbyDecision::LeaveCooldown);
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, true, 5'000, 10'000)
+          == LobbyDecision::LeaveCooldown);
+    // No countdown while on cooldown: the start can't be ruled out.
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, false, 0, 1)
+          == LobbyDecision::LeaveCooldown);
+    // Cooldown over: the normal rules apply; a battle that started and a stop still win.
+    CHECK(evaluate_lobby_decision(cmd, false, false, 4, 1000, false, 0, 0)
+          == LobbyDecision::StayReady);
+    CHECK(evaluate_lobby_decision(cmd, false, true, 4, 1000, true, 1'000, 10'000)
+          == LobbyDecision::EnterBattle);
+    CHECK(evaluate_lobby_decision(cmd, true, false, 4, 1000, true, 1'000, 10'000)
+          == LobbyDecision::LeaveStopRequested);
 }
 
 // =====================================================================
