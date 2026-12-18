@@ -260,6 +260,18 @@ public class SettingsBackupRulesTest {
         SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
+        // The seen-task list travels too, so imported picks still show up (issue #117).
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","2")
+            .put("researchCatalog","BONUS_BERRY_EASY\tUse 5 berries\t3 Great Balls\ti\nCHALLENGE_BASE_HATCH_EASY_JUNE23\tHatch an Egg\tEncounter");
+        SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchCatalog","");SettingsBackupRules.validate(v);
+        for(String bad:new String[]{"lower\ta\tb","A\ta","A\ta\tb\nA\tc\td","A\ta\tb\tc\td","A\t"+"x".repeat(161)+"\tb"}){v=valid();v.getJSONObject("settings").put("researchCatalog",bad);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","1");rejects(v);
+        // Autopilot's Highest ball and auto-off timer.
+        for(String ok:new String[]{"1","2","3"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"0","4","x"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",bad);rejects(v);}
+        for(String ok:new String[]{"0","15","30","60","90","120","180","240"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"1","45","300","-15"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",bad);rejects(v);}
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","1");rejects(v);
         // Fast ball follows Quick Catch (autoDismiss) on load, so it is not a backup setting of its own.
         v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);

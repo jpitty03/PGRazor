@@ -309,15 +309,14 @@ export const featureGuides = [
       'Start one timed walk and watch loaded spawns for Galarian birds, with a manual catch handoff.',
     where: 'Settings > Automation > One-shot tasks > Daily Incense Session, or Quick Menu > Automation.',
     steps: [
-      'Activate Daily Adventure Incense yourself in the game before starting this task.',
       'Open Automation, choose Daily Incense Session, and enter a heading from 0 to 359 degrees.',
-      'Press Start to walk in that direction at 10.5 km/h for up to 15 minutes. Stop ends the session.',
+      'Press Start. It uses today\'s Daily Adventure Incense, or picks up the one already running, and walks that way at 10.5 km/h for the time the incense has left. Stop ends the session.',
       'If a Galarian bird is detected, walking and Autopilot stop. The task attempts the normal encounter tap once and requests sound and vibration; catch it manually when the game presents it.',
       'Move the joystick to release the idle-walking hold after the session completes or stops for a bird.',
     ],
     notes: [
       'The live Galarian-bird encounter handoff is not yet verified. Detection covers loaded map objects and cannot guarantee a bird, spawn count, or spawn timing.',
-      'It never activates incense, throws a ball, or uses a Master Ball automatically. An opening request can fail or be refused by the game; open the encounter yourself if needed.',
+      'It uses only the Daily Adventure Incense, never a bag incense, and never throws a ball or uses a Master Ball automatically. An opening request can fail or be refused by the game; open the encounter yourself if needed.',
       'Manual movement or a replacement route takes over; backgrounding or lost account, game, or location readiness ends the session. It does not restart automatically.',
       'The previous speed is restored only while the task still owns the walk and its speed has not been changed. A replacement route and your new speed are preserved.',
     ],
