@@ -69,7 +69,7 @@ public final class LogActivity extends Activity {
         try (RandomAccessFile input = new RandomAccessFile(file,"r")) {
             long start = Math.max(0,input.length()-65536); input.seek(start);
             byte[] bytes = new byte[(int)(input.length()-start)]; input.readFully(bytes);
-            text.setText((start>0 ? "Showing latest 64 KiB. Export saves the current log segment, including retained startup diagnostics.\n" : "") + new String(bytes,StandardCharsets.UTF_8));
+            text.setText((start>0 ? "Showing latest 64 KiB. Export saves this run's whole log.\n" : "") + new String(bytes,StandardCharsets.UTF_8));
         } catch(IOException error) { text.setText("Cannot read log: "+error.getMessage()); }
     }
     protected void onActivityResult(int request,int result,Intent data) {

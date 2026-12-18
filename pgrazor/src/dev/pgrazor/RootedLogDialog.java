@@ -127,7 +127,7 @@ final class RootedLogDialog {
             byte[] bytes = new byte[(int) (input.length() - start)];
             input.readFully(bytes);
             hint.setText((start > 0 ? "Showing the latest 64 KiB. " : "")
-                    + "Save exports the current log segment with retained startup diagnostics to this device. ZIP also includes a single-line settings.json; the settings snapshot excludes login tokens, account data and saved locations.");
+                    + "Save exports this run's whole log to this device. ZIP also includes a single-line settings.json; the settings snapshot excludes login tokens, account data and saved locations.");
             text.setText(new String(bytes, StandardCharsets.UTF_8));
         } catch (IOException error) {
             hint.setText("");
