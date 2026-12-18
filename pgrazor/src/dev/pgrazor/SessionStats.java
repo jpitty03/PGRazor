@@ -77,6 +77,7 @@ public final class SessionStats {
     /** A native "session-stats" event: the counters read just now. */
     static void publish(String detail) {
         double[] values = new double[SessionStatsHistory.READ_COUNT];
+        double catchDust = -1;
         try {
             JSONObject o = new JSONObject(detail);
             if (!o.has("xp")) return;
@@ -87,11 +88,12 @@ public final class SessionStats {
             values[SessionStatsHistory.KM] = o.getDouble("km");
             values[SessionStatsHistory.HATCHED] = o.getDouble("hatched");
             values[SessionStatsHistory.READ_BALANCE] = o.optDouble("dust", -1);
+            catchDust = o.optDouble("catch_dust", -1);
         } catch (Exception malformed) { return; }
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             follow(now);
-            if (!history.record(now, values)) return;
+            if (!history.record(now, values, catchDust)) return;
             if (pendingReset) {
                 resetAt = history.latestTime();
                 resetValues = history.snapshotLatest();
@@ -173,6 +175,14 @@ public final class SessionStats {
             follow(System.currentTimeMillis());
             double[] snap = history.snapshotLatest();
             return snap == null ? -1.0 : snap[SessionStatsHistory.STOPS];
+        }
+    }
+    /** Latest recorded Stardust wallet balance, or -1 before a valid balance reading. */
+    static double latestBalance() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            double[] snap = history.snapshotLatest();
+            return snap == null ? -1.0 : snap[SessionStatsHistory.BALANCE];
         }
     }
     /** Increments whenever the active account's readings change. */

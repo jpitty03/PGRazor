@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.format.DateFormat;
 import android.view.Gravity;
+import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.Button;
@@ -38,7 +39,7 @@ final class ScreenBlankOverlay {
     private LinearLayout content;
     private TextView timeView;
     private TextView dateView;
-    private TextView statsView;
+    private TextView sessionVal, xpVal, dustVal, caughtVal, stopsVal, kmVal;
     private TextView statusView;
     private boolean closed;
     private boolean showing;
@@ -48,6 +49,7 @@ final class ScreenBlankOverlay {
     private long sessionActivatedAtMs;
     private long baselineAtMs;
     private double[] baselineValues;
+    private double baselineDustBalance = -1.0;
     private boolean pendingBaseline;
 
     private final Runnable refreshTick = this::updateDisplayAndSchedule;
@@ -77,6 +79,7 @@ final class ScreenBlankOverlay {
         sessionActivatedAtMs = nowMs;
         baselineAtMs = SessionStats.latestTime();
         baselineValues = SessionStats.snapshotLatest();
+        baselineDustBalance = SessionStats.latestBalance();
         pendingBaseline = (baselineValues == null || baselineAtMs <= 0L);
     }
 
@@ -105,37 +108,52 @@ final class ScreenBlankOverlay {
         center.setPadding(hPad, hPad, hPad, hPad);
 
         TextView time = new TextView(activity);
-        time.setTextColor(0xFFDADADA);
-        time.setTextSize(54);
+        time.setTextColor(0xFFEAEAEA);
+        time.setTextSize(60);
         time.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL));
         time.setFontFeatureSettings("tnum");
         time.setGravity(Gravity.CENTER);
         center.addView(time);
 
         TextView date = new TextView(activity);
-        date.setTextColor(0xFF949494);
-        date.setTextSize(16);
+        date.setTextColor(0xFF8C8C8C);
+        date.setTextSize(15);
         date.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams dateParams = new LinearLayout.LayoutParams(-2, -2);
-        dateParams.topMargin = dp(4);
+        dateParams.topMargin = dp(2);
         center.addView(date, dateParams);
 
-        TextView stats = new TextView(activity);
-        stats.setTextColor(0xFFA0A0A0);
-        stats.setTextSize(13);
-        stats.setFontFeatureSettings("tnum");
-        stats.setLineSpacing(dp(3), 1.0f);
-        stats.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams statsParams = new LinearLayout.LayoutParams(-2, -2);
-        statsParams.topMargin = dp(20);
-        center.addView(stats, statsParams);
+        LinearLayout statsBox = new LinearLayout(activity);
+        statsBox.setOrientation(LinearLayout.VERTICAL);
+        statsBox.setPadding(dp(18), dp(14), dp(18), dp(14));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(Color.BLACK);
+        cardBg.setStroke(Math.max(1, dp(1)), 0x1EFFFFFF);
+        cardBg.setCornerRadius(dp(16));
+        statsBox.setBackground(cardBg);
+        LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(dp(264), -2);
+        boxParams.topMargin = dp(22);
+        center.addView(statsBox, boxParams);
+
+        TextView sVal = statRow(statsBox, "Current session", 0xFFEAEAEA, true, 0);
+        View divider = new View(activity);
+        divider.setBackgroundColor(0x16FFFFFF);
+        LinearLayout.LayoutParams divParams = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1)));
+        divParams.topMargin = dp(8);
+        divParams.bottomMargin = dp(8);
+        statsBox.addView(divider, divParams);
+        TextView xVal = statRow(statsBox, "XP gained", 0xFF5ED6AE, false, 0);
+        TextView dVal = statRow(statsBox, "Stardust gained", 0xFF5ED6AE, false, dp(6));
+        TextView cVal = statRow(statsBox, "Pokémon caught", 0xFFE0E0E0, false, dp(6));
+        TextView pVal = statRow(statsBox, "PokéStops visited", 0xFFE0E0E0, false, dp(6));
+        TextView kVal = statRow(statsBox, "Distance walked", 0xFFE0E0E0, false, dp(6));
 
         TextView status = new TextView(activity);
-        status.setTextColor(0xFF666666);
+        status.setTextColor(0xFF5A5A5A);
         status.setTextSize(12);
         status.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-2, -2);
-        statusParams.topMargin = dp(10);
+        statusParams.topMargin = dp(14);
         center.addView(status, statusParams);
 
         Button returnBtn = new Button(activity);
@@ -143,13 +161,13 @@ final class ScreenBlankOverlay {
         returnBtn.setAllCaps(false);
         returnBtn.setTextSize(14);
         returnBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        returnBtn.setTextColor(0xFFE0E0E0);
-        returnBtn.setMinHeight(dp(48));
-        returnBtn.setPadding(dp(28), dp(12), dp(28), dp(12));
+        returnBtn.setTextColor(0xFFE6E6E6);
+        returnBtn.setMinHeight(dp(46));
+        returnBtn.setPadding(dp(30), dp(10), dp(30), dp(10));
         GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(0x14FFFFFF);
-        btnBg.setStroke(Math.max(1, dp(1)), 0x38FFFFFF);
-        btnBg.setCornerRadius(dp(24));
+        btnBg.setColor(0x0EFFFFFF);
+        btnBg.setStroke(Math.max(1, dp(1)), 0x2EFFFFFF);
+        btnBg.setCornerRadius(dp(23));
         returnBtn.setBackground(btnBg);
         returnBtn.setOnClickListener(v -> {
             Control.setScreenBlankActive(false);
@@ -157,7 +175,7 @@ final class ScreenBlankOverlay {
             if (onReturn != null) onReturn.run();
         });
         LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(-2, -2);
-        btnParams.topMargin = dp(28);
+        btnParams.topMargin = dp(22);
         center.addView(returnBtn, btnParams);
 
         root.addView(center, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
@@ -173,7 +191,12 @@ final class ScreenBlankOverlay {
         this.content = center;
         this.timeView = time;
         this.dateView = date;
-        this.statsView = stats;
+        this.sessionVal = sVal;
+        this.xpVal = xVal;
+        this.dustVal = dVal;
+        this.caughtVal = cVal;
+        this.stopsVal = pVal;
+        this.kmVal = kVal;
         this.statusView = status;
         this.showing = true;
         this.shiftStep = 0;
@@ -184,6 +207,29 @@ final class ScreenBlankOverlay {
         if (window != null) {
             ProximityPocketMode.hideSystemBars(window);
         }
+    }
+
+    private TextView statRow(LinearLayout parent, String label, int valueColor, boolean boldLabel, int topMarginDp) {
+        LinearLayout row = new LinearLayout(activity);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.topMargin = topMarginDp;
+        TextView name = new TextView(activity);
+        name.setText(label);
+        name.setTextSize(13);
+        name.setTextColor(boldLabel ? 0xFFA8A8A8 : 0xFF7A7A7A);
+        if (boldLabel) name.setTypeface(Typeface.DEFAULT_BOLD);
+        row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
+        TextView value = new TextView(activity);
+        value.setTextSize(13);
+        value.setTextColor(valueColor);
+        value.setTypeface(Typeface.DEFAULT_BOLD);
+        value.setFontFeatureSettings("tnum");
+        value.setGravity(Gravity.END);
+        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        parent.addView(row, rowParams);
+        return value;
     }
 
     private void updateDisplayAndSchedule() {
@@ -198,9 +244,7 @@ final class ScreenBlankOverlay {
         if (dateView != null) {
             dateView.setText(new SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(now));
         }
-        if (statsView != null) {
-            statsView.setText(buildSessionStatsText(nowMs));
-        }
+        updateSessionStatsRows(nowMs);
         if (statusView != null) {
             String note = "Game & automation active";
             if (SpinCooldownController.isCoolingDown()) {
@@ -222,42 +266,66 @@ final class ScreenBlankOverlay {
         handler.postDelayed(refreshTick, REFRESH_MS);
     }
 
-    private String buildSessionStatsText(long nowMs) {
+    private void updateSessionStatsRows(long nowMs) {
+        if (sessionVal == null) return;
         String elapsed = formatElapsed(Math.max(0L, nowMs - sessionActivatedAtMs));
+        sessionVal.setText(elapsed);
         if (pendingBaseline) {
             long latestAt = SessionStats.latestTime();
             double[] snap = SessionStats.snapshotLatest();
             if (snap != null && latestAt > 0L) {
                 baselineAtMs = latestAt;
                 baselineValues = snap;
+                baselineDustBalance = SessionStats.latestBalance();
                 pendingBaseline = false;
             }
         }
+        double currentDustBalance = SessionStats.latestBalance();
+        if (baselineDustBalance < 0.0 && currentDustBalance >= 0.0) {
+            baselineDustBalance = currentDustBalance;
+        }
         if (pendingBaseline || baselineValues == null) {
-            return "Black-screen session · " + elapsed + "\nWaiting for next stats reading…";
+            setStatValues("—", "—", "—", "—", "—");
+            return;
         }
         SessionStatsHistory.Change change = SessionStats.since(baselineAtMs, baselineValues);
         if (change == null) {
-            // History reset or account changed; anchor a fresh baseline.
             double[] snap = SessionStats.snapshotLatest();
             long latestAt = SessionStats.latestTime();
             if (snap != null && latestAt > 0L) {
                 baselineAtMs = latestAt;
                 baselineValues = snap;
+                baselineDustBalance = currentDustBalance;
                 change = SessionStats.since(baselineAtMs, baselineValues);
             }
         }
         if (change == null) {
-            return "Black-screen session · " + elapsed + "\n+0 XP · +0 dust\n0 caught · 0 PokéStops · 0.0 km";
+            setStatValues("+0", "+0", "0", "0", "0.0 km");
+            return;
         }
         long xp = Math.max(0L, Math.round(change.get(SessionStatsHistory.XP)));
-        long dust = Math.max(0L, Math.round(change.get(SessionStatsHistory.DUST)));
+        long dustEarned = Math.max(0L, Math.round(change.get(SessionStatsHistory.DUST)));
+        long netDust = (baselineDustBalance >= 0.0 && currentDustBalance >= 0.0)
+                ? Math.max(0L, Math.round(currentDustBalance - baselineDustBalance))
+                : 0L;
+        long dust = Math.max(dustEarned, netDust);
         long caught = Math.max(0L, Math.round(change.get(SessionStatsHistory.CAUGHT)));
         long stops = Math.max(0L, Math.round(change.get(SessionStatsHistory.STOPS)));
         double km = Math.max(0.0, change.get(SessionStatsHistory.KM));
-        return String.format(Locale.US,
-                "Black-screen session · %s\n+%,d XP · +%,d dust\n%,d caught · %,d PokéStops · %.1f km",
-                elapsed, xp, dust, caught, stops, km);
+        setStatValues(
+                String.format(Locale.US, "+%,d", xp),
+                String.format(Locale.US, "+%,d", dust),
+                String.format(Locale.US, "%,d", caught),
+                String.format(Locale.US, "%,d", stops),
+                String.format(Locale.US, "%.1f km", km));
+    }
+
+    private void setStatValues(String xp, String dust, String caught, String stops, String km) {
+        if (xpVal != null) xpVal.setText(xp);
+        if (dustVal != null) dustVal.setText(dust);
+        if (caughtVal != null) caughtVal.setText(caught);
+        if (stopsVal != null) stopsVal.setText(stops);
+        if (kmVal != null) kmVal.setText(km);
     }
 
     private static String formatElapsed(long elapsedMs) {
@@ -278,7 +346,14 @@ final class ScreenBlankOverlay {
         content = null;
         timeView = null;
         dateView = null;
-        statsView = null;
+        sessionVal = null;
+        xpVal = null;
+        dustVal = null;
+        caughtVal = null;
+        stopsVal = null;
+        kmVal = null;
+        baselineValues = null;
+        baselineDustBalance = -1.0;
         statusView = null;
         if (d != null && d.isShowing()) {
             try { d.dismiss(); }

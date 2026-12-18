@@ -25,6 +25,8 @@ public final class SessionStatsHistory {
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
     private double[] latest;
+    private double lastCatchDust = -1;
+    private double pendingCatchDust;
 
     /** Prediction for when rolling 24-hour PokéStop spins will drop to a target count. */
     public static final class SpinRefreshEstimate {
@@ -54,19 +56,45 @@ public final class SessionStatsHistory {
     /** Records a reading taken at {@code now}. A game counter that went down means a reset or another
      *  account, so the history starts again. Returns false for an unusable reading. */
     public synchronized boolean record(long now, double[] reading) {
+        return record(now, reading, -1);
+    }
+    /** Records a reading plus cumulative native catch Stardust so Stardust gains appear immediately even if
+     *  the Storefront balance lags behind catches, while reconciling subsequent balance updates cleanly. */
+    public synchronized boolean record(long now, double[] reading, double catchDust) {
         if (now <= 0 || reading == null || reading.length != READ_COUNT || !(reading[XP] > 0)) return false;
         for (int i = 0; i < READ_COUNT; i++) if (!finite(reading[i]) || reading[i] < (i == READ_BALANCE ? -1 : 0)) return false;
+        double catchDelta = 0;
+        if (finite(catchDust) && catchDust >= 0) {
+            if (catchDust > 0) {
+                catchDelta = (lastCatchDust < 0 || catchDust < lastCatchDust) ? catchDust : (catchDust - lastCatchDust);
+            }
+            lastCatchDust = catchDust;
+        }
         double[] v = new double[COUNT];
         System.arraycopy(reading, 0, v, 0, GAME_COUNTERS);
         double balance = reading[READ_BALANCE] >= 0 ? reading[READ_BALANCE] : -1;
         double[] before = continues(v, now) ? latest : null;
         if (before != null) {
             v[DUST] = before[DUST]; v[DUST_SPENT] = before[DUST_SPENT];
+            double credit = 0;
+            if (catchDelta > 0) {
+                credit += catchDelta;
+                pendingCatchDust += catchDelta;
+            }
             if (balance >= 0 && before[BALANCE] >= 0) {
                 double d = balance - before[BALANCE];
-                if (d > 0) v[DUST] += d; else v[DUST_SPENT] -= d;
+                if (d > 0) {
+                    double matched = Math.min(d, pendingCatchDust);
+                    pendingCatchDust -= matched;
+                    credit += (d - matched);
+                } else {
+                    v[DUST_SPENT] += -d;
+                }
             }
+            v[DUST] += credit;
             if (balance < 0) balance = before[BALANCE];
+        } else {
+            pendingCatchDust = 0;
         }
         v[BALANCE] = balance;
         put(now, v);
@@ -252,7 +280,7 @@ public final class SessionStatsHistory {
     /** Replaces the history with a stored value; anything malformed is skipped. Entries saved before
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
-        samples.clear(); latest = null; latestAt = 0;
+        samples.clear(); latest = null; latestAt = 0; lastCatchDust = -1; pendingCatchDust = 0;
         if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {
             int colon = part.indexOf(':');

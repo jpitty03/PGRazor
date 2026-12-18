@@ -6,6 +6,7 @@
 #include <dlfcn.h>
 #include <time.h>
 #include <unistd.h>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -23,6 +24,7 @@ template<class F>F fn(void *p){require(p,"missing runtime export");return reinte
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 uint64_t owner=0,next_sample=0,services_at=0,sent_at=0;bool busy=false,ready=false;
 std::string sent;
+std::atomic<long long> g_catch_dust{0};
 // A reading every 10 s is two managed calls and a few field reads. The service lookup, which searches the
 // scene, runs once a minute, and an unchanged reading is sent once a minute.
 constexpr uint64_t kSampleMs=10000,kServicesMs=60000,kResendMs=60000,kRetryMs=15000;
@@ -76,6 +78,8 @@ void step(){
  if(!player||now-services_at>=kServicesMs){
   player=resolve("Niantic.Holoholo","IPlayerService");services_at=now;
   try{iap=resolve("Niantic.Holoholo.Storefront","IIapService");}catch(const Failure&){iap.reset();}
+ }else if(!iap){
+  try{iap=resolve("Niantic.Holoholo.Storefront","IIapService");}catch(const Failure&){iap.reset();}
  }
  if(!player)return;
  Root stats(call(player.get(),"get_PlayerStats"));if(!stats)return;  // not loaded yet after sign-in
@@ -95,13 +99,18 @@ void step(){
     void *p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(box);int v=-1;
     if(p)std::memcpy(&v,p,sizeof(v));
     if(v>=0)dust=v;}}}
- catch(const Failure&){}
- char json[256];
- std::snprintf(json,sizeof(json),"{\"xp\":%lld,\"caught\":%d,\"seen\":%d,\"stops\":%d,\"km\":%.3f,\"hatched\":%d,\"dust\":%lld}",xp,caught,seen,stops,double(km),hatched,dust);
+ catch(const Failure&){iap.reset();}
+ const long long catch_dust=g_catch_dust.load(std::memory_order_relaxed);
+ char json[320];
+ std::snprintf(json,sizeof(json),"{\"xp\":%lld,\"caught\":%d,\"seen\":%d,\"stops\":%d,\"km\":%.3f,\"hatched\":%d,\"dust\":%lld,\"catch_dust\":%lld}",xp,caught,seen,stops,double(km),hatched,dust,catch_dust);
  if(sent!=json||now-sent_at>=kResendMs){event(json);sent=json;sent_at=now;}
  next_sample=now+kSampleMs;
 }
 }  // namespace
+
+extern "C" void pgr_session_stats_add_stardust(int32_t amount){
+ if(amount>0&&amount<1000000)g_catch_dust.fetch_add(amount,std::memory_order_relaxed);
+}
 
 void pgr_session_stats_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid)||!metadata)return;
