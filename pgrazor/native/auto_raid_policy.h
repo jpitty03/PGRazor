@@ -655,13 +655,19 @@ inline bool verify_modal_selected_cost(
 
 // Lobby monitoring and bailout policy.
 constexpr int64_t kLobbyCountdownSafetyFloorMs = 5000;
+// The cooldown applies to the battle, not the lobby, so Auto-Raid may join a lobby with up to this much
+// cooldown left. The lobby is left again if its countdown would start the battle before the cooldown ends
+// (with kLobbyCooldownMarginMs to spare, since the cooldown is an estimate and the lobby is polled).
+constexpr int64_t kCooldownJoinGraceMs = 15000;
+constexpr int64_t kLobbyCooldownMarginMs = 3000;
 
 enum class LobbyDecision {
     WaitForPlayers      = 0, // Under min_players, still within wait_seconds and countdown floor
     StayReady           = 1, // current_players >= min_players; wait for battle start
     EnterBattle         = 2, // Battle has started
     LeaveUnderMin       = 3, // Under min_players at wait_seconds deadline or countdown safety floor
-    LeaveStopRequested  = 4  // User requested stop before battle started
+    LeaveStopRequested  = 4, // User requested stop before battle started
+    LeaveCooldown       = 5  // The battle could start before the cooldown ends (or the countdown is unknown)
 };
 
 inline LobbyDecision evaluate_lobby_decision(
@@ -671,12 +677,17 @@ inline LobbyDecision evaluate_lobby_decision(
     int current_players,
     int64_t lobby_elapsed_ms,
     bool has_countdown_ms,
-    int64_t countdown_remaining_ms) {
+    int64_t countdown_remaining_ms,
+    int64_t cooldown_remaining_ms = 0) {
     if (battle_started) {
         return LobbyDecision::EnterBattle;
     }
     if (stop_requested) {
         return LobbyDecision::LeaveStopRequested;
+    }
+    if (cooldown_remaining_ms > 0 &&
+        (!has_countdown_ms || countdown_remaining_ms <= cooldown_remaining_ms + kLobbyCooldownMarginMs)) {
+        return LobbyDecision::LeaveCooldown;
     }
     // If countdown is about to expire and player count dropped below min_players, bail out immediately!
     if (current_players < cmd.min_players) {
