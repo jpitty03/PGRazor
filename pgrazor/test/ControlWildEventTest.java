@@ -15,7 +15,7 @@ public final class ControlWildEventTest {
             dev.pgrazor.events.EventSettings.autoSafari=(mask&2)!=0;
             String[] smart=Control.smartCatchConfig().split(";",-1);
             String[] manual=Control.catchChanceConfig().split("\\|",-1);
-            check(smart.length==20&&smart[0].equals("11")&&smart[1].equals("1")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
+            check(smart.length==21&&smart[0].equals("12")&&smart[20].equals("3")&&smart[1].equals("1")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
             check(smart[14].equals((mask&1)!=0?"1":"0"));
             check(smart[18].equals("1")&&smart[19].equals("1"));
             check(manual.length==14&&manual[0].equals("C9")&&manual[2].equals("0")&&manual[10].equals("0")&&manual[11].equals("0")&&manual[12].equals("0")&&manual[13].equals("1"));
@@ -31,6 +31,8 @@ public final class ControlWildEventTest {
         check(independent[4].equals("0")&&independent[18].equals("1"));
         split.setProperty("smartCatchPremiumRare","false");SmartCatchSettings.read(split);
         check(Control.smartCatchConfig().split(";",-1)[19].equals("0"));
+        split.setProperty("smartCatchMaxBall","2");SmartCatchSettings.read(split);
+        check(Control.smartCatchConfig().split(";",-1)[20].equals("2")); // Highest ball
         SmartCatchSettings.read(new java.util.Properties());
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
