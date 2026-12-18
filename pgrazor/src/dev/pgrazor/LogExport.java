@@ -4,7 +4,12 @@ import android.content.Context;
 import android.net.Uri;
 import java.io.*;
 import java.security.*;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.Properties;
 import java.util.TreeSet;
 import java.util.Map;
@@ -65,14 +70,60 @@ public final class LogExport {
         if(current!=null&&!current.getAbsoluteFile().getParentFile().equals(picked.getAbsoluteFile().getParentFile()))return current;
         return picked;
     }
+    // A run's log is "<start>.txt", then a new "<time>-N.txt" each time a segment reaches 1 MB (Control.event).
+    private static final Pattern SEGMENT=Pattern.compile("\\d{8}-\\d{6}-\\d{3}(?:-(\\d{1,6}))?\\.txt");
+    static int segment(String name){
+        Matcher m=SEGMENT.matcher(name==null?"":name);
+        return !m.matches()?-1:m.group(1)==null?0:Integer.parseInt(m.group(1));
+    }
+    /** The segments of {@code last}'s run still on disk, oldest first: the export used to send only the newest. */
+    static List<File> runSegments(File last){
+        List<File> run=new ArrayList<>();
+        if(last==null)return run;
+        run.add(last);
+        int n=segment(last.getName());
+        File dir=last.getAbsoluteFile().getParentFile();
+        File[] all=dir==null?null:dir.listFiles((d,name)->segment(name)>=0);
+        if(n<=0||all==null)return run;
+        Arrays.sort(all,(a,b)->a.getName().compareTo(b.getName()));  // names start with their time
+        int at=-1;
+        for(int i=0;i<all.length;i++)if(all[i].getName().equals(last.getName()))at=i;
+        // Walk back while each earlier file is the previous segment; a gap (pruned) ends the run.
+        for(int i=at-1;i>=0&&n>0;i--){
+            int s=segment(all[i].getName());
+            if(s!=n-1)break;
+            run.add(all[i]);n=s;
+        }
+        Collections.reverse(run);
+        return run;
+    }
+    /** Writes the run as one log. Later segments repeat startup lines as "[retained-context]"; those are left out. */
+    static void writeRun(List<File> run,OutputStream out) throws IOException {
+        byte[] buffer=new byte[8192];int n;
+        for(int i=0;i<run.size();i++) {
+            File f=run.get(i);
+            if(i==0) {
+                try(InputStream in=new FileInputStream(f)){while((n=in.read(buffer))!=-1)out.write(buffer,0,n);}
+                continue;
+            }
+            out.write(("[log-segment] "+f.getName()+"\n").getBytes(StandardCharsets.UTF_8));
+            try(BufferedReader in=new BufferedReader(new InputStreamReader(new FileInputStream(f),StandardCharsets.UTF_8))) {
+                String line;
+                while((line=in.readLine())!=null)if(!line.startsWith("[retained-context] "))out.write((line+"\n").getBytes(StandardCharsets.UTF_8));
+            }
+        }
+    }
+    interface Body { void write(OutputStream out) throws IOException; }
     static void bundle(InputStream log,String logName,byte[] settings,OutputStream destination) throws IOException {
+        bundle(out->{byte[] buffer=new byte[8192];int n;while((n=log.read(buffer))!=-1)out.write(buffer,0,n);},logName,settings,destination);
+    }
+    static void bundle(Body log,String logName,byte[] settings,OutputStream destination) throws IOException {
         // The caller owns the provider stream; close the compressor without closing that stream.
         try(ZipOutputStream zip=new ZipOutputStream(new FilterOutputStream(destination) {
             @Override public void close()throws IOException{flush();}
         })) {
             zip.putNextEntry(new ZipEntry(logName));
-            byte[] buffer=new byte[8192];int n;
-            while((n=log.read(buffer))!=-1)zip.write(buffer,0,n);
+            log.write(zip);
             zip.closeEntry();zip.putNextEntry(new ZipEntry("settings.json"));
             zip.write(settings);zip.closeEntry();zip.finish();zip.flush();
         }
@@ -85,15 +136,13 @@ public final class LogExport {
             MessageDigest checked=MessageDigest.getInstance("SHA-256");
             long count=0,verified=0;
             Control.event("export-start",uri.toString());
-            try(InputStream in=new FileInputStream(file); OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")) {
+            List<File> run=runSegments(file);
+            try(OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")) {
                 if(out==null) throw new IOException("Document provider returned no output stream");
                 // Digest the actual archive bytes, including the ZIP directory, before read-back verification.
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(in,file.getName(),settings,counted);
-                else {
-                    byte[] buffer=new byte[8192]; int n;
-                    while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
-                }
+                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted);
+                else writeRun(run,counted);
                 count=counted.count;
                 out.flush();
             }
@@ -122,7 +171,9 @@ public final class LogExport {
         File dir=context.getExternalFilesDir("pgrazor-logs");
         if(dir==null) dir=new File(context.getFilesDir(),"pgrazor-logs/exports");
         if(!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create export folder");
-        String name=includeSettings?file.getName().replaceFirst("\\.txt$","")+".zip":file.getName();
+        // Named after the run's first segment still on disk: the whole run is in it.
+        String first=runSegments(file).get(0).getName();
+        String name=includeSettings?first.replaceFirst("\\.txt$","")+".zip":first;
         File dest=new File(dir,name),temp=new File(dir,name+".tmp");
         try {
             byte[] settings=includeSettings?settingsJson(Control.diagnosticSettings(),Control.engine.speedKmh,preferenceGroups(context)):null;
@@ -130,13 +181,11 @@ public final class LogExport {
             MessageDigest checked=MessageDigest.getInstance("SHA-256");
             long count=0,verified=0;
             Control.event("export-start",dest.getAbsolutePath());
-            try(InputStream in=new FileInputStream(file); OutputStream out=new FileOutputStream(temp)) {
+            List<File> run=runSegments(file);
+            try(OutputStream out=new FileOutputStream(temp)) {
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(in,file.getName(),settings,counted);
-                else {
-                    byte[] buffer=new byte[8192]; int n;
-                    while((n=in.read(buffer))!=-1)counted.write(buffer,0,n);
-                }
+                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted);
+                else writeRun(run,counted);
                 count=counted.count;
                 out.flush();
             }
