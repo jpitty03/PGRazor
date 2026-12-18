@@ -182,7 +182,13 @@ public final class AutomationPanel {
 
     /** The status overlay's tap: the dialog of the automation it is showing, else this panel. */
     public static void showRunning(Activity activity) {
-        if (Trade.overlayVisible()) TradeDialog.show(activity);
+        MultiAccount.Kind multi = MultiAccount.overlayVisible() ? MultiAccount.kind() : null;
+        if (multi == MultiAccount.Kind.RAID) AutoRaidDialog.show(activity);
+        else if (multi == MultiAccount.Kind.GYM) AutoGymDialog.show(activity);
+        else if (multi == MultiAccount.Kind.ROCKET) AutoRocketDialog.show(activity);
+        else if (multi == MultiAccount.Kind.MAX) AutoMaxDialog.show(activity);
+        else if (multi == MultiAccount.Kind.DAILIES) EzDailiesDialog.show(activity);
+        else if (Trade.overlayVisible()) TradeDialog.show(activity);
         else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);
@@ -194,22 +200,25 @@ public final class AutomationPanel {
         else show(activity);
     }
 
+    // While the incense is being started the walk isn't running yet: show the step's own progress.
+    private static String incenseStatus() {
+        return EzDailies.running() && !OneShotAutomation.incenseRunning() ? EzDailies.status() : OneShotAutomation.incenseStatus();
+    }
+
     public static void showIncense(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
-        description.setText("Activate Daily Adventure Incense in the game first. This steers a straight line at 10.5 km/h "
-            + "for up to 15 minutes, or 30 when an event doubles the incense. Stop any time. "
-            + "Galarian birds open automatically for you to handle. Walking and Autopilot stop. Move the joystick to resume idle walking.");
+        description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
+            + "at 10.5 km/h until it ends. Galarian birds open for you to handle. Walking and Autopilot stop.");
         body.addView(description);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);
         headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
         body.addView(headingInput);
-        CheckBox longSession = new CheckBox(ui); longSession.setText("30-minute session"); body.addView(longSession);
-        TextView status = new TextView(ui); status.setText(OneShotAutomation.incenseStatus()); body.addView(status);
+        TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -217,21 +226,22 @@ public final class AutomationPanel {
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
-            boolean running = OneShotAutomation.incenseRunning();
-            SettingsUi.enabled(headingInput, !running); longSession.setEnabled(!running);
+            boolean running = OneShotAutomation.incenseRunning() || EzDailies.running();
+            SettingsUi.enabled(headingInput, !running);
             start.setEnabled(!running); stop.setEnabled(running||OneShotAutomation.idleBlocked());
-            status.setText(OneShotAutomation.incenseStatus());
+            status.setText(incenseStatus());
         };
         Runnable refresh = new Runnable() { public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } } };
         start.setOnClickListener(v -> {
             int heading;
             try { heading = parseHeading(headingInput.getText().toString()); }
             catch (IllegalArgumentException invalid) { headingInput.setError(invalid.getMessage()); return; }
-            try { OneShotAutomation.startIncense(heading, longSession.isChecked() ? 30 : 15); }
+            // Starts the incense, or picks up the one running, and walks for the time it has left (EZ Dailies' step).
+            try { EzDailies.startIncense(heading); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { OneShotAutomation.stopIncense(); update.run(); });
+        stop.setOnClickListener(v -> { EzDailies.stop(); OneShotAutomation.stopIncense(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);

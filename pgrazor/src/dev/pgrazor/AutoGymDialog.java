@@ -50,6 +50,7 @@ public final class AutoGymDialog {
         final CheckBox feed = new CheckBox(ui);
         feed.setText("Feed berries to your defenders"); body.addView(feed);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.GYM);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -57,8 +58,9 @@ public final class AutoGymDialog {
         final View[] config = {area, travel, maxGyms, deploy, tag, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoGym.running();
-            status.setText(AutoGym.status());
+            boolean running = AutoGym.running() || multi.running();
+            status.setText(multi.status(AutoGym.status()));
+            multi.refresh(running);
             area.setText("Area: " + AutoGymPreferences.radiusSummary(draft.radiusM));
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
             maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
@@ -90,11 +92,11 @@ public final class AutoGymDialog {
         fallback.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { GymAutomationSettings.setFallback(on); update.run(); } });
 
         start.setOnClickListener(v -> {
-            try { AutoGym.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoGym.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoGym.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoGym::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

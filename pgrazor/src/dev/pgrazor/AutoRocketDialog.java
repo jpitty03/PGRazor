@@ -50,13 +50,15 @@ public final class AutoRocketDialog {
         note.setText("Leaders need an equipped Rocket Radar. Giovanni is never battled automatically.");
         body.addView(note);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.ROCKET);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
         final Runnable update = () -> {
-            boolean running = AutoRocket.running();
-            status.setText(AutoRocket.status());
+            boolean running = AutoRocket.running() || multi.running();
+            status.setText(multi.status(AutoRocket.status()));
+            multi.refresh(running);
             targets.setText("Battle: " + AutoRocketPreferences.TARGET_LABELS[draft.targets]);
             grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
@@ -95,11 +97,11 @@ public final class AutoRocketDialog {
         }, i -> { draft.useTransferRules = i == 1; apply(activity, draft, update); }));
 
         start.setOnClickListener(v -> {
-            try { AutoRocket.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRocket.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoRocket.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoRocket::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

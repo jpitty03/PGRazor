@@ -69,6 +69,7 @@ public final class EzDailiesDialog {
         }
 
         TextView status = new TextView(ui); status.setPadding(0, Theme.dp(ui, 8), 0, 0); body.addView(status);
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.DAILIES);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -77,7 +78,8 @@ public final class EzDailiesDialog {
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
-            boolean busy = EzDailies.running();
+            boolean busy = EzDailies.running() || multi.running();
+            multi.refresh(busy);
             for (EzDailies.Step step : steps) {
                 SettingsUi.enabled(boxes[step.ordinal()], !busy);
                 String result = EzDailies.result(step);
@@ -85,7 +87,7 @@ public final class EzDailiesDialog {
             }
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
             start.setEnabled(!busy); stop.setEnabled(busy);
-            status.setText(EzDailies.status());
+            status.setText(multi.status(EzDailies.status()));
         };
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } }
@@ -93,11 +95,15 @@ public final class EzDailiesDialog {
         start.setOnClickListener(v -> {
             int mask = 0;
             for (EzDailies.Step step : steps) if (boxes[step.ordinal()].isChecked()) mask |= 1 << step.ordinal();
-            try { EzDailies.start(mask); }
+            final int steps0 = mask;
+            try {
+                if ((mask & EzDailies.ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
+                multi.start(MultiAccount.dailies(mask), () -> EzDailies.start(steps0));
+            }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { EzDailies.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(EzDailies::stop); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);

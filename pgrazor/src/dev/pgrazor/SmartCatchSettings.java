@@ -42,6 +42,7 @@ public final class SmartCatchSettings {
     static boolean backgroundOnly(){return preferences.backgroundOnly();}
     static boolean premiumIv(){return preferences.premiumIv();}
     static boolean premiumRare(){return preferences.premiumRare();}
+    static int maxBall(){return preferences.maxBall();}
     static String candySpecies(){return preferences.candySpecies();}
     static void setCandySpecies(String value){set("CandySpecies",value);}
     static String catchSpecies(){return preferences.catchSpecies();}
@@ -131,6 +132,9 @@ public final class SmartCatchSettings {
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
         TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. High CP/level targets use Ultra Balls; 0 turns a threshold off.");options.addView(description);
         TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
+        // Issue: running out of the standard ball moved on to Ultra Balls. This caps it; Ultra rules below still apply.
+        row(activity,options,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});
+        TextView maxHelp=new TextView(ui);maxHelp.setText("Never uses a better ball, except for the Ultra Ball rules below.");options.addView(maxHelp);
         CheckBox auto=new CheckBox(ui);auto.setText("Ball by catch chance");auto.setChecked(preferences.autoBall());options.addView(auto);
         TextView autoTarget=button(options,"Catch chance target: "+preferences.autoBallTarget()+"%");
         TextView autoHelp=new TextView(ui);autoHelp.setText("Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used.");options.addView(autoHelp);

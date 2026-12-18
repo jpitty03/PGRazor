@@ -59,6 +59,28 @@ public final class VgpControllerTest {
         Control.setVgpEnabled(true);
         check(Control.vgpEnabled(),"Manual re-enable after cooldown clears");
 
+        // Auto-off timer: a new length restarts a running countdown; at the end Autopilot goes off once,
+        // with a reason, and it does not come back by itself.
+        Control.setVgpTimerMinutes(15);
+        check(Control.vgpTimerMinutes()==15&&Control.vgpEnabled(),"Timer set while on");
+        Control.setVgpStatus("Ready");
+        check(Control.vgpStatus().equals("Ready · off in 15 min"),"Timer shown: "+Control.vgpStatus());
+        android.os.SystemClock.now+=14*60000L;
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready · off in 1 min"),"Still on before the end: "+Control.vgpStatus());
+        android.os.SystemClock.now+=60000L;
+        check(!Control.vgpEnabled(),"Timer ended switches Autopilot off");
+        check(Control.vgpStatus().equals("Timer ended; tap Autopilot to start")&&Control.vgpStatusNeedsAttention(),"Timer reason shown");
+        check(logged("vgp-timer","Autopilot switched off; timer ended"),"Timer trip logged");
+        android.os.SystemClock.now+=60*60000L;
+        check(!Control.vgpEnabled(),"No auto-resume after the timer");
+        Control.setVgpEnabled(true);
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready · off in 15 min"),"Turning on restarts the timer: "+Control.vgpStatus());
+        Control.setVgpTimerMinutes(7);
+        check(Control.vgpTimerMinutes()==15,"Unlisted length refused");
+        Control.setVgpTimerMinutes(0);
+        android.os.SystemClock.now+=60*60000L;
+        check(Control.vgpEnabled()&&Control.vgpStatus().equals("Ready"),"Timer off keeps Autopilot on");
+
         // Enable is refused while a cooldown is live and the guard is armed.
         Control.setVgpEnabled(false);
         check(!Control.vgpEnabled(),"Explicit off");

@@ -6,6 +6,7 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
+import android.text.format.DateUtils;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -20,12 +21,13 @@ import java.util.Locale;
 
 /**
  * The Session stats card under the coordinates on the Settings home page. Collapsed it shows the last
- * hour's XP and catches; tapped open it shows a card for the last hour and one for the last 24 hours,
- * switched by a swipe or a tap with a sliding transition.
+ * hour's XP and catches; tapped open it shows cards for the last hour, 24 hours and 7 days, switched by
+ * a swipe or a tap with a sliding transition. The history keeps 7 days (see SessionStatsHistory).
  */
 final class SessionStatsCard {
-    private static final long[] WINDOWS = {SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS};
-    private static final String[] TITLES = {"Last hour", "Last 24 hours"};
+    private static final long[] WINDOWS = {SessionStatsHistory.HOUR_MS, SessionStatsHistory.DAY_MS, SessionStatsHistory.WEEK_MS};
+    private static final String[] TITLES = {"Last hour", "Last 24 hours", "Last 7 days"};
+    private static final int PAGES = WINDOWS.length;
     private static final int[] TILES = {SessionStatsHistory.XP, SessionStatsHistory.DUST, SessionStatsHistory.CAUGHT,
         SessionStatsHistory.SEEN, SessionStatsHistory.STOPS, SessionStatsHistory.KM, SessionStatsHistory.HATCHED};
     private static final String[] LABELS = {"XP", "stardust gained", "caught", "seen", "PokéStops", "walked", "hatched"};
@@ -38,8 +40,8 @@ final class SessionStatsCard {
     private final TextView title, summary;
     private final View chevron;
     private final FrameLayout pager;
-    private final Page[] pages = new Page[2];
-    private final View[] dots = new View[2];
+    private final Page[] pages = new Page[PAGES];
+    private final View[] dots = new View[PAGES];
     private long refreshedAt;
     private boolean animating;
 
@@ -100,14 +102,14 @@ final class SessionStatsCard {
         body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), 0, dp(14), dp(12));
         pager = new FrameLayout(activity); pager.setClipChildren(true);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < PAGES; i++) {
             pages[i] = new Page(TITLES[i]);
             pager.addView(pages[i].view, new FrameLayout.LayoutParams(-1, -2));
             pages[i].view.setVisibility(i == page ? View.VISIBLE : View.INVISIBLE);
         }
         body.addView(pager);
         LinearLayout dotRow = new LinearLayout(activity); dotRow.setGravity(Gravity.CENTER);
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < PAGES; i++) {
             final int target = i;
             dots[i] = new View(activity);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(dp(6), dp(6)); dp.leftMargin = dp(4); dp.rightMargin = dp(4);
@@ -118,10 +120,10 @@ final class SessionStatsCard {
         body.addView(dotRow, dr);
         GestureDetector swipe = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
-            @Override public boolean onSingleTapUp(MotionEvent e) { show(1 - page); return true; }
+            @Override public boolean onSingleTapUp(MotionEvent e) { show((page + 1) % PAGES); return true; }
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
                 if (Math.abs(vx) < Math.abs(vy) || Math.abs(vx) < dp(300)) return false;
-                show(vx < 0 ? Math.min(1, page + 1) : Math.max(0, page - 1));
+                show(vx < 0 ? Math.min(PAGES - 1, page + 1) : Math.max(0, page - 1));
                 return true;
             }
         });
@@ -179,7 +181,7 @@ final class SessionStatsCard {
             .withEndAction(() -> animating = false).start();
     }
     private void updateDots() {
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < PAGES; i++) {
             dots[i].setBackground(SettingsUi.rounded(activity, i == page ? Theme.accent() : Theme.border(), 3));
         }
     }
@@ -197,7 +199,7 @@ final class SessionStatsCard {
                 (long) hour.get(SessionStatsHistory.XP), (long) hour.get(SessionStatsHistory.DUST)));
         }
         if (!expanded && !now) return;
-        for (int p = 0; p < 2; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p]);
+        for (int p = 0; p < PAGES; p++) fill(pages[p], p == 0 ? hour : SessionStats.change(WINDOWS[p]), WINDOWS[p]);
     }
     private void fill(Page p, SessionStatsHistory.Change c, long window) {
         if (c == null) {
@@ -214,12 +216,16 @@ final class SessionStatsCard {
         p.values[4].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.STOPS)));
         p.values[5].setText(String.format(Locale.US, "%.1f km", c.get(SessionStatsHistory.KM)));
         p.values[6].setText(String.format(Locale.US, "%,d", (long) c.get(SessionStatsHistory.HATCHED)));
-        // A history shorter than the window says since when it counts.
+        // A history shorter than the window says since when it counts: the time today, else the day.
         if (c.coveredMs + 120_000 < window) {
-            Date since = new Date(c.updatedAt - c.coveredMs);
-            p.note.setText("since " + DateFormat.getTimeFormat(activity).format(since));
+            long since = c.updatedAt - c.coveredMs;
+            p.note.setText("since " + (c.coveredMs < 20 * SessionStatsHistory.HOUR_MS
+                ? DateFormat.getTimeFormat(activity).format(new Date(since))
+                : DateUtils.formatDateTime(activity, since, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_WEEKDAY)));
         } else if (window == SessionStatsHistory.DAY_MS && xp > 0) {
             p.note.setText(String.format(Locale.US, "%,d XP / h", Math.round(xp / 24)));
+        } else if (window == SessionStatsHistory.WEEK_MS && xp > 0) {
+            p.note.setText(String.format(Locale.US, "%,d XP / day", Math.round(xp / 7)));
         } else {
             p.note.setText("rolling");
         }
