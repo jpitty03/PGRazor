@@ -410,6 +410,21 @@ class FeedTests(unittest.TestCase):
                          [['123', 25, 0, 40.0, -74.0, NOW + 600_000, 500, 20]])
         self.assertEqual(feed.normalize_webhook('poracle', poracle, NOW),
                          [['456', 1, 0, 41.0, -73.0, NOW + 600_000, 100, 10]])
+        for bad in ({"individual_attack": 15.8}, {"individual_attack": "inf"}, {"pokemon_id": "NaN"},
+                    {"pokemon_id": 25.1}, {"latitude": 10 ** 400}, {"encounter_id": "bad"}):
+            self.assertEqual(feed.normalize_webhook("golbat", dict(golbat["message"], **bad), NOW), [])
+        no_id = dict(golbat["message"], level=20.5)
+        del no_id["encounter_id"]
+        spot = feed.normalize_webhook("golbat", no_id, NOW)[0]
+        self.assertTrue(feed.valid_spot(spot, NOW))
+        self.assertEqual(spot[-1], 20.5)
+        self.assertEqual(feed.normalize_webhook("golbat", dict(no_id, cp=510), NOW)[0][0], spot[0])
+        source = feed.Scheduled("golbat", feed.WebhookSource, 1)
+        source.rows = [spot] + feed.normalize_webhook("golbat", poracle, NOW)
+        rows, spots, counts = feed.merge([source], NOW)
+        self.assertEqual((len(rows), spots, counts["golbat"]["active"]), (1, [spot], 2))
+        source.rows += feed.normalize_webhook("golbat", golbat, NOW)
+        self.assertEqual(feed.merge([source], NOW)[1], [])
         not_hundo = json.loads(json.dumps(golbat))
         not_hundo['message']['individual_attack'] = 14
         self.assertEqual(feed.normalize_webhook('golbat', not_hundo, NOW), [])

@@ -32,7 +32,6 @@ are kept; everything else in LivePokeMap's response (forts, stations, other fiel
 """
 import json
 import argparse
-import hashlib
 import hmac
 import http.server
 import math
@@ -565,18 +564,16 @@ def _number(value, default=0.0):
     if isinstance(value, bool) or value is None:
         return default
     try:
-        return float(value)
-    except (TypeError, ValueError):
+        number = float(value)
+        return number if math.isfinite(number) else default
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
 def _iv(message, *names):
     for name in names:
-        if name in message and message[name] is not None:
-            try:
-                return int(float(message[name]))
-            except (TypeError, ValueError):
-                return None
+        if name in message:
+            return _number(message[name], -1)
     return None
 
 
@@ -584,7 +581,7 @@ def _timestamp_ms(value, now_ms):
     if value is None:
         return 0
     if isinstance(value, (int, float)) and not isinstance(value, bool):
-        number = float(value)
+        number = _number(value)
     else:
         text = str(value).strip()
         try:
@@ -607,13 +604,16 @@ def normalize_webhook(source, payload, now_ms):
     message = _webhook_message(payload)
     if message is None:
         return []
-    dex = int(_number(message.get("pokemon_id", message.get("dex", message.get("pokemon"))), 0))
+    dex = _number(message.get("pokemon_id", message.get("dex", message.get("pokemon"))))
+    if dex <= 0 or not dex.is_integer():
+        return []
+    dex = int(dex)
     lat = _number(message.get("latitude", message.get("lat")), 999)
     lon = _number(message.get("longitude", message.get("lon", message.get("lng"))), 999)
     atk = _iv(message, "individual_attack", "atk_iv", "attack_iv")
     defense = _iv(message, "individual_defense", "def_iv", "defense_iv")
     stamina = _iv(message, "individual_stamina", "sta_iv", "stamina_iv")
-    if atk is None and defense is None and stamina is None and _number(message.get("iv"), 0) >= 100:
+    if atk is None and defense is None and stamina is None and _number(message.get("iv"), 0) == 100:
         atk = defense = stamina = 15
     if (atk, defense, stamina) != (15, 15, 15):
         return []
@@ -621,18 +621,21 @@ def normalize_webhook(source, payload, now_ms):
         message.get("disappearTime", message.get("despawnTime")))), now_ms)
     if despawn <= 0:
         return []
-    encounter = unsigned_id(message.get("encounter_id", message.get("encounterId")))
-    if encounter is None:
-        raw = json.dumps(message, sort_keys=True, separators=(",", ":"), default=str)
-        encounter = str(int(hashlib.sha1((source + raw).encode("utf-8")).hexdigest()[:15], 16))
-    row = [encounter, dex, int(_number(message.get("form", message.get("pokemon_form")), 0)),
-           round(lat, 6), round(lon, 6), despawn, int(_number(message.get("cp"), 0)),
-           int(_number(message.get("level"), 0))]
-    return [row] if valid_row(row, now_ms) else []
+    raw_id = message.get("encounter_id", message.get("encounterId"))
+    encounter = unsigned_id(raw_id)
+    if raw_id is not None and encounter is None:
+        return []
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        return []
+    row = [encounter or spot_key(dex, lat, lon, despawn), dex, int(_number(message.get("form", message.get("pokemon_form")), 0)),
+           round(lat, 6), round(lon, 6), despawn, int(_number(message.get("cp"), 0)), _number(message.get("level"), 0)]
+    return [row] if valid_row(row, now_ms) or valid_spot(row, now_ms) else []
 
 
 class WebhookSource:
     """A small threaded HTTP listener that keeps the newest normalized hundo events in memory."""
+
+    mixed_spots = True
 
     def __init__(self, source, listen="127.0.0.1", port=8080, path="/webhook", token=""):
         self.source = source
@@ -644,6 +647,8 @@ class WebhookSource:
         outer = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
+            timeout = TIMEOUT_S
+
             def log_message(self, fmt, *args):
                 pass
 
@@ -679,13 +684,19 @@ class WebhookSource:
                 except ValueError:
                     self.reply(400, {"error": "bad content length"})
                     return
+                if "Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1:
+                    self.reply(400, {"error": "invalid request framing"})
+                    return
                 if length <= 0 or length > 1_048_576:
                     self.reply(413, {"error": "payload must be 1 byte to 1 MiB"})
                     return
                 try:
-                    payload = json.loads(self.rfile.read(length).decode("utf-8"))
+                    raw = self.rfile.read(length)
+                    if len(raw) != length:
+                        raise ValueError("short body")
+                    payload = json.loads(raw.decode("utf-8"))
                     rows = normalize_webhook(outer.source, payload, int(time.time() * 1000))
-                except (ValueError, UnicodeDecodeError, TypeError):
+                except (ValueError, TypeError, RecursionError, OverflowError, OSError):
                     self.reply(400, {"error": "invalid webhook JSON"})
                     return
                 outer.add(rows)
@@ -707,7 +718,7 @@ class WebhookSource:
     def snapshot(self):
         now_ms = int(time.time() * 1000)
         with self.lock:
-            rows = [row for row in self.rows.values() if valid_row(row, now_ms)]
+            rows = [row for row in self.rows.values() if valid_row(row, now_ms) or valid_spot(row, now_ms)]
             self.rows = {row[0]: row for row in rows}
         return rows
 
@@ -761,7 +772,7 @@ def merge(sources, now_ms):
     for row in rows.values():
         near.setdefault((round(row[3], 2), round(row[4], 2)), []).append(row)
     for source in sources:
-        if not getattr(source.collector, "spots", False):
+        if not (getattr(source.collector, "spots", False) or getattr(source.collector, "mixed_spots", False)):
             continue
         active = [row for row in source.rows if valid_spot(row, now_ms)]
         unique = 0
@@ -774,7 +785,9 @@ def merge(sources, now_ms):
             spots.append(row)
             near.setdefault(cell, []).append(row)
             unique += 1
-        counts[source.name] = {"active": len(active), "unique": unique, "status": source.status}
+        count = counts.setdefault(source.name, {"active": 0, "unique": 0, "status": source.status})
+        count["active"] += len(active)
+        count["unique"] += unique
     return list(rows.values()), spots, counts
 
 
