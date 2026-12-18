@@ -112,6 +112,8 @@ enum PgrSmartStatus {
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
 //   "11;enabled;ball;<berry ids>;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv;premiumRare"
+// Version 12 adds maxBall (1..3): the best ball an ordinary catch falls back to or auto-picks; rule-chosen
+// Ultra Balls are exempt. Older versions use 3 (any ball).
 // Version 11 adds premiumRare (legendary, mythical and Ultra Beast species); version 10 omits it (off).
 // <berry ids> is an ordered, comma-separated list of up to three unique berries (empty is Off).
 // Versions 1-9 have one berry number (0 is Off) in place of the list.
@@ -145,6 +147,7 @@ struct PgrSmartSettings {
   int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
   int32_t  premium_iv;     // version 9: IV>=90% -> Ultra + Golden Razz, independent of shiny
   int32_t  premium_rare;   // version 11: legendary, mythical and Ultra Beast species -> Ultra + Golden Razz
+  int32_t  max_ball;       // version 12: 1..3, highest ball for an ordinary catch (default 3)
 };
 
 // Legendary, mythical and Ultra Beast National Dex numbers (regional forms share their species number, so the
@@ -302,6 +305,9 @@ int pgr_smart_parse_settings(const char *text, size_t len, PgrSmartSettings *out
 // Throw variety: the grade for one throw, at even odds, from Excellent & Great (variety 1); Excellent,
 // Great & Nice (2); or those and a plain throw (3). random is any uniform 32-bit value.
 int pgr_smart_variety_grade(int variety, uint32_t random);
+// Pure. The highest ball plan() may fall back to or auto-pick for this catch: max_ball, raised to the
+// planned ball (a rule's Ultra Ball, or the standard ball when not picking by catch chance).
+int pgr_smart_ball_cap(const PgrSmartSettings *s, int planned);
 
 // Pure decision precedence over the extracted encounter stats. With auto_ball the standard ball is
 // replaced by a Poke Ball, which plan() then raises to the target; the Ultra Ball rules still apply. iv_sum is attack+defense+stamina (0..45),
