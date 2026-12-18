@@ -46,6 +46,12 @@ final class NearbyItem {
         long stationEnd;
         /** Kecleon expiry reported by a feed (epoch ms); 0 = none reported. */
         long kecleonUntil;
+        String kecleonSourceId = "";
+
+        String stopId() {
+            String key = kecleonSourceId.isEmpty() ? id : kecleonSourceId;
+            return key.startsWith("stop:") ? key.substring(5) : key;
+        }
 
         Fort(Type type, double lat, double lon, String source) {
             this.type = type; this.lat = lat; this.lon = lon;
@@ -58,7 +64,7 @@ final class NearbyItem {
             f.raidTier = raidTier; f.raidEggFlag = raidEggFlag; f.raidBoss = raidBoss; f.raidStart = raidStart; f.raidEnd = raidEnd;
             f.incident = incident; f.incidentEnd = incidentEnd; f.rocketType = rocketType;
             f.battleLevel = battleLevel; f.stationBoss = stationBoss; f.stationEnd = stationEnd;
-            f.kecleonUntil = kecleonUntil;
+            f.kecleonUntil = kecleonUntil; f.kecleonSourceId = kecleonSourceId;
             return f;
         }
 
@@ -124,7 +130,8 @@ final class NearbyItem {
             List<NearbyItem> fresh = new ArrayList<>();
             for (NearbyItem item : items) {
                 if (item.fort == null || !item.fort.kecleonActive(now)) continue;
-                String key = item.fort.id + "|" + item.fort.kecleonUntil;
+                String id = item.fort.stopId();
+                String key = (id.isEmpty() ? "pos:" + item.lat + "," + item.lon : "id:" + id) + "|" + item.fort.kecleonUntil;
                 if (seen.containsKey(key)) continue;
                 if (seen.size() >= 4096) seen.remove(seen.keySet().iterator().next());
                 seen.put(key, Boolean.TRUE);

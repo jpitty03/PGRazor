@@ -48,6 +48,7 @@ public final class NearbyTest {
         fixtures();
         iflow();
         combined();
+        kecleonStops();
         controller();
         System.out.println("NearbyTest: " + checks + " checks passed");
     }
@@ -251,6 +252,37 @@ public final class NearbyTest {
         NearbyItem.Fort f = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, at[0], at[1], feed);
         f.raidTier = "5"; f.raidStart = start; f.raidEnd = end; f.raidBoss = boss; f.raidEggFlag = boss == 0; f.name = feed + " gym";
         return f;
+    }
+
+    static void kecleonStops() throws Exception {
+        long now = 1_800_000_000_000L, end = now + 300_000;
+        double[] near = at(0, 5);
+        JSONArray reports = new JSONArray();
+        reports.put(new JSONObject().put("fort_id", "a").put("fort_type", "POKESTOP").put("lat", LAT).put("lon", LON)
+            .put("has_kecleon", true).put("kecleon_expire_ms", end));
+        LiveFeedData.Snapshot raw = LiveFeedData.parse(new JSONObject().put("data", new JSONObject().put("forts", reports)), now);
+        NearbyData.ProviderSnapshot feed = NearbyLivePokeMap.convert(raw, 1, now, LAT, LON, 1);
+        NearbyItem.Fort stop = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, LAT, LON, NearbyItem.GAME);
+        stop.id = "a"; stop.incident = 2; stop.incidentEnd = end;
+        List<NearbyItem.Fort> merged = NearbyCombiner.places(Arrays.asList(stop), Arrays.asList(feed), now);
+        check(merged.size() == 1 && merged.get(0).kecleonUntil == end, "Loaded stop keeps feed Kecleon expiry");
+        check(stop.kecleonUntil == 0 && merged.get(0).incident == 2, "Game input and invasion preserved");
+        NearbyItem.KecleonSeen seen = new NearbyItem.KecleonSeen();
+        check(seen.fresh(Arrays.asList(NearbyItem.place(feed.forts.get(0), now)), now).size() == 1, "Feed alerts once");
+        check(seen.fresh(Arrays.asList(NearbyItem.place(merged.get(0), now)), now).isEmpty(), "Loading a stop never repeats an alert");
+        check(!merged.get(0).kecleonActive(end), "Merged report expires");
+        stop.id = "b";
+        merged = NearbyCombiner.places(Arrays.asList(stop), Arrays.asList(feed), now);
+        check(merged.size() == 2 && !merged.get(0).kecleonActive(now) && merged.get(1).kecleonActive(now), "Different stop IDs stay separate");
+        stop.id = "";
+        merged = NearbyCombiner.places(Arrays.asList(stop), Arrays.asList(feed), now);
+        check(merged.size() == 1 && merged.get(0).id.isEmpty() && merged.get(0).kecleonActive(now), "Exact id-less game stop keeps report");
+        check(seen.fresh(Arrays.asList(NearbyItem.place(merged.get(0).copy(), now)), now).isEmpty(), "Copy preserves report identity");
+        NearbyItem.Fort other = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, near[0], near[1], NearbyItem.GAME);
+        stop.kecleonUntil = other.kecleonUntil = end;
+        List<NearbyItem> pair = Arrays.asList(NearbyItem.place(stop, now), NearbyItem.place(other, now));
+        seen.clear();
+        check(seen.fresh(pair, now).size() == 2 && seen.fresh(pair, now).isEmpty(), "Id-less stops with the same expiry alert separately");
     }
 
     static void combined() throws Exception {
