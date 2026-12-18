@@ -40,7 +40,17 @@ public final class HuntTest {
         check(matches(ACTIVE|MISSING,item(42,"4",5,false,null),bag)&&!matches(ACTIVE|MISSING,plain,bag),"absent");
         check(!new Inventory().accept(1,2,true,b)&&!new Inventory().accept(0,2,true,a),"out of order");
         check(!new Inventory().accept(0,1,true,new JSONArray("[{dex:1}]")),"incomplete stats");
-        check(!new Inventory().accept(0,1,true,new JSONArray()),"empty scan");
+        check(!new Inventory().accept(0,2,false,new JSONArray()),"empty non-final chunk");
+        check(!new Inventory().accept(0,1,true,null),"missing rows");
+        Inventory tail=new Inventory();
+        check(tail.accept(0,2,false,a)&&tail.accept(1,2,true,new JSONArray()),"tag-only final chunk");
+        check(tail.total==2&&tail.size()==2&&tail.get(415).best==33,"final chunk retains prior rows");
+        check(!tail.accept(1,2,true,new JSONArray()),"duplicate final chunk");
+        Inventory eggs=new Inventory();
+        check(eggs.accept(0,1,true,new JSONArray())&&eggs.total==0&&eggs.size()==0,"egg-only scan");
+        check(!matches(ACTIVE|MISSING,bee,eggs),"unpublished empty scan is unknown");
+        eggs.captured=1;
+        check(matches(ACTIVE|MISSING,bee,eggs),"completed egg-only scan has no species");
         NearbyData.Details details=new NearbyData.Details(NearbyData.Source.PROVIDER,null,null,null,true,100.0);
         NearbyItem report=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record","1",415,null,null,1,2,
             null,50000,0,details),Arrays.asList("feed"));

@@ -37,7 +37,7 @@ final class Hunt {
         boolean accept(int index,int count,boolean done,JSONArray rows){
             if(captured!=0||index!=next||count<1||count>MAX_STOCK||index>=count||
                next!=0&&count!=parts||done!=(index+1==count)||rows==null||
-               rows.length()==0||rows.length()>MAX_STOCK-total)return false;
+               (rows.length()==0&&!done)||rows.length()>MAX_STOCK-total)return false;
             parts=count;
             for(int i=0;i<rows.length();i++){
                 JSONObject row=rows.optJSONObject(i);
