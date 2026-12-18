@@ -19,6 +19,7 @@
 - Log export saves the whole run, not just its newest 1 MB segment.
 - Settings export and import now include the research task list, so imported research picks show up without seeing each task again.
 - Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
+- The Shundo Sniper stops if a submitted catch times out and tells you to check the game before restarting.
 
 ## v0.3.26
 
