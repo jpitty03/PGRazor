@@ -162,6 +162,22 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   Full-screen dialogs (accounts, logs, backups) reuse the same header, title and card treatment as
   the settings pages.
 
+### Quick menu display mode
+
+- The quick menu is always a **single vertical column**. It never becomes a horizontal grid, at any
+  window size or font scale. **Icons + Labels** is the default: each row is the feature's `MenuIcon`
+  and its name (the walk row adds the live speed in mono) in a fixed **208 dp** card with **48 dp**
+  rows.
+- **Quick menu display mode → Icons only** turns those rows into a slim sidebar: a **48 dp** card (a
+  24 dp glyph in 12 dp gutters), **44 dp** rows, centred glyphs, no label space, full-width
+  hairlines and no card padding. Each name stays available as a tooltip (hover or long-press).
+- The choice is stored as `quickMenuIconsOnly` (default `false`) and applied on refresh without a
+  rebuild. Entry order and visibility are unchanged, Settings stays last, and the settings entries
+  list shows each entry's glyph.
+- With labels hidden, a brief pill at the bottom of the overlay reports the walk speed and the new
+  state of the Auto throw, Game map tap, Autopilot shinies only and Transfer catches rows. One pill replaces
+  the previous reading immediately and clears after 800 ms; with labels shown it stays silent.
+
 ## 7. Components
 
 | Component | Behavior |
@@ -174,7 +190,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
+| **Quick menu** | Vertical card of icon rows, one entry per row, same surfaces and radius as settings. It is always a single column and never becomes a horizontal grid. **Icons + Labels is the default**: each row shows the glyph, its name and (for walking) the live speed in a 208 dp card with 48 dp rows. **Quick menu display mode → Icons only** collapses it to a slim 48 dp sidebar of 44 dp rows: labels are removed, each 24 dp glyph is centred, and hairlines span the full width. The name stays available as a tooltip. The walk row and the Auto throw, Game map tap, Autopilot shinies only and Transfer catches rows keep the menu open and report their new value in the shared status pill while labels are hidden. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Drag to reposition, tap to open. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
@@ -254,7 +270,7 @@ The interface is built for low-end devices and for running over a live game.
   very large font scales where it cannot fit.
 - In a short window (height under 480 dp, typically a phone in landscape) the version line and the
   Discord footer are hidden so the scrolling body keeps a usable viewport.
-- The quick menu widens with the window class and scrolls inside a viewport capped at 82% of the
+- The quick menu keeps its fixed 208 dp card and scrolls inside a viewport capped at 82% of the
   safe height; the walk speed moves under its label at large font scales.
 - System bar and IME insets are applied to the panel and dialogs, so the search field and buttons
   stay reachable with the keyboard open.
