@@ -17,6 +17,8 @@ extern int pgrazor_hook(void*,void*,void**);
 #include "vgp_results.h"
 #include "vgp_marker.h"
 #include "vgp_aux.h"
+#include "raid_premium_flag.h"
+#include "smart_catch.h"
 
 #include <atomic>
 #include <algorithm>
@@ -1754,6 +1756,27 @@ void step_quick_flee(){
     call_obj(state.get(),"EncounterStateComplete",1,args);
 }
 
+// Raid premium catch: record whether the live encounter is a legendary, mythical or Ultra Beast raid
+// boss. Only walked while the setting is on (quickball_host publishes it from transport bool 41);
+// the throw-grade and berry overrides consume the record. A raid boss's species is the MapPokemon's
+// get_PokemonId; the rare table is the same one Smart catch uses (legendaries, mythicals, Ultra Beasts).
+void step_raid_premium(){
+    if(!g_pgr_raid_premium_setting_on()){pgr_clear_raid_premium_boss();return;}
+    try{
+        Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+        if(!gui){pgr_clear_raid_premium_boss();return;}
+        Root state(call_obj(gui.get(),"bvpx"));
+        if(!state){pgr_clear_raid_premium_boss();return;}
+        if(!unbox_val<bool>(call_obj(state.get(),"get_IsRaidOrIncidentEncounter"))){pgr_clear_raid_premium_boss();return;}
+        Root pokemon(call_obj(state.get(),"get_MapPokemon"));
+        if(!pokemon||!unity_obj_alive(pokemon.get())){pgr_clear_raid_premium_boss();return;}
+        const std::string kind=obj_class_name(pokemon.get());
+        const int32_t species=unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"));
+        if(kind=="RaidMapPokemon"&&species>0&&pgr_smart_rare_species(species))pgr_note_raid_premium_boss();
+        else pgr_clear_raid_premium_boss();
+    }catch(...){pgr_clear_raid_premium_boss();}
+}
+
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {
     if(busy||!tid||tid!=static_cast<uint64_t>(gettid())||(owner&&owner!=tid))return;
     struct Guard {Guard(){busy=true;}~Guard(){busy=false;}} guard;
@@ -1767,6 +1790,7 @@ void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bo
         }
         try{pump_catch_records(tid);}catch(...){if(!catch_records.empty())catch_records.erase(catch_records.begin());}
         try{step_quick_flee();}catch(...){throw_event("quick-flee","Could not close the fled encounter; left to the game");}
+        step_raid_premium();
         step_manual_throw(tid,raid_owns_game);
     } catch(const Failure& f){throw_block(f.where);}
     catch(...){throw_block("Unexpected native failure; no automatic retry");}
