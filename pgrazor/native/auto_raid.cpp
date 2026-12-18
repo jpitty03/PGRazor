@@ -772,11 +772,12 @@ void step_travel(const TransportPermission& perm, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
-    if (perm.cooldown_ms > 0) {
+    // Join with a little cooldown left; step_lobby leaves if the battle could start before it ends.
+    if (perm.cooldown_ms > pgr_auto_raid::kCooldownJoinGraceMs) {
         if (session.last_phase != "cooldown" ||
             now_ms - session.last_heartbeat_ms >= kHeartbeatIntervalMs) {
             emit_status(session.command.token, "cooldown",
-                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms + 999) / 1000) + "s)",
+                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms - pgr_auto_raid::kCooldownJoinGraceMs + 999) / 1000) + "s)",
                         tracker.completed_raids);
         }
         return;
@@ -1018,7 +1019,8 @@ void step_lobby(int64_t now_ms) {
         current_players,
         lobby_elapsed_ms,
         has_countdown,
-        countdown_ms);
+        countdown_ms,
+        session.cooldown_ms);
 
     switch (dec) {
         case pgr_auto_raid::LobbyDecision::EnterBattle:
@@ -1042,6 +1044,16 @@ void step_lobby(int64_t now_ms) {
                 now_ms);
             return;
         }
+
+        case pgr_auto_raid::LobbyDecision::LeaveCooldown:
+            // Passes are spent when the battle starts, so leaving here costs nothing. Skip this raid until
+            // the cooldown is over, so it isn't joined and left again on every scan.
+            adapter().leave_lobby(session.lobby_ui.get(), session.raid_state.get());
+            tracker.quarantine_raid(session.target_key, now_ms, session.cooldown_ms + 1000);
+            begin_leave(has_countdown ? "Left lobby: battle would start before the cooldown ends"
+                                      : "Left lobby: on cooldown and the start time is unknown",
+                        now_ms);
+            return;
 
         case pgr_auto_raid::LobbyDecision::WaitForPlayers:
         case pgr_auto_raid::LobbyDecision::StayReady:
