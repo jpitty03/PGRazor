@@ -1499,7 +1499,11 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
         pos += static_cast<size_t>(snprintf(
             s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"boss\":%d", pt.boss));
       }
-    } else if (pt.flags & PGR_MP_FLAG_INCIDENT) {
+    } else if (pt.flags & PGR_MP_FLAG_LURE) {
+      // Raw Holoholo.Rpc.Item of the lure module (501 normal, 502 glacial, 503 mossy, 504 magnetic, 505 rainy, 506 golden).
+      pos += static_cast<size_t>(snprintf(s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"lure\":%d", pt.level));
+    }
+    if (pt.kind != PGR_MP_KIND_GYM && (pt.flags & PGR_MP_FLAG_INCIDENT)) {
       // Raw Holoholo.Rpc.IncidentDisplayType (1 grunt, 2 leader, 3 Giovanni, 4 grunt B, 5+ other incidents).
       pos += static_cast<size_t>(snprintf(
           s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"incident\":%u,\"incidentEnd\":%.0f",
@@ -1939,6 +1943,15 @@ static void map_poi_incident_fields(PgrMapPoiConfig *cfg) {
     return f;
   };
   void *fort = md_k(OC_VGP_FORT);
+  // Lure modules: independent of the incident group below.
+  if (void *modifiers = get(fort, "ActiveFortModifier", "Niantic.Protobuf.Collections.RepeatedField")) {
+    if (type_name(modifiers).find("Holoholo.Rpc.Item>") != std::string::npos) {
+      void *mod_class = from_type(ftype(modifiers));
+      void *mod_array = get(mod_class, "array", "Holoholo.Rpc.Item[]");
+      void *mod_count = get(mod_class, "count", "System.Int32");
+      if (mod_class && mod_array && mod_count) { cfg->f_modifiers = modifiers; cfg->f_modArray = mod_array; cfg->f_modCount = mod_count; }
+    }
+  }
   void *displays = get(fort, "PokestopDisplays", "Niantic.Protobuf.Collections.RepeatedField");
   void *single = get(fort, "PokestopDisplay", "Holoholo.Rpc.PokestopIncidentDisplayProto");
   if (!displays || !single || type_name(displays).find("PokestopIncidentDisplayProto") == std::string::npos) return;
