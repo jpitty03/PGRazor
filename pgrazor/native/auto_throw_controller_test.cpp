@@ -56,8 +56,8 @@ template<class T>T read_field_val(void*,void*){return T{};}
 template<class T>T unbox_val(void* p){return *static_cast<T*>(p);}
 void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  const std::string n=method;
- if(n=="bvps")return ownership?&interaction:nullptr;
- if(n=="bvpr")return &state;
+ if(n=="bvpy")return ownership?&interaction:nullptr;
+ if(n=="bvpx")return &state;
  if(n=="get_MapPokemon")return &pokemon;
  if(n=="get_Pokeball")return &ball;
  if(n=="get_BallType"){boxed.i=selected;return &boxed.i;}
@@ -86,13 +86,15 @@ int poll_auto_throw(Root& p,uint64_t,Root& value,int& status){assert(p.get()==&p
 const void* pgrazor_vgp_results_api(uint32_t){return nullptr;}
 int rocket_keeps=0,transfers=0,transfer_rc=1;
 int pgr_auto_rocket_keeps_catches(){return rocket_keeps;}
+bool held_open=false;
+bool pgr_map_held_encounter(void* p){return held_open&&p==&pokemon;}
 void live_catch_record(void*,void*,const char* =nullptr){}
 #include "auto_throw_controller.inc"
 int map_real_transfer(void* r,uint64_t){assert(r==&response);++transfers;return transfer_rc;}
 std::string obj_class_name(void* o){return o==&pokemon?pokemon_class:"CatchPokemonOutProto";}
 void reset(){
  manual_throw=ManualThrowSession{};rocket_transfer_response.reset();recent_transfer_response.reset();assert(roots.empty());manual_throw.interaction=Root(&interaction);
- priority.clear();golden_stock=0;
+ priority.clear();golden_stock=0;held_open=false;
  rocket_keeps=transfers=0;transfer_rc=1;pokemon_class="WildMapPokemon";full_bread=false;
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
@@ -102,6 +104,8 @@ void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const 
 }
 int main(){
  tr.sample=sample;tr.get_string=get_string;tr.get_bool=get_bool;tr.emit=emit;
+ reset();held_open=true;priority="705;raid=706";golden_stock=4;tick();tick();
+ assert(manual_throw.blocked&&!manual_throw.berry_item&&!attempts);
  for(int i=0;i<8;++i){
   reset();pokemon_class=i==2?"IncidentMapPokemon":i==3?"WildMapPokemon":i==4?"BreadMapPokemon":"RaidMapPokemon";
   settings="C6|0|0|75|705|0|1|0|0|0|0";selected=5;priority=i==5?"705":"705;raid=706";
