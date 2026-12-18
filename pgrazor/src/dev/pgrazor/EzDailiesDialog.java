@@ -73,7 +73,7 @@ public final class EzDailiesDialog {
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("EZ Button Dailies").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("EZ Button Dailies").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
@@ -112,7 +112,7 @@ public final class EzDailiesDialog {
         Context ui = Theme.wrap(activity);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText("#" + EzDailies.buddyTag());
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS); edit.setSelection(edit.length());
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Buddy tag").setView(edit)
+        AlertDialog d = Theme.builder(ui).setTitle("Buddy tag").setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> {

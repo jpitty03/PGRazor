@@ -250,8 +250,9 @@ final class MapPoiLayer {
         if (closed || hits.isEmpty()) return;
         if (hits.size() == 1) { showPoiDetails(hits.get(0)); return; }
         String[] labels = new String[hits.size()]; for (int i = 0; i < labels.length; i++) labels[i] = poiShortLabel(hits.get(i));
-        AlertDialog chooser = ChoiceList.attach(new AlertDialog.Builder(dialogContext).setTitle("Nearby here (" + hits.size() + ")")
+        AlertDialog chooser = ChoiceList.attach(Theme.builder(dialogContext).setTitle("Nearby here (" + hits.size() + ")")
             .setNegativeButton("Close", null).create(), labels, which -> showPoiDetails(hits.get(which)));
+        chooser.setOnShowListener(d -> Theme.chrome(chooser));
         registerPoiDialog(chooser); chooser.show();
     }
     private String poiShortLabel(JSONObject point) {
@@ -270,7 +271,7 @@ final class MapPoiLayer {
         int pad = dp(18); body.setPadding(pad, pad, pad, pad); body.setTextSize(14);
         final double latitude = initial.optDouble("lat", Double.NaN), longitude = initial.optDouble("lon", Double.NaN);
         final boolean valid = Double.isFinite(latitude) && Double.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
-        AlertDialog.Builder builder = new AlertDialog.Builder(dialogContext).setTitle(poiTitle(initial)).setView(body).setNegativeButton("Close", null);
+        AlertDialog.Builder builder = Theme.builder(dialogContext).setTitle(poiTitle(initial)).setView(body).setNegativeButton("Close", null);
         if (walk != null) builder.setNeutralButton("Walk", null);
         if (teleport != null) builder.setPositiveButton("Teleport", null);
         final AlertDialog dialog = builder.create();

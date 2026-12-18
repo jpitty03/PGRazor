@@ -127,7 +127,7 @@ public final class StampRallyDialog {
 
         update[0].run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("PokéStop Tour").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("PokéStop Tour").setView(scroll)
             .setPositiveButton("Done", null).create();
         self[0] = dialog;
         Runnable refresh = new Runnable() {
@@ -174,7 +174,7 @@ public final class StampRallyDialog {
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         edit.setFilters(new InputFilter[]{new InputFilter.LengthFilter(StampRallyData.NAME_LIMIT)});
         edit.setSelection(edit.getText().length());
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Rename").setView(edit)
+        AlertDialog d = Theme.builder(ui).setTitle("Rename").setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
@@ -237,7 +237,7 @@ public final class StampRallyDialog {
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);
@@ -248,7 +248,7 @@ public final class StampRallyDialog {
 
     private static void confirm(Activity a, String title, String detail, String action, Runnable yes) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setMessage(detail)
+        AlertDialog d = Theme.builder(ui).setTitle(title).setMessage(detail)
             .setPositiveButton(action, (x, w) -> yes.run()).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);

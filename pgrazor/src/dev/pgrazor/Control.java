@@ -1344,9 +1344,13 @@ public final class Control {
         }
         saveState();
     }
-    private static boolean darkTheme=true, joystickVisible=true;
+    private static boolean darkTheme=true, acrylicUi=false, quickMenuIconsOnly=false, joystickVisible=true;
     // Visibility only. Bits are stable menu-entry IDs, independent of feature settings.
     private static volatile int quickMenuHidden;
+    public static boolean acrylicUi(){return acrylicUi;}
+    public static void setAcrylicUi(boolean value){if(acrylicUi==value)return;acrylicUi=value;saveSettings();}
+    public static boolean quickMenuIconsOnly(){return quickMenuIconsOnly;}
+    public static void setQuickMenuIconsOnly(boolean value){if(quickMenuIconsOnly==value)return;quickMenuIconsOnly=value;saveSettings();}
     public static int quickMenuHidden(){return quickMenuHidden;}
     public static boolean quickMenuVisible(int bit){return (quickMenuHidden&bit)==0;}
     public static void setQuickMenuVisible(int bit,boolean visible){
@@ -1440,7 +1444,7 @@ public final class Control {
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
-            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
+            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");acrylicUi=false;quickMenuIconsOnly=false;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
@@ -1472,6 +1476,8 @@ public final class Control {
                 ShinyScanner.read(p);
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
+                acrylicUi=Boolean.parseBoolean(p.getProperty("acrylicUi","false"));
+                quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
@@ -1660,7 +1666,7 @@ public final class Control {
         ShundoSniper.write(p);
         ShinyScanner.write(p);
         p.setProperty("locationSpoofing",String.valueOf(desiredEnabled));
-        p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
+        p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("acrylicUi",String.valueOf(acrylicUi));p.setProperty("quickMenuIconsOnly",String.valueOf(quickMenuIconsOnly));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));

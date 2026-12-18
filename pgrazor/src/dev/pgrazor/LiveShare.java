@@ -637,7 +637,7 @@ final class LiveShare {
         TextView privacy = new TextView(ui); privacy.setText(CONSENT); privacy.setTextSize(12); body.addView(privacy);
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Live map sharing").setView(scroll).setPositiveButton("Close", null).create();
+        AlertDialog dialog = Theme.builder(ui).setTitle("Live map sharing").setView(scroll).setPositiveButton("Close", null).create();
         Runnable[] refresh = new Runnable[1];
         refresh[0] = () -> {
             if (!dialog.isShowing()) return;
@@ -647,7 +647,7 @@ final class LiveShare {
         share.setOnClickListener(v -> {
             if (!share.isChecked()) { setEnabled(false); state.setText(statusLine()); return; }
             share.setChecked(false);  // only the consent screen turns it on
-            AlertDialog consent = new AlertDialog.Builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
+            AlertDialog consent = Theme.builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
                 .setPositiveButton("Share", (d, w) -> { answerNotice(true); share.setChecked(true); state.setText(statusLine()); })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, consent, null);
@@ -667,7 +667,7 @@ final class LiveShare {
             }, "pgrazor-live-name").start();
         });
         delete.setOnClickListener(v -> {
-            AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Delete my live map data?")
+            AlertDialog confirm = Theme.builder(ui).setTitle("Delete my live map data?")
                 .setMessage("Turns sharing off and deletes your data from the server.")
                 .setPositiveButton("Delete", (d, w) -> {
                     setEnabled(false); share.setChecked(false);

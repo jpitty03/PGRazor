@@ -147,7 +147,7 @@ public final class GymAutomationSettings {
         body.removeView(overlay);body.addView(overlay,body.indexOfChild(remote)+1);
         update.run();
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
@@ -180,7 +180,7 @@ public final class GymAutomationSettings {
     private static void edit(Activity a,String title,String initial,int type,Value save){
             Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(initial);
             edit.setInputType(type);edit.setSelection(edit.length());
-            AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+            AlertDialog d=Theme.builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);Theme.card(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{save.set(edit.getText().toString());d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}

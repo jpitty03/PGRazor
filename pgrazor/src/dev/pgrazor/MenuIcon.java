@@ -11,13 +11,16 @@ import android.view.View;
  */
 final class MenuIcon extends View {
     static final int MAP = 0, WALK = 1, AUTOWALK = 2, FEEDS = 3, FAVORITES = 4, TELEPORT = 5, ACCOUNTS = 6, SETTINGS = 7,
-        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18;
+        EVENTS = 8, AUTOMATION = 9, HIDE = 10, ROUTES = 11, CATCH = 12, BOX = 13, BAG = 14, BATTLE = 15, HEART = 16, RESEARCH = 17, PIP = 18,
+        HOTSPOTS = 19, SHINY = 20, MAP_TAP = 21;
 
     private final int kind;
     /** Draws in the muted colour instead of ink. */
     boolean disabled;
     /** Draws in the theme accent colour instead of ink. */
     boolean accent;
+    private boolean off;
+    private int mode;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final Bitmap routeIcon;
 
@@ -32,10 +35,14 @@ final class MenuIcon extends View {
         routeIcon = decoded;
     }
 
+    void setOff(boolean value) { if (off != value) { off = value; invalidate(); } }
+    void setMode(int value) { if (mode != value) { mode = value; invalidate(); } }
+
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
         float scale = Math.min(getWidth(), getHeight()) / 24f; canvas.save(); canvas.scale(scale, scale);
         paint.setColor(disabled ? Theme.muted() : accent ? Theme.accent() : Theme.ink());
+        if (Theme.acrylic()) paint.setShadowLayer(0.8f, 0, 0, Color.BLACK);
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         switch (kind) {
             case ROUTES: {
@@ -59,6 +66,23 @@ final class MenuIcon extends View {
                 canvas.drawLine(8, 3, 8, 7, paint); canvas.drawLine(16, 3, 16, 7, paint);
                 canvas.drawLine(8, 14, 10, 14, paint); canvas.drawLine(14, 14, 16, 14, paint);
                 canvas.drawLine(8, 18, 10, 18, paint);
+                break;
+            }
+            case HOTSPOTS: {
+                paint.setStyle(Paint.Style.STROKE); paint.setStrokeWidth(1.8f);
+                Path pin=new Path();pin.moveTo(12,22);pin.cubicTo(10,20,4,14,4,10);pin.arcTo(new RectF(4,2,20,18),180,180);pin.cubicTo(20,14,14,20,12,22);
+                canvas.drawPath(pin,paint);canvas.drawCircle(12,10,3,paint);break;
+            }
+            case SHINY: {
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);
+                Path star=new Path();star.moveTo(12,3);star.cubicTo(13.2f,9.3f,14.5f,10.8f,21,12);star.cubicTo(14.5f,13.2f,13.2f,14.7f,12,21);star.cubicTo(10.8f,14.7f,9.5f,13.2f,3,12);star.cubicTo(9.5f,10.8f,10.8f,9.3f,12,3);star.close();canvas.drawPath(star,paint);break;
+            }
+            case MAP_TAP: {
+                paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.6f);
+                Path map=new Path();map.moveTo(3,6);map.lineTo(9,4);map.lineTo(15,6);map.lineTo(21,4);map.lineTo(21,18);map.lineTo(15,20);map.lineTo(9,18);map.lineTo(3,20);map.close();canvas.drawPath(map,paint);
+                canvas.drawLine(9,4,9,18,paint);canvas.drawLine(15,6,15,20,paint);
+                if(mode==1||mode==3){float x=mode==3?8:12;paint.setStyle(Paint.Style.FILL);canvas.drawCircle(x,10,1.4f,paint);paint.setStyle(Paint.Style.STROKE);canvas.drawLine(x,11.5f,x,15,paint);canvas.drawLine(x,15,x-1.8f,18,paint);canvas.drawLine(x,15,x+1.8f,18,paint);}
+                if(mode==2||mode==3){float x=mode==3?17:12;Path arrow=new Path();arrow.moveTo(x,8);arrow.lineTo(x+3,15);arrow.lineTo(x,13.5f);arrow.lineTo(x-3,15);arrow.close();paint.setStyle(Paint.Style.FILL);canvas.drawPath(arrow,paint);}
                 break;
             }
             case MAP: {
@@ -204,6 +228,7 @@ final class MenuIcon extends View {
                 break;
             }
         }
+        if(off){paint.clearShadowLayer();paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.2f);paint.setColor(Theme.danger());canvas.drawLine(4,20,20,4,paint);}
         canvas.restore();
     }
 }

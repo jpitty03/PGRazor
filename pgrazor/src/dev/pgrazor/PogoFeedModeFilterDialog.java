@@ -66,7 +66,7 @@ final class PogoFeedModeFilterDialog {
             case POWER_SPOTS: b.spots(catalog); break;
             default: return;
         }
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
             .setTitle(mode.filtersTitle)
             .setView(scroll)
             .setPositiveButton("Apply", (d, w) -> onApply.apply(working))
@@ -513,7 +513,7 @@ final class PogoFeedModeFilterDialog {
             cats.add(PokemonCategories.SELECTED);
             String[] labels = new String[cats.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = PokemonCategories.LABELS[cats.get(i)];
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Browse by category").setNegativeButton("Cancel", null).create();
+            AlertDialog d = Theme.builder(ui).setTitle("Browse by category").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, index -> { category[0] = cats.get(index); onPicked.run(); });
             if (activity != null) DialogLifecycle.bind(activity, d, null);
             if (sink != null) sink.track(d);

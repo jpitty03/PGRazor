@@ -54,9 +54,9 @@ public final class Cooldown {
         previous.setOnClickListener(v->{if(page[0]>0){page[0]--;repaint[0].run();scroll.scrollTo(0,0);}});
         next.setOnClickListener(v->{page[0]++;repaint[0].run();scroll.scrollTo(0,0);});
         add.setOnClickListener(v->{String[] kinds={"Catch / ball throw","Berry feeding","Pok\u00e9Stop spin","Gym placement / feeding","Gym battle","Accessory action"};
-            AlertDialog pick=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Record action here").setNegativeButton("Cancel",null).create(),kinds,i->{record(kinds[i]);render.run();});
+            AlertDialog pick=ChoiceList.attach(Theme.builder(ui).setTitle("Record action here").setNegativeButton("Cancel",null).create(),kinds,i->{record(kinds[i]);render.run();});
             pick.setOnShowListener(d->Theme.chrome(pick));pick.show();});render.run();
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Cooldown history").setView(root).setPositiveButton("Done",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Cooldown history").setView(root).setPositiveButton("Done",null).create();
         dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(root);Theme.chrome(dialog);});
         DialogLifecycle.bind(a,dialog,null);
         dialog.show();
