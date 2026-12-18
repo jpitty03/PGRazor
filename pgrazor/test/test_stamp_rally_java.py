@@ -2,6 +2,7 @@
 from pathlib import Path
 import os
 import re
+import runpy
 import subprocess
 import tempfile
 import unittest
@@ -16,6 +17,11 @@ class StampRallyDataJavaTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(runtime), "-cp", work, "dev.pgrazor.StampRallyDataTest"], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_packaged_catalog(self):
+        assets = runpy.run_path(str(ROOT / "build.py"))["tour_assets"]()
+        self.assertEqual(set(assets), {"rallies.json", "GO-Dex-LICENSE.txt"})
+        self.assertIn("godex contributors", assets["GO-Dex-LICENSE.txt"].read_text(encoding="utf-8"))
 
     def test_catalog(self):
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ.get('LOCALAPPDATA', str(Path.home()))) / 'Android/Sdk')))
