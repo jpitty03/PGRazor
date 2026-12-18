@@ -196,6 +196,7 @@ public final class GiftBatchSettings {
 
     private static void requestStop(String why) {
         running = false; stopping = true; phase = "stopping"; message = why;
+        Control.event("gift-batch-stop", why + " (" + Control.giftsDiagnostic() + ")");
     }
 
     private static long freshToken() {
