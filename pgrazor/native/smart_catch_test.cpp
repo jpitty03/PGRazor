@@ -144,6 +144,16 @@ void pure_tests(){
   assert(!parse("10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0").premium_rare);           // older configs: off
   for(const std::string &bad:{"11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0","11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;2",
      "11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;","10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1"})assert(!parse(bad).enabled);}
+ // Version 12: Highest ball caps the fallback and auto ball of an ordinary catch; a rule's Ultra is exempt.
+ {auto v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1");assert(v.max_ball==3);           // older: any ball
+  v=parse("12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;2");assert(v.enabled&&v.max_ball==2&&v.premium_rare==1);
+  assert(pgr_smart_ball_cap(&v,1)==2&&pgr_smart_ball_cap(&v,3)==3);                            // rule's Ultra kept
+  v=parse("12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,1)==1);
+  v=parse("12;1;2;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,2)==2); // standard above the cap
+  v=parse("12;1;3;701;0;0;0;3;1;1;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,1)==1); // by catch chance: standard unused
+  assert(pgr_smart_ball_cap(nullptr,1)==3);
+  for(const std::string &bad:{"12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1","12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;0",
+     "12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;4","12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;2;"})assert(!parse(bad).enabled);}
  for(const std::string &bad:{"10;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;707;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0","10;1;2;701;1;1500;30;3;1;0;75;;;0;0;6;0;0;1"})assert(!parse(bad).enabled);

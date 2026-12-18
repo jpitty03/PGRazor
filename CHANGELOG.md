@@ -4,7 +4,22 @@
 
 ### New features
 
+- **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
+- **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on.
+- **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on, such as when an event ends. The status shows the minutes left.
+- **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
 - Switch between Grid and List in the quick menu without changing shortcut order or visibility.
+
+### Improvements & fixes
+
+- Manual gym disc spins now count toward the cooldown.
+- Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
+- Session stats has a Last 7 days card next to Last hour and Last 24 hours.
+- Auto-Raid joins a lobby with up to 15 s of cooldown left, and leaves it if the battle would start before the cooldown ends. Thanks sadiesilverhand.
+- Evolve before transferring works about twice as fast and no longer keeps catches when it falls behind: a full queue transfers them without evolving, opening a menu no longer drops the queue, and a long session no longer stops it. Evolutions are no longer kept when catches add candy during them.
+- Log export saves the whole run, not just its newest 1 MB segment.
+- Settings export and import now include the research task list, so imported research picks show up without seeing each task again.
+- Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
 
 ## v0.3.26
 
