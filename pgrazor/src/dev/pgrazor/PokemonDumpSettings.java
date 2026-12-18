@@ -33,18 +33,55 @@ public final class PokemonDumpSettings {
     private static boolean allNamed = true;
     private static final List<PokemonDump.Entry> accumulated = new ArrayList<>();
     private static Context context;
+    private static Hunt.Inventory reading;
+    private static volatile Hunt.Inventory inventory;
+    private static volatile String owner="";
+    private static String problem="";
+
+    static Hunt.Inventory inventory(){
+        Hunt.Inventory snapshot=inventory;
+        return owner.equals(AccountProfiles.currentId())?snapshot:null;
+    }
+
+    static String scanStatus(){
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            if(!owner.equals(AccountProfiles.currentId()))return "";
+            return reading==null?problem:"Reading storage… "+reading.total;
+        }
+    }
+
+    private static void expireLocked(long now){
+        if(token!=0&&now-startedAt>=TIMEOUT_MS){
+            if(reading!=null)problem="Storage read timed out. Try again on the map.";
+            clearLocked();
+        }
+    }
+
+    static void scan(Context app){
+        if(!Control.nearbyLive()){toast(app,"Return to the game map to read storage.");return;}
+        synchronized(LOCK){
+            expireLocked(System.currentTimeMillis());
+            if(token!=0){toast(app,"A storage read is already running.");return;}
+            String id=AccountProfiles.currentId();
+            if(id==null||id.isEmpty()){toast(app,"Waiting for the active profile.");return;}
+            if(!owner.equals(id))inventory=null;
+            owner=id;problem="";reading=new Hunt.Inventory();
+            token=++nextToken;startedAt=System.currentTimeMillis();
+        }
+    }
 
     /** Polled by the transport daemon: "D|token" while an export is armed, else empty. */
     public static String config() {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
-            if (token != 0 && now - startedAt >= TIMEOUT_MS) clearLocked();
+            expireLocked(now);
             return token == 0 ? "" : "D|" + token;
         }
     }
 
     public static void reset() {
-        synchronized (LOCK) { clearLocked(); }
+        synchronized (LOCK) { clearLocked(); inventory=null;owner="";problem=""; }
     }
 
     public static void request(Context app) {
@@ -71,7 +108,22 @@ public final class PokemonDumpSettings {
             eventToken = event.optLong("token");
             String phase = event.optString("phase");
             synchronized (LOCK) {
+                expireLocked(System.currentTimeMillis());
                 if (token == 0 || eventToken != token) return;
+                if(reading!=null){
+                    if(!owner.equals(AccountProfiles.currentId())||!Control.nearbyLive()){
+                        problem="Storage read interrupted.";clearLocked();return;
+                    }
+                    boolean done="done".equals(phase);
+                    if((!done&&!"part".equals(phase))||
+                        !reading.accept(Hunt.Inventory.integer(event,"index"),Hunt.Inventory.integer(event,"count"),done,event.optJSONArray("pokemon"))){
+                        problem="Couldn’t verify the full storage list. Try again on the map.";
+                        clearLocked();return;
+                    }
+                    startedAt=System.currentTimeMillis();
+                    if(done){reading.captured=startedAt;inventory=reading;clearLocked();}
+                    return;
+                }
                 app = context;
                 if ("error".equals(phase)) {
                     clearLocked();
@@ -123,6 +175,7 @@ public final class PokemonDumpSettings {
     }
 
     private static void clearLocked() {
+        reading=null;
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
         accumulated.clear();
         context = null;
