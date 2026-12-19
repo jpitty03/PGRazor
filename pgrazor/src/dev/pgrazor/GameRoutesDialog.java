@@ -62,6 +62,13 @@ public final class GameRoutesDialog {
         TextView nearby = label(ctx, "", 13);
         nearby.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
         layout.addView(nearby);
+        TextView cells = label(ctx, "", 13);
+        cells.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
+        layout.addView(cells);
+        Button cellButton = new Button(ctx);
+        cellButton.setText("Confirm Cell");
+        cellButton.setTextSize(13);
+        layout.addView(cellButton);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Walk Routes")
@@ -71,7 +78,7 @@ public final class GameRoutesDialog {
             .setPositiveButton("Start walking routes", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby);
+        Controller controller = new Controller(activity, dialog, countField, status, nearby, cells, cellButton);
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
@@ -80,18 +87,24 @@ public final class GameRoutesDialog {
 
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
-        private final EditText countField; private final TextView status, nearby;
+        private final EditText countField; private final TextView status, nearby, cells;
+        private final Button cellButton;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
 
-        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby) {
+        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby, TextView cells, Button cellButton) {
             this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby;
+            this.cells = cells; this.cellButton = cellButton;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            cellButton.setOnClickListener(v -> {
+                if (DailyCellsStore.confirmCell()) Toast.makeText(activity, "Cell recorded.", Toast.LENGTH_SHORT).show();
+                poll();
+            });
             poll();
         }
 
@@ -104,6 +117,8 @@ public final class GameRoutesDialog {
             status.setText((ready ? Control.gameRoutesStatus() : "Waiting for Route support…")
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
+            cells.setText(DailyCellsStore.todayLine());
+            cellButton.setEnabled(DailyCellsStore.canConfirm());
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             if (start != null) start.setEnabled(ready && !running);
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
