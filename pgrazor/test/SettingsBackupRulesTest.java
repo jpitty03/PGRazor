@@ -277,9 +277,12 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);
         v=valid();v.getJSONObject("settings").put("researchCatch","yes");rejects(v);
         // Every draggable overlay's position is kept.
-        v=valid();for(String key:new String[]{"automation","buddy-emotion","catch-chance","encounters","game-routes","shiny","shundo"})
+        v=valid();for(String key:new String[]{"automation","buddy-emotion","catch-chance","encounters","screen-blank","game-routes","shiny","shundo"})
             v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put(key+".fx",0.4).put(key+".fy",0.6);
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankEnabled","true").put("screenBlankOverlay","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankEnabled","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("screenBlankOverlay","1");rejects(v);
         v=valid();v.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("shiny.fx",1.5);rejects(v);
         System.out.println("PASS settings backup: valid settings/favorites, schema, credential and VGP exclusion, bounds, IV display booleans, transfer keep list/Keep All/overlay validation, evolve-before-transfer enable/mode/stages/species validation, Always Hit/research automation, every overlay position and preference types");
     }

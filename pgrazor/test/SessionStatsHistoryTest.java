@@ -92,6 +92,51 @@ public final class SessionStatsHistoryTest {
         near(7 * 24 * 60 * 10.0, weekAfterLoad.get(SessionStatsHistory.XP), "reloaded week XP");
         d.load("garbage|12:1;2|" + saved.substring(0, 20), T0);
         check(d.change(SessionStatsHistory.HOUR_MS) == null, "malformed storage is ignored");
+
+        // Manual baseline snapshot + since() tracks gains without touching rolling 24h history, and encodes/decodes cleanly.
+        SessionStatsHistory resetHist = new SessionStatsHistory();
+        check(resetHist.record(T0 + 0 * MIN, v(1_000, 10, 20, 100, 1.0, 0, 500)), "reset initial");
+        check(resetHist.record(T0 + 30 * MIN, v(2_500, 25, 40, 130, 2.5, 1, 700)), "reset mid");
+        double[] baseSnap = resetHist.snapshotLatest();
+        long baseAt = resetHist.latestTime();
+        check(baseSnap != null && baseAt == T0 + 30 * MIN, "snapshot time/data captured");
+        long[] decodedAt = new long[1];
+        double[] decoded = SessionStatsHistory.decodeSample(SessionStatsHistory.encodeSample(baseAt, baseSnap), decodedAt);
+        check(decoded != null && decodedAt[0] == baseAt, "encode/decode sample roundtrip");
+        check(SessionStatsHistory.decodeSample("bad-data", decodedAt) == null, "reject invalid sample");
+        near(0, resetHist.since(decodedAt[0], decoded).get(SessionStatsHistory.XP), "zero gain immediately after reset");
+        check(resetHist.record(T0 + 45 * MIN, v(3_200, 30, 50, 150, 3.0, 1, 900)), "reset gain");
+        SessionStatsHistory.Change sinceReset = resetHist.since(decodedAt[0], decoded);
+        near(700, sinceReset.get(SessionStatsHistory.XP), "since-reset XP");
+        near(20, sinceReset.get(SessionStatsHistory.STOPS), "since-reset stops");
+        near(50, resetHist.change(SessionStatsHistory.DAY_MS).get(SessionStatsHistory.STOPS), "rolling 24h stops preserved after reset");
+        check(resetHist.since(T0 + 10 * MIN, v(9_999, 99, 99, 999, 99.0, 99, 0)) == null, "lower counter invalidates reset baseline");
+
+        // Native catch_dust tracks Stardust immediately even while balance is -1 or stale, and reconciles cleanly when balance catches up.
+        SessionStatsHistory cd = new SessionStatsHistory();
+        check(cd.record(T0, v(10_000, 10, 10, 5, 1.0, 0, 50_000), 0), "initial sample");
+        check(cd.record(T0 + MIN, v(11_000, 15, 15, 6, 1.1, 0, 50_000), 750), "catch_dust while wallet balance stale");
+        near(750, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "catch_dust credited immediately");
+        check(cd.record(T0 + 2 * MIN, v(11_200, 15, 15, 6, 1.1, 0, 50_750), 750), "delayed wallet balance catches up");
+        near(750, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "no double-counting when wallet sync arrives");
+        check(cd.record(T0 + 3 * MIN, v(11_500, 16, 16, 6, 1.1, 1, 52_050), 850), "new catch plus egg hatch dust");
+        near(2050, cd.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "catch + extra wallet gain both counted accurately");
+
+        cd.beginAodDust();
+        near(0, cd.aodDust(), "new AOD starts at zero");
+        cd.record(T0 + 4 * MIN, v(12_000, 17, 17, 6, 1.1, 1, 52_050), 950);
+        near(0, cd.aodDust(), "first live sample excludes play outside AOD");
+        cd.record(T0 + 5 * MIN, v(12_500, 18, 18, 6, 1.1, 1, 52_050), 1200);
+        near(250, cd.aodDust(), "new catch counted immediately");
+        cd.beginAodDust();
+        cd.record(T0 + 6 * MIN, v(12_500, 18, 18, 6, 1.1, 1, 52_050), 1200);
+        cd.record(T0 + 7 * MIN, v(12_500, 18, 18, 6, 1.1, 1, 52_400), 1200);
+        near(0, cd.aodDust(), "late wallet sync does not replay old catches");
+        cd.record(T0 + 8 * MIN, v(12_600, 19, 19, 6, 1.1, 1, 52_700), 1300);
+        near(300, cd.aodDust(), "new catch and non-catch rewards");
+        cd.record(T0 + 9 * MIN, v(12_600, 19, 19, 6, 1.1, 1, 51_700), 1300);
+        near(300, cd.aodDust(), "spending does not reduce session gains");
+
         System.out.println("SessionStatsHistory: " + checks + " checks passed");
     }
 }

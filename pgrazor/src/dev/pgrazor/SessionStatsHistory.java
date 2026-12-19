@@ -25,6 +25,14 @@ public final class SessionStatsHistory {
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
     private double[] latest;
+    private double lastCatchDust = -1;
+    private double pendingCatchDust;
+    // A new AOD session waits for a live sample. Cached readings can predate entry.
+    private double aodDustStart = -1;
+    public synchronized void beginAodDust() { aodDustStart = -1; }
+    public synchronized long aodDust() {
+        return latest == null || aodDustStart < 0 ? 0 : Math.max(0L, Math.round(latest[DUST] - aodDustStart));
+    }
 
     /** What changed over a window: the per-counter change and how much of the window the history covers. */
     public static final class Change {
@@ -38,20 +46,47 @@ public final class SessionStatsHistory {
     /** Records a reading taken at {@code now}. A game counter that went down means a reset or another
      *  account, so the history starts again. Returns false for an unusable reading. */
     public synchronized boolean record(long now, double[] reading) {
+        return record(now, reading, -1);
+    }
+    /** Records a reading plus cumulative native catch Stardust so Stardust gains appear immediately even if
+     *  the Storefront balance lags behind catches, while reconciling subsequent balance updates cleanly. */
+    public synchronized boolean record(long now, double[] reading, double catchDust) {
         if (now <= 0 || reading == null || reading.length != READ_COUNT || !(reading[XP] > 0)) return false;
         for (int i = 0; i < READ_COUNT; i++) if (!finite(reading[i]) || reading[i] < (i == READ_BALANCE ? -1 : 0)) return false;
+        double catchDelta = 0;
+        if (finite(catchDust) && catchDust >= 0) {
+            if (catchDust > 0) {
+                catchDelta = (lastCatchDust < 0 || catchDust < lastCatchDust) ? catchDust : (catchDust - lastCatchDust);
+            }
+            lastCatchDust = catchDust;
+        }
         double[] v = new double[COUNT];
         System.arraycopy(reading, 0, v, 0, GAME_COUNTERS);
         double balance = reading[READ_BALANCE] >= 0 ? reading[READ_BALANCE] : -1;
         double[] before = continues(v, now) ? latest : null;
         if (before != null) {
             v[DUST] = before[DUST]; v[DUST_SPENT] = before[DUST_SPENT];
+            double credit = 0;
+            if (catchDelta > 0) {
+                credit += catchDelta;
+                pendingCatchDust += catchDelta;
+            }
             if (balance >= 0 && before[BALANCE] >= 0) {
                 double d = balance - before[BALANCE];
-                if (d > 0) v[DUST] += d; else v[DUST_SPENT] -= d;
+                if (d > 0) {
+                    double matched = Math.min(d, pendingCatchDust);
+                    pendingCatchDust -= matched;
+                    credit += (d - matched);
+                } else {
+                    v[DUST_SPENT] += -d;
+                }
             }
+            v[DUST] += credit;
             if (balance < 0) balance = before[BALANCE];
+        } else {
+            pendingCatchDust = 0;
         }
+        if (before == null || aodDustStart < 0) aodDustStart = v[DUST];
         v[BALANCE] = balance;
         put(now, v);
         return true;
@@ -107,6 +142,43 @@ public final class SessionStatsHistory {
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
     }
+    /** Change since a caller-captured baseline reading, or null if unavailable or if counters reset. */
+    public synchronized Change since(long baselineAt, double[] baselineValues) {
+        if (latest == null || baselineValues == null || baselineValues.length < GAME_COUNTERS || baselineAt <= 0 || latestAt < baselineAt) return null;
+        for (int i = 0; i < GAME_COUNTERS; i++) if (latest[i] < baselineValues[i] - (i == KM ? 0.01 : 0.5)) return null;
+        double[] out = new double[DUST_SPENT + 1];
+        int limit = Math.min(out.length, baselineValues.length);
+        for (int i = 0; i < limit; i++) out[i] = Math.max(0, latest[i] - baselineValues[i]);
+        return new Change(out, Math.max(0, latestAt - baselineAt), latestAt);
+    }
+    /** Copy of the latest internal sample vector (length {@code COUNT}), or null when empty. */
+    public synchronized double[] snapshotLatest() { return latest == null ? null : latest.clone(); }
+    public synchronized long latestTime() { return latestAt; }
+    /** Encodes a single timestamp + sample vector for external baseline persistence. */
+    static String encodeSample(long at, double[] v) {
+        if (at <= 0 || v == null || v.length < COUNT) return "";
+        StringBuilder out = new StringBuilder();
+        append(out, at, v, 0);
+        return out.toString();
+    }
+    /** Decodes a single baseline sample written by {@link #encodeSample}. Returns null when invalid. */
+    static double[] decodeSample(String stored, long[] outAt) {
+        if (stored == null || stored.isEmpty() || outAt == null || outAt.length < 1) return null;
+        int colon = stored.indexOf(':');
+        if (colon <= 0) return null;
+        try {
+            long at = Long.parseLong(stored.substring(0, colon));
+            String[] fields = stored.substring(colon + 1).split(";");
+            if (fields.length != COUNT || at <= 0) return null;
+            double[] v = new double[COUNT];
+            for (int i = 0; i < COUNT; i++) v[i] = Double.parseDouble(fields[i]);
+            boolean ok = v[XP] > 0;
+            for (int i = 0; i < COUNT; i++) ok &= finite(v[i]) && v[i] >= (i == BALANCE ? -1 : 0);
+            if (!ok) return null;
+            outAt[0] = at;
+            return v;
+        } catch (NumberFormatException ignored) { return null; }
+    }
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {
         StringBuilder out = new StringBuilder();
@@ -126,7 +198,7 @@ public final class SessionStatsHistory {
     /** Replaces the history with a stored value; anything malformed is skipped. Entries saved before
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
-        samples.clear(); latest = null; latestAt = 0;
+        samples.clear(); latest = null; latestAt = 0; lastCatchDust = -1; pendingCatchDust = 0; aodDustStart = -1;
         if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {
             int colon = part.indexOf(':');

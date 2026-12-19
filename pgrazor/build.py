@@ -102,6 +102,8 @@ def main():
     run('java','-cp',BUILD/'tests','dev.pgrazor.ShundoPacingTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/FeedSpots.java',ROOT/'test/FeedSpotsTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.FeedSpotsTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/TrainerXpProgress.java',ROOT/'test/TrainerXpProgressTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.TrainerXpProgressTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/UpdateRules.java',ROOT/'test/UpdateRulesTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.UpdateRulesTest')
     if args.test_only: return

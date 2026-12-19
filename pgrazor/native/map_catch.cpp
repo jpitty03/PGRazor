@@ -67,6 +67,7 @@ void live_catch_record(void* response,void* target,const char* kind=nullptr){
 }
 
 void catch_reward(void* response,void* target);  // below: needs map_event
+extern "C" void pgr_aod_pokemon_details(uint64_t,void*);
 
 #include "map_auto_throw_controller.inc"
 
@@ -234,6 +235,18 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
     }catch(const Failure& f){map_block_all(f.where);}catch(...){map_block_all("Unexpected native failure; not retried");}
 }
 bool pgr_map_auto_throw_active(){return map_tap_active();}
+// Explicit AOD selection. Only called on the Unity owner thread with a live map object.
+extern "C" int pgr_map_requested_catch(void* target,int action,uint64_t tid){
+    if(!target||busy||!boot_ready||tid!=owner||tid!=uint64_t(gettid())||!map_gate)return 0;
+    try{
+        if(!map_command_free())return 0;
+        if(!map_hook_ready)map_install_hook();
+        if(!map_hook_ready)return 0;
+        const size_t before=map_tap_count();
+        map_tap_consume(target,true,map_vgp_busy(),true,action==1,action==2);
+        return map_tap_count()>before?1:0;
+    }catch(...){return 0;}
+}
 // map_tap.cpp: ground taps between two quick catches are misses, not a place to walk to.
 extern "C" bool pgr_map_catch_stray(){return owner==uint64_t(gettid())&&map_stray_tap(clock_ms());}
 // The marker shows the longest-running catch, and only once it takes a while: most end before it would show.

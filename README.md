@@ -17,6 +17,7 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+- Open Display & Performance → Extreme Power Saving for Minimal (AMOLED clock) or Detailed (interactive map with trainer XP and Auto Gym progress). Both use device brightness. Tap a Pokémon to inspect or catch it, or choose Catch & keep. Tap a gym for a single Auto Gym run. A suspended AutoWalk resumes after normal completion, unless you moved manually.
 
 ## Install
 

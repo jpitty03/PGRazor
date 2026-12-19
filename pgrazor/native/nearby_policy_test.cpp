@@ -14,6 +14,12 @@ int main() {
   Command c;
   CHECK(parse("Y1|7|1", c) && c.session == 7 && c.on);
   CHECK(parse("Y1|9007199254740991|0", c) && c.session == 9007199254740991ULL && !c.on);
+  CHECK(parse("Y2|7|1|123|18446744073709551615|0",c) && c.session==7 && c.request==123 && c.encounter==UINT64_MAX && c.action==0);
+  CHECK(parse("Y2|7|1|124|42|1",c) && c.action==1);
+  CHECK(parse("Y2|7|1|125|42|2",c) && c.action==2);
+  for(const char *bad:{"Y2|7|0|1|42|0","Y2|7|1|0|42|0","Y2|7|1|1|0|0","Y2|7|1|1|42|3",
+                       "Y2|7|1|1|18446744073709551616|0","Y2|7|1|1|42|1x"})
+    CHECK(!parse(bad,c));
   for (const char *bad : {"", "Y1|", "Y1|7", "Y1|7|", "Y1|7|2", "Y1|0|1", "Y1|07|1", "Y2|7|1", "Y1|7|1|", "Y1|-7|1", "Y1|9007199254740992|1",
                           "Y1|99999999999999999999|1", "Y1|7|1x", "Y1| 7|1"}) {
     Command rejected;

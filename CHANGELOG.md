@@ -4,6 +4,8 @@
 
 ### New features
 
+- Open Display & Performance → Extreme Power Saving for an AMOLED clock or interactive map with trainer XP. Tap a Pokémon to inspect or catch it, or choose Catch & keep. Tap a gym for a single Auto Gym run. A suspended AutoWalk resumes after normal completion, unless you moved manually.
+
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.

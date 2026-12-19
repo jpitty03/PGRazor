@@ -418,7 +418,10 @@ int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint
   const uintptr_t n = reinterpret_cast<ArrayLen>(g_cfg.array_length)(arrayObj.get());
   if (n > static_cast<uintptr_t>(PGR_MP_MAX_ARRAY)) return PGR_MP_ERR_BAD_COUNT;
 
-  for (uintptr_t i = 0; i < n && *count < static_cast<uint32_t>(PGR_MP_MAX_POINTS); ++i) {
+  // Stops are scanned first. At capacity, let each valid gym replace one trailing
+  // stop, never another gym. Ordinary snapshots keep their existing order.
+  uint32_t replaceable = kind == PGR_MP_KIND_GYM ? *count : 0;
+  for (uintptr_t i = 0; i < n && (*count < PGR_MP_MAX_POINTS || replaceable != 0); ++i) {
     if (!within_window(deadline, &err)) return err;  // lease re-checked every iteration
 
     // Small per-record RAII scope: live roots are bounded independent of the point count.
@@ -497,7 +500,8 @@ int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint
 
     // Commit the point into the caller's buffer (provisional: *count is stamped into out->count only on the
     // final success gate, so an expiry/fault after this still publishes nothing).
-    PgrMapPoiPoint *pt = &out->points[*count];
+    const bool full = *count == PGR_MP_MAX_POINTS;
+    PgrMapPoiPoint *pt = &out->points[full ? --replaceable : *count];
     std::memset(pt, 0, sizeof(*pt));
     pt->kind = kind;
     pt->id_length = static_cast<uint32_t>(id.length);
@@ -513,7 +517,7 @@ int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint
       if (err != PGR_MP_OK) return err;
     }
 
-    ++(*count);
+    if (!full) ++(*count);
   }
   return PGR_MP_OK;
 }
