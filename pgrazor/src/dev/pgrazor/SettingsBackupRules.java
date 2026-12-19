@@ -130,7 +130,7 @@ public final class SettingsBackupRules {
         if(key.equals("evolveTransferMaxCandy")){require(n==0||n==12||n==25||n==50||n==100||n==200,"Invalid evolve transfer candy limit");return;}
         if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");return;}
         if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");return;}
-        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?8191:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?8191:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?5:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
         require(n>=0&&n<=max,"Invalid "+key);
     }
     private static void preference(String scope,String key,Object value)throws JSONException{
@@ -138,7 +138,7 @@ public final class SettingsBackupRules {
             require(key.equals("entries")&&value instanceof String,"Invalid gym list");
             try{GymItinerary.saved((String)value);}catch(IllegalArgumentException e){throw new JSONException("Invalid gym list");}
         }
-        else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
+        else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids","Follow roads").contains(key),"Unknown map setting");bool(value,key);}
         else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
         else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}
         else if(key.equals("category"))integer(value,5,key);

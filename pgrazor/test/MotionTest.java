@@ -155,6 +155,12 @@ public class MotionTest {
         testWalking();testInterruption();testRouteValidation();testMultipleStops();
         MotionEngine guard=new MotionEngine();guard.position(0,0);
         guard.walkTo(1,1);check(guard.activeRouteToken()==0,"Ordinary tap walk is not a planned route");
+        guard.walkWaypoints(new double[][]{{0.0001,0},{0.0001,0.0001}});
+        check(guard.activeRouteToken()==0&&guard.walking&&guard.routeProgress().total==2,"Road waypoint walk stays multi-stop without blocking map taps");
+        finish(guard,200);
+        check(!guard.walking&&guard.routeProgress().visited==2&&Math.abs(guard.longitude-0.0001)<1e-6,"Road waypoint walk completes all stops");
+        guard.walkWaypoints(new double[][]{{0.01,0},{0.01,0.01}});guard.input(1,0);
+        check(!guard.walking&&guard.routeProgress().total==0,"Manual joystick cancels road waypoint walk");
         guard.walkRoute(new double[][]{{1,1}},true);long token=guard.activeRouteToken();
         check(token!=0,"One-stop Autowalk is protected");guard.step(.25);
         check(guard.activeRouteToken()==token&&guard.walking,"Prompt token leaves movement running");

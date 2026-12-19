@@ -93,6 +93,11 @@ public class SettingsBackupRulesTest {
         if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
         if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
+        tapSetting.getJSONObject("settings").put("mapTap","5");SettingsBackupRules.validate(tapSetting);
+        JSONObject mapPrefs=new JSONObject().put("Follow roads",true);
+        tapSetting.getJSONObject("preferences").put("pgrazor-map",mapPrefs);SettingsBackupRules.validate(tapSetting);
+        mapPrefs.put("Follow roads","yes");rejects(tapSetting);
+        mapPrefs.put("Follow roads",true);
         JSONObject areaSetting=valid();areaSetting.getJSONObject("settings").put("areaCatch","30");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","false");SettingsBackupRules.validate(areaSetting);
@@ -112,7 +117,7 @@ public class SettingsBackupRulesTest {
         premium.getJSONObject("settings").put("smartCatchPremiumIv","yes");rejects(premium);
         JSONObject rare=valid();rare.getJSONObject("settings").put("smartCatchPremiumRare","false");SettingsBackupRules.validate(rare);
         rare.getJSONObject("settings").put("smartCatchPremiumRare","1");rejects(rare);
-        tapSetting.getJSONObject("settings").put("mapTap","4");rejects(tapSetting);
+        tapSetting.getJSONObject("settings").put("mapTap","6");rejects(tapSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","20");rejects(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","-15");rejects(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");areaSetting.getJSONObject("settings").put("radiusSpin","80");rejects(areaSetting);areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","1");rejects(areaSetting);
