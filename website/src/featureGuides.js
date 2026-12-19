@@ -98,6 +98,7 @@ export const featureGuides = [
       'Discover and walk the game’s own Routes automatically, waiting for each reward before moving on.',
     where: 'Quick Menu > In-game Routes (experimental).',
     steps: [
+      "Unreleased: Review elapsed time and measured session changes for finished or interrupted routes and GPX loops on this account.",
       'Open In-game Routes from the Quick Menu and choose a completion limit from 1 to 50.',
       'Start — PGRazor selects a nearby Route by travel to its start plus its length, then walks the recorded path.',
       'Let it wait for the game’s reward confirmation before continuing; it can reverse reversible Routes and skips Routes already completed in that run.',

@@ -191,6 +191,16 @@ public final class CatchChance {
     'dev/pgrazor/SessionStats.java': '''package dev.pgrazor;
 public final class SessionStats {
  public static void publish(String detail){}
+ public static SessionStatsHistory.Change change(long windowMs){return null;}
+}''',
+    'dev/pgrazor/RoutePerformance.java': '''package dev.pgrazor;
+public final class RoutePerformance {
+ public static final int MODE_ROUTE=0,MODE_GPX_LOOP=1;
+ public static RoutePerformance make(long start,long end,boolean complete,int completions,int mode,SessionStatsHistory.Change change){return null;}
+}''',
+    'dev/pgrazor/RoutePerformanceStore.java': '''package dev.pgrazor;
+public final class RoutePerformanceStore {
+ public static void record(RoutePerformance entry){}
 }''',
     'dev/pgrazor/ResearchSettings.java': '''package dev.pgrazor;
 public final class ResearchSettings {
