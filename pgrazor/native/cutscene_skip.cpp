@@ -45,6 +45,8 @@ bool ready=false,busy=false,tried=false;
 std::atomic<bool> enabled{false},faulted{false};
 std::atomic<bool> egg_inventory_enabled{false};
 std::atomic<bool> friend_egg_enabled{false};
+// An imported PTC account is waiting to sign in: tap the game's sign-in screens through to PTC.
+std::atomic<int> login_mode{0};  // 0 off, 1 as a returning player, 2 as a new player
 std::atomic<uint64_t> owner{0},last_tick{0};
 std::atomic<void*> original[K_COUNT]{};
 void *promise_class=nullptr,*promise_ctor=nullptr,*promise_complete=nullptr;
@@ -168,8 +170,18 @@ PendingPopup pending_popups[kPendingPopups]={};int pending_popup_count=0;
 // Giovanni's lines after a Shadow raid open IncidentInvasionDialogGui straight from the raid results
 // (not through IncidentInvasionDialogState, whose bypass covers the grunts), and left Auto-Raid
 // waiting on its rewards screen (MuMu, 2026-11-28).
-struct TapKind{const char *ns,*name,*tap,*event;void *klass,*method;};
-TapKind tap_kinds[]={{"Niantic.Holoholo.Incident","IncidentInvasionDialogGui","ClickedToContinue","leader-dialogue",nullptr,nullptr}};
+// login: one of the sign-in screens, tapped once and only while an imported PTC account signs in.
+uint32_t dialogue_taps=0;
+struct TapKind{const char *ns,*name,*tap,*event;int login;void *klass,*method;};  // login: 0 no, 1 returning only, 2 new only, 3 either
+TapKind tap_kinds[]={{"Niantic.Holoholo.Incident","IncidentInvasionDialogGui","ClickedToContinue","leader-dialogue",0,nullptr,nullptr},
+ // The professor's (and other characters') speech boxes: new accounts get one every few levels, and
+ // each stops whatever is running until it is tapped away. ConvoTap is the box's own tap handler.
+ {"Niantic.Holoholo.UI.Conversations","ConversationLayoutGui","ConvoTap","dialogue",0,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","AccountChoiceGuiController","ClickExistingPlayer","login-returning",1,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","AccountChoiceGuiController","ClickNewPlayer","login-new",2,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","LoginChoiceGuiController","ClickPtcOAuth","login-ptc",3,nullptr,nullptr}};
+// The game's plain message box; one opening while an imported account signs in is reported (a refused sign-in).
+void *modal_class=nullptr;
 constexpr int kTapKinds=int(sizeof(tap_kinds)/sizeof(tap_kinds[0]));
 struct PendingTap{uintptr_t handle;int kind;uint64_t since,next;int taps;};
 constexpr int kPendingTaps=4;constexpr uint64_t kTapStepMs=400,kTapWatchMs=60000;constexpr int kMaxTaps=120;
@@ -244,7 +256,7 @@ void skipped(Kind k){event(std::string("{\"phase\":\"skipped\",\"kind\":\"")+kNa
 
 // Either setting skips egg presentation; only Skip cutscenes skips unrelated presentation.
 // Stale snapshots mean off.
-struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;};
+struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;int login=0;};
 SkipPolicy parse_policy(const char *s,uint32_t n){
  auto bit=[](char c){return c=='0'||c=='1';};
  if(n==4&&std::memcmp(s,"K1|",3)==0&&bit(s[3]))return {s[3]=='1',s[3]=='1',false};
@@ -253,10 +265,16 @@ SkipPolicy parse_policy(const char *s,uint32_t n){
  // K3 adds "use a Lucky Egg on Ultra and Best Friends level-ups".
  if(n==8&&std::memcmp(s,"K3|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7]))
   return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1'};
+ // K4 adds "tap the sign-in screens through to PTC".
+ if(n==10&&std::memcmp(s,"K4|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2')
+  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
+ // K5 carries a trainer name after the K4 fields, for onboarding.cpp; the fields before it mean the same.
+ if(n>=11&&n<=26&&std::memcmp(s,"K5|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2'&&s[10]=='|')
+  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
  return {};
 }
 SkipPolicy configured(){
- auto tr=transport();char s[16];uint32_t n=0;PgrRuntimeTransportSample a{};
+ auto tr=transport();char s[48];uint32_t n=0;PgrRuntimeTransportSample a{};
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault)return {};
  return tr->get_string(17,s,sizeof(s),&n)==0?parse_policy(s,n):SkipPolicy{};
 }
@@ -269,6 +287,8 @@ bool live_tick(){
 bool active(){return enabled.load(std::memory_order_acquire)&&live_tick();}
 bool egg_active(){return egg_inventory_enabled.load(std::memory_order_acquire)&&live_tick();}
 bool friend_egg_active(){return friend_egg_enabled.load(std::memory_order_acquire)&&live_tick();}
+int login_active(){return live_tick()?login_mode.load(std::memory_order_acquire):0;}
+bool wanted(const TapKind &k){return k.login?(k.login&login_active())!=0:active();}
 void release_inventory(){
  if(pending_inventory)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_inventory);
  pending_inventory=0;inventory_settled=inventory_clicked_at=0;
@@ -593,11 +613,12 @@ void hook_gui_open(void *self,const void *m){
    pending_xp_since=clock_ms();pending_xp_next=pending_xp_since+kXpAwardStepMs;pending_xp_taps=pending_xp_egg_skips=0;
   }}catch(...){}
  }
- if(active()&&self&&gui_state&&pending_tap_count<kPendingTaps){
+ if(login_active()&&self&&modal_class){try{if(klass(self)==modal_class)event("{\"phase\":\"login-modal\"}");}catch(...){}}
+ if((active()||login_active())&&self&&gui_state&&pending_tap_count<kPendingTaps){
   try{
    void *k=klass(self);
    for(int i=0;i<kTapKinds;++i){
-    if(!tap_kinds[i].klass||!tap_kinds[i].method||k!=tap_kinds[i].klass)continue;
+    if(!tap_kinds[i].klass||!tap_kinds[i].method||k!=tap_kinds[i].klass||!wanted(tap_kinds[i]))continue;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
     if(h){const uint64_t now=clock_ms();pending_taps[pending_tap_count++]={h,i,now,now+kTapStepMs,0};}
     break;
@@ -763,7 +784,10 @@ bool advance_tap(PendingTap &p){
   }
   if(now-p.since>kTapWatchMs||p.taps>=kMaxTaps){status("warning",std::string(k.event)+" left for taps after "+std::to_string(p.taps)+" taps");return true;}
   if(state!=2||now<p.next)return false;  // still opening, or between taps
+  if(!wanted(k))return true;  // no longer wanted (signed in, or the setting went off)
   invoke(k.method,gui);++p.taps;p.next=now+kTapStepMs;
+  if(!k.login&&!std::strcmp(k.event,"dialogue"))++dialogue_taps;
+  if(k.login){event(std::string("{\"phase\":\"tapped\",\"kind\":\"")+k.event+"\"}");return true;}
   return false;
  }catch(const Failure &f){status("warning",std::string(k.event)+" left for taps: "+f.where);return true;}
  catch(...){status("warning",std::string(k.event)+" left for taps");return true;}
@@ -1303,6 +1327,7 @@ void install(){
  }catch(const Failure &f){raid_tap=nullptr;missing+=std::string(missing.empty()?"":", ")+"raid-results ("+f.where+")";}
 
  // Dialogue screens tapped through with their own tap handler. Each class is optional.
+ try{modal_class=class_of(api,"Niantic.Holoholo.UI","ModalDialog");}catch(...){modal_class=nullptr;}
  for(auto &k:tap_kinds){
   try{k.klass=class_of(api,k.ns,k.name);k.method=method(k.klass,k.tap,0);}
   catch(const Failure &f){k.klass=k.method=nullptr;missing+=std::string(missing.empty()?"":", ")+k.event+" ("+f.where+")";}
@@ -1481,6 +1506,7 @@ void mark_safety_seen(){
 
 }  // namespace
 
+uint32_t pgr_cutscene_dialogue_taps(){return dialogue_taps;}
 void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||!tid||tid!=uint64_t(gettid()))return;
  const uint64_t prior=owner.load(std::memory_order_acquire);if(prior&&prior!=tid)return;
@@ -1489,6 +1515,7 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  const SkipPolicy policy=configured();const bool on=policy.cutscenes;
  enabled.store(on,std::memory_order_release);egg_inventory_enabled.store(policy.inventory,std::memory_order_release);
  friend_egg_enabled.store(policy.friend_egg,std::memory_order_release);
+ login_mode.store(policy.login,std::memory_order_release);
  if(pending_dialog)finish_dialog();
  if(pending_egg)advance_egg();
  if(pending_dismiss)finish_dismiss();
@@ -1497,12 +1524,12 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(fast_rewards)advance_fast();
  if(pending_raid)advance_raid(on&&!faulted.load(std::memory_order_acquire));
  if(pending_popup_count)advance_popups();
- if(pending_tap_count){if(on)advance_taps();else release_taps();}
+ if(pending_tap_count){if(on||policy.login)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}
  if(pending_xp_award){if(on)advance_xp_award();else release_xp_award();}
  if(pending_inventory)advance_inventory();
  if(on&&ready&&!faulted.load(std::memory_order_acquire))mark_safety_seen();
- if((!on&&!policy.inventory&&!policy.friend_egg)||tried||faulted.load(std::memory_order_acquire))return;
+ if((!on&&!policy.inventory&&!policy.friend_egg&&!policy.login)||tried||faulted.load(std::memory_order_acquire))return;
  tried=true;
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
