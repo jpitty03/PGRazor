@@ -2902,6 +2902,9 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"session_stats");
     pgr_route_gift_tick(os_tid, &g_md);
   PGR_LAP(lap,"route_gift");
+  } else {
+    // Keep the read-only AOD XP display current during a battle as well.
+    pgr_session_stats_tick(os_tid, &g_md, true);
   }
   pgr_storage_iv_tick(os_tid, &g_md);
   PGR_LAP(lap,"storage_iv");

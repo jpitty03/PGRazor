@@ -25,3 +25,6 @@ int pgr_smart_battle_pick_charge(void *const *displays,const bool *ready,int cou
 int pgr_smart_battle_shield(void *const *displays,int count,int shields_left,int battle);
 // A dodge cue: 1 dodge, 0 keep attacking, -1 cannot be worked out (dodge, as before).
 int pgr_smart_battle_dodge(void *const *displays,int count,int battle);
+
+// Optional read-only telemetry. The caller keeps the display rooted for the call.
+void pgr_aod_battle_sample(void *display,int battle) __attribute__((weak));

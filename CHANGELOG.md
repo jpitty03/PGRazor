@@ -4,6 +4,8 @@
 
 ### New features
 
+- Open Display & Performance → Extreme Power Saving for an AMOLED clock or interactive map with trainer XP. Tap a Pokémon to inspect or catch it, or choose Catch & keep. Tap a gym for a single Auto Gym run. A suspended AutoWalk resumes after normal completion, unless you moved manually.
+
 - **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too: terms accepted (without email news), a look and a starter picked, and the trainer name set from an optional `trainerName` column, or a generated one when it is missing or taken. The game's contacts and Mega Evolution prompts are turned off for those accounts.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.

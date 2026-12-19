@@ -640,6 +640,14 @@ void tick_body(uint64_t tid, uint64_t now) {
   const bool scope_ok=exact(scope,g_cfg.class_rocket);if(stale(epoch))return;
   if(!scope_ok){rocket_clear(tid);return;}
 
+  // Observe the existing display without changing any attack or shield decisions.
+  if (pgr_aod_battle_sample && g_charge_count) {
+    void *display = gc_target(g_charges[g_charge_count-1]);
+    if (stale(epoch)) return;
+    if (display) pgr_aod_battle_sample(display, PGR_TACTICS_ROCKET);
+    if (stale(epoch)) return;
+  }
+
   // (1) shield first.
   if (g_shield_handle) {
     void *gui = gc_target(g_shield_handle);if(stale(epoch))return;

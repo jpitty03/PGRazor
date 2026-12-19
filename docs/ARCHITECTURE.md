@@ -88,6 +88,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | --- | --- |
 | Motion, routes, ABI, projection, location state, camera steering/heading | `build.py --test-only` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
+| Rolling 24h spin limits, cooldown state machine, stats history/reset baseline | `test/test_spin_cooldown_java.py`, `test/test_session_stats_history_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
 | Feed parsing/filtering and settings backup rules | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
@@ -112,3 +113,7 @@ UiViewportPolicy.java owns the device-free bounds policy. tools/check.py discove
 pgrazor/test/test_ui_viewport_policy_java.py, which compiles the production policy and
 UiViewportPolicyTest.java and runs its 3,360-case geometry matrix. This does not replace
 on-device rendering and accessibility validation.
+
+### Always-on display tests
+
+`pgrazor/build.py` runs `TrainerXpProgressTest.java` for XP boundaries. `pgrazor/test/test_map_walk_detour_java.py` exercises route restoration and cancellation with the Java motion engine.

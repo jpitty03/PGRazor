@@ -686,6 +686,14 @@ void run_tick_body(uint64_t now) {
     }
   }
 
+  // Observe the existing display without changing any attack or shield decisions.
+  if (pgr_aod_battle_sample && g_charge_count) {
+    void *display = gc_target(g_charges[g_charge_count-1]);
+    if (stale(local_epoch)) return;
+    if (display) pgr_aod_battle_sample(display, tactics_battle(g_mode));
+    if (stale(local_epoch)) return;
+  }
+
   // (3) Manual picker grace: all actions yield to a real picker.
   if (swap_blocked(now, local_epoch)) { if(!stale(local_epoch)) {g_dodge_until_ms = 0;g_swap_blocked_pub.store(1);} return; }
   if(stale(local_epoch)) return;

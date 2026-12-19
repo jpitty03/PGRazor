@@ -44,6 +44,11 @@ PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
 void live_catch_record(void*,void*,const char* =nullptr){}
 void catch_reward(void*,void*){}
+int inspections=0;
+void pgr_aod_pokemon_details(uint64_t id,void* response){
+ assert(id==1&&response==&mon[0].enc_r);
+ ++inspections;
+}
 #include "map_auto_throw_controller.inc"
 const MapTapAdapter& map_tap_adapter(){
  static const MapTapAdapter a{
@@ -72,6 +77,14 @@ bool tap(int i,bool gate=true,bool vgp=false){return map_tap_consume(&mon[i].sel
 void begin_capture(int i=0){assert(tap(i));assert(!mon[i].encounters);tick();assert(mon[i].encounters==1);tick();assert(mon[i].captures==1);}
 int main(){
  tr.sample=sample;tr.get_string=str;tr.get_bool=boolean;tr.emit=emit;
+ reset();
+ assert(map_tap_consume(&mon[0].self,true,false,true,false,true));
+ tick();tick();
+ assert(inspections==1&&!mon[0].captures&&!transfers&&mon[0].alive);
+ assert(map_tap_consume(&mon[0].self,true,false,true,true,false));
+ tick();tick();mon[0].rc=PGR_VR_DONE;tick();
+ assert(mon[0].captures==1&&!transfers&&!mon[0].alive);
+ reset();
  // Reproduction of the first live failure: inactive slot-12 v1 is normal, not a running job.
  for(auto raw:{"","1|0|0|0|0|0|0|0","1|99|0|10|5|1|3|0"})assert(map_command_idle(raw,strlen(raw)));
  for(auto raw:{"1|0|1|0|0|0|0|0","1|0|0|0|0|0|0|1","R2|1|1","1|0|0|0|0|0|0|0|junk","1||0|0|0|0|0|0"})assert(!map_command_idle(raw,strlen(raw)));

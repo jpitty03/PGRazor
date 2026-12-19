@@ -67,6 +67,14 @@ int main() {
     v.push_back(far); v.push_back(near); v.push_back(out); v.push_back(fill); v.push_back(boss);
     std::map<std::string, int64_t> q;
     Kind k = Kind::Skip;
+    Command pinned;
+    assert(parse("A2|far|42|1|1|1000|0|0|1", pinned));
+    assert(select_target(v,1,1,pinned,q,5000,wall,1,1,true)==0);
+    for (const char* id : {"missing", "boss", "out"}) {
+        pinned.target_id=id;
+        assert(select_target(v,1,1,pinned,q,5000,wall,1,1,true)==-1);
+    }
+    assert(!parse("A2||42|1|1|1000|0|0|1", pinned));
     // An open slot to fill beats a full enemy gym next door (111 m + 6 x 100 m against 334 m).
     assert(select_target(v, 1.0, 1.0, cmd, q, 5000, wall, 1.0, 1.0, true, &k) == 3 && k == Kind::Deploy);
     // Among battles alone, the nearest (all full).

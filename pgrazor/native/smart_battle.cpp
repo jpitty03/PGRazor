@@ -1,4 +1,5 @@
 #include "smart_battle.h"
+#include "pokemon_dump.h"
 #include "scene_cache.h"
 #include "battle_counter.h"
 #include "battle_tactics.h"
@@ -877,6 +878,8 @@ int pgr_smart_battle_pick_prompt(void *const *buttons,int count){
 }
 
 static const char *battle_name(int b){static const char *n[]={"training","rocket","gym","raid","max"};return pgr_tactics::valid_battle(b)?n[b]:"?";}
+#include "aod_battle.inc"
+
 int pgr_smart_battle_pick_charge(void *const *displays,const bool *ready,int count,int battle){
  if(!gate()||fill_only.load(std::memory_order_acquire)||!pgr_tactics::valid_battle(battle))return -2;
  if(!tables_ready()||!pf.k||!displays||!ready||count<=0||count>8){log_unknown("charge",!tables_ready()?"tables":!pf.k?"pokemon fields":"buttons");return -2;}

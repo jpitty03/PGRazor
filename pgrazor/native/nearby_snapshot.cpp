@@ -1,10 +1,13 @@
 #include "nearby_snapshot.h"
 #include "scene_cache.h"
 #include "nearby_policy.h"
+#include "game_bindings.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
 #include <cstring>
+#include <cmath>
+#include <cstdio>
 #include <dlfcn.h>
 #include <map>
 #include <string>
@@ -16,6 +19,7 @@
 // host tick. Calls only read-only managed members: FindObjectsOfType, get_Destroyed, get_EncounterId,
 // get_PokemonId, get_PokemonDisplay, get_Cp and the three IV getters, plus field reads.
 namespace {
+extern "C" int pgr_map_requested_catch(void*,int,uint64_t);
 using namespace pgr_nearby;
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
@@ -86,7 +90,7 @@ size_t offset_by_type(void *wild_class,const char *type){
 const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));}
 
 bool configured(Command &c){
- c=Command{};auto tr=transport();PgrRuntimeTransportSample a{};char s[64];uint32_t n=0;
+ c=Command{};auto tr=transport();PgrRuntimeTransportSample a{};char s[96];uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(28,s,sizeof(s),&n)||n>sizeof(s))return false;
  return parse_command(s,n,c);
 }
@@ -144,6 +148,10 @@ void read_own(void *wild,Row &r){
   const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
   set_details(r,unbox<int32_t>(call(pokemon.get(),"get_Cp")),unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),
               unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina")),shiny);
+  try{
+   r.multiplier=field<float>(pokemon.get(),PGR_GAME_QUICKBALL_METADATA_H_CPMULTIPLIER__NAME,"System.Single")+
+      field<float>(pokemon.get(),PGR_GAME_QUICKBALL_METADATA_H_ADDITIONALCPMULTIPLIER__NAME,"System.Single");
+  }catch(const Failure&){}
  }catch(const Failure&){r.has_cp=r.has_iv=r.has_shiny=false;}
 }
 // The map Pokemon's own despawn time (MapPokemon.DespawnTime, a nullable Int64 of epoch ms) when the map
@@ -174,6 +182,30 @@ bool read_row(void *wild,Row &r){
  return true;
 }
 
+uint64_t last_request=0;
+void requested_catch(const Command &c,uint64_t tid){
+ if(!c.request||c.request==last_request)return;
+ last_request=c.request;
+ int accepted=0;
+ try{
+  Root type=type_object(st.wild_class);bool inactive=false;int32_t unsorted=0;
+  void *args[]={type.get(),st.finder_unsorted?static_cast<void*>(&unsorted):static_cast<void*>(&inactive)};
+  Root list(invoke(st.finder,nullptr,args));
+  if(list){
+   uintptr_t n=at<uintptr_t>(list.get(),0x18);
+   if(n<=kMaxObjects)for(uintptr_t i=0;i<n;i++){
+    void *p=at<void*>(list.get(),0x20+i*8);
+    if(!p||klass(p)!=st.wild_class)continue;
+    Root wild(p);
+    if(!unbox<bool>(invoke(st.get_destroyed,wild.get()))&&
+       unbox<uint64_t>(invoke(st.get_id,wild.get()))==c.encounter){
+     accepted=pgr_map_requested_catch(wild.get(),c.action,tid);break;
+    }
+   }
+  }
+ }catch(...){}
+ emit("aod-catch-request","{\"request\":"+std::to_string(c.request)+",\"accepted\":"+(accepted?"true":"false")+"}");
+}
 void snapshot(uint64_t now){
  resolve();
  std::vector<Row> rows;bool complete=true;
@@ -196,6 +228,29 @@ void snapshot(uint64_t now){
 }
 }  // namespace
 
+// Publish only the selected account's successful encounter response.
+extern "C" void pgr_aod_pokemon_details(uint64_t id,void *raw){
+ try{
+  if(!raw||enum_name(raw,"Status")!="EncounterSuccess")return;
+  Root proto(field<void*>(raw,"Pokemon","Holoholo.Rpc.WildPokemonProto"));if(!proto)return;
+  if(field<uint64_t>(proto.get(),"EncounterId","System.UInt64")!=id)return;
+  Root pokemon(field<void*>(proto.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));if(!pokemon)return;
+  Row r;r.id=id;
+  set_details(r,unbox<int32_t>(call(pokemon.get(),"get_Cp")),unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),
+    unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina")),false);
+  try{
+   r.multiplier=field<float>(pokemon.get(),PGR_GAME_QUICKBALL_METADATA_H_CPMULTIPLIER__NAME,"System.Single")+
+      field<float>(pokemon.get(),PGR_GAME_QUICKBALL_METADATA_H_ADDITIONALCPMULTIPLIER__NAME,"System.Single");
+  }catch(const Failure&){}
+  std::string json="{\"id\":"+quote(std::to_string(id));
+  if(r.has_iv)json+=",\"attack\":"+std::to_string(r.attack)+",\"defense\":"+std::to_string(r.defense)+",\"stamina\":"+std::to_string(r.stamina);
+  if(r.multiplier>0&&std::isfinite(r.multiplier)){
+   char value[40];std::snprintf(value,sizeof(value),",\"multiplier\":%.8f",double(r.multiplier));json+=value;
+  }
+  emit("aod-pokemon-details",json+"}");
+ }catch(...){}
+}
+
 void pgr_nearby_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
@@ -212,6 +267,8 @@ void pgr_nearby_tick(uint64_t tid,const PgrSharedMetadataOutput *){
    require(api&&api->snapshot(&boot)==0,"runtime unavailable");owner=tid;initialized=true;
   }
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
+  resolve();
+  requested_catch(c,tid);
   snapshot(now);
   st.last_error.clear();
  }catch(const Failure &f){

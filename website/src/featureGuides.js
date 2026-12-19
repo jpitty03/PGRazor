@@ -636,6 +636,7 @@ export const featureGuides = [
     ],
     notes: [
       'Each battery option returns to the game’s own setting when you switch it off.',
+      'Unreleased: Open Display & Performance → Extreme Power Saving for Minimal (AMOLED clock) or Detailed (interactive map with trainer XP and Auto Gym progress). Both use device brightness. Tap a Pokémon to inspect or catch it, or choose Catch & keep. Tap a gym for a single Auto Gym run. A suspended AutoWalk resumes after normal completion, unless you moved manually.',
       'The three battery options are independent; combine them for the largest saving.',
       'The clock follows your spoofed location, not your phone’s time zone.',
     ],

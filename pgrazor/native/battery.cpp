@@ -55,7 +55,8 @@ struct Config {bool res=false,fps=false,quality=false,dark=false;};
 // "B2|r|f|q|d"; anything malformed or stale means everything off (the game's values come back).
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[16]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=10)return c;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||(n!=10&&n!=12))return c;
+ if(n==12&&(s[10]!='|'||(s[11]!='0'&&s[11]!='1')))return c;
  if(std::memcmp(s,"B2|",3)||s[4]!='|'||s[6]!='|'||s[8]!='|')return c;
  for(int i:{3,5,7,9})if(s[i]!='0'&&s[i]!='1')return c;
  c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';return c;

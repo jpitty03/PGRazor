@@ -49,6 +49,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        powerMode=0; screenBlankActive = false; pocketBlackout = false;
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
@@ -86,7 +87,65 @@ public final class Control {
         public long monotonicMs(){return SystemClock.elapsedRealtime();}
         public long unixMs(){return System.currentTimeMillis();}
     });
-    public static String nearbyConfig(){return nearby.config(hostLive());}
+    private static volatile String aodCatchCommand="",aodCatchStatus="";
+    private static volatile long aodCatchAt;
+    static final class AodDetails {
+        final String id;
+        final Double level;
+        final NearbyData.Ivs ivs;
+        AodDetails(String id,Double level,NearbyData.Ivs ivs){this.id=id;this.level=level;this.ivs=ivs;}
+    }
+    private static volatile AodDetails aodDetails;
+    static AodDetails aodDetails(String id){
+        AodDetails d=aodDetails;return d!=null&&d.id.equals(id)?d:null;
+    }
+    private static void acceptAodDetails(String detail){
+        try{
+            org.json.JSONObject o=new org.json.JSONObject(detail);
+            String id=NearbyData.normalizeEncounterId(o.optString("id"));
+            if(id==null)return;
+            aodDetails=new AodDetails(id,PokemonLevel.fromMultiplier(o.optDouble("multiplier",0)),
+                NearbyData.Ivs.of(o.optInt("attack",-1),o.optInt("defense",-1),o.optInt("stamina",-1)));
+        }catch(org.json.JSONException ignored){}
+    }
+    public static String nearbyConfig(){
+        String command=aodCatchCommand;
+        if(!command.isEmpty()&&hostLive()&&SystemClock.elapsedRealtime()-aodCatchAt<8000)
+            return "Y2|"+nearby.session()+"|1|"+command;
+        return nearby.config(hostLive());
+    }
+    static synchronized void requestAodCatch(String id,boolean keep){
+        requestAodAction(id,keep?1:0);
+    }
+    static synchronized void requestAodInspect(String id){
+        requestAodAction(id,2);
+    }
+    private static void requestAodAction(String id,int action){
+        String valid=NearbyData.normalizeEncounterId(id);
+        if(valid==null||!hostLive()){aodCatchStatus="Game unavailable";return;}
+        if(!aodCatchCommand.isEmpty()&&SystemClock.elapsedRealtime()-aodCatchAt<8000){
+            aodCatchStatus="A catch request is already pending";return;
+        }
+        long serial=Math.max(SystemClock.elapsedRealtime(),aodCatchAt+1);
+        aodCatchAt=serial;aodCatchCommand=serial+"|"+valid+"|"+action;
+        aodCatchStatus=action==2?"Reading Pokémon details":action==1?"Catch and keep requested":"Catch requested";
+    }
+    static String aodCatchStatus(){
+        if(!aodCatchCommand.isEmpty()&&SystemClock.elapsedRealtime()-aodCatchAt>=8000){
+            aodCatchCommand="";aodCatchStatus="Catch request timed out";
+        }
+        return aodCatchStatus;
+    }
+    private static synchronized void acceptAodCatch(String detail){
+        try{
+            org.json.JSONObject result=new org.json.JSONObject(detail);
+            String command=aodCatchCommand;
+            if(command.isEmpty()||!command.startsWith(result.getLong("request")+"|"))return;
+            boolean inspect=command.endsWith("|2");
+            aodCatchCommand="";
+            aodCatchStatus=result.getBoolean("accepted")?(inspect?"Reading Pokémon details":"Catch queued"):"Request unavailable or Pokémon gone";
+        }catch(org.json.JSONException ignored){}
+    }
     /** True while the game is up and usable; the Nearby overlay shows (and keeps feeds running) only then. */
     static boolean nearbyLive(){return hostLive();}
     public static final MotionEngine engine = new MotionEngine();
@@ -865,19 +924,41 @@ public final class Control {
     // Battery usage (each off by default): the native module draws the 3D view at a lower resolution, caps
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.
-    private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout;
+    private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout, screenBlankEnabled, screenBlankOverlay, screenBlankActive;
     public static boolean batteryLowRes(){return batteryLowRes;}
     public static boolean batteryFps20(){return batteryFps20;}
     public static boolean batteryLowQuality(){return batteryLowQuality;}
     public static boolean proximityPocketMode(){return proximityPocketMode;}
     public static boolean pocketBlackout(){return pocketBlackout;}
+    public static boolean screenBlankEnabled(){return screenBlankEnabled;}
+    public static boolean screenBlankOverlay(){return screenBlankOverlay;}
+    public static boolean screenBlankOverlayVisible(){return screenBlankEnabled&&screenBlankOverlay&&hostLive();}
+    public static boolean screenBlankActive(){return screenBlankActive;}
     public static void setBatteryLowRes(boolean on){batteryLowRes=on;saveSettings();event("battery","lower resolution "+(on?"ON":"OFF"));}
     public static void setBatteryFps20(boolean on){batteryFps20=on;saveSettings();event("battery","20 fps cap "+(on?"ON":"OFF"));}
     public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","low graphics quality "+(on?"ON":"OFF"));}
     public static void setProximityPocketMode(boolean on){proximityPocketMode=on;if(!on)pocketBlackout=false;saveSettings();event("battery","proximity pocket mode "+(on?"ON":"OFF"));}
+    public static void setScreenBlankEnabled(boolean on){screenBlankEnabled=on;if(!on&&powerMode<2)screenBlankActive=false;saveSettings();event("battery","screen blank "+(on?"ON":"OFF"));}
+    public static void setScreenBlankOverlay(boolean on){screenBlankOverlay=on;saveSettings();event("battery","screen blank button "+(on?"ON":"OFF"));}
+    static final String[] POWER_NAMES={"Standard","Ultra Low 3D","Detailed","Minimal"};
+    private static volatile int powerMode;
+    static int powerMode(){return powerMode;}
+    static String powerName(){return POWER_NAMES[powerMode];}
+    static void setPowerMode(int mode){
+        powerMode=mode>=0&&mode<POWER_NAMES.length?mode:0;
+        screenBlankActive=powerMode>=2&&foreground;
+        event("power-mode",powerName());
+    }
+    public static void setScreenBlankActive(boolean on){
+        if(!on&&powerMode>=2)powerMode=0;
+        boolean next=on&&screenBlankEnabled&&foreground;
+        if(screenBlankActive==next)return;
+        screenBlankActive=next;
+        event("screen-blank",next?"ON":"OFF");
+    }
     static void setPocketBlackout(boolean on){pocketBlackout=on;}
     /** "B2|lowRes|fps20|lowQuality|blackScreen" for the native graphics module (transport slot 20). */
-    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout)?1:0);}
+    public static String batteryConfig(){boolean save=powerMode!=0;return "B2|"+(save||batteryLowRes?1:0)+"|"+(save||batteryFps20?1:0)+"|"+(save||batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0)+"|"+(screenBlankActive?1:0);}
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent
     // of max HP, 100 = any missing HP. healStatus is the module's last problem or this session's items.
@@ -900,6 +981,8 @@ public final class Control {
     public static String healStatus(){return healEnabled?healStatus:"";}
     // Smart battling: one switch, off by default. Native smart_battle.cpp owns all of the behaviour.
     private static volatile boolean smartBattle;
+    static final AodCatches aodCatches=new AodCatches();
+    static final BattleFeed battleFeed=new BattleFeed();
     private static volatile String smartBattleStatus="";
     public static boolean smartBattle(){return smartBattle;}
     public static void setSmartBattle(boolean on){smartBattle=on;if(!on)smartBattleStatus="";saveSettings();event("smart-battle",on?"ON":"OFF");}
@@ -1278,6 +1361,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        battleFeed.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
@@ -1289,6 +1373,7 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        powerMode=0; screenBlankActive = false; pocketBlackout = false;
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
@@ -1592,6 +1677,9 @@ public final class Control {
                 batteryFps20=Boolean.parseBoolean(p.getProperty("batteryFps20","false"));
                 batteryLowQuality=Boolean.parseBoolean(p.getProperty("batteryLowQuality","false"));
                 proximityPocketMode=Boolean.parseBoolean(p.getProperty("proximityPocketMode","false"));
+                screenBlankEnabled=Boolean.parseBoolean(p.getProperty("screenBlankEnabled","false"));
+                screenBlankOverlay=Boolean.parseBoolean(p.getProperty("screenBlankOverlay","false"));
+                powerMode=0;screenBlankActive=false;pocketBlackout=false;
                 healEnabled=Boolean.parseBoolean(p.getProperty("smartHealEnabled","false"));
                 smartBattle=Boolean.parseBoolean(p.getProperty("smartBattle","false"));
                 healRevive=Boolean.parseBoolean(p.getProperty("smartHealRevive","true"));
@@ -1710,7 +1798,7 @@ public final class Control {
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
         p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny)); p.setProperty("areaCatch",String.valueOf(areaCatch)); p.setProperty("radiusSpin",String.valueOf(radiusSpin)); p.setProperty("showRewards",String.valueOf(showRewards));
         p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("bulkTransferSpecials",String.valueOf(bulkTransferSpecials)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
-        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
+        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode)); p.setProperty("screenBlankEnabled",String.valueOf(screenBlankEnabled)); p.setProperty("screenBlankOverlay",String.valueOf(screenBlankOverlay));
         p.setProperty("smartBattle",String.valueOf(smartBattle));
         p.setProperty("smartHealEnabled",String.valueOf(healEnabled)); p.setProperty("smartHealRevive",String.valueOf(healRevive)); p.setProperty("smartHealFull",String.valueOf(healFull));
         p.setProperty("smartHealWhen",String.valueOf(healWhen)); p.setProperty("smartHealThreshold",String.valueOf(healThreshold));
@@ -1815,9 +1903,17 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
+        if(kind!=null&&(kind.startsWith("battle-")||kind.startsWith("rocket-")||kind.startsWith("auto-")||"aod-battle".equals(kind))){
+            battleFeed.accept(kind,detail,SystemClock.elapsedRealtime());
+            if("aod-battle".equals(kind))return;
+        }
+        if("catch-record".equals(kind)){
+            if(screenBlankActive)aodCatches.add(detail,SystemClock.elapsedRealtime());
+            Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
+        if("aod-catch-request".equals(kind)){acceptAodCatch(detail);return;}
+        if("aod-pokemon-details".equals(kind)){acceptAodDetails(detail);return;}
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("shiny-marks".equals(kind)){ShinyGate.marks(detail);return;}  // not logged: mark positions several times a second
         if("rewards".equals(kind)){RewardToast.show(detail);return;}  // not logged: the batch's own event says what happened
@@ -1882,6 +1978,7 @@ public final class Control {
         if("catch-chance".equals(kind))CatchChance.publish(detail);
         if("smart-battle".equals(kind)&&detail.startsWith("{")){
             try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");
+                if(o.has("me")&&o.has("foe"))battleFeed.accept("smart-battle",detail,SystemClock.elapsedRealtime());
                 if("error".equals(phase))smartBattleStatus=o.optString("message","");
                 else if("ready".equals(phase))smartBattleStatus="";
                 else if("team".equals(phase))smartBattleStatus="Team set to counter "+o.optInt("foes")+(o.optInt("foes")==1?" opponent":" opponents");
