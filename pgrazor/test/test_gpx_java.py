@@ -44,6 +44,15 @@ class GpxJavaTests(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('PASS: GpxCodec parsing', result.stdout)
 
+    def test_walk_recorder(self):
+        compiler, runtime = java_tools()
+        with tempfile.TemporaryDirectory(prefix='pgrazor-recorder-') as directory:
+            sources = [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
+                       ('GpxRoute', 'GpxCodec', 'RouteStart', 'MotionEngine', 'AutoWalkPlanner', 'WalkRecorder')]
+            sources.append(ROOT / 'test/WalkRecorderTest.java')
+            subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], check=True, timeout=30)
+            subprocess.run([str(runtime), '-cp', directory, 'dev.pgrazor.WalkRecorderTest'], check=True, timeout=30)
+
     def test_store(self):
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-gpx-store-') as directory:

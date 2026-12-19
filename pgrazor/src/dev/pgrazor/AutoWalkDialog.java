@@ -107,6 +107,8 @@ public final class AutoWalkDialog {
         running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
         layout.addView(running);
 
+        Button recorder=button(ctx,WalkRecorderDialog.label());
+        layout.addView(recorder,-1,dp(activity,48));
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Auto-walk")
             .setView(layout)
@@ -117,6 +119,7 @@ public final class AutoWalkDialog {
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
+        recorder.setOnClickListener(v->{dialog.dismiss();WalkRecorderDialog.show(activity);});
         DialogLifecycle.bind(activity,dialog,controller::close);
         dialog.setOnShowListener(d -> {
             Theme.style(layout); Theme.buttons(layout); Theme.chrome(dialog);
