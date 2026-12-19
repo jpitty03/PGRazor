@@ -49,6 +49,8 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
         mapTapEpoch++; invalidateQuickBallOutcome();
@@ -240,14 +242,36 @@ public final class Control {
         () -> foreground, () -> vgpOptions,
         () -> Cooldown.remaining(), Control::cooldownAction,
         Control::event, Control::saveSettings);
-    public static boolean vgpEnabled(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
+    // Only an explicit checkbox change can start Autopilot. Loading saved settings must not.
+    static void setContinuousWalk(boolean on){
+        SpinCooldownPreferences prefs=SpinCooldownController.preferences();
+        if(prefs.continuousWalk==on)return;
+        prefs.continuousWalk=on;
+        if(on)prefs.walkAll=true;
+        SpinCooldownController.configure(prefs);
+        if(!on)return;
+        if(!vgpOverlay())setVgpOverlay(true);
+        if(!spinArmed())setVgpEnabled(true);
+        if(spinArmed()&&SpinCooldownCoordinator.paused)SpinCooldownCoordinator.resume();
+    }
+    static boolean spinArmed(){guardVgpCooldown();return vgpOverlay&&vgpEnabled;}
+    public static boolean autopilotOn(){return spinArmed()&&!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused;}
+    // The native catch-only worker shares the transport enable bit with normal Autopilot.
+    public static boolean vgpEnabled(){return autopilotOn()||(spinArmed()&&SpinCooldownCoordinator.catching());}
     public static boolean vgpOverlay(){return vgpOverlay;}
-    public static void setVgpOverlay(boolean value){vgp.setOverlay(value);}
+    public static void setVgpOverlay(boolean value){vgp.setOverlay(value);if(!vgpEnabled){SpinCooldownController.reset();SpinCooldownCoordinator.stopForVgpDisable();}}
     public static boolean vgpOverlayVisible(){return vgpOverlay&&hostLive();}
     public static boolean vgpStatusOverlay(){return vgpStatusOverlay;}
     public static void setVgpStatusOverlay(boolean value){if(vgpStatusOverlay==value)return;vgpStatusOverlay=value;saveSettings();}
-    /** The VGP+ options native runs with: the user's choice minus any lane an auto off trigger holds. */
-    public static int vgpOptions(){return vgpOptions&~SmartCatchSettings.vgpHeldLanes();}
+    /** The VGP+ options native runs with: user choice plus spin-cooldown extras, minus held lanes. */
+    private static int effectiveVgpOptions(){
+        if(SpinCooldownCoordinator.held||SpinCooldownCoordinator.paused)
+            return SpinCooldownCoordinator.catching()?1&~SmartCatchSettings.vgpHeldLanes():0;
+        int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
+        int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
+        return (vgpOptions|SpinCooldownController.extraVgpLanes()|(SmartCatchSettings.bagPriority()?3:0))&~allHeld;
+    }
+    public static int vgpOptions(){return effectiveVgpOptions();}
     /** VGP+ option bit 8: collect Max Particles at Power Spots in reach. An auto off trigger never holds it. */
     public static final int VGP_POWER_SPOTS=8;
     /** The lanes VGP+ acts on: catching (1), spinning (2) and Power Spots (8); push notifications (4) is not one. */
@@ -266,7 +290,7 @@ public final class Control {
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
      * clears any guard reason.
      */
-    public static void setVgpEnabled(boolean value){vgp.setEnabled(value);}
+    public static void setVgpEnabled(boolean value){vgp.setEnabled(value);if(!vgpEnabled){SpinCooldownController.reset();SpinCooldownCoordinator.stopForVgpDisable();}}
     /**
      * Arms or disarms the optional cooldown safety. Arming it while VGP is already active and a
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
@@ -277,14 +301,24 @@ public final class Control {
     public static void setVgpStatus(String status){vgp.setStatus(status);}
     /** A guard reason (cooldown pause/refusal), or the VGP+ auto off trigger's reason, is shown in place of a generic native status. */
     /** True while VGP+ is refused, paused or held for a reason the player needs to see. */
-    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&!SmartCatchSettings.vgpHeldStatus().isEmpty());}
-    public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
+    public static boolean vgpStatusNeedsAttention(){return vgp.hasGuardReason()||(vgpEnabled&&(!SmartCatchSettings.vgpHeldStatus().isEmpty()||SpinCooldownController.isSpinHeld()||SpinCooldownCoordinator.isFinishingBattle()));}
+    public static String vgpStatus(){
+        if(!vgpEnabled)return vgp.status();
+        if(SpinCooldownCoordinator.isFinishingBattle())return "Finishing battle before resuming PokéStop spins";
+        int effective=effectiveVgpOptions();
+        String spinHeld=SpinCooldownController.vgpStatus(vgpOptions,effective);
+        if(!spinHeld.isEmpty())return spinHeld;
+        String held=SmartCatchSettings.vgpHeldStatus(vgpOptions);
+        if(!held.isEmpty())return held;
+        String bagStatus=BagCatchWalk.status();
+        return bagStatus.isEmpty()?vgp.status():bagStatus;
+    }
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
      * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
      * happens with no lock held and logs only on the single off transition.
      */
-    private static void guardVgpCooldown(){vgp.guardCooldown();}
+    private static void guardVgpCooldown(){vgp.guardCooldown();if(!vgpEnabled)SpinCooldownController.reset();}
     public static void setVgpTarget(boolean visible,double x,double y,boolean spin){vgp.setTarget(visible,x,y,spin);}
     public static boolean vgpMapVisible(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return buddyMapSample>0&&age>=0&&age<1500;}
     // The same icon marks a Pokemon being caught by a map tap, which works with VGP+ off as well.
@@ -296,9 +330,18 @@ public final class Control {
 
     // An auto off trigger stops VGP+ only once every lane the user has on is held (a catch limit keeps spinning,
     // and Power Spots, which no trigger holds, keep collecting).
-    private static boolean vgpTriggerHoldsAll(){int held=SmartCatchSettings.vgpHeldLanes();return held!=0&&(vgpOptions&VGP_LANES&~held)==0;}
-    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&!AutoRaid.running()&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
-    public static void vgpResult(String action,boolean success){vgp.result(action,success);}
+    private static boolean vgpTriggerHoldsAll(){
+        if(SpinCooldownCoordinator.held)return effectiveVgpOptions()==0;
+        int finishHold=SpinCooldownCoordinator.isFinishingBattle()?VgpTriggerPreferences.LANE_SPIN:0;
+        int allHeld=SmartCatchSettings.vgpHeldLanes()|SpinCooldownController.heldVgpLanes()|finishHold;
+        int effective=(vgpOptions|SpinCooldownController.extraVgpLanes())&~allHeld;
+        return allHeld!=0&&(effective&VGP_LANES)==0;
+    }
+    public static boolean vgpAllowed(){if(!locationKnown())return false;guardVgpCooldown();return vgpEnabled()&&vgpReady&&itemAccessAllowed()&&!ShundoSniper.active()&&(!AutoRaid.running()||SpinCooldownCoordinator.catching())&&!AutoRocket.pausesVgp()&&!AutoMax.pausesVgp()&&!AutoGym.pausesVgp()&&!StampRally.pausesVgp()&&!vgpTriggerHoldsAll();}  // Shiny Sniper pauses VGP+; walking Auto Rocket and Auto Max run it between stops; the VGP+ auto off trigger holds it off
+    public static void vgpResult(String action,boolean success){
+        if(success)SpinCooldownController.completed(action);
+        vgp.result(action,success);
+    }
     private static volatile boolean autoIncubate, incubateLongest, incubatorReady;
     private static volatile String incubatorStatus="Waiting for incubation support";
     public static boolean autoIncubate(){return autoIncubate;}
@@ -338,8 +381,19 @@ public final class Control {
         String base=SmartCatchSettings.config();
         if(base.startsWith("5;"))base="12;"+base.substring(2);
         Application app=hostApplication;
-        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0)+";"+SmartCatchSettings.maxBall();
+        String normal=base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0)+";"+SmartCatchSettings.maxBall();
+        if(!normal.startsWith("12;"))return normal;
+        int[] bag=SmartCatchSettings.bagReserves();
+        if(!SpinCooldownCoordinator.catching()){
+            return SmartCatchSettings.bagPriority()?"13;"+normal.substring(3)+";"+bag[0]+";"+bag[1]+";"+bag[2]:normal;
+        }
+        SpinCooldownPreferences p=SpinCooldownController.preferences();
+        int[] reserves=p.reserve.clone();
+        if(SmartCatchSettings.bagPriority())for(int i=0;i<3;i++)reserves[i]=Math.max(reserves[i],bag[i]);
+        return "14;1;"+normal.substring(5)+";"+SpinCooldownCoordinator.budgetId+";"+p.catches+";"+p.throwsMax
+            +";"+reserves[0]+";"+reserves[1]+";"+reserves[2];
     }
+    public static String bagPriorityConfig(){return SmartCatchSettings.bagConfig();}
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
     public static String buddyEmotionConfig(){return BuddyEmotionSettings.config();}
@@ -373,11 +427,15 @@ public final class Control {
     public static boolean localTimeOverlay(){return localTimeOverlay;}
     public static void setLocalTimeOverlay(boolean value){localTimeOverlay=value;saveSettings();}
     // Encounter counter (rolling 24 hours, per account) and its optional map badge.
-    private static volatile boolean encounterCounter=true,encounterOverlay;
+    private static volatile boolean encounterCounter=true,encounterOverlay,spinCounter=true,spinOverlay;
     public static boolean encounterCounter(){return encounterCounter;}
     public static void setEncounterCounter(boolean value){encounterCounter=value;saveSettings();}
     public static boolean encounterOverlay(){return encounterOverlay;}
     public static void setEncounterOverlay(boolean value){encounterOverlay=value;saveSettings();}
+    public static boolean spinCounter(){return spinCounter;}
+    public static void setSpinCounter(boolean value){spinCounter=value;saveSettings();}
+    public static boolean spinOverlay(){return spinOverlay;}
+    public static void setSpinOverlay(boolean value){spinOverlay=value;saveSettings();}
     public static void setCooldownEncounter(String value){cooldownEncounter=value==null?"":value.toLowerCase(java.util.Locale.US);}
     public static void cooldownAction(String action){
         if(action.equals("Ball throw"))LiveShare.noteThrow(cooldownEncounter);  // names a hand-thrown catch's encounter
@@ -489,7 +547,7 @@ public final class Control {
     public static String quickSpinStatus() { return quickSpinStatus; }
     public static void setQuickSpinEnabled(boolean value) { quickSpinEnabled=value; saveSettings(); event("quick-spin-setting",value?"ON":"OFF"); }
     public static void setQuickSpinReady(boolean value,String status) { quickSpinReady=value; quickSpinStatus=status; }
-    public static boolean quickSpinAllowed() { return quickSpinEnabled && quickSpinReady && quickSummaryReady() && hostLive() && !StampRally.running(); }  // a Stamp Rally never spins the stamp PokéStop
+    public static boolean quickSpinAllowed() { return quickSpinEnabled && quickSpinReady && quickSummaryReady() && hostLive() && !StampRally.running() && !SpinCooldownController.blocksManualSpin(); }  // a Stamp Rally never spins the stamp PokéStop; optional spin-cooldown block applies to manual spins too
     private static volatile boolean cameraSteeringConfigured;
     private static final CameraHeadingState cameraHeading = new CameraHeadingState();
     private static final Handler main = new Handler(Looper.getMainLooper());
@@ -819,7 +877,7 @@ public final class Control {
         boolean safari=app!=null&&dev.pgrazor.events.EventSettings.wildAutoBallSafari(app);
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
-        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
+        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -1146,6 +1204,7 @@ public final class Control {
         cameraDiagnosticStatus = text.length() > 320 ? text.substring(0, 320) : text;
     }
     public static boolean canEnable() { return desiredEnabled && connected() && (preview || backendReady); }
+    static boolean foregroundActive() { return foreground && canEnable(); }
     public static void connect() {
         engine.pause();
         invalidateCameraHeading("Adapter reconnecting");
@@ -1266,9 +1325,14 @@ public final class Control {
         if (!foreground || !canEnable()) engine.pause();
         saveState();
     }
+    static void startUserAutoWalk(double[][] waypoints,boolean loop) {
+        startAutoWalk(waypoints,loop);
+        if(SpinCooldownCoordinator.held)SpinCooldownCoordinator.pause();
+    }
     public static void startAutoWalk(double[][] waypoints,boolean loop) {
         if(!foreground||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.stop("Autowalk started");
+        if(engine.speedKmh==0)engine.speed(5);
         engine.walkRoute(waypoints,loop);saveState();
         event("autowalk-started","stops="+waypoints.length+" loop="+loop+" speed="+engine.speedKmh);
     }
@@ -1289,6 +1353,8 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
         // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
         vgp.suspend();
@@ -1416,10 +1482,14 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
+        {
+            SpinCooldownCoordinator.tick(joystickHeld);
+            BagCatchWalk.tick(joystickHeld);
+        }
         MultiAccount.tick();
         PtcImport.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1445,6 +1515,8 @@ public final class Control {
         StampRally.reset();
         GiftBatchSettings.reset();Friends.reset();Trade.reset();AccountSwitcher.reset();
         EzDailies.reset();
+        SpinCooldownCoordinator.reset();
+        SpinCooldownController.reset();
         BatchEvolutionSettings.reset();
         synchronized(stateLock) {
             if(settingsFile==null) {
@@ -1463,6 +1535,7 @@ public final class Control {
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
+            SpinCooldownController.read(new Properties());
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
@@ -1478,6 +1551,7 @@ public final class Control {
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
+                SpinCooldownController.read(p);
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
@@ -1503,6 +1577,7 @@ public final class Control {
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
+                spinCounter=Boolean.parseBoolean(p.getProperty("spinCounter","true"));spinOverlay=Boolean.parseBoolean(p.getProperty("spinOverlay","false"));
                 quickSummaryEnabled=Boolean.parseBoolean(p.getProperty("autoDismiss","false"));
                 spawnBooster=Boolean.parseBoolean(p.getProperty("spawnBooster","false"));
                 try{giftOptions=Integer.parseInt(p.getProperty("giftOptions","0"));}catch(NumberFormatException ignored){giftOptions=0;}
@@ -1669,6 +1744,7 @@ public final class Control {
     private static Properties settingsSnapshot() {
         Properties p=new Properties();
         SmartCatchSettings.write(p);
+        SpinCooldownController.write(p);
         GymAutomationSettings.write(p);
         AutoRaid.write(p);
         AutoRocket.write(p);
@@ -1697,7 +1773,7 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("spinCounter",String.valueOf(spinCounter));p.setProperty("spinOverlay",String.valueOf(spinOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
@@ -1815,7 +1891,10 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
+        if("spin-range-refused".equals(kind)){SpinCooldownController.noteInRangeRefusal(detail);return;}
+        if("bag-priority".equals(kind)){BagCatchWalk.observe(detail);return;}
+        if("catch-record".equals(kind)){
+            Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open

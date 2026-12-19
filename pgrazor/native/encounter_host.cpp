@@ -2855,7 +2855,10 @@ static int api_tick(uint64_t proven_tid) {
   // A walking Auto Rocket or Auto Max session lets VGP+ catch and spin between stops (Java allows it only then).
   const bool rocket_vgp_block=(rocket_block&&!pgr_auto_rocket_vgp_window())||((max_only||stamp_block)&&!pgr_auto_max_vgp_window())||
                               (gym_only&&!pgr_auto_gym_vgp_window());
-  if(bird_block||rocket_vgp_block||(raid_block&&!map_block)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
+  // Let only the catch worker run on foot. Raid UI and manual map actions remain exclusive.
+  const bool raid_catching=raid_block&&!map_block&&g_opts.vgp_catch_allowed
+      &&!g_opts.vgp_spin_allowed&&pgr_auto_raid_walking();
+  if(bird_block||rocket_vgp_block||(raid_block&&!map_block&&!raid_catching)){g_opts.vgp_enabled=0;if(g_vgc&&g_last_vgp_enabled){g_vgc->revoke();clear_active_vgp_transfer();g_last_vgp_enabled=false;++g_vgp_epoch;}}
   // Finish transfers already in flight every frame, not only in the VGP+ tick: a map tap pauses that
   // tick, and its own catch waits for this single transfer slot. Without this, a second quick tap
   // held the first catch's transfer (and every further tap) until its 20 s hand-off timeout.

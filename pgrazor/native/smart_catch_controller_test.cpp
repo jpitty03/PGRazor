@@ -33,7 +33,10 @@ int idle_enumerate(uint32_t kind,uint64_t owner,uint64_t lease,PgrVgpDiscoveryEn
 }
 bool (*admission)(void*)=nullptr;void *admission_context=nullptr;
 uint64_t clock_ms(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
-int smart_string(uint32_t index,char *out,uint32_t cap,uint32_t *len){assert(index==7);*len=smart_text.size();if(cap<*len)return -1;memcpy(out,smart_text.data(),*len);return 0;}
+int smart_string(uint32_t index,char *out,uint32_t cap,uint32_t *len){
+ if(index==32){const char off[]="P1|0|0|0|0";*len=sizeof(off)-1;if(cap<*len)return -1;memcpy(out,off,*len);return 0;}
+ assert(index==7);*len=smart_text.size();if(cap<*len)return -1;memcpy(out,smart_text.data(),*len);return 0;
+}
 int smart_emit(uint32_t opcode,const int64_t *,uint32_t,const PgrRuntimeTransportString *,uint32_t count){assert(opcode==19&&count==2);return 0;}
 PgrRuntimeTransportApi smart_transport{};
 int selected_capture(const PgrVgpActionsTarget *request,int ball,int grade,int curve,uintptr_t *handle){

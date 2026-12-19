@@ -400,6 +400,22 @@ extern "C" const void *pgrazor_vgp_discovery_api(uint32_t version) {
   return version == PGR_VD_API_VERSION ? &api : nullptr;
 }
 
+// Read the three ordinary ball counts from the already-rooted item bag.
+extern "C" int pgr_vd_ball_counts(void *bag,uint64_t owner,uint64_t lease,int32_t *counts){
+  if(!bag||!counts)return 0;
+  uint64_t start,deadline;
+  if(gate(owner,lease,&start,&deadline)!=PGR_VD_OK)return 0;
+  BusyGuard guard;if(!guard.held)return 0;
+  Root root;if(!root.set(bag)||!exact(root.get(),cfg.class_item_bag))return 0;
+  int32_t values[3]{};
+  for(int32_t i=1;i<=3;i++){
+    void *args[]={&i};
+    if(countValue(cfg.m_item_count,root,args,&values[i-1])!=PGR_VD_OK)return 0;
+  }
+  const uint64_t end=now();if(!end||end<start||end>=deadline)return 0;
+  std::memcpy(counts,values,sizeof(values));return 1;
+}
+
 // Set only after exact static method signature validation on the Unity owner.
 extern "C" void pgr_vgp_discovery_loaded_method(void *method){find_loaded.store(method);}
 // Optional, from the host: UnityEngine.Object.FindObjectsByType(Type, FindObjectsSortMode); nullptr keeps cfg.m_find_all.

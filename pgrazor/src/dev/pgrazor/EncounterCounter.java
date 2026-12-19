@@ -33,6 +33,8 @@ public final class EncounterCounter {
         int total = total();
         return total < 0 ? "–" : String.format(Locale.US, "%,d", total);
     }
+    /** Formatted 24-hour encounter count or placeholder before the first reading. */
+    static String shortValue() { return count(); }
     /** "1,240 encounters / 24 h", or empty while the counter is off. */
     static String label() {
         return Control.encounterCounter() ? count() + " encounters / 24 h" : "";

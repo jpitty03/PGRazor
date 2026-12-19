@@ -1,0 +1,57 @@
+#pragma once
+#include "runtime_transport.h"
+#include <atomic>
+#include <cstdint>
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+
+namespace pgr_bag_priority {
+struct Config {bool enabled=false;int reserve[3]{};};
+inline bool config(Config &c){
+  auto t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
+  char s[80]{};uint32_t n=0;int on=0,a=0,b=0,d=0,end=0;
+  // Older hosts have no priority setting. Preserve their ordinary spin behavior.
+  if(!t||t->get_string(32,s,sizeof(s)-1,&n)!=0||n==0)return true;
+  if(n>=sizeof(s))return false;
+  s[n]=0;
+  if(std::sscanf(s,"P1|%d|%d|%d|%d%n",&on,&a,&b,&d,&end)!=4||end!=int(n)||
+     (on!=0&&on!=1)||a<0||b<0||d<0||a>100000||b>100000||d>100000)return false;
+  c.enabled=on;c.reserve[0]=a;c.reserve[1]=b;c.reserve[2]=d;return true;
+}
+inline uint64_t now(){
+  timespec t{};return clock_gettime(CLOCK_BOOTTIME,&t)==0?uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000:0;
+}
+inline std::atomic<uint64_t> updated{0},signature{0};
+inline std::atomic<bool> held{false},allowed{false},refilling{false};
+inline void announce(int phase){
+  static std::atomic<int> last{-1};static std::atomic<uint64_t> sent{0};
+  int v=phase;uint64_t t=now();
+  if(last.exchange(v)==v&&t>=sent.load()&&t-sent.load()<5000)return;
+  sent=t;
+  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
+  if(!tr||!tr->emit)return;
+  const char name[]="bag-priority",*state=phase==1?"1":phase==2?"2":"0";
+  PgrRuntimeTransportString s[]={{name,sizeof(name)-1},{state,1}};
+  tr->emit(19,nullptr,0,s,2);
+}
+inline uint64_t key(const Config &c){return 1+uint64_t(c.reserve[0])*1000000000000ULL+uint64_t(c.reserve[1])*1000000ULL+c.reserve[2];}
+inline void update(int total,int maximum,const int32_t *balls){
+  Config c;if(!config(c)||!c.enabled){updated=0;held=false;allowed=false;refilling=false;announce(0);return;}
+  const uint64_t k=key(c);
+  bool h=signature.load()==k&&held.load();
+  bool refill=signature.load()==k&&refilling.load();
+  if(total<0||maximum<=0||!balls){updated=0;allowed=false;return;}
+  const bool expendable=balls[0]>c.reserve[0]||balls[1]>c.reserve[1]||balls[2]>c.reserve[2];
+  if(total>=maximum&&expendable){h=true;refill=false;}
+  if(h&&!expendable){h=false;refill=true;}
+  held=h;refilling=refill;allowed=!h&&total<maximum;signature=k;updated=now();
+  announce(h?1:refill?2:0);
+}
+inline bool spin_allowed(){
+  Config c;if(!config(c))return false;
+  if(!c.enabled)return true;
+  uint64_t t=now(),u=updated.load();
+  return u&&t>=u&&t-u<10000&&signature.load()==key(c)&&allowed.load();
+}
+}

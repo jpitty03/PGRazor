@@ -15,7 +15,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 STUBS = {
     "dev/pgrazor/LiveShare.java": "package dev.pgrazor; final class LiveShare { static void tick(){} static void recordCatchJson(String json){} static void recordEncounterJson(String json){} static void recordRaidLobby(String json){} static void noteThrow(String encounterClass){} }",
-    "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static void publish(String s){} }",
+    "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid { public static boolean raidActive; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return raidActive;} public static void publish(String s){} }",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket { public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym { public static final int BATTLE_OPTIONS=268; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean deploys(){return false;} public static boolean feeds(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax { public static final int BATTLE_OPTIONS=112; public static void travel(long s,long t,double a,double b){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static String config(){return null;} public static void tick(boolean b){} public static boolean running(){return false;} public static boolean pausesVgp(){return false;} public static void publish(String s){} }",
@@ -41,7 +41,7 @@ public final class ControlMateoConfigTest {
  }
 }""",
     'dev/pgrazor/events/EventSettings.java': 'package dev.pgrazor.events; public final class EventSettings {public static boolean vgpSafari, autoSafari; public static boolean wildVgpSafari(android.app.Application app){return vgpSafari;} public static boolean wildAutoBallSafari(android.app.Application app){return autoSafari;} public static boolean boxCollectorEnabled(android.app.Application app){return false;} public static void publishBoxCollectorCapability(boolean value){}}',
-    'android/content/Context.java': 'package android.content; public class Context {public static final String NOTIFICATION_SERVICE="notification";}',
+    'android/content/Context.java': 'package android.content; public class Context {public static final String NOTIFICATION_SERVICE="notification"; public Context getApplicationContext(){return this;} public boolean deleteSharedPreferences(String n){return false;}}',
     'android/app/Activity.java': '''package android.app;
 public class Activity extends android.content.Context {
  public boolean finishing, destroyed;
@@ -137,6 +137,7 @@ public class NotificationManager {
 }''',
     'dev/pgrazor/AccountProfiles.java': """package dev.pgrazor;
 public class AccountProfiles {
+    public static String currentId(){return "test";}
  public static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
  public static void init(android.app.Application app){}
  public static boolean allowed(){return true;}
@@ -190,7 +191,30 @@ public final class CatchChance {
 }''',
     'dev/pgrazor/SessionStats.java': '''package dev.pgrazor;
 public final class SessionStats {
+    public static void correctSpins(int count){}
+ public static SessionStatsHistory history=new SessionStatsHistory();
+ public static long ver=1;
+ public static void prepare(android.content.Context c){}
  public static void publish(String detail){}
+ public static SessionStatsHistory.Change change(long w){return history.change(w);}
+ public static SessionStatsHistory.SpinRefreshEstimate stopsRefreshEstimate(int t){return history.stopsRefreshEstimate(t);}
+ public static double[] snapshotLatest(){return history.snapshotLatest();}
+ public static long latestTime(){return history.latestTime();}
+ public static SessionStatsHistory.Change since(long at,double[] v){return history.since(at,v);}
+ public static double latestStops(){double[] s=history.snapshotLatest();return s==null?-1.0:s[SessionStatsHistory.STOPS];}
+ public static long version(){return ver;}
+}''',
+    'dev/pgrazor/SpinCooldownCoordinator.java': '''package dev.pgrazor;
+public final class SpinCooldownCoordinator {
+    public static void pause(){paused=true;}
+    public static void resume(){paused=false;}
+ public static int budgetId; public static boolean traveling; public static boolean catching(){return traveling;} public static boolean held,paused; public static boolean stopCalled;
+ public static boolean finishingBattle;
+ public static void tick(boolean m){}
+ public static void reset(){}
+ public static void stopForVgpDisable(){stopCalled=true;}
+ public static boolean isFinishingBattle(){return finishingBattle;}
+ public static String activeSummary(){return "";}
 }''',
     'dev/pgrazor/ResearchSettings.java': '''package dev.pgrazor;
 public final class ResearchSettings {
@@ -232,9 +256,12 @@ public final class ShundoSniper {
 }''',
     'dev/pgrazor/SmartCatchSettings.java': '''package dev.pgrazor;
 public final class SmartCatchSettings {
+ static boolean bagPriority(){return false;}
+ static int[] bagReserves(){return new int[3];}
+ static String bagConfig(){return "P1|0|0|0|0";}
  private static final SmartCatchPreferences prefs=new SmartCatchPreferences();
  private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
- public static boolean gymSpinActive(){return prefs.enabled()&&prefs.spinGyms()&&Control.vgpEnabled();}
+ public static boolean gymSpinActive(){return prefs.enabled()&&prefs.spinGyms()&&Control.vgpEnabled()&&((vgpHeldLanes()|SpinCooldownController.heldVgpLanes())&VgpTriggerPreferences.LANE_SPIN)==0;}
  public static String config(){return prefs.config();}
  static int speed(){return prefs.speed();}
  static boolean shinyOnly(){return prefs.shinyOnly();}
@@ -246,6 +273,13 @@ public final class SmartCatchSettings {
  static int vgpHeldLanes(){return 0;}
  public static void read(java.util.Properties p){prefs.read(p);triggers.read(p);}
  public static void write(java.util.Properties p){prefs.write(p);triggers.write(p);}
+}''',
+    'dev/pgrazor/BagCatchWalk.java': '''package dev.pgrazor;
+final class BagCatchWalk {
+ static boolean needed(){return false;}
+ static String status(){return "";}
+ static void tick(boolean joystick){}
+ static void observe(String phase){}
 }''',
     # Shells for collaborators whose real sources pull in Android UI/network far beyond Control's
     # narrow use of them. Control only references the members shelled here; policy is never exercised
@@ -303,12 +337,12 @@ class ControlJavaTests(unittest.TestCase):
                 'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
-                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
-                'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java', 'PokemonTypes.java'))
+                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SpinCooldownPreferences.java', 'SpinCooldownState.java', 'SpinCooldownController.java', 'SpinCounter.java', 'EncounterCounter.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
+                'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java', 'PokemonTypes.java', ))
             sources.extend([ROOT / 'test/ControlWildEventTest.java', ROOT / 'test/ControlEggInventoryTest.java', ROOT / 'test/ControlAdventureSyncTest.java', ROOT / 'test/ControlLogRetentionTest.java', ROOT / 'test/ControlQuickSummaryTest.java',ROOT / 'test/ControlQuickBallTest.java',
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',
                             ROOT / 'test/VgpControllerTest.java',ROOT / 'test/CooldownTest.java',ROOT / 'test/ControlCooldownTest.java',
-                            ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java'])
+                            ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java',ROOT / 'test/ControlSpinCooldownTest.java'])
             classes = work / 'classes'
             sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
             json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
@@ -351,6 +385,10 @@ class ControlJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             self.assertIn('PASS: real Control VGP', tested.stdout)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlSpinCooldownTest'],
+                                    capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn('PASS: real Control spin cooldown', tested.stdout)
             tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.CooldownTest'],
                                     capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
