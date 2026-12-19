@@ -184,7 +184,7 @@ public final class RoadRouterTest {
             started.countDown();
             try { gate.await(2, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
             return new RoadRouter.Response(200, routeJson(new double[][]{{1.0, 1.0}, {1.002, 1.002}}));
-        }, now::get);
+        }, now::get, fastSleep(now));
         async.resolveAsync(1.0, 1.0, 1.002, 1.002, () -> false, asyncRes::set);
         check(started.await(2, TimeUnit.SECONDS), "Async call started");
         async.cancelPending();

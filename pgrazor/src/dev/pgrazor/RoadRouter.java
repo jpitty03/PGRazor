@@ -133,13 +133,11 @@ public final class RoadRouter {
 
     private static final class RouteFailure extends IOException {
         final String reason;
-        final boolean retryable;
         final boolean noSegment;
-        final long waitHintMs;
 
-        RouteFailure(String reason, boolean retryable, boolean noSegment, long waitHintMs) {
+        RouteFailure(String reason, boolean noSegment) {
             super(reason);
-            this.reason = reason; this.retryable = retryable; this.noSegment = noSegment; this.waitHintMs = waitHintMs;
+            this.reason = reason; this.noSegment = noSegment;
         }
     }
 
@@ -174,16 +172,8 @@ public final class RoadRouter {
         this.transport = url -> fetchHttp(url, activeConnection);
     }
 
-    RoadRouter(Transport transport, Clock clock) {
-        this(transport, clock, DEFAULT_BACKENDS, RoadRouter::sleepCancellable);
-    }
-
     RoadRouter(Transport transport, Clock clock, Sleeper sleeper) {
         this(transport, clock, DEFAULT_BACKENDS, sleeper);
-    }
-
-    RoadRouter(Transport transport, Clock clock, Backend[] backends) {
-        this(transport, clock, backends, RoadRouter::sleepCancellable);
     }
 
     RoadRouter(Transport transport, Clock clock, Backend[] backends, Sleeper sleeper) {
@@ -291,7 +281,7 @@ public final class RoadRouter {
             for (int p = 0; p < profiles.length; p++) {
                 String profile = profiles[p];
                 if (isCancelled(cancelled) || clock.nowMs() >= deadline) {
-                    throw last != null ? last : new RouteFailure("timed out", true, false, 0);
+                    throw last != null ? last : new RouteFailure("timed out", false);
                 }
                 String base = backend.baseUrl(profile);
                 if (isCoolingDown(base)) continue;
@@ -324,7 +314,7 @@ public final class RoadRouter {
                 }
             }
         }
-        throw last != null ? last : new RouteFailure("routing busy", true, false, 0);
+        throw last != null ? last : new RouteFailure("routing busy", false);
     }
 
     private List<double[]> bisect(double aLat, double aLon, double bLat, double bLon,
@@ -390,21 +380,21 @@ public final class RoadRouter {
         if (res.code == 429) {
             long retryMs = parseRetryAfterMs(res.retryAfter);
             recordCooldown(baseUrl, retryMs > 0 ? retryMs : COOLDOWN_RATE_LIMIT_MS);
-            return new RouteFailure("rate limited", true, false, retryMs > 0 ? retryMs : 5000L);
+            return new RouteFailure("rate limited", false);
         }
         if (res.code >= 500) {
             recordCooldown(baseUrl, COOLDOWN_SERVER_ERROR_MS);
-            return new RouteFailure("server error (" + res.code + ")", true, false, 0);
+            return new RouteFailure("server error (" + res.code + ")", false);
         }
         if (res.code == 400 && res.body != null) {
             try {
                 String code = new JSONObject(res.body).optString("code", "");
-                if ("NoSegment".equals(code)) return new RouteFailure("no road route", true, true, 0);
-                if ("NoRoute".equals(code)) return new RouteFailure("no road route", false, false, 0);
+                if ("NoSegment".equals(code)) return new RouteFailure("no road route", true);
+                if ("NoRoute".equals(code)) return new RouteFailure("no road route", false);
             } catch (JSONException ignored) {}
         }
         if (res.code < 200 || res.code >= 300 || res.body == null) {
-            return new RouteFailure("server error (" + res.code + ")", false, false, 0);
+            return new RouteFailure("server error (" + res.code + ")", false);
         }
         return null;
     }
@@ -421,11 +411,11 @@ public final class RoadRouter {
         } catch (RouteFailure rf) {
             throw rf;
         } catch (SocketTimeoutException timeout) {
-            throw new RouteFailure("timed out", true, false, 0);
+            throw new RouteFailure("timed out", false);
         } catch (IOException io) {
-            throw new RouteFailure("network unavailable", true, false, 0);
+            throw new RouteFailure("network unavailable", false);
         }
-        if (res == null) throw new RouteFailure("network unavailable", true, false, 0);
+        if (res == null) throw new RouteFailure("network unavailable", false);
         RouteFailure httpErr = recordHttpFailure(baseUrl, res);
         if (httpErr != null) throw httpErr;
         try {
@@ -433,7 +423,7 @@ public final class RoadRouter {
             String code = root.optString("code", "");
             if (!"Ok".equals(code)) {
                 boolean noSeg = "NoSegment".equals(code);
-                throw new RouteFailure("no road route", noSeg, noSeg, 0);
+                throw new RouteFailure("no road route", noSeg);
             }
             JSONArray wps = root.optJSONArray("waypoints");
             if (wps != null) {
@@ -442,12 +432,12 @@ public final class RoadRouter {
                     if (wp == null || !wp.has("distance")) continue;
                     double snapDist = wp.optDouble("distance", Double.NaN);
                     if (!Double.isFinite(snapDist) || snapDist < 0 || snapDist > MAX_SNAP_METERS) {
-                        throw new RouteFailure("no road route", false, false, 0);
+                        throw new RouteFailure("no road route", false);
                     }
                 }
             }
             JSONArray routes = root.optJSONArray("routes");
-            if (routes == null || routes.length() == 0) throw new RouteFailure("no road route", false, false, 0);
+            if (routes == null || routes.length() == 0) throw new RouteFailure("no road route", false);
             JSONObject routeObj = routes.getJSONObject(0);
             JSONArray coords = routeObj.getJSONObject("geometry").getJSONArray("coordinates");
             List<double[]> parsed = new ArrayList<>(coords.length());
@@ -457,20 +447,20 @@ public final class RoadRouter {
                 double lon = pair.optDouble(0, Double.NaN), lat = pair.optDouble(1, Double.NaN);
                 if (validCoord(lat, lon)) parsed.add(new double[]{lat, lon});
             }
-            if (parsed.isEmpty()) throw new RouteFailure("no road route", false, false, 0);
+            if (parsed.isEmpty()) throw new RouteFailure("no road route", false);
             double[] first = parsed.get(0), last = parsed.get(parsed.size() - 1);
             if (haversineMeters(aLat, aLon, first[0], first[1]) > MAX_SNAP_METERS
                     || haversineMeters(bLat, bLon, last[0], last[1]) > MAX_SNAP_METERS) {
-                throw new RouteFailure("no road route", false, false, 0);
+                throw new RouteFailure("no road route", false);
             }
             double maxAllowed = maxAllowedRouteMeters(haversineMeters(aLat, aLon, bLat, bLon));
             double reportedDist = routeObj.optDouble("distance", -1.0);
             if ((Double.isFinite(reportedDist) && reportedDist > maxAllowed) || polylineMeters(parsed) > maxAllowed) {
-                throw new RouteFailure("no road route", false, false, 0);
+                throw new RouteFailure("no road route", false);
             }
             return parsed;
         } catch (JSONException malformed) {
-            throw new RouteFailure("server returned invalid route", false, false, 0);
+            throw new RouteFailure("server returned invalid route", false);
         }
     }
 
@@ -582,7 +572,7 @@ public final class RoadRouter {
     private Response paceAndFetch(String baseUrl, String url, long deadline, CancelProbe cancelled) throws IOException {
         String host = hostKey(baseUrl);
         while (true) {
-            if (isCancelled(cancelled)) throw new RouteFailure("cancelled", false, false, 0);
+            if (isCancelled(cancelled)) throw new RouteFailure("cancelled", false);
             long now = clock.nowMs();
             long waitMs;
             synchronized (lastRequestAt) {
@@ -595,10 +585,10 @@ public final class RoadRouter {
             }
             long remaining = deadline - now;
             if (remaining <= 0 || waitMs > remaining) {
-                throw new RouteFailure("timed out", true, false, 0);
+                throw new RouteFailure("timed out", false);
             }
             if (sleeper.sleep(waitMs, cancelled)) {
-                throw new RouteFailure("cancelled", false, false, 0);
+                throw new RouteFailure("cancelled", false);
             }
         }
         try {
