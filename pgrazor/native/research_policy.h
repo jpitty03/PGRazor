@@ -9,21 +9,22 @@
 // Pure field research policy: the Java wire config and the per-quest decision. No game calls.
 namespace pgr_research {
 constexpr size_t kMaxTemplates=300,kMaxTemplateBytes=96;
-// story: which story research is claimed (bit 1 Special, bit 2 Timed). tasks: which tasks are completed
+// story: which story research is claimed (bit 1 Special, bit 2 Timed, bit 4 every other kind that is not
+// field research: weekly, pass and walking tasks). tasks: which tasks are completed
 // for the player (bit 1 snapshots of the buddy).
-constexpr int kStorySpecial=1,kStoryTimed=2,kTaskSnapshot=1;
+constexpr int kStorySpecial=1,kStoryTimed=2,kStoryOther=4,kTaskSnapshot=1;
 struct Config {bool valid=false,remove=false,claim=false,catch_encounters=false;int story=0,tasks=0;std::set<std::string> templates;};
 inline const std::string &key_of(const std::string &id){return id;}
 template<class V>inline const std::string &key_of(const std::pair<const std::string,V> &entry){return entry.first;}
 // Template ids are the game's quest template keys, e.g. CHALLENGE_CATCH_EASY_POKEMON.
 inline bool template_char(char c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';}
-// "R3|remove|claim|catch|story|tasks|T1,T2,..." with 0/1 flags, two masks (story 0..3, tasks 0..1) and an
+// "R3|remove|claim|catch|story|tasks|T1,T2,..." with 0/1 flags, two masks (story 0..7, tasks 0..1) and an
 // optional, duplicate-free template list.
 inline bool flag(char c){return c=='0'||c=='1';}
 inline bool parse(const char *s,size_t n,Config &out){
  out=Config{};if(!s||n<13||n>kMaxTemplates*(kMaxTemplateBytes+1)+14||std::memcmp(s,"R3|",3))return false;
  if(!flag(s[3])||s[4]!='|'||!flag(s[5])||s[6]!='|'||!flag(s[7])||s[8]!='|')return false;
- if(s[9]<'0'||s[9]>'3'||s[10]!='|'||!flag(s[11])||s[12]!='|')return false;
+ if(s[9]<'0'||s[9]>'7'||s[10]!='|'||!flag(s[11])||s[12]!='|')return false;
  Config c;c.remove=s[3]=='1';c.claim=s[5]=='1';c.catch_encounters=s[7]=='1';c.story=s[9]-'0';c.tasks=s[11]-'0';
  size_t at=13;
  while(at<n){

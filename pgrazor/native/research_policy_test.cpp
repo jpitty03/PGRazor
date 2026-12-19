@@ -17,6 +17,7 @@ int main(){
  assert(parses("R3|0|0|0|0|0|",c)&&c.valid&&!c.remove&&!c.claim&&c.templates.empty());
  assert(parses("R3|1|1|1|3|1|B_TWO,A_ONE",c)&&c.remove&&c.claim&&c.catch_encounters&&c.templates.size()==2&&c.templates.count("A_ONE"));
  assert(parses("R3|0|0|1|0|0|",c)&&c.catch_encounters&&!c.claim);
+ assert(parses("R3|0|0|0|7|0|",c)&&(c.story&kStoryOther)&&!parses("R3|0|0|0|8|0|",c));
  for(const char *bad:{"","R3|","R2|1|1|1|","R3|2|0|0|0|0|","R3|1|1|1|0|0|A,","R3|1|1|1|0|0|,A","R3|1|1|1|0|0|A,,B","R3|1|1|1|0|0|A,A","R3|1|1|1|0|0|lower","R3|1|1|1|0|0|A B","R3|1|1|1|0|0","R3|1|1|2|0|0|","R3|1|1|1|4|0|","R3|1|1|1|0|2|","R3|1|1|1|0|"})
   assert(!parses(bad,c)&&!c.valid);
  assert(!parses("R3|1|1|0|0|0|"+std::string(kMaxTemplateBytes+1,'A'),c));

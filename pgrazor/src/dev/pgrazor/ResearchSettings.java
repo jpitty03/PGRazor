@@ -90,6 +90,8 @@ public final class ResearchSettings {
         claimSpecial.setChecked(preferences.claimSpecial()); body.addView(claimSpecial);
         CheckBox claimTimed = new CheckBox(ui); claimTimed.setText("Auto-claim Timed research");
         claimTimed.setChecked(preferences.claimTimed()); body.addView(claimTimed);
+        CheckBox claimOther = new CheckBox(ui); claimOther.setText("Auto-claim weekly, pass and other tasks");
+        claimOther.setChecked(preferences.claimOther()); body.addView(claimOther);
         TextView storyHelp = new TextView(ui);
         storyHelp.setText("Claims finished tasks and pages. Research with a reward choice stays manual.");
         body.addView(storyHelp);
@@ -97,13 +99,14 @@ public final class ResearchSettings {
         CheckBox doTasks = new CheckBox(ui); doTasks.setText("Complete tasks automatically");
         doTasks.setChecked(preferences.tasks()); body.addView(doTasks);
         LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
-        CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (uses your buddy)");
+        CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (buddy or wild)");
         taskSnapshot.setChecked(preferences.taskSnapshot()); kinds.addView(taskSnapshot);
         body.addView(kinds);
         Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
         kindsState.run();
         claimSpecial.setOnCheckedChangeListener((v, on) -> { preferences.setClaimSpecial(on); Control.saveSettings(); });
         claimTimed.setOnCheckedChangeListener((v, on) -> { preferences.setClaimTimed(on); Control.saveSettings(); });
+        claimOther.setOnCheckedChangeListener((v, on) -> { preferences.setClaimOther(on); Control.saveSettings(); });
         doTasks.setOnCheckedChangeListener((v, on) -> { preferences.setTasks(on); Control.saveSettings(); kindsState.run(); });
         taskSnapshot.setOnCheckedChangeListener((v, on) -> { preferences.setTaskSnapshot(on); Control.saveSettings(); });
 
@@ -116,7 +119,7 @@ public final class ResearchSettings {
         CheckBox catchEncounters = new CheckBox(ui); catchEncounters.setText("Auto-catch research encounters");
         catchEncounters.setChecked(preferences.catchEncounters()); body.addView(catchEncounters);
         TextView catchHelp = new TextView(ui);
-        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your Autopilot ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside Autopilot.");
+        catchHelp.setText("Catches waiting research encounters without the encounter screen, using your Autopilot ball and throw settings. Each throw uses a ball. Caught Pokémon from field research follow your transfer rules, including Keep All; other research rewards are kept. Works alongside Autopilot.");
         body.addView(catchHelp);
 
         EditText search = new EditText(ui); search.setHint("Search tasks or rewards"); search.setSingleLine(true);

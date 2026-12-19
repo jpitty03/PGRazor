@@ -38,8 +38,10 @@ public final class ResearchPreferencesTest {
         require(p.config().startsWith("R3|1|1|1|1|0|"), "Special claim bit; a task kind needs the master switch");
         p.setClaimTimed(true); p.setTasks(true);
         require(p.config().startsWith("R3|1|1|1|3|1|"), "Timed claim bit and snapshots with the master switch on");
+        p.setClaimOther(true);
+        require(p.config().startsWith("R3|1|1|1|7|1|"), "other research claim bit");
         { Properties saved = new Properties(); p.write(saved); ResearchPreferences q = new ResearchPreferences(); q.read(saved);
-          require(q.claimSpecial() && q.claimTimed() && q.tasks() && q.taskSnapshot() && q.config().equals(p.config()), "story and task switches are saved"); }
+          require(q.claimSpecial() && q.claimTimed() && q.claimOther() && q.tasks() && q.taskSnapshot() && q.config().equals(p.config()), "story and task switches are saved"); }
         p.setClaimSpecial(false); p.setClaimTimed(false); p.setTasks(false); p.setTaskSnapshot(false);
         refused(() -> p.select("bad template", true), "invalid selection refused");
         p.selectAll(java.util.Arrays.asList("CHALLENGE_CATCH_EASY", "HALLOWEEN_26_NICE_THROWS_P2"), true);
