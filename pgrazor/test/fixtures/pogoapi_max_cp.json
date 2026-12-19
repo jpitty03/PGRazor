@@ -1,0 +1,7 @@
+[
+  {"pokemon_id": 25, "form": 0, "max_cp": 2545},
+  {"pokemon_id": 25, "form": 1, "max_cp": 2600},
+  {"pokemon_id": "16", "form": 0, "max_cp": 1117},
+  {"pokemon_id": 2001, "form": 0, "max_cp": 100},
+  {"pokemon_id": 1, "form": 0, "max_cp": 0}
+]

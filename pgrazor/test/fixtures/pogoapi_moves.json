@@ -1,0 +1,6 @@
+[
+  {"pokemon_id": 25, "form": 0, "quick_moves": [{"move_id": 221}, {"move_id": 219}], "charge_moves": [340, 236]},
+  {"pokemon_id": 16, "form": 0, "quick_moves": [219], "charge_moves": []},
+  {"pokemon_id": 2001, "form": 0, "quick_moves": [221], "charge_moves": [340]},
+  {"pokemon_id": 7, "form": 0, "quick_moves": ["Water Gun"], "charge_moves": []}
+]
