@@ -18,6 +18,7 @@
 - Skip cutscenes: taps through the professor's dialogue boxes.
 - Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
 - Auto-Raid and Auto Max close the XP screen after a battle even with Skip cutscenes off.
+- **Shiny Sniper:** new **LivePokeMap area** option reads only the regions you tick instead of the whole world, for a much smaller request. A max distance is meant to narrow the read the same way (not yet confirmed). The LivePokeMap options gray out while that feed is off.
 - Manual gym disc spins now count toward the cooldown.
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.

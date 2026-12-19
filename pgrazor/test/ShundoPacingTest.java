@@ -18,6 +18,27 @@ public final class ShundoPacingTest {
         check(ShundoPacing.feedDelay(0, false) == ShundoPacing.FEED_SOON_MS, "an empty queue reads again soon");
         check(ShundoPacing.feedDelay(4000, true) == ShundoPacing.FEED_SOON_MS, "a failed read retries soon");
 
+        check(ShundoPacing.LIVE_AREAS.length == ShundoPacing.LIVE_AREA_LABELS.length, "live area labels match options");
+        check(ShundoPacing.liveArea("eu").equals("eu") && ShundoPacing.liveArea("moon").equals("world") && ShundoPacing.liveArea(null).equals("world") && ShundoPacing.liveArea("").equals("world"), "unknown live area is the whole world");
+        check(ShundoPacing.liveArea("eu,na").equals("na,eu") && ShundoPacing.liveArea("eu,moon").equals("world") && ShundoPacing.liveArea("na,sa,eu,af,as,oc").equals("world"), "region lists are ordered; every region is the whole world");
+        check(ShundoPacing.liveAreaLabel("world").equals("Whole world") && ShundoPacing.liveAreaLabel("eu").equals("Europe") && ShundoPacing.liveAreaLabel("na,eu").equals("2 regions"), "area labels");
+        check(ShundoPacing.liveAreaPicked("na,eu", 2) && !ShundoPacing.liveAreaPicked("na,eu", 1) && !ShundoPacing.liveAreaPicked("world", 0), "picked regions");
+        for (String a : ShundoPacing.LIVE_AREAS) {
+            double[] b = ShundoPacing.liveBox(a, 0, Double.NaN, Double.NaN);
+            check(b[0] < b[1] && b[2] < b[3] && b[0] >= -85 && b[1] <= 85 && b[2] >= -180 && b[3] <= 180, "area box is valid: " + a);
+        }
+        double[] world = ShundoPacing.liveBox("world", 0, 40, -100), eu = ShundoPacing.liveBox("eu", 0, 40, -100), both = ShundoPacing.liveBox("na,eu", 0, 40, -100);
+        check(world[2] == -180 && world[3] == 180, "no limit and no area asks for the world");
+        check(eu[0] <= 48.85 && eu[1] >= 48.85 && eu[2] <= 2.35 && eu[3] >= 2.35 && eu[3] - eu[2] < 100, "Europe holds Paris and is smaller than the world");
+        check(both[2] == -168 && both[3] == 45 && both[0] == 7 && both[1] == 72, "two regions ask for the box around both");
+        check(ShundoPacing.inLiveArea("na,eu", 48.85, 2.35) && ShundoPacing.inLiveArea("na,eu", 40.7, -74) && !ShundoPacing.inLiveArea("na,eu", 20, -20) && !ShundoPacing.inLiveArea("eu", 35.7, 139.7), "spawns between the picked regions are dropped");
+        check(ShundoPacing.inLiveArea("world", 20, -20) && ShundoPacing.inLiveArea("as", 35.7, 139.7) && ShundoPacing.inLiveArea("oc", -33.9, 151.2), "world takes everything; Tokyo is Asia, Sydney Oceania");
+        double[] near = ShundoPacing.liveBox("eu", 25, 40, -100);
+        check(Math.abs((near[1] - near[0]) / 2 * 111 - 25) < 0.01 && near[0] < 40 && near[1] > 40, "a max distance wins over the area and spans it north to south");
+        check((near[3] - near[2]) / 2 * 111 * Math.cos(Math.toRadians(near[1])) >= 24.99, "the distance box is wide enough at its narrow edge");
+        check(ShundoPacing.liveBox("eu", 25, Double.NaN, Double.NaN)[3] == eu[3], "an unknown start uses the area");
+        check(ShundoPacing.liveBox("oc", 500, -17, 179)[3] == 180 && ShundoPacing.liveBox("oc", 500, -17, 179)[2] == 110, "a box across the 180th meridian uses the area");
+        check(ShundoPacing.liveBox("world", 500, 84, 10)[2] == -180, "a box past the pole uses the area");
         check(ShundoPacing.LIVE_INTERVALS.length == ShundoPacing.LIVE_INTERVAL_LABELS.length, "live interval labels match options");
         for (int s : new int[]{30, 60, 180, 300, 600})
             check(ShundoPacing.liveInterval(String.valueOf(s)) == s, "known live interval kept: " + s);
