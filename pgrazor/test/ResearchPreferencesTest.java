@@ -12,7 +12,7 @@ public final class ResearchPreferencesTest {
     public static void main(String[] args) {
         ResearchPreferences p = new ResearchPreferences();
         p.read(new Properties());
-        require(!p.claim() && !p.remove() && p.config().equals("R2|0|0|0|"), "defaults are off");
+        require(!p.claim() && !p.remove() && p.config().equals("R3|0|0|0|0|0|"), "defaults are off");
 
         require(p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "new task stored");
         require(!p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "unchanged task ignored");
@@ -29,11 +29,18 @@ public final class ResearchPreferencesTest {
 
         p.select("HALLOWEEN_26_NICE_THROWS_P2", true);
         p.setClaim(true);
-        require(p.config().equals("R2|0|1|0|"), "selection is sent only while removal is on");
+        require(p.config().equals("R3|0|1|0|0|0|"), "selection is sent only while removal is on");
         p.setRemove(true);
-        require(p.config().equals("R2|1|1|0|HALLOWEEN_26_NICE_THROWS_P2"), "removal sends sorted selection");
+        require(p.config().equals("R3|1|1|0|0|0|HALLOWEEN_26_NICE_THROWS_P2"), "removal sends sorted selection");
         p.setCatchEncounters(true);
-        require(p.config().equals("R2|1|1|1|HALLOWEEN_26_NICE_THROWS_P2"), "encounter catching flag");
+        require(p.config().equals("R3|1|1|1|0|0|HALLOWEEN_26_NICE_THROWS_P2"), "encounter catching flag");
+        p.setClaimSpecial(true); p.setTaskSnapshot(true);
+        require(p.config().startsWith("R3|1|1|1|1|0|"), "Special claim bit; a task kind needs the master switch");
+        p.setClaimTimed(true); p.setTasks(true);
+        require(p.config().startsWith("R3|1|1|1|3|1|"), "Timed claim bit and snapshots with the master switch on");
+        { Properties saved = new Properties(); p.write(saved); ResearchPreferences q = new ResearchPreferences(); q.read(saved);
+          require(q.claimSpecial() && q.claimTimed() && q.tasks() && q.taskSnapshot() && q.config().equals(p.config()), "story and task switches are saved"); }
+        p.setClaimSpecial(false); p.setClaimTimed(false); p.setTasks(false); p.setTaskSnapshot(false);
         refused(() -> p.select("bad template", true), "invalid selection refused");
         p.selectAll(java.util.Arrays.asList("CHALLENGE_CATCH_EASY", "HALLOWEEN_26_NICE_THROWS_P2"), true);
         require(p.selected("CHALLENGE_CATCH_EASY") && p.selectedCount() == 2, "select a whole category");

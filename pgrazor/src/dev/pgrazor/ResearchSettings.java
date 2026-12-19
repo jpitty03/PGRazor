@@ -20,7 +20,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Field research automation: auto-claim completed field research and auto-remove selected tasks.
+ * Research automation: auto-claim completed field, Special and Timed research, auto-remove selected
+ * field research tasks, and complete some tasks for the player.
  * Preferences persist with Control's other settings; the native coordinator reads {@link #config()}
  * on its transport loop and reports the observed task catalog and request results to
  * {@link #publish(String)}.
@@ -30,7 +31,7 @@ public final class ResearchSettings {
     private static final ResearchPreferences preferences = new ResearchPreferences();
     private static final Object LOCK = new Object();
     private static String message = "";
-    private static int claimed, removed, caught;
+    private static int claimed, removed, caught, snapshots;
     // Categories the player opened in the Research dialog (UI thread only); closed until opened, and
     // remembered until the game restarts.
     private static final java.util.Set<String> expanded = new java.util.HashSet<>();
@@ -44,6 +45,7 @@ public final class ResearchSettings {
         try {
             JSONObject o = new JSONObject(detail);
             String phase = o.optString("phase", "");
+            if ("story".equals(phase)) return;  // the story research listing is for the log
             if ("catalog".equals(phase)) {
                 JSONArray tasks = o.optJSONArray("tasks");
                 boolean changed = false;
@@ -58,6 +60,7 @@ public final class ResearchSettings {
                 if ("claimed".equals(phase)) claimed++;
                 if ("removed".equals(phase)) removed++;
                 if ("caught".equals(phase)) caught++;
+                if ("snapshot".equals(phase)) snapshots++;
                 message = o.optString("message", "");
             }
         } catch (Exception ignored) {}
@@ -65,7 +68,8 @@ public final class ResearchSettings {
 
     static String status() {
         synchronized (LOCK) {
-            String counts = "This session: claimed " + claimed + ", removed " + removed + ", caught " + caught;
+            String counts = "This session: claimed " + claimed + ", removed " + removed + ", caught " + caught
+                + (snapshots > 0 ? ", snapshots " + snapshots : "");
             return message.isEmpty() ? counts : counts + "\nLast: " + message;
         }
     }
@@ -79,8 +83,29 @@ public final class ResearchSettings {
         CheckBox claim = new CheckBox(ui); claim.setText("Auto-claim completed field research");
         claim.setChecked(preferences.claim()); body.addView(claim);
         TextView claimHelp = new TextView(ui);
-        claimHelp.setText("Claims field research once its goal is met. Pokémon encounter rewards wait in the game's research view for you to catch. Special, timed and story research stay manual.");
+        claimHelp.setText("Claims field research once its goal is met. Pokémon encounter rewards wait in the game's research view for you to catch.");
         body.addView(claimHelp);
+
+        CheckBox claimSpecial = new CheckBox(ui); claimSpecial.setText("Auto-claim Special research");
+        claimSpecial.setChecked(preferences.claimSpecial()); body.addView(claimSpecial);
+        CheckBox claimTimed = new CheckBox(ui); claimTimed.setText("Auto-claim Timed research");
+        claimTimed.setChecked(preferences.claimTimed()); body.addView(claimTimed);
+        TextView storyHelp = new TextView(ui);
+        storyHelp.setText("Claims finished tasks and pages. Research with a reward choice stays manual.");
+        body.addView(storyHelp);
+
+        CheckBox doTasks = new CheckBox(ui); doTasks.setText("Complete tasks automatically");
+        doTasks.setChecked(preferences.tasks()); body.addView(doTasks);
+        LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
+        CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (uses your buddy)");
+        taskSnapshot.setChecked(preferences.taskSnapshot()); kinds.addView(taskSnapshot);
+        body.addView(kinds);
+        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
+        kindsState.run();
+        claimSpecial.setOnCheckedChangeListener((v, on) -> { preferences.setClaimSpecial(on); Control.saveSettings(); });
+        claimTimed.setOnCheckedChangeListener((v, on) -> { preferences.setClaimTimed(on); Control.saveSettings(); });
+        doTasks.setOnCheckedChangeListener((v, on) -> { preferences.setTasks(on); Control.saveSettings(); kindsState.run(); });
+        taskSnapshot.setOnCheckedChangeListener((v, on) -> { preferences.setTaskSnapshot(on); Control.saveSettings(); });
 
         CheckBox remove = new CheckBox(ui); remove.setText("Auto-delete selected tasks");
         remove.setChecked(preferences.remove()); body.addView(remove);

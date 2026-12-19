@@ -4,22 +4,28 @@
 #include <cstring>
 #include <set>
 #include <utility>
+#include <vector>
 #include <string>
 // Pure field research policy: the Java wire config and the per-quest decision. No game calls.
 namespace pgr_research {
 constexpr size_t kMaxTemplates=300,kMaxTemplateBytes=96;
-struct Config {bool valid=false,remove=false,claim=false,catch_encounters=false;std::set<std::string> templates;};
+// story: which story research is claimed (bit 1 Special, bit 2 Timed). tasks: which tasks are completed
+// for the player (bit 1 snapshots of the buddy).
+constexpr int kStorySpecial=1,kStoryTimed=2,kTaskSnapshot=1;
+struct Config {bool valid=false,remove=false,claim=false,catch_encounters=false;int story=0,tasks=0;std::set<std::string> templates;};
 inline const std::string &key_of(const std::string &id){return id;}
 template<class V>inline const std::string &key_of(const std::pair<const std::string,V> &entry){return entry.first;}
 // Template ids are the game's quest template keys, e.g. CHALLENGE_CATCH_EASY_POKEMON.
 inline bool template_char(char c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';}
-// "R2|remove|claim|catch|T1,T2,..." with 0/1 flags and an optional, duplicate-free template list.
+// "R3|remove|claim|catch|story|tasks|T1,T2,..." with 0/1 flags, two masks (story 0..3, tasks 0..1) and an
+// optional, duplicate-free template list.
 inline bool flag(char c){return c=='0'||c=='1';}
 inline bool parse(const char *s,size_t n,Config &out){
- out=Config{};if(!s||n<9||n>kMaxTemplates*(kMaxTemplateBytes+1)+10||std::memcmp(s,"R2|",3))return false;
+ out=Config{};if(!s||n<13||n>kMaxTemplates*(kMaxTemplateBytes+1)+14||std::memcmp(s,"R3|",3))return false;
  if(!flag(s[3])||s[4]!='|'||!flag(s[5])||s[6]!='|'||!flag(s[7])||s[8]!='|')return false;
- Config c;c.remove=s[3]=='1';c.claim=s[5]=='1';c.catch_encounters=s[7]=='1';
- size_t at=9;
+ if(s[9]<'0'||s[9]>'3'||s[10]!='|'||!flag(s[11])||s[12]!='|')return false;
+ Config c;c.remove=s[3]=='1';c.claim=s[5]=='1';c.catch_encounters=s[7]=='1';c.story=s[9]-'0';c.tasks=s[11]-'0';
+ size_t at=13;
  while(at<n){
   size_t end=at;while(end<n&&s[end]!=',')++end;
   if(end==at||end-at>kMaxTemplateBytes)return false;
@@ -40,6 +46,22 @@ inline Action decide(const Quest &q,const Config &c,int challenge,int active){
  if(q.target>0&&q.progress>=q.target)return c.claim?CLAIM:NONE;
  if(c.remove&&!q.bonus&&c.templates.count(q.templ))return REMOVE;
  return NONE;
+}
+// Story research (Special and Timed): a page of parts, each with its own goal. A part whose goal is met
+// is claimed first; the page itself once every part is claimed. A quest without parts is claimed when
+// its own goal is met. Research with a choice of rewards (branching) is never claimed for the player.
+struct Part {std::string id;int status=0,progress=0,target=0;};
+struct Story {std::string id;int kind=0,status=0,progress=0,target=0;bool branching=false;std::vector<Part> parts;};
+constexpr int kStoryNone=-2,kStoryPage=-1;
+// The index of the part to claim, kStoryPage for the page itself, or kStoryNone.
+inline int decide_story(const Story &q,const Config &c,int active,int completed){
+ if(!c.valid||!(c.story&q.kind)||q.branching||q.status!=active||q.id.empty())return kStoryNone;
+ if(q.parts.empty())return q.target>0&&q.progress>=q.target?kStoryPage:kStoryNone;
+ bool all=true;
+ for(size_t i=0;i<q.parts.size();++i){const Part &p=q.parts[i];
+  if(p.status==completed)continue;all=false;
+  if(p.status==active&&!p.id.empty()&&p.target>0&&p.progress>=p.target)return int(i);}
+ return all?kStoryPage:kStoryNone;
 }
 // A failed removal (refused, no answer, or interrupted) is retried while the task is still listed,
 // later each time: 30 s after the first failure, 2 min after the second, then never. Repeating a

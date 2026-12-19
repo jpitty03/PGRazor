@@ -10,6 +10,7 @@
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on.
 - **Hide the 3D world** (Display & Performance > Battery usage): stops drawing the map and everything on it, leaving only menus, for unattended runs.
+- **Special and Timed research** (Research): new switches claim finished Special and Timed research tasks and pages for you. Research with a reward choice stays manual. **Complete tasks automatically** can take buddy snapshots for snapshot tasks, in field research too (snapshots not yet confirmed on a live task).
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
 
 ### Improvements & fixes

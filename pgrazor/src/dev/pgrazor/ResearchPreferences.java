@@ -16,6 +16,8 @@ import java.util.TreeSet;
 public final class ResearchPreferences {
     static final int MAX_TEMPLATES = 300, MAX_TEMPLATE = 96, MAX_TEXT = 160;
     private boolean claim, remove, catchEncounters;
+    // Story research claimed for the player, and the tasks completed for them (a master switch and its kinds).
+    private boolean claimSpecial, claimTimed, tasks, taskSnapshot;
     private final TreeSet<String> selected = new TreeSet<>();
     /** Catalog categories, in display order: item reward, Pokemon encounter reward, game-tagged task. */
     public static final String ITEM = "i", ENCOUNTER = "e", EVENT = "v";
@@ -51,6 +53,10 @@ public final class ResearchPreferences {
         claim = "true".equals(p.getProperty("researchClaim"));
         remove = "true".equals(p.getProperty("researchRemove"));
         catchEncounters = "true".equals(p.getProperty("researchCatch"));
+        claimSpecial = "true".equals(p.getProperty("researchClaimSpecial"));
+        claimTimed = "true".equals(p.getProperty("researchClaimTimed"));
+        tasks = "true".equals(p.getProperty("researchTasks"));
+        taskSnapshot = "true".equals(p.getProperty("researchTaskSnapshot"));
         selected.clear(); catalog.clear();
         for (String t : p.getProperty("researchSelected", "").split(",", -1))
             if (validTemplate(t) && selected.size() < MAX_TEMPLATES) selected.add(t);
@@ -67,6 +73,10 @@ public final class ResearchPreferences {
         p.setProperty("researchClaim", String.valueOf(claim));
         p.setProperty("researchRemove", String.valueOf(remove));
         p.setProperty("researchCatch", String.valueOf(catchEncounters));
+        p.setProperty("researchClaimSpecial", String.valueOf(claimSpecial));
+        p.setProperty("researchClaimTimed", String.valueOf(claimTimed));
+        p.setProperty("researchTasks", String.valueOf(tasks));
+        p.setProperty("researchTaskSnapshot", String.valueOf(taskSnapshot));
         p.setProperty("researchSelected", String.join(",", selected));
         StringBuilder out = new StringBuilder();
         for (Map.Entry<String, String[]> e : catalog.entrySet()) {
@@ -77,11 +87,23 @@ public final class ResearchPreferences {
         p.setProperty("researchCatalog", out.toString());
         p.setProperty("researchCatalogFormat", "2");
     }
-    /** {@code R2|remove|claim|catch|T1,T2,...}: selected templates are sent only while removal is on. */
+    /**
+     * {@code R3|remove|claim|catch|story|tasks|T1,T2,...}: story is 1 Special + 2 Timed, tasks is 1 for
+     * snapshots (only while the master switch is on); selected templates are sent only while removal is on.
+     */
     public synchronized String config() {
-        return "R2|" + (remove ? 1 : 0) + "|" + (claim ? 1 : 0) + "|" + (catchEncounters ? 1 : 0) + "|"
+        return "R3|" + (remove ? 1 : 0) + "|" + (claim ? 1 : 0) + "|" + (catchEncounters ? 1 : 0) + "|"
+            + ((claimSpecial ? 1 : 0) + (claimTimed ? 2 : 0)) + "|" + (tasks && taskSnapshot ? 1 : 0) + "|"
             + (remove ? String.join(",", selected) : "");
     }
+    public synchronized boolean claimSpecial() { return claimSpecial; }
+    public synchronized boolean claimTimed() { return claimTimed; }
+    public synchronized boolean tasks() { return tasks; }
+    public synchronized boolean taskSnapshot() { return taskSnapshot; }
+    public synchronized void setClaimSpecial(boolean on) { claimSpecial = on; }
+    public synchronized void setClaimTimed(boolean on) { claimTimed = on; }
+    public synchronized void setTasks(boolean on) { tasks = on; }
+    public synchronized void setTaskSnapshot(boolean on) { taskSnapshot = on; }
 
     public synchronized boolean claim() { return claim; }
     public synchronized boolean remove() { return remove; }
