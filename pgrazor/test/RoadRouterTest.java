@@ -57,9 +57,11 @@ public final class RoadRouterTest {
         RoadRouter.Result r2 = router.resolve(10.0, 20.0, 10.002, 20.0015);
         check(r2.viaRoads && urls.size() == beforeCache, "Fresh cache hit makes zero HTTP calls");
 
-        // After TTL expiry + network down, stale cache still serves.
+        // After TTL expiry + network down, cancelled lookup skips stale cache; non-cancelled uses stale cache.
         now.addAndGet(RoadRouter.CACHE_TTL_MS + 1000L);
         failMode.set(1);
+        RoadRouter.Result cancelledStale = router.resolve(10.0, 20.0, 10.002, 20.0015, () -> true);
+        check(!cancelledStale.viaRoads, "Cancelled lookup does not return stale cached route");
         RoadRouter.Result r3 = router.resolve(10.0, 20.0, 10.002, 20.0015);
         check(r3.viaRoads && r3.waypoints.length == 4, "Stale cache fallback serves when ladder fails");
 
@@ -275,6 +277,22 @@ public final class RoadRouterTest {
         RoadRouter.Result detourRes = detour.resolve(0.0, 0.0, 0.0, 0.01);
         check(!detourRes.viaRoads && "no road route".equals(detourRes.failureReason),
             "Excessive road detour falls back to straight line");
+
+        // 14. Cumulative /nearest snap + next-profile snap (> 500m from original start) is rejected.
+        RoadRouter cumSnap = new RoadRouter(url -> {
+            if (url.contains("/nearest/v1/foot/0.000000,0.000000")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.0036,0.0],\"distance\":400}]}");
+            }
+            if (url.contains("/nearest/v1/foot/")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.01,0.0],\"distance\":0}]}");
+            }
+            if (url.contains("/routed-foot/")) {
+                return new RoadRouter.Response(400, "{\"code\":\"NoSegment\"}");
+            }
+            return new RoadRouter.Response(200, routeJson(new double[][]{{0.0, 0.0055}, {0.0, 0.01}}));
+        }, now::get, fastSleep(now));
+        RoadRouter.Result cumSnapRes = cumSnap.resolve(0.0, 0.0, 0.0, 0.01);
+        check(!cumSnapRes.viaRoads, "Cumulative >500m snap from original origin falls back to straight line");
 
         System.out.println("PASS: RoadRouter OSRM ladder, cooldown, snap, bisection, fallback, decimation, cache, and cancellation");
     }

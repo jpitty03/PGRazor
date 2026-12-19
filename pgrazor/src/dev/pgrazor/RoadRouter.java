@@ -23,10 +23,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Pure-Java OSRM road router mirroring locationjoystick's OsrmClient ladder:
- * FOSSGIS foot -> bike -> car, then OSRM demo fallback, with NoSegment snapping,
- * per-backend 429/5xx cooldowns, LRU route caching, long-leg bisection, and
- * point decimation bounded to {@link MotionEngine#MAX_ROUTE_STOPS}.
+ * Pure-Java OSRM road router: tries FOSSGIS foot, bike, and car graphs then OSRM demo,
+ * with bounded /nearest snapping, per-backend 429/5xx cooldowns, LRU caching, single-split
+ * bisection, and point decimation capped at {@link MotionEngine#MAX_ROUTE_STOPS}.
  */
 public final class RoadRouter {
     static final String FOSSGIS_BASE = "https://routing.openstreetmap.de";
@@ -254,21 +253,24 @@ public final class RoadRouter {
         } catch (RouteFailure e) {
             failure = e;
         }
-        if (points != null && polylineMeters(points) <= maxAllowedRouteMeters(directMeters)) {
+        if (acceptsRoad(points, fromLat, fromLon, toLat, toLon, directMeters)) {
             double[][] capped = prepareWaypoints(points, toLat, toLon);
             synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
             return Result.road(capped);
         }
-        synchronized (cache) {
-            CachedRoute stale = cache.get(key);
-            if (stale != null) return Result.road(copyWithDestination(stale.waypoints, toLat, toLon));
+        boolean cancelledBefore = isCancelled(cancelled) || (failure != null && "cancelled".equals(failure.reason));
+        if (!cancelledBefore) {
+            synchronized (cache) {
+                CachedRoute stale = cache.get(key);
+                if (stale != null) return Result.road(copyWithDestination(stale.waypoints, toLat, toLon));
+            }
         }
-        if (!isCancelled(cancelled) && (failure == null || !"cancelled".equals(failure.reason))
+        if (!cancelledBefore
                 && clock.nowMs() < deadline
                 && directMeters > BISECTION_MIN_METERS && directMeters <= BISECTION_MAX_METERS) {
             List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, deadline,
                 new int[]{BISECTION_MAX_REQUESTS}, cancelled);
-            if (bisected != null && !bisected.isEmpty() && polylineMeters(bisected) <= maxAllowedRouteMeters(directMeters)) {
+            if (acceptsRoad(bisected, fromLat, fromLon, toLat, toLon, directMeters)) {
                 double[][] capped = prepareWaypoints(bisected, toLat, toLon);
                 synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
                 return Result.road(capped);
@@ -678,6 +680,15 @@ public final class RoadRouter {
     }
 
     private static boolean isCancelled(CancelProbe c) { return c != null && c.isCancelled(); }
+
+    private static boolean acceptsRoad(List<double[]> pts, double fromLat, double fromLon,
+                                       double toLat, double toLon, double directMeters) {
+        if (pts == null || pts.isEmpty()) return false;
+        double[] first = pts.get(0), last = pts.get(pts.size() - 1);
+        return haversineMeters(fromLat, fromLon, first[0], first[1]) <= MAX_SNAP_METERS
+            && haversineMeters(toLat, toLon, last[0], last[1]) <= MAX_SNAP_METERS
+            && polylineMeters(pts) <= maxAllowedRouteMeters(directMeters);
+    }
 
     private static double maxAllowedRouteMeters(double directMeters) {
         return Math.max(directMeters * MAX_DETOUR_FACTOR, directMeters + MAX_DETOUR_SLACK_METERS);

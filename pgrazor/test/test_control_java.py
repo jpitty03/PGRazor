@@ -294,6 +294,8 @@ public final class ControlMapTapTest {
   Control.applyMapTap(13.0,57.0,1,Control.mapTapEpoch(),android.os.SystemClock.elapsedRealtime());
   android.os.Handler.drain();
   check(p.releases==3&&Control.engine.walking&&Control.engine.targetLatitude==13.0,"mode 1 releases joystick before walkTo");
+  Control.stopForRoadLookup();
+  check(!Control.engine.walking&&p.releases==4,"stopForRoadLookup stops active walk and releases joystick");
   long seqBeforeCancel=RoadRouter.shared().pendingSeq();
   int toastsBeforeCancel=Pad.toastCancels;
   Control.cancelRoadWalk();
