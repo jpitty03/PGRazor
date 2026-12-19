@@ -88,6 +88,9 @@ int count(Root &list,int cap){int n=boxed<int>(call(list.get(),"get_Count"),"Sys
 Root item(Root &list,int index){void *args[]={&index};return Root(call(list.get(),"get_Item",1,args));}
 // Pause between confirmed gift requests.
 constexpr uint64_t kGiftPauseMs=300;
+// Eligibility checks asked at once; they only read, so a refusal costs no pause.
+constexpr size_t kParallelChecks=5;
+constexpr uint64_t kRequestTimeoutMs=20000,kSkipNoteMs=2000;
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
 // G1|token|enabled|fullBag|pin: pin=1 pins each received gift's postcard (Vivillon Collector medal
 // progress) and deletes that postcard again before the gift is opened.
@@ -112,15 +115,21 @@ struct Friend {std::string id,nia,name;};  // name: codename, for the log only
 // postcard this pass created, deleted again before the gift is opened.
 struct Gift {uint64_t id=0;std::string sender,nia;Root details;bool pinnable=false,tried=false;std::string postcard;};
 enum Stage {LIST,DISCOVER,SEND_CHECK,SEND,OPEN,PIN,UNPIN,DONE};
+// One eligibility check in flight or answered: state 0 waiting, 1 may send, 2 refused (reason), 3 no answer.
+struct Check {size_t index=0;Root promise;uint64_t since=0;int state=0;std::string reason;};
 struct Session {
- Command command;bool active=false,canceled=false;std::string account;
+ Command command;bool active=false,canceled=false;std::string account,cancel_why;
  Root player,friends,gifting,rpc,postcards,promise,enumerator;
  std::vector<Friend> recipients;std::vector<uint64_t> sendable;std::vector<Gift> received;
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
  size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
- Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false,pending_lookup=true;
+ Stage stage=LIST;uint64_t since=0,next=0,started=0;bool send_authorized=false;
  bool pin_off=false,open_off=false;  // pinning stopped (book full) / opening stopped but pins continue
  unsigned pin_failures=0;             // pin requests in a row that the game rejected
+ std::vector<Check> checks;size_t next_check=0;  // answered in friend order; next_check: next friend to ask about
+ uint64_t invalid_since=0;            // since when the command snapshot has been unreadable
+ unsigned timeouts=0;                 // requests in a row that got no answer; two stop the batch
+ unsigned unopened=0,unopened_noted=0;uint64_t skip_note=0;  // friends skipped for an unopened gift: one running count
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
 };
 Session session;bool busy=false;
@@ -195,7 +204,7 @@ void discover(){
  for(unsigned i=0;i<8;i++){
   if(!move(session.enumerator)){
    virtual_call(session.enumerator,h(H_INC_M_DISPOSE));session.enumerator.reset();inventory();session.stage=SEND_CHECK;
-   event("running","Found "+std::to_string(session.recipients.size())+" friends; sending gifts");return;
+   event("running","Found "+std::to_string(session.recipients.size())+" friends, "+std::to_string(session.sendable.size())+" gifts to send");return;
   }
   require(++session.scanned<=2000,"Friend list exceeded bound");Root f=current(session.enumerator);require(bool(f),"Friend identity");
   require(std::string(fn<const char*(*)(void*)>(exp("class_get_name"))(klass(f.get())))=="FriendProto","Friend identity");
@@ -218,8 +227,19 @@ std::string enum_name(void *o,const char *name){
 void poll(){
  auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"Promise observer unavailable");
  PgrVgpResultsResult out{};int rc=api->poll(session.promise.get(),1,owner,&out);Root result;result.h=out.value_handle;
- if(!rc){if(clock_ms()-session.since>=20000)finish("error","Request outcome unknown; not retried");return;}
- session.promise.reset();
+ if(!rc){
+  if(clock_ms()-session.since<kRequestTimeoutMs)return;
+  // No answer: that one item is left alone (never retried) and the batch moves on. Two in a row end it.
+  if(session.stage==LIST||++session.timeouts>=2){finish("error","Request outcome unknown; not retried");return;}
+  session.promise.reset();++session.skipped;
+  if(session.stage==SEND){++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;}
+  else if(session.stage==OPEN)++session.open_cursor;
+  else{if(session.stage==UNPIN)session.received[session.open_cursor].postcard.clear();--session.skipped;session.stage=OPEN;}
+  session.next=clock_ms()+kGiftPauseMs;event("running","No answer from the game; skipped one");
+  if(session.canceled)finish("stopped","Batch stopped");
+  return;
+ }
+ session.promise.reset();session.timeouts=0;
  // A postcard request the game rejects is not worth the whole batch: that postcard is left alone and
  // the batch moves on. Three rejected pins in a row stop pinning only.
  if(!(rc==PGR_VR_DONE&&result)&&(session.stage==PIN||session.stage==UNPIN)){
@@ -238,7 +258,7 @@ void poll(){
   if(session.canceled){finish("stopped","Batch stopped");return;}
   session.enumerator=enumerate(result);require(bool(session.enumerator),"Friend enumeration unavailable");session.stage=DISCOVER;return;
  }
- const char *type=session.stage==SEND_CHECK?"CheckSendGiftOutProto":session.stage==SEND?"SendGiftOutProto":
+ const char *type=session.stage==SEND?"SendGiftOutProto":
   session.stage==PIN?"CreatePostcardOutProto":session.stage==UNPIN?"DeletePostcardsOutProto":"OpenGiftOutProto";
  require(klass(result.get())==cls("Holoholo.Rpc",type),"Gift response identity mismatch");
  bool ok=success(result.get());std::string reason=ok?"Success":enum_name(result.get(),"Result");
@@ -272,19 +292,12 @@ void poll(){
   return;
  }
  std::string message=ok?"Gift action confirmed":"Skipped: "+reason;
- if(session.stage==SEND_CHECK||session.stage==SEND){
+ if(session.stage==SEND){
   const std::string &name=session.friend_cursor<session.recipients.size()?session.recipients[session.friend_cursor].name:std::string();
   std::string who=name.empty()||name=="<non-ascii>"?"a friend":name;
-  if(session.stage==SEND_CHECK){
-   // The check's "unopened gift" answer stands: sends tried past it were refused the same way (0 of 75
-   // on 2026-12-09), so the friend is skipped and named.
-   if(ok){session.send_authorized=true;session.stage=SEND;message="Sending to "+who;}
-   else{++session.skipped;++session.friend_cursor;message="Skipped "+who+": "+reason;}
-  }else{
-   if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who;}
-   else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
-   ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
-  }
+  if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who;}
+  else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
+  ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
  }else{
   if(ok)++session.opened;else ++session.skipped;
   ++session.open_cursor;
@@ -308,40 +321,92 @@ bool manual_request_pending(){
  auto ig=static_cast<const PgrIncomingGiftsApi*>(pgrazor_incoming_gifts_api(1));PgrIncomingGiftsSample b{};
  return ig&&!ig->sample(&b)&&b.owned&&b.attempted;
 }
-// The game's own record of a gift this friend has not opened yet (GiftingService.HasSentGiftToFriend over
-// the player's gift boxes; the friend list draws its gift-sent icon from it). Such a friend cannot be
-// sent another, so asking the server about them is skipped. A friend it does not know about still gets
-// the server's eligibility check, and a missing lookup only turns this shortcut off.
-bool gift_pending(const Friend &f){
- if(!session.pending_lookup)return false;
- try{
-  Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));int64_t since=0;void *args[]={id.get(),&since};
-  return boxed<bool>(call(session.gifting.get(),"HasSentGiftToFriend",2,args),"System.Boolean");
- }catch(const Failure&){session.pending_lookup=false;return false;}
+std::string friend_name(size_t i){
+ const std::string &name=i<session.recipients.size()?session.recipients[i].name:std::string();
+ return name.empty()||name=="<non-ascii>"?"a friend":name;
+}
+// Reads the answers of the checks in flight. Runs every tick, also while a gift is being sent, so a
+// slow send is not counted against them.
+void poll_checks(){
+ auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));require(api,"Promise observer unavailable");
+ for(auto &c:session.checks){
+  if(c.state||!c.promise)continue;
+  PgrVgpResultsResult out{};int rc=api->poll(c.promise.get(),1,owner,&out);Root result;result.h=out.value_handle;
+  if(!rc){if(clock_ms()-c.since>=kRequestTimeoutMs){c.promise.reset();c.state=3;}continue;}
+  c.promise.reset();
+  if(rc!=PGR_VR_DONE||!result){c.state=3;continue;}
+  require(klass(result.get())==cls("Holoholo.Rpc","CheckSendGiftOutProto"),"Gift response identity mismatch");
+  if(success(result.get())){c.state=1;continue;}
+  c.reason=enum_name(result.get(),"Result");
+  c.state=2;
+ }
+}
+// One line for all the friends who still hold an unopened gift, refreshed while the pass runs.
+void note_unopened(bool now){
+ if(session.unopened==session.unopened_noted)return;
+ if(!now&&clock_ms()-session.skip_note<kSkipNoteMs)return;
+ session.unopened_noted=session.unopened;session.skip_note=clock_ms();
+ event("running","Skipped "+std::to_string(session.unopened)+" (gift unopened)");
+}
+void send_gift(size_t index){
+ auto &f=session.recipients[index];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));
+ Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((f.nia.empty()?f.id:f.nia).c_str()));
+ require(session.send_authorized,"Missing gift eligibility");bool override_stamp=false;uint64_t gift=session.sendable[session.gift_cursor];
+ void *args[]={&gift,id.get(),nia.get(),nullptr,&override_stamp};submit(SEND,session.rpc.get(),"SendGift",5,args);
+}
+// The send pass: several friends are asked about at once, the answers are taken in friend order, and
+// each friend who may receive one is sent a gift before the next answer is looked at.
+void send_step(){
+ const auto to_open=[]{note_unopened(true);session.checks.clear();session.stage=OPEN;event("running","Opening received gifts");};
+ if(session.gift_cursor>=session.sendable.size()&&(session.next_check<session.recipients.size()||!session.checks.empty())){
+  // The list read at the start can be short of what the bag holds (Pixel 2026-12-18: 13 listed, 5 more
+  // left in the bag afterwards), so it is read again before giving up on the friends still to ask.
+  const size_t before=session.sendable.size();inventory();
+  if(session.sendable.size()>before)event("running","Found "+std::to_string(session.sendable.size()-before)+" more gifts to send");
+ }
+ if(session.gift_cursor>=session.sendable.size()){
+  if(session.next_check<session.recipients.size()||!session.checks.empty())event("running","Out of gifts; "+std::to_string(session.recipients.size()-session.next_check+session.checks.size())+" friends not checked");
+  to_open();return;
+ }
+ while(!session.checks.empty()&&session.checks.front().state){
+  Check c=std::move(session.checks.front());session.checks.erase(session.checks.begin());
+  if(c.state==1){
+   // The check's answer is what authorizes the send; an "unopened gift" answer stands (sends tried
+   // past it were refused the same way, 0 of 75 on 2026-12-09).
+   session.timeouts=0;session.friend_cursor=c.index;session.send_authorized=true;
+   event("running","Sending to "+friend_name(c.index));if(session.canceled)return;
+   send_gift(c.index);return;
+  }
+  ++session.skipped;
+  if(c.state==2){
+   session.timeouts=0;
+   if(c.reason=="ErrorPlayerHasUnopenedGift")++session.unopened;
+   else event("running","Skipped "+friend_name(c.index)+": "+c.reason);
+  }else{
+   if(++session.timeouts>=2){finish("error","Request outcome unknown; not retried");return;}
+   event("running","No answer from the game; skipped one");
+  }
+ }
+ // Only the server is asked: the game's own record of a sent gift (GiftingService.HasSentGiftToFriend) also
+ // marks friends who can be sent one (MuMu 2026-12-18: 33 of 38 marked, 17 of them then sent to). Never
+ // more friends are asked about than there are gifts left to send.
+ while(session.next_check<session.recipients.size()&&session.checks.size()<kParallelChecks&&
+       session.checks.size()<session.sendable.size()-session.gift_cursor){
+  auto &f=session.recipients[session.next_check];
+  // The friend profile checks with the player id (FriendProfileInfoPanel.UpdateGiftingStatusAndButton reads
+  // PlayerSummaryProto.playerId_); with the Nia account id the server answers ErrorPlayerHasUnopenedGift.
+  check_permission();
+  Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));void *args[]={id.get()};
+  Check c;c.index=session.next_check;c.since=clock_ms();c.promise=Root(call(session.rpc.get(),"CheckGiftingStatus",1,args));
+  require(bool(c.promise),"Request outcome unknown; not retried");
+  ++session.next_check;session.checks.push_back(std::move(c));
+ }
+ if(session.checks.empty()&&session.next_check>=session.recipients.size()){to_open();return;}
+ note_unopened(false);
 }
 void advance(){
  if(session.stage==DISCOVER){discover();return;}
- if(session.stage==SEND_CHECK&&session.gift_cursor<session.sendable.size()){
-  unsigned passed=0;std::string names;
-  while(session.friend_cursor<session.recipients.size()&&passed<64&&gift_pending(session.recipients[session.friend_cursor])){
-   const std::string &name=session.recipients[session.friend_cursor].name;
-   if(passed<12)names+=(passed?", ":"")+(name.empty()?std::string("?"):name);
-   ++session.friend_cursor;++session.skipped;++passed;
-  }
-  // One event per pass (each emit is a transport message; a failed emit cancels the batch).
-  if(passed)event("running","Skipped (your gift unopened): "+names+(passed>12?" and "+std::to_string(passed-12)+" more":""));
-  if(passed==64)return;  // long list: continue on the next tick
- }
- if(session.stage==SEND_CHECK||session.stage==SEND){
-  if(session.friend_cursor>=session.recipients.size()||session.gift_cursor>=session.sendable.size()){session.stage=OPEN;event("running","Opening received gifts");return;}
-  auto &f=session.recipients[session.friend_cursor];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));
-  Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((f.nia.empty()?f.id:f.nia).c_str()));
-  // The friend profile checks with the player id (FriendProfileInfoPanel.UpdateGiftingStatusAndButton reads
-  // PlayerSummaryProto.playerId_); with the Nia account id the server answers ErrorPlayerHasUnopenedGift.
-  if(session.stage==SEND_CHECK){void *args[]={id.get()};submit(SEND_CHECK,session.rpc.get(),"CheckGiftingStatus",1,args);}
-  else{require(session.send_authorized,"Missing gift eligibility");bool override_stamp=false;uint64_t gift=session.sendable[session.gift_cursor];void *args[]={&gift,id.get(),nia.get(),nullptr,&override_stamp};submit(SEND,session.rpc.get(),"SendGift",5,args);}
-  return;
- }
+ if(session.stage==SEND_CHECK){send_step();return;}
  if(session.stage==OPEN){
   if(session.open_cursor>=session.received.size()){finish("done","Gift batch complete");return;}
   auto &g=session.received[session.open_cursor];
@@ -389,10 +454,22 @@ void pgr_gift_batch_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    if(session.command.pin){session.postcards=resolve("Niantic.Holoholo.Collections","IPostcardCollectionService");require(bool(session.postcards),"Postcard service unavailable");}
    submit(LIST,session.friends.get(),"GetFriendsListWithCacheRefresh");event("running","Loading friends");return;
   }
-  if(!p.valid||!p.allowed||!p.command.enabled||p.command.token!=session.command.token||clock_ms()-session.started>=1800000)session.canceled=true;
+  // A command snapshot that cannot be read for a moment (it is being rewritten) is not a stop: the tick is
+  // skipped, and only two seconds without one end the batch.
+  if(!p.valid&&!session.canceled){
+   if(!session.invalid_since)session.invalid_since=clock_ms();
+   if(clock_ms()-session.invalid_since<2000)return;
+  }else session.invalid_since=0;
+  if(!session.canceled){
+   // Name the reason: "Batch stopped" alone can't tell a Stop press from gifts becoming unavailable.
+   const char *why=!p.valid?"no command":!p.allowed?"gifts not allowed":!p.command.enabled?"stop requested":
+    p.command.token!=session.command.token?"command replaced":clock_ms()-session.started>=1800000?"time limit":nullptr;
+   if(why){session.canceled=true;session.cancel_why=why;}
+  }
   require(string(call(session.player.get(),"get_PlayerId"))==session.account,"Account changed; batch stopped");
+  if(!session.checks.empty())poll_checks();
   if(session.promise){poll();return;}
-  if(session.canceled){finish("stopped","Batch stopped");return;}
+  if(session.canceled){finish("stopped",session.cancel_why.empty()?"Batch stopped":"Batch stopped: "+session.cancel_why);return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Gift batch stopped: native failure");}

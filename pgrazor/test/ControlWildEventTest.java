@@ -8,17 +8,17 @@ public final class ControlWildEventTest {
         dev.pgrazor.events.EventSettings.vgpSafari=true;
         dev.pgrazor.events.EventSettings.autoSafari=true;
         check(Control.smartCatchConfig().split(";",-1)[14].equals("0"));
-        check(Control.catchChanceConfig().endsWith("|0|1|0")); // onMap off, Catch preview on, Block non-shiny off by default
+        check(Control.catchChanceConfig().endsWith("|0|1|0|0|0|1")); // onMap off, Catch preview on, Block non-shiny, Area catch and Area spin off, Show rewards on by default
         host.set(null,new android.app.Application());
         for(int mask=0;mask<4;mask++) {
             dev.pgrazor.events.EventSettings.vgpSafari=(mask&1)!=0;
             dev.pgrazor.events.EventSettings.autoSafari=(mask&2)!=0;
             String[] smart=Control.smartCatchConfig().split(";",-1);
             String[] manual=Control.catchChanceConfig().split("\\|",-1);
-            check(smart.length==20&&smart[0].equals("11")&&smart[1].equals("0")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
+            check(smart.length==21&&smart[0].equals("12")&&smart[20].equals("3")&&smart[1].equals("1")&&smart[15].equals("0")&&smart[16].equals("0")&&smart[17].equals("0"));
             check(smart[14].equals((mask&1)!=0?"1":"0"));
             check(smart[18].equals("1")&&smart[19].equals("1"));
-            check(manual.length==11&&manual[0].equals("C6")&&manual[2].equals("0")&&manual[10].equals("0"));
+            check(manual.length==14&&manual[0].equals("C9")&&manual[2].equals("0")&&manual[10].equals("0")&&manual[11].equals("0")&&manual[12].equals("0")&&manual[13].equals("1"));
             check(manual[5].equals((mask&2)!=0?"1":"0"));
         }
         check(!Control.autoThrow()&&!Control.autoThrowOnMap());
@@ -31,6 +31,8 @@ public final class ControlWildEventTest {
         check(independent[4].equals("0")&&independent[18].equals("1"));
         split.setProperty("smartCatchPremiumRare","false");SmartCatchSettings.read(split);
         check(Control.smartCatchConfig().split(";",-1)[19].equals("0"));
+        split.setProperty("smartCatchMaxBall","2");SmartCatchSettings.read(split);
+        check(Control.smartCatchConfig().split(";",-1)[20].equals("2")); // Highest ball
         SmartCatchSettings.read(new java.util.Properties());
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
@@ -62,6 +64,9 @@ public final class ControlWildEventTest {
         check(wire[6].equals("1")&&wire[8].equals("1"));
         Control.setAutoThrow(false);
         check(Control.autoThrowOnMap()); // Preserve preference while parent is off.
+        Control.setAreaCatch(50);check(Control.catchChanceConfig().endsWith("|50|0|1"));
+        Control.setRadiusSpin(true);check(Control.catchChanceConfig().endsWith("|50|80|1"));Control.setShowRewards(false);check(Control.catchChanceConfig().endsWith("|50|80|0"));Control.setShowRewards(true);Control.setRadiusSpin(false);check(!Control.radiusSpin());
+        Control.setAreaCatch(20);check(Control.areaCatch()==0&&Control.catchChanceConfig().endsWith("|0|0|1")); // only offered radii
         MapCatchStatus badge=new MapCatchStatus();
         badge.event("ready",0,100);check(badge.label(100).isEmpty());
         badge.event("tap",0,100);check(badge.label(100).equals("CATCH"));
@@ -75,6 +80,7 @@ public final class ControlWildEventTest {
         badge.event("tap",0,31000);check(badge.label(31000).equals("CATCH")&&badge.catching(31000));
         badge.event("gone",0,31500);check(!badge.catching(31600));
         badge.event("queued",0,40000);check(badge.label(48100).isEmpty()); // a lost event cannot leave WAIT up
+        badge.event("tap",0,49000);badge.event("no-balls",0,49100);check(badge.label(51900).equals("NO BALLS")&&badge.label(52200).isEmpty()&&!badge.catching(49100));
         // Several catches at once: each finishes on its own, and quick catches are counted.
         badge.clear();for(String id:new String[]{"a","b","c"})badge.event(id,"tap",0,50000);
         badge.event("a","catch-result",1,50300);check(badge.label(50300).equals("CAUGHT")&&badge.catching(50300)&&badge.streak(50300)==1);

@@ -93,18 +93,34 @@ int main(){
  for(const char *s:{"G1|0|1|0|0","G1|42|2|0|0","G1|42|1|2|0","G1|42|1|0|2","G1|42|1|0","G1|42|1|0|1|1","G1|-1|1|0|0","G1|9223372036854775808|1|0|0","G1|42|1","G2|42|1|0|0"})assert(!parse(s,strlen(s),c));
  assert(permission().valid&&permission().allowed);fresh=false;assert(!permission().valid);fresh=true;changing=true;assert(!permission().valid);changing=false;ready=false;assert(permission().valid&&!permission().allowed);ready=true;
  fixture();poll_code=PGR_VR_PENDING;session.canceled=true;poll();assert(session.promise&&session.sent==0&&polls==1&&events.empty());
- session.since=clock_ms()-20001;poll();assert(!session.active&&finished_token==42&&polls==2);assert(events.back().find("not retried")!=std::string::npos);
+ session.timeouts=1;session.since=clock_ms()-20001;poll();assert(!session.active&&finished_token==42&&polls==2);assert(events.back().find("not retried")!=std::string::npos);
  pgr_gift_batch_tick(owner,nullptr);assert(polls==2&&bootstraps==0);clean();
  fixture();poll();assert(session.sent==1&&session.opened==0&&session.friend_cursor==1&&session.gift_cursor==1&&!session.promise);clean();
  fixture();result_code=4;poll();assert(session.sent==0&&session.skipped==1&&session.gift_cursor==1&&session.friend_cursor==1);clean();
- fixture(SEND_CHECK);poll();assert(session.send_authorized&&session.stage==SEND&&session.sent==0&&session.friend_cursor==0);clean();
- fixture(OPEN);poll();assert(session.opened==1&&session.sent==0&&session.open_cursor==1);clean();
- // The check's "unopened gift" answer stands, and the log names the friend.
- fixture(SEND_CHECK);session.recipients.push_back({"p1","n1","Ash"});result_code=5;poll();
- assert(session.stage==SEND_CHECK&&session.skipped==1&&session.friend_cursor==1&&!session.send_authorized&&session.sent==0);
- assert(events.back().find("Skipped Ash: ErrorPlayerHasUnopenedGift")!=std::string::npos);clean();
- fixture(SEND_CHECK);session.recipients.push_back({"p1","n1",""});result_code=5;poll();
- assert(events.back().find("Skipped a friend: ErrorPlayerHasUnopenedGift")!=std::string::npos);clean();
+ // One request without an answer skips that item and carries on; the second in a row ends the batch.
+ fixture(OPEN);poll_code=PGR_VR_PENDING;session.since=clock_ms()-20001;poll();
+ assert(session.active&&!session.promise&&session.open_cursor==1&&session.skipped==1&&session.timeouts==1&&events.back().find("No answer")!=std::string::npos);clean();
+ fixture(UNPIN);session.command.pin=true;session.received.resize(1);session.received[0].postcard="card";poll_code=PGR_VR_PENDING;session.since=clock_ms()-20001;poll();
+ assert(session.active&&session.stage==OPEN&&session.skipped==0&&session.received[0].postcard.empty());clean();
+ fixture(OPEN);session.timeouts=1;poll();assert(session.timeouts==0);clean();
+ // Checks are answered in parallel. "Unopened gift" answers stand and are counted in one line without names.
+ const auto checks=[](int n){
+  session.promise.reset();session.sendable={7};session.recipients={{"p1","n1","Ash"},{"p2","n2","Bo"}};session.next_check=2;
+  for(int i=0;i<n;i++){Check c;c.index=size_t(i);c.since=clock_ms();c.promise=Root(&promise_object);session.checks.push_back(std::move(c));}
+ };
+ fixture(SEND_CHECK);checks(2);result_code=5;poll_checks();
+ assert(polls==2&&session.checks[0].state==2&&session.checks[1].reason=="ErrorPlayerHasUnopenedGift"&&!session.checks[0].promise);
+ send_step();assert(session.stage==OPEN&&session.skipped==2&&session.unopened==2&&session.sent==0&&session.checks.empty());
+ assert(events.size()==2&&events[0].find("Skipped 2 (gift unopened)")!=std::string::npos&&events[0].find("Ash")==std::string::npos);clean();
+ fixture(SEND_CHECK);checks(1);result_code=4;poll_checks();send_step();
+ assert(session.skipped==1&&session.unopened==0&&events[0].find("Skipped Ash: ErrorGiftDoesNotExist")!=std::string::npos);clean();
+ fixture(SEND_CHECK);checks(1);poll_checks();assert(session.checks[0].state==1);clean();
+ // A check without an answer skips that friend; two in a row end the batch.
+ fixture(SEND_CHECK);checks(1);poll_code=PGR_VR_PENDING;poll_checks();assert(session.checks[0].state==0&&session.checks[0].promise);
+ session.checks[0].since=clock_ms()-20001;poll_checks();assert(session.checks[0].state==3);
+ send_step();assert(session.active&&session.stage==OPEN&&session.skipped==1&&session.timeouts==1);clean();
+ fixture(SEND_CHECK);checks(2);poll_code=PGR_VR_REJECTED;poll_checks();send_step();
+ assert(!session.active&&finished_token==42&&events.back().find("not retried")!=std::string::npos);clean();
  for(int code:{2,3}){fixture(OPEN);result_code=code;poll();assert(!session.active&&finished_token==42);assert(events.back().find("\"opened\":0,\"skipped\":1")!=std::string::npos);clean();}
  // With pinning on, the opening limit only stops opening: remaining postcards are still pinned.
  fixture(OPEN);session.command.pin=true;result_code=3;poll();assert(session.active&&session.open_off&&session.open_cursor==1&&session.skipped==1);

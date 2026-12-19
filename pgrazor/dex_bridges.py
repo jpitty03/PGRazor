@@ -36,7 +36,7 @@ def dependencies(download=False):
 
 
 def rewrite(source, work, *, download=False):
-    """Return replacement DEX paths only after all twelve exact targets validate.
+    """Return replacement DEX paths only after all fourteen exact targets validate.
 
     Caller owns packaging, bootstrap selection and final ART verification. Never
     modifies the input APK. Missing or changed descriptors are a packaging error.
@@ -55,7 +55,7 @@ def rewrite(source, work, *, download=False):
     output = work / 'rewritten'
     subprocess.run(['java', '-cp', classpath + os.pathsep + str(classes), 'BridgeRewriter', str(source), str(output)], check=True, timeout=180)
     targets = (output / 'bridges.tsv').read_text(encoding='utf-8').splitlines()
-    if len(targets) != 12 or len(set(targets)) != 12:
+    if len(targets) != 14 or len(set(targets)) != 14:
         raise RuntimeError('Incomplete DEX rewrite receipt')
     locations = (output / 'locations.tsv').read_text(encoding='utf-8').splitlines()
     location_counts = {}

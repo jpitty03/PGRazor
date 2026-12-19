@@ -33,6 +33,12 @@ int decide(const PgrTransferInput *v) {
     if((v->protect&1536)&&!(v->flags&8192))return 6;
     if((v->protect&512)&&(v->flags&2048))return 22;
     if((v->protect&1024)&&(v->flags&4096))return 23;
+    // Protect bit 11 (2048): keep a raid catch (facts flag 16384); unknown when the raid fact (32768) is missing.
+    if((v->protect&2048)&&!(v->flags&32768))return 6;
+    if((v->protect&2048)&&(v->flags&16384))return 24;
+    // Protect bit 12 (4096): keep a research catch (facts flag 65536); unknown when that fact (131072) is missing.
+    if((v->protect&4096)&&!(v->flags&131072))return 6;
+    if((v->protect&4096)&&(v->flags&65536))return 25;
     // Protect bit 6 (64): keep a 0/0/0 Pokemon.
     if((v->protect&64)&&v->attack==0&&v->defense==0&&v->stamina==0)return 19;
     return 0;

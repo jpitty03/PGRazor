@@ -1,6 +1,6 @@
 // Real MuMu captures; original evidence and crop receipts are retained locally.
 const shots = {
-  "vgp-plus": {"id": "vgp-plus", "src": "images/guides/vgp-plus.webp", "width": 1040, "height": 1475, "title": "VGP+ settings", "caption": "Virtual Go Plus on the Go Plus, Stops & Items page: nearby targets, the estimated cooldown stop, auto ball, ball and berry choices, high CP and level thresholds, throw rating, variety and curveball. Start or stop through the VGP overlay."},
+  "autopilot": {"id": "autopilot", "src": "images/guides/autopilot.webp", "width": 1040, "height": 1577, "title": "Autopilot settings", "caption": "The Autopilot page: the map button and status, what it does nearby, the estimated cooldown stop, ball by catch chance, berry choices, Ultra Ball rules and thresholds, and throw rating. Start or stop it with the Autopilot button on the map."},
   "buddy-emotion": {"id": "buddy-emotion", "src": "images/guides/buddy-emotion.webp", "width": 1040, "height": 660, "title": "Buddy care settings", "caption": "Buddy Emotion Engine on the Buddy, Eggs & Friends page with berry order, reserves, optional gift opening and EP overlay. This capture's account had no buddy chosen, so the status asks for one; it is not a guaranteed excitement time."},
   "buddy-priority": {"id": "buddy-priority", "src": "images/guides/buddy-priority.webp", "width": 959, "height": 615, "title": "Choose a berry order", "caption": "The numbered berry selections determine feeding order: Nanab first, then Razz, then Pinap in this example. Premium berries are unchecked. Save applies the choice; Cancel leaves it unchanged."},
   "batch-evolution": {"id": "batch-evolution", "src": "images/guides/batch-evolution.webp", "width": 1015, "height": 873, "title": "Preview a tagged batch", "caption": "Batch evolution before preview: enter the Evolve tag and optionally enable tag removal. Start remains disabled until an eligible batch is previewed. No evolution was started for this screenshot."},
@@ -12,11 +12,12 @@ const shots = {
   "teleport-cooldown": {"id": "teleport-cooldown", "src": "images/guides/teleport-cooldown.webp", "width": 808, "height": 306, "title": "Check the destination cooldown", "caption": "Cooldown confirmation for Pier 39. Zero is the estimate for this capture; your recorded actions and elapsed time determine your estimate. The teleport was canceled."},
   "world-map": {"id": "world-map", "src": "images/guides/world-map.webp", "width": 1080, "height": 1860, "title": "Select a destination on the map", "caption": "Pier 39 selected as the red destination marker, with search, hotspot, map-layer and copy-location controls. Selecting a destination does not move the character; Walk here or Teleport is a separate action. Map data: OpenStreetMap contributors."},
   "settings-search": {"id": "settings-search", "src": "images/guides/settings-search.webp", "width": 1080, "height": 980, "title": "Search settings", "caption": "Searching Settings for \"auto ball\" lists seven matching settings, each with its group and page. Tapping a result opens that page at the setting."},
-  "mateo-gift-exchange": {"id": "mateo-gift-exchange", "src": "images/guides/mateo-gift-exchange.webp", "width": 1040, "height": 245, "title": "Exchange gifts with Mateo", "caption": "The Exchange gifts with Mateo switch in the Routes group of Go Plus, Stops & Items. It is saved per account and off by default."},
+  "shiny-sniper-settings": {"id": "shiny-sniper-settings", "src": "images/guides/shiny-sniper-settings.webp", "width": 1016, "height": 1540, "title": "Shiny Sniper settings", "caption": "Shiny Sniper before starting: the risk warning, Start Shiny Sniper, sources, species, Min IV, catch options and timing. This example looks only for 100% IV Pawniard."},
+  "shiny-sniper-running": {"id": "shiny-sniper-running", "src": "images/guides/shiny-sniper-running.webp", "width": 516, "height": 198, "title": "Shiny Sniper running", "caption": "The progress card on the map while it runs, with what it is looking for and counts for jumps, checks, shinies, catches and misses. The moon button blacks out the screen; Stop ends it."},
+  "mateo-gift-exchange": {"id": "mateo-gift-exchange", "src": "images/guides/mateo-gift-exchange.webp", "width": 1040, "height": 245, "title": "Exchange gifts with Mateo", "caption": "The Exchange gifts with Mateo switch in the Routes group of Catch & Collects. It is saved per account and off by default."},
 };
 export const guideScreenshots = {
-  "vgp-plus": [shots["vgp-plus"]],
-  "virtual-go-plus": [shots["vgp-plus"]],
+  "autopilot": [shots["autopilot"]],
   "buddy-emotion": [shots["buddy-emotion"], shots["buddy-priority"]],
   "batch-evolution": [shots["batch-evolution"]],
   "battles": [shots["battles"]],
@@ -27,4 +28,5 @@ export const guideScreenshots = {
   "world-map": [shots["world-map"]],
   "settings-search": [shots["settings-search"]],
   "mateo-gift-exchange": [shots["mateo-gift-exchange"]],
+  "shiny-sniper": [shots["shiny-sniper-settings"], shots["shiny-sniper-running"]],
 };

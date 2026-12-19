@@ -50,6 +50,8 @@ final class AccountProfiles {
             // A switch still queued here was never applied by the restart step. Counts only: no id or label.
             boolean unapplied=!store.pendingId().isEmpty();
             store.cancelPending();
+            // The PTC sign-in page fills in an imported login for this profile; its vault read stays off this thread.
+            PtcImport.startup(app,store);
             diag("account-storage","opened profiles="+store.list().size()+" namespace="+("default".equals(startupId)?"default":"profile")+" unappliedSwitch="+unapplied);
         }
         catch(Exception error) { message="Account data could not be opened. Existing data has been kept."; diag("account-storage","unavailable; existing data kept"); }
@@ -62,6 +64,8 @@ final class AccountProfiles {
     static String[] commandSnapshot(){return commands.snapshot();}
     static String status(){return message;}
     static String currentId(){return startupId;}
+    /** The signed-in account is known to be this session's profile. */
+    static boolean verified(){return verified;}
     static boolean matchesAutomationIdentity(String id){return verified&&!switching&&!restarting&&id!=null&&id.equals(observed);}
     static AccountProfileStore store(){return store;}
     static boolean canSwitch(){return store!=null&&available&&verified&&!switching&&!restarting&&!deleting;}
@@ -82,10 +86,18 @@ final class AccountProfiles {
     static final String SETTINGS_FILE="pgrazor-settings-v1.properties";
     /** The PGRazor location file: the main account's while sync location is on. */
     static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
+    /** The saved GPX routes folder: the main account's while global settings are on. */
+    static final String GPX_FOLDER="pgrazor-gpx-routes-v1";
+    /** This account's own copy of a file, whoever file() gives it to. */
+    static File ownFile(Context context,String name){
+        if(store==null)return new File(context.getFilesDir(),name);
+        try{return store.dataFile(startupId,name);}
+        catch(IOException error){throw new IllegalStateException("Cannot open account storage",error);}
+    }
     static File file(Context context,String name){
         if(store==null)return new File(context.getFilesDir(),name);
         try{
-            String owner=SETTINGS_FILE.equals(name)?store.settingsOwner(startupId)
+            String owner=SETTINGS_FILE.equals(name)||GPX_FOLDER.equals(name)?store.settingsOwner(startupId)
                 :LOCATION_FILE.equals(name)?store.locationOwner(startupId)
                 :startupId;
             return store.dataFile(owner,name);
@@ -167,17 +179,36 @@ final class AccountProfiles {
                     final AccountProfileStore.Profile actual=found;
                     main.post(()->{
                         if(epoch!=generation)return;
-                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();return;}
+                        if(actual.id.equals(startupId)){verified=true;message=actual.label;diag("account-state","active account verified");saveLevel();showNotice();io.execute(AccountSessions::clearApplied);return;}
                         switching=true;message="Restoring " + actual.label;diag("account-state",created?"new account profile created; restarting with default settings":"restoring a saved account");
+                        // Switched into startupId with its saved sign-in, yet the game signed in as another
+                        // account: that saved sign-in is not startupId's. Drop it, so the next switch asks to sign in
+                        // instead of landing on the other account every time.
+                        final String wrong=AccountSessions.appliedTarget().equals(startupId)?startupId:"";
                         try{Control.quiesceAccounts();}catch(IOException error){fail("Could not save outgoing location. Reopen the game.");return;}
                         io.execute(()->{
-                            try{flush();store.selectVerified(actual.id);main.post(AccountProfiles::restart);}
+                            try{
+                                if(!wrong.isEmpty())discardWrongSession(wrong);
+                                flush();store.selectVerified(actual.id);main.post(AccountProfiles::restart);
+                            }
                             catch(Exception error){main.post(()->fail("Could not restore account. Reopen the game."));}
                         });
                     });
                 }catch(Exception error){main.post(()->{observed="";verified=false;message="Could not save this account. Automation is paused.";diag("account-state","identity save failed; automation paused");});}
             });
         });
+    }
+    private static void discardWrongSession(String id){
+        try{
+            AccountProfileStore.Profile p=store.get(id);
+            AccountSessions.discardWrong(id,p==null?"That account":p.label);
+            diag("account-state","saved sign-in belonged to another account; cleared");
+        }catch(Exception error){diag("account-state","could not clear a wrong saved sign-in");}
+    }
+    /** Shows, once, why the last switch landed on another account. */
+    private static void showNotice(){
+        String text=AccountSessions.takeNotice();if(text.isEmpty())return;
+        message=text;AccountSessions.toast(Control.accountActivity(),text);
     }
     private static int seenLevel;  // main thread
     /** The trainer level the game reports; saved for the signed-in account once it is verified. */
@@ -233,6 +264,27 @@ final class AccountProfiles {
             }catch(Exception error){logoutFailed();}
         });
     }
+    /**
+     * Leaves an imported PTC profile that never became verified (a new account with no trainer yet, or a
+     * sign-in that did not finish) for another profile. Its sign-in is saved by the restart step when
+     * there is one. Main thread.
+     */
+    static void leaveUnverified(String id){
+        if(store==null||!available||verified||switching||restarting||deleting||id==null||id.equals(startupId)||store.get(id)==null)return;
+        // Only a profile that has never been tied to a trainer: a verified one's saved sign-in is never replaced this way.
+        if(!PtcImport.leavable(store,startupId))return;
+        switching=true;generation++;message="Switching account...";diag("account-command","leaving an unverified imported account");
+        try{Control.quiesceAccounts();}catch(IOException ignored){}
+        io.execute(()->{
+            try{flush();store.prepareSwitch(id);main.post(()->restart(true));}
+            catch(Exception error){main.post(()->{switching=false;diag("account-command","could not leave the imported account");});}
+        });
+    }
+    /** Restarts the game on the same, not yet signed-in, imported profile (to try its sign-in another way). Main thread. */
+    static void restartSignIn(){
+        if(store==null||!available||verified||switching||restarting||deleting||!PtcImport.imported(startupId))return;
+        diag("account-command","restarting to retry an imported account's sign-in");restart();
+    }
     static void logoutFailed(){main.post(()->{
         commands.clear(); observed="";
         io.execute(()->{
@@ -281,6 +333,8 @@ final class AccountProfiles {
                     previousLocation=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
                     Control.retargetState(own);movedLocation=true;
                 }
+                // The login goes first: a failed delete then leaves a profile without one, never a login without a profile.
+                PtcImport.forgetDeleted(id);
                 AccountSessions.deleteProfile(context,store,id);
                 final boolean kept=movedSettings||movedLocation;
                 main.post(()->{deleting=false;message=store.selected().label;diag("account-command","account removed"+(kept?"; current account is main with shared data in use":""));removed.run();});

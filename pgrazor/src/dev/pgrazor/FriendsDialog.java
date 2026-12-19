@@ -28,9 +28,9 @@ public final class FriendsDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         heading(ui, body, "Your friend code");
         TextView discord = text(ui, body, "");
@@ -120,8 +120,8 @@ public final class FriendsDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -132,13 +132,13 @@ public final class FriendsDialog {
 
     private static void pick(Activity activity, String title, int[] choices, java.util.function.IntFunction<String> label,
                              java.util.function.IntConsumer chosen) {
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         String[] labels = new String[choices.length];
         for (int i = 0; i < choices.length; i++) labels[i] = label.apply(choices[i]);
         ChoiceList.attach(d, labels, i -> chosen.accept(choices[i]));
         DialogLifecycle.bind(activity, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d); d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+        d.setOnShowListener(x -> { Theme.chrome(d); Theme.card(d); });
         d.show();
     }
 
@@ -146,9 +146,9 @@ public final class FriendsDialog {
     private static void review(Activity activity, Runnable update) {
         List<Friends.Row> rows = Friends.candidates();
         if (rows.isEmpty()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); list.setPadding(pad, pad / 2, pad, pad / 2);
+        int pad = Theme.dp(ui, 16); list.setPadding(pad, pad / 2, pad, pad / 2);
         List<CheckBox> boxes = new ArrayList<>();
         for (Friends.Row r : rows) {
             CheckBox box = new CheckBox(ui); box.setText(r.label()); box.setChecked(true);
@@ -164,15 +164,15 @@ public final class FriendsDialog {
             }).create();
         DialogLifecycle.bind(activity, d, null);
         d.setOnShowListener(x -> {
-            MapTheme.style(list); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(list); Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
 
     private static void heading(Context ui, LinearLayout body, String label) {
         TextView t = new TextView(ui); t.setText(label); t.setTypeface(t.getTypeface(), android.graphics.Typeface.BOLD);
-        t.setPadding(0, MapTheme.dp(ui, 12), 0, MapTheme.dp(ui, 4)); body.addView(t);
+        t.setPadding(0, Theme.dp(ui, 12), 0, Theme.dp(ui, 4)); body.addView(t);
     }
 
     private static TextView text(Context ui, LinearLayout body, String value) {

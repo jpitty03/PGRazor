@@ -43,6 +43,7 @@ int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint3
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
 void live_catch_record(void*,void*,const char* =nullptr){}
+void catch_reward(void*,void*){}
 #include "map_auto_throw_controller.inc"
 const MapTapAdapter& map_tap_adapter(){
  static const MapTapAdapter a{

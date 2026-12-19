@@ -3,11 +3,14 @@
 #include <cstdint>
 #include <cstring>
 #include <set>
+#include <utility>
 #include <string>
 // Pure field research policy: the Java wire config and the per-quest decision. No game calls.
 namespace pgr_research {
 constexpr size_t kMaxTemplates=300,kMaxTemplateBytes=96;
 struct Config {bool valid=false,remove=false,claim=false,catch_encounters=false;std::set<std::string> templates;};
+inline const std::string &key_of(const std::string &id){return id;}
+template<class V>inline const std::string &key_of(const std::pair<const std::string,V> &entry){return entry.first;}
 // Template ids are the game's quest template keys, e.g. CHALLENGE_CATCH_EASY_POKEMON.
 inline bool template_char(char c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';}
 // "R2|remove|claim|catch|T1,T2,..." with 0/1 flags and an optional, duplicate-free template list.
@@ -42,4 +45,9 @@ inline Action decide(const Quest &q,const Config &c,int challenge,int active){
 // later each time: 30 s after the first failure, 2 min after the second, then never. Repeating a
 // removal is harmless; claims are never repeated.
 inline uint64_t remove_retry_ms(int failed_attempts){return failed_attempts==1?30000:failed_attempts==2?120000:0;}
+// Forgets quest ids that are no longer listed (keep is the request in flight). The game can grant a deleted
+// quest again under its old id (Community Day party research did), and that new grant must be acted on.
+template<class Ids,class Listed>inline void forget_unlisted(Ids &ids,const Listed &listed,const std::string &keep){
+ for(auto it=ids.begin();it!=ids.end();){const std::string &id=key_of(*it);if(id==keep||listed.count(id))++it;else it=ids.erase(it);}
+}
 }  // namespace pgr_research

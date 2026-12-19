@@ -16,15 +16,15 @@ public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
     private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
-    /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
+    /** Auto on/off state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
     private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
     private static long checkedAt,checkedStatsVersion=-1;
     private static String checkedKey="";
-    // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2).
-    private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)"};
-    private static final int[] SPEED_VALUES={4,3,0,1,2};
+    // Listed slowest first; SPEED_VALUES holds the saved value of each name (3 and 4 were added after 0-2, 5 after that).
+    private static final String[] SPEED_NAMES={"Slowest (about 5 s)","Slow (about 3 s)","Normal (about 1.5 s)","Fast (about 1 s)","Fastest (about 0.5 s)","Ludicrous"};
+    private static final int[] SPEED_VALUES={4,3,0,1,2,5};
     private static int speedIndex(int speed){for(int i=0;i<SPEED_VALUES.length;i++)if(SPEED_VALUES[i]==speed)return i;return 2;}
     private static final BerryPriorityPicker.Source BERRIES=new BerryPriorityPicker.Source("Standard berry",
         new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
@@ -42,6 +42,7 @@ public final class SmartCatchSettings {
     static boolean backgroundOnly(){return preferences.backgroundOnly();}
     static boolean premiumIv(){return preferences.premiumIv();}
     static boolean premiumRare(){return preferences.premiumRare();}
+    static int maxBall(){return preferences.maxBall();}
     static String candySpecies(){return preferences.candySpecies();}
     static void setCandySpecies(String value){set("CandySpecies",value);}
     static String catchSpecies(){return preferences.catchSpecies();}
@@ -128,21 +129,23 @@ public final class SmartCatchSettings {
     private static void persist(){Control.saveSettings();}
     public static Runnable populate(Activity activity,LinearLayout body){
         Context ui=body.getContext();
-        CheckBox mode=new CheckBox(ui);mode.setText("VGP+");mode.setChecked(preferences.enabled());body.addView(mode);
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
-        TextView description=new TextView(ui);description.setText("Use the VGP overlay to start or stop. VGP+ adds ball, berry and throw choices. High CP/level targets use Ultra Balls; set a threshold to 0 to disable it.");options.addView(description);
+        TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. High CP/level targets use Ultra Balls; 0 turns a threshold off.");options.addView(description);
         TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
-        CheckBox auto=new CheckBox(ui);auto.setText("VGP+ auto ball");auto.setChecked(preferences.autoBall());options.addView(auto);
-        TextView autoTarget=button(options,"VGP+ auto ball target: "+preferences.autoBallTarget()+"%");
+        // Issue: running out of the standard ball moved on to Ultra Balls. This caps it; Ultra rules below still apply.
+        row(activity,options,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});
+        TextView maxHelp=new TextView(ui);maxHelp.setText("Never uses a better ball, except for the Ultra Ball rules below.");options.addView(maxHelp);
+        CheckBox auto=new CheckBox(ui);auto.setText("Ball by catch chance");auto.setChecked(preferences.autoBall());options.addView(auto);
+        TextView autoTarget=button(options,"Catch chance target: "+preferences.autoBallTarget()+"%");
         TextView autoHelp=new TextView(ui);autoHelp.setText("Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used.");options.addView(autoHelp);
         autoTarget.setOnClickListener(v->{
             int[] targets=Control.AUTO_BALL_TARGETS;int next=targets[0];
             for(int i=0;i<targets.length;i++)if(targets[i]==preferences.autoBallTarget()){next=targets[(i+1)%targets.length];break;}
-            set("AutoBallTarget",next);autoTarget.setText("VGP+ auto ball target: "+next+"%");});
+            set("AutoBallTarget",next);autoTarget.setText("Catch chance target: "+next+"%");});
         TextView berries=button(options,"Standard berry: "+BERRIES.summary());
         BerryPriorityPicker berryPicker=new BerryPriorityPicker(activity,()->berries.setText("Standard berry: "+BERRIES.summary()),BERRIES);
         berries.setOnClickListener(v->berryPicker.show());
-        TextView berriesHelp=new TextView(ui);berriesHelp.setText("Choose up to 3 berries in order. VGP+ uses the first one you have in stock.");options.addView(berriesHelp);
+        TextView berriesHelp=new TextView(ui);berriesHelp.setText("Choose up to 3 berries in order. Autopilot uses the first one you have in stock.");options.addView(berriesHelp);
         CheckBox special=new CheckBox(ui);special.setText("Shiny: Ultra Ball + Golden Razz");special.setChecked(preferences.premium());options.addView(special);
         special.setOnCheckedChangeListener((v,on)->{set("Premium",on);});
         CheckBox highIv=new CheckBox(ui);highIv.setText("IV ≥90%: Ultra Ball + Golden Razz");highIv.setChecked(preferences.premiumIv());options.addView(highIv);
@@ -158,24 +161,24 @@ public final class SmartCatchSettings {
         CheckBox curved=new CheckBox(ui);curved.setText("Curveball");curved.setChecked(preferences.curve());options.addView(curved);
         curved.setOnCheckedChangeListener((v,on)->{set("Curve",on);});
         row(activity,options,"Catch speed",SPEED_NAMES,speedIndex(preferences.speed()),index->{set("Speed",SPEED_VALUES[index]);});
-        TextView speedHelp=new TextView(ui);speedHelp.setText("How long VGP+ waits before each throw and before looking for the next Pokémon. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");options.addView(speedHelp);
+        TextView speedHelp=new TextView(ui);speedHelp.setText("How long Autopilot waits before each throw and before looking for the next Pokémon. Ludicrous throws as soon as the server answers. Faster catching is less like normal play; slower catching spreads the daily catch limit over more time.");options.addView(speedHelp);
         CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gym discs");gymSpin.setChecked(preferences.spinGyms());options.addView(gymSpin);
-        TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While VGP is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
+        TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While Autopilot is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
         TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
         candy.setOnClickListener(v->SmartCatchSpeciesDialog.show(activity,()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None"))));
         CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
-        TextView shinyOnlyHelp=new TextView(ui);shinyOnlyHelp.setText("VGP+ still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter.");options.addView(shinyOnlyHelp);
+        TextView shinyOnlyHelp=new TextView(ui);shinyOnlyHelp.setText("Autopilot still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter.");options.addView(shinyOnlyHelp);
         shinyOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.shinyOnly())set("ShinyOnly",on);});
         CheckBox backgroundOnly=new CheckBox(ui);backgroundOnly.setText("Catch only backgrounds");backgroundOnly.setChecked(preferences.backgroundOnly());options.addView(backgroundOnly);
         TextView backgroundOnlyHelp=new TextView(ui);backgroundOnlyHelp.setText("Throws only at Pokémon with a location or special background. With both on, catches shinies and backgrounds.");options.addView(backgroundOnlyHelp);
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
-        TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, VGP+ catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
+        TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
-        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so VGP can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
+        TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so Autopilot can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] offLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] onLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
@@ -205,7 +208,7 @@ public final class SmartCatchSettings {
         final long[] lastNowAt={0},lastNowVersion={-1};
         final String[] lastNowKey={""},lastNowText={""};
         Runnable refresh=()->{
-            mode.setChecked(preferences.enabled());trigger.setChecked(triggers.enabled());
+            trigger.setChecked(triggers.enabled());
             long nowMs=android.os.SystemClock.elapsedRealtime();long ver=SessionStats.version();String tKey=triggers.key();
             if(!tKey.equals(lastNowKey[0])||ver!=lastNowVersion[0]||nowMs-lastNowAt[0]>=1000||nowMs<lastNowAt[0]){
                 lastNowKey[0]=tKey;lastNowVersion[0]=ver;lastNowAt[0]=nowMs;
@@ -220,8 +223,8 @@ public final class SmartCatchSettings {
                 int shown=triggers.metricEnabled(i,w)?android.view.View.VISIBLE:android.view.View.GONE;
                 offLimits[i][w].setVisibility(shown);onLimits[i][w].setVisibility(shown);
             }
-            SettingsUi.enabled(mode,Control.vgpOverlay());SettingsUi.enabled(options,Control.vgpOverlay()&&preferences.enabled());
-            if(Control.vgpOverlay()&&preferences.enabled()){
+            SettingsUi.enabled(options,Control.vgpOverlay());
+            if(Control.vgpOverlay()){
                 SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);
                 SettingsUi.enabled(triggerOptions,triggers.enabled());
                 if(triggers.enabled())for(int i=0;i<VgpTriggerPreferences.METRICS;i++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){
@@ -233,18 +236,17 @@ public final class SmartCatchSettings {
         };
         afterVariety[0]=refresh;
         auto.setOnCheckedChangeListener((v,on)->{if(on!=preferences.autoBall())set("AutoBall",on);refresh.run();});
-        mode.setOnCheckedChangeListener((v,on)->{if(on!=preferences.enabled())set("Enabled",on);refresh.run();});
         trigger.setOnCheckedChangeListener((v,on)->{if(on!=triggers.enabled())setTrigger("Enabled",on);refresh.run();});
         for(int i=0;i<VgpTriggerPreferences.METRICS;i++)for(int w=0;w<VgpTriggerPreferences.WINDOWS;w++){final int metric=i,window=w;metricChecks[i][w].setOnCheckedChangeListener((v,on)->{if(on!=triggers.metricEnabled(metric,window))setTrigger(metric,window,"Enabled",on);refresh.run();});}
         refresh.run();return refresh;
     }
     public static void show(Activity activity){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);Runnable refresh=populate(activity,body);
+        Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);Runnable refresh=populate(activity,body);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("VGP+").setView(scroll).setPositiveButton("Done",null).create();
-        DialogLifecycle.bind(activity,dialog,null);dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);refresh.run();});dialog.show();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Autopilot").setView(scroll).setPositiveButton("Done",null).create();
+        DialogLifecycle.bind(activity,dialog,null);dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);refresh.run();});dialog.show();
     }
     private interface Choice {void set(int index);}
     private interface Value {void set(String value);}
@@ -258,8 +260,8 @@ public final class SmartCatchSettings {
     private static TextView row(Activity a,LinearLayout body,String title,String[] names,int selected,Choice save){
         TextView button=button(body,title+": "+names[selected]);final int[] current={selected};
         button.setOnClickListener(v->{
-            AlertDialog d=new AlertDialog.Builder(MapTheme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;button.setText(title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
-            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->MapTheme.styleButtons(d));d.show();
+            AlertDialog d=new AlertDialog.Builder(Theme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;button.setText(title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->Theme.chrome(d));d.show();
         });
         return button;
     }
@@ -267,10 +269,10 @@ public final class SmartCatchSettings {
     private static TextView number(Activity a,LinearLayout body,String title,java.util.function.IntSupplier get,Value save,Runnable show){
         TextView button=button(body,"");
         button.setOnClickListener(v->{
-            Context ui=MapTheme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(String.valueOf(get.getAsInt()));
+            Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(String.valueOf(get.getAsInt()));
             edit.setInputType(InputType.TYPE_CLASS_NUMBER);
             AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{save.set(edit.getText().toString());show.run();d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
             });});d.show();
@@ -280,10 +282,10 @@ public final class SmartCatchSettings {
     private static void input(Activity a,LinearLayout body,String title,String initial,Value save,boolean numeric){
         TextView button=button(body,title+": "+(initial.isEmpty()?"None":initial));final String[] current={initial};
         button.setOnClickListener(v->{
-            Context ui=MapTheme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(current[0]);
+            Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(current[0]);
             edit.setInputType(numeric?InputType.TYPE_CLASS_NUMBER:InputType.TYPE_CLASS_TEXT);
             AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{String value=edit.getText().toString();save.set(value);current[0]=numeric?value.trim():normalizeSpecies(value);button.setText(title+": "+(current[0].isEmpty()?"None":current[0]));d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
             });});d.show();

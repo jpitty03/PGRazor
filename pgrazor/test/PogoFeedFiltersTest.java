@@ -122,6 +122,40 @@ public final class PogoFeedFiltersTest {
         expectReject(new JSONObject().put("exact_iv", 100), "exact_iv given a number");
         expectReject(new JSONObject().put("exact_iv", true), "exact_iv given a boolean");
 
+        check("".equals(PogoFeedFilters.normalizeExactIv(null)), "null exact IV clears");
+        check("".equals(PogoFeedFilters.normalizeExactIv("   ")), "blank exact IV clears");
+        check("0/15/15".equals(PogoFeedFilters.normalizeExactIv(" 0 / 15 / 15 ")), "exact IV trims spaces");
+        check("x/15/x".equals(PogoFeedFilters.normalizeExactIv("X/15/x")), "exact IV lowercases wildcard X");
+        check("x/x/x".equals(PogoFeedFilters.normalizeExactIv("x/x/x")), "all-wildcard exact IV is accepted");
+        check(PogoFeedFilters.normalizeExactIv("16/0/0") == null, "IV over 15 rejected");
+        check(PogoFeedFilters.normalizeExactIv("-1/0/0") == null, "negative IV rejected");
+        check(PogoFeedFilters.normalizeExactIv("01/0/0") == null, "leading zero rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15") == null, "too few parts rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15/15/1") == null, "too many parts rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15/15\n") == null, "newline rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15/1\u0001") == null, "control char rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15/\"15\"") == null, "quotes rejected");
+        check(PogoFeedFilters.normalizeExactIv("0/15/\t1") == null, "non-digit rejected");
+
+        int[] pvpPattern = PogoFeedFilters.parseExactIv("0/15/15");
+        check(pvpPattern != null && PogoFeedFilters.exactIvFloor(pvpPattern) == 66, "0/15/15 floor is 66");
+        check(PogoFeedFilters.exactIvMatches(pvpPattern, true, 66.7, 0, 15, 15), "0/15/15 exact match");
+        check(!PogoFeedFilters.exactIvMatches(pvpPattern, true, 66.7, 15, 15, 0), "0/15/15 rejects wrong order");
+        check(!PogoFeedFilters.exactIvMatches(pvpPattern, true, 66.7, -1, -1, -1), "0/15/15 rejects missing component IVs");
+        check(!PogoFeedFilters.exactIvMatches(pvpPattern, false, 66.7, 0, 15, 15), "unknown stats rejected");
+
+        int[] wildPattern = PogoFeedFilters.parseExactIv("0/x/15");
+        check(wildPattern != null && PogoFeedFilters.exactIvFloor(wildPattern) == 33, "0/x/15 floor is 33");
+        check(PogoFeedFilters.exactIvMatches(wildPattern, true, 46.7, 0, 6, 15), "0/x/15 matches any defense 0..15");
+        check(!PogoFeedFilters.exactIvMatches(wildPattern, true, 50.0, 1, 6, 15), "0/x/15 rejects non-zero attack");
+
+        int[] hundoPattern = PogoFeedFilters.parseExactIv("15/15/15");
+        check(hundoPattern != null && PogoFeedFilters.exactIvFloor(hundoPattern) == 100, "15/15/15 floor is 100");
+        check(PogoFeedFilters.exactIvMatches(hundoPattern, true, 100.0, -1, -1, -1), "15/15/15 matches 100% feed row without components");
+        int[] nundoPattern = PogoFeedFilters.parseExactIv("0/0/0");
+        check(nundoPattern != null && PogoFeedFilters.exactIvFloor(nundoPattern) == 0, "0/0/0 floor is 0");
+        check(PogoFeedFilters.exactIvMatches(nundoPattern, true, 0.0, -1, -1, -1), "0/0/0 matches 0% feed row without components");
+
         System.out.println("PASS: live feed filters defaults, validation, de-duplication and 21/8-key serialisation");
     }
 }

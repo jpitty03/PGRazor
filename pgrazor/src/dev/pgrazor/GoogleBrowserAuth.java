@@ -264,6 +264,70 @@ public final class GoogleBrowserAuth {
         }, 1000);
     }
 
+    // --- silent renewal ---------------------------------------------------------------------
+
+    // Marks a renewal check (no nonce: Google issues none on a refresh) in claimProblem.
+    private static final String RENEWAL = new String("renewal");
+
+    /** Whether the live account has a saved Google sign-in to renew. Reads the encrypted vault. */
+    public static boolean hasRenewal() {
+        try { return AccountSessions.savedGoogle() != null; } catch (Throwable unavailable) { return false; }
+    }
+
+    /**
+     * Renews the live account's saved Google sign-in without a browser: a fresh id token from its refresh
+     * token. Returns the same result JSON as a browser sign-in (Success with email and idToken, or Fail).
+     * Runs off the main thread. Google refusing the refresh token forgets it, so the next sign-in uses
+     * the browser. Never logs a token, an email or a response body.
+     */
+    public static String renew() {
+        String[] saved = AccountSessions.savedGoogle();
+        if (saved == null) return failJson();
+        try {
+            StringBuilder form = new StringBuilder();
+            appendForm(form, "grant_type", "refresh_token");
+            appendForm(form, "refresh_token", saved[1]);
+            appendForm(form, "client_id", CLIENT_ID);
+            JSONObject tokens = postForm(form);
+            String idToken = tokens.optString("id_token", "");
+            if (idToken.isEmpty()) { Control.event("google-auth", "renewal=Fail; no id token returned"); return failJson(); }
+            JSONObject claims = decodeJwtPayload(idToken);
+            String problem = claimProblem(claims, RENEWAL);
+            if (problem == null && !saved[0].equalsIgnoreCase(claims.optString("email", ""))) problem = "account";
+            if (problem != null) { Control.event("google-auth", "renewal=Fail; id token rejected (" + problem + ")"); return failJson(); }
+            String rotated = tokens.optString("refresh_token", "");
+            if (!rotated.isEmpty() && !rotated.equals(saved[1])) keepRenewal(saved[0], rotated);
+            JSONObject success = new JSONObject();
+            success.put("status", "Success");
+            success.put("email", saved[0]);
+            success.put("idToken", idToken);
+            Control.event("google-auth", "renewal=Success");
+            return success.toString();
+        } catch (Refused refused) {
+            AccountSessions.clearGoogle();
+            Control.event("google-auth", "renewal=Fail; Google refused the saved sign-in; browser sign-in needed");
+            return failJson();
+        } catch (Exception failure) {
+            Control.event("google-auth", "renewal=Fail; token request failed");
+            return failJson();
+        }
+    }
+
+    // Saves (or, when Google returned none, forgets) the live account's renewal after a sign-in.
+    private static void keepRenewal(String email, String refreshToken) {
+        try {
+            if (email.isEmpty() || refreshToken.isEmpty()) {
+                AccountSessions.clearGoogle();
+                Control.event("google-auth", "renewal=none returned");
+            } else {
+                AccountSessions.saveGoogle(email, refreshToken);
+                Control.event("google-auth", "renewal=saved");
+            }
+        } catch (Throwable unsaved) {
+            Control.event("google-auth", "renewal=not saved");
+        }
+    }
+
     // --- internal helpers -------------------------------------------------------------------
 
     private static void discardCurrent() {
@@ -309,6 +373,7 @@ public final class GoogleBrowserAuth {
                 Control.event("google-auth", "result=Fail; id token rejected (" + problem + ")");
                 return failJson();
             }
+            keepRenewal(claims.optString("email", ""), tokens.optString("refresh_token", ""));
             JSONObject success = new JSONObject();
             success.put("status", "Success");
             success.put("email", claims.optString("email", ""));
@@ -323,6 +388,19 @@ public final class GoogleBrowserAuth {
     }
 
     private static JSONObject postToken(String code, String verifier) throws IOException, JSONException {
+        StringBuilder form = new StringBuilder();
+        appendForm(form, "grant_type", "authorization_code");
+        appendForm(form, "code", code);
+        appendForm(form, "client_id", CLIENT_ID);      // PKCE public client: no client secret
+        appendForm(form, "redirect_uri", REDIRECT_URI);
+        appendForm(form, "code_verifier", verifier);
+        return postForm(form);
+    }
+
+    /** Google no longer accepts the saved sign-in (revoked, expired or password changed). */
+    private static final class Refused extends IOException { Refused() { super("refused"); } }
+
+    private static JSONObject postForm(StringBuilder form) throws IOException, JSONException {
         URL url = new URL(TOKEN_ENDPOINT);
         if (!"https".equalsIgnoreCase(url.getProtocol())) throw new IOException("insecure endpoint");
         HttpURLConnection http = (HttpURLConnection) url.openConnection();
@@ -335,18 +413,18 @@ public final class GoogleBrowserAuth {
             http.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8");
             http.setRequestProperty("Accept", "application/json");
 
-            StringBuilder form = new StringBuilder();
-            appendForm(form, "grant_type", "authorization_code");
-            appendForm(form, "code", code);
-            appendForm(form, "client_id", CLIENT_ID);      // PKCE public client: no client secret
-            appendForm(form, "redirect_uri", REDIRECT_URI);
-            appendForm(form, "code_verifier", verifier);
             byte[] payload = form.toString().getBytes(StandardCharsets.UTF_8);
             try (OutputStream out = http.getOutputStream()) { out.write(payload); }
 
             int status = http.getResponseCode();
             if (status < 200 || status >= 300) {
-                Control.event("google-auth", "Token endpoint HTTP " + status);
+                // Only Google's error code is read (e.g. invalid_grant), never the rest of the body.
+                String error = "";
+                try (InputStream in = http.getErrorStream()) {
+                    if (in != null) error = new JSONObject(new String(readBounded(in), StandardCharsets.UTF_8)).optString("error", "");
+                } catch (Exception unreadable) { error = ""; }
+                Control.event("google-auth", "Token endpoint HTTP " + status + (error.matches("[a-z_]{1,40}") ? " " + error : ""));
+                if ("invalid_grant".equals(error)) throw new Refused();
                 throw new IOException("token endpoint rejected request");
             }
             byte[] bytes;
@@ -376,7 +454,7 @@ public final class GoogleBrowserAuth {
         long exp = claims.optLong("exp", 0L); // seconds since epoch
         long nowSeconds = System.currentTimeMillis() / 1000L;
         if (exp <= 0 || nowSeconds > exp + CLOCK_SKEW_SECONDS) return "expiry";
-        if (nonce == null || !nonce.equals(claims.optString("nonce", ""))) return "nonce";
+        if (nonce != RENEWAL && (nonce == null || !nonce.equals(claims.optString("nonce", "")))) return "nonce";
         if (claims.optString("email", "").isEmpty()) return "email";
         return null;
     }

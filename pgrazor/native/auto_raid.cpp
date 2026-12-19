@@ -18,6 +18,7 @@ extern int pgrazor_hook(void*,void*,void**);
 #include "vgp_marker.h"
 #include "vgp_aux.h"
 
+#include <atomic>
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -36,6 +37,8 @@ extern int pgrazor_hook(void*,void*,void**);
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
 // auto_rocket.cpp (weak: a build without Auto Rocket has no session keeping its catches).
 extern "C" int pgr_auto_rocket_keeps_catches() __attribute__((weak));
+// map_catch.cpp: the encounter of a Pokemon the player held open on the map (thrown by hand). Weak: not in every build.
+extern "C" bool pgr_map_held_encounter(void* pokemon) __attribute__((weak));
 // map_catch.cpp: hands a confirmed catch to the transfer rules (1 handed off, 0 not yet, -1 kept).
 extern "C" int pgr_map_catch_transfer(void* response,uint64_t tid) __attribute__((weak));
 
@@ -769,11 +772,12 @@ void step_travel(const TransportPermission& perm, int64_t now_ms) {
         maybe_emit_heartbeat(now_ms);
         return;
     }
-    if (perm.cooldown_ms > 0) {
+    // Join with a little cooldown left; step_lobby leaves if the battle could start before it ends.
+    if (perm.cooldown_ms > pgr_auto_raid::kCooldownJoinGraceMs) {
         if (session.last_phase != "cooldown" ||
             now_ms - session.last_heartbeat_ms >= kHeartbeatIntervalMs) {
             emit_status(session.command.token, "cooldown",
-                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms + 999) / 1000) + "s)",
+                        "Waiting for cooldown (" + std::to_string((perm.cooldown_ms - pgr_auto_raid::kCooldownJoinGraceMs + 999) / 1000) + "s)",
                         tracker.completed_raids);
         }
         return;
@@ -1015,7 +1019,8 @@ void step_lobby(int64_t now_ms) {
         current_players,
         lobby_elapsed_ms,
         has_countdown,
-        countdown_ms);
+        countdown_ms,
+        session.cooldown_ms);
 
     switch (dec) {
         case pgr_auto_raid::LobbyDecision::EnterBattle:
@@ -1039,6 +1044,16 @@ void step_lobby(int64_t now_ms) {
                 now_ms);
             return;
         }
+
+        case pgr_auto_raid::LobbyDecision::LeaveCooldown:
+            // Passes are spent when the battle starts, so leaving here costs nothing. Skip this raid until
+            // the cooldown is over, so it isn't joined and left again on every scan.
+            adapter().leave_lobby(session.lobby_ui.get(), session.raid_state.get());
+            tracker.quarantine_raid(session.target_key, now_ms, session.cooldown_ms + 1000);
+            begin_leave(has_countdown ? "Left lobby: battle would start before the cooldown ends"
+                                      : "Left lobby: on cooldown and the start time is unknown",
+                        now_ms);
+            return;
 
         case pgr_auto_raid::LobbyDecision::WaitForPlayers:
         case pgr_auto_raid::LobbyDecision::StayReady:
@@ -1531,7 +1546,7 @@ bool map_pokemon_place(void* target,double& lat,double& lon){
 Root encounter_map_pokemon(){
     try{
         Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));if(!gui)return Root();
-        Root state(call_obj(gui.get(),"bvpr"));if(!state)return Root();
+        Root state(call_obj(gui.get(),"bvpx"));if(!state)return Root();
         return Root(call_obj(state.get(),"get_MapPokemon"));
     }catch(...){return Root();}
 }
@@ -1717,6 +1732,28 @@ extern "C" void pgr_encounter_record_map(void* target,void* pokemon){
     }catch(...){}
 }
 
+// catch_observers.cpp: Quick catch threw a ball, the Pokemon fled and the (sped-up) ball animation has
+// finished. Like Auto throw, close the encounter now instead of playing the game's run-away scene.
+// Raid/Rocket, Max and reward encounters keep the game's own ending.
+std::atomic<int64_t> quick_flee_ms{0};
+extern "C" void pgr_quick_catch_fled(){quick_flee_ms.store(clock_ms(),std::memory_order_release);}
+void step_quick_flee(){
+    const int64_t at=quick_flee_ms.exchange(0,std::memory_order_acq_rel);
+    if(!at||clock_ms()-at>2000)return;
+    Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+    if(!gui)return;
+    Root state(call_obj(gui.get(),"bvpx"));
+    if(!state||unbox_val<bool>(call_obj(state.get(),"get_IsRaidOrIncidentEncounter")))return;
+    Root pokemon(call_obj(state.get(),"get_MapPokemon"));
+    if(!pokemon||!unity_obj_alive(pokemon.get()))return;
+    const std::string kind=obj_class_name(pokemon.get());
+    if(kind=="QuestMapPokemon"||kind=="RaidMapPokemon"||kind.find("Max")!=std::string::npos)return;
+    int32_t result=read_enum_literal(resolve_class("Niantic.Holoholo.Encounter","EncounterResult"),"PokemonFled");
+    void* args[]={&result};
+    throw_event("quick-flee","Pokemon fled; encounter closed");
+    call_obj(state.get(),"EncounterStateComplete",1,args);
+}
+
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {
     if(busy||!tid||tid!=static_cast<uint64_t>(gettid())||(owner&&owner!=tid))return;
     struct Guard {Guard(){busy=true;}~Guard(){busy=false;}} guard;
@@ -1729,6 +1766,7 @@ void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bo
             boot_ready=true;
         }
         try{pump_catch_records(tid);}catch(...){if(!catch_records.empty())catch_records.erase(catch_records.begin());}
+        try{step_quick_flee();}catch(...){throw_event("quick-flee","Could not close the fled encounter; left to the game");}
         step_manual_throw(tid,raid_owns_game);
     } catch(const Failure& f){throw_block(f.where);}
     catch(...){throw_block("Unexpected native failure; no automatic retry");}

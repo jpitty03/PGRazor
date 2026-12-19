@@ -4,8 +4,11 @@ package dev.pgrazor;
 final class ShundoPacing {
     private ShundoPacing() {}
 
-    // The feed lists about 4000 spawns and the sniper checks about 90 an hour, so a full queue can wait
-    // 5 minutes. A short queue (a species filter, a quiet feed) or a failed read looks again after 1 minute.
+    // The feed lists about 3500-4000 spawns. A spawn that carries an encounter id is checked directly,
+    // one every 4 s (measured 2026-12-18: 273 checks in 20 minutes, about 820 an hour); one without an id
+    // waits for the map to load first, about 90 an hour. Either way a full queue outlasts 5 minutes
+    // (about 75 direct checks). A short queue (a species filter, a quiet feed) or a failed read looks
+    // again after 1 minute.
     static final long FEED_MS = 300_000, FEED_SOON_MS = 60_000;
     static final int FEED_LOW_QUEUE = 20;
 
@@ -63,6 +66,81 @@ final class ShundoPacing {
         return lastLiveMs <= 0 ? 0L : lastLiveMs + liveDelay(intervalSeconds, 0L, jitterUnit);
     }
 
+    // The part of the map a 100% IV LivePokeMap read asks for. A smaller box is a smaller answer for the
+    // service to build and send. Boxes are {min lat, max lat, min lon, max lon}; they overlap at the edges
+    // so no land is left out. Several regions can be picked: one read asks for the box around all of
+    // them (never more requests than a whole-world read) and spawns outside the picked regions are dropped.
+    static final String LIVE_WORLD = "world";
+    static final String[] LIVE_AREAS = {"na", "sa", "eu", "af", "as", "oc"};
+    static final String[] LIVE_AREA_LABELS = {"North America", "South America", "Europe", "Africa", "Asia", "Oceania"};
+    private static final double[] WORLD_BOX = {-85, 85, -180, 180};
+    private static final double[][] LIVE_AREA_BOXES = {
+        {7, 72, -168, -52}, {-56, 13, -82, -34}, {35, 71, -25, 45},
+        {-35, 38, -18, 52}, {-11, 77, 45, 150}, {-50, 0, 110, 180}};
+    static final double KM_PER_DEGREE = 111.0;
+
+    /** A saved region list in LIVE_AREAS order ("na,eu"); none, all or anything unknown is the whole world. */
+    static String liveArea(String raw) {
+        if (raw == null) return LIVE_WORLD;
+        java.util.List<String> parts = java.util.Arrays.asList(raw.split(",", -1));
+        StringBuilder b = new StringBuilder(); int n = 0;
+        for (String a : LIVE_AREAS) if (parts.contains(a)) { if (n++ > 0) b.append(','); b.append(a); }
+        for (String part : parts) if (!java.util.Arrays.asList(LIVE_AREAS).contains(part)) return LIVE_WORLD;
+        return n == 0 || n == LIVE_AREAS.length ? LIVE_WORLD : b.toString();
+    }
+
+    /** Whether region {@code index} is one of the saved regions. */
+    static boolean liveAreaPicked(String area, int index) {
+        return java.util.Arrays.asList(liveArea(area).split(",")).contains(LIVE_AREAS[index]);
+    }
+
+    /** What the area button shows. */
+    static String liveAreaLabel(String area) {
+        String[] parts = liveArea(area).split(",");
+        if (parts[0].equals(LIVE_WORLD)) return "Whole world";
+        if (parts.length > 1) return parts.length + " regions";
+        for (int i = 0; i < LIVE_AREAS.length; i++) if (LIVE_AREAS[i].equals(parts[0])) return LIVE_AREA_LABELS[i];
+        return "Whole world";
+    }
+
+    /** Whether a spawn lies in one of the saved regions (always, for the whole world). */
+    static boolean inLiveArea(String area, double lat, double lon) {
+        String chosen = liveArea(area);
+        if (chosen.equals(LIVE_WORLD)) return true;
+        for (int i = 0; i < LIVE_AREAS.length; i++) {
+            double[] b = LIVE_AREA_BOXES[i];
+            if (liveAreaPicked(chosen, i) && lat >= b[0] && lat <= b[1] && lon >= b[2] && lon <= b[3]) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The box a 100% IV read asks for. A max distance with a known start wins: the box around the start
+     * that holds the whole circle. Otherwise the box around the saved regions. A distance box that would
+     * cross a pole or the 180th meridian falls back to the regions.
+     */
+    static double[] liveBox(String area, int maxKm, double startLat, double startLon) {
+        if (maxKm > 0 && Double.isFinite(startLat) && Double.isFinite(startLon)
+                && Math.abs(startLat) <= 90 && Math.abs(startLon) <= 180) {
+            double dLat = maxKm / KM_PER_DEGREE;
+            double edge = Math.min(90, Math.abs(startLat) + dLat);  // the box is narrowest in km at its far edge
+            double cos = Math.cos(Math.toRadians(edge));
+            double dLon = cos > 1e-6 ? maxKm / (KM_PER_DEGREE * cos) : Double.POSITIVE_INFINITY;
+            if (startLat - dLat >= -85 && startLat + dLat <= 85 && startLon - dLon >= -180 && startLon + dLon <= 180)
+                return new double[]{startLat - dLat, startLat + dLat, startLon - dLon, startLon + dLon};
+        }
+        String chosen = liveArea(area);
+        if (chosen.equals(LIVE_WORLD)) return WORLD_BOX.clone();
+        double[] box = null;
+        for (int i = 0; i < LIVE_AREAS.length; i++) {
+            if (!liveAreaPicked(chosen, i)) continue;
+            double[] b = LIVE_AREA_BOXES[i];
+            if (box == null) box = b.clone();
+            else { box[0] = Math.min(box[0], b[0]); box[1] = Math.max(box[1], b[1]); box[2] = Math.min(box[2], b[2]); box[3] = Math.max(box[3], b[3]); }
+        }
+        return box == null ? WORLD_BOX.clone() : box;
+    }
+
     /** Counts stops in a row where the map showed no wild Pokémon at all, the sign the map stopped loading. */
     static final class EmptyStops {
         private int inARow;
@@ -75,62 +153,5 @@ final class ShundoPacing {
         }
 
         void reset() { inARow = 0; }
-    }
-
-    /**
-     * Normalizes an exact IV pattern ({@code a/d/s}, each {@code 0..15} or {@code x}/{@code X} wildcard).
-     * Returns {@code ""} for empty/whitespace-only (filter off), canonical lowercase form when valid,
-     * or {@code null} when malformed.
-     */
-    static String normalizeExactIv(String raw) {
-        if (raw == null) return "";
-        for (int i = 0; i < raw.length(); i++) if (raw.charAt(i) < ' ') return null;
-        if (raw.trim().isEmpty()) return "";
-        int[] iv = parseExactIv(raw);
-        if (iv == null) return null;
-        return (iv[0] < 0 ? "x" : iv[0]) + "/" + (iv[1] < 0 ? "x" : iv[1]) + "/" + (iv[2] < 0 ? "x" : iv[2]);
-    }
-
-    /** Parses a non-empty {@code a/d/s} IV pattern into {@code int[3]} ({@code -1} = wildcard {@code x}), else {@code null}. */
-    static int[] parseExactIv(String raw) {
-        if (raw == null) return null;
-        for (int i = 0; i < raw.length(); i++) if (raw.charAt(i) < ' ') return null;
-        String trimmed = raw.trim();
-        if (trimmed.isEmpty()) return null;
-        String[] parts = trimmed.split("/", -1);
-        if (parts.length != 3) return null;
-        int[] out = new int[3];
-        for (int i = 0; i < 3; i++) {
-            String p = parts[i].trim();
-            if ("x".equalsIgnoreCase(p)) {
-                out[i] = -1;
-                continue;
-            }
-            if (!p.matches("0|[1-9][0-9]?")) return null;
-            int v = Integer.parseInt(p);
-            if (v > 15) return null;
-            out[i] = v;
-        }
-        return out;
-    }
-
-    /** Lowest possible IV percent (0..100) consistent with {@code pattern}. */
-    static int exactIvFloor(int[] pattern) {
-        int sum = 0;
-        for (int v : pattern) sum += Math.max(0, v);
-        return (int) Math.floor(sum * 100.0 / 45.0);
-    }
-
-    /** Whether a spawn's known IVs match {@code pattern}. */
-    static boolean exactIvMatches(int[] pattern, boolean known, double iv, int atk, int def, int sta) {
-        if (pattern == null || !known) return false;
-        if (atk < 0 || atk > 15 || def < 0 || def > 15 || sta < 0 || sta > 15) {
-            if (iv >= 99.99) { atk = def = sta = 15; }
-            else if (iv >= 0.0 && iv <= 0.01) { atk = def = sta = 0; }
-            else return false;
-        }
-        return (pattern[0] < 0 || pattern[0] == atk)
-            && (pattern[1] < 0 || pattern[1] == def)
-            && (pattern[2] < 0 || pattern[2] == sta);
     }
 }

@@ -36,6 +36,26 @@ extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, i
   g_max_values[3].store(gmax_c, std::memory_order_relaxed);
   g_max_field.store(bread_field, std::memory_order_release);
 }
+static std::atomic<int32_t> g_raid_value{0};
+static std::atomic<void *> g_raid_case{nullptr};
+static std::atomic<void *> g_raid_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value) {
+  g_raid_value.store(raid_value, std::memory_order_relaxed);
+  g_raid_case.store(case_field, std::memory_order_relaxed);
+  g_raid_origin.store(origin_field, std::memory_order_release);
+}
+static std::atomic<int32_t> g_research_value{0};
+static std::atomic<void *> g_research_case{nullptr};
+static std::atomic<void *> g_research_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_field, int32_t research_value) {
+  g_research_value.store(research_value, std::memory_order_relaxed);
+  g_research_case.store(case_field, std::memory_order_relaxed);
+  g_research_origin.store(origin_field, std::memory_order_release);
+}
+static std::atomic<void *> g_form_field{nullptr};
+extern "C" void pgr_transfer_facts_set_form_costume(void *form_field) {
+  g_form_field.store(form_field, std::memory_order_release);
+}
 extern "C" void pgr_transfer_facts_set_shadow(void *alignment_field, int32_t shadow_value) {
   g_shadow_value.store(shadow_value, std::memory_order_relaxed);
   g_shadow_field.store(alignment_field, std::memory_order_release);
@@ -288,6 +308,19 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     uint8_t favorite_raw = field_u8(pk, g_cfg.f_favorite);
     uint8_t egg_raw = field_u8(pk, g_cfg.f_egg);
     if (favorite_raw > 1 || egg_raw > 1) { rc = PGR_TF_ERR_MALFORMED; goto done; }
+    // Raid: the origin detail's oneof case (a plain field read of the object it points to).
+    void *raid_origin = g_raid_origin.load(std::memory_order_acquire);
+    bool raid = false;
+    if (raid_origin) {
+      void *origin = field_ptr(pk, raid_origin);
+      raid = origin && field_i32(origin, g_raid_case.load(std::memory_order_relaxed)) == g_raid_value.load(std::memory_order_relaxed);
+    }
+    void *research_origin = g_research_origin.load(std::memory_order_acquire);
+    bool research = false;
+    if (research_origin) {
+      void *origin = field_ptr(pk, research_origin);
+      research = origin && field_i32(origin, g_research_case.load(std::memory_order_relaxed)) == g_research_value.load(std::memory_order_relaxed);
+    }
 
     void *display = gc_get(display_root);
     int32_t costume = field_i32(display, g_cfg.f_costume);
@@ -295,6 +328,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     int32_t art = field_i32(display, g_cfg.f_art);
     int32_t art_asset = field_i32(display, g_cfg.f_art_asset);
     void *background = field_ptr(display, g_cfg.f_background);
+    void *form_field = g_form_field.load(std::memory_order_acquire);
+    const int32_t form = form_field ? field_i32(display, form_field) : 0;
     void *shadow_field = g_shadow_field.load(std::memory_order_acquire);
     const bool shadow = shadow_field && field_i32(display, shadow_field) == g_shadow_value.load(std::memory_order_relaxed);
     void *max_field = g_max_field.load(std::memory_order_acquire);
@@ -321,6 +356,9 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
 
     bool event = count > 0 || limited_event;
     bool costumed = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none;
+    // An event form the game counts as a costume (its Costume value is none), asked after every display read.
+    // A failed ask leaves it uncounted, as before this check existed.
+    if (!costumed && form > 0 && form_field && pgr_form_is_costume(gc_get(gm_root), species, form) == 1) costumed = true;
     bool has_background =
         background != nullptr || art != g_cfg.art_none || art_asset != g_cfg.asset_none;
 
@@ -348,6 +386,10 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (dynamax) flags |= PGR_TF_FLAG_DYNAMAX;
     if (gigantamax) flags |= PGR_TF_FLAG_GIGANTAMAX;
     if (max_field) flags |= PGR_TF_FLAG_MAX_KNOWN;
+    if (raid) flags |= PGR_TF_FLAG_RAID;
+    if (raid_origin) flags |= PGR_TF_FLAG_RAID_KNOWN;
+    if (research) flags |= PGR_TF_FLAG_RESEARCH;
+    if (research_origin) flags |= PGR_TF_FLAG_RESEARCH_KNOWN;
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

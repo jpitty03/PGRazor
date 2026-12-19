@@ -25,25 +25,25 @@ final class NearbyDetails {
     static void show(Activity activity, NearbyItem item, List<AlertDialog> children, Runnable afterMove) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || item == null) return;
         NearbyFeeds feeds = NearbyFeeds.get(activity);
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         final long session = Control.nearby.session();
         long now = System.currentTimeMillis();
         LinearLayout body = new LinearLayout(ui);
         body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 18); body.setPadding(pad, MapTheme.dp(ui, 8), pad, 0);
+        int pad = Theme.dp(ui, 18); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
         TextView text = new TextView(ui); text.setText(text(feeds, item, now)); text.setTextSize(14);
         body.addView(text);
         LinearLayout actions = new LinearLayout(ui);
-        actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, MapTheme.dp(ui, 14), 0, 0);
+        actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
         Button map = button(ui, "Map"), walk = button(ui, "Walk here"), teleport = button(ui, "Teleport");
-        actions.addView(map, new LinearLayout.LayoutParams(0, MapTheme.dp(ui, 48), 1));
-        actions.addView(walk, new LinearLayout.LayoutParams(0, MapTheme.dp(ui, 48), 1));
-        actions.addView(teleport, new LinearLayout.LayoutParams(0, MapTheme.dp(ui, 48), 1));
+        actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
+        actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
+        actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         body.addView(actions);
         AlertDialog detail = new AlertDialog.Builder(ui).setTitle(feeds.title(item, now)).setView(body).setNegativeButton("Close", null).create();
         track(children, detail);
         detail.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(detail);
+            Theme.style(body); Theme.chrome(detail);
             map.setOnClickListener(v -> {
                 if (!current(activity, session, item, detail)) return;
                 try {

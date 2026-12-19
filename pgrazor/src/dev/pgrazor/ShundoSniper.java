@@ -109,6 +109,8 @@ public final class ShundoSniper {
     // Spawns this session opened and left because they were not shiny: turning catchAll on offers them again.
     private static final ArrayDeque<Target> passed = new ArrayDeque<>();
     private static int liveIntervalSeconds = ShundoPacing.LIVE_DEFAULT_S;
+    // The part of the map a 100% IV LivePokeMap read asks for; a max distance narrows it further.
+    private static String liveArea = ShundoPacing.LIVE_WORLD;
     private static long lastTeleport;  // when the last teleport was made, ms
     // Where the player was when this run found the map, and when its first teleport may happen.
     private static double startLat = Double.NaN, startLon = Double.NaN;
@@ -170,13 +172,14 @@ public final class ShundoSniper {
             gapSeconds = gap(p.getProperty("shundoGap", String.valueOf(DEFAULT_GAP)));
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
             minIv = minIv(p.getProperty("shundoMinIv", "100"));
-            String normExact = ShundoPacing.normalizeExactIv(p.getProperty("shundoExactIv", ""));
+            String normExact = PogoFeedFilters.normalizeExactIv(p.getProperty("shundoExactIv", ""));
             exactIv = normExact != null ? normExact : "";
-            exactIvPattern = ShundoPacing.parseExactIv(exactIv);
+            exactIvPattern = PogoFeedFilters.parseExactIv(exactIv);
             catchAll = "true".equals(p.getProperty("shundoCatchAll"));
             extraMin = extraMin(p.getProperty("shundoExtraMin", String.valueOf(DEFAULT_EXTRA_MIN)));
             backgroundsOnly = "true".equals(p.getProperty("shundoBackgrounds"));
             liveIntervalSeconds = ShundoPacing.liveInterval(p.getProperty("shundoLiveInterval", String.valueOf(ShundoPacing.LIVE_DEFAULT_S)));
+            liveArea = ShundoPacing.liveArea(p.getProperty("shundoLiveArea"));
         }
     }
     public static void write(Properties p) {
@@ -193,6 +196,7 @@ public final class ShundoSniper {
             p.setProperty("shundoExtraMin", String.valueOf(extraMin));
             p.setProperty("shundoBackgrounds", String.valueOf(backgroundsOnly));
             p.setProperty("shundoLiveInterval", String.valueOf(liveIntervalSeconds));
+            p.setProperty("shundoLiveArea", liveArea);
         }
     }
     /** A saved gap if it is one of GAPS, else 0 (right away). */
@@ -212,6 +216,7 @@ public final class ShundoSniper {
     }
     private static String minIvLabel() {
         synchronized (LOCK) {
+            if (!exactIv.isEmpty()) return "Min IV: (Exact IV set)";
             for (int i = 0; i < MIN_IVS.length; i++) if (MIN_IVS[i] == minIv) return "Min IV: " + MIN_IV_LABELS[i];
             return "Min IV: " + MIN_IV_LABELS[0];
         }
@@ -224,9 +229,13 @@ public final class ShundoSniper {
         if (!exactIv.isEmpty()) return exactIv + " IV ";
         return minIv >= 100 ? "100% IV " : minIv > 0 ? minIv + "%+ IV " : "";
     }
+    // Under LOCK: whether the active exact IV pattern (if any) can match a 100% (15/15/15) spawn.
+    private static boolean patternAllowsHundo() {
+        return exactIvPattern == null || PogoFeedFilters.exactIvMatches(exactIvPattern, true, 100, 15, 15, 15);
+    }
     // Under LOCK: whether a feed row's IV passes the active IV rule (exact x/x/x overrides the percent floor).
     private static boolean ivOk(boolean known, double iv, int atk, int def, int sta) {
-        if (exactIvPattern != null) return ShundoPacing.exactIvMatches(exactIvPattern, known, iv, atk, def, sta);
+        if (exactIvPattern != null) return PogoFeedFilters.exactIvMatches(exactIvPattern, known, iv, atk, def, sta);
         return minIv <= 0 || (known && iv >= minIv);
     }
     private static String maxKmLabel() {
@@ -255,6 +264,11 @@ public final class ShundoSniper {
                 if (ShundoPacing.LIVE_INTERVALS[i] == liveIntervalSeconds)
                     return "LivePokeMap refresh: " + ShundoPacing.LIVE_INTERVAL_LABELS[i];
             return "LivePokeMap refresh: " + ShundoPacing.LIVE_INTERVAL_LABELS[3];
+        }
+    }
+    private static String liveAreaLabel() {
+        synchronized (LOCK) {
+            return "LivePokeMap area: " + (maxKm > 0 ? "Max distance" : ShundoPacing.liveAreaLabel(liveArea));
         }
     }
     /** The dex numbers of a comma list, ignoring anything that isn't one (1..2000), at most MAX_SPECIES. */
@@ -304,11 +318,14 @@ public final class ShundoSniper {
         if (after != null) after.run();
         Control.event("shundo-sniper", "min iv " + (value == 0 ? "any" : value + "%"));
     }
+    // The Exact IV picker's save: queued spawns may not fit the new pattern (or the restored Min IV),
+    // so the queue is dropped and the feeds read again now.
     static void setExactIv(String normalized, Runnable after) {
         synchronized (LOCK) {
             if (exactIv.equals(normalized)) { if (after != null) after.run(); return; }
+            if (catchAll) offerPassed();
             exactIv = normalized;
-            exactIvPattern = ShundoPacing.parseExactIv(normalized);
+            exactIvPattern = PogoFeedFilters.parseExactIv(normalized);
             candidates.clear();
             lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && !teleporting) status = looking();
@@ -316,6 +333,19 @@ public final class ShundoSniper {
         Control.saveSettings();
         if (after != null) after.run();
         Control.event("shundo-sniper", "exact iv " + (normalized.isEmpty() ? "off" : normalized));
+    }
+    // The max distance picker's save: drops queued spawns now out of range and re-reads the feeds now,
+    // since spawns past the old limit were never queued.
+    static void setMaxKm(int value) {
+        synchronized (LOCK) {
+            if (maxKm == value) return;
+            maxKm = value;
+            candidates.values().removeIf(t -> t.located() && outOfRange(t.lat, t.lon));
+            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+            if (enabled && target == null && !teleporting) status = looking();
+        }
+        Control.saveSettings();
+        Control.event("shundo-sniper", "max distance " + (value == 0 ? "off" : value + " km"));
     }
     // Under LOCK: spawns that were left may be checked again (what is caught has changed).
     private static void offerPassed() {
@@ -392,6 +422,7 @@ public final class ShundoSniper {
         String name = names == null ? "" : names.optString(Integer.toString(dex), "");
         return name.isEmpty() ? "#" + dex : name;
     }
+    private static String startLabel() { return enabled ? "Stop Shiny Sniper" : "Start Shiny Sniper"; }
     private static String speciesLabel() {
         synchronized (LOCK) { return "Species: " + (species.isEmpty() ? "All" : species.size() + " selected"); }
     }
@@ -415,7 +446,7 @@ public final class ShundoSniper {
     public static String config() {
         synchronized (LOCK) {
             if (!enabled || target == null) return "S1|0|0|0|" + (enabled ? 1 : 0) + "|-1|0";
-            int keep = catchAll ? (exactIvPattern != null ? ShundoPacing.exactIvFloor(exactIvPattern) : minIv) : -1, bg = backgroundsOnly ? 1 : 0;
+            int keep = catchAll ? (exactIvPattern != null ? PogoFeedFilters.exactIvFloor(exactIvPattern) : minIv) : -1, bg = backgroundsOnly ? 1 : 0;
             if (target.spot) return String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d", request, target.dex, target.lat, target.lon, go ? 1 : 0, keep, bg);
             return "S1|" + request + "|" + target.encounter + "|" + (go ? 1 : 0) + "|1|" + keep + "|" + bg;
         }
@@ -670,12 +701,18 @@ public final class ShundoSniper {
                     liveNote = "LivePokeMap: sign in under Feeds";
                     synchronized (LOCK) { if (liveGen == gen) nextLive = now + RETRY_MS; }
                 } else {
-                    // 100% IV: the whole map (LivePokeMap then sends only 100% IV Pokémon). A lower floor: the
-                    // 5 km around the player, with the floor and the chosen species.
-                    int floor; List<Integer> wantedIds;
-                    synchronized (LOCK) { floor = minIv; wantedIds = new ArrayList<>(species); }
+                    // 100% IV (or an exact IV pattern allowing 15/15/15): the whole map (LivePokeMap then sends only 100% IV Pokémon).
+                    // Otherwise: the 5 km around the player, with Min IV or exactIvFloor and the chosen species.
+                    int floor; boolean useGlobal; List<Integer> wantedIds; double[] box; String area;
+                    synchronized (LOCK) {
+                        floor = exactIvPattern != null ? PogoFeedFilters.exactIvFloor(exactIvPattern) : minIv;
+                        useGlobal = exactIvPattern != null ? patternAllowsHundo() : floor >= 100;
+                        wantedIds = new ArrayList<>(species);
+                        box = ShundoPacing.liveBox(liveArea, maxKm, startLat, startLon);
+                        area = maxKm > 0 ? ShundoPacing.LIVE_WORLD : liveArea;  // a max distance replaces the regions
+                    }
                     LiveFeedData.Snapshot s;
-                    if (floor >= 100) s = liveClient.fetch(lat, lon, LiveFeedClient.GLOBAL, 100);
+                    if (useGlobal) s = liveClient.fetchBox(box, 100);
                     else {
                         JSONObject f = new LiveFeedFilters().toViewportJson();
                         f.put("show_all", true); f.put("min_iv", floor);
@@ -690,9 +727,13 @@ public final class ShundoSniper {
                     int added = 0;
                     for (LiveFeedData.Entry e : s.entries) {
                         boolean ok; synchronized (LOCK) { ok = ivOk(e.hasStats, e.iv, e.attrs.atkIv, e.attrs.defIv, e.attrs.staIv); }
+                        if (useGlobal && !ShundoPacing.inLiveArea(area, e.lat, e.lon)) ok = false;
                         if (e.kind == LiveFeedData.Kind.POKEMON && ok) added += add(e.id, e.dexId, speciesName(e.dexId, e.name), "LivePokeMap", e.lat, e.lon, e.expiresAt, null);
                     }
-                    liveNote = "LivePokeMap: " + added + " seen" + (floor < 100 ? " (within 5 km)" : "");
+                    boolean limited; synchronized (LOCK) { limited = maxKm > 0; }
+                    if (useGlobal) Control.event("shundo-sniper", "livepokemap read: " + s.entries.size() + " listed, " + added + " queued, "
+                        + Math.round(box[1] - box[0]) + " x " + Math.round(box[3] - box[2]) + " degrees" + (s.note.isEmpty() ? "" : "; " + s.note));
+                    liveNote = "LivePokeMap: " + seen(added) + (!useGlobal && !limited ? " (within 5 km)" : "");
                     synchronized (LOCK) {
                         if (liveGen == gen) {
                             lastLive = now;
@@ -711,16 +752,20 @@ public final class ShundoSniper {
         }
         if (wantFeed && now >= nextMoonani) {
             nextMoonani = now + MoonaniFeed.POLL_MS;
-            try {
-                int added = 0;
-                for (MoonaniFeed.Spot s : MoonaniFeed.fetch(now)) added += addSpot(s.key, s.dex, "PGRazor feed", s.lat, s.lon, s.expiresAt);
-                moonaniSeen = added; moonaniDown = false;
-            } catch (MoonaniFeed.Blocked e) {
-                moonaniDown = true; nextMoonani = now + e.retryMs;
-                Control.event("shundo-sniper", "moonani " + e.getMessage());
-            } catch (Exception e) {
-                moonaniDown = true; nextMoonani = now + RETRY_MS;
-                Control.event("shundo-sniper", "moonani unavailable: " + e);
+            boolean hundoOk; synchronized (LOCK) { hundoOk = patternAllowsHundo(); }
+            if (!hundoOk) { moonaniSeen = 0; moonaniDown = false; }
+            else {
+                try {
+                    int added = 0;
+                    for (MoonaniFeed.Spot s : MoonaniFeed.fetch(now)) added += addSpot(s.key, s.dex, "PGRazor feed", s.lat, s.lon, s.expiresAt);
+                    moonaniSeen = added; moonaniDown = false;
+                } catch (MoonaniFeed.Blocked e) {
+                    moonaniDown = true; nextMoonani = now + e.retryMs;
+                    Control.event("shundo-sniper", "moonani " + e.getMessage());
+                } catch (Exception e) {
+                    moonaniDown = true; nextMoonani = now + RETRY_MS;
+                    Control.event("shundo-sniper", "moonani unavailable: " + e);
+                }
             }
             feedNote = feedLine();
         }
@@ -756,7 +801,7 @@ public final class ShundoSniper {
                     boolean ok; synchronized (LOCK) { ok = ivOk(e.hasStats, e.iv, e.attrs.atkIv, e.attrs.defIv, e.attrs.staIv); }
                     if (e.kind == PogoFeedData.Kind.POKEMON && ok) added += add(e.id, e.dexId, speciesName(e.dexId, e.name), "PoGoCoordinates", e.lat, e.lon, e.expiresAt, e.revealCode);
                 }
-                pogoNote = "PoGoCoordinates: " + added + " seen" + (ids.size() == 1 ? " (" + speciesName(ids.get(0), "#" + ids.get(0)) + ")" : "");
+                pogoNote = "PoGoCoordinates: " + seen(added) + (ids.size() == 1 ? " (" + speciesName(ids.get(0), "#" + ids.get(0)) + ")" : "");
             } catch (PogoFeedClient.FeedException e) {
                 pogoNote = "PoGoCoordinates: " + (e.getMessage() == null ? "unavailable" : e.getMessage());
                 nextPogo = now + Math.max(POGO_MS, e.retryAfterMs);
@@ -781,7 +826,10 @@ public final class ShundoSniper {
     /** Reads the wild encounters Live map sharers reported and adds those that pass the floor; returns how many were taken. Worker only. */
     private static int readShared(long now) throws Exception {
         JSONObject ask = new JSONObject(); int floor; List<Integer> ids = new ArrayList<>();
-        synchronized (LOCK) { floor = minIv; for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex); }
+        synchronized (LOCK) {
+            floor = exactIvPattern != null ? PogoFeedFilters.exactIvFloor(exactIvPattern) : minIv;
+            for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
+        }
         ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
         JSONObject root = new JSONObject(SniperAccess.readEncounters(app, ask.toString()));
         if (root.optInt("v") != 1) throw new java.io.IOException("unknown list version");
@@ -801,9 +849,11 @@ public final class ShundoSniper {
     }
     // One status line for the PGRazor feed: the server file, moonani and the shared encounters together.
     private static String feedLine() {
-        int server = Math.max(0, serverSeen), seen = server + (moonaniDown ? 0 : moonaniSeen) + (sharedDown ? 0 : sharedSeen);
+        boolean hundoOk; synchronized (LOCK) { hundoOk = patternAllowsHundo(); }
+        int server = Math.max(0, serverSeen), seen = (hundoOk ? server + (moonaniDown ? 0 : moonaniSeen) : 0) + (sharedDown ? 0 : sharedSeen);
+        if (!hundoOk) return "PGRazor feed: " + (seen > 0 ? seen(seen) + " (shared; feed is 100% only)" : "100% only");
         if (serverSeen < 0 && moonaniDown && sharedDown) return "PGRazor feed: unavailable";
-        return "PGRazor feed: " + seen + " seen" + (serverSeen < 0 || moonaniDown || sharedDown ? " (part unavailable)" : "");
+        return "PGRazor feed: " + seen(seen) + (serverSeen < 0 || moonaniDown || sharedDown ? " (part unavailable)" : "");
     }
     /** Reads the PGRazor feed and adds its rows; returns how many were taken. Worker thread only. */
     // Reads the feed through SniperAccess (signed-in PGRazor Discord members only); use = false only checks access.
@@ -812,6 +862,8 @@ public final class ShundoSniper {
             JSONObject root = new JSONObject(SniperAccess.readFeed(app));
             if (!use) return 0;
             if (root.optInt("v") != 1) throw new java.io.IOException("unknown feed version");
+            boolean hundoOk; synchronized (LOCK) { hundoOk = patternAllowsHundo(); }
+            if (!hundoOk) return 0;
             JSONArray rows = root.optJSONArray("hundos");
             int added = 0;
             for (int i = 0; rows != null && i < rows.length(); i++) {
@@ -819,6 +871,8 @@ public final class ShundoSniper {
                 if (r == null || r.length() < 6) continue;
                 long despawn = r.optLong(5, 0);
                 if (despawn > 0 && despawn <= now) continue;
+                boolean ok; synchronized (LOCK) { ok = ivOk(true, 100, 15, 15, 15); }
+                if (!ok) continue;
                 int dex = r.optInt(1, 0);
                 added += add("pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
                     r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), despawn, null);
@@ -878,7 +932,12 @@ public final class ShundoSniper {
             if (attempted.containsKey(encounter)) return 0;  // already checked; a feed refresh lists it again
             if (!wanted(dex)) return 0;
             Target known = candidates.get(encounter);
-            if (known != null) { if (!known.located() && CooldownState.valid(lat, lon)) { known.lat = lat; known.lon = lon; } return 1; }
+            if (known != null) {
+                if (!known.located() && CooldownState.valid(lat, lon)) { known.lat = lat; known.lon = lon; }
+                if (known.located() && outOfRange(known.lat, known.lon)) { candidates.remove(encounter); return 0; }
+                return 1;
+            }
+            if (outOfRange(lat, lon)) return 0;  // neither queued nor counted: the sniper won't go there
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target added = new Target(id, encounter, dex, name == null || name.isEmpty() ? "Pokémon" : name, source, lat, lon, expiresAt, revealCode);
             if (added.located()) {
@@ -894,7 +953,7 @@ public final class ShundoSniper {
         if (!FeedSpots.isKey(key) || dex <= 0 || !CooldownState.valid(lat, lon) || expiresAt <= System.currentTimeMillis()) return 0;
         String name = speciesName(dex, "#" + dex);
         synchronized (LOCK) {
-            if (attempted.containsKey(key) || !wanted(dex)) return 0;
+            if (!patternAllowsHundo() || attempted.containsKey(key) || !wanted(dex) || outOfRange(lat, lon)) { candidates.remove(key); return 0; }
             if (candidates.containsKey(key)) return 1;
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target spot = new Target(key, key, dex, name, source, lat, lon, expiresAt, null, true);
@@ -908,6 +967,16 @@ public final class ShundoSniper {
     static boolean sameSpawn(Target a, Target b) {
         return a.dex == b.dex && (a.expiresAt <= 0 || b.expiresAt <= 0 || Math.abs(a.expiresAt - b.expiresAt) <= SAME_SPAWN_MS)
             && CooldownState.distance(a.lat, a.lon, b.lat, b.lon) <= SAME_SPAWN_KM;
+    }
+    // Under LOCK: whether a located spawn is past the max distance from the start (unknown start: not).
+    private static boolean outOfRange(double lat, double lon) {
+        return maxKm > 0 && CooldownState.valid(startLat, startLon) && CooldownState.valid(lat, lon)
+            && CooldownState.distance(startLat, startLon, lat, lon) > maxKm;
+    }
+    // "N seen", or "N within 10 km" with a max distance, so the count is what the sniper can go to.
+    private static String seen(int n) {
+        int limit; synchronized (LOCK) { limit = maxKm; }
+        return limit > 0 ? n + " within " + limit + " km" : n + " seen";
     }
     // Under LOCK: whether the sniper already went to this spawn (by place, for leads without a shared id).
     private static boolean triedHere(Target t) {
@@ -965,8 +1034,8 @@ public final class ShundoSniper {
             Target t = it.next();
             if (attempted.containsKey(t.encounter) || !wanted(t.dex) || (t.expiresAt > 0 && t.expiresAt - now < MIN_LEFT_MS)) { it.remove(); continue; }
             if (!t.located()) { if (reveal != null && reveal[0] == null && t.revealCode != null) reveal[0] = t; continue; }
-            // Kept rather than dropped, so raising the limit during a run brings it back.
-            if (maxKm > 0 && CooldownState.valid(startLat, startLon) && CooldownState.distance(startLat, startLon, t.lat, t.lon) > maxKm) continue;
+            // Queued before the start was known; changing the limit re-reads the feeds.
+            if (outOfRange(t.lat, t.lon)) { it.remove(); continue; }
             double d = CooldownState.distance(lat, lon, t.lat, t.lon);
             // A spawn listed with its encounter id is checked in about 2 s wherever it is; a spot has to wait
             // about 30 s for the map. So the nearest one with an id goes before any spot.
@@ -1042,9 +1111,9 @@ public final class ShundoSniper {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         // Experimental, and it teleports and catches far more than a player could: say so before anything else.
         TextView warning = new TextView(ui);
         warning.setText("Experimental. Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.");
@@ -1062,9 +1131,9 @@ public final class ShundoSniper {
             if (SniperAccess.signedIn(activity)) { if (enabled) setEnabled(activity, false); SniperAccess.signOut(activity); }
             else SniperAccess.signIn(activity);
         });
-        CheckBox on = new CheckBox(ui); on.setText("Shiny Sniper on"); on.setChecked(enabled); body.addView(on);
+        android.widget.Button on = new android.widget.Button(ui); on.setAllCaps(false); on.setText(startLabel()); body.addView(on);
         TextView help = new TextView(ui);
-        help.setText("Teleports to Pokémon at or above Min IV and checks each for shiny. Catches wait in the encounter until your cooldown ends. VGP+ pauses while this runs.");
+        help.setText("Teleports to Pokémon at or above Min IV and checks each for shiny. Catches wait in the encounter until your cooldown ends. Autopilot pauses while this runs.");
         body.addView(help);
         CheckBox feedBox = new CheckBox(ui); feedBox.setText("PGRazor feed");
         CheckBox liveBox = new CheckBox(ui); liveBox.setText("LivePokeMap (sign-in)");
@@ -1080,38 +1149,34 @@ public final class ShundoSniper {
         minIvButton.setText(minIvLabel()); body.addView(minIvButton);
         android.widget.Button exactIvButton = new android.widget.Button(ui); exactIvButton.setAllCaps(false);
         exactIvButton.setText(exactIvLabel()); body.addView(exactIvButton);
-        boolean hasExact; synchronized (LOCK) { hasExact = !exactIv.isEmpty(); }
-        // Inactive IV filter is greyed (alpha) but still tappable: tapping it switches modes (below).
-        minIvButton.setAlpha(hasExact ? 0.45f : 1f);
-        exactIvButton.setAlpha(hasExact ? 1f : 0.45f);
         minIvButton.setOnClickListener(v -> {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Min IV")
                 .setNegativeButton("Cancel", null).create(), MIN_IV_LABELS, i -> {
-                    setExactIv("", () -> { exactIvButton.setText(exactIvLabel()); exactIvButton.setAlpha(0.45f); minIvButton.setAlpha(1f); });
-                    setMinIv(MIN_IVS[i], () -> { minIvButton.setText(minIvLabel()); minIvButton.setAlpha(1f); exactIvButton.setAlpha(0.45f); });
+                    setExactIv("", () -> exactIvButton.setText(exactIvLabel()));
+                    setMinIv(MIN_IVS[i], () -> minIvButton.setText(minIvLabel()));
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         exactIvButton.setOnClickListener(v -> {
             android.widget.EditText edit = new android.widget.EditText(ui);
             edit.setSingleLine(true);
-            edit.setHint("a/d/s (0–15 or x, e.g. 0/15/15)");
+            edit.setHint("e.g. 0/15/15 or x/15/15");
             synchronized (LOCK) { edit.setText(exactIv); }
-            AlertDialog prompt = new AlertDialog.Builder(ui).setTitle("Exact IV (overrides Min IV)").setView(edit)
+            AlertDialog prompt = new AlertDialog.Builder(ui).setTitle("Exact IV").setView(edit)
                 .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, prompt, null);
             prompt.setOnShowListener(d -> {
-                MapTheme.style(edit); MapTheme.styleButtons(prompt);
+                Theme.styleField(edit); Theme.chrome(prompt);
                 prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                    String norm = ShundoPacing.normalizeExactIv(edit.getText().toString());
-                    if (norm == null) { edit.setError("Enter a/d/s with 0–15 or x (e.g. 0/15/15 or x/15/15)"); return; }
-                    setExactIv(norm, () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setAlpha(norm.isEmpty() ? 1f : 0.45f); exactIvButton.setAlpha(norm.isEmpty() ? 0.45f : 1f); });
+                    String norm = PogoFeedFilters.normalizeExactIv(edit.getText().toString());
+                    if (norm == null) { edit.setError("Use a/d/s, 0-15 or x"); return; }
+                    setExactIv(norm, () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); });
                     prompt.dismiss();
                 });
                 prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> {
-                    setExactIv("", () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setAlpha(1f); exactIvButton.setAlpha(0.45f); });
+                    setExactIv("", () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); });
                     prompt.dismiss();
                 });
             });
@@ -1135,20 +1200,19 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "teleport gap " + GAPS[i] + " s");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
+        android.widget.Button liveAreaButton = new android.widget.Button(ui); liveAreaButton.setAllCaps(false);
         android.widget.Button maxKmButton = new android.widget.Button(ui); maxKmButton.setAllCaps(false);
         maxKmButton.setText(maxKmLabel()); body.addView(maxKmButton);
         maxKmButton.setOnClickListener(v -> {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Max distance from start")
                 .setNegativeButton("Cancel", null).create(), MAX_KM_LABELS, i -> {
-                    synchronized (LOCK) { maxKm = MAX_KMS[i]; if (enabled && target == null && !teleporting) status = looking(); }
-                    Control.saveSettings(); maxKmButton.setText(maxKmLabel());
-                    Control.event("shundo-sniper", "max distance " + (MAX_KMS[i] == 0 ? "off" : MAX_KMS[i] + " km"));
+                    setMaxKm(MAX_KMS[i]); maxKmButton.setText(maxKmLabel()); liveAreaButton.setText(liveAreaLabel());
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         android.widget.Button extraButton = new android.widget.Button(ui); extraButton.setAllCaps(false);
@@ -1163,7 +1227,7 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "extra wait " + EXTRA_MINS[i] + " min");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         android.widget.Button liveIntervalButton = new android.widget.Button(ui); liveIntervalButton.setAllCaps(false);
@@ -1180,17 +1244,50 @@ public final class ShundoSniper {
                     Control.event("shundo-sniper", "livepokemap refresh " + chosen + " s");
                 });
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
+            choose.show();
+        });
+        liveAreaButton.setText(liveAreaLabel()); body.addView(liveAreaButton);
+        liveAreaButton.setOnClickListener(v -> {
+            LinearLayout regions = new LinearLayout(ui); regions.setOrientation(LinearLayout.VERTICAL); regions.setPadding(pad, pad / 2, pad, 0);
+            TextView hint = new TextView(ui); hint.setText("None = whole world."); regions.addView(hint);
+            CheckBox[] boxes = new CheckBox[ShundoPacing.LIVE_AREAS.length];
+            String before; synchronized (LOCK) { before = liveArea; }
+            for (int i = 0; i < boxes.length; i++) {
+                boxes[i] = new CheckBox(ui); boxes[i].setText(ShundoPacing.LIVE_AREA_LABELS[i]);
+                boxes[i].setChecked(ShundoPacing.liveAreaPicked(before, i)); regions.addView(boxes[i]);
+            }
+            AlertDialog choose = new AlertDialog.Builder(ui).setTitle("LivePokeMap area").setView(regions)
+                .setNegativeButton("Cancel", null).setPositiveButton("Done", (d, w) -> {
+                    StringBuilder picked = new StringBuilder();
+                    for (int i = 0; i < boxes.length; i++) if (boxes[i].isChecked()) picked.append(picked.length() > 0 ? "," : "").append(ShundoPacing.LIVE_AREAS[i]);
+                    String chosen = ShundoPacing.liveArea(picked.toString());
+                    synchronized (LOCK) {
+                        if (chosen.equals(liveArea)) return;
+                        liveArea = chosen; lastLive = nextLive = 0; liveGen++;
+                        candidates.values().removeIf(t -> "LivePokeMap".equals(t.source) && t.located() && maxKm <= 0 && !ShundoPacing.inLiveArea(chosen, t.lat, t.lon));
+                    }
+                    Control.saveSettings(); liveAreaButton.setText(liveAreaLabel());
+                    Control.event("shundo-sniper", "livepokemap area " + chosen);
+                }).create();
+            DialogLifecycle.bind(activity, choose, null);
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
         TextView state = new TextView(ui); state.setText(statusText()); state.setPadding(0, pad / 2, 0, 0); body.addView(state);
-        on.setOnCheckedChangeListener((v, checked) -> {
-            if (checked && !useFeed && !useLive && !usePogo) { on.setChecked(false); return; }
-            setEnabled(activity, checked); if (checked != enabled) on.setChecked(enabled); state.setText(statusText());
+        on.setOnClickListener(v -> {
+            boolean start = !enabled;
+            if (start && !useFeed && !useLive && !usePogo) { Toast.makeText(activity, "Pick a source first.", Toast.LENGTH_SHORT).show(); return; }
+            setEnabled(activity, start); on.setText(startLabel()); state.setText(statusText());
         });
         allBox.setOnCheckedChangeListener((v, checked) -> { setCatchAll(checked); state.setText(statusText()); });
         backgroundBox.setOnCheckedChangeListener((v, checked) -> { setBackgroundsOnly(checked); state.setText(statusText()); });
-        liveBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useLive = checked; lastLive = nextLive = 0; liveGen++; } Control.saveSettings(); });
+        Runnable liveOptions = () -> {
+            boolean use; synchronized (LOCK) { use = useLive; }
+            for (android.widget.Button b : new android.widget.Button[]{liveIntervalButton, liveAreaButton}) { b.setEnabled(use); b.setAlpha(use ? 1f : 0.4f); }
+        };
+        liveOptions.run();
+        liveBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useLive = checked; lastLive = nextLive = 0; liveGen++; } Control.saveSettings(); liveOptions.run(); });
         feedBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useFeed = checked; lastFeed = nextMoonani = nextShared = 0; } Control.saveSettings(); });
         pogoBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { usePogo = checked; nextPogo = 0; } Control.saveSettings(); });
 
@@ -1199,7 +1296,7 @@ public final class ShundoSniper {
         Runnable refresh = new Runnable() {
             public void run() {
                 if (!dialog.isShowing()) return;
-                if (on.isChecked() != enabled) on.setChecked(enabled);
+                on.setText(startLabel());
                 state.setText(statusText());
                 boolean signedIn = SniperAccess.signedIn(activity);
                 access.setText(SniperAccess.status(activity));
@@ -1211,9 +1308,9 @@ public final class ShundoSniper {
         };
         DialogLifecycle.bind(activity, dialog, () -> main.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            warning.setTextColor(MapTheme.dark() ? android.graphics.Color.rgb(255, 196, 87) : android.graphics.Color.rgb(150, 90, 0));
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            warning.setTextColor(Theme.warn());
+            Theme.card(dialog);
             main.post(refresh);
         });
         dialog.show();

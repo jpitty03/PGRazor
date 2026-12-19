@@ -21,31 +21,31 @@ import org.json.JSONObject;
  * about once a second and redraws the Route name, phase, direction, length and completed count plus a
  * simple {@link GameRoutesPathView} preview with the start/end markers and the current avatar. All
  * native work stays behind Control; the dialog only reads a cheap immutable JSON snapshot on the UI
- * thread and polls only while shown. Themed with {@link MapTheme}; scoped by {@link DialogLifecycle}.
+ * thread and polls only while shown. Themed with {@link Theme}; scoped by {@link DialogLifecycle}.
  */
 public final class GameRoutesDetailsDialog {
     private GameRoutesDetailsDialog() {}
 
     public static AlertDialog show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return null;
-        Context ctx = MapTheme.wrap(activity);
+        Context ctx = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ctx, 18);
-        layout.setPadding(pad, MapTheme.dp(ctx, 8), pad, 0);
+        int pad = Theme.dp(ctx, 18);
+        layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
 
         TextView name = label(ctx, "Route run", 18);
         layout.addView(name);
         TextView meta = label(ctx, "", 13);
-        meta.setPadding(0, MapTheme.dp(ctx, 6), 0, MapTheme.dp(ctx, 10));
+        meta.setPadding(0, Theme.dp(ctx, 6), 0, Theme.dp(ctx, 10));
         layout.addView(meta);
 
         GameRoutesPathView path = new GameRoutesPathView(ctx);
-        layout.addView(path, new LinearLayout.LayoutParams(-1, MapTheme.dp(ctx, 200)));
+        layout.addView(path, new LinearLayout.LayoutParams(-1, Theme.dp(ctx, 200)));
 
         TextView note = label(ctx, "", 11);
         note.setGravity(Gravity.CENTER_HORIZONTAL);
-        note.setPadding(0, MapTheme.dp(ctx, 8), 0, 0);
+        note.setPadding(0, Theme.dp(ctx, 8), 0, 0);
         layout.addView(note);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
@@ -57,7 +57,7 @@ public final class GameRoutesDetailsDialog {
 
         Controller controller = new Controller(activity, dialog, name, meta, path, note);
         DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { MapTheme.style(layout); MapTheme.styleButtons(dialog); controller.attach(); });
+        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }

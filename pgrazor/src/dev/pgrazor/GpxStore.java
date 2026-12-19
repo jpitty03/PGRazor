@@ -34,7 +34,42 @@ public final class GpxStore {
     private final File directory;
 
     public GpxStore(Context context) {
-        directory = AccountProfiles.file(context.getApplicationContext(), "pgrazor-gpx-routes-v1");
+        this(AccountProfiles.file(context.getApplicationContext(), "pgrazor-gpx-routes-v1"), AccountProfiles.ownFile(context.getApplicationContext(), "pgrazor-gpx-routes-v1"));
+    }
+
+    /**
+     * A store in {@code directory}. While global settings are on that is the main account's folder,
+     * shared by every account, and {@code own} is this account's: its routes are moved into the
+     * shared folder, except one whose name is already there or that no longer fits, which stays.
+     */
+    GpxStore(File directory, File own) {
+        this.directory = directory;
+        if (own != null && !own.equals(directory)) synchronized(LOCK) { adopt(own); }
+    }
+
+    private void adopt(File own) {
+        File[] mine = own.listFiles((dir, name) -> name.endsWith(".gpx") && ID.matcher(name.substring(0, name.length() - 4)).matches());
+        if (mine == null || mine.length == 0) return;
+        try {
+            if (!directory.isDirectory() && !directory.mkdirs()) return;
+            List<String> names = new ArrayList<>();
+            for (Entry entry : list()) names.add(entry.name.toLowerCase(Locale.ROOT));
+            int count = files().length;
+            for (File file : mine) {
+                if (count >= MAX_FILES) return;
+                String name;
+                try (InputStream in = new FileInputStream(file)) {
+                    List<GpxRoute> routes = GpxCodec.read(in, idOf(file));
+                    if (routes.isEmpty()) continue;
+                    name = routes.get(0).name.toLowerCase(Locale.ROOT);
+                } catch (IOException damaged) { continue; }
+                File target = new File(directory, file.getName());
+                if (names.contains(name) || target.exists()) continue;
+                if (file.renameTo(target)) { names.add(name); count++; }
+            }
+        } catch (IOException ignored) {
+            // The shared folder could not be read; this account's routes stay where they are.
+        }
     }
 
     /** A stored route's identity and a small summary, without its point data. */

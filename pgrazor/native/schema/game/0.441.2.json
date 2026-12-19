@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
-  "game_version": "0.441.1",
-  "version_code": 2026120902,
-  "input_sha256": "ae1242f2e6c2aa9580f5d19f862e015c455ff7d2dc76b6cc6785068567546a97",
+  "game_version": "0.441.2",
+  "version_code": 2026121002,
+  "input_sha256": "028ccec72420b8a752623fad0b836b63dd0b0741f30e2e798278fb1079d037ef",
   "modules": {
     "catch_wait": {
       "kMoveNextPrologue": {
@@ -136,10 +136,10 @@
           "0x03",
           "0x5f",
           "0xd6",
-          "0x68",
+          "0x88",
           "0xf1",
           "0x02",
-          "0xd0"
+          "0xb0"
         ],
         "purpose": "kPrefixPlayerGetId checked code fingerprint"
       },
@@ -166,10 +166,10 @@
           "0x03",
           "0x5f",
           "0xd6",
-          "0x68",
+          "0x88",
           "0xf1",
           "0x02",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kPrefixPlayerGetName checked code fingerprint"
       },
@@ -244,17 +244,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x54",
+          "0x74",
           "0xfe",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xf2",
-          "0x50",
+          "0xb6",
+          "0x4b",
           "0x39",
           "0xa8",
           "0x01",
@@ -317,8 +317,8 @@
           "0x00",
           "0xaa",
           "0x88",
-          "0x72",
-          "0x54",
+          "0x52",
+          "0x4f",
           "0x39"
         ],
         "purpose": "kPrefixPrefsHasKey checked code fingerprint"
@@ -347,8 +347,8 @@
           "0x00",
           "0xaa",
           "0x88",
-          "0x76",
-          "0x54",
+          "0x56",
+          "0x4f",
           "0x39"
         ],
         "purpose": "kPrefixPrefsDeleteKey checked code fingerprint"
@@ -363,10 +363,10 @@
           "0x33",
           "0xb6",
           "0x00",
-          "0x90",
+          "0xb0",
           "0x60",
-          "0x92",
-          "0x42",
+          "0xee",
+          "0x41",
           "0xf9",
           "0x60",
           "0x00",
@@ -553,8 +553,8 @@
           "0x00",
           "0xaa",
           "0x88",
-          "0x9a",
-          "0x46",
+          "0xf6",
+          "0x45",
           "0xf9",
           "0xa8",
           "0x00",
@@ -590,91 +590,91 @@
       },
       "krvaplayergetid_rva": {
         "kind": "rva",
-        "value": "157268312ULL",
+        "value": "157273540ULL",
         "purpose": "krvaplayergetid rva"
       },
       "krvaplayergetname_rva": {
         "kind": "rva",
-        "value": "157268956ULL",
+        "value": "157274184ULL",
         "purpose": "krvaplayergetname rva"
       },
       "krvaauthisconnected_rva": {
         "kind": "rva",
-        "value": "207941732ULL",
+        "value": "207956432ULL",
         "purpose": "krvaauthisconnected rva"
       },
       "krvaauthcachedcreds_rva": {
         "kind": "rva",
-        "value": "207941952ULL",
+        "value": "207956652ULL",
         "purpose": "krvaauthcachedcreds rva"
       },
       "krvawrapperlogout_rva": {
         "kind": "rva",
-        "value": "155411320ULL",
+        "value": "155416548ULL",
         "purpose": "krvawrapperlogout rva"
       },
       "krvaauthlogout_rva": {
         "kind": "rva",
-        "value": "207960000ULL",
+        "value": "207974700ULL",
         "purpose": "krvaauthlogout rva"
       },
       "krvaprefshaskey_rva": {
         "kind": "rva",
-        "value": "232115376ULL",
+        "value": "232130116ULL",
         "purpose": "krvaprefshaskey rva"
       },
       "krvaprefsdeletekey_rva": {
         "kind": "rva",
-        "value": "232115848ULL",
+        "value": "232130588ULL",
         "purpose": "krvaprefsdeletekey rva"
       },
       "krvaprefssave_rva": {
         "kind": "rva",
-        "value": "232116296ULL",
+        "value": "232131036ULL",
         "purpose": "krvaprefssave rva"
       },
       "krvaadvinitinitial_rva": {
         "kind": "rva",
-        "value": "205730512ULL",
+        "value": "205745212ULL",
         "purpose": "krvaadvinitinitial rva"
       },
       "krvaadvinitinstruction_rva": {
         "kind": "rva",
-        "value": "205732700ULL",
+        "value": "205747400ULL",
         "purpose": "krvaadvinitinstruction rva"
       },
       "krvaadvinitresult_rva": {
         "kind": "rva",
-        "value": "205737292ULL",
+        "value": "205751992ULL",
         "purpose": "krvaadvinitresult rva"
       },
       "krvaadvonconfirm_rva": {
         "kind": "rva",
-        "value": "205741992ULL",
+        "value": "205756692ULL",
         "purpose": "krvaadvonconfirm rva"
       },
       "krvaadvondecline_rva": {
         "kind": "rva",
-        "value": "205742020ULL",
+        "value": "205756720ULL",
         "purpose": "krvaadvondecline rva"
       },
       "krvaadvupdate_rva": {
         "kind": "rva",
-        "value": "205742048ULL",
+        "value": "205756748ULL",
         "purpose": "krvaadvupdate rva"
       }
     },
     "batch_evolution_cpp": {
       "erik_name": {
         "kind": "name",
-        "value": "etza",
+        "value": "etzv",
         "purpose": "erik name"
       }
     },
     "buddy_emotion_cpp": {
       "ejbd_name": {
         "kind": "name",
-        "value": "elfk",
+        "value": "elfy",
         "purpose": "ejbd name"
       }
     },
@@ -731,7 +731,7 @@
       },
       "pgr_cam_main_camera_rva_rva": {
         "kind": "rva",
-        "value": "0x95b10b4u",
+        "value": "0x95b2520u",
         "purpose": "pgr cam main camera rva rva"
       },
       "kgccreatebodyword": {
@@ -776,8 +776,8 @@
           "0x00",
           "0xaa",
           "0x68",
-          "0x6e",
-          "0x44",
+          "0x2e",
+          "0x7f",
           "0x39",
           "0x08",
           "0x01",
@@ -808,7 +808,7 @@
           "0x36",
           "0x0d",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf4",
           "0x03",
           "0x02",
@@ -878,29 +878,29 @@
       },
       "gymbattlecontinueguicontroller_handledismisscomplete_rva": {
         "kind": "rva",
-        "value": "187067064",
+        "value": "187077292",
         "purpose": "binding 95e2f50 rva"
       },
       "gymbattlecontinueguicontroller_initialize_rva": {
         "kind": "rva",
-        "value": "187067288",
+        "value": "187077516",
         "purpose": "binding 95e3030 rva"
       },
       "gymbattlecontinueguicontroller_leavebattle_rva": {
         "kind": "rva",
-        "value": "187069132",
+        "value": "187079360",
         "purpose": "binding 95e3764 rva"
       },
       "gymbattlecontinueguicontroller_continuetonextbattle_rva": {
         "kind": "rva",
-        "value": "187069184",
+        "value": "187079412",
         "purpose": "binding 95e3798 rva"
       }
     },
     "encounter_host_cpp": {
       "erhp_name": {
         "kind": "name",
-        "value": "etxe",
+        "value": "etxz",
         "purpose": "erhp name"
       },
       "boxed_value_offset": {
@@ -1101,8 +1101,8 @@
           "0x03",
           "0x1f",
           "0xaa",
-          "0x24",
-          "0x26",
+          "0x6e",
+          "0x2f",
           "0x14",
           "0x95"
         ],
@@ -1215,7 +1215,7 @@
       },
       "csyx_name": {
         "kind": "name",
-        "value": "cuey",
+        "value": "cufk",
         "purpose": "Field name for csyx"
       },
       "csyy_offset": {
@@ -1225,7 +1225,7 @@
       },
       "csyy_name": {
         "kind": "name",
-        "value": "cuez",
+        "value": "cufl",
         "purpose": "Field name for csyy"
       },
       "m_value_offset": {
@@ -1280,62 +1280,62 @@
       },
       "gchandle_new_rva": {
         "kind": "rva",
-        "value": "0x4ff0810",
+        "value": "0x4ff1b80",
         "purpose": "binding 4f143b0 rva"
       },
       "gchandle_get_target_rva": {
         "kind": "rva",
-        "value": "0x4ff08ec",
+        "value": "0x4ff1c5c",
         "purpose": "binding 4f1448c rva"
       },
       "gchandle_free_rva": {
         "kind": "rva",
-        "value": "0x4ff0aec",
+        "value": "0x4ff1e5c",
         "purpose": "binding 4f1468c rva"
       },
       "runtime_invoke_rva": {
         "kind": "rva",
-        "value": "0x4ff1288",
+        "value": "0x4ff25f8",
         "purpose": "binding 4f14e28 rva"
       },
       "dynamictappablebehaviorservice_processtappabletapped_rva": {
         "kind": "rva",
-        "value": "0xa5f42fc",
+        "value": "0xa5f6490",
         "purpose": "binding a40ad8c rva"
       },
       "bftv_name": {
         "kind": "name",
-        "value": "bimn",
+        "value": "bimt",
         "purpose": "bftv name"
       },
       "dynamictappablebehaviorservice_bftv_rva": {
         "kind": "rva",
-        "value": "0xa5f48e0",
+        "value": "0xa5f6a74",
         "purpose": "binding a40b374 rva"
       },
       "bftx_name": {
         "kind": "name",
-        "value": "bimp",
+        "value": "bimv",
         "purpose": "bftx name"
       },
       "dynamictappablebehaviorservice_bftx_rva": {
         "kind": "rva",
-        "value": "0xa5f653c",
+        "value": "0xa5f86d0",
         "purpose": "binding a40cfd4 rva"
       },
       "dynamictappablessession_update_rva": {
         "kind": "rva",
-        "value": "0xa5fc8a4",
+        "value": "0xa5fea38",
         "purpose": "binding a41329c rva"
       },
       "dynamictappablessession_taptappable_rva": {
         "kind": "rva",
-        "value": "0xa5fb7d4",
+        "value": "0xa5fd968",
         "purpose": "binding a4121cc rva"
       },
       "dynamictappablecontroller_get_visibleonmap_rva": {
         "kind": "rva",
-        "value": "0x985f978",
+        "value": "0x9860de4",
         "purpose": "binding 94cb3b4 rva"
       },
       "key_n_offset": {
@@ -1437,13 +1437,53 @@
     "gym_runtime_cpp": {
       "erhp_name": {
         "kind": "name",
-        "value": "etxe",
+        "value": "etxz",
         "purpose": "erhp name"
       },
       "erik_name": {
         "kind": "name",
-        "value": "etza",
+        "value": "etzv",
         "purpose": "erik name"
+      },
+      "spin_result_name": {
+        "kind": "name",
+        "value": "cccn",
+        "purpose": "GymApproachSpinnerState FortSearchOutProto result handler name"
+      },
+      "spin_result_rva": {
+        "kind": "rva",
+        "value": "187310196ULL",
+        "purpose": "Niantic.Holoholo.Gym.Approach.GymApproachSpinnerState.cccn(FortSearchOutProto) 0.441.2 entry"
+      },
+      "spin_result_bytes": {
+        "kind": "bytes",
+        "value": [
+          "0xfe",
+          "0x5f",
+          "0xbd",
+          "0xa9",
+          "0xf6",
+          "0x57",
+          "0x01",
+          "0xa9",
+          "0xf4",
+          "0x4f",
+          "0x02",
+          "0xa9",
+          "0x73",
+          "0x0b",
+          "0x02",
+          "0x90",
+          "0xf5",
+          "0x03",
+          "0x01",
+          "0xaa",
+          "0xf6",
+          "0x03",
+          "0x00",
+          "0xaa"
+        ],
+        "purpose": "GymApproachSpinnerState.cccn prologue"
       }
     },
     "interaction_host_cpp": {
@@ -1460,9 +1500,9 @@
           "0xf81d0ffe",
           "0xa90157f6",
           "0xa9024ff4",
-          "0xf0022e34",
+          "0x90022e54",
           "0xaa0003f3",
-          "0x3970da88",
+          "0x396b9a88",
           "0x37000428",
           "0xb0020220"
         ],
@@ -1470,39 +1510,39 @@
       },
       "bswd_name": {
         "kind": "name",
-        "value": "buqv",
+        "value": "burb",
         "purpose": "bswd name"
       },
       "bswf_name": {
         "kind": "name",
-        "value": "buqx",
+        "value": "burd",
         "purpose": "bswf name"
       },
       "bgdc_name": {
         "kind": "name",
-        "value": "bivn",
+        "value": "bivt",
         "purpose": "bgdc name"
       },
       "btqu_name": {
         "kind": "name",
-        "value": "bvly",
+        "value": "bvme",
         "purpose": "btqu name"
       }
     },
     "interaction_host_h": {
       "pgr_ih_btxu_rva_rva": {
         "kind": "rva",
-        "value": "0xae41ce4u",
+        "value": "0xae441f0u",
         "purpose": "pgr ih btxu rva rva"
       },
       "pgr_ih_tr_rva_zlc_rva": {
         "kind": "rva",
-        "value": "0x963a868u",
+        "value": "0x963bcd4u",
         "purpose": "pgr ih tr rva zlc rva"
       },
       "pgr_ih_tr_rva_zld_rva": {
         "kind": "rva",
-        "value": "0x963ac7cu",
+        "value": "0x963c0e8u",
         "purpose": "pgr ih tr rva zld rva"
       }
     },
@@ -1550,17 +1590,17 @@
       },
       "player_info_update_name": {
         "kind": "name",
-        "value": "cdoi",
+        "value": "cdop",
         "purpose": "player info update"
       },
       "scroll_position_name": {
         "kind": "name",
-        "value": "xky",
+        "value": "xle",
         "purpose": "scroll position"
       },
       "player_info_days_name": {
         "kind": "name",
-        "value": "etui",
+        "value": "etvd",
         "purpose": "player info days"
       },
       "player_info_first_field_offset": {
@@ -1719,7 +1759,7 @@
       },
       "dsqc_name": {
         "kind": "name",
-        "value": "dvoq",
+        "value": "dvpe",
         "purpose": "Field name for dsqc"
       },
       "dsqd_offset": {
@@ -1729,7 +1769,7 @@
       },
       "dsqd_name": {
         "kind": "name",
-        "value": "dvor",
+        "value": "dvpf",
         "purpose": "Field name for dsqd"
       },
       "dsqe_offset": {
@@ -1739,7 +1779,7 @@
       },
       "dsqe_name": {
         "kind": "name",
-        "value": "dvos",
+        "value": "dvpg",
         "purpose": "Field name for dsqe"
       },
       "dsqf_offset": {
@@ -1749,7 +1789,7 @@
       },
       "dsqf_name": {
         "kind": "name",
-        "value": "dvot",
+        "value": "dvph",
         "purpose": "Field name for dsqf"
       },
       "dsqg_offset": {
@@ -1759,7 +1799,7 @@
       },
       "dsqg_name": {
         "kind": "name",
-        "value": "dvou",
+        "value": "dvpi",
         "purpose": "Field name for dsqg"
       },
       "dsqh_offset": {
@@ -1769,7 +1809,7 @@
       },
       "dsqh_name": {
         "kind": "name",
-        "value": "dvov",
+        "value": "dvpj",
         "purpose": "Field name for dsqh"
       },
       "dsqi_offset": {
@@ -1779,7 +1819,7 @@
       },
       "dsqi_name": {
         "kind": "name",
-        "value": "dvow",
+        "value": "dvpk",
         "purpose": "Field name for dsqi"
       },
       "dsqj_offset": {
@@ -1789,7 +1829,7 @@
       },
       "dsqj_name": {
         "kind": "name",
-        "value": "dvox",
+        "value": "dvpl",
         "purpose": "Field name for dsqj"
       },
       "dsqk_offset": {
@@ -1799,7 +1839,7 @@
       },
       "dsqk_name": {
         "kind": "name",
-        "value": "dvoy",
+        "value": "dvpm",
         "purpose": "Field name for dsqk"
       },
       "dsql_offset": {
@@ -1809,7 +1849,7 @@
       },
       "dsql_name": {
         "kind": "name",
-        "value": "dvoz",
+        "value": "dvpn",
         "purpose": "Field name for dsql"
       },
       "dsqm_offset": {
@@ -1819,7 +1859,7 @@
       },
       "dsqm_name": {
         "kind": "name",
-        "value": "dvpa",
+        "value": "dvpo",
         "purpose": "Field name for dsqm"
       },
       "dsqn_offset": {
@@ -1829,7 +1869,7 @@
       },
       "dsqn_name": {
         "kind": "name",
-        "value": "dvpb",
+        "value": "dvpp",
         "purpose": "Field name for dsqn"
       },
       "dsqo_offset": {
@@ -1839,7 +1879,7 @@
       },
       "dsqo_name": {
         "kind": "name",
-        "value": "dvpc",
+        "value": "dvpq",
         "purpose": "Field name for dsqo"
       },
       "dsnq_offset": {
@@ -1849,7 +1889,7 @@
       },
       "dsnq_name": {
         "kind": "name",
-        "value": "dvme",
+        "value": "dvms",
         "purpose": "Field name for dsnq"
       },
       "dsoy_offset": {
@@ -1859,7 +1899,7 @@
       },
       "dsoy_name": {
         "kind": "name",
-        "value": "dvnm",
+        "value": "dvoa",
         "purpose": "Field name for dsoy"
       },
       "dspt_offset": {
@@ -1869,7 +1909,7 @@
       },
       "dspt_name": {
         "kind": "name",
-        "value": "dvoh",
+        "value": "dvov",
         "purpose": "Field name for dspt"
       },
       "dsps_offset": {
@@ -1879,7 +1919,7 @@
       },
       "dsps_name": {
         "kind": "name",
-        "value": "dvog",
+        "value": "dvou",
         "purpose": "Field name for dsps"
       },
       "dsox_offset": {
@@ -1889,7 +1929,7 @@
       },
       "dsox_name": {
         "kind": "name",
-        "value": "dvnl",
+        "value": "dvnz",
         "purpose": "Field name for dsox"
       },
       "hitpokemon_offset": {
@@ -2019,7 +2059,7 @@
       },
       "dsua_name": {
         "kind": "name",
-        "value": "dvst",
+        "value": "dvth",
         "purpose": "Field name for dsua"
       },
       "embr_offset": {
@@ -2029,7 +2069,7 @@
       },
       "embr_name": {
         "kind": "name",
-        "value": "eojc",
+        "value": "eojq",
         "purpose": "Field name for embr"
       },
       "embs_offset": {
@@ -2039,7 +2079,7 @@
       },
       "embs_name": {
         "kind": "name",
-        "value": "eojd",
+        "value": "eojr",
         "purpose": "Field name for embs"
       },
       "embv_offset": {
@@ -2049,7 +2089,7 @@
       },
       "embv_name": {
         "kind": "name",
-        "value": "eojg",
+        "value": "eoju",
         "purpose": "Field name for embv"
       },
       "latitude_offset": {
@@ -2129,7 +2169,7 @@
       },
       "egmn_name": {
         "kind": "name",
-        "value": "eilw",
+        "value": "eimk",
         "purpose": "Field name for egmn"
       },
       "kgccreatebranchoff": {
@@ -2154,177 +2194,177 @@
       },
       "bswf_name": {
         "kind": "name",
-        "value": "buqx",
+        "value": "burd",
         "purpose": "bswf name"
       },
       "core_capture_bswf_rva": {
         "kind": "rva",
-        "value": "0xadd81bc",
+        "value": "0xadda6c8",
         "purpose": "binding ac345dc rva"
       },
       "btqu_name": {
         "kind": "name",
-        "value": "bvly",
+        "value": "bvme",
         "purpose": "btqu name"
       },
       "core_ball_btqu_rva": {
         "kind": "rva",
-        "value": "0xae41ce4",
+        "value": "0xae441f0",
         "purpose": "binding accfdec rva"
       },
       "core_animator_get_speed_rva": {
         "kind": "rva",
-        "value": "0xdc62e64",
+        "value": "0xdc667f8",
         "purpose": "binding d9c1490 rva"
       },
       "core_animator_set_speed_rva": {
         "kind": "rva",
-        "value": "0xdc62f6c",
+        "value": "0xdc66900",
         "purpose": "binding d9c1598 rva"
       },
       "core_object_op_implicit_rva": {
         "kind": "rva",
-        "value": "0xdd7acb8",
+        "value": "0xdd7e64c",
         "purpose": "binding dad86c8 rva"
       },
       "bswd_name": {
         "kind": "name",
-        "value": "buqv",
+        "value": "burb",
         "purpose": "bswd name"
       },
       "core_capture_bswd_rva": {
         "kind": "rva",
-        "value": "0xadd7bfc",
+        "value": "0xadda108",
         "purpose": "binding ac3401c rva"
       },
       "btrl_name": {
         "kind": "name",
-        "value": "bvmp",
+        "value": "bvmv",
         "purpose": "btrl name"
       },
       "throws_ball_btrl_rva": {
         "kind": "rva",
-        "value": "0xae497b4",
+        "value": "0xae4bcc0",
         "purpose": "binding acd7858 rva"
       },
       "throws_encounter_notifypokeballhit_rva": {
         "kind": "rva",
-        "value": "0xae7ce78",
+        "value": "0xae7f384",
         "purpose": "binding ad0af34 rva"
       },
       "alwayshit_ball_oncollisionenter_rva": {
         "kind": "rva",
-        "value": "0xae43d00",
+        "value": "0xae4620c",
         "purpose": "binding acd1e08 rva"
       },
       "alwayshit_ball_ontriggerenter_rva": {
         "kind": "rva",
-        "value": "0xae4457c",
+        "value": "0xae46a88",
         "purpose": "binding acd2684 rva"
       },
       "alwayshit_ball_launch_rva": {
         "kind": "rva",
-        "value": "0xae45100",
+        "value": "0xae4760c",
         "purpose": "binding acd3208 rva"
       },
       "alwayshit_ball_enddrag_rva": {
         "kind": "rva",
-        "value": "0xae44fe4",
+        "value": "0xae474f0",
         "purpose": "binding acd30ec rva"
       },
       "btrb_name": {
         "kind": "name",
-        "value": "bvmf",
+        "value": "bvml",
         "purpose": "btrb name"
       },
       "alwayshit_ball_btrb_rva": {
         "kind": "rva",
-        "value": "0xae44894",
+        "value": "0xae46da0",
         "purpose": "binding acd299c rva"
       },
       "arthrows_mappokemon_trycapture_rva": {
         "kind": "rva",
-        "value": "0xa0b773c",
+        "value": "0xa0b8d38",
         "purpose": "binding 9ea44f0 rva"
       },
       "maptap_ground_map_ground_tap_rva": {
         "kind": "rva",
-        "value": "0xa12ab64",
+        "value": "0xa12cbf4",
         "purpose": "binding 9f0d774 rva"
       },
       "maptap_mapview_getgroundposition_rva": {
         "kind": "rva",
-        "value": "0xa134de8",
+        "value": "0xa136f44",
         "purpose": "binding 9f125d0 rva"
       },
       "maptap_mapview_getworldlocation_rva": {
         "kind": "rva",
-        "value": "0xa134d18",
+        "value": "0xa136e74",
         "purpose": "binding 9f12500 rva"
       },
       "iv_nameplate_setpokemonui_rva": {
         "kind": "rva",
-        "value": "0xae6df24",
+        "value": "0xae70430",
         "purpose": "binding acfbfe0 rva"
       },
       "iv_levels_getpokemonlevelofcpmultiplier_rva": {
         "kind": "rva",
-        "value": "0x951457c",
+        "value": "0x95159e8",
         "purpose": "binding 9281ed0 rva"
       },
       "iv_levels_cpmultiplieratlevel_rva": {
         "kind": "rva",
-        "value": "0x9514bac",
+        "value": "0x9516018",
         "purpose": "binding 9282500 rva"
       },
       "ivowned_panel_doupdate_rva": {
         "kind": "rva",
-        "value": "0x9cb03fc",
+        "value": "0x9cb1868",
         "purpose": "binding 9ac108c rva"
       },
       "kcallercheckrva_rva": {
         "kind": "rva",
-        "value": "0xae52da4ULL",
+        "value": "0xae552b0ULL",
         "purpose": "kcallercheckrva rva"
       },
       "kcallerrva_rva": {
         "kind": "rva",
-        "value": "0xae52dacULL",
+        "value": "0xae552b8ULL",
         "purpose": "kcallerrva rva"
       },
       "core_capture_bswf_prologue": {
         "kind": "hex",
-        "value": "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a995310290f40301aa",
+        "value": "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9953102d0f40301aa",
         "purpose": "Checked machine-code fingerprint: Holoholo.Rpc.CatchPokemonOutProto_prologue"
       },
       "core_capture_bswd_prologue": {
         "kind": "hex",
-        "value": "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9953102b0f40301aa",
+        "value": "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9953102d0f40301aa",
         "purpose": "Checked machine-code fingerprint: second capture handler (same argument, Holoholo.Rpc.CatchPokemonOutProto)"
       },
       "core_ball_btqu_prologue": {
         "kind": "hex",
-        "value": "fe0f1df8f65701a9f44f02a9342e02f0f30300aa88da703928040037200202b0",
+        "value": "fe0f1df8f65701a9f44f02a9542e0290f30300aa889a6b3928040037200202b0",
         "purpose": "Checked machine-code fingerprint: Holoholo.Rpc.CatchPokemonOutProto_prologue"
       },
       "core_animator_get_speed_prologue": {
         "kind": "hex",
-        "value": "fe57bea9f44f01a9d4bd00d0f30300aa88c6763908010037a09800b000c03991",
+        "value": "fe57bea9f44f01a9d4bd00d0f30300aa88a6713908010037a09800b000002d91",
         "purpose": "Checked machine-code fingerprint: System.Single_prologue"
       },
       "core_animator_set_speed_prologue": {
         "kind": "hex",
-        "value": "e80f1dfcfe5701a9f44f02a90840201ed4bd00d0f30300aa88ca763908010037",
+        "value": "e80f1dfcfe5701a9f44f02a90840201ed4bd00d0f30300aa88aa713908010037",
         "purpose": "Checked machine-code fingerprint: System.Single_prologue"
       },
       "core_object_op_implicit_prologue": {
         "kind": "hex",
-        "value": "fe0f1df8f65701a9f44f02a934b500f0f30300aa88ee653988020036f48900f0",
+        "value": "fe0f1df8f65701a9f44f02a934b500f0f30300aa88ce603988020036f48900f0",
         "purpose": "Checked machine-code fingerprint: UnityEngine.Object_prologue"
       },
       "throws_ball_btrl_prologue": {
         "kind": "hex",
-        "value": "fe5fbda9f65701a9f44f02a9f62d02f0f50302aaf40301aac8627339f30300aa",
+        "value": "fe5fbda9f65701a9f44f02a9162e02b0f50302aaf40301aac8226e39f30300aa",
         "purpose": "Checked machine-code fingerprint: Niantic.Holoholo.Encounter.PokeballThrow_prologue"
       },
       "throws_encounter_notifypokeballhit_prologue": {
@@ -2334,12 +2374,12 @@
       },
       "alwayshit_ball_oncollisionenter_prologue": {
         "kind": "hex",
-        "value": "fe5fbda9f65701a9f44f02a9352e02b0f40301aaf30300aa",
+        "value": "fe5fbda9f65701a9f44f02a9352e02d0f40301aaf30300aa",
         "purpose": "Checked machine-code fingerprint: UnityEngine.Collision_prologue"
       },
       "alwayshit_ball_ontriggerenter_prologue": {
         "kind": "hex",
-        "value": "fe0f1df8f65701a9f44f02a9352e0290f40301aaf30300aa",
+        "value": "fe0f1df8f65701a9f44f02a9352e02d0f40301aaf30300aa",
         "purpose": "Checked machine-code fingerprint: UnityEngine.Collider_prologue"
       },
       "alwayshit_ball_launch_prologue": {
@@ -2349,12 +2389,12 @@
       },
       "alwayshit_ball_enddrag_prologue": {
         "kind": "hex",
-        "value": "fe57bea9f44f01a9342e0290f30300aa88f6703908010037",
+        "value": "fe57bea9f44f01a9342e02b0f30300aa88b66b3908010037",
         "purpose": "Checked machine-code fingerprint: System.Void_prologue"
       },
       "alwayshit_ball_btrb_prologue": {
         "kind": "hex",
-        "value": "ea0f1cfce9a3006dfe0f00f9f65702a9f44f03a9352e0290",
+        "value": "ea0f1cfce9a3006dfe0f00f9f65702a9f44f03a9352e02d0",
         "purpose": "Checked machine-code fingerprint: System.Boolean_prologue"
       },
       "arthrows_mappokemon_trycapture_prologue": {
@@ -2364,32 +2404,32 @@
       },
       "maptap_ground_map_ground_tap_prologue": {
         "kind": "hex",
-        "value": "ff0302d1e923036dfe2300f9f85f05a9f65706a9f44f07a9d49602d0f30300aa",
+        "value": "ff0302d1e923036dfe2300f9f85f05a9f65706a9f44f07a9f4960290f30300aa",
         "purpose": "Checked machine-code fingerprint: System.EventArgs_prologue"
       },
       "maptap_mapview_getgroundposition_prologue": {
         "kind": "hex",
-        "value": "e923bc6dfe0b00f9f65702a9f44f03a92840201e0940201e95960290a8525339",
+        "value": "e923bc6dfe0b00f9f65702a9f44f03a92840201e0940201e959602d0a81e4e39",
         "purpose": "Checked machine-code fingerprint: UnityEngine.Vector3_prologue"
       },
       "maptap_mapview_getworldlocation_prologue": {
         "kind": "hex",
-        "value": "ea0f1cfce923016dfe5702a9f44f03a94840201e2940201e949602900a40201e",
+        "value": "ea0f1cfce923016dfe5702a9f44f03a94840201e2940201e949602d00a40201e",
         "purpose": "Checked machine-code fingerprint: UnityEngine.Vector3_prologue"
       },
       "iv_nameplate_setpokemonui_prologue": {
         "kind": "hex",
-        "value": "ff8303d1fd7b08a9fc6f09a9fa670aa9f85f0ba9f6570ca9f44f0da9d42c02f0",
+        "value": "ff8303d1fd7b08a9fc6f09a9fa670aa9f85f0ba9f6570ca9f44f0da9f42c0290",
         "purpose": "Checked machine-code fingerprint: Niantic.Rpc.GameplayWeatherProto.Types.WeatherCondition_prologue"
       },
       "iv_levels_getpokemonlevelofcpmultiplier_prologue": {
         "kind": "hex",
-        "value": "ff4301d1e81300fdfe5703a9f44f04a90840201e74f70290f30300aa88a25c39",
+        "value": "ff4301d1e81300fdfe5703a9f44f04a90840201e74f702f0f30300aa88625739",
         "purpose": "Checked machine-code fingerprint: System.Single_prologue"
       },
       "iv_levels_cpmultiplieratlevel_prologue": {
         "kind": "hex",
-        "value": "ff4301d1fe1300f9f65703a9f44f04a975f70290f303012af40300aaa8aa5c39",
+        "value": "ff4301d1fe1300f9f65703a9f44f04a975f702d0f303012af40300aaa86a5739",
         "purpose": "Checked machine-code fingerprint: System.Int32_prologue"
       },
       "ivowned_panel_doupdate_prologue": {
@@ -2399,7 +2439,7 @@
       },
       "kcallercheckprologue_prologue": {
         "kind": "hex",
-        "value": "e00314aacfbbff97483f02d0f60313aa",
+        "value": "e00314aacfbbff97483f02f0f60313aa",
         "purpose": "Checked machine-code fingerprint: kCallerCheckPrologue_prologue"
       },
       "kgccreatebodyword": {
@@ -2419,7 +2459,7 @@
       },
       "map_ground_tap_name": {
         "kind": "name",
-        "value": "coph",
+        "value": "copt",
         "purpose": "map ground tap"
       },
       "breadballanimspeed_name": {
@@ -2453,10 +2493,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x93",
+          "0xb3",
           "0x5a",
           "0x02",
-          "0xf0",
+          "0x90",
           "0xf4",
           "0x03",
           "0x00",
@@ -2483,10 +2523,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0xf4",
-          "0x5c",
+          "0x14",
+          "0x5d",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
@@ -2576,7 +2616,7 @@
           "0x75",
           "0x5c",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf4",
           "0x03",
           "0x01",
@@ -2632,7 +2672,7 @@
           "0x95",
           "0x5b",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf4",
           "0x03",
           "0x01",
@@ -2653,47 +2693,47 @@
       },
       "krvarequestnearby_rva": {
         "kind": "rva",
-        "value": "176897536ULL",
+        "value": "176907012ULL",
         "purpose": "krvarequestnearby rva"
       },
       "krvainrangeofend_rva": {
         "kind": "rva",
-        "value": "176586744ULL",
+        "value": "176596220ULL",
         "purpose": "krvainrangeofend rva"
       },
       "krvarewardinit_rva": {
         "kind": "rva",
-        "value": "177135544ULL",
+        "value": "177145020ULL",
         "purpose": "krvarewardinit rva"
       },
       "krvaratinginit_rva": {
         "kind": "rva",
-        "value": "177149252ULL",
+        "value": "177158728ULL",
         "purpose": "krvaratinginit rva"
       },
       "krvacompletionresp_rva": {
         "kind": "rva",
-        "value": "176662248ULL",
+        "value": "176671724ULL",
         "purpose": "krvacompletionresp rva"
       },
       "krvatrackingstatus_rva": {
         "kind": "rva",
-        "value": "176768992ULL",
+        "value": "176778468ULL",
         "purpose": "krvatrackingstatus rva"
       },
       "krvatrackingwaypoint_rva": {
         "kind": "rva",
-        "value": "176773204ULL",
+        "value": "176782680ULL",
         "purpose": "krvatrackingwaypoint rva"
       },
       "dikx_name": {
         "kind": "name",
-        "value": "dmrd",
+        "value": "dmrr",
         "purpose": "dikx name"
       },
       "nearby_routes_field_name": {
         "kind": "name",
-        "value": "dmsq",
+        "value": "dmte",
         "purpose": "nearby routes field"
       }
     },
@@ -2716,26 +2756,26 @@
           "0x94",
           "0x5c",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xd2",
-          "0x6b",
+          "0x92",
+          "0x66",
           "0x39"
         ],
         "purpose": "confirm_prefix checked code fingerprint"
       },
       "guicontroller_dismiss_rva": {
         "kind": "rva",
-        "value": "0x9578d5cu",
+        "value": "0x957a1c8u",
         "purpose": "binding a334284 rva"
       },
       "routeconsumptionservice_biyu_rva": {
         "kind": "rva",
-        "value": "176647228u",
+        "value": "176656704u",
         "purpose": "binding a625234 rva"
       }
     },
@@ -2788,10 +2828,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x55",
+          "0x75",
           "0xf4",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x01",
@@ -2801,8 +2841,8 @@
           "0x00",
           "0xaa",
           "0xa8",
-          "0x8e",
-          "0x68",
+          "0x4e",
+          "0x63",
           "0x39"
         ],
         "purpose": "kCanvasSet checked code fingerprint"
@@ -2841,7 +2881,7 @@
           "0x33",
           "0xf4",
           "0x02",
-          "0x90"
+          "0xf0"
         ],
         "purpose": "kTopGui checked code fingerprint"
       },
@@ -2876,10 +2916,10 @@
           "0x4f",
           "0x07",
           "0xa9",
-          "0xd7",
+          "0xf7",
           "0x2b",
           "0x02",
-          "0xf0"
+          "0x90"
         ],
         "purpose": "kDetPresent checked code fingerprint"
       },
@@ -2936,26 +2976,26 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x14",
+          "0x34",
           "0xbb",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x62",
-          "0x7a",
+          "0x22",
+          "0x75",
           "0x39",
           "0x28",
           "0x02",
           "0x00",
           "0x36",
-          "0xd5",
+          "0xf5",
           "0x90",
           "0x02",
-          "0xd0"
+          "0xb0"
         ],
         "purpose": "kDetOpen checked code fingerprint"
       },
@@ -2985,7 +3025,7 @@
           "0x15",
           "0xbb",
           "0x02",
-          "0x90",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x01",
@@ -3008,29 +3048,29 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xb4",
+          "0xd4",
           "0xba",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x12",
-          "0x7b",
+          "0xd2",
+          "0x75",
           "0x39",
           "0xe8",
           "0x00",
           "0x00",
           "0x36",
-          "0xb4",
+          "0xd4",
           "0xba",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0x88",
-          "0x42",
-          "0x7a",
+          "0x02",
+          "0x75",
           "0x39"
         ],
         "purpose": "kDetClick checked code fingerprint"
@@ -3069,7 +3109,7 @@
           "0x93",
           "0xb8",
           "0x02",
-          "0x90"
+          "0xf0"
         ],
         "purpose": "kDpShow checked code fingerprint"
       },
@@ -3092,10 +3132,10 @@
           "0x4f",
           "0x07",
           "0xa9",
-          "0x35",
+          "0x55",
           "0xee",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x01",
@@ -3118,10 +3158,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x35",
+          "0x55",
           "0xee",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x01",
@@ -3163,7 +3203,7 @@
           "0x73",
           "0xee",
           "0x02",
-          "0x90",
+          "0xf0",
           "0xf5",
           "0x03",
           "0x01",
@@ -3227,7 +3267,7 @@
           "0xd4",
           "0x6e",
           "0x02",
-          "0xb0"
+          "0xd0"
         ],
         "purpose": "kSpinExit checked code fingerprint"
       },
@@ -3272,17 +3312,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xf4",
-          "0x6e",
+          "0x14",
+          "0x6f",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xf6",
-          "0x7c",
+          "0xb6",
+          "0x77",
           "0x39",
           "0x08",
           "0x01",
@@ -3314,7 +3354,7 @@
           "0x03",
           "0x00",
           "0xaa",
-          "0xeb",
+          "0xea",
           "0xc1",
           "0xff",
           "0x97"
@@ -3340,10 +3380,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x13",
+          "0x33",
           "0x98",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf4",
           "0x03",
           "0x00",
@@ -3365,14 +3405,14 @@
           "0xb4",
           "0x98",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x1e",
-          "0x4d",
+          "0xe6",
+          "0x47",
           "0x39",
           "0x08",
           "0x01",
@@ -3407,7 +3447,7 @@
           "0x55",
           "0x69",
           "0x02",
-          "0xd0"
+          "0xf0"
         ],
         "purpose": "kSpinActive checked code fingerprint"
       },
@@ -3460,10 +3500,10 @@
           "0x4f",
           "0x06",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0x6f",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
@@ -3482,17 +3522,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0x6f",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xf6",
-          "0x7a",
+          "0xb6",
+          "0x75",
           "0x39",
           "0x08",
           "0x01",
@@ -3512,17 +3552,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x6e",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x02",
-          "0x7f",
+          "0xc2",
+          "0x79",
           "0x39",
           "0x08",
           "0x01",
@@ -3542,17 +3582,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x6e",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x06",
-          "0x7f",
+          "0xc6",
+          "0x79",
           "0x39",
           "0x08",
           "0x01",
@@ -3606,10 +3646,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xb6",
+          "0xd6",
           "0xb0",
           "0x02",
-          "0xb0",
+          "0x90",
           "0x34",
           "0xfc",
           "0x60",
@@ -3647,7 +3687,7 @@
           "0xb6",
           "0xb0",
           "0x02",
-          "0x90"
+          "0xf0"
         ],
         "purpose": "kItCjpd checked code fingerprint"
       },
@@ -3790,10 +3830,10 @@
           "0x4f",
           "0x07",
           "0xa9",
-          "0xd5",
+          "0xf5",
           "0xee",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x01",
@@ -3816,10 +3856,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xd5",
+          "0xf5",
           "0xee",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x01",
@@ -3854,10 +3894,10 @@
           "0x4f",
           "0x04",
           "0xa9",
-          "0x74",
+          "0x94",
           "0xe8",
           "0x02",
-          "0xd0"
+          "0xb0"
         ],
         "purpose": "kRvUpdate checked code fingerprint"
       },
@@ -3875,14 +3915,14 @@
           "0x94",
           "0xe8",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x92",
-          "0x48",
+          "0x52",
+          "0x43",
           "0x39",
           "0x08",
           "0x01",
@@ -3906,17 +3946,17 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x74",
+          "0x94",
           "0xe8",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x9e",
-          "0x48",
+          "0x5e",
+          "0x43",
           "0x39"
         ],
         "purpose": "kRvBlocked checked code fingerprint"
@@ -3947,7 +3987,7 @@
           "0xd4",
           "0xe2",
           "0x02",
-          "0x90"
+          "0xf0"
         ],
         "purpose": "kRvFast checked code fingerprint"
       },
@@ -4124,10 +4164,10 @@
           "0x4f",
           "0x04",
           "0xa9",
-          "0xf4",
-          "0x41",
+          "0x14",
+          "0x42",
           "0x02",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kRmExit checked code fingerprint"
       },
@@ -4153,7 +4193,7 @@
           "0x14",
           "0x42",
           "0x02",
-          "0xb0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
@@ -4179,14 +4219,14 @@
           "0x14",
           "0x42",
           "0x02",
-          "0xb0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xda",
-          "0x75",
+          "0x9a",
+          "0x70",
           "0x39"
         ],
         "purpose": "kRmDestroy checked code fingerprint"
@@ -4213,7 +4253,7 @@
           "0xd6",
           "0x40",
           "0x02",
-          "0xb0",
+          "0xd0",
           "0xf4",
           "0x03",
           "0x02",
@@ -4239,14 +4279,14 @@
           "0xb4",
           "0x40",
           "0x02",
-          "0xd0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x3e",
-          "0x7b",
+          "0xfe",
+          "0x75",
           "0x39"
         ],
         "purpose": "kRkExit checked code fingerprint"
@@ -4273,7 +4313,7 @@
           "0x35",
           "0x42",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x01",
@@ -4364,10 +4404,10 @@
           "0x4f",
           "0x05",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x22",
           "0x02",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kBt9182En checked code fingerprint"
       },
@@ -4389,14 +4429,14 @@
           "0x34",
           "0x22",
           "0x02",
-          "0xd0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x7a",
-          "0x4e",
+          "0x3a",
+          "0x49",
           "0x39"
         ],
         "purpose": "kBt9182Dis checked code fingerprint"
@@ -4407,14 +4447,14 @@
           "0xc8",
           "0x33",
           "0x02",
-          "0x90",
+          "0xd0",
           "0x01",
           "0x0c",
           "0x0b",
           "0xf8",
           "0x08",
-          "0xf1",
-          "0x44",
+          "0xa1",
+          "0x43",
           "0xb9",
           "0xa8",
           "0x01",
@@ -4652,17 +4692,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xf4",
-          "0xe5",
+          "0x14",
+          "0xe6",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x62",
-          "0x4d",
+          "0x22",
+          "0x48",
           "0x39",
           "0x48",
           "0x02",
@@ -4693,7 +4733,7 @@
           "0x94",
           "0xe5",
           "0x02",
-          "0x90",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
@@ -4764,17 +4804,17 @@
       "kbt31351btns_fingerprint": {
         "kind": "bytes",
         "value": [
-          "0x68",
+          "0x88",
           "0xf6",
           "0x02",
-          "0xb0",
+          "0x90",
           "0x01",
           "0x8c",
           "0x0e",
           "0xf8",
           "0x08",
-          "0xf1",
-          "0x44",
+          "0xa1",
+          "0x43",
           "0xb9",
           "0xa8",
           "0x01",
@@ -4810,10 +4850,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0xe4",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
@@ -4836,17 +4876,17 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0xe4",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x22",
-          "0x51",
+          "0xe2",
+          "0x4b",
           "0x39"
         ],
         "purpose": "kBt31351Dis checked code fingerprint"
@@ -4904,10 +4944,10 @@
           "0x4f",
           "0x04",
           "0xa9",
-          "0xd6",
+          "0xf6",
           "0xe1",
           "0x02",
-          "0xf0"
+          "0xb0"
         ],
         "purpose": "kBt31514En checked code fingerprint"
       },
@@ -4922,17 +4962,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xb4",
+          "0xd4",
           "0xe1",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x2e",
-          "0x58",
+          "0xee",
+          "0x52",
           "0x39",
           "0x48",
           "0x02",
@@ -4959,7 +4999,7 @@
           "0x95",
           "0xe4",
           "0x02",
-          "0x90",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x01",
@@ -4993,7 +5033,7 @@
           "0x35",
           "0x22",
           "0x02",
-          "0xb0",
+          "0xd0",
           "0xf4",
           "0x03",
           "0x01",
@@ -5015,14 +5055,14 @@
           "0x74",
           "0xdf",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xb6",
-          "0x5d",
+          "0x76",
+          "0x58",
           "0x39",
           "0x48",
           "0x02",
@@ -5087,7 +5127,7 @@
           "0x74",
           "0x20",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "kBt9283Move checked code fingerprint"
       },
@@ -5143,7 +5183,7 @@
           "0x93",
           "0xe4",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf4",
           "0x03",
           "0x00",
@@ -5166,17 +5206,17 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0xe4",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x1e",
-          "0x51",
+          "0xde",
+          "0x4b",
           "0x39"
         ],
         "purpose": "kBt31351Dst checked code fingerprint"
@@ -5199,23 +5239,23 @@
           "0xd4",
           "0x1f",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x1e",
-          "0x57",
+          "0xde",
+          "0x51",
           "0x39",
           "0x08",
           "0x01",
           "0x00",
           "0x37",
-          "0x60",
+          "0x80",
           "0xf5",
           "0x01",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kBt9322Show checked code fingerprint"
       },
@@ -5237,23 +5277,23 @@
           "0xb4",
           "0x1f",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x1a",
-          "0x55",
+          "0xda",
+          "0x4f",
           "0x39",
           "0xe8",
           "0x02",
           "0x00",
           "0x37",
-          "0xa0",
+          "0xc0",
           "0xf3",
           "0x01",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kBt9322Dst checked code fingerprint"
       },
@@ -5279,14 +5319,14 @@
           "0xb4",
           "0x1f",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x1e",
-          "0x55",
+          "0xde",
+          "0x4f",
           "0x39",
           "0x08",
           "0x01",
@@ -5313,23 +5353,23 @@
           "0xd4",
           "0x1f",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x26",
-          "0x57",
+          "0xe6",
+          "0x51",
           "0x39",
           "0x08",
           "0x01",
           "0x00",
           "0x37",
-          "0x60",
+          "0x80",
           "0xf5",
           "0x01",
-          "0xd0"
+          "0x90"
         ],
         "purpose": "kBt9322Dism checked code fingerprint"
       },
@@ -5367,7 +5407,7 @@
           "0xd4",
           "0xe4",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "kBt31337Show checked code fingerprint"
       },
@@ -5389,14 +5429,14 @@
           "0xd4",
           "0xe4",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x9e",
-          "0x50",
+          "0x5e",
+          "0x4b",
           "0x39",
           "0x88",
           "0x03",
@@ -5405,7 +5445,7 @@
           "0x40",
           "0xbc",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "kBt31337Cln checked code fingerprint"
       },
@@ -5428,17 +5468,17 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0xb4",
+          "0xd4",
           "0xe4",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xa6",
-          "0x50",
+          "0x66",
+          "0x4b",
           "0x39",
           "0x08",
           "0x01",
@@ -5462,26 +5502,26 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xb4",
+          "0xd4",
           "0xe4",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xb2",
-          "0x50",
+          "0x72",
+          "0x4b",
           "0x39",
           "0x08",
           "0x01",
           "0x00",
           "0x37",
-          "0x00",
+          "0x20",
           "0xba",
           "0x02",
-          "0xd0"
+          "0xb0"
         ],
         "purpose": "kBt31337Hide checked code fingerprint"
       },
@@ -5503,14 +5543,14 @@
           "0x14",
           "0xdf",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x32",
-          "0x5f",
+          "0xf2",
+          "0x59",
           "0x39",
           "0x08",
           "0x01",
@@ -5519,7 +5559,7 @@
           "0xe0",
           "0xb4",
           "0x02",
-          "0xb0"
+          "0xf0"
         ],
         "purpose": "kBt31639Show checked code fingerprint"
       },
@@ -5542,17 +5582,17 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0xf4",
-          "0xde",
+          "0x14",
+          "0xdf",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x3e",
-          "0x5f",
+          "0xfe",
+          "0x59",
           "0x39",
           "0xa8",
           "0x01",
@@ -5580,17 +5620,17 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0xf4",
-          "0xde",
+          "0x14",
+          "0xdf",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x72",
-          "0x5f",
+          "0x32",
+          "0x5a",
           "0x39",
           "0x48",
           "0x07",
@@ -5614,26 +5654,26 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xf4",
-          "0xde",
+          "0x14",
+          "0xdf",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x42",
-          "0x5f",
+          "0x02",
+          "0x5a",
           "0x39",
           "0x08",
           "0x01",
           "0x00",
           "0x37",
-          "0xc0",
+          "0xe0",
           "0xb4",
           "0x02",
-          "0xf0"
+          "0xd0"
         ],
         "purpose": "kBt31639Dism checked code fingerprint"
       },
@@ -5681,14 +5721,14 @@
           "0x74",
           "0x31",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xf2",
-          "0x67",
+          "0xb2",
+          "0x62",
           "0x39",
           "0x08",
           "0x01",
@@ -5711,14 +5751,14 @@
           "0x74",
           "0x31",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x22",
-          "0x6a",
+          "0xe2",
+          "0x64",
           "0x39",
           "0x08",
           "0x01",
@@ -5750,10 +5790,10 @@
           "0x4f",
           "0x04",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x31",
           "0x02",
-          "0xf0"
+          "0xb0"
         ],
         "purpose": "kBrSelect checked code fingerprint"
       },
@@ -5776,10 +5816,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x31",
           "0x02",
-          "0xf0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
@@ -5806,10 +5846,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x14",
+          "0x34",
           "0x31",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
@@ -5836,10 +5876,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x14",
+          "0x34",
           "0xb2",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
@@ -5869,7 +5909,7 @@
           "0xf5",
           "0x30",
           "0x02",
-          "0xb0",
+          "0xd0",
           "0xf4",
           "0x03",
           "0x01",
@@ -5903,7 +5943,7 @@
           "0xf5",
           "0x30",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "kBrBtdy checked code fingerprint"
       },
@@ -5921,14 +5961,14 @@
           "0xf4",
           "0x30",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x6a",
-          "0x6a",
+          "0x2a",
+          "0x65",
           "0x39",
           "0x08",
           "0x01",
@@ -5990,8 +6030,8 @@
           "0x03",
           "0x1f",
           "0xaa",
-          "0x17",
-          "0x9b",
+          "0x39",
+          "0xa0",
           "0xbc",
           "0x14"
         ],
@@ -6012,10 +6052,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xf6",
-          "0x2d",
+          "0x16",
+          "0x2e",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf5",
           "0x03",
           "0x02",
@@ -6042,17 +6082,17 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x2e",
           "0x02",
-          "0xf0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xda",
-          "0x70",
+          "0x9a",
+          "0x6b",
           "0x39"
         ],
         "purpose": "kBrPeek checked code fingerprint"
@@ -6087,7 +6127,7 @@
           "0x54",
           "0xac",
           "0x02",
-          "0x90",
+          "0xf0",
           "0xf6",
           "0x03",
           "0x02",
@@ -6106,29 +6146,29 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xd4",
+          "0xf4",
           "0xef",
           "0x02",
-          "0xb0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xd2",
-          "0x75",
+          "0x92",
+          "0x70",
           "0x39",
           "0x08",
           "0x01",
           "0x00",
           "0x37",
-          "0x40",
+          "0x60",
           "0xc6",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0x00",
-          "0x60",
-          "0x20",
+          "0xe0",
+          "0x12",
           "0x91"
         ],
         "purpose": "kIncList checked code fingerprint"
@@ -6148,17 +6188,17 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x74",
+          "0x94",
           "0xee",
           "0x02",
-          "0xb0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x82",
-          "0x7a",
+          "0x42",
+          "0x75",
           "0x39",
           "0x08",
           "0x01",
@@ -6167,7 +6207,7 @@
           "0x40",
           "0xc6",
           "0x02",
-          "0x90"
+          "0xf0"
         ],
         "purpose": "kIncEggs checked code fingerprint"
       },
@@ -6185,14 +6225,14 @@
           "0xd4",
           "0x3a",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xba",
-          "0x4b",
+          "0x7a",
+          "0x46",
           "0x39",
           "0x08",
           "0x01",
@@ -6245,14 +6285,14 @@
           "0xd4",
           "0x3a",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xbe",
-          "0x4b",
+          "0x7e",
+          "0x46",
           "0x39",
           "0x08",
           "0x01",
@@ -6283,7 +6323,7 @@
           "0xd5",
           "0x3a",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x02",
@@ -6302,17 +6342,17 @@
           "0x03",
           "0x5f",
           "0xd6",
-          "0xc8",
+          "0xe8",
           "0x46",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0x01",
           "0xb8",
           "0x00",
           "0xf9",
           "0x08",
-          "0xf1",
-          "0x44",
+          "0xa1",
+          "0x43",
           "0xb9",
           "0xc8",
           "0x01",
@@ -6366,10 +6406,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0xb5",
+          "0xd5",
           "0x3a",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x01",
@@ -6392,17 +6432,17 @@
           "0x03",
           "0x5f",
           "0xd6",
-          "0x48",
+          "0x68",
           "0x4c",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0x01",
           "0x0c",
           "0x07",
           "0xf8",
           "0x08",
-          "0xf1",
-          "0x44",
+          "0xa1",
+          "0x43",
           "0xb9",
           "0xa8",
           "0x01",
@@ -6438,7 +6478,7 @@
       },
       "h_det_view_resp_name": {
         "kind": "name",
-        "value": "dvyi",
+        "value": "dvyw",
         "purpose": "Field name for H_DET_VIEW_RESP"
       },
       "h_det_data_offset": {
@@ -6448,7 +6488,7 @@
       },
       "h_det_data_name": {
         "kind": "name",
-        "value": "eihz",
+        "value": "eiin",
         "purpose": "Field name for H_DET_DATA"
       },
       "h_det_callback_offset": {
@@ -6458,7 +6498,7 @@
       },
       "h_det_callback_name": {
         "kind": "name",
-        "value": "eihw",
+        "value": "eiik",
         "purpose": "Field name for H_DET_CALLBACK"
       },
       "h_det_on_dismissed_offset": {
@@ -6538,7 +6578,7 @@
       },
       "h_tr_bag_name": {
         "kind": "name",
-        "value": "dvxv",
+        "value": "dvyj",
         "purpose": "Field name for H_TR_BAG"
       },
       "h_tr_gm_offset": {
@@ -6548,7 +6588,7 @@
       },
       "h_tr_gm_name": {
         "kind": "name",
-        "value": "dvya",
+        "value": "dvyo",
         "purpose": "Field name for H_TR_GM"
       },
       "h_tr_species_offset": {
@@ -6718,7 +6758,7 @@
       },
       "h_spin_gui_f_name": {
         "kind": "name",
-        "value": "diqr",
+        "value": "dird",
         "purpose": "Field name for H_SPIN_GUI_F"
       },
       "h_spin_gesture_f_offset": {
@@ -6728,7 +6768,7 @@
       },
       "h_spin_gesture_f_name": {
         "kind": "name",
-        "value": "diqq",
+        "value": "dirc",
         "purpose": "Field name for H_SPIN_GESTURE_F"
       },
       "h_spin_spinner_f_offset": {
@@ -6738,7 +6778,7 @@
       },
       "h_spin_spinner_f_name": {
         "kind": "name",
-        "value": "djxw",
+        "value": "djyk",
         "purpose": "Field name for H_SPIN_SPINNER_F"
       },
       "h_spin_result_f_offset": {
@@ -6768,7 +6808,7 @@
       },
       "h_sc_state_f_name": {
         "kind": "name",
-        "value": "dnyv",
+        "value": "dnzj",
         "purpose": "Field name for H_SC_STATE_F"
       },
       "djsq_offset": {
@@ -6778,7 +6818,7 @@
       },
       "djsq_name": {
         "kind": "name",
-        "value": "dnzb",
+        "value": "dnzp",
         "purpose": "Field name for djsq"
       },
       "h_sc_app_cam_offset": {
@@ -6838,7 +6878,7 @@
       },
       "h_it_bag_name": {
         "kind": "name",
-        "value": "ekdm",
+        "value": "ekea",
         "purpose": "Field name for H_IT_BAG"
       },
       "h_it_id_offset": {
@@ -6908,7 +6948,7 @@
       },
       "h_rk_vn_gesture_name": {
         "kind": "name",
-        "value": "ertd",
+        "value": "erty",
         "purpose": "Field name for H_RK_VN_GESTURE"
       },
       "h_rk_vn_enabled_offset": {
@@ -6968,7 +7008,7 @@
       },
       "h_rk_shields_name": {
         "kind": "name",
-        "value": "drhq",
+        "value": "drie",
         "purpose": "Field name for H_RK_SHIELDS"
       },
       "h_rk_button_offset": {
@@ -6998,7 +7038,7 @@
       },
       "h_bt_gym_warn_state_name": {
         "kind": "name",
-        "value": "dxuy",
+        "value": "dxvm",
         "purpose": "Field name for H_BT_GYM_WARN_STATE"
       },
       "h_bt_f_battle_status_offset": {
@@ -7018,7 +7058,7 @@
       },
       "h_bt_f_max_gesture_name": {
         "kind": "name",
-        "value": "eshq",
+        "value": "esil",
         "purpose": "Field name for H_BT_F_MAX_GESTURE"
       },
       "h_bt_f_director_offset": {
@@ -7028,7 +7068,7 @@
       },
       "h_bt_f_director_name": {
         "kind": "name",
-        "value": "esrz",
+        "value": "essu",
         "purpose": "Field name for H_BT_F_DIRECTOR"
       },
       "h_bt_f_leg_flick_offset": {
@@ -7108,7 +7148,7 @@
       },
       "h_br_f_bag_name": {
         "kind": "name",
-        "value": "dusq",
+        "value": "dute",
         "purpose": "Field name for H_BR_F_BAG"
       },
       "h_br_f_gui_offset": {
@@ -7118,7 +7158,7 @@
       },
       "h_br_f_gui_name": {
         "kind": "name",
-        "value": "duua",
+        "value": "duuo",
         "purpose": "Field name for H_BR_F_GUI"
       },
       "h_br_f_ui_offset": {
@@ -7278,7 +7318,7 @@
       },
       "h_bd_f_rpc_name": {
         "kind": "name",
-        "value": "dsuv",
+        "value": "dsvj",
         "purpose": "Field name for H_BD_F_RPC"
       },
       "h_bd_f_pokemon_offset": {
@@ -7288,7 +7328,7 @@
       },
       "h_bd_f_pokemon_name": {
         "kind": "name",
-        "value": "dsuu",
+        "value": "dsvi",
         "purpose": "Field name for H_BD_F_POKEMON"
       },
       "h_bd_f_bag_offset": {
@@ -7298,7 +7338,7 @@
       },
       "h_bd_f_bag_name": {
         "kind": "name",
-        "value": "dsut",
+        "value": "dsvh",
         "purpose": "Field name for H_BD_F_BAG"
       },
       "h_bd_f_cb_rpc_offset": {
@@ -7333,737 +7373,737 @@
       },
       "kcanvasset_rva": {
         "kind": "rva",
-        "value": "0x9576590ULL",
+        "value": "0x95779fcULL",
         "purpose": "kcanvasset rva"
       },
       "ktopgui_rva": {
         "kind": "rva",
-        "value": "0x957c5d4ULL",
+        "value": "0x957da40ULL",
         "purpose": "ktopgui rva"
       },
       "bucb_name": {
         "kind": "name",
-        "value": "bvxi",
+        "value": "bvxo",
         "purpose": "bucb name"
       },
       "kdetpresent_rva": {
         "kind": "rva",
-        "value": "0xae8dd48ULL",
+        "value": "0xae90254ULL",
         "purpose": "kdetpresent rva"
       },
       "kdetexit_rva": {
         "kind": "rva",
-        "value": "0xae8ea94ULL",
+        "value": "0xae90fa0ULL",
         "purpose": "kdetexit rva"
       },
       "kdetinit_rva": {
         "kind": "rva",
-        "value": "0x9ca2478ULL",
+        "value": "0x9ca38e4ULL",
         "purpose": "kdetinit rva"
       },
       "kdetopen_rva": {
         "kind": "rva",
-        "value": "0x9c9f810ULL",
+        "value": "0x9ca0c7cULL",
         "purpose": "kdetopen rva"
       },
       "kdetclick_rva": {
         "kind": "rva",
-        "value": "0x9cacad4ULL",
+        "value": "0x9cadf40ULL",
         "purpose": "kdetclick rva"
       },
       "kdpshow_rva": {
         "kind": "rva",
-        "value": "0x9cf21b0ULL",
+        "value": "0x9cf3624ULL",
         "purpose": "kdpshow rva"
       },
       "hwh_name": {
         "kind": "name",
-        "value": "hzq",
+        "value": "hzt",
         "purpose": "hwh name"
       },
       "crsu_name": {
         "kind": "name",
-        "value": "csxq",
+        "value": "csyc",
         "purpose": "crsu name"
       },
       "ktrresult_rva": {
         "kind": "rva",
-        "value": "0x963a868ULL",
+        "value": "0x963bcd4ULL",
         "purpose": "ktrresult rva"
       },
       "crsv_name": {
         "kind": "name",
-        "value": "csxr",
+        "value": "csyd",
         "purpose": "crsv name"
       },
       "ktrerror_rva": {
         "kind": "rva",
-        "value": "0x963ac7cULL",
+        "value": "0x963c0e8ULL",
         "purpose": "ktrerror rva"
       },
       "ktrrelease_rva": {
         "kind": "rva",
-        "value": "0x96348ecULL",
+        "value": "0x9635d58ULL",
         "purpose": "ktrrelease rva"
       },
       "kspinenter_rva": {
         "kind": "rva",
-        "value": "0xa62b974ULL",
+        "value": "0xa62db08ULL",
         "purpose": "kspinenter rva"
       },
       "kspinexit_rva": {
         "kind": "rva",
-        "value": "0xa62ceccULL",
+        "value": "0xa62f060ULL",
         "purpose": "kspinexit rva"
       },
       "h_spin_result_code_name": {
         "kind": "name",
-        "value": "bivn",
+        "value": "bivt",
         "purpose": "h spin result code name"
       },
       "kspinresult_rva": {
         "kind": "rva",
-        "value": "0xa62d9e4ULL",
+        "value": "0xa62fb78ULL",
         "purpose": "kspinresult rva"
       },
       "kspinclose_rva": {
         "kind": "rva",
-        "value": "0xa6273e4ULL",
+        "value": "0xa629578ULL",
         "purpose": "kspinclose rva"
       },
       "kspinspin_rva": {
         "kind": "rva",
-        "value": "0xa1013acULL",
+        "value": "0xa103044ULL",
         "purpose": "kspinspin rva"
       },
       "h_spin_request_code_name": {
         "kind": "name",
-        "value": "cokj",
+        "value": "coku",
         "purpose": "h spin request code name"
       },
       "kspinrequest_rva": {
         "kind": "rva",
-        "value": "0xa1013d8ULL",
+        "value": "0xa103070ULL",
         "purpose": "kspinrequest rva"
       },
       "kspincan_rva": {
         "kind": "rva",
-        "value": "0xa0f03b8ULL",
+        "value": "0xa0f204cULL",
         "purpose": "kspincan rva"
       },
       "kspinactive_rva": {
         "kind": "rva",
-        "value": "0xa6dcb74ULL",
+        "value": "0xa6df070ULL",
         "purpose": "kspinactive rva"
       },
       "crj_name": {
         "kind": "name",
-        "value": "dcv",
+        "value": "dcw",
         "purpose": "crj name"
       },
       "kscmove_rva": {
         "kind": "rva",
-        "value": "0xa9a2540ULL",
+        "value": "0xa9a4a44ULL",
         "purpose": "kscmove rva"
       },
       "kscappenter_rva": {
         "kind": "rva",
-        "value": "0xa612538ULL",
+        "value": "0xa6146ccULL",
         "purpose": "kscappenter rva"
       },
       "kscappexit_rva": {
         "kind": "rva",
-        "value": "0xa61304cULL",
+        "value": "0xa6151e0ULL",
         "purpose": "kscappexit rva"
       },
       "kscresenter_rva": {
         "kind": "rva",
-        "value": "0xa63e1dcULL",
+        "value": "0xa640370ULL",
         "purpose": "kscresenter rva"
       },
       "kscresexit_rva": {
         "kind": "rva",
-        "value": "0xa63e94cULL",
+        "value": "0xa640ae0ULL",
         "purpose": "kscresexit rva"
       },
       "cjkj_name": {
         "kind": "name",
-        "value": "ckfx",
+        "value": "ckge",
         "purpose": "cjkj name"
       },
       "kitcjpm_rva": {
         "kind": "rva",
-        "value": "165603912ULL",
+        "value": "165609148ULL",
         "purpose": "kitcjpm rva"
       },
       "cjka_name": {
         "kind": "name",
-        "value": "ckfo",
+        "value": "ckfv",
         "purpose": "cjka name"
       },
       "kitcjpd_rva": {
         "kind": "rva",
-        "value": "165606556ULL",
+        "value": "165611792ULL",
         "purpose": "kitcjpd rva"
       },
       "cjkx_name": {
         "kind": "name",
-        "value": "ckgl",
+        "value": "ckgs",
         "purpose": "cjkx name"
       },
       "kitcjpz_rva": {
         "kind": "rva",
-        "value": "165614412ULL",
+        "value": "165619648ULL",
         "purpose": "kitcjpz rva"
       },
       "hwb_name": {
         "kind": "name",
-        "value": "hyq",
+        "value": "hyt",
         "purpose": "hwb name"
       },
       "cjkv_name": {
         "kind": "name",
-        "value": "ckgj",
+        "value": "ckgq",
         "purpose": "cjkv name"
       },
       "kitcjpx_rva": {
         "kind": "rva",
-        "value": "165609476ULL",
+        "value": "165614712ULL",
         "purpose": "kitcjpx rva"
       },
       "kitexpiring_rva": {
         "kind": "rva",
-        "value": "165609468ULL",
+        "value": "165614704ULL",
         "purpose": "kitexpiring rva"
       },
       "kitgetcount_rva": {
         "kind": "rva",
-        "value": "157379808ULL",
+        "value": "157385036ULL",
         "purpose": "kitgetcount rva"
       },
       "kitrecycle_rva": {
         "kind": "rva",
-        "value": "157413732ULL",
+        "value": "157418960ULL",
         "purpose": "kitrecycle rva"
       },
       "crrk_name": {
         "kind": "name",
-        "value": "csus",
+        "value": "csve",
         "purpose": "crrk name"
       },
       "kitzid_rva": {
         "kind": "rva",
-        "value": "157443172ULL",
+        "value": "157448400ULL",
         "purpose": "kitzid rva"
       },
       "crrl_name": {
         "kind": "name",
-        "value": "csut",
+        "value": "csvf",
         "purpose": "crrl name"
       },
       "kitzie_rva": {
         "kind": "rva",
-        "value": "157443996ULL",
+        "value": "157449224ULL",
         "purpose": "kitzie rva"
       },
       "krvupdate_rva": {
         "kind": "rva",
-        "value": "158284424ULL",
+        "value": "158289652ULL",
         "purpose": "krvupdate rva"
       },
       "krvclose_rva": {
         "kind": "rva",
-        "value": "158276944ULL",
+        "value": "158282172ULL",
         "purpose": "krvclose rva"
       },
       "krvblocked_rva": {
         "kind": "rva",
-        "value": "158279740ULL",
+        "value": "158284968ULL",
         "purpose": "krvblocked rva"
       },
       "h_rk_vn_fast_code_name": {
         "kind": "name",
-        "value": "cruo",
+        "value": "crva",
         "purpose": "h rk vn fast code name"
       },
       "krvfast_rva": {
         "kind": "rva",
-        "value": "159028764ULL",
+        "value": "159033992ULL",
         "purpose": "krvfast rva"
       },
       "krvobserve_rva": {
         "kind": "rva",
-        "value": "159421480ULL",
+        "value": "159426708ULL",
         "purpose": "krvobserve rva"
       },
       "krvcharge_rva": {
         "kind": "rva",
-        "value": "159440560ULL",
+        "value": "159445788ULL",
         "purpose": "krvcharge rva"
       },
       "krvcharged_rva": {
         "kind": "rva",
-        "value": "159412644ULL",
+        "value": "159417872ULL",
         "purpose": "krvcharged rva"
       },
       "krvvisible_rva": {
         "kind": "rva",
-        "value": "159412708ULL",
+        "value": "159417936ULL",
         "purpose": "krvvisible rva"
       },
       "krmupdate_rva": {
         "kind": "rva",
-        "value": "180124904ULL",
+        "value": "180134384ULL",
         "purpose": "krmupdate rva"
       },
       "krmexit_rva": {
         "kind": "rva",
-        "value": "180131180ULL",
+        "value": "180140660ULL",
         "purpose": "krmexit rva"
       },
       "krmhide_rva": {
         "kind": "rva",
-        "value": "180120448ULL",
+        "value": "180129928ULL",
         "purpose": "krmhide rva"
       },
       "krmdestroy_rva": {
         "kind": "rva",
-        "value": "180121164ULL",
+        "value": "180130644ULL",
         "purpose": "krmdestroy rva"
       },
       "krkenter_rva": {
         "kind": "rva",
-        "value": "180284316ULL",
+        "value": "180293796ULL",
         "purpose": "krkenter rva"
       },
       "krkexit_rva": {
         "kind": "rva",
-        "value": "180297500ULL",
+        "value": "180306980ULL",
         "purpose": "krkexit rva"
       },
       "krkprompt_rva": {
         "kind": "rva",
-        "value": "180107688ULL",
+        "value": "180117168ULL",
         "purpose": "krkprompt rva"
       },
       "krkshield_rva": {
         "kind": "rva",
-        "value": "180112812ULL",
+        "value": "180122292ULL",
         "purpose": "krkshield rva"
       },
       "krkshclose_rva": {
         "kind": "rva",
-        "value": "180112804ULL",
+        "value": "180122284ULL",
         "purpose": "krkshclose rva"
       },
       "kbt31514en_rva": {
         "kind": "rva",
-        "value": "159149740ULL",
+        "value": "159154968ULL",
         "purpose": "kbt31514en rva"
       },
       "kbt31514ex_rva": {
         "kind": "rva",
-        "value": "159165908ULL",
+        "value": "159171136ULL",
         "purpose": "kbt31514ex rva"
       },
       "kbt10591en_rva": {
         "kind": "rva",
-        "value": "186853200ULL",
+        "value": "186862684ULL",
         "purpose": "kbt10591en rva"
       },
       "kbt10591ex_rva": {
         "kind": "rva",
-        "value": "186854840ULL",
+        "value": "186864324ULL",
         "purpose": "kbt10591ex rva"
       },
       "kbt31244en_rva": {
         "kind": "rva",
-        "value": "158594520ULL",
+        "value": "158599748ULL",
         "purpose": "kbt31244en rva"
       },
       "kbt31244ex_rva": {
         "kind": "rva",
-        "value": "158605380ULL",
+        "value": "158610608ULL",
         "purpose": "kbt31244ex rva"
       },
       "h_bt_m_dodge_code_name": {
         "kind": "name",
-        "value": "crpd",
+        "value": "crpp",
         "purpose": "h bt m dodge code name"
       },
       "kbt31351cqpd_rva": {
         "kind": "rva",
-        "value": "158799856ULL",
+        "value": "158805084ULL",
         "purpose": "kbt31351cqpd rva"
       },
       "emg_name": {
         "kind": "name",
-        "value": "esg",
+        "value": "esh",
         "purpose": "emg name"
       },
       "kbt9283move_rva": {
         "kind": "rva",
-        "value": "184537464ULL",
+        "value": "184546948ULL",
         "purpose": "kbt9283move rva"
       },
       "kbt9322open_rva": {
         "kind": "rva",
-        "value": "184636916ULL",
+        "value": "184646400ULL",
         "purpose": "kbt9322open rva"
       },
       "kbt9322dism_rva": {
         "kind": "rva",
-        "value": "184615220ULL",
+        "value": "184624704ULL",
         "purpose": "kbt9322dism rva"
       },
       "kbt9322dst_rva": {
         "kind": "rva",
-        "value": "184636432ULL",
+        "value": "184645916ULL",
         "purpose": "kbt9322dst rva"
       },
       "kbt9322show_rva": {
         "kind": "rva",
-        "value": "184614920ULL",
+        "value": "184624404ULL",
         "purpose": "kbt9322show rva"
       },
       "kbt31639open_rva": {
         "kind": "rva",
-        "value": "159524544ULL",
+        "value": "159529772ULL",
         "purpose": "kbt31639open rva"
       },
       "kbt31639dism_rva": {
         "kind": "rva",
-        "value": "159529228ULL",
+        "value": "159534456ULL",
         "purpose": "kbt31639dism rva"
       },
       "kbt31639dst_rva": {
         "kind": "rva",
-        "value": "159524068ULL",
+        "value": "159529296ULL",
         "purpose": "kbt31639dst rva"
       },
       "kbt31639show_rva": {
         "kind": "rva",
-        "value": "159522540ULL",
+        "value": "159527768ULL",
         "purpose": "kbt31639show rva"
       },
       "kbt31337open_rva": {
         "kind": "rva",
-        "value": "158769988ULL",
+        "value": "158775216ULL",
         "purpose": "kbt31337open rva"
       },
       "kbt31337hide_rva": {
         "kind": "rva",
-        "value": "158771072ULL",
+        "value": "158776300ULL",
         "purpose": "kbt31337hide rva"
       },
       "kbt31337cln_rva": {
         "kind": "rva",
-        "value": "158768228ULL",
+        "value": "158773456ULL",
         "purpose": "kbt31337cln rva"
       },
       "kbt31337show_rva": {
         "kind": "rva",
-        "value": "158768212ULL",
+        "value": "158773440ULL",
         "purpose": "kbt31337show rva"
       },
       "kbt31569cur_rva": {
         "kind": "rva",
-        "value": "159275924ULL",
+        "value": "159281152ULL",
         "purpose": "kbt31569cur rva"
       },
       "h_bt_m_raid_fast_act_code_name": {
         "kind": "name",
-        "value": "crpa",
+        "value": "crpm",
         "purpose": "h bt m raid fast act code name"
       },
       "kbt31351cqpa_rva": {
         "kind": "rva",
-        "value": "158797516ULL",
+        "value": "158802744ULL",
         "purpose": "kbt31351cqpa rva"
       },
       "kbt31351dst_rva": {
         "kind": "rva",
-        "value": "158791028ULL",
+        "value": "158796256ULL",
         "purpose": "kbt31351dst rva"
       },
       "h_bt_m_raid_warn_code_name": {
         "kind": "name",
-        "value": "csnf",
+        "value": "csnr",
         "purpose": "h bt m raid warn code name"
       },
       "kbt31623crlu_rva": {
         "kind": "rva",
-        "value": "159473076ULL",
+        "value": "159478304ULL",
         "purpose": "kbt31623crlu rva"
       },
       "h_bt_m_max_warn_code_name": {
         "kind": "name",
-        "value": "crim",
+        "value": "criy",
         "purpose": "h bt m max warn code name"
       },
       "kbt31263cqim_rva": {
         "kind": "rva",
-        "value": "158645596ULL",
+        "value": "158650824ULL",
         "purpose": "kbt31263cqim rva"
       },
       "h_bt_m_leg_dodge_code_name": {
         "kind": "name",
-        "value": "bxzm",
+        "value": "bxzs",
         "purpose": "h bt m leg dodge code name"
       },
       "kbt9182bwqu_rva": {
         "kind": "rva",
-        "value": "184307528ULL",
+        "value": "184317012ULL",
         "purpose": "kbt9182bwqu rva"
       },
       "kbt31351en_rva": {
         "kind": "rva",
-        "value": "158791384ULL",
+        "value": "158796612ULL",
         "purpose": "kbt31351en rva"
       },
       "kbt31351dis_rva": {
         "kind": "rva",
-        "value": "158792776ULL",
+        "value": "158798004ULL",
         "purpose": "kbt31351dis rva"
       },
       "kbt31351btns_rva": {
         "kind": "rva",
-        "value": "158790892ULL",
+        "value": "158796120ULL",
         "purpose": "kbt31351btns rva"
       },
       "h_bt_m_raid_fast_code_name": {
         "kind": "name",
-        "value": "crjz",
+        "value": "crkl",
         "purpose": "h bt m raid fast code name"
       },
       "kbt31499cqjz_rva": {
         "kind": "rva",
-        "value": "159134612ULL",
+        "value": "159139840ULL",
         "purpose": "kbt31499cqjz rva"
       },
       "h_bt_m_max_fast_code_name": {
         "kind": "name",
-        "value": "crjz",
+        "value": "crkl",
         "purpose": "h bt m max fast code name"
       },
       "kbt31285cqjz_rva": {
         "kind": "rva",
-        "value": "158684436ULL",
+        "value": "158689664ULL",
         "purpose": "kbt31285cqjz rva"
       },
       "kbt9182en_rva": {
         "kind": "rva",
-        "value": "184301868ULL",
+        "value": "184311352ULL",
         "purpose": "kbt9182en rva"
       },
       "kbt9182dis_rva": {
         "kind": "rva",
-        "value": "184303580ULL",
+        "value": "184313064ULL",
         "purpose": "kbt9182dis rva"
       },
       "kbt9182btns_rva": {
         "kind": "rva",
-        "value": "184304128ULL",
+        "value": "184313612ULL",
         "purpose": "kbt9182btns rva"
       },
       "h_bt_m_leg_fast_code_name": {
         "kind": "name",
-        "value": "bxzj",
+        "value": "bxzp",
         "purpose": "h bt m leg fast code name"
       },
       "kbt9182bwqr_rva": {
         "kind": "rva",
-        "value": "184304196ULL",
+        "value": "184313680ULL",
         "purpose": "kbt9182bwqr rva"
       },
       "kbt9308init_rva": {
         "kind": "rva",
-        "value": "184576932ULL",
+        "value": "184586416ULL",
         "purpose": "kbt9308init rva"
       },
       "kbt9308chgd_rva": {
         "kind": "rva",
-        "value": "184576836ULL",
+        "value": "184586320ULL",
         "purpose": "kbt9308chgd rva"
       },
       "kbt9308tap_rva": {
         "kind": "rva",
-        "value": "184598412ULL",
+        "value": "184607896ULL",
         "purpose": "kbt9308tap rva"
       },
       "kbt31280ref_rva": {
         "kind": "rva",
-        "value": "158672424ULL",
+        "value": "158677652ULL",
         "purpose": "kbt31280ref rva"
       },
       "kbt31280cln_rva": {
         "kind": "rva",
-        "value": "158667188ULL",
+        "value": "158672416ULL",
         "purpose": "kbt31280cln rva"
       },
       "kbrenter_rva": {
         "kind": "rva",
-        "value": "182328232ULL",
+        "value": "182337716ULL",
         "purpose": "kbrenter rva"
       },
       "kbrexit_rva": {
         "kind": "rva",
-        "value": "182342036ULL",
+        "value": "182351520ULL",
         "purpose": "kbrexit rva"
       },
       "kbrselect_rva": {
         "kind": "rva",
-        "value": "182325792ULL",
+        "value": "182335276ULL",
         "purpose": "kbrselect rva"
       },
       "kbrcan_rva": {
         "kind": "rva",
-        "value": "182307716ULL",
+        "value": "182317200ULL",
         "purpose": "kbrcan rva"
       },
       "kbrball_rva": {
         "kind": "rva",
-        "value": "182307900ULL",
+        "value": "182317384ULL",
         "purpose": "kbrball rva"
       },
       "kbrphoto_rva": {
         "kind": "rva",
-        "value": "182307764ULL",
+        "value": "182317248ULL",
         "purpose": "kbrphoto rva"
       },
       "kbrconfirm_rva": {
         "kind": "rva",
-        "value": "165413616ULL",
+        "value": "165418852ULL",
         "purpose": "kbrconfirm rva"
       },
       "dyo_name": {
         "kind": "name",
-        "value": "efn",
+        "value": "efo",
         "purpose": "dyo name"
       },
       "h_br_m_direct_code_name": {
         "kind": "name",
-        "value": "burp",
+        "value": "burv",
         "purpose": "h br m direct code name"
       },
       "kbrbtdx_rva": {
         "kind": "rva",
-        "value": "182369076ULL",
+        "value": "182378560ULL",
         "purpose": "kbrbtdx rva"
       },
       "h_br_m_result_code_name": {
         "kind": "name",
-        "value": "burq",
+        "value": "burw",
         "purpose": "h br m result code name"
       },
       "kbrbtdy_rva": {
         "kind": "rva",
-        "value": "182370600ULL",
+        "value": "182380084ULL",
         "purpose": "kbrbtdy rva"
       },
       "h_br_m_error_code_name": {
         "kind": "name",
-        "value": "burr",
+        "value": "burx",
         "purpose": "h br m error code name"
       },
       "kbrbtdz_rva": {
         "kind": "rva",
-        "value": "182371540ULL",
+        "value": "182381024ULL",
         "purpose": "kbrbtdz rva"
       },
       "h_br_m_submit_code_name": {
         "kind": "name",
-        "value": "bvmp",
+        "value": "bvmv",
         "purpose": "h br m submit code name"
       },
       "kbrsubmit_rva": {
         "kind": "rva",
-        "value": "182753204ULL",
+        "value": "182762688ULL",
         "purpose": "kbrsubmit rva"
       },
       "h_br_m_peek_code_name": {
         "kind": "name",
-        "value": "bvly",
+        "value": "bvme",
         "purpose": "h br m peek code name"
       },
       "kbrpeek_rva": {
         "kind": "rva",
-        "value": "182721764ULL",
+        "value": "182731248ULL",
         "purpose": "kbrpeek rva"
       },
       "kbrbread_rva": {
         "kind": "rva",
-        "value": "182714584ULL",
+        "value": "182724068ULL",
         "purpose": "kbrbread rva"
       },
       "kbrballtype_rva": {
         "kind": "rva",
-        "value": "182723200ULL",
+        "value": "182732684ULL",
         "purpose": "kbrballtype rva"
       },
       "kincput_rva": {
         "kind": "rva",
-        "value": "166179192ULL",
+        "value": "166184428ULL",
         "purpose": "kincput rva"
       },
       "kinclist_rva": {
         "kind": "rva",
-        "value": "157316452ULL",
+        "value": "157321680ULL",
         "purpose": "kinclist rva"
       },
       "kinceggs_rva": {
         "kind": "rva",
-        "value": "157495608ULL",
+        "value": "157500836ULL",
         "purpose": "kinceggs rva"
       },
       "dsh_name": {
         "kind": "name",
-        "value": "dzg",
+        "value": "dzh",
         "purpose": "dsh name"
       },
       "kbdstats_rva": {
         "kind": "rva",
-        "value": "181081792ULL",
+        "value": "181091272ULL",
         "purpose": "kbdstats rva"
       },
       "kbdhas_rva": {
         "kind": "rva",
-        "value": "181802464ULL",
+        "value": "181811944ULL",
         "purpose": "kbdhas rva"
       },
       "kbdpk_rva": {
         "kind": "rva",
-        "value": "181802376ULL",
+        "value": "181811856ULL",
         "purpose": "kbdpk rva"
       },
       "kbdrem_rva": {
         "kind": "rva",
-        "value": "181072468ULL",
+        "value": "181081948ULL",
         "purpose": "kbdrem rva"
       },
       "kbdfull_rva": {
         "kind": "rva",
-        "value": "181072612ULL",
+        "value": "181082092ULL",
         "purpose": "kbdfull rva"
       },
       "kbdcool_rva": {
         "kind": "rva",
-        "value": "181072636ULL",
+        "value": "181082116ULL",
         "purpose": "kbdcool rva"
       },
       "kbdfeed_rva": {
         "kind": "rva",
-        "value": "181076808ULL",
+        "value": "181086288ULL",
         "purpose": "kbdfeed rva"
       },
       "h_bd_m_result_code_name": {
         "kind": "name",
-        "value": "bsuq",
+        "value": "bsuw",
         "purpose": "h bd m result code name"
       },
       "kbdbrhd_rva": {
         "kind": "rva",
-        "value": "181080164ULL",
+        "value": "181089644ULL",
         "purpose": "kbdbrhd rva"
       }
     },
@@ -8090,14 +8130,14 @@
           "0x54",
           "0x2f",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x9a",
-          "0x6d",
+          "0x5a",
+          "0x68",
           "0x39",
           "0x68",
           "0x05",
@@ -8124,14 +8164,14 @@
           "0x54",
           "0xf4",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xae",
-          "0x68",
+          "0x6e",
+          "0x63",
           "0x39",
           "0x68",
           "0x02",
@@ -8140,7 +8180,7 @@
           "0x54",
           "0xf4",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "kDismiss checked code fingerprint"
       },
@@ -8174,7 +8214,7 @@
           "0x56",
           "0x2f",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf5",
           "0x03",
           "0x02",
@@ -8242,14 +8282,14 @@
           "0xb4",
           "0x2f",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x3e",
-          "0x6f",
+          "0xfe",
+          "0x69",
           "0x39",
           "0x08",
           "0x01",
@@ -8282,8 +8322,8 @@
           "0x00",
           "0xaa",
           "0x88",
-          "0xee",
-          "0x65",
+          "0xce",
+          "0x60",
           "0x39",
           "0x88",
           "0x02",
@@ -8340,7 +8380,7 @@
       },
       "dsgu_name": {
         "kind": "name",
-        "value": "dvff",
+        "value": "dvft",
         "purpose": "Field name for dsgu"
       },
       "dsgv_offset": {
@@ -8350,7 +8390,7 @@
       },
       "dsgv_name": {
         "kind": "name",
-        "value": "dvfg",
+        "value": "dvfu",
         "purpose": "Field name for dsgv"
       },
       "status_offset": {
@@ -8365,37 +8405,37 @@
       },
       "kexitstate_rva": {
         "kind": "rva",
-        "value": "0xae1f014ULL",
+        "value": "0xae21520ULL",
         "purpose": "kexitstate rva"
       },
       "kdismiss_rva": {
         "kind": "rva",
-        "value": "0x9578d5cULL",
+        "value": "0x957a1c8ULL",
         "purpose": "kdismiss rva"
       },
       "kinitialize_rva": {
         "kind": "rva",
-        "value": "0xae1f434ULL",
+        "value": "0xae21940ULL",
         "purpose": "kinitialize rva"
       },
       "ksetscores_rva": {
         "kind": "rva",
-        "value": "0xae16828ULL",
+        "value": "0xae18d34ULL",
         "purpose": "ksetscores rva"
       },
       "khandleopencomplete_rva": {
         "kind": "rva",
-        "value": "0xae1449cULL",
+        "value": "0xae169a8ULL",
         "purpose": "khandleopencomplete rva"
       },
       "kopimplicit_rva": {
         "kind": "rva",
-        "value": "0xdd7acb8ULL",
+        "value": "0xdd7e64cULL",
         "purpose": "kopimplicit rva"
       },
       "dbn_name": {
         "kind": "name",
-        "value": "dmc",
+        "value": "dmd",
         "purpose": "dbn name"
       }
     },
@@ -8487,7 +8527,7 @@
       },
       "h_gf_rows_class_name": {
         "kind": "name",
-        "value": "dqax",
+        "value": "dqbl",
         "purpose": "Field name for H_GF_ROWS_CLASS"
       },
       "h_gf_f_check_result_offset": {
@@ -8497,7 +8537,7 @@
       },
       "h_gf_f_check_result_name": {
         "kind": "name",
-        "value": "doxr",
+        "value": "doyf",
         "purpose": "Field name for H_GF_F_CHECK_RESULT"
       },
       "h_gf_f_cb_svc_offset": {
@@ -8512,107 +8552,107 @@
       },
       "bmxc_name": {
         "kind": "name",
-        "value": "bpwq",
+        "value": "bpww",
         "purpose": "bmxc name"
       },
       "h_gf_f_send_friend_name": {
         "kind": "name",
-        "value": "dpxg",
+        "value": "dpxu",
         "purpose": "h gf f send friend name"
       },
       "h_gf_f_send_friend_name_2": {
         "kind": "name",
-        "value": "dpzt",
+        "value": "dqah",
         "purpose": "h gf f send friend name 2"
       },
       "h_gf_f_sticker_svc_name": {
         "kind": "name",
-        "value": "dpzu",
+        "value": "dqai",
         "purpose": "h gf f sticker svc name"
       },
       "h_gf_f_sticker_svc_name_2": {
         "kind": "name",
-        "value": "dpzd",
+        "value": "dpzr",
         "purpose": "h gf f sticker svc name 2"
       },
       "h_gf_f_widget_sticker_name": {
         "kind": "name",
-        "value": "dppj",
+        "value": "dppx",
         "purpose": "h gf f widget sticker name"
       },
       "dbn_name": {
         "kind": "name",
-        "value": "dmc",
+        "value": "dmd",
         "purpose": "dbn name"
       },
       "h_gf_f_seq_state_name": {
         "kind": "name",
-        "value": "dpvz",
+        "value": "dpwn",
         "purpose": "h gf f seq state name"
       },
       "bmxm_name": {
         "kind": "name",
-        "value": "bpxa",
+        "value": "bpxg",
         "purpose": "bmxm name"
       },
       "h_gf_f_panel_gifting_name": {
         "kind": "name",
-        "value": "dovx",
+        "value": "dowl",
         "purpose": "h gf f panel gifting name"
       },
       "h_gf_f_panel_rpc_name": {
         "kind": "name",
-        "value": "dovy",
+        "value": "dowm",
         "purpose": "h gf f panel rpc name"
       },
       "h_gf_f_rpc_stickers_name": {
         "kind": "name",
-        "value": "dpmv",
+        "value": "dpnj",
         "purpose": "h gf f rpc stickers name"
       },
       "h_gf_f_check_pending_name": {
         "kind": "name",
-        "value": "doxs",
+        "value": "doyg",
         "purpose": "h gf f check pending name"
       },
       "h_gf_f_nia_util_name": {
         "kind": "name",
-        "value": "dows",
+        "value": "doxg",
         "purpose": "h gf f nia util name"
       },
       "dal_name": {
         "kind": "name",
-        "value": "dlb",
+        "value": "dlc",
         "purpose": "dal name"
       },
       "h_gf_m_rpc_result_code_name": {
         "kind": "name",
-        "value": "bpkp",
+        "value": "bpkv",
         "purpose": "h gf m rpc result code name"
       },
       "h_gf_m_rpc_finally_code_name": {
         "kind": "name",
-        "value": "bpkq",
+        "value": "bpkw",
         "purpose": "h gf m rpc finally code name"
       },
       "dmch_name": {
         "kind": "name",
-        "value": "dpzw",
+        "value": "dqak",
         "purpose": "dmch name"
       },
       "dmci_name": {
         "kind": "name",
-        "value": "dpzx",
+        "value": "dqal",
         "purpose": "dmci name"
       },
       "dmcj_name": {
         "kind": "name",
-        "value": "dpzy",
+        "value": "dqam",
         "purpose": "dmcj name"
       },
       "dmck_name": {
         "kind": "name",
-        "value": "dpzz",
+        "value": "dqan",
         "purpose": "dmck name"
       },
       "h_gf_f_data_offset": {
@@ -8772,7 +8812,7 @@
       },
       "gift_list_surprise_field_name": {
         "kind": "name",
-        "value": "dqaz",
+        "value": "dqbn",
         "purpose": "gift list surprise field"
       }
     },
@@ -8788,17 +8828,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x94",
+          "0xb4",
           "0x9c",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xb2",
-          "0x42",
+          "0x72",
+          "0x7d",
           "0x39",
           "0xe8",
           "0x02",
@@ -8838,10 +8878,10 @@
           "0x4f",
           "0x0d",
           "0xa9",
-          "0xd4",
+          "0xf4",
           "0x2c",
           "0x02",
-          "0xf0"
+          "0x90"
         ],
         "purpose": "manual checked code fingerprint"
       },
@@ -8867,22 +8907,22 @@
       },
       "h_sp_code_name": {
         "kind": "name",
-        "value": "cnof",
+        "value": "cnom",
         "purpose": "h sp code name"
       },
       "pro_rva": {
         "kind": "rva",
-        "value": "0xa07152c",
+        "value": "0xa0729a0",
         "purpose": "pro rva"
       },
       "manual_rva": {
         "kind": "rva",
-        "value": "0xae6df24",
+        "value": "0xae70430",
         "purpose": "manual rva"
       },
       "h_vgp_f_bag_gm_name": {
         "kind": "name",
-        "value": "etza",
+        "value": "etzv",
         "purpose": "h vgp f bag gm name"
       },
       "fortid__offset": {
@@ -8996,7 +9036,7 @@
       },
       "emsg_name": {
         "kind": "name",
-        "value": "eozr",
+        "value": "epaj",
         "purpose": "Field name for emsg"
       },
       "incense_result_offset": {
@@ -9021,7 +9061,7 @@
       },
       "embt_name": {
         "kind": "name",
-        "value": "eoje",
+        "value": "eojs",
         "purpose": "Field name for embt"
       },
       "pokemonid__offset": {
@@ -9161,7 +9201,7 @@
       },
       "erhp_name": {
         "kind": "name",
-        "value": "etxe",
+        "value": "etxz",
         "purpose": "Field name for erhp"
       },
       "erho_offset": {
@@ -9171,7 +9211,7 @@
       },
       "erho_name": {
         "kind": "name",
-        "value": "etxd",
+        "value": "etxy",
         "purpose": "Field name for erho"
       },
       "embr_offset": {
@@ -9181,7 +9221,7 @@
       },
       "embr_name": {
         "kind": "name",
-        "value": "eojc",
+        "value": "eojq",
         "purpose": "Field name for embr"
       },
       "lastmodifiedms_offset": {
@@ -9211,7 +9251,7 @@
       },
       "embs_name": {
         "kind": "name",
-        "value": "eojd",
+        "value": "eojr",
         "purpose": "Field name for embs"
       },
       "status_offset_2": {
@@ -9307,25 +9347,25 @@
       "debug_method_info_fingerprint": {
         "kind": "bytes",
         "value": [
-          "0xa8",
+          "0xc8",
           "0x21",
           "0x05",
-          "0xf0",
+          "0xd0",
           "0x08",
-          "0x5d",
-          "0x47",
+          "0xb5",
+          "0x46",
           "0xf9",
           "0x48",
           "0x01",
           "0x00",
           "0xb4",
-          "0xa9",
+          "0xc9",
           "0x21",
           "0x05",
-          "0xf0",
+          "0xd0",
           "0x29",
-          "0x61",
-          "0x47",
+          "0xb9",
+          "0x46",
           "0xf9",
           "0xe9",
           "0x00",
@@ -9461,8 +9501,8 @@
         "kind": "bytes",
         "value": [
           "0xa9",
-          "0xf2",
-          "0x44",
+          "0xa2",
+          "0x43",
           "0xb9",
           "0xe8",
           "0x03",
@@ -9491,10 +9531,10 @@
           "0x6a",
           "0x32",
           "0x02",
-          "0xd0",
+          "0xf0",
           "0x4a",
-          "0xc1",
-          "0x3f",
+          "0x81",
+          "0x3a",
           "0x91",
           "0x2b",
           "0x00",
@@ -9516,8 +9556,8 @@
           "0x81",
           "0x13",
           "0x91",
-          "0x9e",
-          "0x39",
+          "0xf3",
+          "0x34",
           "0x65",
           "0x96",
           "0xe8",
@@ -9612,22 +9652,22 @@
       },
       "coroutine_name": {
         "kind": "name",
-        "value": "efk",
+        "value": "efl",
         "purpose": "coroutine name"
       },
       "state_field": {
         "kind": "name",
-        "value": "duqd",
+        "value": "duqr",
         "purpose": "state field"
       },
       "current_field": {
         "kind": "name",
-        "value": "duqe",
+        "value": "duqs",
         "purpose": "current field"
       },
       "branch_field": {
         "kind": "name",
-        "value": "duql",
+        "value": "duqz",
         "purpose": "branch field"
       },
       "field_state_offset": {
@@ -9667,44 +9707,44 @@
       },
       "move_next_rva": {
         "kind": "rva",
-        "value": "0xadd9674",
+        "value": "0xaddbb80",
         "purpose": "move next rva"
       },
       "sleep_for_rva": {
         "kind": "rva",
-        "value": "0xe4378e4",
+        "value": "0xe43b1c8",
         "purpose": "sleep for rva"
       },
       "wait_ctor_rva": {
         "kind": "rva",
-        "value": "0xe4378d0",
+        "value": "0xe43b1b4",
         "purpose": "wait ctor rva"
       },
       "wait_clear_rva": {
         "kind": "rva",
-        "value": "0xe437998",
+        "value": "0xe43b27c",
         "purpose": "wait clear rva"
       },
       "yield_tail_rva": {
         "kind": "rva",
-        "value": "0xaddbe00",
+        "value": "0xadde30c",
         "purpose": "yield tail rva"
       },
       "yield_return_rva": {
         "kind": "rva",
-        "value": "0xaddc024",
+        "value": "0xadde530",
         "purpose": "yield return rva"
       },
       "active_step_rva": {
         "kind": "rva",
-        "value": "0xe42e314",
+        "value": "0xe431bf8",
         "purpose": "active step rva"
       }
     },
     "storage_iv_cpp": {
       "pokemoninventorycellview_initialize_rva": {
         "kind": "rva",
-        "value": "161113488",
+        "value": "161118716",
         "purpose": "PokemonInventoryCellView.Initialize method address"
       },
       "pokemoninventorycellview_initialize_fingerprint": {
@@ -9741,7 +9781,7 @@
     "battery_cpp": {
       "shadow_pass_rva": {
         "kind": "rva",
-        "value": "170172116",
+        "value": "170180700",
         "purpose": "AngledGradientShadowScriptableRenderFeature.AddRenderPasses method address"
       },
       "shadow_pass_fingerprint": {
@@ -9776,7 +9816,7 @@
       },
       "water_reflection_rva": {
         "kind": "rva",
-        "value": "175865020",
+        "value": "175874496",
         "purpose": "Vista.WaterReflection.UpdateRenderTexture method address"
       },
       "water_reflection_fingerprint": {
@@ -9794,24 +9834,24 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x73",
+          "0x93",
           "0x62",
           "0x02",
-          "0xf0",
+          "0x90",
           "0xf5",
           "0x03",
           "0x00",
           "0xaa",
           "0x68",
-          "0x46",
-          "0x5d",
+          "0x06",
+          "0x58",
           "0x39"
         ],
         "purpose": "Vista.WaterReflection.UpdateRenderTexture prologue"
       },
       "ground_cover_rva": {
         "kind": "rva",
-        "value": "182629028",
+        "value": "182638512",
         "purpose": "Encounter.DenseGroundCoverRenderer.RenderDenseGroundCover method address"
       },
       "ground_cover_fingerprint": {
@@ -9848,7 +9888,7 @@
     "cutscene_skip_cpp": {
       "evolve_rva": {
         "kind": "rva",
-        "value": "169968492",
+        "value": "169977076",
         "purpose": "PokemonCutsceneService.PlayEvolveCutscene method address"
       },
       "evolve_fingerprint": {
@@ -9877,13 +9917,13 @@
           "0x75",
           "0x8f",
           "0x02",
-          "0x90"
+          "0xd0"
         ],
         "purpose": "PokemonCutsceneService.PlayEvolveCutscene prologue"
       },
       "mega_rva": {
         "kind": "rva",
-        "value": "169969288",
+        "value": "169977872",
         "purpose": "PokemonCutsceneService.PlayMegaEvolveCutscene method address"
       },
       "mega_fingerprint": {
@@ -9918,7 +9958,7 @@
       },
       "egg_hatch_rva": {
         "kind": "rva",
-        "value": "169970560",
+        "value": "169979144",
         "purpose": "PokemonCutsceneService.PlayEggHatchCutscene method address"
       },
       "egg_hatch_fingerprint": {
@@ -9953,7 +9993,7 @@
       },
       "purify_rva": {
         "kind": "rva",
-        "value": "169971372",
+        "value": "169979956",
         "purpose": "PokemonCutsceneService.PlayPurifyCutscene method address"
       },
       "purify_fingerprint": {
@@ -9974,7 +10014,7 @@
           "0x74",
           "0x8f",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf5",
           "0x03",
           "0x01",
@@ -9988,7 +10028,7 @@
       },
       "fusion_rva": {
         "kind": "rva",
-        "value": "169971704",
+        "value": "169980288",
         "purpose": "PokemonCutsceneService.PlayFusionCutscene method address"
       },
       "fusion_fingerprint": {
@@ -10023,7 +10063,7 @@
       },
       "unfusion_rva": {
         "kind": "rva",
-        "value": "169972976",
+        "value": "169981560",
         "purpose": "PokemonCutsceneService.PlayUnfusionCutscene method address"
       },
       "unfusion_fingerprint": {
@@ -10041,10 +10081,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x54",
+          "0x74",
           "0x8f",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf5",
           "0x03",
           "0x02",
@@ -10058,7 +10098,7 @@
       },
       "form_change_rva": {
         "kind": "rva",
-        "value": "169973340",
+        "value": "169981924",
         "purpose": "PokemonCutsceneService.PlayFormChangeCutscene method address"
       },
       "form_change_fingerprint": {
@@ -10076,10 +10116,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x54",
+          "0x74",
           "0x8f",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf5",
           "0x03",
           "0x02",
@@ -10093,7 +10133,7 @@
       },
       "new_species_rva": {
         "kind": "rva",
-        "value": "169974572",
+        "value": "169983156",
         "purpose": "PokemonCutsceneService.PlayNewSpeciesCutscene method address"
       },
       "new_species_fingerprint": {
@@ -10115,10 +10155,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x58",
+          "0x78",
           "0x8f",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x04",
@@ -10128,7 +10168,7 @@
       },
       "egg_incubate_rva": {
         "kind": "rva",
-        "value": "169976036",
+        "value": "169984620",
         "purpose": "PokemonCutsceneService.PlayEggIncubateCutscene method address"
       },
       "egg_incubate_fingerprint": {
@@ -10146,10 +10186,10 @@
           "0x4f",
           "0x02",
           "0xa9",
-          "0x55",
+          "0x75",
           "0x8f",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x01",
@@ -10163,7 +10203,7 @@
       },
       "invasion_enter_rva": {
         "kind": "rva",
-        "value": "173321972",
+        "value": "173330556",
         "purpose": "IncidentInvasionDialogState.EnterState method address"
       },
       "invasion_enter_fingerprint": {
@@ -10198,7 +10238,7 @@
       },
       "egg_intro_rva": {
         "kind": "rva",
-        "value": "160686156",
+        "value": "160691384",
         "purpose": "EggHatchGuiController.Initialize method address"
       },
       "egg_intro_fingerprint": {
@@ -10220,10 +10260,10 @@
           "0x06",
           "0x00",
           "0xb4",
+          "0x08",
           "0xe8",
-          "0xe7",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf4",
           "0x03",
           "0x01",
@@ -10233,7 +10273,7 @@
       },
       "hatch_result_rva": {
         "kind": "rva",
-        "value": "179213852",
+        "value": "179223328",
         "purpose": "EggHatchState.bnai (hatched Pokemon page) method address"
       },
       "hatch_result_fingerprint": {
@@ -10268,7 +10308,7 @@
       },
       "show_info_rva": {
         "kind": "rva",
-        "value": "164569520",
+        "value": "164574756",
         "purpose": "PokemonInfoGuiService.ShowPokemonInfo(PokemonProto,...) method address"
       },
       "show_info_fingerprint": {
@@ -10303,12 +10343,12 @@
       },
       "hatch_result_name": {
         "kind": "name",
-        "value": "bpzw",
+        "value": "bqac",
         "purpose": "Obfuscated name of EggHatchState method that shows the hatched Pokemon"
       },
       "radar_modal_rva": {
         "kind": "rva",
-        "value": "187436232",
+        "value": "187446460",
         "purpose": "ItemFragmentAssemblyService.cbfq (Rocket Radar assembled modal) method address"
       },
       "radar_modal_fingerprint": {
@@ -10343,12 +10383,12 @@
       },
       "radar_modal_name": {
         "kind": "name",
-        "value": "ccga",
+        "value": "ccgh",
         "purpose": "Obfuscated name of the ItemFragmentAssemblyService method that shows the Rocket Radar assembled modal"
       },
       "rocket_rewards_rva": {
         "kind": "rva",
-        "value": "173386984",
+        "value": "173395568",
         "purpose": "IncidentCombatResolveGuiController.Initialize method address"
       },
       "rocket_rewards_fingerprint": {
@@ -10383,7 +10423,7 @@
       },
       "gem_modal_rva": {
         "kind": "rva",
-        "value": "187438440",
+        "value": "187448668",
         "purpose": "ItemFragmentAssemblyService.cbfr (Purified Gem created modal) method address"
       },
       "gem_modal_fingerprint": {
@@ -10418,12 +10458,12 @@
       },
       "gem_modal_name": {
         "kind": "name",
-        "value": "ccgb",
+        "value": "ccgi",
         "purpose": "Obfuscated name of the ItemFragmentAssemblyService method that shows the Purified Gem created modal"
       },
       "gui_open_rva": {
         "kind": "rva",
-        "value": "156726400",
+        "value": "156731628",
         "purpose": "Niantic.Holoholo.NUI.GuiController.Open method address (screen-open trace)"
       },
       "gui_open_fingerprint": {
@@ -10458,7 +10498,7 @@
       },
       "raid_results_rva": {
         "kind": "rva",
-        "value": "167743964",
+        "value": "167749200",
         "purpose": "Niantic.Holoholo.Raid.RaidResolveUIController.Initialize method address"
       },
       "raid_results_fingerprint": {
@@ -10493,7 +10533,7 @@
       },
       "power_up_rva": {
         "kind": "rva",
-        "value": "164547860",
+        "value": "164553096",
         "purpose": "PokemonInfoPanel.cift (power-up result: starts the power-up animation) method address"
       },
       "power_up_fingerprint": {
@@ -10528,12 +10568,12 @@
       },
       "power_up_name": {
         "kind": "name",
-        "value": "civl",
+        "value": "civs",
         "purpose": "Obfuscated name of the PokemonInfoPanel method that handles UpgradePokemonOutProto and starts the power-up animation"
       },
       "hatch_dismiss_rva": {
         "kind": "rva",
-        "value": "179216564",
+        "value": "179226040",
         "purpose": "EggHatchState.bnaj result dismissal; opens post-hatch Eggs inventory"
       },
       "hatch_dismiss_fingerprint": {
@@ -10558,7 +10598,7 @@
           "0xf5",
           "0x48",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf4",
           "0x03",
           "0x01",
@@ -10568,24 +10608,24 @@
       },
       "hatch_dismiss_name": {
         "kind": "name",
-        "value": "bpzx",
+        "value": "bqad",
         "purpose": "EggHatchState hatch-result dismiss callback"
       },
       "hatch_inventory_service_name": {
         "kind": "name",
-        "value": "bpzu",
+        "value": "bqaa",
         "purpose": "EggHatchState inventory service getter"
       },
       "hatch_complete_field_name": {
         "kind": "name",
-        "value": "dqcy",
+        "value": "dqdm",
         "purpose": "EggHatchState completion System.Action, invoked by bnaj no-inventory branch and bnal inventory-dismiss continuation; distinct from OutOfScope"
       }
     },
     "smart_battle_cpp": {
       "construct_party_rva": {
         "kind": "rva",
-        "value": "184338268",
+        "value": "184347752",
         "purpose": "BattlePartyService.ConstructPartyAgainst method address"
       },
       "construct_party_fingerprint": {
@@ -10620,7 +10660,7 @@
       },
       "find_grunt_party_rva": {
         "kind": "rva",
-        "value": "184353608",
+        "value": "184363092",
         "purpose": "BattlePartyService.FindGruntParty method address"
       },
       "find_grunt_party_fingerprint": {
@@ -10641,7 +10681,7 @@
           "0xd5",
           "0x21",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf4",
           "0x03",
           "0x01",
@@ -10655,7 +10695,7 @@
       },
       "swap_ui_start_rva": {
         "kind": "rva",
-        "value": "184635484",
+        "value": "184644968",
         "purpose": "Niantic.Holoholo.Battle.SwapUI.Start method address"
       },
       "swap_ui_start_fingerprint": {
@@ -10676,21 +10716,21 @@
           "0xb4",
           "0x1f",
           "0x02",
-          "0x90",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x16",
-          "0x55",
+          "0xd6",
+          "0x4f",
           "0x39"
         ],
         "purpose": "Niantic.Holoholo.Battle.SwapUI.Start prologue"
       },
       "swap_ui_vnext_start_rva": {
         "kind": "rva",
-        "value": "159523352",
+        "value": "159528580",
         "purpose": "Niantic.Holoholo.VNext.SwapUIVNext.Start method address"
       },
       "swap_ui_vnext_start_fingerprint": {
@@ -10704,17 +10744,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0xf4",
-          "0xde",
+          "0x14",
+          "0xdf",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0x3a",
-          "0x5f",
+          "0xfa",
+          "0x59",
           "0x39",
           "0x48",
           "0x02",
@@ -10727,7 +10767,7 @@
     "rocket_swap_cpp": {
       "show_prompt_rva": {
         "kind": "rva",
-        "value": "158317200",
+        "value": "158322428",
         "purpose": "CombatVNextSwapPromptWidget.ShowPromptWidget method address"
       },
       "show_prompt_fingerprint": {
@@ -10749,10 +10789,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x34",
+          "0x54",
           "0xe8",
           "0x02",
-          "0xd0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
@@ -10764,7 +10804,7 @@
     "shundo_cpp": {
       "pokemon_selected_rva": {
         "kind": "rva",
-        "value": "168374872",
+        "value": "168380508",
         "purpose": "Niantic.Holoholo.Map.MapExploreState.PokemonSelected method address (blocked while Shundo Sniper runs)"
       },
       "pokemon_selected_fingerprint": {
@@ -10790,51 +10830,51 @@
           "0x4f",
           "0x05",
           "0xa9",
-          "0x96",
+          "0xb6",
           "0x9b",
           "0x02",
-          "0xb0"
+          "0x90"
         ],
         "purpose": "Niantic.Holoholo.Map.MapExploreState.PokemonSelected prologue"
       },
       "pokestop_selected_rva": {
         "kind": "rva",
-        "value": "168373916",
+        "value": "168379372",
         "purpose": "Niantic.Holoholo.Map.MapExploreState.PokestopSelected method address (blocked while Shundo Sniper runs)"
       },
       "pokestop_selected_fingerprint": {
         "kind": "bytes",
         "value": [
           "0xff",
-          "0x83",
+          "0xc3",
           "0x01",
           "0xd1",
           "0xfe",
           "0x13",
           "0x00",
           "0xf9",
+          "0xfa",
+          "0x67",
+          "0x03",
+          "0xa9",
           "0xf8",
           "0x5f",
-          "0x03",
+          "0x04",
           "0xa9",
           "0xf6",
           "0x57",
-          "0x04",
+          "0x05",
           "0xa9",
           "0xf4",
           "0x4f",
-          "0x05",
-          "0xa9",
-          "0x97",
-          "0x9b",
-          "0x02",
-          "0xd0"
+          "0x06",
+          "0xa9"
         ],
         "purpose": "Niantic.Holoholo.Map.MapExploreState.PokestopSelected prologue"
       },
       "gym_selected_rva": {
         "kind": "rva",
-        "value": "168365112",
+        "value": "168370348",
         "purpose": "Niantic.Holoholo.Map.MapExploreState.GymSelected method address (blocked while Shundo Sniper runs)"
       },
       "gym_selected_fingerprint": {
@@ -10844,10 +10884,10 @@
           "0x03",
           "0x02",
           "0xd1",
-          "0xfe",
-          "0x13",
-          "0x00",
-          "0xf9",
+          "0xfd",
+          "0x7b",
+          "0x02",
+          "0xa9",
           "0xfc",
           "0x6f",
           "0x03",
@@ -10871,7 +10911,7 @@
     "gym_repeat_cpp": {
       "approach_open_rva": {
         "kind": "rva",
-        "value": "187182312ULL",
+        "value": "187192540ULL",
         "purpose": "Niantic.Holoholo.Gym.Approach.GymApproachGuiController.HandleOpen 0.435.2 entry"
       },
       "approach_open_bytes": {
@@ -10906,7 +10946,7 @@
       },
       "approach_back_rva": {
         "kind": "rva",
-        "value": "187187404ULL",
+        "value": "187197632ULL",
         "purpose": "Niantic.Holoholo.Gym.Approach.GymApproachGuiController.OnBackButtonPressed 0.435.2 entry"
       },
       "approach_back_bytes": {
@@ -10920,17 +10960,17 @@
           "0x4f",
           "0x01",
           "0xa9",
-          "0x34",
+          "0x54",
           "0x0c",
           "0x02",
-          "0xd0",
+          "0x90",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xd6",
-          "0x46",
+          "0x96",
+          "0x41",
           "0x39",
           "0xa8",
           "0x01",
@@ -10941,7 +10981,7 @@
       },
       "prep_open_rva": {
         "kind": "rva",
-        "value": "186763984ULL",
+        "value": "186773468ULL",
         "purpose": "Niantic.Holoholo.Gym.GymBattlePrepUIController.HandleOpen 0.435.2 entry"
       },
       "prep_open_bytes": {
@@ -10962,21 +11002,21 @@
           "0x74",
           "0x0f",
           "0x02",
-          "0xb0",
+          "0xf0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xa6",
-          "0x7e",
+          "0x66",
+          "0x79",
           "0x39"
         ],
         "purpose": "Niantic.Holoholo.Gym.GymBattlePrepUIController.HandleOpen 0.435.2 first24bytes"
       },
       "prep_battle_rva": {
         "kind": "rva",
-        "value": "186770064ULL",
+        "value": "186779548ULL",
         "purpose": "Niantic.Holoholo.Gym.GymBattlePrepUIController.Battle 0.435.2 entry"
       },
       "prep_battle_bytes": {
@@ -10998,10 +11038,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x54",
+          "0x74",
           "0x0f",
           "0x02",
-          "0xf0",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
@@ -11011,7 +11051,7 @@
       },
       "prep_exit_rva": {
         "kind": "rva",
-        "value": "186769016ULL",
+        "value": "186778500ULL",
         "purpose": "Niantic.Holoholo.Gym.GymBattlePrepUIController.ExitPressed 0.435.2 entry"
       },
       "prep_exit_bytes": {
@@ -11028,14 +11068,14 @@
           "0x74",
           "0x0f",
           "0x02",
-          "0x90",
+          "0xb0",
           "0xf3",
           "0x03",
           "0x00",
           "0xaa",
           "0x88",
-          "0xb6",
-          "0x7e",
+          "0x76",
+          "0x79",
           "0x39",
           "0x08",
           "0x01",
@@ -11046,7 +11086,7 @@
       },
       "results_exit_rva": {
         "kind": "rva",
-        "value": "186856288ULL",
+        "value": "186865772ULL",
         "purpose": "Niantic.Holoholo.Gym.GymBattleState.ExitBattleResultsState 0.435.2 entry"
       },
       "results_exit_bytes": {
@@ -11068,10 +11108,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0xb5",
+          "0xd5",
           "0x0e",
           "0x02",
-          "0xf0",
+          "0x90",
           "0xf4",
           "0x03",
           "0x02",
@@ -11083,7 +11123,7 @@
     "route_gift_cpp": {
       "npc_enter_rva": {
         "kind": "rva",
-        "value": "167897712ULL",
+        "value": "167902948ULL",
         "purpose": "Niantic.Holoholo.NpcEncounter.NpcEncounterState.EnterState 0.437.0 entry"
       },
       "npc_enter_bytes": {
@@ -11109,16 +11149,16 @@
           "0x4f",
           "0x04",
           "0xa9",
-          "0x36",
+          "0x56",
           "0x9f",
           "0x02",
-          "0xb0"
+          "0x90"
         ],
         "purpose": "Niantic.Holoholo.NpcEncounter.NpcEncounterState.EnterState 0.437.0 first24bytes"
       },
       "npc_exit_rva": {
         "kind": "rva",
-        "value": "167905992ULL",
+        "value": "167911228ULL",
         "purpose": "Niantic.Holoholo.NpcEncounter.NpcEncounterState.ExitState 0.437.0 entry"
       },
       "npc_exit_bytes": {
@@ -11140,10 +11180,10 @@
           "0x4f",
           "0x03",
           "0xa9",
-          "0x14",
+          "0x34",
           "0x9f",
           "0x02",
-          "0xf0",
+          "0xd0",
           "0xf3",
           "0x03",
           "0x00",
@@ -11155,7 +11195,7 @@
     "egg_preview_cpp": {
       "create_view_rva": {
         "kind": "rva",
-        "value": "171650072",
+        "value": "171658656",
         "purpose": "EggListAdapter.CreateView(Int32, PokemonProto) method address"
       },
       "create_view_fingerprint": {
@@ -11304,7 +11344,7 @@
         },
         {
           "owner": "routes",
-          "name": "dmsq",
+          "name": "dmte",
           "offset": 536,
           "kind": 1,
           "type": null,
@@ -11312,7 +11352,7 @@
         },
         {
           "owner": "routes",
-          "name": "dmrd",
+          "name": "dmrr",
           "offset": 128,
           "kind": 1,
           "type": null,
@@ -11490,7 +11530,7 @@
         {
           "key": "trackingWaypoint",
           "owner": "tracking",
-          "name": "bmmj",
+          "name": "bmmp",
           "return": "System.Void",
           "params": [
             "Holoholo.Rpc.RouteWaypointProto"
@@ -11585,14 +11625,14 @@
         {
           "key": "confirmComplete",
           "owner": "consumption",
-          "name": "bmgb",
+          "name": "bmgh",
           "return": "System.Void",
           "params": []
         },
         {
           "key": "completionResponse",
           "owner": "consumption",
-          "name": "bmgt",
+          "name": "bmgz",
           "return": "System.Void",
           "params": [
             "Holoholo.Rpc.ProgressRouteOutProto"
@@ -11633,157 +11673,157 @@
       },
       "codes": {
         "5916.get_ActionButtonsDisabled": [
-          178281352,
+          178290828,
           "00e04639c0035fd601e00639c0035fd6fe57bea9f44f01a9"
         ],
         "5916.get_CurrentlyOpenFriendProfileInfoPanel": [
-          178281368,
-          "fe57bea9f44f01a9145002d0f30300aa88da4f3908010037"
+          178290844,
+          "fe57bea9f44f01a9145002f0f30300aa889a4a3908010037"
         ],
         "5916.HandleOpenComplete": [
-          178282792,
-          "fe5fbda9f65701a9f44f02a9145002b0f30300aa88ea4f39"
+          178292268,
+          "fe5fbda9f65701a9f44f02a9145002f0f30300aa88aa4a39"
         ],
         "5916.HandleDismiss": [
-          178285944,
+          178295420,
           "fd7bbaa9fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
         ],
         "5936.SetFriendInfo": [
-          178318916,
-          "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9d54f02b0"
+          178328392,
+          "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9d54f02d0"
         ],
         "5936.CheckOnGift": [
-          178301592,
-          "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9f44f02b0"
+          178311068,
+          "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9f44f02f0"
         ],
         "5936.OnGiftClick": [
-          178366524,
-          "fe5fbda9f65701a9f44f02a9744f02b0f30300aa88aa5039"
+          178376000,
+          "fe5fbda9f65701a9f44f02a9744f02f0f30300aa886a4b39"
         ],
         "6164.AnyStickers": [
-          178932020,
-          "fe57bea9f44f01a9144b02f0f30300aa88925b39e8020037"
+          178941496,
+          "fe57bea9f44f01a9344b02b0f30300aa88525639e8020037"
         ],
         "6164.StickerCountExcludingReserved": [
-          178942384,
-          "fe0f1df8f65701a9f44f02a9154b0290f40301aaf30300aa"
+          178951860,
+          "fe0f1df8f65701a9f44f02a9154b02d0f40301aaf30300aa"
         ],
         "6240.HandleOpenComplete": [
-          179092420,
-          "c0035fd6fe57bea9f44f01a9f4490290f30300aa88f65e39"
+          179101896,
+          "c0035fd6fe57bea9f44f01a9f44902b0f30300aa88b65939"
         ],
         "6240.HandleDismiss": [
-          179092424,
-          "fe57bea9f44f01a9f4490290f30300aa88f65e3908010037"
+          179101900,
+          "fe57bea9f44f01a9f44902b0f30300aa88b6593908010037"
         ],
         "6240.OnOpenClick": [
-          179093088,
+          179102564,
           "08c44a394800003402000014cc000014ff4302d1fe6705a9"
         ],
         "6258.HandleOpenComplete": [
-          179149024,
-          "e80f1dfcfe0700f9f65701a9f44f02a9744902d0f30300aa"
+          179158500,
+          "e80f1dfcfe0700f9f65701a9f44f02a994490290f30300aa"
         ],
         "6258.HandleDismiss": [
-          179149352,
-          "1ff40b39c0035fd6fe57bea9f44f01a9744902d0f30300aa"
+          179158828,
+          "1ff40b39c0035fd6fe57bea9f44f01a994490290f30300aa"
         ],
         "6258.OnSendClick": [
-          179150124,
-          "fe0f1df8f65701a9f44f02a9744902d0f30300aa88ae5f39"
+          179159600,
+          "fe0f1df8f65701a9f44f02a9744902f0f30300aa886e5a39"
         ],
         "6258.OnStickersClick": [
-          179155844,
-          "fe0f1cf8f85f01a9f65702a9f44f03a974490290f30300aa"
+          179165320,
+          "fe0f1cf8f85f01a9f65702a9f44f03a9744902d0f30300aa"
         ],
         "6176.Click": [
-          178956480,
-          "fe57bea9f44f01a9f34a02b0f40300aa68325c3908010037"
+          178965956,
+          "fe57bea9f44f01a9f34a02f0f40300aa68f2563908010037"
         ],
         "6176.Reinitialize": [
-          178956708,
-          "e80f1cfcfe0700f9f85f01a9f65702a9f44f03a9f44a02b0"
+          178966184,
+          "e80f1cfcfe0700f9f85f01a9f65702a9f44f03a9f44a02f0"
         ],
         "6195.HandleOpenComplete": [
-          178972568,
-          "fe0f1cf8f85f01a9f65702a9f44f03a9d44a02b0f30300aa"
+          178982044,
+          "fe0f1cf8f85f01a9f65702a9f44f03a9d44a02f0f30300aa"
         ],
         "6195.HandleDismiss": [
-          178973256,
-          "fe0f1df8f65701a9f44f02a9d44a02b0f30300aa88725c39"
+          178982732,
+          "fe0f1df8f65701a9f44f02a9d44a02f0f30300aa88325739"
         ],
         "6211.UpdateData": [
-          179048872,
-          "fe5fbda9f65701a9f44f02a9364a02d0f30302aaf503012a"
+          179058348,
+          "fe5fbda9f65701a9f44f02a9564a0290f30302aaf503012a"
         ],
         "6211.GiftBox": [
-          179049600,
+          179059076,
           "3f04007128010054086840f9e80000b43f00007109038052"
         ],
         "6211.OnClick": [
-          179049812,
+          179059288,
           "097040f9090100b4e80300aa202140f9231540f9240d40f9"
         ],
         "6268.Initialize": [
-          179172100,
-          "fe6fbba9fa6701a9f85f02a9f65703a9f44f04a955490290"
+          179181576,
+          "fe6fbba9fa6701a9f85f02a9f65703a9f44f04a9554902d0"
         ],
         "6268.HandleOpenComplete": [
-          179177884,
-          "c0035fd6fe57bea9f44f01a9344902f0f30300aa88026039"
+          179187360,
+          "c0035fd6fe57bea9f44f01a9544902b0f30300aa88c25a39"
         ],
         "6268.HandleDismiss": [
-          179177888,
-          "fe57bea9f44f01a9344902f0f30300aa8802603908010037"
+          179187364,
+          "fe57bea9f44f01a9544902b0f30300aa88c25a3908010037"
         ],
         "6268.ExitGui": [
-          179178584,
-          "fe0f1df8f65701a9f44f02a9344902f0f30300aa880a6039"
+          179188060,
+          "fe0f1df8f65701a9f44f02a954490290f30300aa88ca5a39"
         ],
         "6258.bmxm": [
-          179160764,
-          "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9554902f0"
+          179170240,
+          "fe0f1bf8fa6701a9f85f02a9f65703a9f44f04a9754902b0"
         ],
         "6164.GetStickerInventory": [
-          178935208,
-          "fe5fbda9f65701a9f44f02a9154b02d0f303012af40300aa"
+          178944684,
+          "fe5fbda9f65701a9f44f02a9354b0290f303012af40300aa"
         ],
         "6258.bmxc": [
-          179146800,
+          179156276,
           "fe0f1af8fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
         ],
         "6149.SendGift": [
-          178886424,
+          178895900,
           "fe0f1af8fc6f01a9fa6702a9f85f03a9f65704a9f44f05a9"
         ],
         "6154.get_SendableGiftsInInventory": [
-          178894688,
-          "fe0f1df8f65701a9f44f02a9744b0290f30300aa88525d39"
+          178904164,
+          "fe0f1df8f65701a9f44f02a9744b02d0f30300aa88125839"
         ],
         "6164.ReserveStickers": [
-          178939760,
-          "ff4302d1fe6705a9f85f06a9f65707a9f44f08a9154b02b0"
+          178949236,
+          "ff4302d1fe6705a9f85f06a9f65707a9f44f08a9154b02f0"
         ],
         "6164.ReturnReservedStickers": [
-          178940876,
-          "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9164b02b0"
+          178950352,
+          "ff0302d1fe2300f9f85f05a9f65706a9f44f07a9164b02d0"
         ],
         "6147.bmld": [
-          178892772,
-          "fe0f1cf8f85f01a9f65702a9f44f03a9744b02b0f60301aa"
+          178902248,
+          "fe0f1cf8f85f01a9f65702a9f44f03a9744b02d0f60301aa"
         ],
         "6147.bmle": [
-          178893868,
-          "fe57bea9f44f01a9744b0290f30300aa88fa5a3908010037"
+          178903344,
+          "fe57bea9f44f01a9744b02d0f30300aa88ba553908010037"
         ]
       },
       "open_sequence": [
-        179109168,
+        179118644,
         "ff0302d1e81300fdfe1700f9fc6f03a9fa6704a9f85f05a9"
       ]
     }
   },
-  "library_sha256": "174a95c01478d1f9cbd09a5bc3da93cd310cfc4d251d7c66749b06bd6beb50b4",
-  "metadata_sha256": "d72a4bef7e5f616635bdf52a964fe676669d5bc746a9e0379e1a8eaa61b8adae",
+  "library_sha256": "bc6a55b7ab9a33ba52e6ce9f23b2f1c0601eaacbbfff4eb407a62db3feecb544",
+  "metadata_sha256": "1acb8346b4e5e3cda1bda7ffca0ed96e726f8eb9690d75c4ebc7257ebdc8a659",
   "game_signer_sha256": "944bda466eaf64be1c93896d5c8e9a454a07c8d8fcbc4adeeefb3545b335e979"
 }

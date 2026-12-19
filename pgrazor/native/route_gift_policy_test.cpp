@@ -73,9 +73,17 @@ int main() {
     st.begin(0);
     assert(tick(st, 0, false, false, true, false) == ACT_NONE);
     assert(tick(st, 1500, false, false, true, false) == ACT_SEND);
-    assert(tick(st, 11500, false, false, true, false) == ACT_NONE && !st.gave_up);
-    assert(tick(st, 11501, false, false, true, false) == ACT_NONE && st.gave_up);
-    assert(tick(st, 20000, true, false, false, false) == ACT_NONE);
+    assert(tick(st, 31500, false, false, true, false) == ACT_NONE && !st.gave_up);
+    assert(tick(st, 31501, false, false, true, false) == ACT_NONE && st.gave_up);
+    assert(tick(st, 40000, true, false, false, false) == ACT_NONE);
+
+    // A slow phone: the send screen stays up 15.4 s after its press, then the gift is still opened.
+    st.begin(0);
+    assert(tick(st, 0, false, false, true, false) == ACT_NONE);
+    assert(tick(st, 1500, false, false, true, false) == ACT_SEND);
+    assert(tick(st, 16900, false, false, true, false) == ACT_NONE && !st.gave_up);
+    assert(tick(st, 16950, false, false, false, true) == ACT_NONE);
+    assert(tick(st, 18150, false, false, false, true) == ACT_OPEN && !st.gave_up);
 
     // A conversation that never ends stops after the press limit.
     st.begin(0);
