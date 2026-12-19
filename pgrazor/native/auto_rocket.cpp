@@ -7,6 +7,7 @@
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
 #include "vgp_controller.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
@@ -22,6 +23,8 @@
 //   -> the battle (Rocket auto attack / shield / swap fight it)
 //   -> IncidentCombatResolveGuiController: a win's Close() starts the shadow encounter (Skip cutscenes
 //      does the same); a loss presses DoneButtonClicked
+//   (with a species list: the opponent's lead, which is the shadow reward, is read as the battle opens; a
+//    lead not on the list is left with the surrender button (TrySurrender) and the stop skipped)
 //   -> the shadow encounter (Auto throw throws the Premier Balls; Java turns it on for the session)
 //   -> the catch summary, then the next stop.
 // Everything is resolved by name with reflection; no hooks and no fixed addresses. Managed objects
@@ -145,11 +148,11 @@ Permission read_permission(){
 }
 
 // --- Session --------------------------------------------------------------------------------
-enum class Stage {Idle,Scan,Travel,Heal,Open,Challenge,Party,Battle,Resolve,Encounter,Settle};
+enum class Stage {Idle,Scan,Travel,Heal,Open,Challenge,Party,Battle,Resolve,Encounter,Settle,Leave};
 const char *stage_name(Stage s){
  switch(s){case Stage::Scan:return "scan";case Stage::Travel:return "travel";case Stage::Heal:return "heal";case Stage::Open:return "open";
   case Stage::Challenge:return "challenge";case Stage::Party:return "party";case Stage::Battle:return "battle";case Stage::Resolve:return "resolve";
-  case Stage::Encounter:return "encounter";case Stage::Settle:return "settle";default:return "idle";}
+  case Stage::Encounter:return "encounter";case Stage::Settle:return "settle";case Stage::Leave:return "leave";default:return "idle";}
 }
 constexpr int64_t kHeartbeatMs=4500,kScanMs=1500,kStepMs=250,kArriveM=30,kTapRetryMs=6000,kOpenTimeoutMs=30000;
 constexpr int64_t kPartyTimeoutMs=30000,kBattleTimeoutMs=420000,kResolveTimeoutMs=60000,kEncounterTimeoutMs=300000;
@@ -163,6 +166,8 @@ constexpr int64_t kLateGruntMs=45000;  // a grunt that appears after we gave up 
 // The game can drop the party screen and go back to the map without a battle (the grunt left, or the
 // battle was refused). After this long back on the map the stop is skipped; this many in a row stops.
 constexpr int64_t kPartyGoneMs=3000;constexpr int kMaxDropsInRow=3;
+// Species filter: how long to wait for the battle to say who leads, and to get back out of it.
+constexpr int64_t kLeadReadMs=20000,kLeaveTimeoutMs=60000,kLeaveActionMs=3000,kLeaveMapMs=3000;
 
 struct Session {
  bool active=false,stop_requested=false;
@@ -176,6 +181,9 @@ struct Session {
  Candidate abandoned;int64_t abandoned_ms=0;  // the stop given up on last, in case its grunt shows up late
  Candidate target;int taps=0,submits=0;
  bool won=false,acted=false,encounter_seen=false;int64_t resolve_open_ms=0,summary_ms=0,encounter_closed_ms=0;
+ // Species filter: the lead read for this battle, and leaving a battle whose lead is not wanted.
+ bool lead_checked=false;int lead_dex=0;int64_t lead_try_ms=0;std::string lead_why;
+ int skipped=0,leave_presses=0;int64_t leave_map_ms=0;bool surrendered=false;
  int battles=0,losses_in_row=0,drops_in_row=0;
  std::string phase,message;
 };
@@ -210,7 +218,7 @@ void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.tap
 void next(int64_t now,const std::string &why){
  if(session.command.max_battles>0&&session.battles>=session.command.max_battles){finish("done","Finished "+battles_text(session.battles));return;}
  if(session.stop_requested){finish("stopped","Stopped after "+battles_text(session.battles));return;}
- session.target=Candidate{};session.won=session.acted=session.encounter_seen=false;
+ session.target=Candidate{};session.won=session.acted=session.encounter_seen=session.lead_checked=false;session.lead_dex=0;session.lead_why.clear();session.lead_try_ms=0;
  session.resolve_open_ms=session.summary_ms=session.encounter_closed_ms=0;
  session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  enter(Stage::Settle,now);if(!why.empty())status("next",why);
@@ -349,6 +357,123 @@ void stop_blocked(const std::string &heading){
  finish("stopped",heading.empty()?"Stopped: the game blocked the Rocket battle":"Stopped: "+heading);
 }
 Root resolve_screen(){return screen(cls("Niantic.Holoholo.Incident","IncidentCombatResolveGuiController"),true);}
+
+// --- Opponent lead --------------------------------------------------------------------------
+// The server sends the grunt's line-up only with the opened battle (OpenInvasionCombatSessionOutProto,
+// after the party is submitted), so this is the earliest the shadow reward is known. The battle screen
+// leads to the VNext BattleState (find_battle_state), then ActiveOpponents (the one actor) ->
+// ActorProto.ActivePokemonId -> PokemonList[id] -> Pokemon (PokemonProto).PokedexId.
+size_t field_offset(void *f){const size_t o=fn<size_t(*)(void*)>(exp("field_get_offset"))(f);require(o>=0x10&&o<0x1000,"field offset");return o;}
+template<class T>T at(void *o,size_t off){T v{};std::memcpy(&v,static_cast<char*>(o)+off,sizeof(v));return v;}
+size_t off(void *k,const char *name){return field_offset(field_info(k,name));}
+// The instance field whose type name contains text (obfuscated names change with each game update).
+size_t typed(void *k,const char *text){
+ void *iter=nullptr;
+ while(void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
+  if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
+  if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f)).find(text)!=std::string::npos)return field_offset(f);
+ }
+ throw Failure{text};
+}
+void *field_either(void *k,const char *a,const char *b){
+ void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,a);
+ return f?f:fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,b);
+}
+// Dictionary<K,V> with a reference V and a key of at most 8 bytes: entries of { int hash; int next; K key; V value }.
+template<class F>void each_entry(void *dict,F &&visit){
+ void *k=klass(dict);
+ if(!field_either(k,"_entries","entries")){dict=at<void*>(dict,typed(k,"Dictionary"));if(!dict)return;k=klass(dict);}
+ void *ef=field_either(k,"_entries","entries"),*cf=field_either(k,"_count","count");require(ef&&cf,"dictionary fields");
+ void *entries=at<void*>(dict,field_offset(ef));if(!entries)return;
+ const int count=at<int32_t>(dict,field_offset(cf));
+ require(count>=0&&uint64_t(count)<=at<uint64_t>(entries,0x18),"dictionary size");
+ for(int i=0;i<count;++i){
+  const size_t e=0x20+size_t(i)*24;
+  if(at<int32_t>(entries,e)<0||at<int32_t>(entries,e+4)<-1)continue;
+  if(void *v=at<void*>(entries,e+16))visit(at<uint64_t>(entries,e+8),v);
+ }
+}
+// Every alive object of a class, inactive ones included (Resources.FindObjectsOfTypeAll), rooted.
+std::vector<Root> all_alive(void *k){
+ static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
+ void *args[]={type_object(k)};Root arr(invoke(find,nullptr,args));std::vector<Root> out;if(!arr)return out;
+ const size_t n=array_length(arr.get());
+ for(size_t i=0;i<n&&i<16;++i){void *o=element(arr.get(),i);if(o&&alive(o))out.emplace_back(o);}
+ return out;
+}
+// The Rocket battle's VNext BattleState, found by walking reference fields (inherited ones included)
+// from the battle screen: a field typed BattleState is taken as is, one typed (I)BattleDirector gives
+// its CurrentState. Obfuscated field names change each update, so only field types are used. Bounded.
+bool is_battle_state(void *o){
+ static void *k=nullptr;if(!k)k=cls("Niantic.Holoholo.VNext","BattleState");
+ return o&&fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(k,klass(o));
+}
+void *find_battle_state(void *start,std::string &why){
+ void *(*parent)(void*)=reinterpret_cast<void*(*)(void*)>(exp("class_get_parent"));
+ std::vector<void*> level{start},seen{start};int directors=0,visited=0;
+ for(int depth=0;depth<4&&!level.empty();++depth){
+  std::vector<void*> next_level;
+  for(void *o:level){
+   if(++visited>300)break;
+   for(void *k=klass(o);k;k=parent(k)){
+    void *iter=nullptr;
+    while(void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter)){
+     if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;  // static
+     void *ft=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
+     void *fk=fn<void*(*)(void*)>(boot.meta.class_from_type)(ft);
+     if(!fk||fn<bool(*)(void*)>(boot.meta.class_is_valuetype)(fk))continue;
+     const std::string t=typename_of(ft);
+     if(t.rfind("System.",0)==0||t.rfind("UnityEngine.",0)==0||t.rfind("TMPro.",0)==0||t.find('[')!=std::string::npos)continue;
+     void *v=read<void*>(o,f);if(!v)continue;
+     if(is_battle_state(v))return v;
+     if(t.find("BattleDirector")!=std::string::npos){
+      ++directors;
+      try{if(void *st=call(v,"get_CurrentState"))if(is_battle_state(st))return st;}catch(const Failure&){}
+     }
+     if(std::find(seen.begin(),seen.end(),v)==seen.end()){seen.push_back(v);next_level.push_back(v);}
+    }
+   }
+  }
+  level.swap(next_level);
+ }
+ why="no BattleState within reach ("+std::to_string(visited)+" objects, "+std::to_string(directors)+" directors)";
+ return nullptr;
+}
+// The Pokédex number the opponent leads with; 0 while it cannot be read, with why saying which step.
+int opponent_lead_dex(std::string &why){
+ Root gui=live(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"));
+ if(!gui){why="no Rocket battle screen";return 0;}
+ Root state(find_battle_state(gui.get(),why));
+ if(!state)for(Root &r:all_alive(cls("Niantic.Holoholo.VNext","SwapUIVNext"))){std::string w;state=Root(find_battle_state(r.get(),w));if(state)break;}
+ if(!state)return 0;
+ void *sk=klass(state.get());
+ if(!at<bool>(state.get(),off(sk,"HasReceivedStateForBattle"))){why="battle state not received yet";return 0;}
+ void *opponents=at<void*>(state.get(),off(sk,"ActiveOpponents"));if(!opponents){why="no ActiveOpponents";return 0;}
+ void *actor=nullptr;each_entry(opponents,[&](uint64_t,void *v){if(!actor)actor=v;});if(!actor){why="ActiveOpponents empty";return 0;}
+ void *proto=at<void*>(actor,off(klass(actor),"<ActorProto>k__BackingField"));if(!proto){why="no ActorProto";return 0;}
+ const uint64_t id=at<uint64_t>(proto,off(klass(proto),"ActivePokemonId"));if(!id){why="no ActivePokemonId";return 0;}
+ void *list=at<void*>(state.get(),off(sk,"PokemonList"));if(!list){why="no PokemonList";return 0;}
+ void *lead=nullptr;each_entry(list,[&](uint64_t key,void *v){if(key==id)lead=v;});if(!lead){why="lead not in PokemonList";return 0;}
+ void *pokemon=at<void*>(lead,off(klass(lead),"<Pokemon>k__BackingField"));if(!pokemon){why="no Pokemon on the lead";return 0;}
+ const int dex=at<int32_t>(pokemon,off(klass(pokemon),"PokedexId"));
+ if(dex<=0||uint64_t(dex)>kMaxSpeciesId){why="PokedexId "+std::to_string(dex);return 0;}
+ return dex;
+}
+// The game's modal while leaving a battle ("Exit the battle?"): answered with OK, once per dialog.
+bool press_modal_ok(std::string &heading){
+ static void *modal=nullptr,*clicked=nullptr,*title=nullptr,*pressed=nullptr;static bool is_screen=false;static int32_t ok=0;
+ if(!modal){
+  void *k=cls("Niantic.Holoholo.UI","ModalDialog"),*base=cls("Niantic.Holoholo.UI","BaseModalDialog");
+  clicked=field_info(base,"buttonClicked");title=field_info(base,"titleText");pressed=method(base,"ButtonPressed",1);
+  ok=enum_literal(cls("Niantic.Holoholo.UI","ModalEvent"),"OK");
+  is_screen=fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(cls("Niantic.Holoholo.NUI","GuiController"),k);
+  modal=k;
+ }
+ Root s=is_screen?screen(modal):live(modal);
+ if(!s||read<bool>(s.get(),clicked))return false;
+ try{if(void *t=read<void*>(s.get(),title))heading=text(call(t,"get_text"));}catch(const Failure&){}
+ int32_t event=ok;void *args[]={&event};invoke(pressed,s.get(),args);return true;
+}
 
 // --- Stages ---------------------------------------------------------------------------------
 // The grunt of a stop we just gave up on can still arrive (a slow start after "try again"). Its screens
@@ -513,6 +638,27 @@ void step_party(const Permission &p,int64_t now){
  call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;status("party","Using the battle party");
 }
 void step_battle(int64_t now){
+ if(!session.command.species.empty()&&!session.lead_checked&&now-session.lead_try_ms>=1000&&battle_open()){
+  session.lead_try_ms=now;
+  int dex=0;std::string why;
+  try{dex=opponent_lead_dex(why);}catch(const Failure &f){why=std::string("read failed: ")+f.where;}
+  if(dex>0){
+   session.lead_checked=true;session.lead_dex=dex;
+   if(!species_wanted(session.command,dex)){
+    diag("rocket-lead","lead #"+std::to_string(dex)+" not on the list; leaving the battle");
+    status("skipping","Leading with #"+std::to_string(dex)+", not on the list; leaving the battle");
+    enter(Stage::Leave,now);session.leave_presses=0;session.leave_map_ms=0;session.surrendered=false;return;
+   }
+   diag("rocket-lead","lead #"+std::to_string(dex)+" is on the list");
+   status("battle","Battling for #"+std::to_string(dex));
+  }else{
+   if(why!=session.lead_why){session.lead_why=why;diag("rocket-lead","not read yet: "+why);}
+   if(now-session.stage_ms>kLeadReadMs){
+    session.lead_checked=true;diag("rocket-lead","gave up reading the lead: "+why);
+    status("battle","Could not read the Rocket lead ("+why+"); battling anyway");
+   }
+  }
+ }
  if(resolve_screen()){enter(Stage::Resolve,now);session.resolve_open_ms=0;session.acted=false;return;}
  if(encounter_open()){session.won=true;session.losses_in_row=0;status("catching","Catching the shadow Pokémon");enter(Stage::Encounter,now);return;}
  if(now-session.stage_ms>kBattleTimeoutMs){finish("error","Stopped: the Rocket battle did not finish");return;}
@@ -545,6 +691,35 @@ void step_resolve(int64_t now){
   status("lost","Lost; skipping this stop");
  }
  if(now-session.stage_ms>kResolveTimeoutMs)finish("error","Stopped: the Rocket results screen did not close");
+}
+// Out of a battle with an unwanted lead. Whatever the game shows next is closed in turn: the exit
+// confirmation (OK), a results screen (Done), the grunt's challenge screen (Cancel), its lines; once the
+// map is back for a moment the stop is skipped for good (the grunt keeps the same line-up). It never
+// counts as a battle or a loss.
+void step_leave(const Permission &p,int64_t now){
+ if(encounter_open()){session.won=true;status("catching","Catching the shadow Pokémon");enter(Stage::Encounter,now);return;}
+ if(now-session.stage_ms>kLeaveTimeoutMs){finish("error","Stopped: could not leave the Rocket battle");return;}
+ const bool may_press=now-session.last_tap>=kLeaveActionMs&&session.leave_presses<12;
+ auto pressed=[&](const std::string &what){++session.leave_presses;session.last_tap=now;session.leave_map_ms=0;diag("rocket-leave",what);};
+ {std::string heading;if(press_modal_ok(heading)){pressed(heading.empty()?"pressed OK":"pressed OK: "+heading);return;}}
+ if(Root gui=resolve_screen()){if(may_press&&gui_state(gui.get())==2){call(gui.get(),"DoneButtonClicked");pressed("closed the results screen");}return;}
+ if(Root s=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"))){if(may_press){call(s.get(),"PressCancel");pressed("closed the grunt screen");}return;}
+ if(press_conversations()){session.leave_map_ms=0;return;}
+ if(Root gui=live(cls("Niantic.Holoholo.Combat.UI","CombatVNextGuiController"))){
+  // The surrender button's TrySurrender (what a tap runs; the game then asks, answered above) leaves a
+  // Rocket battle, during the countdown too; Surrender() alone does not. Pressed once: the screen stays
+  // up for a few seconds while it closes, and a second press would run the exit twice.
+  if(!session.surrendered){
+   void *button=nullptr;try{button=read<void*>(gui.get(),field_info(klass(gui.get()),"surrenderButton"));}catch(const Failure&){}
+   if(button&&alive(button)){call(button,"TrySurrender");session.surrendered=true;pressed("pressed the surrender button");}
+  }
+  return;
+ }
+ if(!p.map_ready){session.leave_map_ms=0;return;}
+ if(!session.leave_map_ms){session.leave_map_ms=now;return;}
+ if(now-session.leave_map_ms<kLeaveMapMs)return;
+ quarantine[session.target.key]=now+kBeatenSkipMs;++session.skipped;
+ next(now,"Skipped a grunt leading with #"+std::to_string(session.lead_dex)+" ("+std::to_string(session.skipped)+" skipped)");
 }
 void step_encounter(const Permission &p,int64_t now){
  if(encounter_open()){
@@ -580,6 +755,7 @@ void step(const Permission &p,int64_t now){
   case Stage::Battle:step_battle(now);break;
   case Stage::Resolve:step_resolve(now);break;
   case Stage::Encounter:step_encounter(p,now);break;
+  case Stage::Leave:step_leave(p,now);break;
   case Stage::Settle:if(adopt_late_grunt(now))break;if(now-session.stage_ms>=kSettleMs&&p.map_ready)enter(Stage::Scan,now);break;
   default:break;
  }
