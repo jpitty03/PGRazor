@@ -325,7 +325,13 @@ int main(){
  assert(!parse_policy("K2|1|1",6).friend_egg);
  {const auto k=parse_policy("K3|1|0|1",8);assert(k.cutscenes&&k.inventory&&k.friend_egg);}
  {const auto k=parse_policy("K3|0|0|1",8);assert(!k.cutscenes&&!k.inventory&&k.friend_egg);}
- {const auto k=parse_policy("K3|0|1|0",8);assert(!k.cutscenes&&k.inventory&&!k.friend_egg);}
+ {const auto k=parse_policy("K3|0|1|0",8);assert(!k.cutscenes&&k.inventory&&!k.friend_egg&&!k.login);}
+ {const auto k=parse_policy("K4|0|0|0|1",10);assert(!k.cutscenes&&!k.inventory&&!k.friend_egg&&k.login==1);}
+ {const auto k=parse_policy("K4|0|0|0|2",10);assert(k.login==2);}
+ {const auto k=parse_policy("K5|1|0|0|2|Ash123",17);assert(k.cutscenes&&k.login==2);}
+ assert(!parse_policy("K5|1|0|0|2",10).cutscenes);
+ {const auto k=parse_policy("K4|1|0|1|0",10);assert(k.cutscenes&&k.friend_egg&&!k.login);}
+ for(const char *bad:{"K4|1|1|1","K4|1|1|1|3","K4|1|1|1|11"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).login);
  for(const char *bad:{"K3|1|1","K3|1|1|2","K3|1|1|1|","K3|1|11"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).cutscenes&&!parse_policy(bad,uint32_t(std::strlen(bad))).friend_egg);
  Obj inv,egg,tab,content,page_transform,selected,other,hatch_state,inventory_service;int inventory_type;
  auto wire_inventory=[&](bool automatic=true){

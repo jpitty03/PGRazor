@@ -6,6 +6,7 @@
 
 - PokéStop Spin Manager tracks spins over a rolling 24 hours (default limit 1,200). In Automation, choose cooldown activities and set per-ball reserves for Catch Priority when the bag fills. Use the map badge to start or stop Autopilot.
 
+- **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too: terms accepted (without email news), a look and a starter picked, and the trainer name set from an optional `trainerName` column, or a generated one when it is missing or taken. The game's contacts and Mega Evolution prompts are turned off for those accounts.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
@@ -14,6 +15,7 @@
 
 ### Improvements & fixes
 
+- Skip cutscenes: taps through the professor's dialogue boxes.
 - Manual gym disc spins now count toward the cooldown.
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.
@@ -22,6 +24,8 @@
 - Log export saves the whole run, not just its newest 1 MB segment.
 - Settings export and import now include the research task list, so imported research picks show up without seeing each task again.
 - Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
+- **Send & Open Gifts:** checks several friends at once and no longer pauses after a friend it skips, so long friend lists go much faster. Friends who still have your unopened gift are shown as one running count instead of a line each. A request the game doesn't answer now skips that one gift instead of ending the batch. It also no longer skips friends who can be sent a gift: the game's own record wrongly marked many of them as still holding yours.
+- **Skip cutscenes:** the friend level-up screen should no longer flash on screen while it is being closed (not yet confirmed on a live level-up).
 
 ## v0.3.26
 

@@ -248,7 +248,7 @@ export const featureGuides = [
     notes: [
       'Autopilot starts off and stops when the app leaves the foreground. A manual wild encounter pauses it.',
       'It attempts loaded, visible wild Pokémon plus Pokémon attracted by your incense; the game still decides encounter eligibility and a declined encounter is skipped.',
-      'Stop on cooldown (estimated) switches it off for the estimated wait. Auto off/on triggers hold it off once your encounters, catches or PokéStops spun over the last hour, 24 hours or 7 days reach a number you set, and let it run again when they drop.',
+      'Stop on cooldown (estimated) switches it off for the estimated wait. Auto on/off triggers hold it off once your encounters, catches or PokéStops spun over the last hour, 24 hours or 7 days reach a number you set, and let it run again when they drop.',
       'Optional Auto-spin Gym discs spins loaded gyms of any team within 80 m, checking bag space and each disc cooldown.',
       'Premium rules take priority over candy rules. Empty selected stock falls back to available regular balls or skips the berry; Master Balls are never used.',
       'Turn off Autopilot status to hide the label under the button; it still appears while Autopilot is paused, for example by a cooldown.',

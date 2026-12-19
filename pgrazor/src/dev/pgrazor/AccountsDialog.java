@@ -79,6 +79,15 @@ final class AccountsDialog {
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
             String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,()->syncLocation.setChecked(!checked));});
         Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());body.addView(add);
+        Button importCsv=new Button(ui);importCsv.setText("Import PTC accounts (CSV)");importCsv.setEnabled(AccountProfiles.canSwitch());body.addView(importCsv);
+        importCsv.setOnClickListener(v->{
+            if(PtcImport.running()){PtcImport.stop();return;}
+            CheckBox setup=new CheckBox(ui);setup.setText("Set up new accounts");
+            TextView note=new TextView(ui);note.setText("Accepts the game's terms, picks a look and a starter, and sets the trainer name (the trainerName column, or a generated one).");
+            LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);int optionPad=Theme.dp(ui,20);options.setPadding(optionPad,0,optionPad,0);options.addView(setup);options.addView(note);
+            new AlertDialog.Builder(ui).setTitle("Import PTC accounts").setMessage("Pick a CSV file with a username,password header. Each account is signed in once, then the game returns to this account.")
+                .setView(options).setNegativeButton("Cancel",null).setPositiveButton("Pick file",(d,w)->PtcImport.pick(activity,setup.isChecked())).show();
+        });
         Button reset=new Button(ui);reset.setText("Reset sign-in choices");body.addView(reset);
         reset.setOnClickListener(v->new AlertDialog.Builder(ui).setTitle("Reset sign-in choices?")
             .setMessage("The game will restart and ask for your date of birth again. Enter your own date of birth to see the sign-in methods available to you.")
@@ -88,7 +97,8 @@ final class AccountsDialog {
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){
             if(!dialog.isShowing())return;
-            status.setText(AccountProfiles.status());
+            status.setText(PtcImport.running()?PtcImport.status():AccountProfiles.status());
+            importCsv.setText(PtcImport.running()?"Stop import":"Import PTC accounts (CSV)");importCsv.setEnabled(PtcImport.running()||AccountProfiles.canSwitch());
             boolean enabled=AccountProfiles.canSwitch();add.setEnabled(enabled);global.setEnabled(enabled);syncLocation.setEnabled(enabled);
             reset.setEnabled(AccountProfiles.canResetSignIn());reset.setVisibility(enabled?android.view.View.GONE:android.view.View.VISIBLE);
             for(Button button:switches)button.setEnabled(enabled);
