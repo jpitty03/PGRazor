@@ -11,6 +11,7 @@
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on.
 - **Hide the 3D world** (Display & Performance > Battery usage): stops drawing the map and everything on it, leaving only menus, for unattended runs.
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
+- **Search by map link** (Map): Paste a map link or coordinates in World Map search, or find a saved place by name.
 
 ### Improvements & fixes
 
