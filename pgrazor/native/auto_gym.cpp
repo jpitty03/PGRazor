@@ -192,7 +192,7 @@ struct Session {
  bool vgp_closed=false;int64_t arrive_ms=0,close_ms=0;
  Gym target;Kind kind=Kind::Skip;int taps=0,presses=0;
  // The battle at the current gym: Battle presses, whether a repeat session took it, rounds seen.
- int starts=0,restarts=0,rounds=0,refusals_in_row=0;bool battled=false,repeat_armed=false;uint64_t repeat_sessions=0;
+ int starts=0,restarts=0,rounds=0,completed_rounds=0,refusals_in_row=0;bool battled=false,repeat_armed=false;uint64_t repeat_sessions=0;
  int64_t battle_ms=0,blocked_ms=0,gym_ms=0;
  Why why=Why::Failed;std::string leave_message;
  int64_t deploy_from=0,deploy_started=0,no_defender_until=0,lockout_end=0,winner_lock=0;bool won=false;
@@ -216,6 +216,7 @@ std::string quote(const std::string &s){std::string o="\"";for(unsigned char c:s
 void status(const char *phase,const std::string &message,const std::string &extra=""){
  if(!session.command.token)return;
  emit("{\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+
+      ",\"completedRounds\":"+std::to_string(session.completed_rounds)+
       ",\"defeated\":"+std::to_string(session.tally.defeated)+",\"deployed\":"+std::to_string(session.tally.deployed)+extra+"}");
  session.phase=phase;session.message=message;session.last_heartbeat=clock_ms();
 }
@@ -245,7 +246,7 @@ void next(int64_t now,const std::string &why){
   finish("done",why.empty()?"Selected gym finished":why);return;
  }
  session.target=Gym{};session.kind=Kind::Skip;
- session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
+ session.starts=session.restarts=session.completed_rounds=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
  session.deploy_from=session.deploy_started=session.lockout_end=session.winner_lock=0;session.won=false;pgr_gym_battle_won("");session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  enter(Stage::Settle,now);if(!why.empty())status("scanning",why);
 }
@@ -474,7 +475,7 @@ void step_scan(const Permission &p,int64_t now){
  }
  session.returned_to_anchor=false;
  session.target=found[size_t(pick)];session.kind=kind;session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
- session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;
+ session.starts=session.restarts=session.completed_rounds=session.rounds=0;session.battled=session.repeat_armed=false;
  diag("target",std::string(kind==Kind::Battle?"battle ":"fill ")+session.target.fort_id+(session.target.neutral?" (neutral)":"")+
       (session.target.raid_battle_ms>wall?" (egg)":"")+", slots "+std::to_string(session.target.slots));
  const double d=distance_m(p.lat,p.lon,session.target.lat,session.target.lon);
@@ -629,8 +630,11 @@ void step_battle(const Permission &p,int64_t now){
  if(raid_boss_active(session.target,wall)){raid_took(now,session.target.raid_end_ms);return;}  // the egg hatched
  PgrGymRepeatSample s{};const bool rep=repeat_sample(s);
  if(rep&&!session.repeat_armed&&s.sessions>session.repeat_sessions&&now-session.battle_ms<30000){
-  session.repeat_armed=true;diag("repeat","Battle until defeated took the battle");
+  session.rounds=0;session.repeat_armed=true;diag("repeat","Battle until defeated took the battle");
  }
+ // Repeat counters restart after healing. Count only new results, including the final sample.
+ if(rep&&session.repeat_armed&&int(s.rounds)>session.rounds)
+  session.completed_rounds+=int(s.rounds)-session.rounds;
  if(rep&&session.repeat_armed&&repeat_running(s)){
   const int rounds=int(s.rounds);
   if(rounds!=session.rounds||session.message.rfind("Battling",0)!=0){
@@ -647,6 +651,7 @@ void step_battle(const Permission &p,int64_t now){
   switch(round_from_repeat_end(s.last_end)){
    case Round::Raid:raid_took(now,session.target.raid_end_ms);return;
    case Round::Loss:
+    ++session.completed_rounds;
     // A lost round: heal and go again at the same gym; kMaxLossesInRow in a row ends the session.
     if(session.stop_requested){begin_leave(now,Why::Stop,"Stopping");return;}
     on_loss(session.tally);

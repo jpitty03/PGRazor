@@ -27,7 +27,7 @@ public final class AutoGym {
     private static MotionEngine.RouteSnapshot interruptedWalk;
     private static boolean resumePending;
     static boolean selectedActive(){synchronized(LOCK){return !targetId.isEmpty()&&(running||stopping||resumePending);}}
-    private static int defeated,deployed;
+    private static int defeated,deployed,completedRounds=-1;
     public static AutoGymPreferences preferences(){synchronized(LOCK){return preferences.copy();}}
     public static void configure(AutoGymPreferences value){
         AutoGymPreferences copy=value.copy();copy.validate();
@@ -42,6 +42,9 @@ public final class AutoGym {
     public static boolean feeds(){synchronized(LOCK){return running&&session!=null&&session.feed;}}
     /** VGP+ stays off for a teleporting session; a walking one may catch and spin between gyms. */
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk||!targetId.isEmpty());}}
+    static int completedRounds(){synchronized(LOCK){
+        return running||stopping?completedRounds:-1;
+    }}
     static String battleProgress(){synchronized(LOCK){
         if((!running&&!stopping)||session==null)return "";
         // A single-gym dispatch can carry a longer plan in its session status.
@@ -77,7 +80,7 @@ public final class AutoGym {
             if(interruptedWalk!=null&&!Control.engine.stopRoute(interruptedWalk.generation))
                 throw new IllegalStateException("The walk changed. Try again.");
             targetId=id;
-            session=copy.copy();token++;defeated=deployed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for gyms";}
+            session=copy.copy();token++;defeated=deployed=0;completedRounds=-1;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for gyms";}
         Control.event("auto-gym-session","Started; within "+AutoGymPreferences.radiusSummary(value.radiusM)+(value.walk?"; walking":"; teleporting")
             +(value.deploy?"; placing defenders":"")+(value.maxGyms>0?"; up to "+value.maxGyms+" gyms":""));
     }
@@ -129,6 +132,7 @@ public final class AutoGym {
                     if(serial<=0||!Double.isFinite(lat)||!Double.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)
                         throw new IllegalArgumentException("Invalid travel");
                 }
+                completedRounds=event.optInt("completedRounds",-1);
                 message=event.optString("message",message);
                 defeated=Math.max(defeated,event.optInt("defeated",defeated));
                 deployed=Math.max(deployed,event.optInt("deployed",deployed));
