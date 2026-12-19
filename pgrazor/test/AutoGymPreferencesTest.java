@@ -15,6 +15,15 @@ public final class AutoGymPreferencesTest {
     }
 
     public static void main(String[] args) {
+        AutoGymPreferences unit = new AutoGymPreferences();
+        unit.maxGyms = 1;
+        unit.priorWins = 2;
+        unit.priorPlacements = 1;
+        unit.cycleLimit = 5;
+        eq("Gyms won: 3 / 5 · Defenders: 2 placed", unit.copy().cycleProgress(1, 1));
+        eq(1, unit.copy().maxGyms);
+        unit.deploy = false;
+        eq("Gyms won: 2 / 5 · Defenders: off", unit.cycleProgress(0, 0));
         AutoGymPreferences p = new AutoGymPreferences();
         eq(1000, p.radiusM); eq(0, p.maxGyms); eq(true, p.walk); eq(true, p.deploy);
         p.validate();

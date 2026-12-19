@@ -31,9 +31,20 @@ public final class AutoGymPreferences {
     }
     public static String radiusSummary(int m) { return m >= 1000 ? (m / 1000) + " km" : m + " m"; }
 
+    // Transient progress for a one-gym dispatch. Never saved to account settings.
+    int priorWins, priorPlacements, cycleLimit = -1;
+
+    String cycleProgress(int wins, int placements) {
+        return "Gyms won: " + (priorWins + wins) + (cycleLimit > 0 ? " / " + cycleLimit : " (no limit)")
+            + " · Defenders: " + (deploy ? (priorPlacements + placements) + " placed" : "off");
+    }
+
     public synchronized AutoGymPreferences copy() {
         AutoGymPreferences c = new AutoGymPreferences();
         c.radiusM = radiusM; c.maxGyms = maxGyms; c.walk = walk; c.deploy = deploy; c.feed = feed;
+        c.priorWins = priorWins;
+        c.priorPlacements = priorPlacements;
+        c.cycleLimit = cycleLimit;
         return c;
     }
 
