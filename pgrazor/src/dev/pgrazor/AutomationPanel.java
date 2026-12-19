@@ -65,6 +65,8 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
         category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
+        task(ui, group, holder, recolor, "auto-gym-feed.png", false, "My gym defenders", "Time in gym and coins",
+            false, () -> DefenderPanel.show(activity));
         task(ui, group, holder, recolor, "auto-gym-feed.png", false, "Remote Gym Feeding", "Feeds the gyms you defend with surplus berries",
             OneShotAutomation.remoteFeedRunning(), () -> showRemoteFeed(activity));
         task(ui, group, holder, recolor, "auto-gifts.png", false, "Send & Open Gifts", "Sends gifts to friends, then opens the ones you received",
