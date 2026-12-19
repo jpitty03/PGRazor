@@ -248,6 +248,7 @@ public final class RoadRouter {
             synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
             return Result.road(capped);
         }
+        if (points != null && failure == null) failure = new RouteFailure("no road route", false);
         boolean cancelledBefore = isCancelled(cancelled) || (failure != null && "cancelled".equals(failure.reason));
         if (!cancelledBefore) {
             synchronized (cache) {
@@ -265,12 +266,14 @@ public final class RoadRouter {
                 synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
                 return Result.road(capped);
             }
+            if (bisected != null && failure == null) failure = new RouteFailure("no road route", false);
         }
         return Result.straightFallback(toLat, toLon, failure != null ? failure.reason : "network unavailable");
     }
 
     private List<double[]> runLadder(double fromLat, double fromLon, double toLat, double toLon,
                                      long deadline, CancelProbe cancelled) throws RouteFailure {
+        double directMeters = haversineMeters(fromLat, fromLon, toLat, toLon);
         double aLat = fromLat, aLon = fromLon, bLat = toLat, bLon = toLon;
         boolean snapped = false;
         RouteFailure last = null;
@@ -287,7 +290,9 @@ public final class RoadRouter {
                 if (isCoolingDown(base)) continue;
 
                 try {
-                    return requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                    List<double[]> candidate = requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                    if (acceptsRoad(candidate, fromLat, fromLon, toLat, toLon, directMeters)) return candidate;
+                    throw new RouteFailure("no road route", false);
                 } catch (RouteFailure err) {
                     last = err;
                     if (isCancelled(cancelled)) throw err;
@@ -303,7 +308,9 @@ public final class RoadRouter {
                         bLat = snapB[0]; bLon = snapB[1];
                         if (moved) {
                             try {
-                                return requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                                List<double[]> retried = requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                                if (acceptsRoad(retried, fromLat, fromLon, toLat, toLon, directMeters)) return retried;
+                                throw new RouteFailure("no road route", false);
                             } catch (RouteFailure retryErr) {
                                 last = retryErr;
                                 if (isCancelled(cancelled)) throw retryErr;

@@ -292,7 +292,28 @@ public final class RoadRouterTest {
             return new RoadRouter.Response(200, routeJson(new double[][]{{0.0, 0.0055}, {0.0, 0.01}}));
         }, now::get, fastSleep(now));
         RoadRouter.Result cumSnapRes = cumSnap.resolve(0.0, 0.0, 0.0, 0.01);
-        check(!cumSnapRes.viaRoads, "Cumulative >500m snap from original origin falls back to straight line");
+        check(!cumSnapRes.viaRoads && "no road route".equals(cumSnapRes.failureReason),
+            "Cumulative >500m snap from original origin falls back to straight line");
+
+        // 15. Cumulative >500m snap on an early profile does not abort trying fallback backend.
+        RoadRouter snapFallback = new RoadRouter(url -> {
+            if (url.contains("/nearest/v1/foot/0.000000,0.000000")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.0036,0.0],\"distance\":400}]}");
+            }
+            if (url.contains("/nearest/v1/foot/")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.01,0.0],\"distance\":0}]}");
+            }
+            if (url.contains("/routed-foot/")) {
+                return new RoadRouter.Response(400, "{\"code\":\"NoSegment\"}");
+            }
+            if (url.contains("routing.openstreetmap.de/routed-")) {
+                return new RoadRouter.Response(200, routeJson(new double[][]{{0.0, 0.0055}, {0.0, 0.01}}));
+            }
+            return new RoadRouter.Response(200, routeJson(new double[][]{{0.0, 0.0}, {0.0, 0.01}}));
+        }, now::get, fastSleep(now));
+        RoadRouter.Result snapFallbackRes = snapFallback.resolve(0.0, 0.0, 0.0, 0.01);
+        check(snapFallbackRes.viaRoads && snapFallbackRes.waypoints[0][1] == 0.0,
+            "Rejected cumulative snap continues ladder to valid fallback backend");
 
         System.out.println("PASS: RoadRouter OSRM ladder, cooldown, snap, bisection, fallback, decimation, cache, and cancellation");
     }
