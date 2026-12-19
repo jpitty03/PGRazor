@@ -20,7 +20,12 @@ public final class UiViewportPolicyTest {
                 float x=UiViewportPolicy.clamp(position,left,right,fw),y=UiViewportPolicy.clamp(position,top,bottom,fh);
                 if(x<left||x+fw>right||y<top||y+fh>bottom)throw new AssertionError("cutout/bars clamp");
             }
-            int mw=UiViewportPolicy.menuExtent(Math.round(190*density),aw,requested);
+            int mw=UiViewportPolicy.menuExtent(Math.round(244*density),aw,requested);
+            int inside=mw-2*Math.round(6*density),cell=Math.round(52*density);
+            int cols=UiViewportPolicy.menuColumns(inside,cell,false);
+            if(cols<1||cols>4||cols>1&&cols*cell>inside||cols<4&&(cols+1)*cell<=inside)
+                throw new AssertionError("grid touch targets");
+            if(UiViewportPolicy.menuColumns(inside,cell,true)!=1)throw new AssertionError("labeled list");
             int mh=UiViewportPolicy.menuExtent(Math.round(12*48*density*font),ah,requested);
             if(Math.round(mw*requested)>aw||Math.round(mh*requested)>ah)throw new AssertionError("menu viewport overflow");
             // Restoring a normalized drag position after rotation keeps the control reachable.

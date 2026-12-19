@@ -36,6 +36,9 @@ public final class ControlWildEventTest {
         SmartCatchSettings.read(new java.util.Properties());
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
+        check(!Control.quickMenuLabels());
+        Control.setQuickMenuLabels(true);check(Control.quickMenuLabels());
+        Control.setQuickMenuLabels(false);check(!Control.quickMenuLabels());
         Control.setQuickMenuVisible(8192,true);check(Control.quickMenuHidden()==16385);
         Control.setQuickMenuVisible(524288,false);check(Control.quickMenuHidden()==16385);
         Control.setQuickMenuVisible(262144,false);check(Control.quickMenuHidden()==278529);Control.setQuickMenuVisible(262144,true);
