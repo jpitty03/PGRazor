@@ -16,7 +16,7 @@ public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
     private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
-    /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
+    /** Auto on/off state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
     private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
@@ -176,7 +176,7 @@ public final class SmartCatchSettings {
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
         TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so Autopilot can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];

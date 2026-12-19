@@ -42,7 +42,7 @@ Paths below are relative to `pgrazor/`.
 | GPS | `GameLocationDelivery.java`, `GameLocationPermissions.java`, `NativeLocationGetters.java` and `art/`: compiled location delivery and ART getter hooks |
 | Native contracts and coordination | `native/`: metadata validation, hook ownership, rooted managed state, catch/spin coordination, animation and presentation |
 | Native feature state | Native hosts: Routes60, shared61, quickball62, encounter63, camera64, inventory65, combat66, spin67, account68, interaction69, manager70 and spawn71; catch-wait58 |
-| Packaging | `build.py`, `native_build.py`, `art_build.py`, `dex_bridges.py`, `nonroot.py`, `release_apk.py`: compiled controls, native/ART libraries, DEX rewriting and signed APK |
+| Packaging | `build.py`, `native_build.py`, `art_build.py`, `dex_bridges.py`, `nonroot.py`, `release_apk.py`: compiled controls, native/ART libraries, DEX rewriting (14 exact Java methods, including the game's web sign-in `WebAuthRunner.startFlow` for imported PTC logins) and signed APK |
 
 `diagnostics/` and the remaining script composer serve explicitly selected research builds. Retired production JavaScript factories and transitional adapters do not define production ownership.
 

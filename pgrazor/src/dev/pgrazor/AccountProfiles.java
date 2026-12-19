@@ -50,6 +50,8 @@ final class AccountProfiles {
             // A switch still queued here was never applied by the restart step. Counts only: no id or label.
             boolean unapplied=!store.pendingId().isEmpty();
             store.cancelPending();
+            // The PTC sign-in page fills in an imported login for this profile; its vault read stays off this thread.
+            PtcImport.startup(app,store);
             diag("account-storage","opened profiles="+store.list().size()+" namespace="+("default".equals(startupId)?"default":"profile")+" unappliedSwitch="+unapplied);
         }
         catch(Exception error) { message="Account data could not be opened. Existing data has been kept."; diag("account-storage","unavailable; existing data kept"); }
@@ -62,6 +64,8 @@ final class AccountProfiles {
     static String[] commandSnapshot(){return commands.snapshot();}
     static String status(){return message;}
     static String currentId(){return startupId;}
+    /** The signed-in account is known to be this session's profile. */
+    static boolean verified(){return verified;}
     static boolean matchesAutomationIdentity(String id){return verified&&!switching&&!restarting&&id!=null&&id.equals(observed);}
     static AccountProfileStore store(){return store;}
     static boolean canSwitch(){return store!=null&&available&&verified&&!switching&&!restarting&&!deleting;}
@@ -252,6 +256,27 @@ final class AccountProfiles {
             }catch(Exception error){logoutFailed();}
         });
     }
+    /**
+     * Leaves an imported PTC profile that never became verified (a new account with no trainer yet, or a
+     * sign-in that did not finish) for another profile. Its sign-in is saved by the restart step when
+     * there is one. Main thread.
+     */
+    static void leaveUnverified(String id){
+        if(store==null||!available||verified||switching||restarting||deleting||id==null||id.equals(startupId)||store.get(id)==null)return;
+        // Only a profile that has never been tied to a trainer: a verified one's saved sign-in is never replaced this way.
+        if(!PtcImport.leavable(store,startupId))return;
+        switching=true;generation++;message="Switching account...";diag("account-command","leaving an unverified imported account");
+        try{Control.quiesceAccounts();}catch(IOException ignored){}
+        io.execute(()->{
+            try{flush();store.prepareSwitch(id);main.post(()->restart(true));}
+            catch(Exception error){main.post(()->{switching=false;diag("account-command","could not leave the imported account");});}
+        });
+    }
+    /** Restarts the game on the same, not yet signed-in, imported profile (to try its sign-in another way). Main thread. */
+    static void restartSignIn(){
+        if(store==null||!available||verified||switching||restarting||deleting||!PtcImport.imported(startupId))return;
+        diag("account-command","restarting to retry an imported account's sign-in");restart();
+    }
     static void logoutFailed(){main.post(()->{
         commands.clear(); observed="";
         io.execute(()->{
@@ -300,6 +325,8 @@ final class AccountProfiles {
                     previousLocation=own.isFile()?java.nio.file.Files.readAllBytes(own.toPath()):null;
                     Control.retargetState(own);movedLocation=true;
                 }
+                // The login goes first: a failed delete then leaves a profile without one, never a login without a profile.
+                PtcImport.forgetDeleted(id);
                 AccountSessions.deleteProfile(context,store,id);
                 final boolean kept=movedSettings||movedLocation;
                 main.post(()->{deleting=false;message=store.selected().label;diag("account-command","account removed"+(kept?"; current account is main with shared data in use":""));removed.run();});
