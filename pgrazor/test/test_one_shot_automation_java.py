@@ -14,6 +14,7 @@ STUBS = {
     "dev/pgrazor/AutoRaid.java": "package dev.pgrazor; public class AutoRaid {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoRocket.java": "package dev.pgrazor; public class AutoRocket {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
+    "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies {public static boolean running(){return false;}}",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
@@ -39,6 +40,8 @@ public class JSONObject {
  public String optString(String key,String fallback){return values.getOrDefault(key,fallback);}
 }''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
+    'dev/pgrazor/Friends.java': 'package dev.pgrazor; public class Friends {public static boolean active;public static boolean running(){return active;}}',
+    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public class Trade {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/GymAutomationSettings.java': 'package dev.pgrazor; public class GymAutomationSettings {public static boolean active;public static boolean running(){return active;}}',
     'dev/pgrazor/SmartCatchSettings.java': 'package dev.pgrazor; public class SmartCatchSettings {public static boolean active;public static boolean gymSpinActive(){return active;}}',
     'dev/pgrazor/Control.java': '''package dev.pgrazor;
@@ -50,6 +53,8 @@ public class Control {
  public static boolean desiredEnabled(){return true;}
  public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
  public static boolean giftsAllowed(){return ready;}
+ static String giftsDiagnostic(){return "";}
+ public static void event(String kind,String detail){}
  public static boolean gameRoutesRunning(){return gameRoute;}
  public static boolean automationPlanning(){return planning;}
  public static double currentLatitude(){return engine.latitude;}

@@ -9,10 +9,11 @@
 // and the Mega choice). No game calls.
 namespace pgr_dailies {
 // Steps run by the native controller. Gifts and the Route are Java-side reuses of existing features.
-enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6};
-// Buddy options (bits).
-enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8};
-struct Command {uint64_t token=0;int step=0;unsigned options=0;double latitude=0,longitude=0;};
+enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6,INCENSE=7};
+// Buddy options (bits). CYCLE: after the current buddy, swap through the Pokemon with the command's tag.
+enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8,CYCLE=16};
+constexpr size_t kMaxTagBytes=64;
+struct Command {uint64_t token=0;int step=0;unsigned options=0;double latitude=0,longitude=0;std::string tag;};
 inline bool number(const char *s,size_t n,uint64_t max,uint64_t &out){
  if(n==0||n>20)return false;uint64_t v=0;
  for(size_t i=0;i<n;++i){if(s[i]<'0'||s[i]>'9')return false;const uint64_t d=uint64_t(s[i]-'0');if(d>max||v>(max-d)/10)return false;v=v*10+d;}
@@ -24,21 +25,62 @@ inline bool coordinate(const char *s,size_t n,double limit,double &out){
  char *end=nullptr;const double v=std::strtod(buf,&end);
  if(end!=buf+n||!std::isfinite(v)||std::fabs(v)>limit)return false;out=v;return true;
 }
-// "D1|token|step|options|latitude|longitude"
+// "D1|token|step|options|latitude|longitude", and "|tag" after it for a Buddy step with CYCLE (only then).
+// The tag is UTF-8 without '|' or control characters, as Java's GymAutomationPreferences.normalizedTag keeps it.
+inline bool tag_text(const char *s,size_t n){
+ if(n==0||n>kMaxTagBytes)return false;
+ for(size_t i=0;i<n;++i){const unsigned char c=static_cast<unsigned char>(s[i]);if(c<32||c==127||c=='|')return false;}
+ return true;
+}
 inline bool parse(const char *s,size_t n,Command &out){
- out=Command{};if(!s||n<12||n>120||std::memcmp(s,"D1|",3))return false;
- const char *part[5];size_t len[5];size_t at=3;
- for(int i=0;i<5;++i){
+ out=Command{};if(!s||n<12||n>200||std::memcmp(s,"D1|",3))return false;
+ const char *part[6];size_t len[6];size_t at=3;int parts=0;
+ for(int i=0;i<6;++i){
   size_t end=at;while(end<n&&s[end]!='|')++end;
-  if((i<4&&end==n)||(i==4&&end!=n))return false;
-  part[i]=s+at;len[i]=end-at;at=end+1;
+  if(i<4&&end==n)return false;
+  part[i]=s+at;len[i]=end-at;parts=i+1;
+  if(end==n)break;
+  at=end+1;
+  if(i==5)return false;  // a seventh part
  }
+ if(parts<5)return false;
  Command c;uint64_t step=0,options=0;
  if(!number(part[0],len[0],UINT64_MAX,c.token)||!c.token)return false;
- if(!number(part[1],len[1],LEADER,step)||step<BOX)return false;
+ if(!number(part[1],len[1],INCENSE,step)||step<BOX)return false;
  if(!number(part[2],len[2],255,options))return false;
  if(!coordinate(part[3],len[3],90,c.latitude)||!coordinate(part[4],len[4],180,c.longitude))return false;
- c.step=int(step);c.options=unsigned(options);out=c;return true;
+ c.step=int(step);c.options=unsigned(options);
+ const bool cycle=c.step==BUDDY&&(c.options&CYCLE);
+ if(cycle!=(parts==6))return false;
+ if(cycle){if(!tag_text(part[5],len[5]))return false;c.tag.assign(part[5],len[5]);}
+ out=c;return true;
+}
+// A tag as the game's tags compare here: no leading '#', ASCII letters in lower case.
+inline std::string normalized_tag(std::string tag){
+ if(!tag.empty()&&tag[0]=='#')tag.erase(0,1);
+ for(char &c:tag)if(c>='A'&&c<='Z')c=char(c-'A'+'a');
+ return tag;
+}
+
+// Buddy cycle: at most this many buddy swaps a run, the swap back to the first buddy included.
+constexpr int kMaxBuddySwaps=20;
+// swaps_left: the game's own count for today (BuddyPokemonService.BuddySwapsLeft); negative when unread.
+inline int swap_budget(int swaps_left){return swaps_left<0?kMaxBuddySwaps:swaps_left<kMaxBuddySwaps?swaps_left:kMaxBuddySwaps;}
+// The tagged Pokemon to visit after the current buddy, in tag order: no repeats, not the current buddy.
+inline std::vector<uint64_t> buddy_order(uint64_t current,const std::vector<uint64_t> &tagged){
+ std::vector<uint64_t> out;
+ for(uint64_t id:tagged){
+  if(!id||id==current)continue;
+  bool seen=false;for(uint64_t o:out)seen=seen||o==id;
+  if(!seen)out.push_back(id);
+ }
+ return out;
+}
+// How many of them fit in the budget. A current buddy needs one swap kept back to return to it.
+inline size_t buddies_to_visit(bool has_current,size_t others,int budget){
+ const int room=has_current?budget-1:budget;
+ if(room<=0||others==0)return 0;
+ return others<size_t(room)?others:size_t(room);
 }
 
 // A shop item may be claimed only when every one of these holds; anything else is never bought.

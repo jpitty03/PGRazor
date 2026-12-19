@@ -43,6 +43,7 @@ final class RootStatus {
     boolean managerSupported;             // Magisk >= 27000, or KernelSU/APatch present
     int magiskVersion;
 
+    boolean zygiskActive;
     String zygiskLabel = "Unknown";
 
     String moduleLabel = "Not installed";
@@ -114,8 +115,10 @@ final class RootStatus {
         String module = values.get("ZYGMOD");
         String magiskSetting = values.get("ZYGISK");
         if (module != null) {
+            zygiskActive = true;
             zygiskLabel = "Configured (" + module + ")";
         } else if (magiskSetting != null && magiskSetting.contains("value=1")) {
+            zygiskActive = true;
             zygiskLabel = "Enabled";
         } else if (values.containsKey("ZYGDISABLED")) {
             zygiskLabel = "Provider disabled or pending removal";
@@ -160,6 +163,12 @@ final class RootStatus {
 
     /** A PGRazor module is already installed, so Install module is an update. */
     boolean moduleInstalled() { return module != null && module.installed; }
+
+    boolean moduleActive() { return module != null && module.isActive(); }
+
+    boolean gameSupported() {
+        return gameInstalled && gameCertTrusted && gameVersionMatch;
+    }
 
     /**
      * May the live module be switched on/off right now? Requires root, a live install carrying the
@@ -258,14 +267,14 @@ final class RootStatus {
         return RootShell.run("svc power reboot || reboot", 15000);
     }
 
-    String describe() {
-        StringBuilder text = new StringBuilder();
-        text.append("Root access: ").append(rooted ? "granted" : "not granted").append('\n');
-        text.append("Root manager: ").append(managerLabel).append('\n');
-        text.append("Zygisk: ").append(zygiskLabel).append('\n');
-        text.append("PGRazor module: ").append(moduleLabel).append('\n');
-        text.append("Pokémon GO: ").append(describeGame());
-        return text.toString();
+    interface StatusRow { void row(String label, String value, boolean ok); }
+
+    void describe(StatusRow out) {
+        out.row("Root access: ", rooted ? "granted" : "not granted", rooted);
+        out.row("Root manager: ", managerLabel, managerSupported);
+        out.row("Zygisk: ", zygiskLabel, zygiskActive);
+        out.row("PGRazor module: ", moduleLabel, moduleActive());
+        out.row("Pokémon GO: ", describeGame(), gameSupported());
     }
 
     private String describeGame() {

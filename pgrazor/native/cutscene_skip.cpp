@@ -45,6 +45,8 @@ bool ready=false,busy=false,tried=false;
 std::atomic<bool> enabled{false},faulted{false};
 std::atomic<bool> egg_inventory_enabled{false};
 std::atomic<bool> friend_egg_enabled{false};
+// An imported PTC account is waiting to sign in: tap the game's sign-in screens through to PTC.
+std::atomic<int> login_mode{0};  // 0 off, 1 as a returning player, 2 as a new player
 std::atomic<uint64_t> owner{0},last_tick{0};
 std::atomic<void*> original[K_COUNT]{};
 void *promise_class=nullptr,*promise_ctor=nullptr,*promise_complete=nullptr;
@@ -168,22 +170,39 @@ PendingPopup pending_popups[kPendingPopups]={};int pending_popup_count=0;
 // Giovanni's lines after a Shadow raid open IncidentInvasionDialogGui straight from the raid results
 // (not through IncidentInvasionDialogState, whose bypass covers the grunts), and left Auto-Raid
 // waiting on its rewards screen (MuMu, 2026-11-28).
-struct TapKind{const char *ns,*name,*tap,*event;void *klass,*method;};
-TapKind tap_kinds[]={{"Niantic.Holoholo.Incident","IncidentInvasionDialogGui","ClickedToContinue","leader-dialogue",nullptr,nullptr}};
+// login: one of the sign-in screens, tapped once and only while an imported PTC account signs in.
+uint32_t dialogue_taps=0;
+struct TapKind{const char *ns,*name,*tap,*event;int login;void *klass,*method;};  // login: 0 no, 1 returning only, 2 new only, 3 either
+TapKind tap_kinds[]={{"Niantic.Holoholo.Incident","IncidentInvasionDialogGui","ClickedToContinue","leader-dialogue",0,nullptr,nullptr},
+ // The professor's (and other characters') speech boxes: new accounts get one every few levels, and
+ // each stops whatever is running until it is tapped away. ConvoTap is the box's own tap handler.
+ {"Niantic.Holoholo.UI.Conversations","ConversationLayoutGui","ConvoTap","dialogue",0,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","AccountChoiceGuiController","ClickExistingPlayer","login-returning",1,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","AccountChoiceGuiController","ClickNewPlayer","login-new",2,nullptr,nullptr},
+ {"Niantic.Holoholo.Login","LoginChoiceGuiController","ClickPtcOAuth","login-ptc",3,nullptr,nullptr}};
+// The game's plain message box; one opening while an imported account signs in is reported (a refused sign-in).
+void *modal_class=nullptr;
 constexpr int kTapKinds=int(sizeof(tap_kinds)/sizeof(tap_kinds[0]));
 struct PendingTap{uintptr_t handle;int kind;uint64_t since,next;int taps;};
 constexpr int kPendingTaps=4;constexpr uint64_t kTapStepMs=400,kTapWatchMs=60000;constexpr int kMaxTaps=120;
 PendingTap pending_taps[kPendingTaps]={};int pending_tap_count=0;
 // The friend level-up screen ("You and X are now Great Friends!"):
 //  - "Use a Lucky Egg on Ultra and Best Friends" on: at Ultra (FriendshipLevel3) or higher, when the
-//    screen offers the egg and one is in the bag, its own UseLuckyEggClicked uses it (the XP it then
-//    awards is doubled). The bag is checked first because with no egg that handler opens the shop.
+//    screen offers the egg and one is in the bag, its own UseLuckyEggClicked is pressed. The bag is
+//    checked first because with no egg that handler opens the shop. On 0.441.1 the handler only opens
+//    the Lucky Egg's Use screen (PlayerBuffSelectionGuiController), so its PressUse is pressed as soon
+//    as it opens: left alone it sat over the game and no egg was used (user log, 2026-12-11: XP not
+//    doubled, egg count unchanged). The level is the notification's milestone
+//    (IFriendshipMilestoneRewardNotificationData.get_MilestoneRewardProto().FriendshipMilestone); the
+//    screen's own Int32 field is the XP reward, which let Great Friends use an egg too.
 //  - Skip cutscenes on, or an egg was just used: the screen is then closed through its own EndLevelUpFlow,
 //    which is what its back button runs: it hands the friendship XP to the XP award display and
 //    dismisses the screen. With Skip cutscenes off and no egg used, it is left for the player.
 void *friend_class=nullptr,*friend_end=nullptr,*friend_egg=nullptr,*egg_visible=nullptr,*friend_use_egg=nullptr;
-void *friend_level=nullptr,*friend_bag=nullptr;int32_t friend_ultra=-1;
-uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false;
+void *friend_note=nullptr,*friend_note_proto=nullptr,*friend_milestone=nullptr,*friend_bag=nullptr;int32_t friend_ultra=-1;
+void *buff_class=nullptr,*buff_use=nullptr;  // the Lucky Egg's Use screen and its Use button
+uintptr_t pending_friend=0;uint64_t pending_friend_since=0;bool pending_friend_ended=false,pending_friend_egg=false,pending_friend_hidden=false;
+uintptr_t pending_buff=0;bool pending_buff_pressed=false;int32_t friend_eggs_before=-1;
 constexpr uint64_t kFriendSettleMs=1200,kFriendWatchMs=20000,kFriendEggWaitMs=5000;
 constexpr int32_t kLuckyEgg=301;
 // The XP award screen shown after large XP grants (e.g., raids, Max Battles, friendship XP), which may
@@ -237,7 +256,7 @@ void skipped(Kind k){event(std::string("{\"phase\":\"skipped\",\"kind\":\"")+kNa
 
 // Either setting skips egg presentation; only Skip cutscenes skips unrelated presentation.
 // Stale snapshots mean off.
-struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;};
+struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;int login=0;};
 SkipPolicy parse_policy(const char *s,uint32_t n){
  auto bit=[](char c){return c=='0'||c=='1';};
  if(n==4&&std::memcmp(s,"K1|",3)==0&&bit(s[3]))return {s[3]=='1',s[3]=='1',false};
@@ -246,10 +265,16 @@ SkipPolicy parse_policy(const char *s,uint32_t n){
  // K3 adds "use a Lucky Egg on Ultra and Best Friends level-ups".
  if(n==8&&std::memcmp(s,"K3|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7]))
   return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1'};
+ // K4 adds "tap the sign-in screens through to PTC".
+ if(n==10&&std::memcmp(s,"K4|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2')
+  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
+ // K5 carries a trainer name after the K4 fields, for onboarding.cpp; the fields before it mean the same.
+ if(n>=11&&n<=26&&std::memcmp(s,"K5|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2'&&s[10]=='|')
+  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
  return {};
 }
 SkipPolicy configured(){
- auto tr=transport();char s[16];uint32_t n=0;PgrRuntimeTransportSample a{};
+ auto tr=transport();char s[48];uint32_t n=0;PgrRuntimeTransportSample a{};
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault)return {};
  return tr->get_string(17,s,sizeof(s),&n)==0?parse_policy(s,n):SkipPolicy{};
 }
@@ -262,6 +287,8 @@ bool live_tick(){
 bool active(){return enabled.load(std::memory_order_acquire)&&live_tick();}
 bool egg_active(){return egg_inventory_enabled.load(std::memory_order_acquire)&&live_tick();}
 bool friend_egg_active(){return friend_egg_enabled.load(std::memory_order_acquire)&&live_tick();}
+int login_active(){return live_tick()?login_mode.load(std::memory_order_acquire):0;}
+bool wanted(const TapKind &k){return k.login?(k.login&login_active())!=0:active();}
 void release_inventory(){
  if(pending_inventory)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_inventory);
  pending_inventory=0;inventory_settled=inventory_clicked_at=0;
@@ -572,19 +599,27 @@ void hook_gui_open(void *self,const void *m){
  }
  reinterpret_cast<GuiOpen>(gui_open_original.load(std::memory_order_acquire))(self,m);
  if((active()||friend_egg_active())&&self&&gui_state&&friend_class&&friend_end&&!pending_friend){
-  try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;}}catch(...){}
+  try{if(klass(self)==friend_class){pending_friend=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);pending_friend_since=clock_ms();pending_friend_ended=pending_friend_egg=false;pending_friend_hidden=false;
+   if(active()&&root_canvas&&canvas_alpha){set_alpha(self,0.f);pending_friend_hidden=true;}}}catch(...){}
+ }
+ // The Lucky Egg's Use screen, opened by the egg tap on a friend level-up (only then: the bag's own
+ // Use screens are the player's).
+ if(pending_friend&&pending_friend_egg&&!pending_buff&&self&&buff_class&&buff_use){
+  try{if(klass(self)==buff_class)pending_buff=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);}catch(...){}
  }
  if(active()&&self&&gui_state&&xp_award_class&&xp_award_skip&&xp_award_tap&&!pending_xp_award){
   try{if(klass(self)==xp_award_class){
    pending_xp_award=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
    pending_xp_since=clock_ms();pending_xp_next=pending_xp_since+kXpAwardStepMs;pending_xp_taps=pending_xp_egg_skips=0;
+   event("{\"phase\":\"opened\",\"kind\":\"xp-award\"}");
   }}catch(...){}
  }
- if(active()&&self&&gui_state&&pending_tap_count<kPendingTaps){
+ if(login_active()&&self&&modal_class){try{if(klass(self)==modal_class)event("{\"phase\":\"login-modal\"}");}catch(...){}}
+ if((active()||login_active())&&self&&gui_state&&pending_tap_count<kPendingTaps){
   try{
    void *k=klass(self);
    for(int i=0;i<kTapKinds;++i){
-    if(!tap_kinds[i].klass||!tap_kinds[i].method||k!=tap_kinds[i].klass)continue;
+    if(!tap_kinds[i].klass||!tap_kinds[i].method||k!=tap_kinds[i].klass||!wanted(tap_kinds[i]))continue;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
     if(h){const uint64_t now=clock_ms();pending_taps[pending_tap_count++]={h,i,now,now+kTapStepMs,0};}
     break;
@@ -750,7 +785,10 @@ bool advance_tap(PendingTap &p){
   }
   if(now-p.since>kTapWatchMs||p.taps>=kMaxTaps){status("warning",std::string(k.event)+" left for taps after "+std::to_string(p.taps)+" taps");return true;}
   if(state!=2||now<p.next)return false;  // still opening, or between taps
+  if(!wanted(k))return true;  // no longer wanted (signed in, or the setting went off)
   invoke(k.method,gui);++p.taps;p.next=now+kTapStepMs;
+  if(!k.login&&!std::strcmp(k.event,"dialogue"))++dialogue_taps;
+  if(k.login){event(std::string("{\"phase\":\"tapped\",\"kind\":\"")+k.event+"\"}");return true;}
   return false;
  }catch(const Failure &f){status("warning",std::string(k.event)+" left for taps: "+f.where);return true;}
  catch(...){status("warning",std::string(k.event)+" left for taps");return true;}
@@ -764,7 +802,40 @@ void advance_taps(){
  }
  pending_tap_count=kept;
 }
-void release_friend(){if(pending_friend)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_friend);pending_friend=0;}
+void release_buff(){if(pending_buff)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_buff);pending_buff=0;pending_buff_pressed=false;}
+void set_alpha(void *gui,float alpha);
+// A hidden friend level-up is shown again whenever it is let go of, so it is never left invisible.
+void release_friend(){
+ if(pending_friend){
+  if(pending_friend_hidden){void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_friend);if(gui){try{set_alpha(gui,1.f);}catch(...){}}}
+  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_friend);
+ }
+ pending_friend=0;pending_friend_hidden=false;release_buff();
+}
+// The friendship level the screen announces (FriendshipLevelMilestone), or -1 when it cannot be read.
+int32_t friend_level_of(void *gui){
+ if(!friend_note||!friend_note_proto||!friend_milestone)return -1;
+ void *note=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,friend_note,&note);if(!note)return -1;
+ void *impl=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(note,friend_note_proto);if(!impl)return -1;
+ void *proto=invoke(impl,note);if(!proto)return -1;
+ return int_field(proto,friend_milestone);
+}
+int32_t lucky_eggs(void *gui){
+ int32_t eggs=0;void *bag=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,friend_bag,&bag);
+ if(bag){  // the bag is an interface: its GetItemCount is looked up on the object's own class
+  void *count=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(klass(bag),"GetItemCount",1);require(count,"GetItemCount");
+  int32_t item=kLuckyEgg;void *args[]={&item};void *n=invoke(count,bag,args);if(n)eggs=*static_cast<int32_t*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(n));}
+ return eggs;
+}
+// Presses Use once on the Lucky Egg screen the egg tap opened, as soon as it is open.
+void press_buff_use(){
+ if(!pending_buff||pending_buff_pressed)return;
+ void *buff=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_buff);
+ const int32_t state=buff?int_field(buff,gui_state):0;
+ if(state!=2)return;  // still opening
+ invoke(buff_use,buff);pending_buff_pressed=true;
+ event(std::string("{\"phase\":\"lucky-egg-use\",\"kind\":\"friend-level-up\",\"ms\":")+std::to_string(clock_ms()-pending_friend_since)+"}");
+}
 bool unboxed_bool(void *boxed){return boxed&&*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));}
 void advance_friend(){
  void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_friend);
@@ -772,9 +843,16 @@ void advance_friend(){
  const bool skip=active(),use_egg=friend_egg_active();
  try{
   const int32_t state=gui?int_field(gui,gui_state):0;
+  if(pending_friend_egg)press_buff_use();
+  // Hidden while Skip cutscenes closes it; every tick, as its own transitions may restore the alpha.
+  if(pending_friend_hidden&&gui&&state!=0&&state!=3){if(skip)set_alpha(gui,0.f);else{set_alpha(gui,1.f);pending_friend_hidden=false;}}
   if(!gui||state==0||state==3){
-   if(pending_friend_ended)event(std::string("{\"phase\":\"skipped\",\"kind\":\"friend-level-up\",\"ms\":")+std::to_string(waited)+"}");
-   release_friend();return;
+   if(pending_friend_ended){
+    std::string egg;
+    if(friend_eggs_before>=0&&gui){try{egg=",\"eggsBefore\":"+std::to_string(friend_eggs_before)+",\"eggsAfter\":"+std::to_string(lucky_eggs(gui));}catch(...){}}
+    event(std::string("{\"phase\":\"skipped\",\"kind\":\"friend-level-up\",\"ms\":")+std::to_string(waited)+egg+"}");
+   }
+   friend_eggs_before=-1;release_friend();return;
   }
   if(pending_friend_ended){if(waited>kFriendWatchMs){status("warning","friend level-up still open after it was closed");release_friend();}return;}
   if(waited>kFriendWatchMs){status("warning","friend level-up left for taps");release_friend();return;}
@@ -782,17 +860,17 @@ void advance_friend(){
   bool offered=false;
   {void *egg=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,friend_egg,&egg);if(egg)offered=unboxed_bool(invoke(egg_visible,egg));}
   if(pending_friend_egg){
-   // The egg was used; wait for the offer to go (the egg is being applied), then carry on.
+   // The egg was tapped: its Use screen is pressed above; wait for the offer to go (the egg is being
+   // applied), then carry on.
    if(offered&&waited<kFriendSettleMs+kFriendEggWaitMs)return;
+   if(!pending_buff_pressed)status("warning",pending_buff?"Lucky Egg screen did not finish opening":"Lucky Egg screen did not open");
   }else if(use_egg&&offered){
-   const int32_t level=int_field(gui,friend_level);
-   if(friend_ultra>=0&&level>=friend_ultra){
-    int32_t eggs=0;void *bag=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(gui,friend_bag,&bag);
-    if(bag){  // the bag is an interface: its GetItemCount is looked up on the object's own class
-     void *count=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(klass(bag),"GetItemCount",1);require(count,"GetItemCount");
-     int32_t item=kLuckyEgg;void *args[]={&item};void *n=invoke(count,bag,args);if(n)eggs=*static_cast<int32_t*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(n));}
-    event(std::string("{\"phase\":\"lucky-egg\",\"kind\":\"friend-level-up\",\"level\":")+std::to_string(level)+",\"eggs\":"+std::to_string(eggs)+",\"used\":"+(eggs>0?"true":"false")+"}");
-    if(eggs>0){invoke(friend_use_egg,gui);pending_friend_egg=true;return;}
+   const int32_t level=friend_level_of(gui);
+   if(level<0){static bool told=false;if(!told){told=true;status("warning","friend level unreadable; Lucky Egg not used");}}
+   else if(friend_ultra>=0&&level>=friend_ultra){
+    const int32_t eggs=lucky_eggs(gui);
+    event(std::string("{\"phase\":\"lucky-egg\",\"kind\":\"friend-level-up\",\"level\":")+std::to_string(level)+",\"eggs\":"+std::to_string(eggs)+",\"tapped\":"+(eggs>0?"true":"false")+"}");
+    if(eggs>0){friend_eggs_before=eggs;invoke(friend_use_egg,gui);pending_friend_egg=true;return;}
    }
   }
   // With Skip cutscenes off the screen stays for the player, unless an egg was just used for it.
@@ -812,7 +890,10 @@ void advance_xp_award(){
     event(std::string("{\"phase\":\"skipped\",\"kind\":\"xp-award\",\"ms\":")+std::to_string(waited)+",\"eggSkips\":"+std::to_string(pending_xp_egg_skips)+",\"taps\":"+std::to_string(pending_xp_taps)+"}");
    release_xp_award();return;
   }
-  if(waited>kXpAwardWatchMs||pending_xp_taps+pending_xp_egg_skips>=kXpAwardMaxSteps){status("warning","xp-award left for taps");release_xp_award();return;}
+  if(waited>kXpAwardWatchMs||pending_xp_taps+pending_xp_egg_skips>=kXpAwardMaxSteps){
+   // In the log, so a screen that would not close can be told from one that was never handled.
+   event(std::string("{\"phase\":\"left\",\"kind\":\"xp-award\",\"ms\":")+std::to_string(waited)+",\"state\":"+std::to_string(state)+",\"eggSkips\":"+std::to_string(pending_xp_egg_skips)+",\"taps\":"+std::to_string(pending_xp_taps)+"}");
+   status("warning","xp-award left for taps");release_xp_award();return;}
   if(state!=2||now<pending_xp_next)return;
   bool egg_prompt=false;
   if(xp_award_egg&&xp_award_egg_visible){
@@ -1250,6 +1331,7 @@ void install(){
  }catch(const Failure &f){raid_tap=nullptr;missing+=std::string(missing.empty()?"":", ")+"raid-results ("+f.where+")";}
 
  // Dialogue screens tapped through with their own tap handler. Each class is optional.
+ try{modal_class=class_of(api,"Niantic.Holoholo.UI","ModalDialog");}catch(...){modal_class=nullptr;}
  for(auto &k:tap_kinds){
   try{k.klass=class_of(api,k.ns,k.name);k.method=method(k.klass,k.tap,0);}
   catch(const Failure &f){k.klass=k.method=nullptr;missing+=std::string(missing.empty()?"":", ")+k.event+" ("+f.where+")";}
@@ -1261,16 +1343,17 @@ void install(){
   friend_egg=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(friend_class,"luckyEggVisibilityController");require(friend_egg,"luckyEggVisibilityController");
   egg_visible=method(class_of(api,"Niantic.Holoholo.UI","VisibilityController"),"get_IsVisible",0);
   friend_use_egg=method(friend_class,"UseLuckyEggClicked",0);
-  // The milestone the screen shows (FriendshipLevelMilestone) is its only instance System.Int32 field
-  // besides the serialized progressBarFlashCount.
-  {void *found=nullptr,*iter=nullptr;
-   while(void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(friend_class,&iter)){
-    if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
-    if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))!="System.Int32")continue;
-    const char *n=fn<const char*(*)(void*)>(exp("field_get_name"))(f);if(n&&std::strcmp(n,"progressBarFlashCount")==0)continue;
-    require(!found,"one friendship level field");found=f;
-   }
-   require(found,"friendship level field");friend_level=found;}
+  // The level the screen announces: its notification's milestone proto. Optional: without it no egg is used.
+  try{
+   void *note=class_of(api,"Niantic.Holoholo.Services.ClientInboxService","IFriendshipMilestoneRewardNotificationData");
+   friend_note=field_of_type(friend_class,"Niantic.Holoholo.Services.ClientInboxService.IFriendshipMilestoneRewardNotificationData");
+   friend_note_proto=method(note,"get_MilestoneRewardProto",0);
+   friend_milestone=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(class_of(api,"Holoholo.Rpc","FriendshipMilestoneRewardProto"),"FriendshipMilestone");
+   require(friend_milestone,"FriendshipMilestone");
+  }catch(const Failure &f){friend_note=friend_note_proto=friend_milestone=nullptr;missing+=std::string(missing.empty()?"":", ")+"friend-level ("+f.where+")";}
+  // The Lucky Egg's Use screen the egg tap opens. Optional: without it the egg tap is left as it was.
+  try{buff_class=class_of(api,"Niantic.Holoholo.Items","PlayerBuffSelectionGuiController");buff_use=method(buff_class,"PressUse",0);}
+  catch(const Failure &f){buff_class=buff_use=nullptr;missing+=std::string(missing.empty()?"":", ")+"lucky-egg-use ("+f.where+")";}
   friend_bag=field_of_type(friend_class,"Niantic.Holoholo.IItemBag");
   {void *milestone=class_of(api,"Holoholo.Rpc","FriendshipLevelMilestone");
    void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(milestone,"FriendshipLevel3");require(f,"FriendshipLevel3");
@@ -1427,6 +1510,7 @@ void mark_safety_seen(){
 
 }  // namespace
 
+uint32_t pgr_cutscene_dialogue_taps(){return dialogue_taps;}
 void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||!tid||tid!=uint64_t(gettid()))return;
  const uint64_t prior=owner.load(std::memory_order_acquire);if(prior&&prior!=tid)return;
@@ -1435,6 +1519,7 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  const SkipPolicy policy=configured();const bool on=policy.cutscenes;
  enabled.store(on,std::memory_order_release);egg_inventory_enabled.store(policy.inventory,std::memory_order_release);
  friend_egg_enabled.store(policy.friend_egg,std::memory_order_release);
+ login_mode.store(policy.login,std::memory_order_release);
  if(pending_dialog)finish_dialog();
  if(pending_egg)advance_egg();
  if(pending_dismiss)finish_dismiss();
@@ -1443,12 +1528,12 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(fast_rewards)advance_fast();
  if(pending_raid)advance_raid(on&&!faulted.load(std::memory_order_acquire));
  if(pending_popup_count)advance_popups();
- if(pending_tap_count){if(on)advance_taps();else release_taps();}
+ if(pending_tap_count){if(on||policy.login)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}
  if(pending_xp_award){if(on)advance_xp_award();else release_xp_award();}
  if(pending_inventory)advance_inventory();
  if(on&&ready&&!faulted.load(std::memory_order_acquire))mark_safety_seen();
- if((!on&&!policy.inventory&&!policy.friend_egg)||tried||faulted.load(std::memory_order_acquire))return;
+ if((!on&&!policy.inventory&&!policy.friend_egg&&!policy.login)||tried||faulted.load(std::memory_order_acquire))return;
  tried=true;
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}

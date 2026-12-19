@@ -1,11 +1,14 @@
 package dev.pgrazor;
 
-/** Shundo Sniper's timing and stop decisions, kept free of Android so they can be tested on their own. */
+/** Shiny Sniper's timing and stop decisions, kept free of Android so they can be tested on their own. */
 final class ShundoPacing {
     private ShundoPacing() {}
 
-    // The feed lists about 4000 spawns and the sniper checks about 90 an hour, so a full queue can wait
-    // 5 minutes. A short queue (a species filter, a quiet feed) or a failed read looks again after 1 minute.
+    // The feed lists about 3500-4000 spawns. A spawn that carries an encounter id is checked directly,
+    // one every 4 s (measured 2026-12-18: 273 checks in 20 minutes, about 820 an hour); one without an id
+    // waits for the map to load first, about 90 an hour. Either way a full queue outlasts 5 minutes
+    // (about 75 direct checks). A short queue (a species filter, a quiet feed) or a failed read looks
+    // again after 1 minute.
     static final long FEED_MS = 300_000, FEED_SOON_MS = 60_000;
     static final int FEED_LOW_QUEUE = 20;
 
@@ -61,6 +64,81 @@ final class ShundoPacing {
      */
     static long rescheduleLive(long lastLiveMs, int intervalSeconds, double jitterUnit) {
         return lastLiveMs <= 0 ? 0L : lastLiveMs + liveDelay(intervalSeconds, 0L, jitterUnit);
+    }
+
+    // The part of the map a 100% IV LivePokeMap read asks for. A smaller box is a smaller answer for the
+    // service to build and send. Boxes are {min lat, max lat, min lon, max lon}; they overlap at the edges
+    // so no land is left out. Several regions can be picked: one read asks for the box around all of
+    // them (never more requests than a whole-world read) and spawns outside the picked regions are dropped.
+    static final String LIVE_WORLD = "world";
+    static final String[] LIVE_AREAS = {"na", "sa", "eu", "af", "as", "oc"};
+    static final String[] LIVE_AREA_LABELS = {"North America", "South America", "Europe", "Africa", "Asia", "Oceania"};
+    private static final double[] WORLD_BOX = {-85, 85, -180, 180};
+    private static final double[][] LIVE_AREA_BOXES = {
+        {7, 72, -168, -52}, {-56, 13, -82, -34}, {35, 71, -25, 45},
+        {-35, 38, -18, 52}, {-11, 77, 45, 150}, {-50, 0, 110, 180}};
+    static final double KM_PER_DEGREE = 111.0;
+
+    /** A saved region list in LIVE_AREAS order ("na,eu"); none, all or anything unknown is the whole world. */
+    static String liveArea(String raw) {
+        if (raw == null) return LIVE_WORLD;
+        java.util.List<String> parts = java.util.Arrays.asList(raw.split(",", -1));
+        StringBuilder b = new StringBuilder(); int n = 0;
+        for (String a : LIVE_AREAS) if (parts.contains(a)) { if (n++ > 0) b.append(','); b.append(a); }
+        for (String part : parts) if (!java.util.Arrays.asList(LIVE_AREAS).contains(part)) return LIVE_WORLD;
+        return n == 0 || n == LIVE_AREAS.length ? LIVE_WORLD : b.toString();
+    }
+
+    /** Whether region {@code index} is one of the saved regions. */
+    static boolean liveAreaPicked(String area, int index) {
+        return java.util.Arrays.asList(liveArea(area).split(",")).contains(LIVE_AREAS[index]);
+    }
+
+    /** What the area button shows. */
+    static String liveAreaLabel(String area) {
+        String[] parts = liveArea(area).split(",");
+        if (parts[0].equals(LIVE_WORLD)) return "Whole world";
+        if (parts.length > 1) return parts.length + " regions";
+        for (int i = 0; i < LIVE_AREAS.length; i++) if (LIVE_AREAS[i].equals(parts[0])) return LIVE_AREA_LABELS[i];
+        return "Whole world";
+    }
+
+    /** Whether a spawn lies in one of the saved regions (always, for the whole world). */
+    static boolean inLiveArea(String area, double lat, double lon) {
+        String chosen = liveArea(area);
+        if (chosen.equals(LIVE_WORLD)) return true;
+        for (int i = 0; i < LIVE_AREAS.length; i++) {
+            double[] b = LIVE_AREA_BOXES[i];
+            if (liveAreaPicked(chosen, i) && lat >= b[0] && lat <= b[1] && lon >= b[2] && lon <= b[3]) return true;
+        }
+        return false;
+    }
+
+    /**
+     * The box a 100% IV read asks for. A max distance with a known start wins: the box around the start
+     * that holds the whole circle. Otherwise the box around the saved regions. A distance box that would
+     * cross a pole or the 180th meridian falls back to the regions.
+     */
+    static double[] liveBox(String area, int maxKm, double startLat, double startLon) {
+        if (maxKm > 0 && Double.isFinite(startLat) && Double.isFinite(startLon)
+                && Math.abs(startLat) <= 90 && Math.abs(startLon) <= 180) {
+            double dLat = maxKm / KM_PER_DEGREE;
+            double edge = Math.min(90, Math.abs(startLat) + dLat);  // the box is narrowest in km at its far edge
+            double cos = Math.cos(Math.toRadians(edge));
+            double dLon = cos > 1e-6 ? maxKm / (KM_PER_DEGREE * cos) : Double.POSITIVE_INFINITY;
+            if (startLat - dLat >= -85 && startLat + dLat <= 85 && startLon - dLon >= -180 && startLon + dLon <= 180)
+                return new double[]{startLat - dLat, startLat + dLat, startLon - dLon, startLon + dLon};
+        }
+        String chosen = liveArea(area);
+        if (chosen.equals(LIVE_WORLD)) return WORLD_BOX.clone();
+        double[] box = null;
+        for (int i = 0; i < LIVE_AREAS.length; i++) {
+            if (!liveAreaPicked(chosen, i)) continue;
+            double[] b = LIVE_AREA_BOXES[i];
+            if (box == null) box = b.clone();
+            else { box[0] = Math.min(box[0], b[0]); box[1] = Math.max(box[1], b[1]); box[2] = Math.min(box[2], b[2]); box[3] = Math.max(box[3], b[3]); }
+        }
+        return box == null ? WORLD_BOX.clone() : box;
     }
 
     /** Counts stops in a row where the map showed no wild Pokémon at all, the sign the map stopped loading. */

@@ -31,6 +31,16 @@ int main(int argc,char **argv) {
  struct {const char *s;uint32_t want;} cases[]={{"K1|90",PGR_TRANSFER_KEEP_IV_SET|90},{"K1|0",PGR_TRANSFER_KEEP_IV_SET},{"K1|100",PGR_TRANSFER_KEEP_IV_SET|100},
   {"K1|101",0},{"K1|",0},{"K1|09",0},{"K1|9a",0},{"K2|90",0},{"K1|1000",0},{"",0}};
  for(auto &c:cases)if(pgr_transfer_keep_iv_parse(c.s,uint32_t(std::strlen(c.s)))!=c.want)return 16;
+ // "K2|<percent>|<level>" adds the keep-level (0..50) in bits 16..21; the IV cutoff reads the same.
+ struct {const char *s;uint32_t want;} levels[]={{"K2|90|30",PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16)},{"K2|100|50",PGR_TRANSFER_KEEP_IV_SET|100|(50u<<16)},
+  {"K2|0|0",PGR_TRANSFER_KEEP_IV_SET},{"K2|90|51",0},{"K2|90|",0},{"K2|90|05",0},{"K2||30",0},{"K2|101|30",0},{"K2|90|30|",0},{"K2|90|3x",0},{"K3|90|30",0}};
+ for(auto &c:levels)if(pgr_transfer_keep_iv_parse(c.s,uint32_t(std::strlen(c.s)))!=c.want)return 18;
+ if(pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16))!=30||pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90)!=0||
+    pgr_transfer_keep_level(0)!=0||pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90|(51u<<16))!=0)return 19;
+ if(pgr_transfer_keep_iv_percent(PGR_TRANSFER_KEEP_IV_SET|85|(30u<<16))!=85||pgr_transfer_keep_iv_percent(PGR_TRANSFER_KEEP_IV_SET|85|(51u<<16))!=-1)return 20;
+ // The keep-level does not change decide: a 0% Pokemon with the level set still transfers by these rules.
+ v.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16);v.attack=v.defense=v.stamina=1;v.flags=0;v.protect=0;if(api->decide(&v)!=0)return 21;
+ v.keep_iv=0;
  v.attack=v.defense=v.stamina=0;
  for(unsigned flags=0;flags<16384;++flags)for(unsigned protect=0;protect<2048;protect+=(protect<512?1:3)){
   v.flags=flags;v.protect=protect;int reason=0;
@@ -45,6 +55,24 @@ int main(int argc,char **argv) {
   if(!reason&&(protect&64))reason=19; // 0/0/0 kept only with its own bit
   if(api->decide(&v)!=reason)return 6;
  }
+ // Keep raid Pokemon (protect 2048): kept when the raid fact says raid, kept when the fact is unknown,
+ // ignored when the bit is off; earlier reasons (shiny here) still come first.
+ v.attack=v.defense=v.stamina=1;
+ {const unsigned known=1024|8192;
+  v.protect=2048;v.flags=known;if(api->decide(&v)!=6)return 30;
+  v.flags=known|16384;if(api->decide(&v)!=6)return 31;
+  v.flags=known|32768;if(api->decide(&v)!=0)return 32;
+  v.flags=known|32768|16384;if(api->decide(&v)!=24)return 33;
+  v.protect=0;if(api->decide(&v)!=0)return 34;
+  v.protect=2048|2;v.flags=known|32768|16384|2;if(api->decide(&v)!=11)return 35;}
+ // Keep research Pokemon (protect 4096): kept as research (25), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768;
+  v.protect=4096;v.flags=known;if(api->decide(&v)!=6)return 36;
+  v.flags=known|131072;if(api->decide(&v)!=0)return 37;
+  v.flags=known|131072|65536;if(api->decide(&v)!=25)return 38;
+  v.protect=0;if(api->decide(&v)!=0)return 39;
+  v.protect=4096|2048;v.flags=known|131072|65536|16384;if(api->decide(&v)!=24)return 40;}
+ v.attack=v.defense=v.stamina=0;
  // Only an exact 0/0/0 is kept by bit 6; any other low IV still transfers.
  v.flags=0;v.protect=127;for(int a=0;a<3;++a)for(int d=0;d<3;++d)for(int s=0;s<3;++s){v.attack=a;v.defense=d;v.stamina=s;if(api->decide(&v)!=(a+d+s==0?19:0))return 13;}
  v.attack=v.defense=v.stamina=0;
@@ -56,6 +84,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax and Gigantamax keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid and research keep, category masks, unknown data and custom keep priority");
  return 0;
 }

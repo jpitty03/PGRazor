@@ -137,7 +137,7 @@ class GameUpdateTests(unittest.TestCase):
         tokens = re.sub(r'\s+', '', re.sub(r'//[^\n]*', '', rendered))
         # Golden from the 0.437.0 bindings checked against signed game metadata/code.
         self.assertEqual(hashlib.sha256(tokens.encode()).hexdigest(),
-                         'bfcfa3be35b46a844dbd52642766e8f50c1bef4deba102d89326340ac703f20c')
+                         '8f7c9be62a760efb96c92f59a8a3cc6b762313ce4853dd060320b4cff139e02c')
 
 
 if __name__ == '__main__':

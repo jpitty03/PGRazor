@@ -36,6 +36,7 @@ public final class GameRoutesTest {
         happyPathReversedAndNoDuplicate();
         malformedSnapshotKept();
         cooldownBlocksSelection();
+        farRoutesNotPicked();
         manualTakeoverCancels();
         cameraInvalidationPreservesArrival();
         lostHostLeaseStops();
@@ -139,6 +140,28 @@ public final class GameRoutesTest {
         c.start(3);
         check(!c.running(), "No eligible route while on cooldown");
         check(c.status().contains("No eligible"), "Reports no eligible routes");
+    }
+
+    /** A list still holding the previous place's Routes (after a teleport) is not walked to. */
+    private static void farRoutesNotPicked() throws Exception {
+        long[] clock = {0, 10_000};
+        MotionEngine engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> clock[0], () -> clock[1]);
+        c.setReady(true);
+        // About 4.4 km and 5.6 km away (0.04 and 0.05 degrees of latitude).
+        c.acceptSnapshot("{\"routes\":[{\"id\":\"F\",\"reversible\":true,\"cooldownFinishMs\":0,\"points\":[[0.04,0.0],[0.05,0.0]]}],\"current\":null}");
+        c.start(1);
+        check(!c.running() && c.status().contains("No Route within 3 km (nearest 4 km)"), "Far Routes are not picked: " + c.status());
+        c.setPlanning(true); while (!c.command().isEmpty()) c.acceptAction("{\"seq\":" + new org.json.JSONObject(c.command()).optInt("seq") + ",\"status\":\"submitted\"}");
+        c.start(1); check(c.command().isEmpty(), "No repeat request right away");
+        clock[0] += GameRoutesController.REDISCOVER_MS;
+        c.start(1); check(c.command().contains("\"discover\""), "Asks for nearby Routes again while none is near");
+        while (!c.command().isEmpty()) c.acceptAction("{\"seq\":" + new org.json.JSONObject(c.command()).optInt("seq") + ",\"status\":\"submitted\"}");
+        // The fresh list arrives; a near Route is picked even though the far one would be shorter overall.
+        c.acceptSnapshot("{\"routes\":[{\"id\":\"F\",\"reversible\":true,\"cooldownFinishMs\":0,\"points\":[[0.04,0.0],[0.0401,0.0]]}," +
+            "{\"id\":\"N\",\"reversible\":false,\"distanceMeters\":5000,\"cooldownFinishMs\":0,\"points\":[[0.001,0.0],[0.02,0.0]]}],\"current\":null}");
+        c.start(1);
+        check(c.running() && c.status().startsWith("Walking 0.1 km to the start of"), "Near Route picked once listed: " + c.status());
     }
 
     /** Manual joystick input replaces the engine route; automation must cancel, not forge progress. */

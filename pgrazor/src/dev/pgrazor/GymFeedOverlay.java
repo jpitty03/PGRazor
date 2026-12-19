@@ -62,15 +62,15 @@ public final class GymFeedOverlay extends View {
         super.onDraw(canvas);
         boolean on=GymAutomationSettings.running();
         canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
-        paint.setStyle(Paint.Style.FILL);paint.setColor(MapTheme.surface());
+        paint.setStyle(Paint.Style.FILL);paint.setColor(Theme.surface());
         canvas.drawRoundRect(1,1,53,53,14,14,paint);
         // User-supplied transparent gym symbol with the bundled Razz Berry badge.
-        paint.setColorFilter(new PorterDuffColorFilter(MapTheme.ink(),PorterDuff.Mode.SRC_IN));
+        paint.setColorFilter(new PorterDuffColorFilter(Theme.ink(),PorterDuff.Mode.SRC_IN));
         drawIcon(canvas,gymIcon,6,4,39,39);
         paint.setColorFilter(null);
-        paint.setColor(MapTheme.surface());canvas.drawCircle(38,30,13,paint);
+        paint.setColor(Theme.surface());canvas.drawCircle(38,30,13,paint);
         drawIcon(canvas,berryIcon,26,17,50,41);
-        paint.setColor(on?Color.rgb(56,181,112):MapTheme.ink());
+        paint.setColor(on?Color.rgb(56,181,112):Theme.ink());
         paint.setTextSize(11);paint.setTypeface(Typeface.DEFAULT_BOLD);paint.setTextAlign(Paint.Align.CENTER);
         canvas.drawText(on?"ON":Cooldown.remaining()>0?"CD":"OFF",27,49,paint);
         canvas.restore();

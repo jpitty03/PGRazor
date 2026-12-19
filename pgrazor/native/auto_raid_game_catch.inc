@@ -1,6 +1,5 @@
 // Game 0.435.2 catch adapter; verified signatures in catch-owner-summary.txt.
 int32_t g_premier_ball=0, g_beast_ball=0;
-int32_t g_berry_success=0, g_berry_no_stock=0, g_berry_active_exists=0;
 // --- il2cpp method type-introspection (metadata reads only) ---------------------------------
 void* catch_method_return_type(void* m) {
     return fn<void* (*)(void*)>(exp_sym("method_get_return_type"))(m);
@@ -16,17 +15,6 @@ void* require_method_ret(void* k, const char* name, int argc, const char* ret_ty
     return m;
 }
 
-// Resolve a Holoholo.Rpc.Item enum literal, returning -1 when absent. Never throws (soft).
-int32_t item_literal_opt(const char* name) {
-    void* item_k = resolve_class_optional("Holoholo.Rpc", "Item");
-    if (!item_k) return -1;
-    void* f = fn<void* (*)(void*, const char*)>(boot.meta.class_get_field_from_name)(item_k, name);
-    if (!f) return -1;
-    if ((fn<int (*)(void*)>(boot.meta.field_get_flags)(f) & 0x8050) != 0x8050) return -1;
-    int32_t v = 0;
-    fn<void (*)(void*, void*)>(boot.runtime.field_static_get_value)(f, &v);
-    return v;
-}
 
 // ============================================================================================
 // real_validate_catch_bindings: fail-closed check of every catch-flow binding (called from map
@@ -43,7 +31,7 @@ void real_validate_catch_bindings() {
     void* sgui_k   = resolve_class("Niantic.Holoholo.Encounter", "EncounterSummaryGuiController");
 
     // EncounterGuiController.btuk() -> IEncounterState : shared-GUI encounter-state accessor.
-    require_method_ret(gui_k, "bvpr", 0, "Niantic.Holoholo.Encounter.IEncounterState");
+    require_method_ret(gui_k, "bvpx", 0, "Niantic.Holoholo.Encounter.IEncounterState");
 
     // EncounterState ownership + capture-completion surface.
     require_method_ret(state_k, "get_IsRaidOrIncidentEncounter", 0, "System.Boolean");
@@ -83,11 +71,11 @@ void real_validate_catch_bindings() {
            "Niantic.Promises.IPromise<Holoholo.Rpc.CatchPokemonOutProto>");
     require(type_name_of(catch_method_param_type(capture,0))=="Niantic.Holoholo.Encounter.PokeballThrow", "TryCapture throw type");
     require(type_name_of(catch_method_param_type(capture,1))=="Holoholo.Rpc.ARPlusEncounterValuesProto", "TryCapture AR type");
-    find_field_by_name_checked(raidpk_k,"enpe","Holoholo.Rpc.RaidEncounterProto");
+    find_field_by_name_checked(raidpk_k,"enpw","Holoholo.Rpc.RaidEncounterProto");
     void* proto=resolve_class("Holoholo.Rpc","RaidEncounterProto");
     find_field_by_name_checked(proto,"FortId","System.String");
     find_field_by_name_checked(proto,"EncounterId","System.Int64");
-    require_method_ret(sgui_k,"bvdk",0,"Niantic.Holoholo.Encounter.IEncounterState");
+    require_method_ret(sgui_k,"bvdq",0,"Niantic.Holoholo.Encounter.IEncounterState");
 }
 
 // ============================================================================================
@@ -97,8 +85,8 @@ void real_validate_catch_bindings() {
 Root resolve_live_encounter_state() {
     // Primary: the shared encounter GUI controller is a live MonoBehaviour during any encounter.
     if (Root gui = find_tick_encounter_gui()) {
-        if (find_method_in_hierarchy(obj_klass(gui.get()), "bvpr", 0)) {
-            if (Root st = Root(call_obj(gui.get(), "bvpr", 0))) {
+        if (find_method_in_hierarchy(obj_klass(gui.get()), "bvpx", 0)) {
+            if (Root st = Root(call_obj(gui.get(), "bvpx", 0))) {
                 if (obj_class_name(st.get()) == "EncounterState") return st;
             }
         }
@@ -106,8 +94,8 @@ Root resolve_live_encounter_state() {
     // Fallback: the Coordinated2 raid encounter view exposes the same IEncounterState accessor.
     if (void* coord_k = resolve_class_optional("Niantic.Holoholo.Encounter", "Coordinated2RaidEncounter")) {
         if (Root coord = find_live_unity_object(coord_k)) {
-            if (find_method_in_hierarchy(obj_klass(coord.get()), "bvui", 0)) {
-                if (Root st = Root(call_obj(coord.get(), "bvui", 0))) {
+            if (find_method_in_hierarchy(obj_klass(coord.get()), "bvuo", 0)) {
+                if (Root st = Root(call_obj(coord.get(), "bvuo", 0))) {
                     if (obj_class_name(st.get()) == "EncounterState") return st;
                 }
             }
@@ -124,7 +112,7 @@ bool real_poll_raid_encounter(Root& io_state, Root& io_pokemon, bool& shiny, int
        !unbox_val<bool>(call_obj(state.get(),"get_EncounterStrategyReady",0))) return false;
     Root pokemon(call_obj(state.get(),"get_MapPokemon",0));
     if(!pokemon || obj_class_name(pokemon.get())!="RaidMapPokemon" || !unity_obj_alive(pokemon.get())) return false;
-    Root proto(read_field_val<void*>(pokemon.get(),find_field_by_name_checked(obj_klass(pokemon.get()),"enpe","Holoholo.Rpc.RaidEncounterProto")));
+    Root proto(read_field_val<void*>(pokemon.get(),find_field_by_name_checked(obj_klass(pokemon.get()),"enpw","Holoholo.Rpc.RaidEncounterProto")));
     require(bool(proto),"Raid catch identity unavailable");
     Root fort(read_field_val<void*>(proto.get(),find_field_by_name_checked(obj_klass(proto.get()),"FortId","System.String")));
     require(!session.target.fort_id.empty() && read_managed_string(fort.get())==session.target.fort_id,
@@ -154,46 +142,15 @@ Root real_submit_raid_throw(void* state, void* pokemon, int ball) {
     return promise;
 }
 
-// Use the game's inventory service with the RAID encounter context, rather than
-// constructing a wild-encounter berry RPC. Its own continuation updates inventory.
-bool real_ensure_berry_ready() {
-    void* gui=resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController");
-    require_map_method(gui,"bvps",0,"Niantic.Holoholo.Encounter.IEncounterInteractionState");
-    void* interaction=resolve_class("Niantic.Holoholo.Encounter","EncounterInteractionState");
-    require_map_method(interaction,"get_ActiveBerry",0,"Holoholo.Rpc.Item");
-    require_map_method(interaction,"set_ActiveBerry",1,"System.Void","Holoholo.Rpc.Item");
-    require_map_method(interaction,"get_CanUseBerry",0,"System.Boolean");
-    require_map_method(interaction,"get_IsInPhotoMode",0,"System.Boolean");
-    require_map_method(interaction,"get_PokeballInPlay",0,"System.Boolean");
-    require_map_method(interaction,"set_CaptureProbability",1,"System.Void","Holoholo.Rpc.CaptureProbabilityProto");
-    void* bag=resolve_class("Niantic.Holoholo.Internal","ItemBagImpl");
-    require_map_method(bag,"UseItemForEncounter",2,"Niantic.Promises.IPromise<Holoholo.Rpc.UseItemEncounterOutProto>",
-                       "Holoholo.Rpc.Item","Niantic.Holoholo.Map.IItemEncounterContext");
-    require_map_method(bag,"GetItemCount",1,"System.Int32","Holoholo.Rpc.Item");
-    void* response=resolve_class("Holoholo.Rpc","UseItemEncounterOutProto");
-    void* status=find_field_by_name_checked(response,"Status");
-    void* status_class=fn<void*(*)(void*)>(exp_sym("class_from_type"))(
-        fn<void*(*)(void*)>(boot.meta.field_get_type)(status));
-    g_berry_success=read_enum_literal(status_class,"Success");
-    g_berry_no_stock=read_enum_literal(status_class,"NoItemInInventory");
-    g_berry_active_exists=read_enum_literal(status_class,"ActiveItemExists");
-    find_field_by_name_checked(response,"ActiveItem","Holoholo.Rpc.Item");
-    find_field_by_name_checked(response,"CaptureProbability","Holoholo.Rpc.CaptureProbabilityProto");
-    require(item_literal_opt("RazzBerry")==701 && item_literal_opt("GoldenRazzBerry")==706,"Raid berry item metadata mismatch");
-    require(fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(
-        resolve_class("Niantic.Holoholo.Map","IItemEncounterContext"),
-        resolve_class("Niantic.Holoholo.Map","RaidMapPokemon")),"Raid berry context unsupported");
-    return true;
-}
 
 Root owned_berry_interaction(void* state,void* pokemon) {
     require(state && state==session.coord_encounter.get() && pokemon && pokemon==session.raid_map_pokemon.get(),
             "Raid berry owner unavailable");
     Root gui=find_tick_encounter_gui();
     if(!gui)return {};
-    Root owner(call_obj(gui.get(),"bvpr",0));
+    Root owner(call_obj(gui.get(),"bvpx",0));
     require(owner && owner.get()==state,"Raid berry belongs to another encounter");
-    Root interaction(call_obj(gui.get(),"bvps",0));
+    Root interaction(call_obj(gui.get(),"bvpy",0));
     // This is a managed state, not a Unity scene object. The live GUI and its
     // exact EncounterState owner establish liveness; keep the state GC-rooted.
     if(!interaction)return {};
@@ -313,7 +270,7 @@ int real_poll_catch_promise(void* promise, uint64_t tid, int& out_catch_status) 
 void real_close_encounter_summary(){
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterSummaryGuiController"));
     if(!gui)return;
-    Root owner(call_obj(gui.get(),"bvdk",0));
+    Root owner(call_obj(gui.get(),"bvdq",0));
     if(!owner || owner.get()!=session.coord_encounter.get())return;
     invoke_method(const_cast<void*>(md->methods[1]),gui.get(),nullptr);
 }

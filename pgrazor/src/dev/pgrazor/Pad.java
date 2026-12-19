@@ -22,6 +22,8 @@ public final class Pad {
     private static java.lang.ref.WeakReference<Toast> roadToast = new java.lang.ref.WeakReference<>(null);
     private static final java.util.concurrent.atomic.AtomicLong roadToastSeq = new java.util.concurrent.atomic.AtomicLong();
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
+    /** The game is in the picture-in-picture window: every overlay is hidden until it is full screen again. */
+    private boolean pip;
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
@@ -29,7 +31,7 @@ public final class Pad {
     private final SettingsPanel settings;
     private View launcher;
     private VgpToggle vgpToggle;
-    private int appliedUiScale;
+    private int appliedUiScale,appliedJoystickRadius;
     private int appliedWindowWidth,appliedWindowHeight;
     private final Rect appliedWindowBounds=new Rect();
     private LinearLayout joystickOverlay;
@@ -44,10 +46,10 @@ public final class Pad {
     private ShundoOverlay shundoOverlay;
     private NearbyOverlay nearbyOverlay;
     // Shiny Scanner: the latest shiny found, shown on the map until it expires or is tapped away; drag to move it.
-    private TextView shinyBadge,shinyMark;private OverlayDrag shinyDrag;private AlertDialog shinyPopup;
+    private TextView shinyBadge,shinyMark;private ShinyGate.Layer nonShinyMarks;private AreaRing.Layer areaRing;private TextView rewardsPill;private OverlayDrag shinyDrag;private AlertDialog shinyPopup;
     // Encounter counter badge (optional): this account's encounters in the last 24 hours; drag to move it.
     private TextView encounterBadge;private OverlayDrag encounterDrag;
-    // Shundo Sniper's black screen: above the game, below PGRazor's overlays. Its hint fades after a few s.
+    // Shiny Sniper's black screen: above the game, below PGRazor's overlays. Its hint fades after a few s.
     private FrameLayout blackScreen;private TextView blackHint;private boolean blackShown;
     private final ProximityPocketMode proximityPocketMode;
     private TextView gymAutomationStatus;
@@ -77,13 +79,13 @@ public final class Pad {
     }
 
     private int dp(float x){return SettingsUi.dp(activity,x);}
-    private int ink(){return SettingsUi.ink();}
-    private int muted(){return SettingsUi.muted();}
-    private int surface(){return SettingsUi.surface();}
-    private int accent(){return SettingsUi.accent();}
+    private int ink(){return Theme.ink();}
+    private int muted(){return Theme.muted();}
+    private int surface(){return Theme.surface();}
+    private int accent(){return Theme.accent();}
     private GradientDrawable rounded(int color,int radius){return SettingsUi.rounded(activity,color,radius);}
     private void styleTree(View view){SettingsUi.styleTree(activity,view);}
-    private Context dialogContext(){return SettingsUi.dialogContext(activity);}
+    private Context dialogContext(){return Theme.wrap(activity);}
     private TextView text(String label,int size,int color){return SettingsUi.text(activity,label,size,color);}
     private Button button(String label){return SettingsUi.button(activity,label);}
 
@@ -96,7 +98,7 @@ public final class Pad {
         if(cooldownTimer!=null)cooldownTimer.setBackground(SettingsUi.pillBackground(activity));
         if(localTime!=null)localTime.applyTheme();
         // Status pill colours depend only on the theme; refresh() must not reallocate them every tick.
-        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,shinyBadge}){
+        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,shinyBadge,rewardsPill}){
             if(pill!=null){pill.setBackground(SettingsUi.pillBackground(activity));pill.setTextColor(ink());}
         }
         if(transferToggle!=null)transferToggle.invalidate();
@@ -115,11 +117,11 @@ public final class Pad {
         RazorIcon(Context c){super(c);setContentDescription("Open PGRazor settings. Drag to reposition.");setFocusable(true);setClickable(true);}
         protected void onDraw(Canvas c){super.onDraw(c);float scale=Math.min(getWidth(),getHeight())/48f;c.save();c.scale(scale,scale);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());c.drawCircle(24,24,22.5f,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(SettingsUi.border());c.drawCircle(24,24,22.1f,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.3f);paint.setColor(Theme.border());c.drawCircle(24,24,22.1f,paint);
             paint.setStyle(Paint.Style.FILL);paint.setColor(ink());
             Path r=new Path();r.moveTo(13,11);r.lineTo(29,11);r.lineTo(36,18);r.lineTo(29,26);r.lineTo(36,37);r.lineTo(26,37);r.lineTo(19,26);r.lineTo(19,37);r.lineTo(12,37);r.lineTo(17,19);r.lineTo(24,19);r.lineTo(23,22);r.lineTo(27,22);r.lineTo(30,18);r.lineTo(27,16);r.lineTo(12,16);r.close();c.drawPath(r,paint);
             // Status dot: the launcher doubles as a quiet "spoofing on" indicator.
-            paint.setColor(Control.desiredEnabled()?accent():SettingsUi.faint());c.drawCircle(38,38,3.6f,paint);
+            paint.setColor(Control.desiredEnabled()?accent():Theme.faint());c.drawCircle(38,38,3.6f,paint);
             c.restore();}
     }
 
@@ -142,27 +144,37 @@ public final class Pad {
         });
 
         stick = new Stick(host);
+        appliedJoystickRadius = Control.joystickRadius();
+        int stickSize = stickSize();
         joystickOverlay = new LinearLayout(host); joystickOverlay.setOrientation(LinearLayout.VERTICAL);
         joystickOverlay.setClipChildren(false); joystickOverlay.setClipToPadding(false);
-        TextView grip = text("•••", 10, SettingsUi.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.18f); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
-        joystickOverlay.addView(stick, new LinearLayout.LayoutParams(dp(184), dp(184))); draggable(grip, joystickOverlay, false);
+        TextView grip = text("•••", 11, Theme.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.22f); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
+        joystickOverlay.addView(stick, new LinearLayout.LayoutParams(stickSize, stickSize)); draggable(grip, joystickOverlay, false);
+        joystickOverlay.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(closed||joystickOverlay.getVisibility()!=View.VISIBLE||parent.getWidth()==0)return;
+            if((r-l)!=(or-ol)||(b-t)!=(ob-ot)){
+                // Keep dragged visual position when Gravity.BOTTOM moves layout top on height change.
+                if(ol!=or&&ob!=ot&&joystickOverlay.getTranslationY()!=0f)joystickOverlay.setY(ot+joystickOverlay.getTranslationY());
+                fitAndClampJoystick(UiViewport.bounds(parent));
+            }
+        });
 
         // The settings panel is a full-screen modal; it consumes taps so the game behind it stays inert.
         parent.addView(settings.view(), new FrameLayout.LayoutParams(-1, -1));
         overlays=new FrameLayout(host);overlays.setClipChildren(false);parent.addView(overlays,new FrameLayout.LayoutParams(-1,-1));
         blackScreen=new FrameLayout(host);blackScreen.setBackgroundColor(Color.BLACK);blackScreen.setVisibility(View.GONE);
-        blackHint=text("Black screen saves battery while Shundo Sniper runs.\nTap anywhere to show the game.",13,Color.rgb(140,140,140));blackHint.setGravity(Gravity.CENTER);
+        blackHint=text("Black screen saves battery while Shiny Sniper runs.\nTap anywhere to show the game.",13,Color.rgb(140,140,140));blackHint.setGravity(Gravity.CENTER);
         blackScreen.addView(blackHint,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
         blackScreen.setOnClickListener(v->{ShundoSniper.setDark(false);refresh();});
         parent.addView(blackScreen,parent.indexOfChild(overlays),new FrameLayout.LayoutParams(-1,-1));
 
-        FrameLayout.LayoutParams joyLayout=new FrameLayout.LayoutParams(dp(184),-2,Gravity.LEFT|Gravity.BOTTOM);joyLayout.leftMargin=0;joyLayout.bottomMargin=dp(72);overlays.addView(joystickOverlay,joyLayout);
+        FrameLayout.LayoutParams joyLayout=new FrameLayout.LayoutParams(stickSize,-2,Gravity.LEFT|Gravity.BOTTOM);joyLayout.leftMargin=0;joyLayout.bottomMargin=dp(72);overlays.addView(joystickOverlay,joyLayout);
 
         // Compact catching-berry overlay; the popup chooses owned berries and Off.
         encounterBerry=new BerryOverlay(activity,this::refresh);
         FrameLayout.LayoutParams berryLayout=new FrameLayout.LayoutParams(dp(90),dp(50),Gravity.RIGHT|Gravity.CENTER_VERTICAL);berryLayout.rightMargin=dp(10);overlays.addView(encounterBerry,berryLayout);encounterBerry.setVisibility(View.GONE);
 
-        cooldownTimer=button("History  --:--");cooldownTimer.setTextSize(13);cooldownTimer.setTypeface(SettingsUi.mono());cooldownTimer.setTextColor(accent());FrameLayout.LayoutParams timerLayout=new FrameLayout.LayoutParams(dp(168),dp(44),Gravity.TOP|Gravity.RIGHT);timerLayout.topMargin=dp(44);timerLayout.rightMargin=dp(12);overlays.addView(cooldownTimer,timerLayout);cooldownTimer.setOnClickListener(v->Cooldown.show(activity));cooldownDrag=OverlayDrag.attach(overlays,cooldownTimer,"cooldown");
+        cooldownTimer=button("History  --:--");cooldownTimer.setTextSize(13);cooldownTimer.setTypeface(Theme.mono());cooldownTimer.setTextColor(accent());FrameLayout.LayoutParams timerLayout=new FrameLayout.LayoutParams(dp(168),dp(44),Gravity.TOP|Gravity.RIGHT);timerLayout.topMargin=dp(44);timerLayout.rightMargin=dp(12);overlays.addView(cooldownTimer,timerLayout);cooldownTimer.setOnClickListener(v->Cooldown.show(activity));cooldownDrag=OverlayDrag.attach(overlays,cooldownTimer,"cooldown");
 
         // Small local-time overlay: the wall-clock time at the spoofed coordinates, formatted offline by the view.
         localTime=new LocalTimeOverlay(host);FrameLayout.LayoutParams localTimeLayout=new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,dp(32),Gravity.TOP|Gravity.RIGHT);localTimeLayout.rightMargin=dp(12);localTimeLayout.topMargin=dp(94);overlays.addView(localTime,localTimeLayout);localTime.setVisibility(View.GONE);localTimeDrag=OverlayDrag.attach(overlays,localTime,"local-time");
@@ -173,7 +185,7 @@ public final class Pad {
         panelView.requestApplyInsets();
 
         vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{Control.setVgpEnabled(!Control.vgpEnabled());refresh();});
-        vgpActivity=text("VGP",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams vgpLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);vgpLayout.leftMargin=dp(12);vgpLayout.topMargin=dp(216);overlays.addView(vgpActivity,vgpLayout);vgpActivity.setVisibility(View.GONE);
         buddyEmotionStatus=text("EP: waiting",12,ink());buddyEmotionStatus.setPadding(dp(10),dp(6),dp(10),dp(6));buddyEmotionStatus.setMaxLines(3);
         FrameLayout.LayoutParams buddyEpLayout=new FrameLayout.LayoutParams(dp(240),-2,Gravity.TOP|Gravity.LEFT);buddyEpLayout.leftMargin=dp(12);buddyEpLayout.topMargin=dp(265);overlays.addView(buddyEmotionStatus,buddyEpLayout);buddyEmotionStatus.setVisibility(View.GONE);
@@ -186,16 +198,17 @@ public final class Pad {
         FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
         overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
         automationStatus.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
-        // Catch chance for the open encounter, under the game's nameplate; drag to move it.
+        // Catch chance for the open encounter, above the game's nameplate (the native IV card with the candy
+        // row hangs under the nameplate, where this pill used to sit); drag to move it.
         catchChance=text("",12,ink());catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
-        FrameLayout.LayoutParams catchLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);catchLayout.topMargin=dp(400);
+        FrameLayout.LayoutParams catchLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);catchLayout.topMargin=Math.round(activity.getResources().getDisplayMetrics().heightPixels*0.17f);
         overlays.addView(catchChance,catchLayout);catchChance.setVisibility(View.GONE);catchChanceDrag=OverlayDrag.attach(overlays,catchChance,"catch-chance");
         // The toggle is the drag handle; the status pill follows it as one coherent unit. Tap still flips VGP.
         vgpDrag=OverlayDrag.attach(overlays,vgpToggle,vgpActivity,"vgp");
         mapCatchBadge=new MapCatchBadge(host);FrameLayout.LayoutParams mapCatchLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);mapCatchLayout.leftMargin=dp(72);mapCatchLayout.topMargin=dp(100);overlays.addView(mapCatchBadge,mapCatchLayout);mapCatchBadge.setVisibility(View.GONE);
         vgpMarker=new VgpMarker(host);overlays.addView(vgpMarker,new FrameLayout.LayoutParams(dp(38),dp(46)));vgpMarker.setVisibility(View.GONE);
         // Compact Keep All / transfer-rules overlay; tap toggles Keep All, drag repositions (persists transfer.fx/fy).
-        // Shundo Sniper card: status, counts and Start/Stop; drag to move it.
+        // Shiny Sniper card: status, counts and Start/Stop; drag to move it.
         shundoOverlay=new ShundoOverlay(activity);FrameLayout.LayoutParams shundoLayout=new FrameLayout.LayoutParams(dp(290),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);shundoLayout.topMargin=dp(96);
         overlays.addView(shundoOverlay,shundoLayout);shundoOverlay.setVisibility(View.GONE);shundoDrag=OverlayDrag.attach(overlays,shundoOverlay,"shundo");
         // Nearby overlay (Feeds > Nearby > Overlay): the nearest few filtered items; drag to move, ⚙ opens Nearby.
@@ -204,6 +217,13 @@ public final class Pad {
         EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
+        nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
+        areaRing=new AreaRing.Layer(activity);overlays.addView(areaRing,new FrameLayout.LayoutParams(-1,-1));
+        // Show rewards: what a Area spin or catches on the map gave, styled like the other map pills; untouchable.
+        rewardsPill=text("",12,ink());rewardsPill.setPadding(dp(12),dp(7),dp(12),dp(7));rewardsPill.setMaxLines(3);rewardsPill.setGravity(Gravity.CENTER);rewardsPill.setBackground(SettingsUi.pillBackground(activity));
+        rewardsPill.setClickable(false);rewardsPill.setFocusable(false);rewardsPill.setMaxWidth(dp(330));rewardsPill.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        FrameLayout.LayoutParams rewardsLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);rewardsLayout.topMargin=dp(150);
+        overlays.addView(rewardsPill,rewardsLayout);rewardsPill.setVisibility(View.GONE);RewardToast.bind(rewardsPill);
         shinyMark=text("✨",19,Color.WHITE);shinyMark.setGravity(Gravity.CENTER);shinyMark.setShadowLayer(dp(4),0,0,Color.BLACK);shinyMark.setClickable(false);shinyMark.setFocusable(false);
         shinyMark.setContentDescription("Shiny Pokémon here");overlays.addView(shinyMark,new FrameLayout.LayoutParams(dp(32),dp(32)));shinyMark.setVisibility(View.GONE);
         ShinyScanner.prepare(activity);shinyBadge=text("",13,ink());shinyBadge.setPadding(dp(12),dp(8),dp(12),dp(8));shinyBadge.setMaxLines(2);shinyBadge.setBackground(rounded(surface(),10));
@@ -238,7 +258,7 @@ public final class Pad {
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
         for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge}){
             if(pill==null)continue;
-            pill.setTextSize(11);pill.setTypeface(SettingsUi.mono());
+            pill.setTextSize(11);pill.setTypeface(Theme.mono());
         }
         settings.hide();refreshJoystickVisibility();applyTheme();
         unhideWatcher=new ThreeFingerWatcher(host);parent.addView(unhideWatcher,new FrameLayout.LayoutParams(-1,-1));
@@ -250,32 +270,61 @@ public final class Pad {
         try(java.io.InputStream in=PgAssets.open(activity, "pgrazor/map-icons/"+name)){return BitmapFactory.decodeStream(in);}
         catch(java.io.IOException|RuntimeException ignored){return null;}
     }
+    /** The VGP button's spoken note on the Power Spots lane: empty while that option is off. */
+    private static String powerSpotsDescription(){
+        if((Control.vgpOptionsSetting()&Control.VGP_POWER_SPOTS)==0)return "";
+        boolean running=Control.vgpEnabled()&&(Control.vgpRunningLanes()&Control.VGP_POWER_SPOTS)!=0;
+        return running?" Collecting Max Particles at nearby Power Spots.":" Nearby Power Spots on, paused.";
+    }
     private final class VgpToggle extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint art=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
         private final RectF dst=new RectF();
         // Exact supplied PokeMiners Plus icons, decoded once with alpha intact; a null falls back to the vector glyph.
-        private final Bitmap connected=decodeMapIcon("vgp-connected.png"),disconnected=decodeMapIcon("vgp-disconnected.png");
-        VgpToggle(Context context){super(context);setFocusable(true);setClickable(true);}
+        private final Bitmap connected=decodeMapIcon("vgp-connected.png"),disconnected=decodeMapIcon("vgp-disconnected.png"),stop=decodeMapIcon("stop.png");
+        // While on: the Poké Ball (catching) and the PokéStop (spinning) the user has on, each grayed out while
+        // that lane is not running (an auto off limit, or VGP+ paused). Power Spots adds a Max Particle badge
+        // in the top right corner, grayed out the same way.
+        private final Paint gray=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
+        int wanted=3,running=3;
+        VgpToggle(Context context){super(context);setFocusable(true);setClickable(true);
+            android.graphics.ColorMatrix m=new android.graphics.ColorMatrix();m.setSaturation(0);gray.setColorFilter(new android.graphics.ColorMatrixColorFilter(m));gray.setAlpha(110);}
+        private void icon(Canvas canvas,Bitmap b,float cx,float cy,float box,boolean live){
+            if(b==null||b.getWidth()<=0||b.getHeight()<=0)return;
+            float ratio=Math.min(box/b.getWidth(),box/b.getHeight()),w=b.getWidth()*ratio,h=b.getHeight()*ratio;
+            dst.set(cx-w/2f,cy-h/2f,cx+w/2f,cy+h/2f);canvas.drawBitmap(b,null,dst,live?art:gray);}
         protected void onDraw(Canvas canvas){super.onDraw(canvas);boolean on=Control.vgpEnabled();canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawRoundRect(1,1,53,53,13,13,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(on?accent():SettingsUi.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(on?accent():Theme.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             Bitmap icon=on?connected:disconnected;
-            if(icon!=null&&icon.getWidth()>0&&icon.getHeight()>0){float box=30f,ratio=Math.min(box/icon.getWidth(),box/icon.getHeight()),w=icon.getWidth()*ratio,h=icon.getHeight()*ratio;dst.set(27-w/2f,20-h/2f,27+w/2f,20+h/2f);canvas.drawBitmap(icon,null,dst,art);}
-            else{paint.setColor(on?SettingsUi.success():SettingsUi.faint());canvas.drawCircle(27,19,12,paint);paint.setColor(surface());paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);canvas.drawArc(19,11,35,27,-55,290,false,paint);canvas.drawLine(27,7,27,19,paint);}
-            paint.setStyle(Paint.Style.FILL);paint.setColor(on?accent():SettingsUi.faint());paint.setTextSize(9.5f);paint.setTypeface(SettingsUi.mono());paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(on?"ON":"OFF",27,49,paint);
+            boolean ball=(wanted&1)!=0,pin=(wanted&2)!=0&&stop!=null;
+            if(on&&connected!=null&&pin){
+                if(ball){icon(canvas,connected,18,20,22,(running&1)!=0);icon(canvas,stop,39,20,26,(running&2)!=0);}
+                else icon(canvas,stop,27,20,30,(running&2)!=0);
+            }
+            else if(on&&connected!=null&&ball)icon(canvas,connected,27,20,30,(running&1)!=0);
+            else if(icon!=null&&icon.getWidth()>0&&icon.getHeight()>0){float box=30f,ratio=Math.min(box/icon.getWidth(),box/icon.getHeight()),w=icon.getWidth()*ratio,h=icon.getHeight()*ratio;dst.set(27-w/2f,20-h/2f,27+w/2f,20+h/2f);canvas.drawBitmap(icon,null,dst,art);}
+            else{paint.setColor(on?Theme.success():Theme.faint());canvas.drawCircle(27,19,12,paint);paint.setColor(surface());paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.5f);canvas.drawArc(19,11,35,27,-55,290,false,paint);canvas.drawLine(27,7,27,19,paint);}
+            if(on&&(wanted&Control.VGP_POWER_SPOTS)!=0)maxParticle(canvas,45,9,(running&Control.VGP_POWER_SPOTS)!=0);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(on?accent():Theme.faint());paint.setTextSize(9.5f);paint.setTypeface(Theme.mono());paint.setTextAlign(Paint.Align.CENTER);canvas.drawText(on?"ON":"OFF",27,49,paint);
             canvas.restore();}
+        // A four-pointed Max Particle sparkle on a surface disc.
+        private void maxParticle(Canvas canvas,float cx,float cy,boolean live){
+            paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawCircle(cx,cy,6.5f,paint);
+            paint.setColor(live?0xFFE0389A:Theme.faint());
+            Path star=new Path();star.moveTo(cx,cy-5.5f);star.lineTo(cx+1.6f,cy-1.6f);star.lineTo(cx+5.5f,cy);star.lineTo(cx+1.6f,cy+1.6f);
+            star.lineTo(cx,cy+5.5f);star.lineTo(cx-1.6f,cy+1.6f);star.lineTo(cx-5.5f,cy);star.lineTo(cx-1.6f,cy-1.6f);star.close();canvas.drawPath(star,paint);}
     }
     private final class VgpMarker extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         VgpMarker(Context context){super(context);setClickable(false);setFocusable(false);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         protected void onDraw(Canvas canvas){super.onDraw(canvas);canvas.save();canvas.scale(getWidth()/38f,getHeight()/46f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawCircle(19,18,17,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(SettingsUi.border());canvas.drawCircle(19,18,16.4f,paint);
-            paint.setStyle(Paint.Style.FILL);paint.setColor(Control.vgpTargetSpin()?accent():SettingsUi.danger());canvas.drawCircle(19,18,14,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(Theme.border());canvas.drawCircle(19,18,16.4f,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(Control.vgpTargetSpin()?accent():Theme.danger());canvas.drawCircle(19,18,14,paint);
             paint.setColor(Color.WHITE);
             if(Control.vgpTargetSpin()){paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(3);canvas.drawCircle(19,18,8,paint);canvas.drawLine(19,5,19,10,paint);canvas.drawLine(19,26,19,31,paint);canvas.drawLine(6,18,11,18,paint);canvas.drawLine(27,18,32,18,paint);}
-            else{paint.setStrokeWidth(3);canvas.drawLine(5,18,33,18,paint);canvas.drawCircle(19,18,5,paint);paint.setColor(SettingsUi.ink());canvas.drawCircle(19,18,2.5f,paint);}
+            else{paint.setStrokeWidth(3);canvas.drawLine(5,18,33,18,paint);canvas.drawCircle(19,18,5,paint);paint.setColor(Theme.ink());canvas.drawCircle(19,18,2.5f,paint);}
             paint.setStyle(Paint.Style.FILL);paint.setColor(Color.WHITE);Path arrow=new Path();arrow.moveTo(13,36);arrow.lineTo(25,36);arrow.lineTo(19,44);arrow.close();canvas.drawPath(arrow,paint);canvas.restore();
         }
     }
@@ -290,17 +339,17 @@ public final class Pad {
         TransferToggle(Context c){super(c);setFocusable(true);setClickable(true);}
         protected void onDraw(Canvas canvas){super.onDraw(canvas);
             boolean keep=Control.transferKeepAll(),master=Control.autoTransferEnabled();
-            int tint=keep?SettingsUi.success():(master?SettingsUi.warn():SettingsUi.faint());
+            int tint=keep?Theme.success():(master?Theme.warn():Theme.faint());
             canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawRoundRect(1,1,53,53,13,13,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(SettingsUi.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(Theme.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             // Shield outline frames the state glyph.
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(2.4f);paint.setColor(tint);paint.setStrokeCap(Paint.Cap.ROUND);
             Path shield=new Path();shield.moveTo(27,7);shield.lineTo(40,12);shield.lineTo(40,25);shield.cubicTo(40,34,34,39,27,42);shield.cubicTo(20,39,14,34,14,25);shield.lineTo(14,12);shield.close();canvas.drawPath(shield,paint);
             if(keep){canvas.drawLine(21,24,25,29,paint);canvas.drawLine(25,29,34,18,paint);} // check
             else if(master){canvas.drawLine(19,24,33,24,paint);Path a=new Path();a.moveTo(29,19);a.lineTo(35,24);a.lineTo(29,29);canvas.drawPath(a,paint);} // transfer-out arrow
             else{canvas.drawLine(21,24,33,24,paint);} // dash: master off
-            paint.setStyle(Paint.Style.FILL);paint.setColor(tint);paint.setTextSize(9);paint.setTypeface(SettingsUi.mono());paint.setTextAlign(Paint.Align.CENTER);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(tint);paint.setTextSize(9);paint.setTypeface(Theme.mono());paint.setTextAlign(Paint.Align.CENTER);
             canvas.drawText(keep?"KEEP":(master?"XFER":"OFF"),27,51,paint);
             canvas.restore();}
     }
@@ -310,11 +359,40 @@ public final class Pad {
         return "Manual encounter transfer: "+state+". Tap to "+(keep?"use normal transfer rules":"keep manual catches")+". Drag to reposition.";
     }
 
+    private int stickSize(){
+        return Math.max(1,Math.round(dp(184)*(Control.effectiveJoystickRadius()/(float)Control.JOYSTICK_RADIUS_DEFAULT)));
+    }
+    private static float joystickRequestedScale(float uiScale){
+        return Control.joystickScalesWithUi()?uiScale:1f;
+    }
+    private void fitAndClampJoystick(Rect safe){
+        if(joystickOverlay.getWidth()==0||joystickOverlay.getHeight()==0||safe.width()<=0||safe.height()<=0)return;
+        float fitted=UiViewportPolicy.fit(joystickRequestedScale(Control.uiScalePercent()/100f),joystickOverlay.getWidth(),joystickOverlay.getHeight(),safe.width(),safe.height());
+        joystickOverlay.setPivotX(0);joystickOverlay.setPivotY(0);
+        joystickOverlay.setScaleX(fitted);joystickOverlay.setScaleY(fitted);
+        joystickOverlay.setX(UiViewportPolicy.clamp(joystickOverlay.getX(),safe.left,safe.right,OverlayDrag.visualWidth(joystickOverlay)));
+        joystickOverlay.setY(UiViewportPolicy.clamp(joystickOverlay.getY(),safe.top,safe.bottom,OverlayDrag.visualHeight(joystickOverlay)));
+    }
+    private void scheduleJoystickClamp(){
+        if(joystickOverlay.getVisibility()==View.VISIBLE)joystickOverlay.post(()->{
+            if(!closed&&joystickOverlay.getVisibility()==View.VISIBLE&&parent.getWidth()>0)fitAndClampJoystick(UiViewport.bounds(parent));
+        });
+    }
+    private void applyJoystickSize(){
+        int size=stickSize();
+        ViewGroup.LayoutParams sp=stick.getLayoutParams();
+        if(sp!=null&&(sp.width!=size||sp.height!=size)){sp.width=size;sp.height=size;stick.setLayoutParams(sp);}
+        ViewGroup.LayoutParams jp=joystickOverlay.getLayoutParams();
+        if(jp!=null&&jp.width!=size){jp.width=size;joystickOverlay.setLayoutParams(jp);}
+        stick.invalidate();
+    }
     private void applyMapScale(){
         if(launcher==null||launcher.getWidth()==0||parent.getWidth()==0)return;
         Rect safe=UiViewport.bounds(parent);
-        int percent=Control.uiScalePercent();
-        if(appliedUiScale==percent&&appliedWindowWidth==parent.getWidth()&&appliedWindowHeight==parent.getHeight()&&appliedWindowBounds.equals(safe))return;
+        int percent=Control.uiScalePercent(),radius=Control.joystickRadius();
+        if(appliedUiScale==percent&&appliedJoystickRadius==radius&&appliedWindowWidth==parent.getWidth()&&appliedWindowHeight==parent.getHeight()&&appliedWindowBounds.equals(safe))return;
+        boolean radiusChanged=appliedJoystickRadius!=radius;
+        if(radiusChanged){appliedJoystickRadius=radius;applyJoystickSize();}
         Rect previousSafe=appliedWindowBounds.isEmpty()?safe:new Rect(appliedWindowBounds);
         appliedWindowBounds.set(safe);appliedWindowWidth=parent.getWidth();appliedWindowHeight=parent.getHeight();
         appliedUiScale=percent;float scale=percent/100f;
@@ -322,11 +400,13 @@ public final class Pad {
             if(view==null)continue;
             float x=view.getX(),y=view.getY();
             int oldWidth=OverlayDrag.visualWidth(view),oldHeight=OverlayDrag.visualHeight(view);
-            float fitted=UiViewportPolicy.fit(scale,view.getWidth(),view.getHeight(),safe.width(),safe.height());
+            float requested=view==joystickOverlay?joystickRequestedScale(scale):scale;
+            float fitted=UiViewportPolicy.fit(requested,view.getWidth(),view.getHeight(),safe.width(),safe.height());
             view.setPivotX(0);view.setPivotY(0);view.setScaleX(fitted);view.setScaleY(fitted);
             view.setX(UiViewportPolicy.resizePosition(x,previousSafe.left,previousSafe.right,oldWidth,safe.left,safe.right,OverlayDrag.visualWidth(view)));
             view.setY(UiViewportPolicy.resizePosition(y,previousSafe.top,previousSafe.bottom,oldHeight,safe.top,safe.bottom,OverlayDrag.visualHeight(view)));
         }
+        if(radiusChanged)scheduleJoystickClamp();
         if(cooldownDrag!=null)cooldownDrag.refreshBounds();if(localTimeDrag!=null)localTimeDrag.refreshBounds();if(vgpDrag!=null)vgpDrag.refreshBounds();
         if(transferDrag!=null)transferDrag.refreshBounds();
         if(gameRoutesDrag!=null)gameRoutesDrag.refreshBounds();
@@ -344,9 +424,13 @@ public final class Pad {
         // Do not stop an independent route or rewrite the saved joystick preference.
         if(!show&&stick.isHeld())stick.release(true);
         int visibility=show?View.VISIBLE:View.GONE;
-        if(joystickOverlay.getVisibility()!=visibility)joystickOverlay.setVisibility(visibility);
+        if(joystickOverlay.getVisibility()!=visibility){
+            joystickOverlay.setVisibility(visibility);
+            if(show)scheduleJoystickClamp();
+        }
     }
     void refresh() {
+        if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();
         if(gymFeedOverlay!=null)gymFeedOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
@@ -359,40 +443,42 @@ public final class Pad {
         if(encounterBadge!=null){String count=!Control.encounterOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":EncounterCounter.label();
             encounterBadge.setVisibility(count.isEmpty()?View.GONE:View.VISIBLE);
             if(!count.isEmpty()){setTextIfChanged(encounterBadge,count);if(encounterDrag!=null)encounterDrag.refreshBounds();}}
+        if(nonShinyMarks!=null)nonShinyMarks.sync(settings.isVisible());if(areaRing!=null)areaRing.sync(settings.isVisible());
         if(shinyMark!=null){boolean mark=ShinyScanner.targetVisible()&&!settings.isVisible();shinyMark.setVisibility(mark?View.VISIBLE:View.GONE);
             if(mark){// The point is the top of the Pokémon; the symbol sits just above it.
             shinyMark.setX(ShinyScanner.targetX()*parent.getWidth()-dp(16));shinyMark.setY(ShinyScanner.targetY()*parent.getHeight()-dp(34));}}
         {String[] found=ShinyScanner.takePopup();if(found!=null&&!closed&&!activity.isFinishing()&&!activity.isDestroyed()){
             if(shinyPopup!=null&&shinyPopup.isShowing())shinyPopup.dismiss();
-            AlertDialog.Builder popup=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(found[0]).setMessage(found[1]);
+            AlertDialog.Builder popup=new AlertDialog.Builder(Theme.wrap(activity)).setTitle(found[0]).setMessage(found[1]);
             // A found shiny: Catch it throws for you, Dismiss lets it go, Close keeps it (the badge reopens this).
             if("found".equals(found[2]))popup.setPositiveButton("Catch it",(d,w)->{ShinyScanner.requestCatch();refresh();}).setNeutralButton("Dismiss",(d,w)->{ShinyScanner.dismissFound();refresh();}).setNegativeButton("Close",null);
             else popup.setPositiveButton("OK",null);
             shinyPopup=popup.create();
-            final AlertDialog shown=shinyPopup;shown.setCanceledOnTouchOutside(false);DialogLifecycle.bind(activity,shown,null);shown.setOnShowListener(d->MapTheme.styleButtons(shown));shown.show();}}
+            final AlertDialog shown=shinyPopup;shown.setCanceledOnTouchOutside(false);DialogLifecycle.bind(activity,shown,null);shown.setOnShowListener(d->Theme.chrome(shown));shown.show();}}
         if(shinyBadge!=null){String found=settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":ShinyScanner.foundLabel();
             shinyBadge.setVisibility(found.isEmpty()?View.GONE:View.VISIBLE);
             if(!found.isEmpty()){setTextIfChanged(shinyBadge,found);shinyBadge.setContentDescription(found+". Tap for options.");if(shinyDrag!=null)shinyDrag.refreshBounds();}}
         if(shundoOverlay!=null){shundoOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(shundoDrag!=null)shundoDrag.refreshBounds();}
         if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(nearbyDrag!=null)nearbyDrag.refreshBounds();}
         if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());gymFeedDrag.refreshBounds();}
-        if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Virtual Go Plus "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus());
-            int look=(Control.vgpEnabled()?1:0)|(SettingsUi.dark()?2:0);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.invalidate();}}
+        if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
+            int wanted=Control.vgpOptionsSetting()&Control.VGP_LANES,running=Control.vgpEnabled()?Control.vgpRunningLanes():0;
+            int look=(Control.vgpEnabled()?1:0)|(Theme.dark()?2:0)|(wanted<<2)|(running<<6);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
 
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
         if(catchChance!=null){catchChance.setVisibility(CatchChance.visible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(catchChance,CatchChance.text());}
-        if(automationStatus!=null){automationStatus.setVisibility((OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());automationDrag.refreshBounds();}
-        if(vgpActivity!=null){vgpActivity.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(vgpActivity,"VGP  |  "+Control.vgpStatus());}
+        if(automationStatus!=null){automationStatus.setVisibility((MultiAccount.overlayVisible()||Trade.overlayVisible()||OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,MultiAccount.overlayVisible()?MultiAccount.overlayStatus():Trade.overlayVisible()?"Trade | "+Trade.overlayStatus():EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():AutoGym.running()?"Auto Gym | "+AutoGym.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());automationDrag.refreshBounds();}
+        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}
         if(transferToggle!=null){transferToggle.setVisibility(Control.transferOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(transferToggle,transferToggleDescription());
-            int look=(Control.transferKeepAll()?1:0)|(Control.autoTransferEnabled()?2:0)|(SettingsUi.dark()?4:0);if(look!=transferToggleLook){transferToggleLook=look;transferToggle.invalidate();}}
+            int look=(Control.transferKeepAll()?1:0)|(Control.autoTransferEnabled()?2:0)|(Theme.dark()?4:0);if(look!=transferToggleLook){transferToggleLook=look;transferToggle.invalidate();}}
 
         String routeReward=Control.takeGameRoutesRewardNotice();
         if(!routeReward.isEmpty()&&!overlaysHidden)Toast.makeText(activity,routeReward,Toast.LENGTH_LONG).show();
         if(gameRoutesOverlay!=null)gameRoutesOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
-        if(cooldownTimer!=null){cooldownTimer.setVisibility(Control.cooldownOverlay()?View.VISIBLE:View.GONE);setTextIfChanged(cooldownTimer,"☰  "+Cooldown.label());int cooldownColor=Cooldown.remaining()>0?SettingsUi.warn():accent();if(cooldownTimer.getCurrentTextColor()!=cooldownColor)cooldownTimer.setTextColor(cooldownColor);}
+        if(cooldownTimer!=null){cooldownTimer.setVisibility(Control.cooldownOverlay()?View.VISIBLE:View.GONE);setTextIfChanged(cooldownTimer,"☰  "+Cooldown.label());int cooldownColor=Cooldown.remaining()>0?Theme.warn():accent();if(cooldownTimer.getCurrentTextColor()!=cooldownColor)cooldownTimer.setTextColor(cooldownColor);}
         // The view combines this Pad-side gate with Control.localTimeOverlay()/desiredEnabled() and its own throttle;
         // a false gate (settings open, quick menu up, or overlays hidden) stops its clock work entirely.
         if(localTime!=null){localTime.refresh(!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(localTimeDrag!=null&&localTime.getVisibility()==View.VISIBLE)localTimeDrag.refreshBounds();}
@@ -417,6 +503,14 @@ public final class Pad {
         public void run() {
             if (closed) return;
             Control.checkLease();
+            boolean small = PipMode.active(activity);
+            if (small != pip) {
+                pip = small;
+                if (small) { stick.release(true); if (quickMenu != null && quickMenu.isShowing()) quickMenu.hide(); }
+                overlays.setVisibility(small || overlaysHidden ? View.GONE : View.VISIBLE);
+                Control.event("pip", small ? "small" : "full");
+                if (small) PipMode.watch(activity, true);
+            } else if (small) PipMode.watch(activity, false);
             long now = SystemClock.elapsedRealtime();
             refreshJoystickVisibility();
             stick.applyMotion(now);
@@ -483,14 +577,14 @@ public final class Pad {
             .setPositiveButton("Hide",(d,w)->setOverlaysHidden(true)).create();
         hideOverlaysDialog=dialog;
         DialogLifecycle.bind(activity,dialog,()->{if(hideOverlaysDialog==dialog)hideOverlaysDialog=null;});
-        dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));
+        dialog.setOnShowListener(d->Theme.chrome(dialog));
         dialog.show();
     }
     private void setOverlaysHidden(boolean hidden){
         if(closed||overlaysHidden==hidden)return;
         overlaysHidden=hidden;Control.setOverlaysHidden(hidden);
         if(hidden){stick.release(true);if(quickMenu!=null&&quickMenu.isShowing())quickMenu.hide();}
-        overlays.setVisibility(hidden?View.GONE:View.VISIBLE);
+        overlays.setVisibility(hidden||pip?View.GONE:View.VISIBLE);
         Control.event("overlays",hidden?"hidden":"shown");
         if(!hidden){Toast.makeText(activity,"PGRazor overlay shown",Toast.LENGTH_SHORT).show();refresh();}
     }
@@ -507,6 +601,8 @@ public final class Pad {
         ThreeFingerWatcher(Context context){super(context);setClickable(false);setFocusable(false);setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
         @Override public boolean dispatchTouchEvent(MotionEvent e){
             int action=e.getActionMasked();
+            // Map catch's tap and hold measures from here: this view sees each touch before the game does.
+            if(action==MotionEvent.ACTION_DOWN)NativeCore.noteTouchDown(e.getEventTime());
             if(!overlaysHidden||(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_POINTER_DOWN))return false;
             if(e.getPointerCount()>=3){unhide();return false;}
             int index=e.getActionIndex();
@@ -521,6 +617,11 @@ public final class Pad {
             return false;
         }
         private void unhide(){java.util.Arrays.fill(times,0);post(()->setOverlaysHidden(false));}
+    }
+    /** Catch on map's tap and hold: a held Pokémon now opens on release. Follows the system touch-feedback setting. */
+    void holdReady(){
+        final View view=unhideWatcher;
+        if(view!=null)view.post(()->{if(!closed)view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);});
     }
     /** A ground tap must never silently replace a planned route. */
     void confirmStopRoute() {
@@ -537,7 +638,7 @@ public final class Pad {
             }).create();
         stopRouteDialog=dialog;
         DialogLifecycle.bind(activity,dialog,()->{if(stopRouteDialog==dialog)stopRouteDialog=null;});
-        dialog.setOnShowListener(d->MapTheme.styleButtons(dialog));
+        dialog.setOnShowListener(d->Theme.chrome(dialog));
         dialog.show();
     }
 
@@ -572,7 +673,7 @@ public final class Pad {
         });
     }
     /** Opens the existing settings panel full screen; the game runtime is left untouched. */
-    private void openSettings() {
+    void openSettings() {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
         settings.show(); settings.applyInsets(parent.getRootWindowInsets());
@@ -607,12 +708,15 @@ public final class Pad {
     }
     static void startRoadWalk(Activity activity, double targetLat, double targetLon, int requiredTapMode, int requiredTapEpoch, Runnable straightFallback, Runnable onApplied) {
         if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return; }
+        if (!Double.isFinite(targetLat) || !Double.isFinite(targetLon) || Math.abs(targetLat) > 90 || Math.abs(targetLon) > 180) {
+            Toast.makeText(activity, "Select valid coordinates", Toast.LENGTH_SHORT).show(); return;
+        }
+        Control.stopForRoadLookup();
         double fromLat = Control.engine.latitude, fromLon = Control.engine.longitude;
         if (!Double.isFinite(fromLat) || !Double.isFinite(fromLon) || Math.abs(fromLat) > 90 || Math.abs(fromLon) > 180) {
             Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return;
         }
         if (RoadRouter.haversineMeters(fromLat, fromLon, targetLat, targetLon) < 2.0) {
-            Control.releaseActiveJoystick();
             if (straightFallback != null) straightFallback.run();
             else Control.walkTo(targetLat, targetLon);
             if (onApplied != null) onApplied.run();
@@ -636,9 +740,9 @@ public final class Pad {
                         Control.event("walk-via-roads", String.format(Locale.US, "stops=%d lat=%.7f lon=%.7f", result.waypoints.length, targetLat, targetLon));
                     } else {
                         String why = result.failureReason != null && !result.failureReason.isEmpty() ? result.failureReason : "unavailable";
-                        showRoadToast(activity, "Road routing " + why + "; walking straight line");
                         if (straightFallback != null) straightFallback.run();
                         else Control.walkTo(targetLat, targetLon);
+                        showRoadToast(activity, "Road routing " + why + "; walking straight line");
                     }
                     if (onApplied != null) onApplied.run();
                     else Control.refreshPad();
@@ -686,7 +790,7 @@ public final class Pad {
         if(catchChanceDrag!=null){catchChanceDrag.detach();catchChanceDrag=null;}if(catchChance!=null){overlays.removeView(catchChance);catchChance=null;}
         if(gymFeedDrag!=null){gymFeedDrag.detach();gymFeedDrag=null;}
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}
-        if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}
+        if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}if(nonShinyMarks!=null){overlays.removeView(nonShinyMarks);nonShinyMarks=null;}if(areaRing!=null){overlays.removeView(areaRing);areaRing=null;}
         if(shinyDrag!=null){shinyDrag.detach();shinyDrag=null;}if(shinyBadge!=null){overlays.removeView(shinyBadge);shinyBadge=null;}
         if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}
         if(nearbyDrag!=null){nearbyDrag.detach();nearbyDrag=null;}if(nearbyOverlay!=null){nearbyOverlay.close();overlays.removeView(nearbyOverlay);nearbyOverlay=null;}
@@ -741,6 +845,7 @@ public final class Pad {
         void release(boolean preserveWalk) {
             removeCallbacks(centerLockRunnable);
             removeCallbacks(unlockRunnable);
+            final boolean driving = lockState.isHeld();
             lockState.release();
             x = y = 0;
             cameraGesture = -1;
@@ -748,7 +853,9 @@ public final class Pad {
             // A destination walk (a map-tap or Favorites walk-to, Autowalk, an in-game Route) and idle walking are
             // kept when walking is preserved, e.g. while Settings opens: input(0, 0) would clear the route and
             // restart idle walking. Joystick movement is neither (walking stays false), so it still stops.
-            if (!(preserveWalk && (Control.engine.walking || Control.engine.idleWalkingActive()))) {
+            // An untouched joystick leaves the engine alone too: stopping it would end an automation that is
+            // standing still (Auto Rocket waiting at a stop) as if the player had moved.
+            if (!(preserveWalk && (!driving || Control.engine.walking || Control.engine.idleWalkingActive()))) {
                 Control.engine.input(0, 0);
                 Control.engine.stop();
             }
@@ -772,8 +879,8 @@ public final class Pad {
         }
 
         private float discRadius(float cx, float cy) {
-            // Keep the 56dp disc inside the 184dp view with padding for the locked knob and unlock ring.
-            return Math.min(cx, cy) - dp(36);
+            // Keep 36/92 of the view half-width clear around the disc for the locked knob and unlock ring at any radius.
+            return Math.min(cx, cy) * (56f / 92f);
         }
 
         void applyMotion(long now) {
@@ -805,7 +912,7 @@ public final class Pad {
 
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeWidth(dp(1.8f));
+            paint.setStrokeWidth(Math.max(1f, size * 0.12f));
             float shackleW = size * 0.44f;
             float shackleH = size * 0.44f;
             float shackleTop = ly - size * 0.50f;
@@ -819,45 +926,58 @@ public final class Pad {
             float bodyW = size * 0.62f;
             float bodyH = size * 0.44f;
             RectF body = new RectF(lx - bodyW / 2f, bodyTop, lx + bodyW / 2f, bodyTop + bodyH);
-            canvas.drawRoundRect(body, dp(2.5f), dp(2.5f), paint);
+            float corner = size * (2.5f / 15f);
+            canvas.drawRoundRect(body, corner, corner, paint);
 
-            paint.setColor(holeColor);
-            canvas.drawCircle(lx, ly + size * 0.08f, dp(1.6f), paint);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(dp(1.3f));
-            canvas.drawLine(lx, ly + size * 0.08f, lx, ly + size * 0.20f, paint);
+            if (size >= dp(7f)) {
+                paint.setColor(holeColor);
+                canvas.drawCircle(lx, ly + size * 0.08f, size * (1.6f / 15f), paint);
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(Math.max(1f, size * (1.3f / 15f)));
+                canvas.drawLine(lx, ly + size * 0.08f, lx, ly + size * 0.20f, paint);
+            }
 
             paint.setStyle(prevStyle);
             paint.setStrokeWidth(prevWidth);
             paint.setStrokeCap(prevCap);
         }
         protected void onDraw(Canvas canvas) {
-            float cx=getWidth()/2f, cy=getHeight()/2f, radius=discRadius(cx, cy);
-            // A translucent instrument disc: the game stays visible through it, the chrome stays legible.
-            paint.setStyle(Paint.Style.FILL);paint.setColor((surface()&0x00ffffff)|0xcc000000);canvas.drawCircle(cx,cy,radius,paint);
-            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,dp(1)));paint.setColor(SettingsUi.border());canvas.drawCircle(cx,cy,radius,paint);
-            paint.setColor((muted()&0x00ffffff)|0x99000000);
-            canvas.drawLine(cx-radius+dp(10),cy,cx+radius-dp(10),cy,paint); canvas.drawLine(cx,cy-radius+dp(10),cx,cy+radius-dp(10),paint);
-            int knobColor = Control.engine.enabled ? accent() : SettingsUi.faint();
-            paint.setStyle(Paint.Style.FILL);paint.setColor(knobColor);
-            float kx=cx+x*radius*.65f, ky=cy+y*radius*.65f;
-            canvas.drawCircle(kx,ky,dp(20),paint);
-            int contrast = Control.darkTheme() ? 0xff141b25 : 0xffffffff;
+            float cx=getWidth()/2f, cy=getHeight()/2f, radius=discRadius(cx, cy), unit=radius/56f;
+            float inner=radius*.60f;
+            // Transparent instrument disc: the game stays visible through it; a hairline rim, a faint
+            // travel ring and four short ticks define the control without a heavy chrome plate.
+            // Sizes are in disc units (1 unit = 1 dp at the default 56 dp radius) so they follow the joystick size.
+            paint.setStyle(Paint.Style.FILL);paint.setColor((surface()&0x00ffffff)|0x66000000);canvas.drawCircle(cx,cy,radius,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1f,unit));paint.setColor((muted()&0x00ffffff)|0x88000000);canvas.drawCircle(cx,cy,radius,paint);
+            paint.setColor((muted()&0x00ffffff)|0x55000000);canvas.drawCircle(cx,cy,inner,paint);
+            paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(Math.max(1f,1.5f*unit));paint.setColor((muted()&0x00ffffff)|0x99000000);
+            float outer=radius-5f*unit, innerTick=radius-15f*unit;
+            canvas.drawLine(cx,cy-outer,cx,cy-innerTick,paint); canvas.drawLine(cx,cy+innerTick,cx,cy+outer,paint);
+            canvas.drawLine(cx-outer,cy,cx-innerTick,cy,paint); canvas.drawLine(cx+innerTick,cy,cx+outer,cy,paint);
+            // The knob: translucent accent fill, a crisp rim and one highlight so it reads as a stick.
+            float kx=cx+x*inner*.90f, ky=cy+y*inner*.90f, kr=17f*unit;
+            int knobColor = Control.engine.enabled ? accent() : Theme.faint();
+            paint.setStyle(Paint.Style.FILL);paint.setColor((knobColor&0x00ffffff)|0xaa000000);
+            canvas.drawCircle(kx,ky,kr,paint);
+            paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1f,1.2f*unit));paint.setColor(knobColor);
+            canvas.drawCircle(kx,ky,kr,paint);
+            paint.setStyle(Paint.Style.FILL);paint.setColor(0x40ffffff);canvas.drawCircle(kx-5f*unit,ky-5f*unit,4f*unit,paint);
+            int contrast = Theme.surface();
             if (lockState.isLocked) {
-                drawLockIcon(canvas, kx, ky, dp(15), contrast, knobColor, true);
+                drawLockIcon(canvas, kx, ky, 15f*unit, contrast, knobColor, true);
                 if (lockState.unlockHolding) {
                     paint.setStyle(Paint.Style.STROKE);
-                    paint.setStrokeWidth(dp(2.5f));
+                    paint.setStrokeWidth(Math.max(1f, 2.5f*unit));
                     paint.setColor(ink());
-                    canvas.drawCircle(kx, ky, dp(24), paint);
+                    canvas.drawCircle(kx, ky, 24f*unit, paint);
                     paint.setStyle(Paint.Style.FILL);
                 }
             } else if (lockState.centerArmed) {
-                drawLockIcon(canvas, kx, ky, dp(15), contrast, knobColor, false);
+                drawLockIcon(canvas, kx, ky, 15f*unit, contrast, knobColor, false);
                 paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(dp(2f));
+                paint.setStrokeWidth(Math.max(1f, 2f*unit));
                 paint.setColor(contrast);
-                canvas.drawCircle(kx, ky, dp(23), paint);
+                canvas.drawCircle(kx, ky, 23f*unit, paint);
                 paint.setStyle(Paint.Style.FILL);
             }
         }

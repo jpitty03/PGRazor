@@ -38,6 +38,9 @@ public final class RoadRouter {
     static final long TOTAL_BUDGET_MS = 12_000L;
     static final long MIN_REQUEST_GAP_MS = 1000L;
     static final double MAX_ROUTE_METERS = 50_000.0;
+    static final double MAX_SNAP_METERS = 500.0;
+    static final double MAX_DETOUR_FACTOR = 4.0;
+    static final double MAX_DETOUR_SLACK_METERS = 1000.0;
     static final double BISECTION_MIN_METERS = 2500.0;
     static final double BISECTION_MAX_METERS = 25_000.0;
     static final int BISECTION_MAX_DEPTH = 1;
@@ -251,7 +254,7 @@ public final class RoadRouter {
         } catch (RouteFailure e) {
             failure = e;
         }
-        if (points != null) {
+        if (points != null && polylineMeters(points) <= maxAllowedRouteMeters(directMeters)) {
             double[][] capped = prepareWaypoints(points, toLat, toLon);
             synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
             return Result.road(capped);
@@ -265,7 +268,7 @@ public final class RoadRouter {
                 && directMeters > BISECTION_MIN_METERS && directMeters <= BISECTION_MAX_METERS) {
             List<double[]> bisected = bisect(fromLat, fromLon, toLat, toLon, 0, deadline,
                 new int[]{BISECTION_MAX_REQUESTS}, cancelled);
-            if (bisected != null && !bisected.isEmpty()) {
+            if (bisected != null && !bisected.isEmpty() && polylineMeters(bisected) <= maxAllowedRouteMeters(directMeters)) {
                 double[][] capped = prepareWaypoints(bisected, toLat, toLon);
                 synchronized (cache) { cache.put(key, new CachedRoute(capped, clock.nowMs())); }
                 return Result.road(capped);
@@ -369,7 +372,13 @@ public final class RoadRouter {
             JSONArray loc = wps.getJSONObject(0).optJSONArray("location");
             if (loc == null || loc.length() < 2) return new double[]{lat, lon};
             double sLon = loc.getDouble(0), sLat = loc.getDouble(1);
-            return validCoord(sLat, sLon) ? new double[]{sLat, sLon} : new double[]{lat, lon};
+            if (!validCoord(sLat, sLon)) return new double[]{lat, lon};
+            double snapDist = wps.getJSONObject(0).optDouble("distance", haversineMeters(lat, lon, sLat, sLon));
+            if (!Double.isFinite(snapDist) || snapDist < 0 || snapDist > MAX_SNAP_METERS
+                    || haversineMeters(lat, lon, sLat, sLon) > MAX_SNAP_METERS) {
+                return new double[]{lat, lon};
+            }
+            return new double[]{sLat, sLon};
         } catch (IOException | JSONException ignored) {
             return new double[]{lat, lon};
         }
@@ -384,6 +393,13 @@ public final class RoadRouter {
         if (res.code >= 500) {
             recordCooldown(baseUrl, COOLDOWN_SERVER_ERROR_MS);
             return new RouteFailure("server error (" + res.code + ")", true, false, 0);
+        }
+        if (res.code == 400 && res.body != null) {
+            try {
+                String code = new JSONObject(res.body).optString("code", "");
+                if ("NoSegment".equals(code)) return new RouteFailure("no road route", true, true, 0);
+                if ("NoRoute".equals(code)) return new RouteFailure("no road route", false, false, 0);
+            } catch (JSONException ignored) {}
         }
         if (res.code < 200 || res.code >= 300 || res.body == null) {
             return new RouteFailure("server error (" + res.code + ")", false, false, 0);
@@ -417,9 +433,21 @@ public final class RoadRouter {
                 boolean noSeg = "NoSegment".equals(code);
                 throw new RouteFailure("no road route", noSeg, noSeg, 0);
             }
+            JSONArray wps = root.optJSONArray("waypoints");
+            if (wps != null) {
+                for (int i = 0; i < wps.length(); i++) {
+                    JSONObject wp = wps.optJSONObject(i);
+                    if (wp == null || !wp.has("distance")) continue;
+                    double snapDist = wp.optDouble("distance", Double.NaN);
+                    if (!Double.isFinite(snapDist) || snapDist < 0 || snapDist > MAX_SNAP_METERS) {
+                        throw new RouteFailure("no road route", false, false, 0);
+                    }
+                }
+            }
             JSONArray routes = root.optJSONArray("routes");
             if (routes == null || routes.length() == 0) throw new RouteFailure("no road route", false, false, 0);
-            JSONArray coords = routes.getJSONObject(0).getJSONObject("geometry").getJSONArray("coordinates");
+            JSONObject routeObj = routes.getJSONObject(0);
+            JSONArray coords = routeObj.getJSONObject("geometry").getJSONArray("coordinates");
             List<double[]> parsed = new ArrayList<>(coords.length());
             for (int i = 0; i < coords.length(); i++) {
                 JSONArray pair = coords.optJSONArray(i);
@@ -428,6 +456,16 @@ public final class RoadRouter {
                 if (validCoord(lat, lon)) parsed.add(new double[]{lat, lon});
             }
             if (parsed.isEmpty()) throw new RouteFailure("no road route", false, false, 0);
+            double[] first = parsed.get(0), last = parsed.get(parsed.size() - 1);
+            if (haversineMeters(aLat, aLon, first[0], first[1]) > MAX_SNAP_METERS
+                    || haversineMeters(bLat, bLon, last[0], last[1]) > MAX_SNAP_METERS) {
+                throw new RouteFailure("no road route", false, false, 0);
+            }
+            double maxAllowed = maxAllowedRouteMeters(haversineMeters(aLat, aLon, bLat, bLon));
+            double reportedDist = routeObj.optDouble("distance", -1.0);
+            if ((Double.isFinite(reportedDist) && reportedDist > maxAllowed) || polylineMeters(parsed) > maxAllowed) {
+                throw new RouteFailure("no road route", false, false, 0);
+            }
             return parsed;
         } catch (JSONException malformed) {
             throw new RouteFailure("server returned invalid route", false, false, 0);
@@ -608,7 +646,8 @@ public final class RoadRouter {
             int code = http.getResponseCode();
             String retryAfter = http.getHeaderField("Retry-After");
             if (http.getContentLengthLong() > MAX_BYTES) throw new IOException("Route response too large");
-            InputStream stream = code >= 200 && code < 300 ? http.getInputStream() : null;
+            InputStream stream = (code >= 200 && code < 300) ? http.getInputStream()
+                : (code == 400 ? http.getErrorStream() : null);
             String body = stream == null ? null : readBounded(stream);
             return new Response(code, retryAfter, body);
         } finally {
@@ -639,6 +678,20 @@ public final class RoadRouter {
     }
 
     private static boolean isCancelled(CancelProbe c) { return c != null && c.isCancelled(); }
+
+    private static double maxAllowedRouteMeters(double directMeters) {
+        return Math.max(directMeters * MAX_DETOUR_FACTOR, directMeters + MAX_DETOUR_SLACK_METERS);
+    }
+
+    static double polylineMeters(List<double[]> pts) {
+        if (pts == null || pts.size() < 2) return 0.0;
+        double sum = 0.0;
+        for (int i = 1; i < pts.size(); i++) {
+            double[] prev = pts.get(i - 1), cur = pts.get(i);
+            sum += haversineMeters(prev[0], prev[1], cur[0], cur[1]);
+        }
+        return sum;
+    }
 
     static double haversineMeters(double aLat, double aLon, double bLat, double bLon) {
         double dLat = Math.toRadians(bLat - aLat), dLon = Math.toRadians(bLon - aLon);

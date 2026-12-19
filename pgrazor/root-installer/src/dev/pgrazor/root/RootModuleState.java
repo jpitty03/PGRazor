@@ -78,6 +78,10 @@ final class RootModuleState {
         return rooted && installed && toggleSupported && !disabled && !removalPending;
     }
 
+    boolean isActive() {
+        return installed && !disabled && !removalPending && !injectionOff && !rebootNeeded;
+    }
+
     private static String label(boolean rooted, boolean installed, String version, boolean toggleSupported,
                                 boolean injectionOff, boolean disabled, boolean removalPending,
                                 boolean updatePending) {

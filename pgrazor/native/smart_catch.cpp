@@ -145,8 +145,10 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  *out={};out->ball=1;out->premium=1;out->high_cp=1500;out->high_level=30;out->grade=3;out->curve=1;out->auto_target=75;
  if(!text||len>PGR_SMART_CONFIG_MAX)return 0;
  std::vector<std::string> parts;size_t start=0;
- for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>19)return 0;}
- const bool v10=parts.size()==19&&parts[0]=="10";
+ for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>21)return 0;}
+ const bool v12=parts.size()==21&&parts[0]=="12";
+ const bool v11=v12||(parts.size()==20&&parts[0]=="11");
+ const bool v10=v11||(parts.size()==19&&parts[0]=="10");
  const bool v9=v10||(parts.size()==19&&parts[0]=="9");
  const bool v8=v9||(parts.size()==18&&parts[0]=="8");
  const bool v7=v8||(parts.size()==17&&parts[0]=="7");
@@ -156,7 +158,7 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  const bool v3=v4||(parts.size()==13&&parts[0]=="3");
  const bool v2=v3||(parts.size()==12&&parts[0]=="2");
  if(!v2&&(parts.size()!=10||parts[0]!="1"))return 0;
- PgrSmartSettings s{};s.auto_target=75;
+ PgrSmartSettings s{};s.auto_target=75;s.max_ball=3;
  if(v2&&(!number(parts[9],0,1,s.auto_ball)||!number(parts[10],1,99,s.auto_target)))return 0;
  const std::string &species=parts[v2?11:9];
  // Version 10 sends an ordered berry list; older versions send one berry number, 0 for Off.
@@ -169,12 +171,21 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  if(v3&&!species_list(parts[12],s.catch_species,s.catch_count))return 0;
  if(v4&&!number(parts[13],0,3,s.variety))return 0;
  if(v5&&!number(parts[14],0,1,s.mighty_safari))return 0;
- if(v6&&!number(parts[15],0,4,s.speed))return 0;
+ if(v6&&!number(parts[15],0,5,s.speed))return 0;
  if(v7&&!number(parts[16],0,1,s.shiny_only))return 0;
  if(v8&&!number(parts[17],0,1,s.background_only))return 0;
  s.premium_iv=s.premium; // Versions 1-8 used one flag for both conditions.
  if(v9&&!number(parts[18],0,1,s.premium_iv))return 0;
+ if(v11&&!number(parts[19],0,1,s.premium_rare))return 0;
+ if(v12&&!number(parts[20],1,3,s.max_ball))return 0;
  *out=s;return 0;
+}
+extern "C" int pgr_smart_ball_cap(const PgrSmartSettings *s,int planned){
+ if(!s)return 3;
+ const int cap=s->max_ball>=1&&s->max_ball<=3?s->max_ball:3;
+ // The planned ball (a rule's Ultra, or the standard one) always stays usable; by catch chance the
+ // standard ball is not used, so it does not raise the cap.
+ return std::max(cap,std::max(planned,s->auto_ball?0:s->ball));
 }
 extern "C" int pgr_smart_variety_grade(int variety,uint32_t random){
  static constexpr int kSets[3][4]={{3,2},{3,2,1},{3,2,1,0}};
@@ -190,11 +201,13 @@ uint32_t random32(){
 }
 }  // namespace
 namespace {
-bool premium_target(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid){return (s->premium&&shiny)||(s->premium_iv&&iv_valid&&iv_sum>=41&&iv_sum<=45);}
+bool premium_target(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid,int species){
+ return (s->premium&&shiny)||(s->premium_iv&&iv_valid&&iv_sum>=41&&iv_sum<=45)||(s->premium_rare&&pgr_smart_rare_species(species));
+}
 }  // namespace
 extern "C" int pgr_smart_rule_berry(const PgrSmartSettings *s,bool shiny,int iv_sum,bool iv_valid,int species){
  if(!s)return 0;
- if(premium_target(s,shiny,iv_sum,iv_valid))return 706;
+ if(premium_target(s,shiny,iv_sum,iv_valid,species))return 706;
  return std::binary_search(s->species,s->species+s->species_count,species)?705:0;
 }
 extern "C" int pgr_smart_standard_berry(const PgrSmartSettings *s,const int stock[PGR_SMART_MAX_BERRIES]){
@@ -209,7 +222,7 @@ extern "C" void pgr_smart_decide(const PgrSmartSettings *s,bool shiny,int iv_sum
  // The first standard berry; plan() moves down the list to the first one in stock.
  const int rule=pgr_smart_rule_berry(s,shiny,iv_sum,iv_valid,species);
  out->berry=rule?rule:s->berry_count?s->berries[0]:0;
- if(premium_target(s,shiny,iv_sum,iv_valid)){out->ball=3;return;}
+ if(premium_target(s,shiny,iv_sum,iv_valid,species)){out->ball=3;return;}
  if((s->high_cp>0&&cp>=s->high_cp)||(s->high_level>0&&level_half>=2*s->high_level))out->ball=3;
 }
 extern "C" int pgr_smart_bind(const PgrSmartBinding *value){
@@ -284,11 +297,14 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  double base[4]={};
  const bool autoball=!use_safari&&settings.auto_ball&&capture_source&&capture_source(map.get(),owner,base);
  if(settings.auto_ball&&!autoball&&out->ball<settings.ball)out->ball=settings.ball;
+ // Highest ball: an ordinary catch never falls back to, or auto-picks, a better ball. A rule's Ultra Ball
+ // (shiny, IV, legendary, high CP/level) is exempt, and a standard ball above the cap is still used.
+ const int cap=std::max(pgr_smart_ball_cap(&settings,out->ball),1);
  int stocks[4]={};
  if(use_safari)out->ball=safari_item;
  else{
   for(int item=1;item<=3;++item){int rc=quantity(bag,item,stocks[item]);if(rc)return rc;}
-  if(stocks[out->ball]<1){out->ball=0;for(int item=1;item<=3;++item)if(stocks[item]>0){out->ball=item;break;}}
+  if(stocks[out->ball]<1){out->ball=0;for(int item=1;item<=cap;++item)if(stocks[item]>0){out->ball=item;break;}}
  }
  if(pgr_smart_rule_berry(&settings,shiny,atk+def+sta,iv_valid,species)||!settings.berry_count){
   if(out->berry){int count=0;int rc=quantity(bag,out->berry,count);if(rc)return rc;if(!count)out->berry=0;}
@@ -301,7 +317,8 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  // Auto ball: start from the cheapest ball (or the Ultra Ball a rule asked for) and move up only
  // while the chance is below the target.
  if(autoball){
-  const int pick=pgr_smart_auto_ball(base,stocks,out->ball,out->berry,out->grade,out->curve,settings.auto_target);
+  int capped[4]={};for(int item=1;item<=3;++item)capped[item]=item<=cap?stocks[item]:0;
+  const int pick=out->ball?pgr_smart_auto_ball(base,capped,out->ball,out->berry,out->grade,out->curve,settings.auto_target):0;
   if(pick)out->ball=pick;
  }
  if(settings.mighty_safari){

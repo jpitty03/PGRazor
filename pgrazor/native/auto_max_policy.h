@@ -210,6 +210,38 @@ inline int select_mp_spot(const std::vector<MpSpot>& spots, double lat, double l
     return best;
 }
 
+// The player's Max Particle totals, as IBreadMpService reports them.
+struct MpTotals {
+    int total = 0, capacity = 0, today = 0, limit = 0;
+    bool daily_done() const { return limit > 0 && today >= limit; }
+    bool full() const { return capacity > 0 && total >= capacity; }
+    // Room for more: neither the bag nor today's limit is reached.
+    bool room() const { return !daily_done() && !full(); }
+    std::string text() const {
+        return "have " + std::to_string(total) + " of " + std::to_string(capacity) + ", today " + std::to_string(today) +
+               " of " + std::to_string(limit);
+    }
+};
+
+// VGP+ "Nearby Power Spots".
+constexpr int64_t kVgpMpRetryMs = 60000;      // the wait after a first failure
+constexpr int64_t kVgpMpRetryMaxMs = 900000;  // the longest wait after failures in a row
+constexpr int64_t kVgpMpScanMovingMs = 3000;  // between scans while the player moves
+constexpr int64_t kVgpMpScanStillMs = 10000;  // between scans while the player stands still
+constexpr double kVgpMpMovedM = 5.0;          // moved this far since the last scan: "moving"
+// The wait after the n-th failure in a row: 1, 2, 4, 8 minutes, then 15 minutes.
+inline int64_t vgp_mp_retry_ms(int failures) {
+    if (failures <= 1) return kVgpMpRetryMs;
+    int64_t wait = kVgpMpRetryMs;
+    for (int i = 1; i < failures && wait < kVgpMpRetryMaxMs; ++i) wait *= 2;
+    return wait < kVgpMpRetryMaxMs ? wait : kVgpMpRetryMaxMs;
+}
+// How long to wait after the last scan, given how far the player moved since it. A Power Spot can also
+// refresh while the player stands still, so standing still only slows the scan down.
+inline int64_t vgp_mp_scan_interval_ms(double moved_m) {
+    return moved_m >= kVgpMpMovedM ? kVgpMpScanMovingMs : kVgpMpScanStillMs;
+}
+
 constexpr int kMaxLossesInRow = 2;
 
 }  // namespace pgr_auto_max

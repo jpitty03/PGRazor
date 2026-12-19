@@ -72,7 +72,8 @@ public final class RoadRouterTest {
             if (url.contains("/routed-bike/")) return new RoadRouter.Response(503, "");
             if (url.contains("/routed-car/")) return new RoadRouter.Response(200, "{\"code\":\"NoRoute\"}");
             if (url.startsWith("https://router.project-osrm.org/")) {
-                return new RoadRouter.Response(200, routeJson(new double[][]{{1.0, 1.0}, {1.005, 1.005}}));
+                double base = url.contains("2.000000") ? 2.0 : 1.0;
+                return new RoadRouter.Response(200, routeJson(new double[][]{{base, base}, {base + 0.005, base + 0.005}}));
             }
             return new RoadRouter.Response(500, "");
         }, clock2::get, fastSleep(clock2));
@@ -88,21 +89,24 @@ public final class RoadRouterTest {
             check(!u.contains("/routed-foot/") && !u.contains("/routed-bike/"), "Cooldown skipped rate-limited/503 backends: " + u);
         }
 
-        // 3. NoSegment triggers /nearest snap + retry.
+        // 3. NoSegment (including HTTP 400 error body) triggers /nearest snap + retry.
         urls.clear();
         AtomicInteger legCalls = new AtomicInteger();
         RoadRouter snap = new RoadRouter(url -> {
             urls.add(url);
+            if (url.contains("/nearest/v1/foot/3.000000,3.000000")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[3.001,3.001],\"distance\":157}]}");
+            }
             if (url.contains("/nearest/v1/foot/")) {
-                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[3.001,3.001]}]}");
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[3.009,3.009],\"distance\":157}]}");
             }
             if (legCalls.getAndIncrement() == 0) {
-                return new RoadRouter.Response(200, "{\"code\":\"NoSegment\"}");
+                return new RoadRouter.Response(400, "{\"code\":\"NoSegment\"}");
             }
-            return new RoadRouter.Response(200, routeJson(new double[][]{{3.001, 3.001}, {3.002, 3.002}}));
+            return new RoadRouter.Response(200, routeJson(new double[][]{{3.001, 3.001}, {3.009, 3.009}}));
         }, now::get, fastSleep(now));
         RoadRouter.Result rs = snap.resolve(3.0, 3.0, 3.01, 3.01);
-        check(rs.viaRoads && urls.stream().anyMatch(u -> u.contains("/nearest/v1/foot/")), "NoSegment snapped waypoints via /nearest");
+        check(rs.viaRoads && urls.stream().anyMatch(u -> u.contains("/nearest/v1/foot/")), "HTTP 400 NoSegment snapped waypoints via /nearest");
 
         // 4. Long-leg bisection (> 2500m) splits failed direct request and combines halves.
         urls.clear();
@@ -246,6 +250,31 @@ public final class RoadRouterTest {
         RoadRouter.Result cancelledDuringPace = paced.resolve(1.1, 1.1, 1.102, 1.102, () -> true);
         check(!cancelledDuringPace.viaRoads && fossgisTimes.size() + demoTimes.size() == hitsBeforeCancel,
             "Cancelled request during pacing makes 0 HTTP requests");
+
+        // 11. Distant OSRM road snap (e.g. ocean coordinates snapping hundreds of km away) falls back to straight line.
+        RoadRouter farSnap = new RoadRouter(url -> new RoadRouter.Response(200,
+            "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[-20.0,0.0],\"distance\":400000},{\"location\":[-20.0,0.01],\"distance\":400000}],"
+            + "\"routes\":[{\"distance\":1500,\"duration\":100,\"geometry\":{\"type\":\"LineString\",\"coordinates\":[[0.0,0.0],[0.01,0.0]]}}]}"),
+            now::get, fastSleep(now));
+        RoadRouter.Result farSnapRes = farSnap.resolve(0.0, 0.0, 0.0, 0.01);
+        check(!farSnapRes.viaRoads && "no road route".equals(farSnapRes.failureReason),
+            "Distant OSRM waypoints[].distance falls back to straight line");
+
+        // 12. Distant route geometry endpoint (> MAX_SNAP_METERS) falls back even without waypoints[].distance.
+        RoadRouter farGeom = new RoadRouter(url -> new RoadRouter.Response(200,
+            routeJson(new double[][]{{4.0, 0.0}, {4.0, 0.01}})),
+            now::get, fastSleep(now));
+        RoadRouter.Result farGeomRes = farGeom.resolve(0.0, 0.0, 0.0, 0.01);
+        check(!farGeomRes.viaRoads && "no road route".equals(farGeomRes.failureReason),
+            "Distant snapped geometry endpoint falls back to straight line");
+
+        // 13. Excessive detour (route much longer than straight line) falls back to straight line.
+        RoadRouter detour = new RoadRouter(url -> new RoadRouter.Response(200,
+            routeJson(new double[][]{{0.0, 0.0}, {0.2, 0.0}, {0.0, 0.01}})),
+            now::get, fastSleep(now));
+        RoadRouter.Result detourRes = detour.resolve(0.0, 0.0, 0.0, 0.01);
+        check(!detourRes.viaRoads && "no road route".equals(detourRes.failureReason),
+            "Excessive road detour falls back to straight line");
 
         System.out.println("PASS: RoadRouter OSRM ladder, cooldown, snap, bisection, fallback, decimation, cache, and cancellation");
     }

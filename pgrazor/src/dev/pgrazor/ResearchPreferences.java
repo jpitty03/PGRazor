@@ -110,8 +110,10 @@ public final class ResearchPreferences {
     /** Adds or refreshes one observed task. Returns true when the stored catalog changed. */
     public synchronized boolean observe(String template, String task, String reward, String category) {
         if (!validTemplate(template)) return false;
-        String[] entry = {clean(task).isEmpty() ? template : clean(task), clean(reward), category(category, clean(reward))};
         String[] old = catalog.get(template);
+        // A report without task text keeps the text seen earlier instead of replacing it with the template name.
+        String text = clean(task).isEmpty() ? (old != null ? old[0] : template) : clean(task);
+        String[] entry = {text, clean(reward), category(category, clean(reward))};
         if (old != null && java.util.Arrays.equals(old, entry)) return false;
         if (old == null && catalog.size() >= MAX_TEMPLATES) {
             String evict = null;

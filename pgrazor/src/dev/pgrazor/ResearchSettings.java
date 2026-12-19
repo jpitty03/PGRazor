@@ -72,9 +72,9 @@ public final class ResearchSettings {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         CheckBox claim = new CheckBox(ui); claim.setText("Auto-claim completed field research");
         claim.setChecked(preferences.claim()); body.addView(claim);
@@ -91,7 +91,7 @@ public final class ResearchSettings {
         CheckBox catchEncounters = new CheckBox(ui); catchEncounters.setText("Auto-catch research encounters");
         catchEncounters.setChecked(preferences.catchEncounters()); body.addView(catchEncounters);
         TextView catchHelp = new TextView(ui);
-        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your VGP+ ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside VGP.");
+        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your Autopilot ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside Autopilot.");
         body.addView(catchHelp);
 
         EditText search = new EditText(ui); search.setHint("Search tasks or rewards"); search.setSingleLine(true);
@@ -126,7 +126,7 @@ public final class ResearchSettings {
                 list.addView(categoryHeader(ui, activity, category, templates, picked, open, query.isEmpty(), refill));
                 if (open) for (String[] task : tasks) if (task[3].equals(category)) list.addView(taskRow(ui, activity, task, same, refill));
             }
-            MapTheme.style(list);
+            Theme.style(list);
         };
         claim.setOnCheckedChangeListener((v, on) -> { preferences.setClaim(on); Control.saveSettings(); });
         remove.setOnCheckedChangeListener((v, on) -> { preferences.setRemove(on); Control.saveSettings(); });
@@ -147,8 +147,8 @@ public final class ResearchSettings {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -169,13 +169,13 @@ public final class ResearchSettings {
         LinearLayout row = new LinearLayout(ui);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, MapTheme.dp(ui, 12), 0, MapTheme.dp(ui, 4));
+        row.setPadding(0, Theme.dp(ui, 12), 0, Theme.dp(ui, 4));
         TextView title = new TextView(ui);
         String text = (collapsible ? (open ? "▾ " : "▸ ") : "") + categoryName(category) + " (" + templates.size() + ")";
         if (picked > 0) text += " · " + picked + " ticked";
         title.setText(text);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        title.setPadding(0, MapTheme.dp(ui, 8), 0, MapTheme.dp(ui, 8));
+        title.setPadding(0, Theme.dp(ui, 8), 0, Theme.dp(ui, 8));
         if (collapsible) title.setOnClickListener(v -> {
             if (!expanded.remove(category)) expanded.add(category);
             refill.run();

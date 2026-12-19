@@ -1,4 +1,5 @@
 #include "egg_preview.h"
+#include "trainer_level.h"
 #include "scene_cache.h"
 #include "egg_preview_model.h"
 #include "game_bindings.h"
@@ -113,12 +114,11 @@ void *class_type(const char *ns,const char *name){
 void *type_object(void *o){return fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(klass(o)));}
 void set_vector(void *o,const char *setter,float x,float y){float v[2]={x,y};void *a[]={v};call(o,setter,1,a);}
 
-// ---- Trainer level -----------------------------------------------------------------------------
-// Read on the owner thread every 10 s from IPlayerService (resolved from the game's service container,
-// as heal.cpp does): PlayerLevelProgress.CurrLevel, else PlayerStatsProto.Level. -1 until known; IVs
-// stay hidden until then. A change re-labels the open cells.
+// ---- Game services -------------------------------------------------------------------------------
+// The trainer level comes from trainer_level.cpp (-1 until known; IVs stay hidden until then). A
+// change re-labels the open cells.
 const PgrSharedMetadataOutput *md=nullptr;
-int cached_level=-1;uint64_t next_level_read=0;std::string level_note;
+int cached_level=-1;
 uint64_t clock_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 struct Root {
  uintptr_t h=0;
@@ -136,18 +136,6 @@ void *service(const char *ns,const char *name){
  Root container(invoke(handle(H_IL_CONTAINER_M),map.get()));if(!container.get())return nullptr;
  Root target(class_type_object(class_of(ns,name)));void *resolve_args[]={target.get()};
  return invoke(handle(H_IL_RESOLVE_M),container.get(),resolve_args);
-}
-void *player_service(){return service("Niantic.Holoholo","IPlayerService");}
-int read_level(std::string &note){
- Root player(player_service());if(!player.get()){note="player service unavailable";return -1;}
- try{
-  if(void *progress=call(player.get(),"get_LevelProgress")){const int level=unbox<int>(call(progress,"get_CurrLevel"));if(level>=1&&level<=100){note="level progress";return level;}}
- }catch(const Failure &f){note=f.where;}
- try{
-  if(void *stats=call(player.get(),"get_PlayerStats")){const int level=field<int>(stats,"Level","System.Int32");if(level>=1&&level<=100){note="player stats";return level;}}
- }catch(const Failure &f){note+=std::string(note.empty()?"":", ")+f.where;}
- if(note.empty())note="no level";
- return -1;
 }
 
 // ---- Egg data ----------------------------------------------------------------------------------
@@ -591,12 +579,11 @@ void pgr_egg_preview_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  }
  if(!installed.load(std::memory_order_acquire))return;
  bool refresh=on!=shown_enabled;
- if(on&&clock_ms()>=next_level_read){
-  next_level_read=clock_ms()+10000;std::string note;int level=-1;
-  try{level=read_level(note);}catch(const Failure &f){note=f.where;}catch(...){note="native failure";}
+ if(on){
+  const int level=pgr_trainer_level();
   if(level!=cached_level){
    cached_level=level;refresh=true;logged.clear();
-   status("level",level>0?"Trainer level "+std::to_string(level)+" ("+note+")":"Trainer level unknown: "+note);
+   status("level",level>0?"Trainer level "+std::to_string(level)+" ("+pgr_trainer_level_note()+")":std::string("Trainer level unknown: ")+pgr_trainer_level_note());
   }
  }
  if(refresh){

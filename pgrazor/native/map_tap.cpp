@@ -31,6 +31,9 @@
 //     retired-handle list is needed. No mutex is ever held across a managed call or an
 //     original invocation.
 
+// map_catch.cpp: whether a tap now belongs to a run of quick map catches. Weak: the fixture has none.
+extern "C" bool pgr_map_catch_stray() __attribute__((weak));
+
 namespace {
 
 constexpr uint64_t kMaxLeaseMs = 2500ULL;
@@ -386,6 +389,9 @@ void hook_tap(void *self, void *sender, void *event_args, const void *method) {
       }
     }
   }
+
+  // A finger that misses a Pokemon during quick map catches must not start a walk or a teleport.
+  if (eligible && pgr_map_catch_stray && pgr_map_catch_stray()) eligible = false;
 
   // The ground-class check is a managed call, so it runs with no mutex held. Opening a
   // scope for a non-Ground sender would let an unrelated GetGroundPosition capture.

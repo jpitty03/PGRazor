@@ -54,8 +54,8 @@ template<class T>T read_field_val(void*,void*){return T{};}
 template<class T>T unbox_val(void* p){return *static_cast<T*>(p);}
 void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  const std::string n=method;
- if(n=="buqr")return ownership?&interaction:nullptr;
- if(n=="buqq")return &state;
+ if(n=="bvps")return ownership?&interaction:nullptr;
+ if(n=="bvpr")return &state;
  if(n=="get_MapPokemon")return &pokemon;
  if(n=="get_Pokeball")return &ball;
  if(n=="get_BallType"){boxed.i=selected;return &boxed.i;}

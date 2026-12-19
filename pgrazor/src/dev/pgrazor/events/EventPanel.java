@@ -7,7 +7,6 @@ import android.content.Context;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.ContextThemeWrapper;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
@@ -24,12 +23,13 @@ public final class EventPanel {
             .setNegativeButton("Close", null).create(), new String[]{"Halloween 2026", "Go Wild November 2026"},
             index -> { if (index == 0) showHalloween(activity, dark); else showGoWild(activity, dark); });
         bind(activity, dialog, () -> {});
+        dialog.setOnShowListener(ignored -> dev.pgrazor.Theme.apply(dialog, null));
         dialog.show();
     }
 
+    /** The app's shared dialog look; it follows PGRazor's own dark/light setting. */
     private static Context theme(Activity activity, boolean dark) {
-        return new ContextThemeWrapper(activity, dark ? android.R.style.Theme_Material_Dialog_Alert
-            : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return dev.pgrazor.Theme.wrap(activity);
     }
 
     public static void showHalloween(Activity activity, boolean dark) {
@@ -76,7 +76,7 @@ public final class EventPanel {
             button.setChecked(EventSettings.boxCollectorEnabled(activity));
         });
         bind(activity, dialog, () -> handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(ignored -> refresh.run());
+        dialog.setOnShowListener(ignored -> { dev.pgrazor.Theme.apply(dialog, scroller); refresh.run(); });
         dialog.show();
     }
 
@@ -94,12 +94,12 @@ public final class EventPanel {
         content.addView(description);
 
         Switch vgp = new Switch(context);
-        vgp.setText("Use Safari Balls in VGP+");
+        vgp.setText("Use Safari Balls in Autopilot");
         vgp.setTextSize(15);
         vgp.setChecked(EventSettings.wildVgpSafari(activity));
         content.addView(vgp);
         TextView vgpHelp = new TextView(context);
-        vgpHelp.setText("Applies while VGP+ is running.");
+        vgpHelp.setText("Applies while Autopilot is running.");
         vgpHelp.setTextSize(13);
         vgpHelp.setPadding(0, 0, 0, pad / 2);
         content.addView(vgpHelp);
@@ -145,6 +145,7 @@ public final class EventPanel {
             dev.pgrazor.Control.event("event-wild-safari", "auto_ball=" + (checked ? "ON" : "OFF"));
         });
         bind(activity, dialog, () -> {});
+        dialog.setOnShowListener(ignored -> dev.pgrazor.Theme.apply(dialog, scroller));
         dialog.show();
     }
 

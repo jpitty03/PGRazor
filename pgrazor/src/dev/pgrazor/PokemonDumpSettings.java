@@ -18,6 +18,7 @@ import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /** One-shot owned-Pokemon export. The native tick reads the bag once per armed token and sends the rows back. */
@@ -88,6 +89,8 @@ public final class PokemonDumpSettings {
             List<PokemonDump.Entry> part = PokemonDump.entries(event.getJSONArray("pokemon"), PokemonSpeciesDialog.readNames(app));
             List<PokemonDump.Entry> finished = null;
             boolean finalNamed = true;
+            JSONArray tags = event.optJSONArray("tags");
+            String tagsProblem = tags != null ? null : event.optString("tagsError", "the game sent no tag list");
             synchronized (LOCK) {
                 if (token == 0 || eventToken != token) return;
                 if (count < 1 || index != expectedIndex || index >= count || ("done".equals(phase) && index + 1 != count)) {
@@ -108,9 +111,11 @@ public final class PokemonDumpSettings {
             if (finished == null) return;
             String location = save(app, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
             save(app, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
+            if (tags != null) save(app, "pokemon-tags.json", "application/json", PokemonDump.tagsJson(tags));
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;
-            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed, PokemonDump.missingCounts(finished)));
+            toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed,
+                PokemonDump.missingCounts(finished), tagsProblem));
         } catch (Exception e) {
             synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
             if (app != null) toast(app, "Export failed: " + e.getMessage());

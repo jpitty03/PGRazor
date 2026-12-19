@@ -18,6 +18,8 @@ final class AccountSessionTransaction {
     static final String PROVIDER="60b01025-c1ea-422c-9b0e-d70bf489de7f";
     static final String[] SECRETS={"niantic-refresh-token-key","niantic-token-key","niantic-token-clock-offset-key"};
     private static final String JOURNAL="switch-journal";
+    /** The live account's Google sign-in renewal: saved and restored with the rest of its session. */
+    static final String GOOGLE="google-signin";
     private static final int LIMIT=1024*1024;
     private final File files,prefs;
     private final String[] preferenceFiles;
@@ -27,17 +29,25 @@ final class AccountSessionTransaction {
         if(!packageName.matches("[A-Za-z0-9_.]+"))throw new IOException("Invalid game package");
         preferenceFiles=new String[]{packageName+".v2.playerprefs.xml",packageName+".playerprefs.xml"};
     }
-    void switchPending() throws IOException {
+    void switchPending() throws IOException {switchPending(false);}
+    /**
+     * importing: the outgoing profile is an imported PTC account that may not have been verified yet
+     * (a new account has no trainer until its first steps are done). Its sign-in is saved when there is
+     * one, and the switch goes ahead either way.
+     */
+    void switchPending(boolean importing) throws IOException {
         recover();
         AccountProfileStore profiles=new AccountProfileStore(files);
         String from=profiles.selected().id,to=profiles.pendingId();
         if(to.isEmpty())return; // A recreated helper can retry a completed transaction.
-        if(from.equals(to)||!profiles.selected().bound())throw new IOException("No verified account switch pending");
+        if(from.equals(to)||!importing&&!profiles.selected().bound())throw new IOException("No verified account switch pending");
         profiles.get(to);
-        byte[] before=capture(),after=vault.read(to);
+        byte[] before;
+        try{before=capture();}catch(IOException noSession){if(!importing||profiles.selected().bound())throw noSession;before=null;}
+        byte[] after=vault.read(to);
         if(after==null)after=empty();
         decode(after); // Validate destination before changing live auth files.
-        vault.save(from,before);
+        if(before!=null)vault.save(from,before);
         ByteArrayOutputStream buffer=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(buffer)){out.writeInt(1);out.writeUTF(from);out.writeUTF(to);writeBytes(out,after);}
         vault.save(JOURNAL,buffer.toByteArray());
@@ -80,7 +90,7 @@ final class AccountSessionTransaction {
     void resetForSignIn() throws IOException {
         apply(empty());new AccountProfileStore(files).cancelPending();
     }
-    private byte[] empty() throws IOException {return encode(new byte[SECRETS.length][],new String[preferenceFiles.length]);}
+    private byte[] empty() throws IOException {return encode(new byte[SECRETS.length][],new String[preferenceFiles.length],null);}
     private byte[] capture() throws IOException {
         byte[][] secrets=new byte[SECRETS.length][];String[] values=new String[preferenceFiles.length];
         for(int i=0;i<secrets.length;i++){File f=secretFile(i);if(f.exists())secrets[i]=readFile(f);}
@@ -93,7 +103,7 @@ final class AccountSessionTransaction {
             }
         }
         if(!found||secrets[0]==null||secrets[0].length==0)throw new IOException("This login has no saved session yet");
-        return encode(secrets,values);
+        return encode(secrets,values,vault.read(GOOGLE));
     }
     private void apply(byte[] encoded) throws IOException {
         Snapshot snapshot=decode(encoded);
@@ -105,6 +115,7 @@ final class AccountSessionTransaction {
         for(int i=0;i<SECRETS.length;i++){
             File f=secretFile(i);if(snapshot.secrets[i]==null)Files.deleteIfExists(f.toPath());else atomic(f,snapshot.secrets[i]);
         }
+        if(snapshot.google==null)vault.delete(GOOGLE);else vault.save(GOOGLE,snapshot.google);
         for(int i=0;i<documents.length;i++){
             Document doc=documents[i];Element root=doc.getDocumentElement();NodeList children=root.getChildNodes();
             for(int n=children.getLength()-1;n>=0;n--){Node node=children.item(n);if(node instanceof Element&&PROVIDER.equals(((Element)node).getAttribute("name")))root.removeChild(node);}
@@ -140,14 +151,15 @@ final class AccountSessionTransaction {
         }catch(Exception e){throw new IOException("Cannot read game login preferences");}
     }
     private static byte[] xml(Document doc) throws IOException {try{ByteArrayOutputStream out=new ByteArrayOutputStream();TransformerFactory.newInstance().newTransformer().transform(new DOMSource(doc),new StreamResult(out));return out.toByteArray();}catch(Exception e){throw new IOException("Cannot write game login preferences");}}
-    private static byte[] encode(byte[][] secrets,String[] values) throws IOException {
-        ByteArrayOutputStream buffer=new ByteArrayOutputStream();try(DataOutputStream out=new DataOutputStream(buffer)){out.writeInt(1);for(byte[] value:secrets)writeBytes(out,value);for(String value:values)writeBytes(out,value==null?null:value.getBytes(StandardCharsets.UTF_8));}return buffer.toByteArray();
+    // Format 1: secrets and provider values. Format 2 adds the Google sign-in renewal after them.
+    private static byte[] encode(byte[][] secrets,String[] values,byte[] google) throws IOException {
+        ByteArrayOutputStream buffer=new ByteArrayOutputStream();try(DataOutputStream out=new DataOutputStream(buffer)){out.writeInt(google==null?1:2);for(byte[] value:secrets)writeBytes(out,value);for(String value:values)writeBytes(out,value==null?null:value.getBytes(StandardCharsets.UTF_8));if(google!=null)writeBytes(out,google);}return buffer.toByteArray();
     }
     private static Snapshot decode(byte[] bytes) throws IOException {
         if(bytes==null||bytes.length>LIMIT)throw new IOException("Invalid saved session");
-        Snapshot s=new Snapshot();try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes))){if(in.readInt()!=1)throw new IOException("Unknown saved session");for(int i=0;i<s.secrets.length;i++)s.secrets[i]=readBytes(in);for(int i=0;i<s.values.length;i++){byte[] value=readBytes(in);s.values[i]=value==null?null:new String(value,StandardCharsets.UTF_8);}if(in.available()!=0)throw new IOException("Invalid saved session");}return s;
+        Snapshot s=new Snapshot();try(DataInputStream in=new DataInputStream(new ByteArrayInputStream(bytes))){int format=in.readInt();if(format!=1&&format!=2)throw new IOException("Unknown saved session");for(int i=0;i<s.secrets.length;i++)s.secrets[i]=readBytes(in);for(int i=0;i<s.values.length;i++){byte[] value=readBytes(in);s.values[i]=value==null?null:new String(value,StandardCharsets.UTF_8);}if(format==2&&(s.google=readBytes(in))==null)throw new IOException("Invalid saved session");if(in.available()!=0)throw new IOException("Invalid saved session");}return s;
     }
     private static void writeBytes(DataOutputStream out,byte[] value) throws IOException {out.writeInt(value==null?-1:value.length);if(value!=null)out.write(value);}
     private static byte[] readBytes(DataInputStream in) throws IOException {int length=in.readInt();if(length==-1)return null;if(length<0||length>LIMIT||length>in.available())throw new IOException("Invalid saved session length");byte[] value=new byte[length];in.readFully(value);return value;}
-    private static final class Snapshot {final byte[][] secrets=new byte[SECRETS.length][];final String[] values=new String[2];}
+    private static final class Snapshot {final byte[][] secrets=new byte[SECRETS.length][];final String[] values=new String[2];byte[] google;}
 }

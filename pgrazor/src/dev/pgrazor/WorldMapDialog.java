@@ -86,7 +86,7 @@ public final class WorldMapDialog {
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
-        Context ui = MapTheme.wrap(activity); // themed chrome; the map view itself keeps the real Activity
+        Context ui = Theme.wrap(activity); // themed chrome; the map view itself keeps the real Activity
         ResponsiveLayout layout = new ResponsiveLayout(activity);
         layout.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(activity, 12);
@@ -223,7 +223,7 @@ public final class WorldMapDialog {
         });
         DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
         dialog.setOnShowListener(d -> {
-            MapTheme.fullScreen(dialog); MapTheme.style(layout); MapTheme.styleButtons(dialog);
+            Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
             if(routes!=null)routes.attach(dialog);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if(routes!=null && routes.editing) { routes.start(); return; }
@@ -413,7 +413,7 @@ public final class WorldMapDialog {
             AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
                 .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
             dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
-            choose.setOnShowListener(d->MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d->Theme.chrome(choose));
             choose.show();
         }
         /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
@@ -443,6 +443,7 @@ public final class WorldMapDialog {
             if (closed) return;
             dialogs.add(dialog);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
+            Theme.prepare(dialog);
             dialog.show();
         }
         void openLibrary() {
@@ -459,7 +460,12 @@ public final class WorldMapDialog {
         }
         private void showLibrary(SavedPlaces.Snapshot snapshot) {
             AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Favorites (" + snapshot.entries.size() + "/50)")
-                .setNegativeButton("Close", null).setPositiveButton("Add selected", null);
+                .setNegativeButton("Close", null).setPositiveButton("Add selected", null)
+                // The file picker usually closes the map (the game pauses); then the Favorites list opens on its own.
+                .setNeutralButton("Import", (d, w) -> QuickLocationDialogs.importFavorites(activity, () -> {
+                    if (!closed) openLibrary();
+                    else if (teleport != null && !activity.isFinishing() && !activity.isDestroyed()) QuickLocationDialogs.listFavorites(activity, teleport, walk);
+                }));
             final AlertDialog[] holder = new AlertDialog[1];
             if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Favorites could not be read. You can add new places here." : "No favorites yet. Add the selected map destination to find it again later.");
             else {
@@ -575,7 +581,7 @@ public final class WorldMapDialog {
                 public int zoom() { return zoom; }
                 public void onTilesChanged() { invalidate(); }
             }, status, new File(activity.getCacheDir(), "pgrazor-map-tiles-v1"));
-            poiLayer = new MapPoiLayer(activity, MapTheme.wrap(activity), new MapPoiLayer.Projector() {
+            poiLayer = new MapPoiLayer(activity, Theme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
                 public int width() { return getWidth(); }

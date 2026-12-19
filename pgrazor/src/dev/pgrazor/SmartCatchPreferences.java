@@ -5,8 +5,8 @@ import java.util.TreeSet;
 
 /** Pure Java account configuration and native wire serialization. */
 public final class SmartCatchPreferences {
-    private boolean enabled, premium=true, premiumIv=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
-    private int ball=1, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
+    private boolean enabled=true, premium=true, premiumIv=true, premiumRare=true, curve=true, spinGyms, autoBall, shinyOnly, backgroundOnly;
+    private int ball=1, maxBall=3, highCp=1500, highLevel=30, grade=3, autoBallTarget=75, variety, speed;
     private String berries="",candySpecies="",catchSpecies="";
 
     private static int number(Properties p,String key,int fallback,int min,int max){
@@ -37,13 +37,14 @@ public final class SmartCatchPreferences {
         return out.toString();
     }
     public synchronized void read(Properties p){
-        enabled=flag(p,"Enabled",false);ball=number(p,"Ball",1,1,3);
+        // Autopilot (formerly VGP+) is the only mode: plain VGP is gone, so a stored false is ignored.
+        enabled=true;ball=number(p,"Ball",1,1,3);maxBall=number(p,"MaxBall",3,1,3);
         berries=berryList(p.getProperty("smartCatchBerry",""));
         premium=flag(p,"Premium",true);highCp=number(p,"HighCp",1500,0,10000);
         // Before the split, Premium controlled both. Preserve enabled AND disabled legacy accounts.
-        premiumIv=flag(p,"PremiumIv",premium);
+        premiumIv=flag(p,"PremiumIv",premium);premiumRare=flag(p,"PremiumRare",true);
         highLevel=number(p,"HighLevel",30,0,50);grade=number(p,"Grade",3,0,3);curve=flag(p,"Curve",true);
-        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,4);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
+        autoBall=flag(p,"AutoBall",false);autoBallTarget=number(p,"AutoBallTarget",75,1,99);variety=number(p,"Variety",0,0,3);speed=number(p,"Speed",0,0,5);shinyOnly=flag(p,"ShinyOnly",false);backgroundOnly=flag(p,"BackgroundOnly",false);
         String spin=p.getProperty("smartCatchSpinGyms");
         if(spin==null)spin=p.getProperty("gymAutomationSpin");
         spinGyms="true".equals(spin);
@@ -51,9 +52,9 @@ public final class SmartCatchPreferences {
         try{catchSpecies=normalizeSpecies(p.getProperty("smartCatchCatchSpecies",""));}catch(IllegalArgumentException e){catchSpecies="";}
     }
     public synchronized void write(Properties p){
-        p.setProperty("smartCatchEnabled",String.valueOf(enabled));p.setProperty("smartCatchBall",String.valueOf(ball));
+        p.setProperty("smartCatchEnabled",String.valueOf(enabled));p.setProperty("smartCatchBall",String.valueOf(ball));p.setProperty("smartCatchMaxBall",String.valueOf(maxBall));
         p.setProperty("smartCatchBerry",berries);p.setProperty("smartCatchPremium",String.valueOf(premium));
-        p.setProperty("smartCatchPremiumIv",String.valueOf(premiumIv));
+        p.setProperty("smartCatchPremiumIv",String.valueOf(premiumIv));p.setProperty("smartCatchPremiumRare",String.valueOf(premiumRare));
         p.setProperty("smartCatchHighCp",String.valueOf(highCp));p.setProperty("smartCatchHighLevel",String.valueOf(highLevel));
         p.setProperty("smartCatchGrade",String.valueOf(grade));p.setProperty("smartCatchVariety",String.valueOf(variety));p.setProperty("smartCatchSpeed",String.valueOf(speed));p.setProperty("smartCatchCurve",String.valueOf(curve));
         p.setProperty("smartCatchAutoBall",String.valueOf(autoBall));p.setProperty("smartCatchAutoBallTarget",String.valueOf(autoBallTarget));
@@ -77,6 +78,8 @@ public final class SmartCatchPreferences {
     public synchronized boolean enabled(){return enabled;}
     public synchronized boolean premium(){return premium;}
     public synchronized boolean premiumIv(){return premiumIv;}
+    /** Legendary, mythical and Ultra Beast species: Ultra Ball + Golden Razz. Sent by Control.smartCatchConfig (version 11). */
+    public synchronized boolean premiumRare(){return premiumRare;}
     public synchronized boolean curve(){return curve;}
     public synchronized boolean spinGyms(){return spinGyms;}
     public synchronized boolean autoBall(){return autoBall;}
@@ -87,13 +90,15 @@ public final class SmartCatchPreferences {
     public synchronized int highCp(){return highCp;}
     public synchronized int highLevel(){return highLevel;}
     public synchronized int grade(){return grade;}
-    /** Catch speed: 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest. Sent to native by Control.smartCatchConfig (version 6), not by config(). */
+    /** Catch speed: 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous (each ball as soon as the last is answered). Sent to native by Control.smartCatchConfig (version 6), not by config(). */
     public synchronized int speed(){return speed;}
     /** Catch only shinies: everything is still encountered, but only a shiny is thrown at. Sent to native by Control.smartCatchConfig (version 7). */
     public synchronized boolean shinyOnly(){return shinyOnly;}
     /** Catch only Pokemon with a background (location, special or natural-art). Sent by Control.smartCatchConfig (version 8). */
     public synchronized boolean backgroundOnly(){return backgroundOnly;}
     /** Throw variety: 0 off, 1 Excellent & Great, 2 Excellent, Great & Nice, 3 all (with a plain throw). */
+    /** The best ball an ordinary catch may use, when the standard one runs out or by catch chance; the Ultra Ball rules still use Ultra Balls. */
+    public synchronized int maxBall(){return maxBall;}
     public synchronized int variety(){return variety;}
     public synchronized String candySpecies(){return candySpecies;}
     public synchronized String catchSpecies(){return catchSpecies;}

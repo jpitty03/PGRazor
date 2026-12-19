@@ -59,6 +59,9 @@ public final class UiViewportPolicyTest {
             near(UiViewportPolicy.clamp(10000,top,bottom,h),bottom-h);
             // An old control larger than its viewport has no usable track.
             near(UiViewportPolicy.resizePosition(99,31,51,136,59,743,w),59);
+            // Growing a control near the right/bottom edge (e.g. joystick 32 -> 96 dp) must clamp back inside safe bounds.
+            near(UiViewportPolicy.clamp(right-105,left,right,315),right-315);
+            near(UiViewportPolicy.clamp(bottom-133,top,bottom,343),bottom-343);
         }
     }
     private static void near(float actual,float expected){

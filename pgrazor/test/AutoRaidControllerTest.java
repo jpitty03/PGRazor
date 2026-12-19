@@ -146,6 +146,7 @@ public final class AutoRaidControllerTest {
         caller.premiumPass = true;
         caller.stopOnShiny = true;
         caller.bosses = "150,151";
+        caller.bossLimits = "150:2";
         caller.goldenRazzBerry = true; // Golden preferred -> berry mode 706 frozen into the session
         AutoRaid.start(caller);
 
@@ -156,8 +157,9 @@ public final class AutoRaidControllerTest {
         require(Control.lastEvent.equals("auto-raid-session"), "start event tag");
 
         String[] f = config();
-        require(f[0].equals("R3"), "config header");
-        require(f.length == 15, "R3 carries fifteen fields");
+        require(f[0].equals("R4"), "config header");
+        require(f.length == 16, "R4 carries sixteen fields");
+        require(f[15].equals("150:2"), "per-boss limits frozen into session");
         require(f[14].equals("0"), "no distance limit by default");
         require(f[2].equals("1"), "running flag in config");
         require(f[3].equals("4"), "tier mask frozen into session");
@@ -324,6 +326,34 @@ public final class AutoRaidControllerTest {
         require("1".equals(config()[2]), "arriving at the raid does not cancel the session");
     }
 
+    /** Giving up on a raid ends the walk to it, also one still waiting to start, and the next raid is walked to. */
+    private static void testAbandonedRaidStopsWalk() {
+        setup();
+        AutoRaidPreferences p = prefs();
+        p.walk = true;
+        AutoRaid.start(p);
+        long tok = token();
+
+        AutoRaid.publish(travelEvent(tok, 1, 40.0, -70.0));
+        Handler.drain();
+        require(Control.engine.walking, "walking to the first raid");
+        AutoRaid.publish(phaseEvent(tok, "leaving"));
+        require(!Control.engine.walking, "giving up on a raid stops the walk to it");
+        AutoRaid.tick(false);
+        require("1".equals(config()[2]), "our own stop is not taken for manual movement");
+
+        AutoRaid.publish(travelEvent(tok, 2, 41.0, -71.0));
+        AutoRaid.publish(phaseEvent(tok, "leaving"));
+        Handler.drain();
+        require(!Control.engine.walking, "a walk given up before it started never starts");
+
+        AutoRaid.publish(travelEvent(tok, 3, 42.0, -72.0));
+        Handler.drain();
+        require(Control.engine.walking && Control.walks == 2, "the next raid is walked to");
+        AutoRaid.tick(false);
+        require("1".equals(config()[2]), "the session carries on");
+    }
+
     /** If something replaces our route, the next tick sees the changed generation and stops. */
     private static void testReplacedRoute() {
         setup();
@@ -380,6 +410,7 @@ public final class AutoRaidControllerTest {
         testWatchdog();
         testManualMovement();
         testNormalRouteArrival();
+        testAbandonedRaidStopsWalk();
         testReplacedRoute();
         testCooldownAndManualTeleport();
         testInvalidTravelDoesNotConsumeSerial();

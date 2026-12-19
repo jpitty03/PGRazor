@@ -149,6 +149,7 @@ void *test_virtual_invoke(void *m,void *receiver,void **args,void **exception){
  if(args)assert(*static_cast<int64_t*>(args[0])==123456);
  *exception=nullptr;return &test_objects[3];
 }
+int pgrazor_hook(void*,void*,void**){return -1;}  // the manual spin watch is never installed here
 extern "C" const void *pgrazor_runtime_bootstrap_api(uint32_t) {
  assert(false && "poll fixture must not bootstrap");
  return nullptr;
@@ -173,6 +174,10 @@ int main() {
  event("Bag full; gym spin waiting",0,0,true);assert(test_event_kind=="gym-spin"&&status=="Feeding gym defender");
  unsigned before_events=test_events;event("Feeding gym defender");assert(test_events==before_events);
  event("Defender deployed",1);assert(test_event_kind=="gym-automation"&&spin_status=="Bag full; gym spin waiting");
+ // Automatic remote feeding owns the status line while it feeds: nothing-to-do messages wait, real ones do not.
+ pgr_gym_remote_status("Feeding remote gym",0,true);idle_event("Waiting for a friendly gym within 80m");assert(status=="Feeding remote gym");
+ event("Deploying defender");assert(status=="Deploying defender");
+ pgr_gym_remote_status("Remote gyms: 7 berries fed",0,false);idle_event("Waiting for a friendly gym within 80m");assert(status=="Waiting for a friendly gym within 80m");
  // Exercise the real typed transport permission gate before poll fixtures.
  test_transport = {};
  test_transport.sample = test_sample;
