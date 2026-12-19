@@ -14,7 +14,9 @@ public final class AccountProfileDataTest {
         store.cancelPending();
         File pref=new File(prefs,store.preferenceName(b,"pgrazor-overlays")+".xml");put(pref);put(new File(pref.getPath()+".bak"));
         File routes=new File(store.dataFile(b,"pgrazor-gpx-routes-v1"),"route.gpx");put(routes);
+        File reports=store.dataFile(b,"pgrazor-nests-v1.gpx"),backup=new File(reports.getPath()+".bak");put(reports);put(backup);
         AccountProfileData.delete(store,files,prefs,b);store.remove(b);
+        check(!reports.exists()&&!backup.exists(),"personal nest reports and backup removed");
         check(!other.exists()&&!routes.exists()&&!pref.exists()&&!new File(pref.getPath()+".bak").exists(),"inactive files and preferences removed");
         check(live.exists()&&new AccountProfileStore(files).get(b)==null,"active profile preserved and deletion persisted");
         b=store.add("B").id;store.prepareSwitch(b);store.activatePending();store.observeIdentity("B","B");

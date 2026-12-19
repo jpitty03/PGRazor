@@ -9,7 +9,7 @@ import java.util.List;
 
 /** Removes only an inactive profile's PGRazor data, never game or shared feed credentials. */
 final class AccountProfileData {
-    private static final String[] FILES={"pgrazor-location-state-v1.txt","pgrazor-settings-v1.properties","cooldown-history.txt","pgrazor-gpx-routes-v1"};
+    private static final String[] FILES={"pgrazor-location-state-v1.txt","pgrazor-settings-v1.properties","cooldown-history.txt","pgrazor-gpx-routes-v1","pgrazor-nests-v1.gpx"};
     private static final String[] PREFS={"gym-itinerary-v1","pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed"};
     static void delete(AccountProfileStore store,File files,File sharedPrefs,String id) throws IOException {
         store.requireRemovable(id);
