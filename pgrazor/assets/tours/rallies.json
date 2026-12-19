@@ -1,0 +1,4078 @@
+{
+ "format": "godex-rallies",
+ "version": 1,
+ "_about": "GO Stamp Rallies for the Scrapbook page: each rally's stamps (PokéStops) with coordinates and what completing them gives. rule: all = one reward for every stamp, each = a reward per stamp, pairs = a reward for every 2 stamps in the same group. ends null = no end date. background = the catalog background id of the reward. Coordinates as published by players and the official maps.",
+ "updated": "2026-12-11",
+ "rallies": [
+  {
+   "id": "pokexciting-asia-pacific",
+   "name": "PokéXciting! Cross-Region GO Stamp Rally",
+   "place": "Kuala Lumpur, Taipei, Singapore, Manila (Bangkok to be announced)",
+   "starts": "2026-09-12",
+   "ends": "2029-09-11",
+   "rule": "each",
+   "reward": "Each stamp: a PokéXciting! Pikachu with that city's Location Background, in the city's colour.",
+   "source": "https://pokemongo.com/en/news/event-apac-stamp-rally-2026",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "klcc-park-in-front-of-the-esplanade",
+       "name": "KLCC Park, in front of the Esplanade",
+       "place": "Kuala Lumpur, Malaysia",
+       "lat": 3.1567643,
+       "lng": 101.7126905,
+       "note": "Turquoise Pikachu"
+      },
+      {
+       "id": "xiangti-boulevard-xinyi",
+       "name": "Xiangti Boulevard, Xinyi",
+       "place": "Taipei, Taiwan",
+       "lat": 25.037464,
+       "lng": 121.566984,
+       "note": "Pink Pikachu"
+      },
+      {
+       "id": "changi-airport-t3-departure-hall",
+       "name": "Changi Airport T3 Departure Hall",
+       "place": "Singapore",
+       "lat": 1.355766,
+       "lng": 103.986897,
+       "note": "Blue Pikachu"
+      },
+      {
+       "id": "sm-mall-of-asia-moa-sky",
+       "name": "SM Mall of Asia, MOA Sky",
+       "place": "Manila, Philippines",
+       "lat": 14.5353013,
+       "lng": 120.9823566,
+       "note": "Red Pikachu"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "pokemon-center-2026",
+   "name": "Pokémon Center Stamp Rally 2026",
+   "place": "Every Pokémon Center in Japan",
+   "starts": null,
+   "ends": "2027-08-31",
+   "rule": "each",
+   "reward": "Each Pokémon Center: a Pikachu with that centre's own Location Background (18 in all).",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "pok-mon-center-sapporo",
+       "name": "Pokémon Center Sapporo",
+       "place": "Japan",
+       "lat": 43.067634,
+       "lng": 141.349245,
+       "background": "LC_JAPAN_STAMP_RALLY_1"
+      },
+      {
+       "id": "pok-mon-center-tohoku",
+       "name": "Pokémon Center Tohoku",
+       "place": "Japan",
+       "lat": 38.26221,
+       "lng": 140.881709,
+       "background": "LC_JAPAN_STAMP_RALLY_2"
+      },
+      {
+       "id": "pok-mon-center-kanazawa",
+       "name": "Pokémon Center Kanazawa",
+       "place": "Japan",
+       "lat": 36.579381,
+       "lng": 136.649733,
+       "background": "LC_JAPAN_STAMP_RALLY_10"
+      },
+      {
+       "id": "pok-mon-go-lab",
+       "name": "Pokémon GO Lab.",
+       "place": "Japan",
+       "lat": 35.72917,
+       "lng": 139.71868,
+       "background": "LC_JAPAN_STAMP_RALLY_18"
+      },
+      {
+       "id": "pok-mon-center-mega-tokyo",
+       "name": "Pokémon Center Mega Tokyo",
+       "place": "Japan",
+       "lat": 35.729,
+       "lng": 139.71922,
+       "background": "LC_JAPAN_STAMP_RALLY_4"
+      },
+      {
+       "id": "pok-mon-center-tokyo-skytree",
+       "name": "Pokémon Center Tokyo Skytree",
+       "place": "Japan",
+       "lat": 35.710759,
+       "lng": 139.812655,
+       "background": "LC_JAPAN_STAMP_RALLY_6"
+      },
+      {
+       "id": "pok-mon-center-tokyo-bay",
+       "name": "Pokémon Center Tokyo Bay",
+       "place": "Japan",
+       "lat": 35.686812,
+       "lng": 139.989058,
+       "background": "LC_JAPAN_STAMP_RALLY_7"
+      },
+      {
+       "id": "pok-mon-center-tokyo-dx",
+       "name": "Pokémon Center Tokyo DX",
+       "place": "Japan",
+       "lat": 35.680512,
+       "lng": 139.774291,
+       "background": "LC_JAPAN_STAMP_RALLY_3"
+      },
+      {
+       "id": "pok-mon-center-shibuya",
+       "name": "Pokémon Center Shibuya",
+       "place": "Japan",
+       "lat": 35.662139,
+       "lng": 139.69843,
+       "background": "LC_JAPAN_STAMP_RALLY_5"
+      },
+      {
+       "id": "pok-mon-center-yokohama",
+       "name": "Pokémon Center Yokohama",
+       "place": "Japan",
+       "lat": 35.464781,
+       "lng": 139.624501,
+       "background": "LC_JAPAN_STAMP_RALLY_8"
+      },
+      {
+       "id": "pok-mon-center-nagoya",
+       "name": "Pokémon Center Nagoya",
+       "place": "Japan",
+       "lat": 35.163786,
+       "lng": 136.908035,
+       "background": "LC_JAPAN_STAMP_RALLY_9"
+      },
+      {
+       "id": "pok-mon-center-kyoto",
+       "name": "Pokémon Center Kyoto",
+       "place": "Japan",
+       "lat": 35.003636,
+       "lng": 135.75833,
+       "background": "LC_JAPAN_STAMP_RALLY_11"
+      },
+      {
+       "id": "pok-mon-center-osaka",
+       "name": "Pokémon Center Osaka",
+       "place": "Japan",
+       "lat": 34.702052,
+       "lng": 135.496481,
+       "background": "LC_JAPAN_STAMP_RALLY_13"
+      },
+      {
+       "id": "pok-mon-center-osaka-dx",
+       "name": "Pokémon Center Osaka DX",
+       "place": "Japan",
+       "lat": 34.673357,
+       "lng": 135.500754,
+       "background": "LC_JAPAN_STAMP_RALLY_12"
+      },
+      {
+       "id": "pok-mon-center-hiroshima",
+       "name": "Pokémon Center Hiroshima",
+       "place": "Japan",
+       "lat": 34.397902,
+       "lng": 132.476122,
+       "background": "LC_JAPAN_STAMP_RALLY_14"
+      },
+      {
+       "id": "pok-mon-center-kagawa",
+       "name": "Pokémon Center Kagawa",
+       "place": "Japan",
+       "lat": 34.342503,
+       "lng": 134.050061,
+       "background": "LC_JAPAN_STAMP_RALLY_15"
+      },
+      {
+       "id": "pok-mon-center-fukuoka",
+       "name": "Pokémon Center Fukuoka",
+       "place": "Japan",
+       "lat": 33.589254,
+       "lng": 130.419321,
+       "background": "LC_JAPAN_STAMP_RALLY_16"
+      },
+      {
+       "id": "pok-mon-center-okinawa",
+       "name": "Pokémon Center Okinawa",
+       "place": "Japan",
+       "lat": 26.31408,
+       "lng": 127.796604,
+       "background": "LC_JAPAN_STAMP_RALLY_17"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokyo-shinagawa",
+   "name": "GO Stamp Rally: Shinagawa City",
+   "place": "Shinagawa City, Tokyo",
+   "starts": null,
+   "ends": null,
+   "rule": "all",
+   "background": "LC_TOKMUN_STAMP_01",
+   "reward": "All 4 stamps: Slowpoke and Charmander with the Shinagawa Urafunadomari Location Background.",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "tennozu-isle-daiyon-park",
+       "name": "Tennozu Isle Daiyon Park",
+       "place": "Shinagawa, Tokyo",
+       "lat": 35.623553,
+       "lng": 139.74869
+      },
+      {
+       "id": "seiseki-park",
+       "name": "Seiseki Park",
+       "place": "Shinagawa, Tokyo",
+       "lat": 35.619162,
+       "lng": 139.74419
+      },
+      {
+       "id": "kaido-pine-plaza",
+       "name": "Kaido Pine Plaza",
+       "place": "Shinagawa, Tokyo",
+       "lat": 35.615484,
+       "lng": 139.744176
+      },
+      {
+       "id": "samezu-irie-plaza",
+       "name": "Samezu Irie Plaza",
+       "place": "Shinagawa, Tokyo",
+       "lat": 35.603301,
+       "lng": 139.743942
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokyo-koto",
+   "name": "GO Stamp Rally: Koto City",
+   "place": "Koto City, Tokyo",
+   "starts": null,
+   "ends": null,
+   "rule": "all",
+   "background": "LC_TOKMUN_STAMP_02",
+   "reward": "All 4 stamps: Wingull and Squirtle with the Tokyo Gate Bridge Location Background.",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "koto-city-hall",
+       "name": "Koto City Hall",
+       "place": "Koto, Tokyo",
+       "lat": 35.67305,
+       "lng": 139.816435
+      },
+      {
+       "id": "east-21-goddess-fountain",
+       "name": "East 21 — Goddess Fountain",
+       "place": "Koto, Tokyo",
+       "lat": 35.6748,
+       "lng": 139.81523
+      },
+      {
+       "id": "sendaiborigawa-park-baby-fountain",
+       "name": "Sendaiborigawa Park — Baby Fountain",
+       "place": "Koto, Tokyo",
+       "lat": 35.67618,
+       "lng": 139.81274
+      },
+      {
+       "id": "mot-like-a-snail-b",
+       "name": "MOT — “Like a Snail B”",
+       "place": "Koto, Tokyo",
+       "lat": 35.679631,
+       "lng": 139.807406
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tokyo-minato",
+   "name": "GO Stamp Rally: Minato City",
+   "place": "Minato City, Tokyo",
+   "starts": null,
+   "ends": null,
+   "rule": "all",
+   "background": "LC_TOKMUN_STAMP_03",
+   "reward": "All 5 stamps: Marill, Lapras and Bulbasaur with the Tokyo Tower Location Background.",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "tokyo-tower",
+       "name": "Tokyo Tower",
+       "place": "Minato, Tokyo",
+       "lat": 35.6586,
+       "lng": 139.7454
+      },
+      {
+       "id": "sl-square-locomotive-c11-292",
+       "name": "SL Square — Locomotive C11-292",
+       "place": "Minato, Tokyo",
+       "lat": 35.667145,
+       "lng": 139.757414
+      },
+      {
+       "id": "former-tomoe-primary-school-monument",
+       "name": "Former Tomoe Primary School Monument",
+       "place": "Minato, Tokyo",
+       "lat": 35.665661,
+       "lng": 139.74612
+      },
+      {
+       "id": "edomizaka-slope",
+       "name": "Edomizaka Slope",
+       "place": "Minato, Tokyo",
+       "lat": 35.666972,
+       "lng": 139.745476
+      },
+      {
+       "id": "shiba-park-gym-statue",
+       "name": "Shiba Park Gym Statue",
+       "place": "Minato, Tokyo",
+       "lat": 35.656013,
+       "lng": 139.749093
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "nagasaki-city",
+   "name": "Nagasaki City Stamp Rally",
+   "place": "Nagasaki City",
+   "starts": null,
+   "ends": null,
+   "rule": "all",
+   "reward": "All 8 stamps: an Ampharos with the Nagasaki Location Background (can be shiny).",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "nagasaki-station-kamome-plaza",
+       "name": "Nagasaki Station (Kamome Plaza)",
+       "place": "Nagasaki",
+       "lat": 32.752413,
+       "lng": 129.870713
+      },
+      {
+       "id": "onoue-hill",
+       "name": "Onoue Hill",
+       "place": "Nagasaki",
+       "lat": 32.749377,
+       "lng": 129.868491
+      },
+      {
+       "id": "former-prefectural-office-site",
+       "name": "Former Prefectural Office Site",
+       "place": "Nagasaki",
+       "lat": 32.74481,
+       "lng": 129.87348
+      },
+      {
+       "id": "chinatown-shinchibashi-square",
+       "name": "Chinatown (Shinchibashi Square)",
+       "place": "Nagasaki",
+       "lat": 32.7422,
+       "lng": 129.87577
+      },
+      {
+       "id": "city-hall-and-community-centre",
+       "name": "City Hall and Community Centre",
+       "place": "Nagasaki",
+       "lat": 32.7489,
+       "lng": 129.88073
+      },
+      {
+       "id": "museum-of-history-and-culture",
+       "name": "Museum of History and Culture",
+       "place": "Nagasaki",
+       "lat": 32.752572,
+       "lng": 129.879411
+      },
+      {
+       "id": "nagasaki-seaside-park",
+       "name": "Nagasaki Seaside Park",
+       "place": "Nagasaki",
+       "lat": 32.741243,
+       "lng": 129.868746
+      },
+      {
+       "id": "nagasaki-stadium-city",
+       "name": "Nagasaki Stadium City",
+       "place": "Nagasaki",
+       "lat": 32.759217,
+       "lng": 129.864802
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "suita-city",
+   "name": "Suita City Stamp Rally",
+   "place": "Suita City, Osaka",
+   "starts": null,
+   "ends": null,
+   "rule": "all",
+   "reward": "All 5 stamps: one Pikachu with the Expo City (ferris wheel) Location Background.",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "",
+     "stamps": [
+      {
+       "id": "hamayashiki-history-and-culture-centre",
+       "name": "Hamayashiki History and Culture Centre",
+       "place": "Suita, Osaka",
+       "lat": 34.756795,
+       "lng": 135.527398
+      },
+      {
+       "id": "the-bell-senri-minami-park",
+       "name": "The Bell, Senri-Minami Park",
+       "place": "Suita, Osaka",
+       "lat": 34.796386,
+       "lng": 135.507569
+      },
+      {
+       "id": "silver-bird-senri-kita-park",
+       "name": "“Silver Bird”, Senri-Kita Park",
+       "place": "Suita, Osaka",
+       "lat": 34.825308,
+       "lng": 135.509497
+      },
+      {
+       "id": "monument-expo-park-station",
+       "name": "Monument, Expo Park Station",
+       "place": "Suita, Osaka",
+       "lat": 34.806185,
+       "lng": 135.532263
+      },
+      {
+       "id": "cultural-property-esaka-park",
+       "name": "Cultural Property, Esaka Park",
+       "place": "Suita, Osaka",
+       "lat": 34.759428,
+       "lng": 135.500232
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "poke-lid",
+   "name": "Poké Lid Stamp Rally",
+   "place": "Poké Lids in 41 prefectures across Japan",
+   "starts": null,
+   "ends": null,
+   "rule": "pairs",
+   "reward": "Every 2 stamps from the same prefecture: a Pikachu with that prefecture's Location Background (can be shiny).",
+   "source": "https://pokexperience.com/stamp-rally/",
+   "groups": [
+    {
+     "name": "Hokkaido",
+     "stamps": [
+      {
+       "id": "abashiri",
+       "name": "Abashiri",
+       "place": "Hokkaido",
+       "lat": 44.021949,
+       "lng": 144.274423
+      },
+      {
+       "id": "akaigawa",
+       "name": "Akaigawa",
+       "place": "Hokkaido",
+       "lat": 43.05125,
+       "lng": 140.844262
+      },
+      {
+       "id": "asahikawa",
+       "name": "Asahikawa",
+       "place": "Hokkaido",
+       "lat": 43.7595958,
+       "lng": 142.3485094
+      },
+      {
+       "id": "ashoro",
+       "name": "Ashoro",
+       "place": "Hokkaido",
+       "lat": 43.244229,
+       "lng": 143.546753
+      },
+      {
+       "id": "assabu",
+       "name": "Assabu",
+       "place": "Hokkaido",
+       "lat": 41.916775,
+       "lng": 140.216556
+      },
+      {
+       "id": "betsukai",
+       "name": "Betsukai",
+       "place": "Hokkaido",
+       "lat": 43.533265,
+       "lng": 145.23697
+      },
+      {
+       "id": "biei",
+       "name": "Biei",
+       "place": "Hokkaido",
+       "lat": 43.59198,
+       "lng": 142.46372
+      },
+      {
+       "id": "bihoro",
+       "name": "Bihoro",
+       "place": "Hokkaido",
+       "lat": 43.836455,
+       "lng": 144.105878
+      },
+      {
+       "id": "engaru",
+       "name": "Engaru",
+       "place": "Hokkaido",
+       "lat": 44.021878,
+       "lng": 143.497131
+      },
+      {
+       "id": "eniwa",
+       "name": "Eniwa",
+       "place": "Hokkaido",
+       "lat": 42.897132,
+       "lng": 141.585789
+      },
+      {
+       "id": "erimo",
+       "name": "Erimo",
+       "place": "Hokkaido",
+       "lat": 42.01782,
+       "lng": 143.14619
+      },
+      {
+       "id": "hakodate",
+       "name": "Hakodate",
+       "place": "Hokkaido",
+       "lat": 41.755926,
+       "lng": 140.715684
+      },
+      {
+       "id": "higashikawa",
+       "name": "Higashikawa",
+       "place": "Hokkaido",
+       "lat": 43.698404,
+       "lng": 142.507039
+      },
+      {
+       "id": "honbetsu",
+       "name": "Honbetsu",
+       "place": "Hokkaido",
+       "lat": 43.125781,
+       "lng": 143.613441
+      },
+      {
+       "id": "horonobe",
+       "name": "Horonobe",
+       "place": "Hokkaido",
+       "lat": 45.040817,
+       "lng": 141.8612
+      },
+      {
+       "id": "ishikari",
+       "name": "Ishikari",
+       "place": "Hokkaido",
+       "lat": 43.585848,
+       "lng": 141.423898
+      },
+      {
+       "id": "kamifurano",
+       "name": "Kamifurano",
+       "place": "Hokkaido",
+       "lat": 43.462246,
+       "lng": 142.479068
+      },
+      {
+       "id": "kaminokuni",
+       "name": "Kaminokuni",
+       "place": "Hokkaido",
+       "lat": 41.808398,
+       "lng": 140.095409
+      },
+      {
+       "id": "kembuchi",
+       "name": "Kembuchi",
+       "place": "Hokkaido",
+       "lat": 44.1000303,
+       "lng": 142.3593096
+      },
+      {
+       "id": "kikonai",
+       "name": "Kikonai",
+       "place": "Hokkaido",
+       "lat": 41.678024,
+       "lng": 140.43558
+      },
+      {
+       "id": "kitami",
+       "name": "Kitami",
+       "place": "Hokkaido",
+       "lat": 43.75359,
+       "lng": 143.500587
+      },
+      {
+       "id": "kushiro",
+       "name": "Kushiro",
+       "place": "Hokkaido",
+       "lat": 43.144027,
+       "lng": 144.14549
+      },
+      {
+       "id": "mikasa",
+       "name": "Mikasa",
+       "place": "Hokkaido",
+       "lat": 43.2613165,
+       "lng": 141.9626673
+      },
+      {
+       "id": "mombetsu",
+       "name": "Mombetsu",
+       "place": "Hokkaido",
+       "lat": 44.334641,
+       "lng": 143.372211
+      },
+      {
+       "id": "mori",
+       "name": "Mori",
+       "place": "Hokkaido",
+       "lat": 42.108855,
+       "lng": 140.572941
+      },
+      {
+       "id": "muroran",
+       "name": "Muroran",
+       "place": "Hokkaido",
+       "lat": 42.313837,
+       "lng": 140.973986
+      },
+      {
+       "id": "nakashibetsu",
+       "name": "Nakashibetsu",
+       "place": "Hokkaido",
+       "lat": 43.554566,
+       "lng": 144.969609
+      },
+      {
+       "id": "nemuro",
+       "name": "Nemuro",
+       "place": "Hokkaido",
+       "lat": 43.335936,
+       "lng": 145.598194
+      },
+      {
+       "id": "noboribetsu",
+       "name": "Noboribetsu",
+       "place": "Hokkaido",
+       "lat": 42.452786,
+       "lng": 141.180999
+      },
+      {
+       "id": "obihiro",
+       "name": "Obihiro",
+       "place": "Hokkaido",
+       "lat": 42.918205,
+       "lng": 143.202563
+      },
+      {
+       "id": "otaru",
+       "name": "Otaru",
+       "place": "Hokkaido",
+       "lat": 43.195544,
+       "lng": 140.998285
+      },
+      {
+       "id": "ozora",
+       "name": "Ozora",
+       "place": "Hokkaido",
+       "lat": 43.915555,
+       "lng": 144.17137
+      },
+      {
+       "id": "pippu",
+       "name": "Pippu",
+       "place": "Hokkaido",
+       "lat": 43.875033,
+       "lng": 142.471699
+      },
+      {
+       "id": "rikubetsu",
+       "name": "Rikubetsu",
+       "place": "Hokkaido",
+       "lat": 43.467701,
+       "lng": 143.742721
+      },
+      {
+       "id": "sapporo",
+       "name": "Sapporo",
+       "place": "Hokkaido",
+       "lat": 42.96615624,
+       "lng": 141.1669585
+      },
+      {
+       "id": "sarufutsu",
+       "name": "Sarufutsu",
+       "place": "Hokkaido",
+       "lat": 45.329186,
+       "lng": 142.177267
+      },
+      {
+       "id": "shari",
+       "name": "Shari",
+       "place": "Hokkaido",
+       "lat": 44.06884,
+       "lng": 144.99062
+      },
+      {
+       "id": "shibetsu",
+       "name": "Shibetsu",
+       "place": "Hokkaido",
+       "lat": 44.175974,
+       "lng": 142.392417
+      },
+      {
+       "id": "shintoku",
+       "name": "Shintoku",
+       "place": "Hokkaido",
+       "lat": 43.082684,
+       "lng": 142.832927
+      },
+      {
+       "id": "sunagawa",
+       "name": "Sunagawa",
+       "place": "Hokkaido",
+       "lat": 43.493037,
+       "lng": 141.907367
+      },
+      {
+       "id": "teshio",
+       "name": "Teshio",
+       "place": "Hokkaido",
+       "lat": 44.88452,
+       "lng": 141.74797
+      },
+      {
+       "id": "tobetsu",
+       "name": "Tobetsu",
+       "place": "Hokkaido",
+       "lat": 43.17716187047716,
+       "lng": 141.4485234
+      },
+      {
+       "id": "tomakomai",
+       "name": "Tomakomai",
+       "place": "Hokkaido",
+       "lat": 42.635755,
+       "lng": 141.61009
+      },
+      {
+       "id": "toyako",
+       "name": "Toyako",
+       "place": "Hokkaido",
+       "lat": 42.566111,
+       "lng": 140.819072
+      },
+      {
+       "id": "toyotomi",
+       "name": "Toyotomi",
+       "place": "Hokkaido",
+       "lat": 45.103245,
+       "lng": 141.778643
+      },
+      {
+       "id": "tsubetsu",
+       "name": "Tsubetsu",
+       "place": "Hokkaido",
+       "lat": 43.69494344,
+       "lng": 144.029683
+      },
+      {
+       "id": "utashinai",
+       "name": "Utashinai",
+       "place": "Hokkaido",
+       "lat": 43.503206,
+       "lng": 142.005914
+      },
+      {
+       "id": "wakkanai",
+       "name": "Wakkanai",
+       "place": "Hokkaido",
+       "lat": 45.417236,
+       "lng": 141.677095
+      },
+      {
+       "id": "yubetsu",
+       "name": "Yubetsu",
+       "place": "Hokkaido",
+       "lat": 44.18466,
+       "lng": 143.594848
+      },
+      {
+       "id": "yuni",
+       "name": "Yuni",
+       "place": "Hokkaido",
+       "lat": 43.01186,
+       "lng": 141.78697
+      }
+     ],
+     "background": "LC_POKELID_HOKKAIDO"
+    },
+    {
+     "name": "Aomori",
+     "stamps": [
+      {
+       "id": "hachinohe",
+       "name": "Hachinohe",
+       "place": "Aomori",
+       "lat": 40.537937,
+       "lng": 141.558034
+      },
+      {
+       "id": "hashikami",
+       "name": "Hashikami",
+       "place": "Aomori",
+       "lat": 40.458437,
+       "lng": 141.608335
+      }
+     ],
+     "background": "LC_POKELID_AOMORI"
+    },
+    {
+     "name": "Iwate",
+     "stamps": [
+      {
+       "id": "fudai",
+       "name": "Fudai",
+       "place": "Iwate",
+       "lat": 40.002821,
+       "lng": 141.885736
+      },
+      {
+       "id": "hachimantai",
+       "name": "Hachimantai",
+       "place": "Iwate",
+       "lat": 39.87958,
+       "lng": 141.099388
+      },
+      {
+       "id": "hanamaki",
+       "name": "Hanamaki",
+       "place": "Iwate",
+       "lat": 39.392034,
+       "lng": 141.11169
+      },
+      {
+       "id": "hiraizumi",
+       "name": "Hiraizumi",
+       "place": "Iwate",
+       "lat": 38.986635,
+       "lng": 141.108167
+      },
+      {
+       "id": "hirono",
+       "name": "Hirono",
+       "place": "Iwate",
+       "lat": 40.406101,
+       "lng": 141.719531
+      },
+      {
+       "id": "ichinohe",
+       "name": "Ichinohe",
+       "place": "Iwate",
+       "lat": 40.20885,
+       "lng": 141.30468
+      },
+      {
+       "id": "ichinoseki",
+       "name": "Ichinoseki",
+       "place": "Iwate",
+       "lat": 38.98958,
+       "lng": 141.25527
+      },
+      {
+       "id": "iwaizumi",
+       "name": "Iwaizumi",
+       "place": "Iwate",
+       "lat": 39.86044,
+       "lng": 141.796532
+      },
+      {
+       "id": "iwate",
+       "name": "Iwate",
+       "place": "Iwate",
+       "lat": 39.968579,
+       "lng": 141.213736
+      },
+      {
+       "id": "kamaishi",
+       "name": "Kamaishi",
+       "place": "Iwate",
+       "lat": 39.326865,
+       "lng": 141.887862
+      },
+      {
+       "id": "kanegasaki",
+       "name": "Kanegasaki",
+       "place": "Iwate",
+       "lat": 39.200006,
+       "lng": 141.112971
+      },
+      {
+       "id": "karumai",
+       "name": "Karumai",
+       "place": "Iwate",
+       "lat": 40.322649,
+       "lng": 141.381779
+      },
+      {
+       "id": "kitakami-1",
+       "name": "Kitakami 1",
+       "place": "Iwate",
+       "lat": 39.281115,
+       "lng": 141.122747
+      },
+      {
+       "id": "kitakami-2",
+       "name": "Kitakami 2",
+       "place": "Iwate",
+       "lat": 39.27362,
+       "lng": 141.1282
+      },
+      {
+       "id": "kuji-1",
+       "name": "Kuji 1",
+       "place": "Iwate",
+       "lat": 40.189742,
+       "lng": 141.765832
+      },
+      {
+       "id": "kuji-2",
+       "name": "Kuji 2",
+       "place": "Iwate",
+       "lat": 40.225538,
+       "lng": 141.781703
+      },
+      {
+       "id": "kunohe",
+       "name": "Kunohe",
+       "place": "Iwate",
+       "lat": 40.24854,
+       "lng": 141.416759
+      },
+      {
+       "id": "kuzumaki",
+       "name": "Kuzumaki",
+       "place": "Iwate",
+       "lat": 39.984472,
+       "lng": 141.339917
+      },
+      {
+       "id": "miyako",
+       "name": "Miyako",
+       "place": "Iwate",
+       "lat": 39.639471,
+       "lng": 141.969701
+      },
+      {
+       "id": "morioka-1",
+       "name": "Morioka 1",
+       "place": "Iwate",
+       "lat": 39.846667,
+       "lng": 141.173111
+      },
+      {
+       "id": "morioka-2",
+       "name": "Morioka 2",
+       "place": "Iwate",
+       "lat": 39.694005,
+       "lng": 141.128421
+      },
+      {
+       "id": "ninohe",
+       "name": "Ninohe",
+       "place": "Iwate",
+       "lat": 40.320335,
+       "lng": 141.318849
+      },
+      {
+       "id": "nishiwaga",
+       "name": "Nishiwaga",
+       "place": "Iwate",
+       "lat": 39.31446,
+       "lng": 140.77649
+      },
+      {
+       "id": "noda",
+       "name": "Noda",
+       "place": "Iwate",
+       "lat": 40.082726,
+       "lng": 141.828678
+      },
+      {
+       "id": "ofunato",
+       "name": "Ofunato",
+       "place": "Iwate",
+       "lat": 39.085906,
+       "lng": 141.710256
+      },
+      {
+       "id": "oshu",
+       "name": "Oshu",
+       "place": "Iwate",
+       "lat": 39.138288,
+       "lng": 141.137353
+      },
+      {
+       "id": "otsuchi",
+       "name": "Otsuchi",
+       "place": "Iwate",
+       "lat": 39.357255,
+       "lng": 141.90316
+      },
+      {
+       "id": "rikuzentakata",
+       "name": "Rikuzentakata",
+       "place": "Iwate",
+       "lat": 39.01675,
+       "lng": 141.628694
+      },
+      {
+       "id": "shiwa",
+       "name": "Shiwa",
+       "place": "Iwate",
+       "lat": 39.554641,
+       "lng": 141.158293
+      },
+      {
+       "id": "shizukuishi",
+       "name": "Shizukuishi",
+       "place": "Iwate",
+       "lat": 39.706964,
+       "lng": 140.874287
+      },
+      {
+       "id": "sumita",
+       "name": "Sumita",
+       "place": "Iwate",
+       "lat": 39.242903,
+       "lng": 141.68432
+      },
+      {
+       "id": "takizawa",
+       "name": "Takizawa",
+       "place": "Iwate",
+       "lat": 39.734,
+       "lng": 141.07829
+      },
+      {
+       "id": "tanohata",
+       "name": "Tanohata",
+       "place": "Iwate",
+       "lat": 39.916682,
+       "lng": 141.938688
+      },
+      {
+       "id": "tono",
+       "name": "Tono",
+       "place": "Iwate",
+       "lat": 39.330638,
+       "lng": 141.528872
+      },
+      {
+       "id": "yahaba",
+       "name": "Yahaba",
+       "place": "Iwate",
+       "lat": 39.6135292,
+       "lng": 141.1498184
+      },
+      {
+       "id": "yamada",
+       "name": "Yamada",
+       "place": "Iwate",
+       "lat": 39.464186,
+       "lng": 141.951043
+      }
+     ],
+     "background": "LC_POKELID_IWATE"
+    },
+    {
+     "name": "Miyagi",
+     "stamps": [
+      {
+       "id": "higashimatsushima",
+       "name": "Higashimatsushima",
+       "place": "Miyagi",
+       "lat": 38.379414,
+       "lng": 141.15671
+      },
+      {
+       "id": "ishinomaki",
+       "name": "Ishinomaki",
+       "place": "Miyagi",
+       "lat": 38.433844,
+       "lng": 141.303041
+      },
+      {
+       "id": "iwanuma",
+       "name": "Iwanuma",
+       "place": "Miyagi",
+       "lat": 38.105296,
+       "lng": 140.866325
+      },
+      {
+       "id": "kakuda",
+       "name": "Kakuda",
+       "place": "Miyagi",
+       "lat": 37.968694,
+       "lng": 140.807077
+      },
+      {
+       "id": "kami",
+       "name": "Kami",
+       "place": "Miyagi",
+       "lat": 38.57215,
+       "lng": 140.72859
+      },
+      {
+       "id": "kawasaki",
+       "name": "Kawasaki",
+       "place": "Miyagi",
+       "lat": 38.177534,
+       "lng": 140.643653
+      },
+      {
+       "id": "kesennuma",
+       "name": "Kesennuma",
+       "place": "Miyagi",
+       "lat": 38.905694,
+       "lng": 141.574667
+      },
+      {
+       "id": "kurihara",
+       "name": "Kurihara",
+       "place": "Miyagi",
+       "lat": 38.794479,
+       "lng": 140.844403
+      },
+      {
+       "id": "marumori",
+       "name": "Marumori",
+       "place": "Miyagi",
+       "lat": 37.913873,
+       "lng": 140.762531
+      },
+      {
+       "id": "matsushima",
+       "name": "Matsushima",
+       "place": "Miyagi",
+       "lat": 38.368987,
+       "lng": 141.061207
+      },
+      {
+       "id": "minamisanriku",
+       "name": "Minamisanriku",
+       "place": "Miyagi",
+       "lat": 38.717061,
+       "lng": 141.52115
+      },
+      {
+       "id": "misato",
+       "name": "Misato",
+       "place": "Miyagi",
+       "lat": 38.489061,
+       "lng": 141.133053
+      },
+      {
+       "id": "murata",
+       "name": "Murata",
+       "place": "Miyagi",
+       "lat": 38.119071,
+       "lng": 140.717821
+      },
+      {
+       "id": "natori",
+       "name": "Natori",
+       "place": "Miyagi",
+       "lat": 38.17213,
+       "lng": 140.954044
+      },
+      {
+       "id": "ogawara",
+       "name": "Ogawara",
+       "place": "Miyagi",
+       "lat": 38.0485032,
+       "lng": 140.738089
+      },
+      {
+       "id": "ohira",
+       "name": "Ohira",
+       "place": "Miyagi",
+       "lat": 38.46943814,
+       "lng": 140.8902292
+      },
+      {
+       "id": "onagawa",
+       "name": "Onagawa",
+       "place": "Miyagi",
+       "lat": 38.445695,
+       "lng": 141.44623
+      },
+      {
+       "id": "osaki",
+       "name": "Osaki",
+       "place": "Miyagi",
+       "lat": 38.571356,
+       "lng": 140.967465
+      },
+      {
+       "id": "osato",
+       "name": "Osato",
+       "place": "Miyagi",
+       "lat": 38.424016,
+       "lng": 140.992673
+      },
+      {
+       "id": "rifu-1",
+       "name": "Rifu 1",
+       "place": "Miyagi",
+       "lat": 38.329512,
+       "lng": 140.975248
+      },
+      {
+       "id": "rifu-2",
+       "name": "Rifu 2",
+       "place": "Miyagi",
+       "lat": 38.311641,
+       "lng": 140.983236
+      },
+      {
+       "id": "sendai-1",
+       "name": "Sendai 1",
+       "place": "Miyagi",
+       "lat": 38.258587,
+       "lng": 140.872666
+      },
+      {
+       "id": "sendai-2",
+       "name": "Sendai 2",
+       "place": "Miyagi",
+       "lat": 38.182602,
+       "lng": 140.956528
+      },
+      {
+       "id": "shibata",
+       "name": "Shibata",
+       "place": "Miyagi",
+       "lat": 38.059143,
+       "lng": 140.768239
+      },
+      {
+       "id": "shichigahama",
+       "name": "Shichigahama",
+       "place": "Miyagi",
+       "lat": 38.304315,
+       "lng": 141.083342
+      },
+      {
+       "id": "shichikashuku",
+       "name": "Shichikashuku",
+       "place": "Miyagi",
+       "lat": 37.982523,
+       "lng": 140.46662
+      },
+      {
+       "id": "shikama",
+       "name": "Shikama",
+       "place": "Miyagi",
+       "lat": 38.530136,
+       "lng": 140.86142
+      },
+      {
+       "id": "shiogama",
+       "name": "Shiogama",
+       "place": "Miyagi",
+       "lat": 38.318226,
+       "lng": 141.023075
+      },
+      {
+       "id": "shiroishi",
+       "name": "Shiroishi",
+       "place": "Miyagi",
+       "lat": 38.002511,
+       "lng": 140.61735
+      },
+      {
+       "id": "tagajo",
+       "name": "Tagajo",
+       "place": "Miyagi",
+       "lat": 38.291943,
+       "lng": 141.007158
+      },
+      {
+       "id": "taiwa",
+       "name": "Taiwa",
+       "place": "Miyagi",
+       "lat": 38.437364,
+       "lng": 140.885648
+      },
+      {
+       "id": "tome",
+       "name": "Tome",
+       "place": "Miyagi",
+       "lat": 38.616649,
+       "lng": 141.235491
+      },
+      {
+       "id": "tomiya",
+       "name": "Tomiya",
+       "place": "Miyagi",
+       "lat": 38.398336,
+       "lng": 140.8875
+      },
+      {
+       "id": "wakuya",
+       "name": "Wakuya",
+       "place": "Miyagi",
+       "lat": 38.5392702,
+       "lng": 141.1267433
+      },
+      {
+       "id": "watari",
+       "name": "Watari",
+       "place": "Miyagi",
+       "lat": 38.04217,
+       "lng": 140.915724
+      },
+      {
+       "id": "yamamoto",
+       "name": "Yamamoto",
+       "place": "Miyagi",
+       "lat": 37.923988,
+       "lng": 140.900996
+      },
+      {
+       "id": "zao",
+       "name": "Zao",
+       "place": "Miyagi",
+       "lat": 38.123663,
+       "lng": 140.577192
+      }
+     ],
+     "background": "LC_POKELID_MIYAGI"
+    },
+    {
+     "name": "Akita",
+     "stamps": [
+      {
+       "id": "akita",
+       "name": "Akita",
+       "place": "Akita",
+       "lat": 39.752642,
+       "lng": 140.061295
+      },
+      {
+       "id": "kazuno",
+       "name": "Kazuno",
+       "place": "Akita",
+       "lat": 40.181213,
+       "lng": 140.785474
+      },
+      {
+       "id": "oga",
+       "name": "Oga",
+       "place": "Akita",
+       "lat": 39.88201,
+       "lng": 139.84772
+      },
+      {
+       "id": "semboku",
+       "name": "Semboku",
+       "place": "Akita",
+       "lat": 39.699992,
+       "lng": 140.662631
+      },
+      {
+       "id": "yokote",
+       "name": "Yokote",
+       "place": "Akita",
+       "lat": 39.293561,
+       "lng": 140.545941
+      }
+     ],
+     "background": "LC_POKELID_AKITA"
+    },
+    {
+     "name": "Yamagata",
+     "stamps": [
+      {
+       "id": "oguni",
+       "name": "Oguni",
+       "place": "Yamagata",
+       "lat": 38.072713,
+       "lng": 139.73128
+      },
+      {
+       "id": "okura",
+       "name": "Okura",
+       "place": "Yamagata",
+       "lat": 38.611083,
+       "lng": 140.169653
+      },
+      {
+       "id": "sagae",
+       "name": "Sagae",
+       "place": "Yamagata",
+       "lat": 38.363842,
+       "lng": 140.26637
+      },
+      {
+       "id": "tsuruoka",
+       "name": "Tsuruoka",
+       "place": "Yamagata",
+       "lat": 38.721151,
+       "lng": 139.684635
+      },
+      {
+       "id": "yamagata",
+       "name": "Yamagata",
+       "place": "Yamagata",
+       "lat": 38.248477,
+       "lng": 140.325854
+      }
+     ],
+     "background": "LC_POKELID_YAMAGATA"
+    },
+    {
+     "name": "Fukushima",
+     "stamps": [
+      {
+       "id": "aizubange",
+       "name": "Aizubange",
+       "place": "Fukushima",
+       "lat": 37.56046,
+       "lng": 139.821186
+      },
+      {
+       "id": "aizumisato",
+       "name": "Aizumisato",
+       "place": "Fukushima",
+       "lat": 37.455169,
+       "lng": 139.840297
+      },
+      {
+       "id": "aizuwakamatsu",
+       "name": "Aizuwakamatsu",
+       "place": "Fukushima",
+       "lat": 37.461098,
+       "lng": 139.927545
+      },
+      {
+       "id": "asakawa",
+       "name": "Asakawa",
+       "place": "Fukushima",
+       "lat": 37.0802942,
+       "lng": 140.4146001
+      },
+      {
+       "id": "date",
+       "name": "Date",
+       "place": "Fukushima",
+       "lat": 37.760799,
+       "lng": 140.691402
+      },
+      {
+       "id": "fukushima",
+       "name": "Fukushima",
+       "place": "Fukushima",
+       "lat": 37.80441,
+       "lng": 140.41091
+      },
+      {
+       "id": "furudono",
+       "name": "Furudono",
+       "place": "Fukushima",
+       "lat": 37.092891,
+       "lng": 140.529308
+      },
+      {
+       "id": "futaba",
+       "name": "Futaba",
+       "place": "Fukushima",
+       "lat": 37.45745,
+       "lng": 141.02692
+      },
+      {
+       "id": "hirata",
+       "name": "Hirata",
+       "place": "Fukushima",
+       "lat": 37.262128,
+       "lng": 140.547538
+      },
+      {
+       "id": "hirono",
+       "name": "Hirono",
+       "place": "Fukushima",
+       "lat": 37.23297,
+       "lng": 141.0018
+      },
+      {
+       "id": "iitate",
+       "name": "Iitate",
+       "place": "Fukushima",
+       "lat": 37.698145,
+       "lng": 140.735552
+      },
+      {
+       "id": "inawashiro",
+       "name": "Inawashiro",
+       "place": "Fukushima",
+       "lat": 37.538088,
+       "lng": 140.107569
+      },
+      {
+       "id": "iwaki",
+       "name": "Iwaki",
+       "place": "Fukushima",
+       "lat": 37.1073084,
+       "lng": 140.9932743
+      },
+      {
+       "id": "izumizaki",
+       "name": "Izumizaki",
+       "place": "Fukushima",
+       "lat": 37.157384,
+       "lng": 140.314605
+      },
+      {
+       "id": "kagamiishi",
+       "name": "Kagamiishi",
+       "place": "Fukushima",
+       "lat": 37.251117,
+       "lng": 140.347153
+      },
+      {
+       "id": "kawamata",
+       "name": "Kawamata",
+       "place": "Fukushima",
+       "lat": 37.667671,
+       "lng": 140.57675
+      },
+      {
+       "id": "kawauchi",
+       "name": "Kawauchi",
+       "place": "Fukushima",
+       "lat": 37.329458,
+       "lng": 140.82162
+      },
+      {
+       "id": "kitashiobara",
+       "name": "Kitashiobara",
+       "place": "Fukushima",
+       "lat": 37.656148,
+       "lng": 140.089446
+      },
+      {
+       "id": "koriyama",
+       "name": "Koriyama",
+       "place": "Fukushima",
+       "lat": 37.396784,
+       "lng": 140.35612
+      },
+      {
+       "id": "kunimi",
+       "name": "Kunimi",
+       "place": "Fukushima",
+       "lat": 37.872639,
+       "lng": 140.546861
+      },
+      {
+       "id": "miharu",
+       "name": "Miharu",
+       "place": "Fukushima",
+       "lat": 37.4433,
+       "lng": 140.49124
+      },
+      {
+       "id": "minamiaizu",
+       "name": "Minamiaizu",
+       "place": "Fukushima",
+       "lat": 37.2057204,
+       "lng": 139.7778739
+      },
+      {
+       "id": "minamisoma",
+       "name": "Minamisoma",
+       "place": "Fukushima",
+       "lat": 37.63577,
+       "lng": 140.983041
+      },
+      {
+       "id": "namie",
+       "name": "Namie",
+       "place": "Fukushima",
+       "lat": 37.496395,
+       "lng": 141.000919
+      },
+      {
+       "id": "naraha",
+       "name": "Naraha",
+       "place": "Fukushima",
+       "lat": 37.2501442,
+       "lng": 140.9975789
+      },
+      {
+       "id": "nihonmatsu",
+       "name": "Nihonmatsu",
+       "place": "Fukushima",
+       "lat": 37.593347,
+       "lng": 140.464001
+      },
+      {
+       "id": "nishiaizu",
+       "name": "Nishiaizu",
+       "place": "Fukushima",
+       "lat": 37.585568,
+       "lng": 139.642677
+      },
+      {
+       "id": "nishigo",
+       "name": "Nishigo",
+       "place": "Fukushima",
+       "lat": 37.1399,
+       "lng": 140.15467
+      },
+      {
+       "id": "okuma",
+       "name": "Okuma",
+       "place": "Fukushima",
+       "lat": 37.4099576,
+       "lng": 140.983206
+      },
+      {
+       "id": "ono",
+       "name": "Ono",
+       "place": "Fukushima",
+       "lat": 37.279216,
+       "lng": 140.633912
+      },
+      {
+       "id": "samegawa",
+       "name": "Samegawa",
+       "place": "Fukushima",
+       "lat": 37.040242,
+       "lng": 140.50677
+      },
+      {
+       "id": "shimogo",
+       "name": "Shimogo",
+       "place": "Fukushima",
+       "lat": 37.203534,
+       "lng": 139.916146
+      },
+      {
+       "id": "shinchi",
+       "name": "Shinchi",
+       "place": "Fukushima",
+       "lat": 37.878748,
+       "lng": 140.925027
+      },
+      {
+       "id": "shirakawa",
+       "name": "Shirakawa",
+       "place": "Fukushima",
+       "lat": 37.1296,
+       "lng": 140.212974
+      },
+      {
+       "id": "showa",
+       "name": "Showa",
+       "place": "Fukushima",
+       "lat": 37.325691,
+       "lng": 139.630641
+      },
+      {
+       "id": "soma",
+       "name": "Soma",
+       "place": "Fukushima",
+       "lat": 37.827708,
+       "lng": 140.963244
+      },
+      {
+       "id": "sukagawa",
+       "name": "Sukagawa",
+       "place": "Fukushima",
+       "lat": 37.291536,
+       "lng": 140.382947
+      },
+      {
+       "id": "tamura",
+       "name": "Tamura",
+       "place": "Fukushima",
+       "lat": 37.344423,
+       "lng": 140.674289
+      },
+      {
+       "id": "tanagura",
+       "name": "Tanagura",
+       "place": "Fukushima",
+       "lat": 37.029237,
+       "lng": 140.387151
+      },
+      {
+       "id": "tenei",
+       "name": "Tenei",
+       "place": "Fukushima",
+       "lat": 37.243406,
+       "lng": 140.243722
+      },
+      {
+       "id": "yabuki",
+       "name": "Yabuki",
+       "place": "Fukushima",
+       "lat": 37.21842,
+       "lng": 140.335635
+      },
+      {
+       "id": "yanaizu",
+       "name": "Yanaizu",
+       "place": "Fukushima",
+       "lat": 37.528189,
+       "lng": 139.722662
+      },
+      {
+       "id": "yugawa",
+       "name": "Yugawa",
+       "place": "Fukushima",
+       "lat": 37.55742,
+       "lng": 139.862167
+      }
+     ],
+     "background": "LC_POKELID_FUKUSHIMA"
+    },
+    {
+     "name": "Ibaraki",
+     "stamps": [
+      {
+       "id": "chikusei",
+       "name": "Chikusei",
+       "place": "Ibaraki",
+       "lat": 36.322445,
+       "lng": 139.994116
+      },
+      {
+       "id": "hitachiota",
+       "name": "Hitachiota",
+       "place": "Ibaraki",
+       "lat": 36.510672,
+       "lng": 140.525632
+      },
+      {
+       "id": "kamisu",
+       "name": "Kamisu",
+       "place": "Ibaraki",
+       "lat": 35.897341,
+       "lng": 140.649095
+      },
+      {
+       "id": "mito",
+       "name": "Mito",
+       "place": "Ibaraki",
+       "lat": 36.372273,
+       "lng": 140.452358
+      },
+      {
+       "id": "tsukuba",
+       "name": "Tsukuba",
+       "place": "Ibaraki",
+       "lat": 36.08581,
+       "lng": 140.110839
+      }
+     ],
+     "background": "LC_POKELID_IBARAKI"
+    },
+    {
+     "name": "Tochigi",
+     "stamps": [
+      {
+       "id": "utsunomiya-1",
+       "name": "Utsunomiya 1",
+       "place": "Tochigi",
+       "lat": 36.56077,
+       "lng": 139.909489
+      },
+      {
+       "id": "utsunomiya-2",
+       "name": "Utsunomiya 2",
+       "place": "Tochigi",
+       "lat": 36.63422,
+       "lng": 139.83102
+      },
+      {
+       "id": "utsunomiya-3",
+       "name": "Utsunomiya 3",
+       "place": "Tochigi",
+       "lat": 36.57228,
+       "lng": 139.88722
+      }
+     ],
+     "background": "LC_POKELID_TOCHIGI"
+    },
+    {
+     "name": "Saitama",
+     "stamps": [
+      {
+       "id": "tokorozawa-1",
+       "name": "Tokorozawa 1",
+       "place": "Saitama",
+       "lat": 35.797482,
+       "lng": 139.505528
+      },
+      {
+       "id": "tokorozawa-2",
+       "name": "Tokorozawa 2",
+       "place": "Saitama",
+       "lat": 35.786887,
+       "lng": 139.472881
+      },
+      {
+       "id": "tokorozawa-3",
+       "name": "Tokorozawa 3",
+       "place": "Saitama",
+       "lat": 35.798734,
+       "lng": 139.471991
+      }
+     ],
+     "background": "LC_POKELID_SAITAMA"
+    },
+    {
+     "name": "Chiba",
+     "stamps": [
+      {
+       "id": "katori-1",
+       "name": "Katori 1",
+       "place": "Chiba",
+       "lat": 35.894417,
+       "lng": 140.493902
+      },
+      {
+       "id": "katori-2",
+       "name": "Katori 2",
+       "place": "Chiba",
+       "lat": 35.888376,
+       "lng": 140.497568
+      },
+      {
+       "id": "katori-3",
+       "name": "Katori 3",
+       "place": "Chiba",
+       "lat": 35.928206,
+       "lng": 140.523401
+      },
+      {
+       "id": "katori-4",
+       "name": "Katori 4",
+       "place": "Chiba",
+       "lat": 35.896204,
+       "lng": 140.506419
+      }
+     ],
+     "background": "LC_POKELID_CHIBA"
+    },
+    {
+     "name": "Tokyo",
+     "stamps": [
+      {
+       "id": "inagi-pok-park-kanto",
+       "name": "Inagi (PokéPark KANTO)",
+       "place": "Tokyo",
+       "lat": 35.62637,
+       "lng": 139.521513
+      },
+      {
+       "id": "machida-1",
+       "name": "Machida 1",
+       "place": "Tokyo",
+       "lat": 35.548108,
+       "lng": 139.45034
+      },
+      {
+       "id": "machida-2",
+       "name": "Machida 2",
+       "place": "Tokyo",
+       "lat": 35.548171,
+       "lng": 139.4513
+      },
+      {
+       "id": "machida-3",
+       "name": "Machida 3",
+       "place": "Tokyo",
+       "lat": 35.545302,
+       "lng": 139.45501
+      },
+      {
+       "id": "machida-4",
+       "name": "Machida 4",
+       "place": "Tokyo",
+       "lat": 35.546111,
+       "lng": 139.45436
+      },
+      {
+       "id": "machida-5",
+       "name": "Machida 5",
+       "place": "Tokyo",
+       "lat": 35.545645,
+       "lng": 139.45488
+      },
+      {
+       "id": "machida-6",
+       "name": "Machida 6",
+       "place": "Tokyo",
+       "lat": 35.546713,
+       "lng": 139.45398
+      },
+      {
+       "id": "ogasawara-1",
+       "name": "Ogasawara 1",
+       "place": "Tokyo",
+       "lat": 27.094863,
+       "lng": 142.194033
+      },
+      {
+       "id": "ogasawara-2",
+       "name": "Ogasawara 2",
+       "place": "Tokyo",
+       "lat": 27.094708,
+       "lng": 142.193279
+      },
+      {
+       "id": "ogasawara-3",
+       "name": "Ogasawara 3",
+       "place": "Tokyo",
+       "lat": 27.094596,
+       "lng": 142.192781
+      },
+      {
+       "id": "ogasawara-4",
+       "name": "Ogasawara 4",
+       "place": "Tokyo",
+       "lat": 27.09448,
+       "lng": 142.19235
+      },
+      {
+       "id": "taito-1",
+       "name": "Taito 1",
+       "place": "Tokyo",
+       "lat": 35.71681,
+       "lng": 139.776399
+      },
+      {
+       "id": "taito-2",
+       "name": "Taito 2",
+       "place": "Tokyo",
+       "lat": 35.717715,
+       "lng": 139.775397
+      }
+     ],
+     "background": "LC_POKELID_TOKYO"
+    },
+    {
+     "name": "Kanagawa",
+     "stamps": [
+      {
+       "id": "yokohama-1",
+       "name": "Yokohama 1",
+       "place": "Kanagawa",
+       "lat": 35.451167,
+       "lng": 139.631501
+      },
+      {
+       "id": "yokohama-2",
+       "name": "Yokohama 2",
+       "place": "Kanagawa",
+       "lat": 35.451037,
+       "lng": 139.644154
+      },
+      {
+       "id": "yokohama-3",
+       "name": "Yokohama 3",
+       "place": "Kanagawa",
+       "lat": 35.443707,
+       "lng": 139.650904
+      },
+      {
+       "id": "yokohama-4",
+       "name": "Yokohama 4",
+       "place": "Kanagawa",
+       "lat": 35.458698,
+       "lng": 139.638331
+      },
+      {
+       "id": "yokohama-5",
+       "name": "Yokohama 5",
+       "place": "Kanagawa",
+       "lat": 35.453319,
+       "lng": 139.631688
+      }
+     ],
+     "background": "LC_POKELID_KANAGAWA"
+    },
+    {
+     "name": "Niigata",
+     "stamps": [
+      {
+       "id": "ojiya-1",
+       "name": "Ojiya 1",
+       "place": "Niigata",
+       "lat": 37.314216,
+       "lng": 138.794792
+      },
+      {
+       "id": "ojiya-2",
+       "name": "Ojiya 2",
+       "place": "Niigata",
+       "lat": 37.309883,
+       "lng": 138.812939
+      },
+      {
+       "id": "ojiya-3",
+       "name": "Ojiya 3",
+       "place": "Niigata",
+       "lat": 37.311028,
+       "lng": 138.795653
+      },
+      {
+       "id": "ojiya-4",
+       "name": "Ojiya 4",
+       "place": "Niigata",
+       "lat": 37.314301,
+       "lng": 138.7835
+      }
+     ],
+     "background": "LC_POKELID_NIIGATA"
+    },
+    {
+     "name": "Toyama",
+     "stamps": [
+      {
+       "id": "toyama-1",
+       "name": "Toyama 1",
+       "place": "Toyama",
+       "lat": 36.715615,
+       "lng": 137.164366
+      },
+      {
+       "id": "toyama-2",
+       "name": "Toyama 2",
+       "place": "Toyama",
+       "lat": 36.70987,
+       "lng": 137.213161
+      },
+      {
+       "id": "toyama-3",
+       "name": "Toyama 3",
+       "place": "Toyama",
+       "lat": 36.692325,
+       "lng": 137.210281
+      }
+     ],
+     "background": "LC_POKELID_TOYAMA"
+    },
+    {
+     "name": "Ishikawa",
+     "stamps": [
+      {
+       "id": "anamizu",
+       "name": "Anamizu",
+       "place": "Ishikawa",
+       "lat": 37.228298,
+       "lng": 136.905007
+      },
+      {
+       "id": "kanazawa",
+       "name": "Kanazawa",
+       "place": "Ishikawa",
+       "lat": 36.559162,
+       "lng": 136.661926
+      },
+      {
+       "id": "nanao",
+       "name": "Nanao",
+       "place": "Ishikawa",
+       "lat": 37.087801,
+       "lng": 136.923564
+      },
+      {
+       "id": "noto",
+       "name": "Noto",
+       "place": "Ishikawa",
+       "lat": 37.333975,
+       "lng": 137.138718
+      },
+      {
+       "id": "shika",
+       "name": "Shika",
+       "place": "Ishikawa",
+       "lat": 37.139152,
+       "lng": 136.724847
+      },
+      {
+       "id": "suzu",
+       "name": "Suzu",
+       "place": "Ishikawa",
+       "lat": 37.39454,
+       "lng": 137.240367
+      },
+      {
+       "id": "wajima-1",
+       "name": "Wajima 1",
+       "place": "Ishikawa",
+       "lat": 37.388972,
+       "lng": 136.90625
+      },
+      {
+       "id": "wajima-2",
+       "name": "Wajima 2",
+       "place": "Ishikawa",
+       "lat": 37.295752,
+       "lng": 136.957244
+      }
+     ],
+     "background": "LC_POKELID_ISHIKAWA"
+    },
+    {
+     "name": "Fukui",
+     "stamps": [
+      {
+       "id": "awara",
+       "name": "Awara",
+       "place": "Fukui",
+       "lat": 36.215613,
+       "lng": 136.234226
+      },
+      {
+       "id": "echizen-city",
+       "name": "Echizen (city)",
+       "place": "Fukui",
+       "lat": 35.895286,
+       "lng": 136.198727
+      },
+      {
+       "id": "echizen-town",
+       "name": "Echizen (town)",
+       "place": "Fukui",
+       "lat": 35.93468,
+       "lng": 136.05872
+      },
+      {
+       "id": "eiheiji",
+       "name": "Eiheiji",
+       "place": "Fukui",
+       "lat": 36.079891,
+       "lng": 136.399312
+      },
+      {
+       "id": "fukui",
+       "name": "Fukui",
+       "place": "Fukui",
+       "lat": 36.061483,
+       "lng": 136.223635
+      },
+      {
+       "id": "ikeda",
+       "name": "Ikeda",
+       "place": "Fukui",
+       "lat": 35.890505,
+       "lng": 136.339213
+      },
+      {
+       "id": "katsuyama",
+       "name": "Katsuyama",
+       "place": "Fukui",
+       "lat": 36.056787,
+       "lng": 136.492007
+      },
+      {
+       "id": "mihama",
+       "name": "Mihama",
+       "place": "Fukui",
+       "lat": 35.604507,
+       "lng": 135.936876
+      },
+      {
+       "id": "minamiechizen",
+       "name": "Minamiechizen",
+       "place": "Fukui",
+       "lat": 35.831454,
+       "lng": 136.201365
+      },
+      {
+       "id": "obama",
+       "name": "Obama",
+       "place": "Fukui",
+       "lat": 35.494981,
+       "lng": 135.741761
+      },
+      {
+       "id": "ohi",
+       "name": "Ohi",
+       "place": "Fukui",
+       "lat": 35.48179,
+       "lng": 135.62838
+      },
+      {
+       "id": "ono",
+       "name": "Ono",
+       "place": "Fukui",
+       "lat": 35.9845016,
+       "lng": 136.4859314
+      },
+      {
+       "id": "sabae",
+       "name": "Sabae",
+       "place": "Fukui",
+       "lat": 35.950098,
+       "lng": 136.181116
+      },
+      {
+       "id": "sakai",
+       "name": "Sakai",
+       "place": "Fukui",
+       "lat": 36.161806,
+       "lng": 136.333313
+      },
+      {
+       "id": "takahama",
+       "name": "Takahama",
+       "place": "Fukui",
+       "lat": 35.492951,
+       "lng": 135.54556
+      },
+      {
+       "id": "tsuruga",
+       "name": "Tsuruga",
+       "place": "Fukui",
+       "lat": 35.661865,
+       "lng": 136.074281
+      },
+      {
+       "id": "wakasa",
+       "name": "Wakasa",
+       "place": "Fukui",
+       "lat": 35.461441,
+       "lng": 135.860204
+      }
+     ],
+     "background": "LC_POKELID_FUKUI"
+    },
+    {
+     "name": "Gifu",
+     "stamps": [
+      {
+       "id": "gero",
+       "name": "Gero",
+       "place": "Gifu",
+       "lat": 35.807771,
+       "lng": 137.242963
+      },
+      {
+       "id": "kakamigahara",
+       "name": "Kakamigahara",
+       "place": "Gifu",
+       "lat": 35.37067,
+       "lng": 136.807773
+      },
+      {
+       "id": "seki",
+       "name": "Seki",
+       "place": "Gifu",
+       "lat": 35.490472,
+       "lng": 136.91225
+      },
+      {
+       "id": "sekigahara",
+       "name": "Sekigahara",
+       "place": "Gifu",
+       "lat": 35.36402,
+       "lng": 136.46842
+      },
+      {
+       "id": "takayama",
+       "name": "Takayama",
+       "place": "Gifu",
+       "lat": 36.144911,
+       "lng": 137.257235
+      }
+     ],
+     "background": "LC_POKELID_GIFU"
+    },
+    {
+     "name": "Shizuoka",
+     "stamps": [
+      {
+       "id": "fuji",
+       "name": "Fuji",
+       "place": "Shizuoka",
+       "lat": 35.161532,
+       "lng": 138.617705
+      },
+      {
+       "id": "hamamatsu",
+       "name": "Hamamatsu",
+       "place": "Shizuoka",
+       "lat": 34.704017,
+       "lng": 137.732587
+      },
+      {
+       "id": "izu",
+       "name": "Izu",
+       "place": "Shizuoka",
+       "lat": 34.970285,
+       "lng": 138.92774
+      },
+      {
+       "id": "numazu",
+       "name": "Numazu",
+       "place": "Shizuoka",
+       "lat": 35.081579,
+       "lng": 138.854731
+      },
+      {
+       "id": "shizuoka",
+       "name": "Shizuoka",
+       "place": "Shizuoka",
+       "lat": 34.977499,
+       "lng": 138.382564
+      }
+     ],
+     "background": "LC_POKELID_SHIZUOKA"
+    },
+    {
+     "name": "Aichi",
+     "stamps": [
+      {
+       "id": "kariya",
+       "name": "Kariya",
+       "place": "Aichi",
+       "lat": 35.04095,
+       "lng": 137.0481
+      },
+      {
+       "id": "nagoya",
+       "name": "Nagoya",
+       "place": "Aichi",
+       "lat": 35.1831277,
+       "lng": 136.9045981
+      },
+      {
+       "id": "nishio",
+       "name": "Nishio",
+       "place": "Aichi",
+       "lat": 34.867221,
+       "lng": 137.048298
+      },
+      {
+       "id": "seto",
+       "name": "Seto",
+       "place": "Aichi",
+       "lat": 35.2257073,
+       "lng": 137.1008385
+      },
+      {
+       "id": "tokoname",
+       "name": "Tokoname",
+       "place": "Aichi",
+       "lat": 34.88566,
+       "lng": 136.8231592
+      },
+      {
+       "id": "toyohashi-1",
+       "name": "Toyohashi 1",
+       "place": "Aichi",
+       "lat": 34.768863,
+       "lng": 137.393843
+      },
+      {
+       "id": "toyohashi-2",
+       "name": "Toyohashi 2",
+       "place": "Aichi",
+       "lat": 34.762599,
+       "lng": 137.382958
+      },
+      {
+       "id": "toyohashi-3",
+       "name": "Toyohashi 3",
+       "place": "Aichi",
+       "lat": 34.695901,
+       "lng": 137.413953
+      },
+      {
+       "id": "toyohashi-4",
+       "name": "Toyohashi 4",
+       "place": "Aichi",
+       "lat": 34.72096,
+       "lng": 137.429448
+      }
+     ],
+     "background": "LC_POKELID_AICHI"
+    },
+    {
+     "name": "Mie",
+     "stamps": [
+      {
+       "id": "asahi",
+       "name": "Asahi",
+       "place": "Mie",
+       "lat": 35.037263,
+       "lng": 136.658857
+      },
+      {
+       "id": "iga",
+       "name": "Iga",
+       "place": "Mie",
+       "lat": 34.767543,
+       "lng": 136.130081
+      },
+      {
+       "id": "inabe",
+       "name": "Inabe",
+       "place": "Mie",
+       "lat": 35.15788,
+       "lng": 136.51618
+      },
+      {
+       "id": "ise",
+       "name": "Ise",
+       "place": "Mie",
+       "lat": 34.487787,
+       "lng": 136.707097
+      },
+      {
+       "id": "kameyama",
+       "name": "Kameyama",
+       "place": "Mie",
+       "lat": 34.8594415,
+       "lng": 136.4474608
+      },
+      {
+       "id": "kawagoe",
+       "name": "Kawagoe",
+       "place": "Mie",
+       "lat": 35.01731,
+       "lng": 136.659834
+      },
+      {
+       "id": "kiho",
+       "name": "Kiho",
+       "place": "Mie",
+       "lat": 33.769742,
+       "lng": 136.028632
+      },
+      {
+       "id": "kihoku",
+       "name": "Kihoku",
+       "place": "Mie",
+       "lat": 34.216869,
+       "lng": 136.346376
+      },
+      {
+       "id": "kisosaki",
+       "name": "Kisosaki",
+       "place": "Mie",
+       "lat": 35.0755751,
+       "lng": 136.7318048
+      },
+      {
+       "id": "komono",
+       "name": "Komono",
+       "place": "Mie",
+       "lat": 35.019585,
+       "lng": 136.506542
+      },
+      {
+       "id": "kumano",
+       "name": "Kumano",
+       "place": "Mie",
+       "lat": 33.891753,
+       "lng": 136.116125
+      },
+      {
+       "id": "kuwana",
+       "name": "Kuwana",
+       "place": "Mie",
+       "lat": 35.08304,
+       "lng": 136.703006
+      },
+      {
+       "id": "matsusaka",
+       "name": "Matsusaka",
+       "place": "Mie",
+       "lat": 34.578655,
+       "lng": 136.519839
+      },
+      {
+       "id": "meiwa",
+       "name": "Meiwa",
+       "place": "Mie",
+       "lat": 34.5399661,
+       "lng": 136.6184925
+      },
+      {
+       "id": "mihama",
+       "name": "Mihama",
+       "place": "Mie",
+       "lat": 33.80391,
+       "lng": 136.04345
+      },
+      {
+       "id": "minamiise",
+       "name": "Minamiise",
+       "place": "Mie",
+       "lat": 34.268997,
+       "lng": 136.54891
+      },
+      {
+       "id": "nabari",
+       "name": "Nabari",
+       "place": "Mie",
+       "lat": 34.626212,
+       "lng": 136.088911
+      },
+      {
+       "id": "odai",
+       "name": "Odai",
+       "place": "Mie",
+       "lat": 34.356007,
+       "lng": 136.34766
+      },
+      {
+       "id": "owase",
+       "name": "Owase",
+       "place": "Mie",
+       "lat": 34.06078,
+       "lng": 136.216025
+      },
+      {
+       "id": "shima",
+       "name": "Shima",
+       "place": "Mie",
+       "lat": 34.275988,
+       "lng": 136.898317
+      },
+      {
+       "id": "suzuka-1",
+       "name": "Suzuka 1",
+       "place": "Mie",
+       "lat": 34.823065,
+       "lng": 136.584609
+      },
+      {
+       "id": "suzuka-2",
+       "name": "Suzuka 2",
+       "place": "Mie",
+       "lat": 34.852227,
+       "lng": 136.538663
+      },
+      {
+       "id": "taiki",
+       "name": "Taiki",
+       "place": "Mie",
+       "lat": 34.297193,
+       "lng": 136.399061
+      },
+      {
+       "id": "taki",
+       "name": "Taki",
+       "place": "Mie",
+       "lat": 34.466166,
+       "lng": 136.5537339
+      },
+      {
+       "id": "tamaki",
+       "name": "Tamaki",
+       "place": "Mie",
+       "lat": 34.4678411,
+       "lng": 136.5876056
+      },
+      {
+       "id": "toba-1",
+       "name": "Toba 1",
+       "place": "Mie",
+       "lat": 34.48691,
+       "lng": 136.844825
+      },
+      {
+       "id": "toba-2",
+       "name": "Toba 2",
+       "place": "Mie",
+       "lat": 34.490787,
+       "lng": 136.844965
+      },
+      {
+       "id": "toin",
+       "name": "Toin",
+       "place": "Mie",
+       "lat": 35.073792,
+       "lng": 136.581108
+      },
+      {
+       "id": "tsu",
+       "name": "Tsu",
+       "place": "Mie",
+       "lat": 34.718493,
+       "lng": 136.5108
+      },
+      {
+       "id": "watarai",
+       "name": "Watarai",
+       "place": "Mie",
+       "lat": 34.4320615,
+       "lng": 136.6313249
+      },
+      {
+       "id": "yokkaichi",
+       "name": "Yokkaichi",
+       "place": "Mie",
+       "lat": 34.952407,
+       "lng": 136.611964
+      }
+     ],
+     "background": "LC_POKELID_MIE"
+    },
+    {
+     "name": "Shiga",
+     "stamps": [
+      {
+       "id": "koka-1",
+       "name": "Koka 1",
+       "place": "Shiga",
+       "lat": 34.919591,
+       "lng": 136.170196
+      },
+      {
+       "id": "koka-2",
+       "name": "Koka 2",
+       "place": "Shiga",
+       "lat": 34.960528,
+       "lng": 136.165168
+      },
+      {
+       "id": "koka-3",
+       "name": "Koka 3",
+       "place": "Shiga",
+       "lat": 34.900437,
+       "lng": 136.229399
+      },
+      {
+       "id": "otsu-1",
+       "name": "Otsu 1",
+       "place": "Shiga",
+       "lat": 35.0102,
+       "lng": 135.8699
+      },
+      {
+       "id": "otsu-2",
+       "name": "Otsu 2",
+       "place": "Shiga",
+       "lat": 34.9981,
+       "lng": 135.8946
+      }
+     ],
+     "background": "LC_POKELID_SHIGA"
+    },
+    {
+     "name": "Kyoto",
+     "stamps": [
+      {
+       "id": "kyoto-1",
+       "name": "Kyoto 1",
+       "place": "Kyoto",
+       "lat": 35.011863,
+       "lng": 135.678745
+      },
+      {
+       "id": "kyoto-2",
+       "name": "Kyoto 2",
+       "place": "Kyoto",
+       "lat": 35.00337,
+       "lng": 135.780573
+      },
+      {
+       "id": "kyoto-3",
+       "name": "Kyoto 3",
+       "place": "Kyoto",
+       "lat": 34.994784,
+       "lng": 135.714323
+      },
+      {
+       "id": "kyoto-4",
+       "name": "Kyoto 4",
+       "place": "Kyoto",
+       "lat": 35.014858,
+       "lng": 135.782013
+      },
+      {
+       "id": "kyoto-5",
+       "name": "Kyoto 5",
+       "place": "Kyoto",
+       "lat": 34.987804,
+       "lng": 135.743538
+      },
+      {
+       "id": "uji-1",
+       "name": "Uji 1",
+       "place": "Kyoto",
+       "lat": 34.890627,
+       "lng": 135.809787
+      },
+      {
+       "id": "uji-2",
+       "name": "Uji 2",
+       "place": "Kyoto",
+       "lat": 34.895547,
+       "lng": 135.805962
+      },
+      {
+       "id": "uji-3",
+       "name": "Uji 3",
+       "place": "Kyoto",
+       "lat": 34.892561,
+       "lng": 135.784525
+      }
+     ],
+     "background": "LC_POKELID_KYOTO"
+    },
+    {
+     "name": "Osaka",
+     "stamps": [
+      {
+       "id": "higashiosaka-1",
+       "name": "Higashiosaka 1",
+       "place": "Osaka",
+       "lat": 34.679788,
+       "lng": 135.601221
+      },
+      {
+       "id": "higashiosaka-2",
+       "name": "Higashiosaka 2",
+       "place": "Osaka",
+       "lat": 34.66771,
+       "lng": 135.63989
+      },
+      {
+       "id": "higashiosaka-3",
+       "name": "Higashiosaka 3",
+       "place": "Osaka",
+       "lat": 34.680678,
+       "lng": 135.650788
+      },
+      {
+       "id": "higashiosaka-4",
+       "name": "Higashiosaka 4",
+       "place": "Osaka",
+       "lat": 34.667678,
+       "lng": 135.626309
+      },
+      {
+       "id": "higashiosaka-5",
+       "name": "Higashiosaka 5",
+       "place": "Osaka",
+       "lat": 34.669486,
+       "lng": 135.630586
+      }
+     ],
+     "background": "LC_POKELID_OSAKA"
+    },
+    {
+     "name": "Hyogo",
+     "stamps": [
+      {
+       "id": "awaji-1",
+       "name": "Awaji 1",
+       "place": "Hyogo",
+       "lat": 34.601828,
+       "lng": 135.009441
+      },
+      {
+       "id": "awaji-2",
+       "name": "Awaji 2",
+       "place": "Hyogo",
+       "lat": 34.550436,
+       "lng": 134.938094
+      },
+      {
+       "id": "awaji-3",
+       "name": "Awaji 3",
+       "place": "Hyogo",
+       "lat": 34.482151,
+       "lng": 134.873103
+      }
+     ],
+     "background": "LC_POKELID_HYOGO"
+    },
+    {
+     "name": "Nara",
+     "stamps": [
+      {
+       "id": "ikaruga-1",
+       "name": "Ikaruga 1",
+       "place": "Nara",
+       "lat": 34.60189,
+       "lng": 135.73917
+      },
+      {
+       "id": "ikaruga-2",
+       "name": "Ikaruga 2",
+       "place": "Nara",
+       "lat": 34.60474,
+       "lng": 135.7376
+      },
+      {
+       "id": "ikaruga-3",
+       "name": "Ikaruga 3",
+       "place": "Nara",
+       "lat": 34.60827,
+       "lng": 135.73769
+      },
+      {
+       "id": "ikaruga-4",
+       "name": "Ikaruga 4",
+       "place": "Nara",
+       "lat": 34.60826,
+       "lng": 135.73755
+      },
+      {
+       "id": "ikaruga-5",
+       "name": "Ikaruga 5",
+       "place": "Nara",
+       "lat": 34.60983,
+       "lng": 135.73529
+      }
+     ],
+     "background": "LC_POKELID_NARA"
+    },
+    {
+     "name": "Wakayama",
+     "stamps": [
+      {
+       "id": "koya",
+       "name": "Koya",
+       "place": "Wakayama",
+       "lat": 34.212091,
+       "lng": 135.583052
+      },
+      {
+       "id": "kushimoto",
+       "name": "Kushimoto",
+       "place": "Wakayama",
+       "lat": 33.517997,
+       "lng": 135.823074
+      },
+      {
+       "id": "nachikatsuura",
+       "name": "Nachikatsuura",
+       "place": "Wakayama",
+       "lat": 33.668973,
+       "lng": 135.902917
+      },
+      {
+       "id": "shirahama",
+       "name": "Shirahama",
+       "place": "Wakayama",
+       "lat": 33.675779,
+       "lng": 135.387056
+      },
+      {
+       "id": "wakayama",
+       "name": "Wakayama",
+       "place": "Wakayama",
+       "lat": 34.2300173,
+       "lng": 135.171405
+      }
+     ],
+     "background": "LC_POKELID_WAKAYAMA"
+    },
+    {
+     "name": "Tottori",
+     "stamps": [
+      {
+       "id": "chizu",
+       "name": "Chizu",
+       "place": "Tottori",
+       "lat": 35.265428,
+       "lng": 134.226103
+      },
+      {
+       "id": "daisen",
+       "name": "Daisen",
+       "place": "Tottori",
+       "lat": 35.504584,
+       "lng": 133.502093
+      },
+      {
+       "id": "hiezu",
+       "name": "Hiezu",
+       "place": "Tottori",
+       "lat": 35.441126,
+       "lng": 133.379578
+      },
+      {
+       "id": "hino",
+       "name": "Hino",
+       "place": "Tottori",
+       "lat": 35.24192,
+       "lng": 133.441049
+      },
+      {
+       "id": "hoki",
+       "name": "Hoki",
+       "place": "Tottori",
+       "lat": 35.383395,
+       "lng": 133.458512
+      },
+      {
+       "id": "hokuei",
+       "name": "Hokuei",
+       "place": "Tottori",
+       "lat": 35.49924,
+       "lng": 133.81794
+      },
+      {
+       "id": "iwami",
+       "name": "Iwami",
+       "place": "Tottori",
+       "lat": 35.590938,
+       "lng": 134.321556
+      },
+      {
+       "id": "kofu",
+       "name": "Kofu",
+       "place": "Tottori",
+       "lat": 35.295841,
+       "lng": 133.474089
+      },
+      {
+       "id": "kotoura",
+       "name": "Kotoura",
+       "place": "Tottori",
+       "lat": 35.506942,
+       "lng": 133.661612
+      },
+      {
+       "id": "kurayoshi",
+       "name": "Kurayoshi",
+       "place": "Tottori",
+       "lat": 35.454272,
+       "lng": 133.850116
+      },
+      {
+       "id": "misasa",
+       "name": "Misasa",
+       "place": "Tottori",
+       "lat": 35.409324,
+       "lng": 133.894397
+      },
+      {
+       "id": "nanbu",
+       "name": "Nanbu",
+       "place": "Tottori",
+       "lat": 35.347474,
+       "lng": 133.423398
+      },
+      {
+       "id": "nichinan",
+       "name": "Nichinan",
+       "place": "Tottori",
+       "lat": 35.170524,
+       "lng": 133.31094
+      },
+      {
+       "id": "sakaiminato",
+       "name": "Sakaiminato",
+       "place": "Tottori",
+       "lat": 35.521481,
+       "lng": 133.258356
+      },
+      {
+       "id": "tottori-1",
+       "name": "Tottori 1",
+       "place": "Tottori",
+       "lat": 35.539668,
+       "lng": 134.237266
+      },
+      {
+       "id": "tottori-2",
+       "name": "Tottori 2",
+       "place": "Tottori",
+       "lat": 35.53395,
+       "lng": 134.224478
+      },
+      {
+       "id": "wakasa",
+       "name": "Wakasa",
+       "place": "Tottori",
+       "lat": 35.343951,
+       "lng": 134.400345
+      },
+      {
+       "id": "yazu",
+       "name": "Yazu",
+       "place": "Tottori",
+       "lat": 35.366456,
+       "lng": 134.339426
+      },
+      {
+       "id": "yonago",
+       "name": "Yonago",
+       "place": "Tottori",
+       "lat": 35.456258,
+       "lng": 133.361525
+      },
+      {
+       "id": "yurihama",
+       "name": "Yurihama",
+       "place": "Tottori",
+       "lat": 35.478166,
+       "lng": 133.88401
+      }
+     ],
+     "background": "LC_POKELID_TOTTORI"
+    },
+    {
+     "name": "Shimane",
+     "stamps": [
+      {
+       "id": "hamada",
+       "name": "Hamada",
+       "place": "Shimane",
+       "lat": 34.88924,
+       "lng": 132.07129
+      },
+      {
+       "id": "izumo",
+       "name": "Izumo",
+       "place": "Shimane",
+       "lat": 35.4330088,
+       "lng": 132.629353
+      },
+      {
+       "id": "oda",
+       "name": "Oda",
+       "place": "Shimane",
+       "lat": 35.145782,
+       "lng": 132.413128
+      },
+      {
+       "id": "okinoshima",
+       "name": "Okinoshima",
+       "place": "Shimane",
+       "lat": 36.17725248,
+       "lng": 133.3302467
+      },
+      {
+       "id": "yasugi",
+       "name": "Yasugi",
+       "place": "Shimane",
+       "lat": 35.428407,
+       "lng": 133.259012
+      }
+     ],
+     "background": "LC_POKELID_SHIMANE"
+    },
+    {
+     "name": "Okayama",
+     "stamps": [
+      {
+       "id": "kurashiki-1",
+       "name": "Kurashiki 1",
+       "place": "Okayama",
+       "lat": 34.43427,
+       "lng": 133.81388
+      },
+      {
+       "id": "kurashiki-2",
+       "name": "Kurashiki 2",
+       "place": "Okayama",
+       "lat": 34.59556,
+       "lng": 133.76888
+      },
+      {
+       "id": "kurashiki-3",
+       "name": "Kurashiki 3",
+       "place": "Okayama",
+       "lat": 34.59274,
+       "lng": 133.77046
+      },
+      {
+       "id": "kurashiki-4",
+       "name": "Kurashiki 4",
+       "place": "Okayama",
+       "lat": 34.59829,
+       "lng": 133.77029
+      }
+     ],
+     "background": "LC_POKELID_OKAYAMA"
+    },
+    {
+     "name": "Yamaguchi",
+     "stamps": [
+      {
+       "id": "shimonoseki-1",
+       "name": "Shimonoseki 1",
+       "place": "Yamaguchi",
+       "lat": 33.958211,
+       "lng": 130.948691
+      },
+      {
+       "id": "shimonoseki-2",
+       "name": "Shimonoseki 2",
+       "place": "Yamaguchi",
+       "lat": 33.954627,
+       "lng": 130.9416769
+      },
+      {
+       "id": "shimonoseki-3",
+       "name": "Shimonoseki 3",
+       "place": "Yamaguchi",
+       "lat": 33.934094,
+       "lng": 130.930909
+      },
+      {
+       "id": "shimonoseki-4",
+       "name": "Shimonoseki 4",
+       "place": "Yamaguchi",
+       "lat": 33.935457,
+       "lng": 130.929705
+      }
+     ],
+     "background": "LC_POKELID_YAMAGUCHI"
+    },
+    {
+     "name": "Tokushima",
+     "stamps": [
+      {
+       "id": "naruto-1",
+       "name": "Naruto 1",
+       "place": "Tokushima",
+       "lat": 34.224106,
+       "lng": 134.636196
+      },
+      {
+       "id": "naruto-2",
+       "name": "Naruto 2",
+       "place": "Tokushima",
+       "lat": 34.181955,
+       "lng": 134.601709
+      },
+      {
+       "id": "naruto-3",
+       "name": "Naruto 3",
+       "place": "Tokushima",
+       "lat": 34.168084,
+       "lng": 134.616371
+      }
+     ],
+     "background": "LC_POKELID_TOKUSHIMA"
+    },
+    {
+     "name": "Kagawa",
+     "stamps": [
+      {
+       "id": "ayagawa-1",
+       "name": "Ayagawa 1",
+       "place": "Kagawa",
+       "lat": 34.250399,
+       "lng": 133.917073
+      },
+      {
+       "id": "ayagawa-2",
+       "name": "Ayagawa 2",
+       "place": "Kagawa",
+       "lat": 34.247395,
+       "lng": 133.9327735
+      },
+      {
+       "id": "higashikagawa",
+       "name": "Higashikagawa",
+       "place": "Kagawa",
+       "lat": 34.251174,
+       "lng": 134.333457
+      },
+      {
+       "id": "kanonji",
+       "name": "Kanonji",
+       "place": "Kagawa",
+       "lat": 34.125275,
+       "lng": 133.655211
+      },
+      {
+       "id": "kotohira",
+       "name": "Kotohira",
+       "place": "Kagawa",
+       "lat": 34.187735,
+       "lng": 133.819896
+      },
+      {
+       "id": "manno",
+       "name": "Manno",
+       "place": "Kagawa",
+       "lat": 34.173339,
+       "lng": 133.871387
+      },
+      {
+       "id": "marugame",
+       "name": "Marugame",
+       "place": "Kagawa",
+       "lat": 34.292014,
+       "lng": 133.793951
+      },
+      {
+       "id": "miki",
+       "name": "Miki",
+       "place": "Kagawa",
+       "lat": 34.268586,
+       "lng": 134.134567
+      },
+      {
+       "id": "mitoyo",
+       "name": "Mitoyo",
+       "place": "Kagawa",
+       "lat": 34.2687992,
+       "lng": 133.6322219
+      },
+      {
+       "id": "naoshima",
+       "name": "Naoshima",
+       "place": "Kagawa",
+       "lat": 34.455827,
+       "lng": 133.975492
+      },
+      {
+       "id": "sakaide",
+       "name": "Sakaide",
+       "place": "Kagawa",
+       "lat": 34.312992,
+       "lng": 133.856292
+      },
+      {
+       "id": "sanuki",
+       "name": "Sanuki",
+       "place": "Kagawa",
+       "lat": 34.321305,
+       "lng": 134.173241
+      },
+      {
+       "id": "shodoshima",
+       "name": "Shodoshima",
+       "place": "Kagawa",
+       "lat": 34.4708542,
+       "lng": 134.2358695
+      },
+      {
+       "id": "tadotsu",
+       "name": "Tadotsu",
+       "place": "Kagawa",
+       "lat": 34.272282,
+       "lng": 133.757247
+      },
+      {
+       "id": "takamatsu",
+       "name": "Takamatsu",
+       "place": "Kagawa",
+       "lat": 34.338888,
+       "lng": 134.049052
+      },
+      {
+       "id": "tonosho",
+       "name": "Tonosho",
+       "place": "Kagawa",
+       "lat": 34.482694,
+       "lng": 134.187512
+      },
+      {
+       "id": "utazu",
+       "name": "Utazu",
+       "place": "Kagawa",
+       "lat": 34.3134259,
+       "lng": 133.8075257
+      },
+      {
+       "id": "zentsuji",
+       "name": "Zentsuji",
+       "place": "Kagawa",
+       "lat": 34.22531,
+       "lng": 133.7773
+      }
+     ],
+     "background": "LC_POKELID_KAGAWA"
+    },
+    {
+     "name": "Ehime",
+     "stamps": [
+      {
+       "id": "matsuyama-1",
+       "name": "Matsuyama 1",
+       "place": "Ehime",
+       "lat": 33.84106,
+       "lng": 132.77024
+      },
+      {
+       "id": "matsuyama-2",
+       "name": "Matsuyama 2",
+       "place": "Ehime",
+       "lat": 33.84426,
+       "lng": 132.74078
+      }
+     ],
+     "background": "LC_POKELID_EHIME"
+    },
+    {
+     "name": "Kochi",
+     "stamps": [
+      {
+       "id": "aki",
+       "name": "Aki",
+       "place": "Kochi",
+       "lat": 33.5043207,
+       "lng": 133.9065445
+      },
+      {
+       "id": "hidaka",
+       "name": "Hidaka",
+       "place": "Kochi",
+       "lat": 33.5335561,
+       "lng": 133.3712561
+      },
+      {
+       "id": "kami",
+       "name": "Kami",
+       "place": "Kochi",
+       "lat": 33.695608,
+       "lng": 133.874784
+      },
+      {
+       "id": "kochi",
+       "name": "Kochi",
+       "place": "Kochi",
+       "lat": 33.56701662,
+       "lng": 133.5431367
+      },
+      {
+       "id": "konan",
+       "name": "Konan",
+       "place": "Kochi",
+       "lat": 33.534367,
+       "lng": 133.75346
+      },
+      {
+       "id": "mihara",
+       "name": "Mihara",
+       "place": "Kochi",
+       "lat": 32.922536,
+       "lng": 132.83982
+      },
+      {
+       "id": "motoyama",
+       "name": "Motoyama",
+       "place": "Kochi",
+       "lat": 33.75877,
+       "lng": 133.59448
+      },
+      {
+       "id": "muroto",
+       "name": "Muroto",
+       "place": "Kochi",
+       "lat": 33.325698,
+       "lng": 134.195181
+      },
+      {
+       "id": "nahari",
+       "name": "Nahari",
+       "place": "Kochi",
+       "lat": 33.425249,
+       "lng": 134.017781
+      },
+      {
+       "id": "niyodogawa",
+       "name": "Niyodogawa",
+       "place": "Kochi",
+       "lat": 33.561104,
+       "lng": 133.129433
+      },
+      {
+       "id": "otoyo",
+       "name": "Otoyo",
+       "place": "Kochi",
+       "lat": 33.749067,
+       "lng": 133.684166
+      },
+      {
+       "id": "otsuki",
+       "name": "Otsuki",
+       "place": "Kochi",
+       "lat": 32.767739,
+       "lng": 132.627259
+      },
+      {
+       "id": "sukumo",
+       "name": "Sukumo",
+       "place": "Kochi",
+       "lat": 32.915754,
+       "lng": 132.712575
+      },
+      {
+       "id": "susaki",
+       "name": "Susaki",
+       "place": "Kochi",
+       "lat": 33.39238098,
+       "lng": 133.2926446
+      },
+      {
+       "id": "tosashimizu",
+       "name": "Tosashimizu",
+       "place": "Kochi",
+       "lat": 32.791142,
+       "lng": 132.862367
+      },
+      {
+       "id": "toyo",
+       "name": "Toyo",
+       "place": "Kochi",
+       "lat": 33.543168839356774,
+       "lng": 134.29495896722574
+      },
+      {
+       "id": "tsuno",
+       "name": "Tsuno",
+       "place": "Kochi",
+       "lat": 33.476856,
+       "lng": 133.004184
+      },
+      {
+       "id": "yasuda",
+       "name": "Yasuda",
+       "place": "Kochi",
+       "lat": 33.47986,
+       "lng": 133.99983
+      }
+     ],
+     "background": "LC_POKELID_KOCHI"
+    },
+    {
+     "name": "Fukuoka",
+     "stamps": [
+      {
+       "id": "dazaifu-1",
+       "name": "Dazaifu 1",
+       "place": "Fukuoka",
+       "lat": 33.505199,
+       "lng": 130.516571
+      },
+      {
+       "id": "dazaifu-2",
+       "name": "Dazaifu 2",
+       "place": "Fukuoka",
+       "lat": 33.513335,
+       "lng": 130.515174
+      },
+      {
+       "id": "dazaifu-3",
+       "name": "Dazaifu 3",
+       "place": "Fukuoka",
+       "lat": 33.519356,
+       "lng": 130.531372
+      },
+      {
+       "id": "kitakyushu-1",
+       "name": "Kitakyushu 1",
+       "place": "Fukuoka",
+       "lat": 33.884982,
+       "lng": 130.876213
+      },
+      {
+       "id": "kitakyushu-2",
+       "name": "Kitakyushu 2",
+       "place": "Fukuoka",
+       "lat": 33.890528,
+       "lng": 130.884609
+      },
+      {
+       "id": "kitakyushu-3",
+       "name": "Kitakyushu 3",
+       "place": "Fukuoka",
+       "lat": 33.871791,
+       "lng": 130.807495
+      },
+      {
+       "id": "kitakyushu-4",
+       "name": "Kitakyushu 4",
+       "place": "Fukuoka",
+       "lat": 33.946285,
+       "lng": 130.964119
+      },
+      {
+       "id": "kitakyushu-5",
+       "name": "Kitakyushu 5",
+       "place": "Fukuoka",
+       "lat": 33.957206,
+       "lng": 130.96161
+      }
+     ],
+     "background": "LC_POKELID_FUKUOKA"
+    },
+    {
+     "name": "Saga",
+     "stamps": [
+      {
+       "id": "saga-1",
+       "name": "Saga 1",
+       "place": "Saga",
+       "lat": 33.24900974,
+       "lng": 130.3003128
+      },
+      {
+       "id": "saga-2",
+       "name": "Saga 2",
+       "place": "Saga",
+       "lat": 33.25075645,
+       "lng": 130.2989299
+      },
+      {
+       "id": "saga-3",
+       "name": "Saga 3",
+       "place": "Saga",
+       "lat": 33.24833583,
+       "lng": 130.3089011
+      }
+     ],
+     "background": "LC_POKELID_SAGA"
+    },
+    {
+     "name": "Nagasaki",
+     "stamps": [
+      {
+       "id": "goto",
+       "name": "Goto",
+       "place": "Nagasaki",
+       "lat": 32.641898,
+       "lng": 128.847861
+      },
+      {
+       "id": "hasami",
+       "name": "Hasami",
+       "place": "Nagasaki",
+       "lat": 33.141048,
+       "lng": 129.910858
+      },
+      {
+       "id": "higashisonogi",
+       "name": "Higashisonogi",
+       "place": "Nagasaki",
+       "lat": 33.0357304,
+       "lng": 129.9194868
+      },
+      {
+       "id": "iki",
+       "name": "Iki",
+       "place": "Nagasaki",
+       "lat": 33.81196878,
+       "lng": 129.6557033
+      },
+      {
+       "id": "isahaya",
+       "name": "Isahaya",
+       "place": "Nagasaki",
+       "lat": 32.851951,
+       "lng": 130.042015
+      },
+      {
+       "id": "nagasaki",
+       "name": "Nagasaki",
+       "place": "Nagasaki",
+       "lat": 32.753712,
+       "lng": 129.86735
+      },
+      {
+       "id": "omura",
+       "name": "Omura",
+       "place": "Nagasaki",
+       "lat": 32.933111,
+       "lng": 129.958278
+      },
+      {
+       "id": "saikai",
+       "name": "Saikai",
+       "place": "Nagasaki",
+       "lat": 33.036768,
+       "lng": 129.637485
+      },
+      {
+       "id": "sasebo",
+       "name": "Sasebo",
+       "place": "Nagasaki",
+       "lat": 33.163987,
+       "lng": 129.724169
+      },
+      {
+       "id": "saza",
+       "name": "Saza",
+       "place": "Nagasaki",
+       "lat": 33.254897,
+       "lng": 129.6589353
+      },
+      {
+       "id": "shimabara",
+       "name": "Shimabara",
+       "place": "Nagasaki",
+       "lat": 32.790222,
+       "lng": 130.370593
+      },
+      {
+       "id": "shin-kamigoto",
+       "name": "Shin-Kamigoto",
+       "place": "Nagasaki",
+       "lat": 32.986402,
+       "lng": 129.112745
+      },
+      {
+       "id": "togitsu",
+       "name": "Togitsu",
+       "place": "Nagasaki",
+       "lat": 32.831977,
+       "lng": 129.849052
+      },
+      {
+       "id": "tsushima",
+       "name": "Tsushima",
+       "place": "Nagasaki",
+       "lat": 34.202685,
+       "lng": 129.289139
+      },
+      {
+       "id": "unzen",
+       "name": "Unzen",
+       "place": "Nagasaki",
+       "lat": 32.74085,
+       "lng": 130.261106
+      }
+     ],
+     "background": "LC_POKELID_NAGASAKI"
+    },
+    {
+     "name": "Miyazaki",
+     "stamps": [
+      {
+       "id": "aya",
+       "name": "Aya",
+       "place": "Miyazaki",
+       "lat": 31.9989753,
+       "lng": 131.2537536
+      },
+      {
+       "id": "ebino",
+       "name": "Ebino",
+       "place": "Miyazaki",
+       "lat": 32.050305,
+       "lng": 130.80595
+      },
+      {
+       "id": "gokase",
+       "name": "Gokase",
+       "place": "Miyazaki",
+       "lat": 32.679051,
+       "lng": 131.210041
+      },
+      {
+       "id": "hinokage",
+       "name": "Hinokage",
+       "place": "Miyazaki",
+       "lat": 32.660643,
+       "lng": 131.388639
+      },
+      {
+       "id": "hyuga",
+       "name": "Hyuga",
+       "place": "Miyazaki",
+       "lat": 32.4253924,
+       "lng": 131.6277364
+      },
+      {
+       "id": "kadogawa",
+       "name": "Kadogawa",
+       "place": "Miyazaki",
+       "lat": 32.487021,
+       "lng": 131.676733
+      },
+      {
+       "id": "kawaminami",
+       "name": "Kawaminami",
+       "place": "Miyazaki",
+       "lat": 32.191491,
+       "lng": 131.528984
+      },
+      {
+       "id": "kijo",
+       "name": "Kijo",
+       "place": "Miyazaki",
+       "lat": 32.168382,
+       "lng": 131.478378
+      },
+      {
+       "id": "kobayashi",
+       "name": "Kobayashi",
+       "place": "Miyazaki",
+       "lat": 31.95742,
+       "lng": 131.12641
+      },
+      {
+       "id": "kunitomi",
+       "name": "Kunitomi",
+       "place": "Miyazaki",
+       "lat": 31.988591,
+       "lng": 131.321916
+      },
+      {
+       "id": "kushima",
+       "name": "Kushima",
+       "place": "Miyazaki",
+       "lat": 31.36627,
+       "lng": 131.332809
+      },
+      {
+       "id": "mimata",
+       "name": "Mimata",
+       "place": "Miyazaki",
+       "lat": 31.73375,
+       "lng": 131.120309
+      },
+      {
+       "id": "misato",
+       "name": "Misato",
+       "place": "Miyazaki",
+       "lat": 32.431976,
+       "lng": 131.467551
+      },
+      {
+       "id": "miyakonojo",
+       "name": "Miyakonojo",
+       "place": "Miyazaki",
+       "lat": 31.725213,
+       "lng": 131.0661894
+      },
+      {
+       "id": "miyazaki",
+       "name": "Miyazaki",
+       "place": "Miyazaki",
+       "lat": 31.807505,
+       "lng": 131.457839
+      },
+      {
+       "id": "morotsuka",
+       "name": "Morotsuka",
+       "place": "Miyazaki",
+       "lat": 32.509811,
+       "lng": 131.331498
+      },
+      {
+       "id": "nichinan",
+       "name": "Nichinan",
+       "place": "Miyazaki",
+       "lat": 31.58793,
+       "lng": 131.4017058
+      },
+      {
+       "id": "nishimera",
+       "name": "Nishimera",
+       "place": "Miyazaki",
+       "lat": 32.223238,
+       "lng": 131.16329
+      },
+      {
+       "id": "nobeoka",
+       "name": "Nobeoka",
+       "place": "Miyazaki",
+       "lat": 32.684711,
+       "lng": 131.801103
+      },
+      {
+       "id": "saito",
+       "name": "Saito",
+       "place": "Miyazaki",
+       "lat": 32.106625,
+       "lng": 131.404508
+      },
+      {
+       "id": "shiiba",
+       "name": "Shiiba",
+       "place": "Miyazaki",
+       "lat": 32.458153,
+       "lng": 131.153831
+      },
+      {
+       "id": "shintomi",
+       "name": "Shintomi",
+       "place": "Miyazaki",
+       "lat": 32.073902,
+       "lng": 131.495719
+      },
+      {
+       "id": "takachiho",
+       "name": "Takachiho",
+       "place": "Miyazaki",
+       "lat": 32.707748,
+       "lng": 131.305889
+      },
+      {
+       "id": "takaharu",
+       "name": "Takaharu",
+       "place": "Miyazaki",
+       "lat": 31.907234,
+       "lng": 130.960187
+      },
+      {
+       "id": "takanabe",
+       "name": "Takanabe",
+       "place": "Miyazaki",
+       "lat": 32.115956,
+       "lng": 131.532841
+      },
+      {
+       "id": "tsuno",
+       "name": "Tsuno",
+       "place": "Miyazaki",
+       "lat": 32.2609016,
+       "lng": 131.5575768
+      }
+     ],
+     "background": "LC_POKELID_MIYAZAKI"
+    },
+    {
+     "name": "Kagoshima",
+     "stamps": [
+      {
+       "id": "ibusuki-1",
+       "name": "Ibusuki 1",
+       "place": "Kagoshima",
+       "lat": 31.229417,
+       "lng": 130.651972
+      },
+      {
+       "id": "ibusuki-2",
+       "name": "Ibusuki 2",
+       "place": "Kagoshima",
+       "lat": 31.235444,
+       "lng": 130.641389
+      },
+      {
+       "id": "ibusuki-3",
+       "name": "Ibusuki 3",
+       "place": "Kagoshima",
+       "lat": 31.231056,
+       "lng": 130.644611
+      },
+      {
+       "id": "ibusuki-4",
+       "name": "Ibusuki 4",
+       "place": "Kagoshima",
+       "lat": 31.263889,
+       "lng": 130.662917
+      },
+      {
+       "id": "ibusuki-5",
+       "name": "Ibusuki 5",
+       "place": "Kagoshima",
+       "lat": 31.236833,
+       "lng": 130.642188
+      },
+      {
+       "id": "ibusuki-6",
+       "name": "Ibusuki 6",
+       "place": "Kagoshima",
+       "lat": 31.238278,
+       "lng": 130.645
+      },
+      {
+       "id": "ibusuki-7",
+       "name": "Ibusuki 7",
+       "place": "Kagoshima",
+       "lat": 31.255278,
+       "lng": 130.647639
+      },
+      {
+       "id": "ibusuki-8",
+       "name": "Ibusuki 8",
+       "place": "Kagoshima",
+       "lat": 31.228,
+       "lng": 130.653028
+      },
+      {
+       "id": "ibusuki-9",
+       "name": "Ibusuki 9",
+       "place": "Kagoshima",
+       "lat": 31.237194,
+       "lng": 130.642861
+      }
+     ],
+     "background": "LC_POKELID_KAGOSHIMA"
+    },
+    {
+     "name": "Okinawa",
+     "stamps": [
+      {
+       "id": "chatan",
+       "name": "Chatan",
+       "place": "Okinawa",
+       "lat": 26.315733,
+       "lng": 127.753613
+      },
+      {
+       "id": "ginowan",
+       "name": "Ginowan",
+       "place": "Okinawa",
+       "lat": 26.28139,
+       "lng": 127.732215
+      },
+      {
+       "id": "ishigaki",
+       "name": "Ishigaki",
+       "place": "Okinawa",
+       "lat": 24.337418,
+       "lng": 124.156947
+      },
+      {
+       "id": "itoman",
+       "name": "Itoman",
+       "place": "Okinawa",
+       "lat": 26.13828,
+       "lng": 127.661336
+      },
+      {
+       "id": "kumejima",
+       "name": "Kumejima",
+       "place": "Okinawa",
+       "lat": 26.373985,
+       "lng": 126.788928
+      },
+      {
+       "id": "miyakojima",
+       "name": "Miyakojima",
+       "place": "Okinawa",
+       "lat": 24.734962,
+       "lng": 125.263088
+      },
+      {
+       "id": "motobu",
+       "name": "Motobu",
+       "place": "Okinawa",
+       "lat": 26.691694,
+       "lng": 127.877972
+      },
+      {
+       "id": "nago",
+       "name": "Nago",
+       "place": "Okinawa",
+       "lat": 26.587352,
+       "lng": 127.985744
+      },
+      {
+       "id": "naha-1",
+       "name": "Naha 1",
+       "place": "Okinawa",
+       "lat": 26.21641,
+       "lng": 127.68942
+      },
+      {
+       "id": "naha-2",
+       "name": "Naha 2",
+       "place": "Okinawa",
+       "lat": 26.22005,
+       "lng": 127.71657
+      },
+      {
+       "id": "nanjo",
+       "name": "Nanjo",
+       "place": "Okinawa",
+       "lat": 26.169111,
+       "lng": 127.827083
+      },
+      {
+       "id": "okinawa",
+       "name": "Okinawa",
+       "place": "Okinawa",
+       "lat": 26.32766,
+       "lng": 127.803001
+      },
+      {
+       "id": "tokashiki",
+       "name": "Tokashiki",
+       "place": "Okinawa",
+       "lat": 26.14914,
+       "lng": 127.34735
+      },
+      {
+       "id": "tomigusuku",
+       "name": "Tomigusuku",
+       "place": "Okinawa",
+       "lat": 26.15755646,
+       "lng": 127.656121
+      },
+      {
+       "id": "urasoe",
+       "name": "Urasoe",
+       "place": "Okinawa",
+       "lat": 26.245559,
+       "lng": 127.687899
+      },
+      {
+       "id": "uruma",
+       "name": "Uruma",
+       "place": "Okinawa",
+       "lat": 26.436181,
+       "lng": 127.826113
+      },
+      {
+       "id": "zamami",
+       "name": "Zamami",
+       "place": "Okinawa",
+       "lat": 26.227878,
+       "lng": 127.301424
+      }
+     ],
+     "background": "LC_POKELID_OKINAWA"
+    }
+   ]
+  }
+ ]
+}

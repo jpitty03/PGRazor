@@ -10,6 +10,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -26,6 +28,7 @@ public final class StampRallyStore {
     private static final Object LOCK = new Object();
     private static StampRallyStore instance;
 
+    private static final int MAX_FILE_BYTES = 16 * 1024 * 1024;
     private final File file;
     private final List<StampRallyData> rallies = new ArrayList<>();
     private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true, visitOnly;
@@ -72,6 +75,24 @@ public final class StampRallyStore {
     public boolean visitOnly() { synchronized (LOCK) { return visitOnly; } }
     public void setVisitOnly(boolean value) throws IOException { synchronized (LOCK) { visitOnly = value; save(); } }
 
+    StampRallyData useRoute(GpxRoute route) throws IOException {
+        double[][] points = route.points();
+        Set<String> keys = new HashSet<>();
+        for (double[] p : points) keys.add(p[0] + "," + p[1]);
+        if (keys.size() != points.length) throw new IOException("This tour contains repeated stops.");
+        synchronized (LOCK) {
+            for (StampRallyData r : rallies) {
+                if (r.size() != points.length) continue;
+                if (!keys.contains(r.latitude(0) + "," + r.longitude(0))) continue;
+                Set<String> remaining = new HashSet<>(keys);
+                for (int i = 0; i < r.size(); i++)
+                    if (!remaining.remove(r.latitude(i) + "," + r.longitude(i))) break;
+                if (remaining.isEmpty()) return r;
+            }
+            return add(route.name, points);
+        }
+    }
+
     public StampRallyData add(String name, double[][] points) throws IOException {
         synchronized (LOCK) {
             if (rallies.size() >= MAX_RALLIES) throw new IOException("You can keep at most " + MAX_RALLIES + " tours. Delete one first.");
@@ -98,6 +119,7 @@ public final class StampRallyStore {
         rallies.clear();
         if (!file.isFile()) return;
         try (InputStream in = new FileInputStream(file)) {
+            if (file.length() > MAX_FILE_BYTES) throw new IOException("Tour file is too large.");
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             for (int n; (n = in.read(buf)) > 0; ) bytes.write(buf, 0, n);
@@ -115,6 +137,7 @@ public final class StampRallyStore {
                 try {
                     JSONObject o = list.getJSONObject(i);
                     JSONArray flat = o.getJSONArray("points");
+                    if (flat.length() % 2 != 0 || flat.length() > GpxCodec.MAX_POINTS * 2) throw new IllegalArgumentException("Invalid tour length.");
                     double[][] points = new double[flat.length() / 2][];
                     for (int j = 0; j < points.length; j++) points[j] = new double[]{flat.getDouble(2 * j), flat.getDouble(2 * j + 1)};
                     rallies.add(new StampRallyData(o.getString("id"), o.getString("name"), points, o.optString("states", ""), o.optLong("completedAt", 0)));
@@ -128,6 +151,7 @@ public final class StampRallyStore {
     }
 
     private void save() throws IOException {
+        if (file.length() > MAX_FILE_BYTES) throw new IOException("Tour file is too large. Saved data was left intact.");
         try {
             JSONObject root = new JSONObject();
             root.put("version", 1);

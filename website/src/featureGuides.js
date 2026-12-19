@@ -77,6 +77,7 @@ export const featureGuides = [
       'Build a looping route through nearby stops and gyms, or import and save GPX paths to walk automatically.',
     where: 'Quick Menu > Autowalk and the World Map route builder.',
     steps: [
+      "Unreleased: Choose a published rally from PokéStop Tours or Saved GPX. Check the stops before saving or walking.",
       'Open Autowalk from the Quick Menu to build a route through nearby loaded PokéStops and Gyms.',
       'Choose how many stops to include. The default is 50; you can raise it toward all currently loaded unique stops and gyms, or leave the count blank to select All.',
       'Turn on looping if you want the route to repeat; routes use direct segments between locations.',
