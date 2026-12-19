@@ -91,7 +91,7 @@ final class NearbyCombiner {
                 if (f == null || !NearbyData.validPosition(f.lat, f.lon)) continue;
                 if (f.type == NearbyItem.Fort.Type.STATION && f.stationEnded(now)) continue;
                 if (f.type == NearbyItem.Fort.Type.GYM && f.raidEnd > 0 && !f.raidActive(now) && f.name.isEmpty()) continue;  // a finished raid and nothing else
-                NearbyItem.Fort target = nearest(out, f);
+                NearbyItem.Fort target = nearest(out, f, now);
                 if (target == null) out.add(f.copy());
                 else merge(target, f, now);
             }
@@ -99,11 +99,17 @@ final class NearbyCombiner {
         return out;
     }
 
-    private static NearbyItem.Fort nearest(List<NearbyItem.Fort> list, NearbyItem.Fort f) {
+    private static NearbyItem.Fort nearest(List<NearbyItem.Fort> list, NearbyItem.Fort f, long now) {
         NearbyItem.Fort best = null;
         double bestMeters = FORT_MATCH_METERS;
         for (NearbyItem.Fort o : list) {
             if (o.type != f.type) continue;
+            if (f.type == NearbyItem.Fort.Type.STOP && (f.kecleonActive(now) || o.kecleonActive(now))) {
+                String a = o.stopId(), b = f.stopId();
+                if (a.isEmpty() || b.isEmpty()) {
+                    if (o.lat != f.lat || o.lon != f.lon) continue;
+                } else if (!a.equals(b)) continue;
+            }
             double m = NearbyData.distanceMeters(o.lat, o.lon, f.lat, f.lon);
             if (m <= bestMeters) { best = o; bestMeters = m; }
         }
@@ -115,6 +121,10 @@ final class NearbyCombiner {
         if (into.name.isEmpty()) into.name = from.name;
         if (into.team.isEmpty()) into.team = from.team;
         if (into.slots < 0) into.slots = from.slots;
+        if (into.type == NearbyItem.Fort.Type.STOP && from.kecleonActive(now) && from.kecleonUntil > into.kecleonUntil) {
+            into.kecleonUntil = from.kecleonUntil;
+            into.kecleonSourceId = from.kecleonSourceId.isEmpty() ? from.id : from.kecleonSourceId;
+        }
         boolean game = into.sources.indexOf(NearbyItem.GAME) == 0;
         if (!game) {
             if (!into.raidActive(now) && from.raidActive(now)) {

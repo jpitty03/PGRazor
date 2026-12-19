@@ -137,6 +137,8 @@ public final class PogoFeedData {
         public final Attrs attrs;
         /** Pokesearch reveal code for a row whose coordinates are not known yet; null otherwise. */
         public final String revealCode;
+        /** Kecleon expiry on this stop (epoch ms); 0 when the feed reported none. */
+        public final long kecleonUntil;
 
         /** Backwards-compatible overload (no team/raid metadata) kept for existing call sites and tests. */
         public Entry(String id, Kind kind, String name, String details, double lat, double lon,
@@ -163,6 +165,14 @@ public final class PogoFeedData {
                      int dexId, int cp, double level, double iv, long expiresAt, boolean hasStats,
                      int team, long raidHatchAt, boolean raidBossLive, boolean personalShiny, Attrs attrs,
                      String revealCode) {
+            this(id, kind, name, details, lat, lon, dexId, cp, level, iv, expiresAt, hasStats,
+                    team, raidHatchAt, raidBossLive, personalShiny, attrs, revealCode, 0L);
+        }
+
+        public Entry(String id, Kind kind, String name, String details, double lat, double lon,
+                     int dexId, int cp, double level, double iv, long expiresAt, boolean hasStats,
+                     int team, long raidHatchAt, boolean raidBossLive, boolean personalShiny, Attrs attrs,
+                     String revealCode, long kecleonUntil) {
             this.revealCode = revealCode;
             this.id = id;
             this.kind = kind;
@@ -181,6 +191,7 @@ public final class PogoFeedData {
             this.raidBossLive = raidBossLive;
             this.personalShiny = personalShiny;
             this.attrs = attrs == null ? Attrs.UNKNOWN : attrs;
+            this.kecleonUntil = Math.max(0, kecleonUntil);
         }
 
         /** Serialises this row so the feed list can survive closing the feed / app restarts. */
@@ -195,6 +206,7 @@ public final class PogoFeedData {
                     .put(attrs.atkIv).put(attrs.defIv).put(attrs.staIv)
                     .put(attrs.pvpGreatRank).put(attrs.pvpUltraRank).put(attrs.pvpLittleRank));
             if (revealCode != null) o.put("code", revealCode);
+            o.put("kec", kecleonUntil);
             return o;
         }
 
@@ -211,7 +223,7 @@ public final class PogoFeedData {
                         o.optInt("cp", -1), o.optDouble("level", -1), o.optDouble("iv", -1), o.optLong("exp", 0),
                         o.optBoolean("stats", false), o.optInt("team", 0), o.optLong("hatch", 0),
                         o.optBoolean("bossLive", false), o.optBoolean("shiny", false), attrs,
-                        code.isEmpty() ? null : code);
+                        code.isEmpty() ? null : code, o.optLong("kec", 0));
             } catch (Exception e) { return null; }
         }
 
@@ -221,7 +233,7 @@ public final class PogoFeedData {
         /** Copy of this row with revealed coordinates (and no pending reveal code). */
         public Entry withCoords(double newLat, double newLon) {
             return new Entry(id, kind, name, details, newLat, newLon, dexId, cp, level, iv, expiresAt, hasStats,
-                    team, raidHatchAt, raidBossLive, personalShiny, attrs, null);
+                    team, raidHatchAt, raidBossLive, personalShiny, attrs, null, kecleonUntil);
         }
 
         /**
@@ -250,7 +262,7 @@ public final class PogoFeedData {
             Attrs a = new Attrs(attrs.form, attrs.costume, attrs.gender, attrs.size, attrs.atkIv, attrs.defIv,
                     attrs.staIv, gl, ul, attrs.pvpLittleRank);
             return new Entry(id, kind, name, join(rest), lat, lon, dexId, cp, level, iv, expiresAt, hasStats,
-                    team, raidHatchAt, raidBossLive, personalShiny, a, revealCode);
+                    team, raidHatchAt, raidBossLive, personalShiny, a, revealCode, kecleonUntil);
         }
 
         private static List<String> splitDetails(String d) {
@@ -531,11 +543,14 @@ public final class PogoFeedData {
         long invasion = o.optLong("invasion_expire_ms", 0);
         if (o.optBoolean("has_invasion", false) && invasion > now) feats.add("Invasion " + duration(invasion - now));
         long kecleon = o.optLong("kecleon_expire_ms", 0);
-        if (o.optBoolean("has_kecleon", false) && kecleon > now) feats.add("Kecleon " + duration(kecleon - now));
+        boolean hasKecleon = o.optBoolean("has_kecleon", false) && kecleon > now;
+        if (hasKecleon) feats.add("Kecleon " + duration(kecleon - now));
 
         String details = feats.isEmpty() ? "Pokéstop" : join(feats);
         // The stop itself persists, so it has no expiry; feature countdowns live in the detail text.
-        out.add(new Entry(id, Kind.STOP, name, details, lat, lon, -1, -1, -1, -1, 0, false));
+        // Kecleon also keeps its structured expiry so its expiry can be re-checked live.
+        out.add(new Entry(id, Kind.STOP, name, details, lat, lon, -1, -1, -1, -1, 0, false,
+                0, 0L, false, false, Attrs.UNKNOWN, null, hasKecleon ? kecleon : 0L));
     }
 
     private static void addGymOrRaid(JSONObject o, String fortId, double lat, double lon, long now,
