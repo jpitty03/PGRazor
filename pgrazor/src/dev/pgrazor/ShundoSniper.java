@@ -1065,26 +1065,32 @@ public final class ShundoSniper {
         Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
-        // Experimental, and it teleports and catches far more than a player could: say so before anything else.
+        // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
+        // The button is small and in the top right corner, away from Start: it was being pressed by mistake.
+        LinearLayout accessRow = new LinearLayout(ui); accessRow.setOrientation(LinearLayout.HORIZONTAL);
+        accessRow.setGravity(android.view.Gravity.CENTER_VERTICAL); accessRow.setPadding(0, 0, 0, pad / 2);
+        // Signed in, the Sign out button says so; the line is for sign-in progress and problems.
+        TextView access = new TextView(ui); access.setText(SniperAccess.signedIn(activity) ? "" : SniperAccess.status(activity)); access.setTextSize(12);
+        accessRow.addView(access, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
+        accessButton.setTextSize(12); accessButton.setMinHeight(0); accessButton.setMinimumHeight(0); accessButton.setMinWidth(0); accessButton.setMinimumWidth(0);
+        accessButton.setPadding(pad * 3 / 4, pad / 4, pad * 3 / 4, pad / 4);
+        accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out" : "Sign in");
+        accessRow.addView(accessButton, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, Theme.dp(ui, 32)));
+        body.addView(accessRow);
+        // It teleports and catches far more than a player could: say so before the controls.
         TextView warning = new TextView(ui);
-        warning.setText("Experimental. Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.");
+        warning.setText("Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.");
         warning.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         warning.setPadding(0, 0, 0, pad / 2);
         body.addView(warning);
-        // Access: the sniper is for PGRazor Discord members; the sign-in happens on Discord's page in the browser.
-        TextView access = new TextView(ui); access.setText(SniperAccess.status(activity)); body.addView(access);
-        TextView shared = new TextView(ui); shared.setTextSize(12);
-        shared.setText("Signing in shows your Discord name on the PGRazor Live map while Live map sharing is on.");
-        body.addView(shared);
-        android.widget.Button accessButton = new android.widget.Button(ui); accessButton.setAllCaps(false);
-        accessButton.setText(SniperAccess.signedIn(activity) ? "Sign out of Discord" : "Sign in with Discord"); body.addView(accessButton);
         accessButton.setOnClickListener(v -> {
             if (SniperAccess.signedIn(activity)) { if (enabled) setEnabled(activity, false); SniperAccess.signOut(activity); }
             else SniperAccess.signIn(activity);
         });
         android.widget.Button on = new android.widget.Button(ui); on.setAllCaps(false); on.setText(startLabel()); body.addView(on);
         TextView help = new TextView(ui);
-        help.setText("Teleports to Pokémon at or above Min IV and checks each for shiny. Catches wait in the encounter until your cooldown ends. Autopilot pauses while this runs.");
+        help.setText("Catches wait until your cooldown ends. Autopilot pauses while this runs.");
         body.addView(help);
         CheckBox feedBox = new CheckBox(ui); feedBox.setText("PGRazor feed");
         CheckBox liveBox = new CheckBox(ui); liveBox.setText("LivePokeMap (sign-in)");
@@ -1215,15 +1221,15 @@ public final class ShundoSniper {
         pogoBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { usePogo = checked; nextPogo = 0; } Control.saveSettings(); });
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Sniper (Experimental)").setView(scroll).setPositiveButton("Done", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Sniper").setView(scroll).setPositiveButton("Done", null).create();
         Runnable refresh = new Runnable() {
             public void run() {
                 if (!dialog.isShowing()) return;
                 on.setText(startLabel());
                 state.setText(statusText());
                 boolean signedIn = SniperAccess.signedIn(activity);
-                access.setText(SniperAccess.status(activity));
-                accessButton.setText(signedIn ? "Sign out of Discord" : SniperAccess.linking() ? "Waiting for Discord…" : "Sign in with Discord");
+                access.setText(signedIn ? "" : SniperAccess.status(activity));
+                accessButton.setText(signedIn ? "Sign out" : SniperAccess.linking() ? "Waiting…" : "Sign in");
                 accessButton.setEnabled(signedIn || !SniperAccess.linking());
                 on.setEnabled(signedIn || enabled);
                 main.postDelayed(this, 1000);
