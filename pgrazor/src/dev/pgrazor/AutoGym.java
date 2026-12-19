@@ -44,6 +44,8 @@ public final class AutoGym {
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk||!targetId.isEmpty());}}
     static String battleProgress(){synchronized(LOCK){
         if((!running&&!stopping)||session==null)return "";
+        // A single-gym dispatch can carry a longer plan in its session status.
+        if(targetId.isEmpty()&&session.maxGyms==1)return status();
         return BattleFeed.gymProgress(defeated,targetId.isEmpty()?session.maxGyms:1,deployed,session.deploy);
     }}
     public static String status(){synchronized(LOCK){
