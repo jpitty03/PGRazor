@@ -46,3 +46,8 @@ For either mode, a revoked/expired token requires updating the env and restartin
 
 Run `python3 -B -m unittest discover -s tools/hundo-feed -p 'test_*.py'`. Tests use fixtures without network requests or credentials. Live deployment evidence and cleanup receipts belong in internal artifacts, not public release notes.
 
+## Spawn webhooks
+
+Server operators can select the standalone listener with `--source golbat` or `--source poracle` instead of polling.
+Use `--help` for listener and output options. The default listener is local to the host. Keep it private.
+No player configuration is required.
