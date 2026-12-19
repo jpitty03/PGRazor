@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -148,6 +149,7 @@ final class NearbyController {
 
     /** The session to tag a feed request with; its answer is accepted only while this is still current. */
     synchronized long beginFetch() { return session; }
+    synchronized boolean current(long token) { return active() && token == session; }
 
     synchronized boolean acceptProvider(NearbyData.ProviderSnapshot snap) {
         if (!active() || snap == null || snap.generation != session || snap.providerName == null) return false;
@@ -258,13 +260,14 @@ final class NearbyController {
 
     /** The same distance steps for the combined list; within a step, a stable key order. */
     static void sortItems(List<NearbyItem> items, double lat, double lon) {
+        if (items.size() < 2) return;
         boolean located = NearbyData.validPosition(lat, lon);
+        Map<NearbyItem, Long> steps = new IdentityHashMap<>(items.size());
+        if (located) for (NearbyItem item : items)
+            steps.put(item, step(NearbyData.distanceMeters(lat, lon, item.lat, item.lon)));
         Collections.sort(items, (a, b) -> {
-            if (located) {
-                int c = Long.compare(step(NearbyData.distanceMeters(lat, lon, a.lat, a.lon)), step(NearbyData.distanceMeters(lat, lon, b.lat, b.lon)));
-                if (c != 0) return c;
-            }
-            return a.key().compareTo(b.key());
+            int c = located ? Long.compare(steps.get(a), steps.get(b)) : 0;
+            return c != 0 ? c : a.key().compareTo(b.key());
         });
     }
     private static long step(double meters) { return Double.isFinite(meters) ? (long) Math.floor(meters / SORT_STEP_METERS) : Long.MAX_VALUE; }

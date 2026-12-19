@@ -63,7 +63,7 @@ final class NearbyFeeds {
     private final LruCache<Integer, Bitmap> trimmedSprites = new LruCache<>(400);
     private volatile JSONObject names;
     // Main thread only.
-    private long lastTickAt, viewAt;
+    private long lastTickAt, viewAt, session;
     private String gamePlacesJson = "";
     private List<NearbyItem.Fort> gamePlaces = new ArrayList<>();
     private NearbyController.View view;
@@ -108,8 +108,8 @@ final class NearbyFeeds {
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
     int overlay() { int m = readInt(KEY_OVERLAY, OVERLAY_OFF); return m == OVERLAY_ON || m == OVERLAY_RETIRED_VERTICAL ? OVERLAY_ON : OVERLAY_OFF; }
 
-    void setShow(int value) { prefs().edit().putInt(KEY_SHOW, value & NearbyItem.SHOW_ALL).apply(); viewAt = 0; }
-    void setMinIv(int value) { prefs().edit().putInt(KEY_MIN_IV, Math.max(0, Math.min(100, value))).apply(); viewAt = 0; }
+    void setShow(int value) { prefs().edit().putInt(KEY_SHOW, value & NearbyItem.SHOW_ALL).apply(); }
+    void setMinIv(int value) { prefs().edit().putInt(KEY_MIN_IV, Math.max(0, Math.min(100, value))).apply(); }
     int overlayTap() { return readInt(KEY_OVERLAY_TAP, TAP_WALK) == TAP_TELEPORT ? TAP_TELEPORT : TAP_WALK; }
     void setOverlayTap(int value) { prefs().edit().putInt(KEY_OVERLAY_TAP, value == TAP_TELEPORT ? TAP_TELEPORT : TAP_WALK).apply(); }
     /** Overlay background opacity, 0..100 percent. */
@@ -139,12 +139,30 @@ final class NearbyFeeds {
         lastTickAt = now;
         Control.nearby.touch();
         Control.leaseMapPoi();
-        boolean moved = Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude);
+        observe();
         for (Feed f : feeds) {
             f.active = true;
-            if (moved) { if (f.failures == 0) f.nextAt = 0; f.error = null; }
             maybeFetch(f, now);
         }
+    }
+
+    private void observe() {
+        Control.nearby.observe(AccountProfiles.currentId(), Control.engine.latitude, Control.engine.longitude);
+        long next = Control.nearby.session();
+        if (session == next) return;
+        session = next;
+        view = null;
+        for (Feed f : feeds) {
+            if (f.failures == 0) f.nextAt = 0;
+            if (!f.refused) f.error = null;
+        }
+    }
+
+    NearbyItem resolve(long token, NearbyItem item) {
+        observe();
+        if (!Control.nearby.current(token)) return null;
+        viewAt = 0;
+        return NearbyResults.resolve(view(), token, item, show(), minIv(), System.currentTimeMillis());
     }
 
     /** Nobody shows Nearby any more (the list closed and the overlay is off): stop at once instead of waiting for the lease. */
@@ -159,7 +177,11 @@ final class NearbyFeeds {
         NearbyProvider p = f.provider;
         if (f.inFlight) return;
         // Signed out (LivePokeMap clears its sign-in on a 401): wait without asking; a new sign-in starts afresh.
-        if (!p.ready()) { f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return; }
+        if (!p.ready()) {
+            Control.nearby.clearProvider(p.name());
+            if (view != null && view.feedAges.containsKey(p.name())) viewAt = 0;
+            f.error = null; f.refused = false; f.failures = 0; f.nextAt = 0; return;
+        }
         if (f.refused || (f.nextAt != 0 && now < f.nextAt)) return;
         List<NearbyData.NativeRow> natives = Control.nearby.nativeRows();
         // A fixture answer is made from the loaded rows, so it waits for them; a networked feed does not.
@@ -178,7 +200,9 @@ final class NearbyFeeds {
             final long wait = retryAfter; final boolean stop = refusal;
             main.post(() -> {
                 f.inFlight = false;
-                if (!f.active) return;  // switched off meanwhile
+                if (!f.active || !Control.nearby.current(token)) return;
+                observe();
+                if (token != session || !p.ready()) return;
                 if (done != null) {
                     f.failures = 0;
                     if (Control.nearby.acceptProvider(done)) { f.error = null; viewAt = 0; }
@@ -196,7 +220,7 @@ final class NearbyFeeds {
         long now = SystemClock.elapsedRealtime();
         String places = Control.mapPoiSnapshot();
         if (!places.equals(gamePlacesJson)) { gamePlacesJson = places; gamePlaces = NearbyItem.parseGame(places); viewAt = 0; }
-        if (view == null || viewAt == 0 || now - viewAt >= 500) {
+        if (view == null || view.session != Control.nearby.session() || viewAt == 0 || now - viewAt >= 500) {
             view = Control.nearby.view(Control.engine.latitude, Control.engine.longitude, gamePlaces);
             viewAt = now;
         }
