@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Shiny Sniper Exact IV:** Type IV stats like 0/15/15 (x means any) to snipe only that spread. It replaces Min IV while set.
 - **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.

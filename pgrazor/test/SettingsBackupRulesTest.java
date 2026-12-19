@@ -213,6 +213,8 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"50","101","-1","","any"}){v=valid();v.getJSONObject("settings").put("shundoMinIv",bad);rejects(v);}
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoCatchAll",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
+        for(String ok:new String[]{"","0/15/15","x/15/15","X/x/0","x/x/x","15/15/15","0/0/0"}){v=valid();v.getJSONObject("settings").put("shundoExactIv",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"16/0/0","-1/0/0","01/0/0","0/15","0/15/15/1","abc","100"}){v=valid();v.getJSONObject("settings").put("shundoExactIv",bad);rejects(v);}
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
