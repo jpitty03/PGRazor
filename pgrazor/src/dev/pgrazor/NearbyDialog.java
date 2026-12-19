@@ -87,6 +87,10 @@ final class NearbyDialog {
             root.addView(row("Show", showButtons, 0, 3));
             root.addView(row("", showButtons, 3, 6));
 
+            Button history = button("History");
+            history.setOnClickListener(v -> EncounterHistoryDialog.show(ui, feeds, children));
+            root.addView(history);
+
             minIvButton = button("");
             minIvButton.setOnClickListener(v -> pickMinIv());
             overlayButton = button("");
