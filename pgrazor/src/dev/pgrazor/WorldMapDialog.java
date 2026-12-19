@@ -109,7 +109,7 @@ public final class WorldMapDialog {
         TextView attribution = label(ui, "", 12);
         attribution.setGravity(Gravity.RIGHT);
         attribution.setPadding(0, 0, 0, dp(activity, 6));
-        attribution.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a>", Html.FROM_HTML_MODE_LEGACY));
+        attribution.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap contributors</a> · © <a href=\"https://carto.com/attributions\">CARTO</a>", Html.FROM_HTML_MODE_LEGACY));
         attribution.setMovementMethod(LinkMovementMethod.getInstance());
         layout.addView(attribution);
         TextView status = label(ui, "Loading map…", 12);
@@ -554,9 +554,8 @@ public final class WorldMapDialog {
             selectionLabel = selection;
             tileSize = dp(activity, 256); slop = ViewConfiguration.get(activity).getScaledTouchSlop();
             tiles = new MapTileSource(new MapTileSource.Host() {
-                public int zoom() { return zoom; }
-                public void onTilesChanged() { invalidate(); }
-            }, status, new File(activity.getCacheDir(), "pgrazor-map-tiles-v1"));
+                public void onTilesChanged() { postInvalidateOnAnimation(); }
+            }, status, new File(activity.getCacheDir(), "pgrazor-carto-tiles"), Theme.dark());
             poiLayer = new MapPoiLayer(activity, Theme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
@@ -648,7 +647,7 @@ public final class WorldMapDialog {
                 float pixels = (float)displayedTileSize();
                 RectF bounds = new RectF(tile.left, tile.top, tile.left + pixels, tile.top + pixels);
                 if (bitmap != null) canvas.drawBitmap(bitmap, null, bounds, paint);
-                else if(!drawParent(canvas,tile,bounds)) {
+                else if(!drawFallback(canvas,tile,bounds)) {
                     paint.setColor(Color.rgb(202, 211, 216)); paint.setStyle(Paint.Style.STROKE); canvas.drawRect(bounds, paint); paint.setStyle(Paint.Style.FILL);
                 }
             }
@@ -681,11 +680,33 @@ public final class WorldMapDialog {
             if(!closed){removeCallbacks(locationRefresh);post(locationRefresh);}
         }
 
-        private boolean drawParent(Canvas canvas,MapTileSource.Tile tile,RectF bounds){
-            for(int z=tile.zoom-1;z>=Math.max(0,tile.zoom-5);z--){int factor=1<<(tile.zoom-z);Bitmap parent=tiles.bitmap(z+"-"+(tile.x/factor)+"-"+(tile.y/factor));if(parent==null)continue;
-                int size=256/factor,x=(tile.x%factor)*size,y=(tile.y%factor)*size;
-                canvas.drawBitmap(parent,new Rect(x,y,x+size,y+size),bounds,paint);return true;
-            }return false;
+        private final Rect sourceRect = new Rect();
+        private final RectF childRect = new RectF();
+        private boolean drawFallback(Canvas canvas, MapTileSource.Tile tile, RectF target) {
+            boolean covered=false;
+            for (int i=0; i<tile.parents.length; i++) {
+                int factor=1 << (i+1);
+                Bitmap parent=tiles.bitmap(tile.parents[i]);
+                if (parent==null) continue;
+                int width=parent.getWidth(), height=parent.getHeight();
+                int left=(tile.x%factor)*width/factor, top=(tile.y%factor)*height/factor;
+                sourceRect.set(left,top,left+Math.max(1,width/factor),top+Math.max(1,height/factor));
+                canvas.drawBitmap(parent,sourceRect,target,paint);
+                covered=true;
+                break;
+            }
+            // On a zoom-out the four children may already cover all or part of the target in detail.
+            float half=target.width()/2;
+            for (int i=0; i<tile.children.length; i++) {
+                int x=i%2, y=i/2;
+                Bitmap child=tiles.bitmap(tile.children[i]);
+                if (child==null) continue;
+                float left=target.left+half*x, top=target.top+half*y;
+                childRect.set(left,top,left+half,top+half);
+                canvas.drawBitmap(child,null,childRect,paint);
+                covered=true;
+            }
+            return covered;
         }
         private float projectX(double lon){return (float)(getWidth()/2.0+MapProjection.deltaX(MapProjection.x(lon),centerX)*world());}
         private float projectY(double lat){return (float)(getHeight()/2.0+(MapProjection.y(lat)-centerY)*world());}
