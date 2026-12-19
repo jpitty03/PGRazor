@@ -30,6 +30,7 @@ class GpxJavaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='pgrazor-gpx-codec-') as directory:
             work = Path(directory)
             sources = [ROOT / 'src/dev/pgrazor/GpxRoute.java', ROOT / 'src/dev/pgrazor/GpxCodec.java',
+                       ROOT / 'src/dev/pgrazor/DiscordGpx.java', ROOT / 'test/DiscordGpxTest.java',
                        ROOT / 'test/GpxRouteTest.java', ROOT / 'test/GpxCodecTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                       capture_output=True, text=True, timeout=30)
@@ -38,6 +39,9 @@ class GpxJavaTests(unittest.TestCase):
                                     capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn('PASS: GpxRoute', result.stdout)
+            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.DiscordGpxTest'],
+                                    capture_output=True, text=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             # Pass the user's real sample; GpxCodecTest treats a missing file as a skip.
             result = subprocess.run([str(runtime), '-cp', str(work), 'GpxCodecTest', str(SAMPLE)],
                                     capture_output=True, text=True, timeout=30)
