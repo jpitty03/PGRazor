@@ -51,6 +51,7 @@ public final class AutoMax {
         Control.event("auto-max-session","Started; "+AutoMaxPreferences.tierSummary(value.tierMask)+(value.bosses.isEmpty()?"":"; bosses "+value.bosses)
             +"; min trainers "+value.minPlayers+(value.station?"; stationing":"")+(value.collect?"; collecting Max Particles":""));
     }
+    static boolean unitDone(){synchronized(LOCK){return completed>0;}}
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping after the current battle";stopMovement();}}
     private static void stopMovement(){if(route!=0){Control.engine.stopRoute(route);route=0;}}
     public static void reset(){synchronized(LOCK){stopMovement();running=stopping=false;token++;session=null;travelSerial=0;message="Not running";}}

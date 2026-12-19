@@ -44,8 +44,10 @@ public final class Pad {
     private NearbyOverlay nearbyOverlay;
     // Shiny Scanner: the latest shiny found, shown on the map until it expires or is tapped away; drag to move it.
     private TextView shinyBadge,shinyMark;private ShinyGate.Layer nonShinyMarks;private AreaRing.Layer areaRing;private TextView rewardsPill;private OverlayDrag shinyDrag;private AlertDialog shinyPopup;
-    // Encounter counter badge (optional): this account's encounters in the last 24 hours; drag to move it.
-    private TextView encounterBadge;private OverlayDrag encounterDrag;
+    // Encounter and spin counter badges; drag to move each.
+    private LinearLayout spinControls;
+    private View spinToggle;
+    private TextView encounterBadge, spinBadge;private OverlayDrag encounterDrag, spinDrag;
     // Shiny Sniper's black screen: above the game, below PGRazor's overlays. Its hint fades after a few s.
     private FrameLayout blackScreen;private TextView blackHint;private boolean blackShown;
     private final ProximityPocketMode proximityPocketMode;
@@ -97,6 +99,14 @@ public final class Pad {
         // Status pill colours depend only on the theme; refresh() must not reallocate them every tick.
         for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,shinyBadge,rewardsPill}){
             if(pill!=null){pill.setBackground(SettingsUi.pillBackground(activity));pill.setTextColor(ink());}
+        }
+        if(spinBadge!=null){
+            spinControls.setBackground(SettingsUi.pillBackground(activity));
+            spinBadge.setTextColor(ink());
+            spinToggle.setBackground(new android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Theme.rippleColor()), null,
+                    Theme.shape(activity,Color.WHITE,0,10)));
+            spinToggle.invalidate();
         }
         if(transferToggle!=null)transferToggle.invalidate();
         if(gameRoutesOverlay!=null)gameRoutesOverlay.invalidate();
@@ -181,7 +191,7 @@ public final class Pad {
         panelView.setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
         panelView.requestApplyInsets();
 
-        vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{Control.setVgpEnabled(!Control.vgpEnabled());refresh();});
+        vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{if(SpinCooldownCoordinator.held||SpinCooldownCoordinator.paused)SpinCooldownUi.show(activity);else Control.setVgpEnabled(!Control.autopilotOn());refresh();});
         vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams vgpLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);vgpLayout.leftMargin=dp(12);vgpLayout.topMargin=dp(216);overlays.addView(vgpActivity,vgpLayout);vgpActivity.setVisibility(View.GONE);
         buddyEmotionStatus=text("EP: waiting",12,ink());buddyEmotionStatus.setPadding(dp(10),dp(6),dp(10),dp(6));buddyEmotionStatus.setMaxLines(3);
@@ -214,6 +224,52 @@ public final class Pad {
         EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
+        spinBadge=text("",12,ink());spinBadge.setPadding(dp(10),dp(6),dp(10),dp(6));spinBadge.setMaxLines(2);spinBadge.setOnClickListener(v->SpinCooldownUi.show(activity));
+        FrameLayout.LayoutParams spinLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);spinLayout.rightMargin=dp(12);spinLayout.topMargin=dp(224);
+        spinControls=new LinearLayout(activity);
+        spinControls.setGravity(Gravity.CENTER_VERTICAL);
+        spinToggle=new View(activity){
+            private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+            private final Path play=new Path();
+            @Override protected void onDraw(Canvas canvas){
+                canvas.save();
+                canvas.scale(getWidth()/44f,getHeight()/44f);
+                paint.setColor(Theme.border());
+                canvas.drawRect(43,11,44,33,paint);
+                int color=isActivated()?Theme.danger():Theme.accent();
+                paint.setColor(color);
+                paint.setAlpha(32);
+                canvas.drawCircle(22,22,16,paint);
+                paint.setColor(color);
+                if(isActivated()){
+                    canvas.drawRoundRect(15.5f,15.5f,28.5f,28.5f,2,2,paint);
+                }else{
+                    play.rewind();
+                    play.moveTo(17,14);
+                    play.lineTo(30,22);
+                    play.lineTo(17,30);
+                    play.close();
+                    canvas.drawPath(play,paint);
+                }
+                canvas.restore();
+            }
+            @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
+        };
+        spinToggle.setFocusable(true);
+        spinToggle.setOnClickListener(v->{
+            if(Control.spinArmed())Control.setVgpEnabled(false);
+            else {if(!Control.vgpOverlay())Control.setVgpOverlay(true);Control.setVgpEnabled(true);}
+            refresh();
+        });
+        spinControls.addView(spinToggle,new LinearLayout.LayoutParams(dp(44),dp(44)));
+        spinControls.addView(spinBadge,new LinearLayout.LayoutParams(-2,-2));
+        overlays.addView(spinControls,spinLayout);
+        spinControls.setVisibility(View.GONE);
+        spinDrag=OverlayDrag.attach(overlays,spinControls,"spin");
+        // Clickable children receive DOWN before their parent. Share its drag target,
+        // retaining each child's performClick() for gestures below touch slop.
+        spinBadge.setOnTouchListener(spinDrag);
+        spinToggle.setOnTouchListener(spinDrag);
         nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
         areaRing=new AreaRing.Layer(activity);overlays.addView(areaRing,new FrameLayout.LayoutParams(-1,-1));
         // Show rewards: what a Area spin or catches on the map gave, styled like the other map pills; untouchable.
@@ -253,7 +309,7 @@ public final class Pad {
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
-        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge}){
+        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge,spinBadge}){
             if(pill==null)continue;
             pill.setTextSize(11);pill.setTypeface(Theme.mono());
         }
@@ -270,7 +326,7 @@ public final class Pad {
     /** The VGP button's spoken note on the Power Spots lane: empty while that option is off. */
     private static String powerSpotsDescription(){
         if((Control.vgpOptionsSetting()&Control.VGP_POWER_SPOTS)==0)return "";
-        boolean running=Control.vgpEnabled()&&(Control.vgpRunningLanes()&Control.VGP_POWER_SPOTS)!=0;
+        boolean running=Control.autopilotOn()&&(Control.vgpRunningLanes()&Control.VGP_POWER_SPOTS)!=0;
         return running?" Collecting Max Particles at nearby Power Spots.":" Nearby Power Spots on, paused.";
     }
     private final class VgpToggle extends View {
@@ -290,7 +346,7 @@ public final class Pad {
             if(b==null||b.getWidth()<=0||b.getHeight()<=0)return;
             float ratio=Math.min(box/b.getWidth(),box/b.getHeight()),w=b.getWidth()*ratio,h=b.getHeight()*ratio;
             dst.set(cx-w/2f,cy-h/2f,cx+w/2f,cy+h/2f);canvas.drawBitmap(b,null,dst,live?art:gray);}
-        protected void onDraw(Canvas canvas){super.onDraw(canvas);boolean on=Control.vgpEnabled();canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
+        protected void onDraw(Canvas canvas){super.onDraw(canvas);boolean on=Control.autopilotOn();canvas.save();canvas.scale(getWidth()/54f,getHeight()/54f);
             paint.setStyle(Paint.Style.FILL);paint.setColor(surface());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.2f);paint.setColor(on?accent():Theme.border());canvas.drawRoundRect(1,1,53,53,13,13,paint);
             Bitmap icon=on?connected:disconnected;
@@ -440,6 +496,12 @@ public final class Pad {
         if(encounterBadge!=null){String count=!Control.encounterOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":EncounterCounter.label();
             encounterBadge.setVisibility(count.isEmpty()?View.GONE:View.VISIBLE);
             if(!count.isEmpty()){setTextIfChanged(encounterBadge,count);if(encounterDrag!=null)encounterDrag.refreshBounds();}}
+        if(spinBadge!=null){String spins=!Control.spinOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":SpinCounter.label();
+            spinControls.setVisibility(spins.isEmpty()?View.GONE:View.VISIBLE);
+            boolean armed=Control.spinArmed();
+            spinToggle.setActivated(armed);
+            spinToggle.setContentDescription(armed?"Stop PokéStop manager":"Start PokéStop manager");
+            if(!spins.isEmpty()){setTextIfChanged(spinBadge,spins);if(spinDrag!=null)spinDrag.refreshBounds();}}
         if(nonShinyMarks!=null)nonShinyMarks.sync(settings.isVisible());if(areaRing!=null)areaRing.sync(settings.isVisible());
         if(shinyMark!=null){boolean mark=ShinyScanner.targetVisible()&&!settings.isVisible();shinyMark.setVisibility(mark?View.VISIBLE:View.GONE);
             if(mark){// The point is the top of the Pokémon; the symbol sits just above it.
@@ -458,9 +520,9 @@ public final class Pad {
         if(shundoOverlay!=null){shundoOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(shundoDrag!=null)shundoDrag.refreshBounds();}
         if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));if(nearbyDrag!=null)nearbyDrag.refreshBounds();}
         if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());gymFeedDrag.refreshBounds();}
-        if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
-            int wanted=Control.vgpOptionsSetting()&Control.VGP_LANES,running=Control.vgpEnabled()?Control.vgpRunningLanes():0;
-            int look=(Control.vgpEnabled()?1:0)|(Theme.dark()?2:0)|(wanted<<2)|(running<<6);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
+        if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.autopilotOn()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
+            int wanted=Control.vgpOptionsSetting()&Control.VGP_LANES,running=Control.autopilotOn()?Control.vgpRunningLanes():0;
+            int look=(Control.autopilotOn()?1:0)|(Theme.dark()?2:0)|(wanted<<2)|(running<<6);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
 
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
@@ -716,6 +778,7 @@ public final class Pad {
         if(catchChanceDrag!=null){catchChanceDrag.detach();catchChanceDrag=null;}if(catchChance!=null){overlays.removeView(catchChance);catchChance=null;}
         if(gymFeedDrag!=null){gymFeedDrag.detach();gymFeedDrag=null;}
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}
+        if(spinDrag!=null){spinBadge.setOnTouchListener(null);spinToggle.setOnTouchListener(null);spinDrag.detach();spinDrag=null;}if(spinBadge!=null){overlays.removeView(spinControls);spinBadge=null;}
         if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}if(nonShinyMarks!=null){overlays.removeView(nonShinyMarks);nonShinyMarks=null;}if(areaRing!=null){overlays.removeView(areaRing);areaRing=null;}
         if(shinyDrag!=null){shinyDrag.detach();shinyDrag=null;}if(shinyBadge!=null){overlays.removeView(shinyBadge);shinyBadge=null;}
         if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}

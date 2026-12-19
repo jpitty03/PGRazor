@@ -51,7 +51,7 @@ enum PgrRuntimeTransportInfo {
   PGR_TRANSPORT_BOOLS           = 41,
   PGR_TRANSPORT_INTS            = 10,
   PGR_TRANSPORT_DOUBLES         = 2,
-  PGR_TRANSPORT_STRINGS         = 32,   // Settings/config string slots 0 through 31
+  PGR_TRANSPORT_STRINGS         = 33,   // Settings/config string slots 0 through 32
   PGR_TRANSPORT_PULSES          = 3,
   PGR_TRANSPORT_ACTIONS         = 60,
 

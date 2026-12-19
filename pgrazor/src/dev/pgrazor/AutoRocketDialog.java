@@ -101,7 +101,7 @@ public final class AutoRocketDialog {
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { multi.stop(AutoRocket::stop); update.run(); });
+        stop.setOnClickListener(v -> { SpinCooldownCoordinator.manual(2); multi.stop(AutoRocket::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

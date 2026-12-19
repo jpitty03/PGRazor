@@ -2,6 +2,9 @@ package dev.pgrazor;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.IOException;
+import java.util.Iterator;
+import java.util.Map;
 import org.json.JSONObject;
 
 /**
@@ -13,7 +16,7 @@ import org.json.JSONObject;
 public final class SessionStats {
     private SessionStats() {}
     private static final Object LOCK = new Object();
-    private static final long SAVE_MS = 5 * 60_000L;
+    private static final long SAVE_MS = 60_000L;
     private static final SessionStatsHistory history = new SessionStatsHistory();
     private static SharedPreferences store;
     private static String account = "";
@@ -42,8 +45,6 @@ public final class SessionStats {
         if (store != null && !account.isEmpty() && dirty) store.edit().putString(account, history.save()).apply();
         account = current;
         history.load(store == null ? "" : store.getString(current, ""), now);
-        version++;
-        dirty = false; savedAt = now;
     }
     /** A native "session-stats" event: the counters read just now. */
     static void publish(String detail) {
@@ -69,8 +70,43 @@ public final class SessionStats {
         }
     }
     /** The change over the last {@code windowMs} for the signed-in account, or null before the first reading. */
+    static void correctSpins(int count){
+        synchronized(LOCK){
+            long now=System.currentTimeMillis();
+            follow(now);
+            if(history.latestTime()==0)return;
+            history.correct(now,count);
+            version++;
+            if(store!=null)store.edit().putString(account,history.save()).apply();
+        }
+        Control.event("spin-adjust",count<0?"Restored recorded history":"Corrected rolling count to "+count);
+    }
     static SessionStatsHistory.Change change(long windowMs) {
-        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs, System.currentTimeMillis()); }
+    }
+    /** Prediction for when rolling 24-hour PokéStop spins drop to {@code targetCount}. */
+    static SessionStatsHistory.SpinRefreshEstimate stopsRefreshEstimate(int targetCount) {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.stopsRefreshEstimate(targetCount, System.currentTimeMillis()); }
+    }
+    /** Copy of the latest recorded game counter sample, or null before any reading. */
+    static double[] snapshotLatest() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.snapshotLatest(); }
+    }
+    /** Timestamp of the latest recorded sample, or 0 before any reading. */
+    static long latestTime() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.latestTime(); }
+    }
+    /** Gains since an explicit baseline sample captured earlier, or null if unavailable/reset. */
+    static SessionStatsHistory.Change since(long baselineAt, double[] baselineValues) {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.since(baselineAt, baselineValues); }
+    }
+    /** Latest raw lifetime PokéStop counter, or -1 before any reading. */
+    static double latestStops() {
+        synchronized (LOCK) {
+            follow(System.currentTimeMillis());
+            double[] snap = history.snapshotLatest();
+            return snap == null ? -1.0 : snap[SessionStatsHistory.STOPS];
+        }
     }
     /** Increments whenever the active account's readings change. */
     static long version() {

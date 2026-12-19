@@ -74,7 +74,7 @@ public final class GiftBatchDialog {
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { GiftBatchSettings.stop(); update.run(); });
+        stop.setOnClickListener(v -> { SpinCooldownCoordinator.manual(64); GiftBatchSettings.stop(); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             // The quick menu's panel look (Feeds, Autowalk): centred title with a short rule, rounded card, pill buttons.

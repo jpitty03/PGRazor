@@ -103,7 +103,7 @@ public final class AutoMaxDialog {
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { multi.stop(AutoMax::stop); update.run(); });
+        stop.setOnClickListener(v -> { SpinCooldownCoordinator.manual(4); multi.stop(AutoMax::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

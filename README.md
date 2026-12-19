@@ -17,6 +17,7 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+- PokéStop Spin Manager tracks spins over a rolling 24 hours (default limit 1,200). In Automation, choose cooldown activities and set per-ball reserves for Catch Priority when the bag fills. Check Start Autopilot and AutoWalk nearby POIs to start walking all loaded points up to the route limit. The map badge stops and restarts Autopilot.
 
 ## Install
 

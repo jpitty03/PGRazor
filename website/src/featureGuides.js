@@ -252,6 +252,7 @@ export const featureGuides = [
       'Optional Auto-spin Gym discs spins loaded gyms of any team within 80 m, checking bag space and each disc cooldown.',
       'Premium rules take priority over candy rules. Empty selected stock falls back to available regular balls or skips the berry; Master Balls are never used.',
       'Turn off Autopilot status to hide the label under the button; it still appears while Autopilot is paused, for example by a cooldown.',
+      'Unreleased: PokéStop Spin Manager tracks spins over a rolling 24 hours (default limit 1,200). In Automation, choose cooldown activities and set per-ball reserves for Catch Priority when the bag fills. Check Start Autopilot and AutoWalk nearby POIs to start walking all loaded points up to the route limit. The map badge stops and restarts Autopilot.',
       'Catching, transfer, and protection rules follow your existing settings, and ratings do not guarantee a catch.',
     ],
   },

@@ -6,6 +6,7 @@
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
 #include "runtime_transport.h"
+#include "bag_priority.h"
 #include "vgp_results.h"
 #include "inventory_host.h"
 #include "runtime_metadata.h"
@@ -186,6 +187,7 @@ Defender candidate(Root&);
 // The typed SendRpc uses the game's RPC handler. Inventory is re-read before
 // each action; no synthetic removal, berry decrement or reward is applied.
 bool spin_bag_room(){
+ if(!pgr_bag_priority::spin_allowed())return false;
  Root bag=resolve("Niantic.Holoholo","IItemBag"),player=resolve("Niantic.Holoholo","IPlayerService");
  if(!bag||!player)return false;
  int total=boxed<int>(invoke(h(H_VGP_M_TOTAL_ITEMS),bag.get()),"System.Int32");

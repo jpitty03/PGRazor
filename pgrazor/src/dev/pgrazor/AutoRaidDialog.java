@@ -130,7 +130,7 @@ public final class AutoRaidDialog {
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { multi.stop(AutoRaid::stop); update.run(); });
+        stop.setOnClickListener(v -> { SpinCooldownCoordinator.manual(1); multi.stop(AutoRaid::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);

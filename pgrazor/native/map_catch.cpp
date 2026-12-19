@@ -233,6 +233,7 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
         rewards_flush();
     }catch(const Failure& f){map_block_all(f.where);}catch(...){map_block_all("Unexpected native failure; not retried");}
 }
+bool pgr_map_tap_queued(){return map_tap_count()!=0;}
 bool pgr_map_auto_throw_active(){return map_tap_active();}
 // map_tap.cpp: ground taps between two quick catches are misses, not a place to walk to.
 extern "C" bool pgr_map_catch_stray(){return owner==uint64_t(gettid())&&map_stray_tap(clock_ms());}

@@ -4,6 +4,8 @@
 
 ### New features
 
+- PokéStop Spin Manager tracks spins over a rolling 24 hours (default limit 1,200). In Automation, choose cooldown activities and set per-ball reserves for Catch Priority when the bag fills. Use the map badge to start or stop Autopilot.
+
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
