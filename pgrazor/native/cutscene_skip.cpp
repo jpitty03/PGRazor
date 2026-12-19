@@ -611,6 +611,7 @@ void hook_gui_open(void *self,const void *m){
   try{if(klass(self)==xp_award_class){
    pending_xp_award=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
    pending_xp_since=clock_ms();pending_xp_next=pending_xp_since+kXpAwardStepMs;pending_xp_taps=pending_xp_egg_skips=0;
+   event("{\"phase\":\"opened\",\"kind\":\"xp-award\"}");
   }}catch(...){}
  }
  if(login_active()&&self&&modal_class){try{if(klass(self)==modal_class)event("{\"phase\":\"login-modal\"}");}catch(...){}}
@@ -889,7 +890,10 @@ void advance_xp_award(){
     event(std::string("{\"phase\":\"skipped\",\"kind\":\"xp-award\",\"ms\":")+std::to_string(waited)+",\"eggSkips\":"+std::to_string(pending_xp_egg_skips)+",\"taps\":"+std::to_string(pending_xp_taps)+"}");
    release_xp_award();return;
   }
-  if(waited>kXpAwardWatchMs||pending_xp_taps+pending_xp_egg_skips>=kXpAwardMaxSteps){status("warning","xp-award left for taps");release_xp_award();return;}
+  if(waited>kXpAwardWatchMs||pending_xp_taps+pending_xp_egg_skips>=kXpAwardMaxSteps){
+   // In the log, so a screen that would not close can be told from one that was never handled.
+   event(std::string("{\"phase\":\"left\",\"kind\":\"xp-award\",\"ms\":")+std::to_string(waited)+",\"state\":"+std::to_string(state)+",\"eggSkips\":"+std::to_string(pending_xp_egg_skips)+",\"taps\":"+std::to_string(pending_xp_taps)+"}");
+   status("warning","xp-award left for taps");release_xp_award();return;}
   if(state!=2||now<pending_xp_next)return;
   bool egg_prompt=false;
   if(xp_award_egg&&xp_award_egg_visible){

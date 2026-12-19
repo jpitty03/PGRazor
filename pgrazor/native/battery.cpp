@@ -12,9 +12,6 @@
 #include <dlfcn.h>
 #include <string>
 #include <unordered_map>
-#include <map>
-#include <android/log.h>
-#include <sys/system_properties.h>
 #include <time.h>
 #include <unistd.h>
 // Battery usage (see battery.h). Unity's public graphics API (static getters and setters on Application,
@@ -270,7 +267,6 @@ void plants(bool on){
  if(n)event("encounter plants hidden: "+std::to_string(n)+" (pass "+std::to_string(passes)+", "+std::to_string(clock_ms()-t)+" ms)");
 }
 
-#include "scene_probe.inc"
 #include "map_detail.inc"
 void ensure_bound(){
  if(initialized)return;
@@ -286,8 +282,7 @@ void apply(const Config &c){
  const bool urp=asset.get()!=nullptr;
  bool changed=was_skipping!=c.quality;
  const float max_scale=c.dark?kDarkRenderScale:kRenderScale;
- if(probe::changed.fps){}  // the probe is measuring the frame rate
- else if(c.fps)changed|=fps.on([]{return get_int(app_get_fps);},[](int v){set_int(app_set_fps,v);},[](int now){return now>0&&now<=kFrameRate?now:kFrameRate;});
+ if(c.fps)changed|=fps.on([]{return get_int(app_get_fps);},[](int v){set_int(app_set_fps,v);},[](int now){return now>0&&now<=kFrameRate?now:kFrameRate;});
  else changed|=fps.off([](int v){set_int(app_set_fps,v);});
  if(c.quality)changed|=lod.on([]{return get_float(quality_get_lod);},[](float v){set_float(quality_set_lod,v);},[](float now){return now>kLodBias?kLodBias:now;});
  else changed|=lod.off([](float v){set_float(quality_set_lod,v);});
@@ -328,7 +323,6 @@ void pgr_battery_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  const uint64_t now=clock_ms();
- try{probe::tick(now,ensure_bound);}catch(const Failure &f){__android_log_print(ANDROID_LOG_INFO,"PGRazorScene","probe failed: %s",f.where);}catch(...){}
  if(now<next_apply)return;next_apply=now+kApplyEveryMs;
  const Config c=configured();
  if(!(c.res||c.fps||c.quality||c.dark||c.world)&&!held()&&!map_held()&&hidden.empty()&&!encounter)return;

@@ -847,8 +847,12 @@ public final class Control {
     public static boolean friendLevelUpLuckyEgg(){return friendLevelUpLuckyEgg;}
     public static void setFriendLevelUpLuckyEgg(boolean on){friendLevelUpLuckyEgg=on;saveSettings();event("friend-level-up-lucky-egg",on?"ON":"OFF");}
     public static String cutsceneSkipStatus(){return skipCutscenes?cutsceneSkipStatus:"";}
-    /** Raw settings for slot 17; native egg presentation uses skipCutscenes OR autoIncubate. */
-    public static String cutsceneSkipConfig(){String base=(skipCutscenes||AutoRocket.running()?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);
+    /**
+     * Raw settings for slot 17; native egg presentation uses skipCutscenes OR autoIncubate. Auto Rocket,
+     * Auto-Raid and Auto Max skip while they run whatever the setting: their XP and speech screens would
+     * otherwise sit over the game until tapped.
+     */
+    public static String cutsceneSkipConfig(){String base=(skipCutscenes||AutoRocket.running()||AutoRaid.running()||AutoMax.running()?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);
         // K4 adds "tap the sign-in screens through to PTC" for an imported account that is not signed in yet.
         int signIn=PtcImport.signInMode();String setup=PtcImport.setupName();
         // K5 adds the trainer name while a new imported account is being set up (see onboarding.cpp).
