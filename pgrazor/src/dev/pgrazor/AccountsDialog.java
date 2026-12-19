@@ -160,7 +160,7 @@ final class AccountsDialog {
         }else if(settingsChange){
             title="Restart to load settings?";
             message=on
-                ?"The game restarts and this account uses "+mainName+"'s settings. This account's own settings are kept for when global settings are off."
+                ?"The game restarts and this account uses "+mainName+"'s settings and GPX routes. Its own settings are kept for when global settings are off; its GPX routes join the shared list."
                 :"The game restarts with this account's own settings.";
         }else{
             title="Restart to sync location?";

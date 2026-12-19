@@ -866,6 +866,9 @@ public final class Control {
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.
     private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout;
+    private static volatile boolean batteryNoWorld;
+    public static boolean batteryNoWorld(){return batteryNoWorld;}
+    public static void setBatteryNoWorld(boolean on){batteryNoWorld=on;saveSettings();event("battery","hide 3D world "+(on?"ON":"OFF"));}
     public static boolean batteryLowRes(){return batteryLowRes;}
     public static boolean batteryFps20(){return batteryFps20;}
     public static boolean batteryLowQuality(){return batteryLowQuality;}
@@ -873,11 +876,14 @@ public final class Control {
     public static boolean pocketBlackout(){return pocketBlackout;}
     public static void setBatteryLowRes(boolean on){batteryLowRes=on;saveSettings();event("battery","lower resolution "+(on?"ON":"OFF"));}
     public static void setBatteryFps20(boolean on){batteryFps20=on;saveSettings();event("battery","20 fps cap "+(on?"ON":"OFF"));}
-    public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","low graphics quality "+(on?"ON":"OFF"));}
+    public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","minimal graphics "+(on?"ON":"OFF"));}
     public static void setProximityPocketMode(boolean on){proximityPocketMode=on;if(!on)pocketBlackout=false;saveSettings();event("battery","proximity pocket mode "+(on?"ON":"OFF"));}
     static void setPocketBlackout(boolean on){pocketBlackout=on;}
-    /** "B2|lowRes|fps20|lowQuality|blackScreen" for the native graphics module (transport slot 20). */
-    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout)?1:0);}
+    /** "B3|lowRes|fps20|minimalGraphics|blackScreen|noWorld" for the native graphics module (transport slot 20). */
+    public static String batteryConfig(){
+        StringBuilder s=new StringBuilder("B3|").append(batteryLowRes?1:0).append('|').append(batteryFps20?1:0).append('|').append(batteryLowQuality?1:0).append('|').append((ShundoSniper.dark()||pocketBlackout)?1:0);
+        s.append('|').append(batteryNoWorld?1:0);
+        return s.toString();}
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent
     // of max HP, 100 = any missing HP. healStatus is the module's last problem or this session's items.
@@ -1591,6 +1597,7 @@ public final class Control {
                 batteryLowRes=Boolean.parseBoolean(p.getProperty("batteryLowRes","false"));
                 batteryFps20=Boolean.parseBoolean(p.getProperty("batteryFps20","false"));
                 batteryLowQuality=Boolean.parseBoolean(p.getProperty("batteryLowQuality","false"));
+                batteryNoWorld=Boolean.parseBoolean(p.getProperty("batteryNoWorld","false"));
                 proximityPocketMode=Boolean.parseBoolean(p.getProperty("proximityPocketMode","false"));
                 healEnabled=Boolean.parseBoolean(p.getProperty("smartHealEnabled","false"));
                 smartBattle=Boolean.parseBoolean(p.getProperty("smartBattle","false"));
@@ -1710,7 +1717,7 @@ public final class Control {
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
         p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny)); p.setProperty("areaCatch",String.valueOf(areaCatch)); p.setProperty("radiusSpin",String.valueOf(radiusSpin)); p.setProperty("showRewards",String.valueOf(showRewards));
         p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("bulkTransferSpecials",String.valueOf(bulkTransferSpecials)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
-        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
+        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("batteryNoWorld",String.valueOf(batteryNoWorld)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
         p.setProperty("smartBattle",String.valueOf(smartBattle));
         p.setProperty("smartHealEnabled",String.valueOf(healEnabled)); p.setProperty("smartHealRevive",String.valueOf(healRevive)); p.setProperty("smartHealFull",String.valueOf(healFull));
         p.setProperty("smartHealWhen",String.valueOf(healWhen)); p.setProperty("smartHealThreshold",String.valueOf(healThreshold));

@@ -9,11 +9,14 @@
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on, such as when an event ends. The status shows the minutes left.
+- **Hide the 3D world** (Display & Performance > Battery usage): stops drawing the map and everything on it, leaving only menus, for unattended runs.
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
 
 ### Improvements & fixes
 
+- Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
 - Skip cutscenes: taps through the professor's dialogue boxes.
+- Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
 - Manual gym disc spins now count toward the cooldown.
 - Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
 - Session stats has a Last 7 days card next to Last hour and Last 24 hours.

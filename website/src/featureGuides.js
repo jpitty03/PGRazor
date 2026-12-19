@@ -631,7 +631,8 @@ export const featureGuides = [
     steps: [
       'Open Settings > Display & Performance and find the Battery usage group.',
       'Turn on Lower resolution to draw the map and Pokémon at half resolution. Menus and text stay sharp.',
-      'Turn on Limit to 20 FPS, or Low graphics quality to switch off shadows, fog, water reflections, encounter grass, HDR, and anti-aliasing.',
+      'Turn on Limit to 20 FPS, or Minimal graphics to switch off shadows, fog, water reflections, encounter grass, HDR and anti-aliasing, and to hide map buildings, roads, water, the sky and effects with a shorter view distance.',
+      'Hide the 3D world stops drawing the map entirely and leaves only menus, for unattended runs.',
       'In Settings > Location & Map > Cooldown & time, turn on Show local time for a draggable clock showing the time at your spoofed location.',
     ],
     notes: [

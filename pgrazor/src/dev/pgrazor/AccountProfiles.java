@@ -86,10 +86,18 @@ final class AccountProfiles {
     static final String SETTINGS_FILE="pgrazor-settings-v1.properties";
     /** The PGRazor location file: the main account's while sync location is on. */
     static final String LOCATION_FILE="pgrazor-location-state-v1.txt";
+    /** The saved GPX routes folder: the main account's while global settings are on. */
+    static final String GPX_FOLDER="pgrazor-gpx-routes-v1";
+    /** This account's own copy of a file, whoever file() gives it to. */
+    static File ownFile(Context context,String name){
+        if(store==null)return new File(context.getFilesDir(),name);
+        try{return store.dataFile(startupId,name);}
+        catch(IOException error){throw new IllegalStateException("Cannot open account storage",error);}
+    }
     static File file(Context context,String name){
         if(store==null)return new File(context.getFilesDir(),name);
         try{
-            String owner=SETTINGS_FILE.equals(name)?store.settingsOwner(startupId)
+            String owner=SETTINGS_FILE.equals(name)||GPX_FOLDER.equals(name)?store.settingsOwner(startupId)
                 :LOCATION_FILE.equals(name)?store.locationOwner(startupId)
                 :startupId;
             return store.dataFile(owner,name);

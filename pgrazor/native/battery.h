@@ -1,8 +1,9 @@
 #pragma once
 #include <stdint.h>
 #include "shared_metadata.h"
-// Battery usage. Transport string slot 20 carries "B2|<low resolution>|<20 fps>|<low quality>|<black
-// screen>" (each 0 or 1). While a setting is on, this module keeps the game's Unity graphics at the lower
+// Battery usage. Transport string slot 20 carries "B3|<low resolution>|<20 fps>|<minimal graphics>|<black
+// screen>|<no 3D world>" (each 0 or 1). Minimal graphics also switches on the map detail cuts in
+// map_detail.inc. While a setting is on, this module keeps the game's Unity graphics at the lower
 // value, re-applied every few seconds because the game sets some of them itself:
 //   black screen:   PGRazor's black screen covers the game, so a 0.25 render scale (frame rate kept);
 //   low resolution: the URP asset's renderScale at most 0.5 (the 3D view is drawn smaller, then scaled up);
