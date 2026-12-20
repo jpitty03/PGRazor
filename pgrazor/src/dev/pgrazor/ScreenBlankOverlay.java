@@ -361,7 +361,7 @@ final class ScreenBlankOverlay {
         recent.setLines(2);
         recent.setEllipsize(android.text.TextUtils.TruncateAt.END);
         managerInfo=line(history,13,SOFT,10);
-        if(!split)managerInfo.setVisibility(View.GONE);
+        managerInfo.setVisibility(View.GONE);
         managerInfo.setLineSpacing(dp(3),1);
         restart=line(history,13,SOFT,4);
         LinearLayout bag=section(center,"Item bag",10,32);
@@ -776,7 +776,7 @@ final class ScreenBlankOverlay {
         String mode=managed?(!plan.preset.isEmpty()?plan.preset:SpinCooldownPreferences.MODES[plan.mode]):
                 auto?"Autopilot":"Manual";
         textIfChanged(modeValue,mode);
-        textIfChanged(cycle,managed?SpinCooldownCoordinator.cycle+" / "+(plan.cycles==0?"∞":plan.cycles):"—");
+        textIfChanged(cycle,managed?SpinCooldownCoordinator.cycleProgress(plan):"—");
         textIfChanged(action,managed?SpinCooldownCoordinator.dashboardActivity(plan):
                 frame!=null?frame.activityLabel():auto?Control.vgpStatus():"—");
         textIfChanged(planned,managed?SpinCooldownCoordinator.dashboardNext(plan):"—");
@@ -806,7 +806,7 @@ final class ScreenBlankOverlay {
         textIfChanged(skippedValue,managed?activities(SpinCooldownCoordinator.skippedCount()):"—");
         textIfChanged(reasonValue,managed?SpinCooldownCoordinator.skipReason():"—");
         textIfChanged(recent,SpinCooldownController.recentActions(now));
-        String summary="";
+        String summary=managed?SpinCooldownCoordinator.details():"";
         boolean showScanner=SpinCooldownController.scannerConfigured();
         shinyCard.setVisibility(showScanner?View.VISIBLE:View.GONE);
         if(showScanner){
@@ -815,7 +815,6 @@ final class ScreenBlankOverlay {
         }
         updateDefenders(managed&&plan.autoGym?plan.defenderGoal:0);
         if(map!=null){
-            if(managed)summary=SpinCooldownCoordinator.details();
             if(frame!=null)summary+="\n"+frame.activityLabel();
             if(AutoGym.running())summary+="\n"+AutoGym.status();
             if(AutoRaid.running())summary+="\n"+AutoRaid.status();
@@ -824,6 +823,7 @@ final class ScreenBlankOverlay {
             summary+="\nArea Catch · "+(Control.areaCatch()==0?(ShinyScanner.enabled()||SpinCooldownController.scanMode()>0?"Off (Shiny Scanner on)":"Off"):Control.areaCatch()+" m")+
                      "    Area Spin · "+(Control.radiusSpin()?"On":"Off");
         }
+        managerInfo.setVisibility(summary.isEmpty()?View.GONE:View.VISIBLE);
         textIfChanged(managerInfo,summary);
         String timer = OverlayOptions.restartText(activity).trim();
         restart.setVisibility(timer.isEmpty() ? View.GONE : View.VISIBLE);
@@ -883,7 +883,9 @@ final class ScreenBlankOverlay {
             catch(NumberFormatException invalid){valid=false;}
         }
         textIfChanged(freeSpace,free);
-        textIfChanged(bagValue,valid?stock[0]+" / "+stock[1]:"—");
+        long age=Control.stockAgeSeconds();
+        String stale=age<12?"":"\nLast known · "+age+"s ago";
+        textIfChanged(bagValue,valid?stock[0]+" / "+stock[1]+stale:"Refreshing…");
         for(int i=0;i<3;i++){
             String count=valid?stock[i+2]:"—";
             int lines=reserve[i]>0?2:1;
@@ -923,6 +925,16 @@ final class ScreenBlankOverlay {
     private void updateDisplayAndSchedule() {
         handler.removeCallbacks(refreshTick);
         if (!showing || closed) return;
+        try {
+            refreshDashboard();
+        } catch (RuntimeException error) {
+            android.util.Log.w("PGRazor","AOD refresh failed",error);
+        } finally {
+            if(showing&&!closed&&!inSettings)handler.postDelayed(refreshTick, REFRESH_MS);
+        }
+    }
+
+    private void refreshDashboard(){
         followSystemBrightness();
         long nowMs = System.currentTimeMillis();
         String pair=LocalTimeClock.pair(Control.locationKnown(),Control.engine.latitude,
@@ -959,7 +971,6 @@ final class ScreenBlankOverlay {
             content.setTranslationY(dp(offset[1]));
             shiftStep = (shiftStep + 1) % SHIFT_DP.length;
         }
-        handler.postDelayed(refreshTick, REFRESH_MS);
     }
 
     // No animation or continuous drawing. Only the changed fill is invalidated.

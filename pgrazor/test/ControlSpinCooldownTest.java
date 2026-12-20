@@ -20,6 +20,14 @@ public final class ControlSpinCooldownTest {
     }
 
     public static void main(String[] args) throws Exception {
+        long before=android.os.SystemClock.now;
+        Control.event("manager-bag","810|850|3|4|5");
+        android.os.SystemClock.now+=15000;
+        Control.event("manager-bag","-1|0|0|0|0");
+        check(Control.stockAgeSeconds()==15&&Control.managerStock().equals("810|850|3|4|5"),"retain delayed inventory");
+        android.os.SystemClock.now=before;
+        Control.event("manager-bag","811|850|3|4|6");
+        check(Control.stockAgeSeconds()==0&&Control.managerStock().equals("811|850|3|4|6"),"refresh without navigation");
         Control.configureQuickSummary(true);
         Control.setQuickSummaryReady(true, "Ready");
         Control.setItemReady(true, "Ready");

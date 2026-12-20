@@ -51,6 +51,7 @@ public final class Control {
         EzDailies.reset();
         SpinCooldownCoordinator.reset();
         SpinCooldownController.reset();
+        bagInfo="";bagSeen=0;
         powerMode=0; screenBlankActive = false; pocketBlackout = false;
         gameRoutes.stop("Account switch"); gameRoutesPlanning=false; gameRoutes.setPlanning(false); autoWalkPlanning=false;
         vgp.suspend();
@@ -495,7 +496,9 @@ public final class Control {
     }
     private static volatile long bagSeen;
     private static volatile String bagInfo="";
-    static String managerStock(){return SystemClock.elapsedRealtime()-bagSeen<12000?bagInfo:"";}
+    // Display only. Collection decisions still use live inventory.
+    static String managerStock(){return bagInfo;}
+    static long stockAgeSeconds(){return Math.max(0,SystemClock.elapsedRealtime()-bagSeen)/1000;}
     public static String bagPriorityConfig(){return SmartCatchSettings.bagConfig();}
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
@@ -2063,7 +2066,12 @@ public final class Control {
             if("aod-battle".equals(kind))return;
         }
         if("spin-range-refused".equals(kind)){SpinCooldownController.noteInRangeRefusal(detail);return;}
-        if("manager-bag".equals(kind)){bagInfo=detail;bagSeen=SystemClock.elapsedRealtime();return;}
+        if("manager-bag".equals(kind)){
+            if(detail!=null&&detail.matches("[0-9]+[|][1-9][0-9]*([|][0-9]+){3}")){
+                bagSeen=SystemClock.elapsedRealtime();
+                bagInfo=detail;
+            }
+            return;}
         if("bag-priority".equals(kind)){BagCatchWalk.observe(detail);return;}
         if("aod-transfer".equals(kind)){
             if(screenBlankActive&&detail!=null)aodCatches.transfer(kind,detail);

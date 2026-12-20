@@ -6,7 +6,7 @@
 
 - **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too.
 - **Automation Manager** lets you save a routine and start it with one tap on Action. Set activity triggers, breaks, ball reserves, refill rules and automatic boosts.
-- **Always-on display** shows session gains, catch history and gym progress. Pause or skip tasks, use boosts or open the interactive map without leaving the dashboard.
+- **Always-on display** shows session gains, catch history, gym progress, completed cycles and session totals for each activity. The item bag refreshes independently and labels delayed readings. Pause or skip tasks, use boosts or open the interactive map without leaving the dashboard.
 - **Session stats** can be reset for a fresh measurement while retaining rolling history. Settings backups include spin and encounter history.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
