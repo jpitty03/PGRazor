@@ -237,6 +237,12 @@ void install(){
  if(ok)install_toasts(api,b,base.klass);
 }
 }
+void *pgr_menu_open_top_gui(){
+ void *service=nullptr;
+ void *top=controller_handle?top_gui(gc_target(controller_handle),service):nullptr;
+ bool open=false;
+ return top&&read_bool(open_getter,top,open)&&open?top:nullptr;
+}
 bool pgr_menu_research_toast_on_top(void *gui){
  void *service=nullptr;
  void *top=top_gui(gui,service);

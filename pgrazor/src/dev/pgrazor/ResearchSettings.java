@@ -39,6 +39,7 @@ public final class ResearchSettings {
     public static void read(Properties p) { preferences.read(p); }
     public static void write(Properties p) { preferences.write(p); }
     public static String config() { return preferences.config(); }
+    static boolean automating() { return preferences.automating(); }
 
     /** Native "research" events: the observed catalog, or one request result. */
     public static void publish(String detail) {

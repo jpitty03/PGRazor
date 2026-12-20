@@ -31,15 +31,18 @@ public final class AutoRaid {
     public static boolean running(){synchronized(LOCK){return running||stopping;}}
     public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxRaids+" raids");}}
     public static void start(AutoRaidPreferences value){start(value,true);}
-    /** save=false: a multi-account run uses its own settings without writing them into this account's. */
-    static void start(AutoRaidPreferences value,boolean save){
+    static void validateStart(AutoRaidPreferences value){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
         if((Control.battleOptions()&1)==0)throw new IllegalStateException("Enable Raid auto quick attack in battle settings first.");
         if(MultiAccount.blocks(MultiAccount.Kind.RAID)||EzDailies.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting Auto-Raid.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
-        AutoRaidPreferences copy=value.copy();copy.validate();
+        value.validate();
+    }
+    /** save=false: a multi-account run uses its own settings without writing them into this account's. */
+    static void start(AutoRaidPreferences value,boolean save){
+        AutoRaidPreferences copy=value.copy();validateStart(copy);
         if(save)configure(copy);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));

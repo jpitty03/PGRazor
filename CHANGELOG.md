@@ -4,6 +4,8 @@
 
 ### New features
 
+- **Auto-Raid and Auto Gym** check your team before starting. For multi-account runs, choose a team for unassigned trainers, ask each time, or skip them.
+
 - **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
@@ -19,6 +21,7 @@
 
 - Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
 - **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.
+- Automations now try to dismiss startup news, weekly challenge prompts and the raid lobby courtesy reminder. Group selection stays manual.
 - Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
 - Auto-Raid and Auto Max close the XP screen after a battle even with Skip cutscenes off.
 - **Shiny Sniper:** new **LivePokeMap area** option reads only the regions you tick instead of the whole world, for a much smaller request. A max distance is meant to narrow the read the same way (not yet confirmed). The LivePokeMap options gray out while that feed is off.

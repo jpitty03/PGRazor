@@ -147,6 +147,14 @@ public final class MultiAccount {
         return false;
     }
     public static int cooldownMode(Kind k) { SharedPreferences p = prefs(); return p == null ? COOLDOWN_WAIT : p.getInt("cool." + k.key, COOLDOWN_WAIT); }
+    static TrainerTeam.Mode teamMode(Kind k) {
+        SharedPreferences p = prefs();
+        return p == null ? TrainerTeam.Mode.ASK : TrainerTeam.Mode.read(p.getString("team." + k.key, ""));
+    }
+    static void setTeamMode(Kind k, TrainerTeam.Mode mode) {
+        SharedPreferences p = prefs();
+        if (p != null) p.edit().putString("team." + k.key, mode.name()).commit();
+    }
     public static void setCooldownMode(Kind k, int mode) { SharedPreferences p = prefs(); if (p != null) p.edit().putInt("cool." + k.key, mode == COOLDOWN_SKIP ? COOLDOWN_SKIP : COOLDOWN_WAIT).commit(); }
 
     /** Saved accounts that can be switched to without signing in (the current one included). */
@@ -205,6 +213,7 @@ public final class MultiAccount {
      * account). Throws with a short reason when it can't start.
      */
     public static void start(Kind k, Properties prefs) {
+        if (TrainerTeam.pending() != null) throw new IllegalStateException("Finish the current team check first.");
         if (!AccountProfiles.globalLocation()) throw new IllegalStateException("Turn on Sync location in Accounts first.");
         if (!AccountSwitcher.ready() || AccountSwitcher.trainer(AccountSwitcher.current()).isEmpty()) throw new IllegalStateException("Game not ready.");
         if (Trade.running() || otherRunning(null)) throw new IllegalStateException("Stop the current automation first.");
@@ -222,7 +231,9 @@ public final class MultiAccount {
         synchronized (LOCK) {
             load();
             if (running) throw new IllegalStateException("A multi-account run is already going.");
-            kind = k; home = cur; settings = write(prefs); ids.clear(); ids.addAll(order); results.clear();
+            Properties frozen = new Properties(); frozen.putAll(prefs);
+            if (TrainerTeam.required(k)) frozen.setProperty("unassignedTeam", teamMode(k).name());
+            kind = k; home = cur; settings = write(frozen); ids.clear(); ids.addAll(order); results.clear();
             if (kind == Kind.RAID) {
                 raidStarted = System.currentTimeMillis();
                 raidAccounts = order.size();
@@ -250,6 +261,8 @@ public final class MultiAccount {
     }
 
     private static void end(String text) {
+        TrainerTeam check = TrainerTeam.pending();
+        if (check != null && check.single == null) check.release();
         noteRaid("run stopped during " + phase);
         running = false; phase = "idle"; message = text; endedAt = SystemClock.elapsedRealtime(); AccountSwitcher.cancel(OWNER); save();
         Control.event("multi-account", text + (results.isEmpty() ? "" : " · " + String.join(" · ", results)));
@@ -288,6 +301,7 @@ public final class MultiAccount {
     // --- Driving the run (main thread, Pad's motion tick) -----------------------------------------------------
 
     public static void tick() {
+        TrainerTeam.tickSingle();
         long now = SystemClock.elapsedRealtime();
         if (now - lastTick < TICK_MS) return;
         lastTick = now;
@@ -337,8 +351,36 @@ public final class MultiAccount {
                         message = name + ": cooldown " + clock(cooldown);
                         return;
                     }
+                    if (TrainerTeam.required(kind)) {
+                        Properties config = read(settings);
+                        try {
+                            validateTeamStart(kind, config);
+                            TrainerTeam.begin(kind, TrainerTeam.Mode.read(config.getProperty("unassignedTeam")), null);
+                        } catch (IllegalArgumentException | IllegalStateException e) {
+                            advance("not started: " + e.getMessage()); return;
+                        }
+                        enter("team", name + ": checking team"); save(); return;
+                    }
                     noteRaid("starting");
                     startKind = kind; startPrefs = read(settings); startWho = name;
+                    break;
+                }
+                case "team": {
+                    TrainerTeam check = TrainerTeam.pending();
+                    if (check == null || check.kind != kind || !cur.equals(ids.get(index)) || otherRunning(null)) {
+                        end("Stopped: team check interrupted"); return;
+                    }
+                    check.poll();
+                    message = check.trainer + ": " + check.message;
+                    if (check.state == TrainerTeam.State.STOP) { end(message); return; }
+                    if (check.state == TrainerTeam.State.SKIP) { check.release(); advance(check.message); return; }
+                    if (check.state != TrainerTeam.State.READY) return;
+                    check.release();
+                    if (!Control.mapShown() || Cooldown.remaining() > 0) {
+                        enter("wait", check.trainer + ": waiting for map"); save(); return;
+                    }
+                    noteRaid("starting");
+                    startKind = kind; startPrefs = read(settings); startWho = check.trainer;
                     break;
                 }
                 case "active": {
@@ -410,7 +452,15 @@ public final class MultiAccount {
 
     // --- The automations ------------------------------------------------------------------------------------
 
-    private static boolean otherRunning(Kind except) {
+    static void validateTeamStart(Kind k, Properties prefs) {
+        if (k == Kind.RAID) {
+            AutoRaidPreferences raid = new AutoRaidPreferences(); raid.read(prefs); AutoRaid.validateStart(raid);
+        } else if (k == Kind.GYM) {
+            AutoGymPreferences gym = new AutoGymPreferences(); gym.read(prefs); AutoGym.validateStart(gym);
+        }
+    }
+
+    static boolean otherRunning(Kind except) {
         for (Kind k : Kind.values()) if (k != except && automationRunning(k)) return true;
         return StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running() && except != Kind.DAILIES || Friends.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || Trade.running();

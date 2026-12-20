@@ -104,6 +104,10 @@ public final class ResearchPreferences {
             + ((claimSpecial ? 1 : 0) + (claimTimed ? 2 : 0) + (claimOther ? 4 : 0)) + "|" + (tasks ? (taskSnapshot ? 1 : 0) + (taskThrow ? 2 : 0) + (taskBerry ? 4 : 0) + (taskEvolve ? 8 : 0) : 0) + "|"
             + (remove ? String.join(",", selected) : "");
     }
+    synchronized boolean automating() {
+        return claim || claimSpecial || claimTimed || claimOther || (remove && !selected.isEmpty())
+            || (tasks && (taskSnapshot || taskThrow || taskBerry || taskEvolve));
+    }
     public synchronized boolean claimSpecial() { return claimSpecial; }
     public synchronized boolean claimTimed() { return claimTimed; }
     public synchronized boolean claimOther() { return claimOther; }

@@ -19,7 +19,7 @@ import java.util.Properties;
 final class MultiAccountUi {
     private final Activity activity;
     private final MultiAccount.Kind kind;
-    private final Button accounts, cooldown;
+    private final Button accounts, cooldown, team;
     private final Switch toggle;
     private final LinearLayout choices;
     private boolean locked;
@@ -42,7 +42,10 @@ final class MultiAccountUi {
         toggle = new Switch(c); toggle.setContentDescription("Multi-account"); toggle.setChecked(MultiAccount.switchedOn(kind));
         head.addView(toggle);
         panel.addView(head);
-        TextView hint = new TextView(c); hint.setText("Runs on each picked account, then back here."); hint.setTextSize(13);
+        TextView hint = new TextView(c);
+        hint.setText("Runs on each picked account, then back here."
+            + (TrainerTeam.required(kind) ? " A saved team choice applies only to trainers without a team." : ""));
+        hint.setTextSize(13);
         hint.setPadding(0, Theme.dp(c, 2), 0, Theme.dp(c, 6));
         panel.addView(hint);
 
@@ -52,6 +55,12 @@ final class MultiAccountUi {
         choices.addView(accounts, new LinearLayout.LayoutParams(0, -2, 1));
         if (kind != MultiAccount.Kind.DAILIES) choices.addView(cooldown, new LinearLayout.LayoutParams(0, -2, 1));
         panel.addView(choices);
+        team = TrainerTeam.required(kind) ? new Button(c) : null;
+        if (team != null) {
+            team.setAllCaps(false);
+            team.setOnClickListener(v -> TrainerTeamUi.settings(activity, kind, () -> refresh(locked)));
+            panel.addView(team);
+        }
 
         toggle.setOnCheckedChangeListener((v, on) -> { MultiAccount.setSwitchedOn(kind, on); refresh(locked); });
         accounts.setOnClickListener(v -> pick());
@@ -73,23 +82,41 @@ final class MultiAccountUi {
         cooldown.setText(MultiAccount.cooldownMode(kind) == MultiAccount.COOLDOWN_SKIP ? "Cooldown: Skip" : "Cooldown: Wait");
         SettingsUi.enabled(toggle, !locked);
         SettingsUi.enabled(choices, on && !locked);
+        if (team != null) {
+            team.setText("Unassigned accounts · " + MultiAccount.teamMode(kind).label);
+            SettingsUi.enabled(team, on && !locked);
+        }
     }
 
     /** Status text: the multi-account run's while it is going or just ended, else the automation's own. */
     String status(String own) {
+        TrainerTeam check = TrainerTeam.pending();
+        if (check != null && check.single != null && check.kind == kind) return check.message;
         return MultiAccount.running(kind) || MultiAccount.kind() == kind && MultiAccount.overlayVisible() ? MultiAccount.status() : own;
     }
 
-    boolean running() { return MultiAccount.running(kind); }
+    boolean running() {
+        TrainerTeam check = TrainerTeam.pending();
+        return MultiAccount.running(kind) || (check != null && check.kind == kind);
+    }
 
     /** Start: a multi-account run while the switch is on (it asks for another account if none is ticked), else {@code single}. */
     void start(Properties settings, Runnable single) {
         if (MultiAccount.switchedOn(kind)) MultiAccount.start(kind, settings);
+        else if (TrainerTeam.required(kind)) {
+            if (MultiAccount.running()) throw new IllegalStateException("Stop the multi-account run first.");
+            MultiAccount.validateTeamStart(kind, settings);
+            TrainerTeam.begin(kind, TrainerTeam.Mode.ASK, single);
+        }
         else single.run();
     }
 
     /** Stop: ends the multi-account run (and the automation), else {@code single}. */
-    void stop(Runnable single) { if (!MultiAccount.stop(kind)) single.run(); }
+    void stop(Runnable single) {
+        TrainerTeam check = TrainerTeam.pending();
+        if (check != null && check.kind == kind && check.single != null) check.release();
+        else if (!MultiAccount.stop(kind)) single.run();
+    }
 
     private void pick() {
         Context ui = Theme.wrap(activity);

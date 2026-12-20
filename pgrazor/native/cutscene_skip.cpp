@@ -135,7 +135,7 @@ constexpr uint64_t kRaidStepMs=250,kRaidWatchMs=30000,kRaidRecoveryMs=60000;
 // rewards are requested by PlayerService itself when the level changes (its Claim Rewards button only
 // runs a UI callback), medals are awarded by the server before the pop-up opens, and the weekly summary
 // is opened from the response to its own GetFitnessRewards request (BgModeWeeklyFitnessNotification).
-struct DismissKind{const char *ns,*name,*event;bool step;void *klass;};
+struct DismissKind{const char *ns,*name,*event;bool step;void *klass;bool automation_only=false;};
 DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning",false,nullptr},
  {"Niantic.Holoholo.UI","LevelUpV3GuiController","level-up",true,nullptr},
  {"Niantic.Holoholo.UI","BadgeAwardGuiController","medal",false,nullptr},
@@ -147,7 +147,12 @@ DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning
  // Experiment: the one screen behind every "feature unlocked" card ("New level unlocks" after a
  // level-up, "Trading Unlocked", ...). Closed through the same GuiController.Dismiss as the others.
  // Not yet known: whether every caller treats that as the card having been read.
- {"Niantic.Holoholo.Tutorial","ComposableTutorialGuiController","unlock-card",false,nullptr}};
+ {"Niantic.Holoholo.Tutorial","ComposableTutorialGuiController","unlock-card",false,nullptr},
+ // Only the unsolicited prompts. The news reader, player profile and group picker belong to the player.
+ {"Niantic.Holoholo.UI.News","NewsStartupEntryGuiController","startup-news",false,nullptr,true},
+ {"","NewChallengeModal","weekly-challenge",false,nullptr,true},
+ // The courtesy reminder shown in a crowded raid lobby, separate from pass confirmation.
+ {"","LargePlayerWarningModal","raid-courtesy",false,nullptr,true}};
 constexpr int kDismissKinds=int(sizeof(dismiss_kinds)/sizeof(dismiss_kinds[0]));
 // The level-up screen's two step screens and their tap handlers.
 void *levelup_top=nullptr,*levelup_summary=nullptr,*levelup_rewards=nullptr,*levelup_claim=nullptr,*levelup_click=nullptr;
@@ -259,7 +264,7 @@ void skipped(Kind k){event(std::string("{\"phase\":\"skipped\",\"kind\":\"")+kNa
 
 // Either setting skips egg presentation; only Skip cutscenes skips unrelated presentation.
 // Stale snapshots mean off.
-struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;int login=0;};
+struct SkipPolicy {bool cutscenes=false,inventory=false,friend_egg=false;int login=0;bool automation=false;};
 SkipPolicy parse_policy(const char *s,uint32_t n){
  auto bit=[](char c){return c=='0'||c=='1';};
  if(n==4&&std::memcmp(s,"K1|",3)==0&&bit(s[3]))return {s[3]=='1',s[3]=='1',false};
@@ -268,12 +273,15 @@ SkipPolicy parse_policy(const char *s,uint32_t n){
  // K3 adds "use a Lucky Egg on Ultra and Best Friends level-ups".
  if(n==8&&std::memcmp(s,"K3|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7]))
   return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1'};
- // K4 adds "tap the sign-in screens through to PTC".
- if(n==10&&std::memcmp(s,"K4|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2')
-  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
- // K5 carries a trainer name after the K4 fields, for onboarding.cpp; the fields before it mean the same.
- if(n>=11&&n<=26&&std::memcmp(s,"K5|",3)==0&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2'&&s[10]=='|')
-  return {s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
+ // K4 adds PTC sign-in. K5 carries an onboarding name, K6 a separate automation flag.
+ if(n>=10&&bit(s[3])&&s[4]=='|'&&bit(s[5])&&s[6]=='|'&&bit(s[7])&&s[8]=='|'&&s[9]>='0'&&s[9]<='2'){
+  SkipPolicy policy{s[3]=='1',s[3]=='1'||s[5]=='1',s[7]=='1',s[9]-'0'};
+  if(n==10&&!std::memcmp(s,"K4|",3))return policy;
+  if(n>=11&&n<=26&&!std::memcmp(s,"K5|",3)&&s[10]=='|')policy.automation=n>11;
+  else if(n==12&&!std::memcmp(s,"K6|",3)&&s[10]=='|'&&bit(s[11]))policy.automation=s[11]=='1';
+  else return {};
+  return policy;
+ }
  return {};
 }
 SkipPolicy configured(){
@@ -633,7 +641,7 @@ void hook_gui_open(void *self,const void *m){
   try{
    void *k=klass(self);
    for(int i=0;i<kDismissKinds;++i){
-    if(!dismiss_kinds[i].klass||k!=dismiss_kinds[i].klass)continue;
+    if(dismiss_kinds[i].automation_only||!dismiss_kinds[i].klass||k!=dismiss_kinds[i].klass)continue;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
     if(h){pending_popups[pending_popup_count++]={h,i,clock_ms(),0,0};if(root_canvas&&canvas_alpha)set_alpha(self,0.f);}
     break;
@@ -921,6 +929,28 @@ void advance_xp_award(){
 void release_taps(){
  for(int i=0;i<pending_tap_count;++i)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_taps[i].handle);
  pending_tap_count=0;
+}
+// Prompts can open before the account's automation starts. Check the live top GUI
+// and leave it visible so a failed dismissal can still be handled manually.
+uint64_t next_prompt_check=0;
+void check_automation_prompt(bool running,uint64_t now){
+ if(!running||!gui_dismiss||!gui_state||pending_popup_count>=kPendingPopups||now<next_prompt_check)return;
+ next_prompt_check=now+250;
+ void *gui=pgr_menu_open_top_gui();
+ if(!gui)return;
+ try{
+  void *type=klass(gui);
+  for(int i=0;i<kDismissKinds;++i){
+   const auto &kind=dismiss_kinds[i];
+   if(!kind.automation_only||!kind.klass||kind.klass!=type)continue;
+   for(int j=0;j<pending_popup_count;++j)
+    if(pending_popups[j].kind==i&&fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_popups[j].handle)==gui)return;
+   if(int_field(gui,gui_state)!=2)return;
+   const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(gui,0);
+   if(h)pending_popups[pending_popup_count++]={h,i,now,0,0};
+   return;
+  }
+ }catch(const Failure &f){status("warning",std::string("Automation prompt unavailable: ")+f.where);next_prompt_check=now+5000;}
 }
 void advance_popups(){
  int kept=0;
@@ -1540,13 +1570,14 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(pending_rewards)advance_rewards();
  if(fast_rewards)advance_fast();
  if(pending_raid)advance_raid(on&&!faulted.load(std::memory_order_acquire));
+ check_automation_prompt(policy.automation&&!faulted.load(std::memory_order_acquire),clock_ms());
  if(pending_popup_count)advance_popups();
  if(pending_tap_count){if(on||policy.login)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}
  if(pending_xp_award){if(on)advance_xp_award();else release_xp_award();}
  if(pending_inventory)advance_inventory();
  if(on&&ready&&!faulted.load(std::memory_order_acquire))mark_safety_seen();
- if((!on&&!policy.inventory&&!policy.friend_egg&&!policy.login)||tried||faulted.load(std::memory_order_acquire))return;
+ if((!on&&!policy.inventory&&!policy.friend_egg&&!policy.login&&!policy.automation)||tried||faulted.load(std::memory_order_acquire))return;
  tried=true;
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
