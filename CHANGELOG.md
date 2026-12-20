@@ -8,6 +8,7 @@
 - Auto-Raid reuses the saved boss lineup when ScrapedDuck confirms it is unchanged.
 - Reopening PoGoCoordinates refreshes the boss, task and reward filter choices.
 - PoGoCoordinates leaves missing despawn times unknown and drops those sightings on the next search.
+- Live feeds keep server-supplied refresh intervals between 5 seconds and 10 minutes.
 
 ## v0.3.27
 
