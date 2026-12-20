@@ -11,6 +11,11 @@ final class DefenderGoal {
     private long[] todayTimers=new long[0];
     private int[] todaySpecies=new int[0];
     private long todayAt;
+    private boolean bagRead;
+    synchronized void observeCoins(String day,int coins){
+        if(!key.equals(day)){clear();key=day;}
+        if(coins>=0&&coins<=CAP&&coins>earned)earned=coins;
+    }
     synchronized void displayTimers(String day,String timers,String species,long now){
         if(!key.equals(day))return;
         String[] parts=timers.isEmpty()?new String[0]:timers.split(",");
@@ -70,22 +75,27 @@ final class DefenderGoal {
         if(day.isEmpty()||!key.equals(day))return d;
         d.earned=earned;
         if(earned==CAP)d.total=CAP;
-        if(now<checkedAt||now-checkedAt>90000)return d;
-        d.count=gyms.size();
-        if(d.count==0&&todayTimers.length>0&&now>=todayAt&&now-todayAt<=120000){
+        boolean freshBag=bagRead&&now>=checkedAt&&now-checkedAt<=90000;
+        // The normal Today refresh interval is ten minutes, independent of bag polling.
+        boolean timedCard=todayTimers.length>0&&now>=todayAt&&now-todayAt<=630000;
+        boolean missingTimes=roster.size()!=gyms.size();
+        for(Defender member:roster.values())if(member.start==Long.MAX_VALUE)missingTimes=true;
+        if(timedCard&&(!freshBag||gyms.isEmpty()||(missingTimes&&todayTimers.length==gyms.size()&&!current))){
+            d.total=projected(earned,todayTimers,(now-todayAt)/1000);
             d.count=todayTimers.length;
             d.species=todaySpecies.clone();
             d.durations=new String[d.count];
             for(int i=0;i<d.count;i++)d.durations[i]=duration(todayTimers[i]+(now-todayAt)/1000);
             return d;
         }
+        if(!freshBag)return d;
+        d.count=gyms.size();
         boolean fresh=current&&now-confirmedAt<=630000;
         if(fresh){
             d.total=projected(earned,seconds,(now-sampledAt)/1000);
         }
         d.species=new int[d.count];d.durations=new String[d.count];
-        boolean identified=roster.size()==d.count;
-        for(Defender member:roster.values())if(member.start==Long.MAX_VALUE)identified=false;
+        boolean identified=!missingTimes;
         // A manually read Today card supplies unlabelled timers, never guess their names.
         boolean anonymous=!identified&&fresh&&seconds.length==d.count;
         int i=0;
@@ -112,7 +122,7 @@ final class DefenderGoal {
         return n;
     }
     synchronized void clear(){
-        todayTimers=new long[0];
+        bagRead=false;todayTimers=new long[0];
         current=false;earned=-1;previous=null;gyms.clear();roster.clear();key="";seconds=new long[0];
     }
     synchronized void observe(String accountDay,String ids,int coins,String timers,long now){
@@ -135,7 +145,7 @@ final class DefenderGoal {
             seconds=Arrays.copyOf(seconds,found.size());
             sampledAt=now;
         }
-        gyms=found;checkedAt=now;
+        bagRead=true;gyms=found;checkedAt=now;
         // Earned coins persist for the account-day even when the roster changes.
         if(coins<0||coins>CAP||coins<earned)return;
         earned=coins;
@@ -171,12 +181,18 @@ final class DefenderGoal {
     synchronized int needed(String accountDay,int goal,long now){
         return needed(accountDay,goal,now,true);
     }
+    // Missing or stale estimates cannot establish that today's goal is covered.
+    synchronized boolean coinGoalReached(String accountDay,long now){
+        if(accountDay.isEmpty()||!key.equals(accountDay))return false;
+        return earned==CAP||(current&&now>=checkedAt&&now-checkedAt<=90000&&now-confirmedAt<=630000
+            &&projected(earned,seconds,(now-sampledAt)/1000)>=CAP);
+    }
     synchronized boolean coinAllowsGym(String accountDay,long now){
         return current&&!accountDay.isEmpty()&&key.equals(accountDay)&&now>=checkedAt&&
             now-checkedAt<=90000&&now-confirmedAt<=630000&&projected(earned,seconds,(now-sampledAt)/1000)<CAP;
     }
     synchronized int needed(String accountDay,int goal,long now,boolean respectCap){
-        if(accountDay.isEmpty()||!key.equals(accountDay)||now<checkedAt||now-checkedAt>90000)return 0;
+        if(!bagRead||accountDay.isEmpty()||!key.equals(accountDay)||now<checkedAt||now-checkedAt>90000)return 0;
         if(respectCap&&!coinAllowsGym(accountDay,now))return 0;
         return Math.max(0,goal-gyms.size());
     }

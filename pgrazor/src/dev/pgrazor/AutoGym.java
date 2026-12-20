@@ -42,8 +42,8 @@ public final class AutoGym {
     static String goalStatus(int target){
         return goal.summary(day(),target,SystemClock.elapsedRealtime());
     }
-    static boolean coinAllowsGym(long now){
-        return goal.coinAllowsGym(day(),now);
+    static boolean coinGoalReached(long now){
+        return goal.coinGoalReached(day(),now);
     }
     static boolean tryMaintain(int target,long now){
         if(now<retryAt||running()||!Control.foregroundActive()||Cooldown.remaining()>0)return false;
@@ -120,6 +120,7 @@ public final class AutoGym {
         if((count<0&&id.isEmpty()&&Control.engine.walking)||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         AutoGymPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
+        copy.maxGyms=Math.min(AutoGymPreferences.MAX_GYMS_MAX,DailyLimits.capped(3,copy.maxGyms));
         synchronized(LOCK){
             if(running||stopping||resumePending)throw new IllegalStateException("Already running.");
             interruptedWalk=count<0&&id.isEmpty()?null:Control.engine.routeSnapshot();
@@ -137,7 +138,7 @@ public final class AutoGym {
     /** Called by the main movement loop. Manual movement ends the session's travel. */
     public static void tick(boolean manual){
         if(expected>=0&&running()&&(!SpinCooldownController.managing()||SpinCooldownCoordinator.paused||
-            SpinCooldownController.preferences().defenderGoal==0))stop();
+            !SpinCooldownController.preferences().autoGym||SpinCooldownController.preferences().defenderGoal==0))stop();
         long now=SystemClock.elapsedRealtime();
         if(expected>=0&&running()&&now>=checkAt){
             checkAt=now+3000;
@@ -183,9 +184,20 @@ public final class AutoGym {
             JSONObject event=new JSONObject(detail);
             if("today-goal".equals(event.optString("phase"))){
                 String key=day();
-                if(!key.isEmpty())goal.observe(key,event.getString("ids"),event.getInt("coins"),event.getString("timers"),SystemClock.elapsedRealtime(),event.optInt("direct",0)==1,event.optString("roster",""));
-                if(!key.isEmpty()&&event.has("todayTimers")&&(event.optInt("direct")==1||!event.optString("todayTimers").isEmpty()))
-                    goal.displayTimers(key,event.optString("todayTimers"),event.optString("todaySpecies"),SystemClock.elapsedRealtime());
+                if(key.isEmpty())return;
+                long now=SystemClock.elapsedRealtime();
+                int coins=event.getInt("coins");
+                boolean direct=event.optInt("direct")==1;
+                synchronized(goal){
+                    if(event.optInt("bagRead",1)==1)
+                        goal.observe(key,event.getString("ids"),coins,event.getString("timers"),now,direct,event.optString("roster",""));
+                    else goal.observeCoins(key,coins);
+                    // A coin-only response says nothing about whether defenders returned.
+                    if(event.optInt("gymsRead")==1||!event.optString("todayTimers").isEmpty())
+                        goal.displayTimers(key,event.optString("todayTimers"),event.optString("todaySpecies"),now);
+                    else if(!event.optString("timers").isEmpty()&&event.optString("ids").isEmpty())
+                        goal.displayTimers(key,event.optString("timers"),"",now);
+                }
                 return;
             }
             long received=event.getLong("token");
@@ -207,7 +219,9 @@ public final class AutoGym {
                 }
                 completedRounds=event.optInt("completedRounds",-1);
                 message=event.optString("message",message);
+                int previousCount=defeated;
                 defeated=Math.max(defeated,event.optInt("defeated",defeated));
+                DailyLimits.completed(3,defeated-previousCount);
                 deployed=Math.max(deployed,event.optInt("deployed",deployed));
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){
                     if(expected>=0)retryAt=lastEvent+60000;

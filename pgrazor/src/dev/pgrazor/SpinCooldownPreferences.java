@@ -194,7 +194,7 @@ public final class SpinCooldownPreferences {
         if (autoRaid) mask |= ACT_RAID;
         if (autoRocket) mask |= ACT_ROCKET;
         if (autoMax) mask |= ACT_MAX;
-        if (autoGym && defenderGoal==0) mask |= ACT_GYM;
+        if (autoGym) mask |= ACT_GYM;
         if (gameRoutes) mask |= ACT_ROUTES;
         if (autoWalk) mask |= ACT_WALK;
         return mask;

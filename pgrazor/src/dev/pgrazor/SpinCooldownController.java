@@ -88,7 +88,7 @@ public final class SpinCooldownController {
         return sec<60?sec+"s ago":sec<3600?sec/60+"m ago":sec/3600+"h ago";
     }
     static String recentActions(long now){
-        return "Last catch "+age(now,lastCatch)+" · Last spin "+age(now,lastSpin);
+        return "Last catch "+age(now,lastCatch)+"\nLast spin "+age(now,lastSpin);
     }
     static String diagnostics(){
         return "Last catch "+(lastCatch==0?"—":formatTime(lastCatch))+" · Last spin "+(lastSpin==0?"—":formatTime(lastSpin))

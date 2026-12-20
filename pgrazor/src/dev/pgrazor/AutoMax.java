@@ -47,6 +47,7 @@ public final class AutoMax {
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         AutoMaxPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
+        copy.maxBattles=DailyLimits.capped(2,copy.maxBattles);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Max Battles";}
         Control.event("auto-max-session","Started; "+AutoMaxPreferences.tierSummary(value.tierMask)+(value.bosses.isEmpty()?"":"; bosses "+value.bosses)
             +"; min trainers "+value.minPlayers+(value.station?"; stationing":"")+(value.collect?"; collecting Max Particles":""));
@@ -89,7 +90,9 @@ public final class AutoMax {
                         throw new IllegalArgumentException("Invalid travel");
                 }
                 message=event.optString("message",message);
+                int previousCount=completed;
                 completed=Math.min(session.maxBattles,Math.max(completed,event.optInt("completed",completed)));
+                DailyLimits.completed(2,completed-previousCount);
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
                 // Never keep walking once a Power Spot is opened, whatever the travel state.
                 if("opening".equals(phase)||"joining".equals(phase)||"lobby".equals(phase)||"battle".equals(phase)||"catching".equals(phase)){

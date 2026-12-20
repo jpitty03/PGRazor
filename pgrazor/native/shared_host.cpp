@@ -65,7 +65,7 @@ uint64_t transport_sequence=0,transport_generation=0;
 bool transport_keep_valid=true;
 std::array<PgrSharedHostEvent,256> events{};
 size_t event_head=0,event_count=0;
-std::array<uint64_t,64> external_tokens{};
+std::array<uint64_t,64> external_tokens{},external_caught_ids{};
 std::array<PgrTransferExecEvent,128> external_events{};
 size_t external_head=0,external_count=0;
 bool external_submitting=false;
@@ -392,9 +392,22 @@ int install_hooks(){
 }
 struct Root {void *value=nullptr;explicit Root(void *object):value(hold(object)){}~Root(){free_root(value);}void *get()const{return target(value);}};
 void *invoke(const void *method,void *receiver,void **args,bool *ok){void *exception=nullptr;void *result=reinterpret_cast<void *(*)(const void*,void*,void**,void**)>(cfg.runtime_invoke)(method,receiver,args,&exception);*ok=exception==nullptr;return result;}
+// Report only the exact catch associated with this transfer, never the GUI slot.
+void catch_outcome(uint64_t id,const char *state){
+ if(!id||!(cfg.transport_flags&1))return;
+ char detail[80];
+ int n=std::snprintf(detail,sizeof(detail),"{\"id\":\"%llu\",\"state\":\"%s\"}",(unsigned long long)id,state);
+ PgrRuntimeTransportString fields[]={{"aod-transfer",12},{detail,uint32_t(n)}};
+ transport->emit(19,nullptr,0,fields,2);
+}
+void transfer_outcome(uint64_t id,const PgrTransferExecEvent &e){
+ catch_outcome(id,e.kind==PGR_TX_EVENT_REQUEST?"pending":
+     e.kind==PGR_TX_EVENT_COMPLETE&&(e.aux&1)?"transferred":"unconfirmed");
+}
 void transfer_drain(){if(!(capabilities&PGR_SHH_TRANSFER))return;PgrTransferExecEvent e{};while(tx->next_event(&e)==1){
  auto external=std::find(external_tokens.begin(),external_tokens.end(),e.token);
  if(e.token&&external!=external_tokens.end()){
+  transfer_outcome(external_caught_ids[external-external_tokens.begin()],e);
   if(e.kind!=PGR_TX_EVENT_REQUEST)*external=0;
   if(pgr_evolve_transfer_event(&e)||pgr_hatch_transfer_event(&e))continue;
   if(external_count==external_events.size()){fault(-30);return;}
@@ -402,6 +415,7 @@ void transfer_drain(){if(!(capabilities&PGR_SHH_TRANSFER))return;PgrTransferExec
   continue;
  }
  Record *matched=nullptr;for(auto &r:records)if(r.slot&&r.transfer_token==e.token){matched=&r;break;}
+ if(matched)transfer_outcome(matched->id,e);
  if(matched&&e.kind!=PGR_TX_EVENT_REQUEST){matched->transfer_complete=e.kind==PGR_TX_EVENT_COMPLETE&&(e.aux&1);matched->transfer_failed=!matched->transfer_complete;uint64_t slot=0;sh->transfer_resolve(matched->key,tid(),&slot);}
  emit(e.kind==PGR_TX_EVENT_REQUEST?5:6,matched?matched->slot:0,e.kind,uint32_t(e.aux));}}
 int transfer_ready(){return ready&&!stopping&&!failed&&(capabilities&PGR_SHH_TRANSFER)?1:0;}
@@ -419,6 +433,7 @@ int external_submit(const PgrTransferExecRequest *input,uint64_t *token){
  if(transfer_policy->decide(&request.input)!=0)return 0;
  external_submitting=true;
  struct Clear {~Clear(){external_submitting=false;}} clear;
+ external_caught_ids[slot-external_tokens.begin()]=request.captured_id;
  int rc=0;try{rc=tx->submit(&request,token);}catch(...){if(*token)*slot=*token;transfer_drain();throw;}
  if(*token)*slot=*token;
  transfer_drain();return rc;
@@ -437,7 +452,7 @@ bool transfer(Record &r,bool direct=false){auto g=gate();if(!(capabilities&PGR_S
  Root pokemon(found);if(!exact(pokemon.get(),k(OC_PK))||field<uint64_t>(pokemon.get(),h(H_DET_ID))!=r.id)return false;
  if(pgr_catch_record_pokemon)pgr_catch_record_pokemon(r.id,pokemon.get());
  const int32_t species=field<int32_t>(pokemon.get(),h(H_TR_SPECIES));
- if(g.flags&PGR_SHH_KEEP_ALL||std::find(g.ids.begin(),g.ids.begin()+g.count,species)!=g.ids.begin()+g.count){emit(7,r.slot,(g.flags&PGR_SHH_KEEP_ALL)?1:4);return false;}
+ if(g.flags&PGR_SHH_KEEP_ALL||std::find(g.ids.begin(),g.ids.begin()+g.count,species)!=g.ids.begin()+g.count){catch_outcome(r.id,"kept");emit(7,r.slot,(g.flags&PGR_SHH_KEEP_ALL)?1:4);return false;}
  Root gm(field<void*>(target(r.state),h(H_TR_GM)));if(!gm.value)return false;
  PgrTransferFactsRequest req{1,sizeof(req),tid(),g.remaining,r.id,pokemon.get(),gm.get(),g.protect,0};PgrTransferFactsOut facts{};
  if(tf->inspect(&req,&facts)!=1||facts.species!=species)return false;
@@ -447,19 +462,19 @@ bool transfer(Record &r,bool direct=false){auto g=gate();if(!(capabilities&PGR_S
  if(!current(r.epoch))return false;
  PgrTransferExecRequest request{1,sizeof(request),r.id,r.epoch,tid(),bag.get(),pokemon.get(),{}};
  request.input={1,sizeof(PgrTransferInput),facts.attack,facts.defense,facts.stamina,facts.species,g.protect,facts.known,facts.flags,uint32_t((g.flags&PGR_SHH_KEEP_ALL)!=0),g.count,g.keep_iv,g.ids.data()};
- const int policy=transfer_policy->decide(&request.input);if(policy){emit(7,r.slot,policy);return false;}
+ const int policy=transfer_policy->decide(&request.input);if(policy){catch_outcome(r.id,"kept");emit(7,r.slot,policy);return false;}
  // The keep-level, then PvP keep, run only when every other rule would transfer.
  if(pgr_level_keep){char level[48];if(pgr_level_keep(pokemon.get(),g.keep_iv,facts.species,tid(),level,sizeof(level))>0){
-  emit(7,r.slot,24);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",level);publish(56,message);return false;}}
+  catch_outcome(r.id,"kept");emit(7,r.slot,24);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",level);publish(56,message);return false;}}
  if(pgr_pvp_keep){char pvp[96];if(pgr_pvp_keep(pokemon.get(),facts.attack,facts.defense,facts.stamina,facts.species,tid(),pvp,sizeof(pvp))>0){
-  emit(7,r.slot,18);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",pvp);publish(56,message);return false;}}
+  catch_outcome(r.id,"kept");emit(7,r.slot,18);char message[128];std::snprintf(message,sizeof(message),"Kept: %s",pvp);publish(56,message);return false;}}
  const int evolve=pgr_evolve_transfer_offer(&request,true);
  if(evolve!=0){r.evolve_queued=evolve==1;return false;}
  if(r.slot)sh->transfer_bind(r.slot,r.key,tid());
  // No tick/event drain can reenter this owner while submit calls managed code.
  // The compiled observer can synchronously enqueue COMPLETE; correlate before draining.
  const int result=tx->submit(&request,&r.transfer_token);
- if(result!=1&&!r.transfer_token){if(r.slot){uint64_t slot=0;sh->transfer_resolve(r.key,tid(),&slot);}r.transfer_failed=true;emit(7,r.slot,17);}
+ if(result!=1&&!r.transfer_token){if(r.slot){uint64_t slot=0;sh->transfer_resolve(r.key,tid(),&slot);}r.transfer_failed=true;catch_outcome(r.id,"unconfirmed");emit(7,r.slot,17);}
  transfer_drain();return result==1&&!r.transfer_complete&&!r.transfer_failed&&!(g.flags&PGR_SHH_DISMISS);
 }
 // Present was observed and the armed bridge awaits its ShowPokemonInfo; recovery would

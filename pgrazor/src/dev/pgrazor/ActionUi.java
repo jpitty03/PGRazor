@@ -141,10 +141,8 @@ public final class ActionUi {
         captionText(ui,panel,"Priority · tap ↑ to move an activity earlier. Unavailable activities are skipped for the rest of this cycle.");
         for(int k=0;k<p.order.length;k++){
             int pos=k,kind=p.order[k],i=Integer.numberOfTrailingZeros(kind);
-            if(kind==8)actionButton(panel,"Gym defenders · "+p.defenderTarget+" · 50 coins/day").setOnClickListener(v->AutomationManager.conditions(a,3,redraw));
             LinearLayout row=new LinearLayout(ui);panel.addView(row);
             CheckBox box=new CheckBox(ui);box.setText(SpinCooldownCoordinator.kindLabel(kind));
-            if(kind==8&&p.defenderGoal>0){box.setEnabled(false);box.setText("Auto Gym · managed by defender goal");}
             box.setChecked((p.travelActivityMask()&kind)!=0);row.addView(box,new LinearLayout.LayoutParams(0,-2,1));
             box.setOnCheckedChangeListener((v,on)->{edit(q->{switch(kind){
                 case 1:q.autoRaid=on;break;case 2:q.autoRocket=on;break;case 4:q.autoMax=on;break;
@@ -154,16 +152,29 @@ public final class ActionUi {
             up.setContentDescription("Move "+box.getText()+" up");
             up.setOnClickListener(v->{edit(q->{q.order[pos]=q.order[pos-1];q.order[pos-1]=kind;});redraw.run();});
             if(!box.isChecked())continue;
-            actionButton(panel,AutomationManager.conditionLabel(p.rules[i])).setOnClickListener(v->AutomationManager.conditions(a,i,redraw));
+            String summary=AutomationManager.conditionLabel(p.rules[i]);
+            if(kind==8)summary="Defenders & triggers · "+(p.defenderGoal>0?"Target "+p.defenderGoal:"Maintenance off")
+                +(p.skipGymAtCoinCap?" · Skip at 50 coins":" · Coin check off")+"\n"+summary;
+            actionButton(panel,summary).setOnClickListener(v->AutomationManager.conditions(a,i,redraw));
             String unit=kind==32&&p.autoWalkMode==0?"POIs":kind==8?"whole gyms":kind==16?"routes":"runs";
             if((kind&11)!=0){
-                CheckBox total=AutomationManager.check(panel,"Total for session",(p.sessionMask&kind)!=0);
-                total.setOnCheckedChangeListener((v,on)->{edit(q->q.sessionMask=on?q.sessionMask|kind:q.sessionMask&~kind);redraw.run();});
-            }
-            if(kind!=64)actionButton(panel,unit+((p.sessionMask&kind)!=0?" per session · ":" per cycle · ")+p.limits[i]).setOnClickListener(v->{
+                String scope=(p.sessionMask&kind)!=0?" total until Stop":" each cycle";
+                actionButton(panel,"Limit · "+p.limits[i]+" "+unit+scope)
+                    .setOnClickListener(v->limitDialog(a,kind,i,unit,redraw));
+            }else if(kind==16){
+                actionButton(panel,"Configure In-game Routes · "+p.limits[i]+" per cycle")
+                    .setOnClickListener(v->GameRoutesDialog.configure(a,p.limits[i],count->{
+                        edit(q->q.limits[i]=count);redraw.run();
+                    }));
+            }else if(kind!=64)actionButton(panel,unit+" per cycle · "+p.limits[i]).setOnClickListener(v->{
                 if(kind==32&&p.autoWalkMode==SpinCooldownPreferences.WALK_NEARBY)showNearbyWalkCount(a,redraw);
                 else promptInt(a,box.getText()+" · "+unit,p.limits[i],(q,n)->q.limits[i]=n,redraw);
             });
+            if(i<4){
+                Button daily=actionButton(panel,"");
+                daily.setTag("daily-limit-"+i);
+                dailyButton(daily,i);
+            }
             if(kind!=16)actionButton(panel,kind==32?(p.autoWalkMode==0?"Nearby POIs":"GPX · "+p.autoWalkRouteName):"Configure "+box.getText()).setOnClickListener(v->{
                 switch(kind){case 1:AutoRaidDialog.show(a);break;case 2:AutoRocketDialog.show(a);break;
                 case 4:AutoMaxDialog.show(a);break;case 8:AutoGymDialog.show(a);break;
@@ -370,6 +381,61 @@ public final class ActionUi {
                 picker.setOnShowListener(x -> Theme.chrome(picker));
                 picker.show();
             });
+        });
+    }
+
+    static void dailyButton(TextView button,int index){
+        dailyLabel(button,index);
+        button.setOnClickListener(v->{
+            Context ui=button.getContext();
+            LinearLayout body=AutomationManager.column(ui);
+            int pad=Theme.dp(ui,18);body.setPadding(pad,0,pad,pad);
+            String unit=new String[]{"raids","Rocket battles","Max Battles","gyms taken down"}[index];
+            EditText input=AutomationManager.number(body,"Maximum per day (0 = unlimited)",DailyLimits.limit(index));
+            AutomationManager.label(body,DailyLimits.used(index)+" "+unit+" completed today. Shared across presets and standalone runs on this profile. Resets at midnight on this phone.");
+            AlertDialog dialog=new AlertDialog.Builder(ui).setTitle(SpinCooldownCoordinator.kindLabel(1<<index))
+                .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null).show();
+            dialog.getButton(-1).setOnClickListener(save->{
+                try{
+                    int n=Integer.parseInt(input.getText().toString().trim());
+                    if(n<0||n>100000)throw new IllegalArgumentException();
+                    if(DailyLimits.store==null){input.setError("Profile storage unavailable");return;}
+                    DailyLimits.store.setLimit(DailyLimits.KEYS[index],n);
+                    dailyLabel(button,index);dialog.dismiss();
+                }catch(IllegalArgumentException invalid){input.setError("Enter 0–100000");}
+            });
+        });
+    }
+    static void dailyLabel(TextView button,int index){
+        int limit=DailyLimits.limit(index);
+        String text="Maximum per day · "+(limit==0?"Unlimited":DailyLimits.used(index)+" / "+limit+" used");
+        if(!text.contentEquals(button.getText()))button.setText(text);
+    }
+
+    private static void limitDialog(Activity a,int kind,int index,String unit,Runnable redraw){
+        Context ui=Theme.wrap(a);
+        SpinCooldownPreferences p=SpinCooldownController.draft();
+        LinearLayout body=AutomationManager.column(ui);
+        int pad=Theme.dp(ui,18);body.setPadding(pad,0,pad,pad);
+        EditText count=AutomationManager.number(body,"Maximum "+unit,p.limits[index]);
+        android.widget.RadioGroup choices=new android.widget.RadioGroup(ui);
+        body.addView(choices);
+        for(String title:new String[]{"Each cycle","Entire session"}){
+            android.widget.RadioButton option=new android.widget.RadioButton(ui);
+            option.setId(View.generateViewId());option.setText(title);choices.addView(option);
+        }
+        int session=choices.getChildAt(1).getId();
+        choices.check((p.sessionMask&kind)!=0?session:choices.getChildAt(0).getId());
+        AutomationManager.label(body,"A cycle is one pass through the activity list. A session lasts from Start to Stop. With a limit of 3 over 2 cycles, choose Each cycle for up to 6 or Entire session for up to 3.");
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle(SpinCooldownCoordinator.kindLabel(kind)+" limit")
+            .setView(body).setNegativeButton("Cancel",null).setPositiveButton("Save",null).show();
+        dialog.getButton(-1).setOnClickListener(v->{
+            try{
+                int n=Integer.parseInt(count.getText().toString().trim());
+                if(n<1||n>100000)throw new IllegalArgumentException();
+                edit(q->{q.limits[index]=n;q.sessionMask=choices.getCheckedRadioButtonId()==session?q.sessionMask|kind:q.sessionMask&~kind;});
+                dialog.dismiss();redraw.run();
+            }catch(IllegalArgumentException invalid){count.setError("Enter 1–100000");}
         });
     }
 

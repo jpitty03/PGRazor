@@ -24,6 +24,7 @@ class AutoRaidControllerJavaTests(unittest.TestCase):
         stub_sources = sorted(STUB_ROOT.rglob("*.java"))
         self.assertTrue(stub_sources, "auto_raid_stubs contains no stub sources")
         real_sources = [
+            ROOT / "src/dev/pgrazor/DailyLimits.java",
             ROOT / "src/dev/pgrazor/AutoRaid.java",
             ROOT / "src/dev/pgrazor/AutoRaidPreferences.java",
             ROOT / "src/dev/pgrazor/MotionEngine.java",

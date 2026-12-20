@@ -4,6 +4,19 @@
 #include <initializer_list>
 using namespace pgr_auto_boost;
 int main(){
+ constexpr int64_t now=1800000000000LL;
+ assert(remaining_seconds(now+61500,now)==62);
+ assert(remaining_seconds(now/1000+120,now)==120);
+ assert(remaining_seconds((now+45000)*1000,now)==45);
+ assert(remaining_seconds(621355968000000000LL+(now+90000)*10000,now)==90);
+ assert(remaining_seconds(now-1,now)==-1);
+
+ const Config dash=parse("B4|4|123456789|B3|30|2|30|1|60|1");
+ assert(dash.valid&&dash.dashboard&&dash.request==4&&dash.serial==123456789&&dash.incense&&dash.reserve[0]==2);
+ assert(parse("B4|0|0|B1|0|0").dashboard);
+ assert(!parse("B4|5|12|B1|0|0").valid);
+ assert(!parse("B4|1|0|B1|0|0").valid);
+ assert(!parse("B4|1|1|B1|0|2").valid);
  const Config three=parse("B3|30|1|30|2|60|4");
  assert(three.valid&&three.incense&&three.reserve[2]==4&&three.interval[2]==60);
  assert(!parse("B3|30|1|30|2|60|-1").valid);

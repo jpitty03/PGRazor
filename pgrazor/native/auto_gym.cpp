@@ -1,3 +1,4 @@
+#include "today_cards.h"
 #include "auto_gym.h"
 #include "auto_gym_policy.h"
 #include "gym_automation.h"
@@ -433,7 +434,6 @@ std::set<std::string> read_defending(int &scanned,std::string *roster=nullptr,co
 }
 // The Today cards are transient. Only associate numbers under the same card,
 // never a wallet balance or a clock elsewhere in the scene.
-struct TodayLabel {std::string value;std::vector<int> parents;};
 int today_cards(void *k,std::string &timers){
  Root arr=list_of(k);
  size_t n=array_length(arr.get());
@@ -451,7 +451,7 @@ int today_cards(void *k,std::string &timers){
   else if(s.size()>14||s.find_first_not_of("0123456789:")!=std::string::npos)continue;
   labels.push_back({s,{int(i)}});
  }
- if(earned<0||coins<0)return -1;
+ if(gyms<0&&(earned<0||coins<0))return -1;
  for(auto &l:labels){
   Root node(call(element(arr.get(),size_t(l.parents.front())),"get_transform"));
   l.parents.clear();
@@ -460,30 +460,7 @@ int today_cards(void *k,std::string &timers){
    node=Root(call(node.get(),"get_parent"));
   }
  }
- auto under=[](const TodayLabel &l,int id){
-  return std::find(l.parents.begin(),l.parents.end(),id)!=l.parents.end();
- };
- int amount=-1;
- for(int id:labels[earned].parents){
-  if(gyms>=0&&under(labels[gyms],id))break;
-  if(!under(labels[coins],id))continue;
-  for(auto &l:labels)if(under(l,id)&&l.value.size()<=2&&l.value.find(':')==std::string::npos){
-   if(amount>=0)return -1;
-   amount=std::atoi(l.value.c_str());
-  }
-  break;
- }
- if(amount<0||amount>50)return -1;
- if(gyms<0)return amount;
- for(int id:labels[gyms].parents){
-  if(under(labels[earned],id))break;
-  for(auto &l:labels)if(under(l,id)&&l.value.find(':')!=std::string::npos){
-   if(!timers.empty())timers+=",";
-   timers+=l.value;
-  }
-  if(!timers.empty())break;
- }
- return amount;
+ return today_values(labels,earned,coins,gyms,timers);
 }
 void observe_today(int64_t now){
  static int64_t next_read=0,next_bag=0;
@@ -491,9 +468,11 @@ void observe_today(int64_t now){
  if(now<next_read)return;
  next_read=now+500;
  char config[80]{};uint32_t n=0;
- if(transport()->get_string(32,config,sizeof(config),&n)||n<3||(std::memcmp(config,"P4|",3)&&(std::memcmp(config,"D1|",3)&&std::memcmp(config,"D2|",3)))){today=TodayRefresh{};return;}
+ if(transport()->get_string(32,config,sizeof(config),&n)||n<3){today=TodayRefresh{};return;}
+ const bool visibleOnly=!std::memcmp(config,"P1|",3)||!std::memcmp(config,"P3|",3);
+ if(!visibleOnly&&(std::memcmp(config,"P4|",3)&&(std::memcmp(config,"D1|",3)&&std::memcmp(config,"D2|",3)))){today=TodayRefresh{};return;}
  if(!md)return;
- // The AOD-only observer has no visible Research cards to search.
+ // In passive mode, only look for visible Today cards on a scheduled read.
  const bool passive=config[0]=='D';
  if(passive&&now<next_bag&&now<today.next&&!today.request)return;
  if(session.active){
@@ -502,25 +481,36 @@ void observe_today(int64_t now){
  next_read=now+1600;
  if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
  TodayData data;bool direct=false;
- try{direct=refresh_today(now,data);}catch(const Failure&){today.request=Root();}
+ if(visibleOnly)today=TodayRefresh{};
+ else try{direct=refresh_today(now,data);}catch(const Failure&){today.request=Root();}
  if(!today.request)today.service=Root();
  source^=1;
  std::string timers;
  int amount=direct?data.coins:-1;
  if(direct)timers=data.timers;
- else if(!passive)try{
+ else if(!passive||now>=next_bag)try{
   void *k=source?cls_or_null("TMPro","TMP_Text"):cls_or_null("UnityEngine.UI","Text");
   if(!session.active&&k)amount=today_cards(k,timers);
  }catch(const Failure&){}
+ if(visibleOnly||(!direct&&!data.gyms&&amount<0&&!timers.empty())){
+  // Keep partial card reads separate from inventory and deployment decisions.
+  if(amount>=0||!timers.empty())
+   emit("{\"phase\":\"today-goal\",\"bagRead\":0,\"coins\":"+std::to_string(amount)+",\"todayTimers\":"+quote(timers)+"}");
+  return;
+ }
  if(amount<0&&!data.gyms&&now<next_bag)return;
  int scanned=0;
- std::string roster,names;auto forts=read_defending(scanned,&roster,data.gyms?&data:nullptr,&names);
+ std::string roster,names;
+ std::set<std::string> forts;
+ // A valid Today result must survive an unavailable or still-loading inventory.
+ try{forts=read_defending(scanned,&roster,data.gyms?&data:nullptr,&names);}
+ catch(const Failure&){scanned=0;roster.clear();names.clear();}
  if(forts.empty()&&data.gyms&&!data.order.empty())today.next=now+90000;
- if(!scanned)return;
- next_bag=now+30000;
+ if(!scanned&&amount<0&&!data.gyms)return;
+ next_bag=now+(scanned?30000:5000);
  std::string ids;
  for(auto &id:forts){if(!ids.empty())ids+=",";ids+=id;}
- emit("{\"phase\":\"today-goal\",\"direct\":"+std::to_string(direct?1:0)+",\"todaySpecies\":"+quote(names)+",\"todayTimers\":"+quote(data.gyms?data.timers:"")+",\"roster\":"+quote(roster)+",\"ids\":"+quote(ids)+",\"coins\":"+std::to_string(amount)+",\"timers\":"+quote(timers)+"}");
+ emit("{\"phase\":\"today-goal\",\"bagRead\":"+std::to_string(scanned>0)+",\"gymsRead\":"+std::to_string(data.gyms)+",\"direct\":"+std::to_string(direct?1:0)+",\"todaySpecies\":"+quote(names)+",\"todayTimers\":"+quote(data.gyms?data.timers:timers)+",\"roster\":"+quote(roster)+",\"ids\":"+quote(ids)+",\"coins\":"+std::to_string(amount)+",\"timers\":"+quote(timers)+"}");
 }
 bool step_defenders(int64_t now){
  if(defenders.failures>=2)return false;

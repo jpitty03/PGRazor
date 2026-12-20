@@ -909,7 +909,12 @@ public final class Control {
     public static void setAutoLuckyEgg(boolean on){autoLuckyEgg=on;saveSettings();event("auto-lucky-egg",on?"ON":"OFF");}
     public static boolean autoStarPiece(){return autoStarPiece;}
     public static void setAutoStarPiece(boolean on){autoStarPiece=on;saveSettings();event("auto-star-piece",on?"ON":"OFF");}
+    static final AodBoosts aodBoosts=new AodBoosts();
     public static String autoBoostConfig(){
+        String base=scheduledBoostConfig();
+        return screenBlankActive()?aodBoosts.config(base,SystemClock.elapsedRealtime()):base;
+    }
+    private static String scheduledBoostConfig(){
         if(SpinCooldownCoordinator.resting()||SpinCooldownCoordinator.paused)return "B1|0|0";
         SpinCooldownPreferences p=SpinCooldownController.preferences();
         if(p.mode>=0&&SpinCooldownController.managing()){
@@ -2042,6 +2047,10 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
+        if("aod-boosts".equals(kind)){
+            if(screenBlankActive()&&detail!=null)aodBoosts.accept(detail,SystemClock.elapsedRealtime());
+            return;
+        }
         if(kind!=null&&(kind.startsWith("battle-")||kind.startsWith("rocket-")||kind.startsWith("auto-")||"aod-battle".equals(kind))){
             battleFeed.accept(kind,detail,SystemClock.elapsedRealtime());
             if("aod-battle".equals(kind))return;
@@ -2049,6 +2058,11 @@ public final class Control {
         if("spin-range-refused".equals(kind)){SpinCooldownController.noteInRangeRefusal(detail);return;}
         if("manager-bag".equals(kind)){bagInfo=detail;bagSeen=SystemClock.elapsedRealtime();return;}
         if("bag-priority".equals(kind)){BagCatchWalk.observe(detail);return;}
+        if("aod-transfer".equals(kind)){
+            if(screenBlankActive&&detail!=null)aodCatches.transfer(kind,detail);
+            return;
+        }
+        if(screenBlankActive&&detail!=null&&kind!=null&&kind.startsWith("transfer-"))aodCatches.transfer(kind,detail);
         if("catch-record".equals(kind)){
             if(screenBlankActive)aodCatches.add(detail,SystemClock.elapsedRealtime());
             Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon

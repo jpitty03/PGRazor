@@ -414,6 +414,30 @@ public final class AutoRaidControllerTest {
         testReplacedRoute();
         testCooldownAndManualTeleport();
         testInvalidTravelDoesNotConsumeSerial();
+        setup();
+        final java.util.Map<String,Long> records=new java.util.HashMap<>();
+        DailyLimits.store=new DailyLimits.Store(){
+            public int limit(String key){return key.equals("raids")?3:0;}
+            public void setLimit(String key,int value){}
+            public long tally(String key){return records.getOrDefault(key,0L);}
+            public void record(String key,long value){records.put(key,value);}
+        };
+        AutoRaidPreferences many=prefs();
+        many.maxRaids=7;
+        AutoRaid.start(many);
+        require(AutoRaid.status().contains("0/3 raids"),"daily cap applies to standalone");
+        long session=Long.parseLong(config()[1]);
+        AutoRaid.publish(phaseEvent(session,"running",2,"two"));
+        AutoRaid.publish(phaseEvent(session,"done",2,"two"));
+        require(DailyLimits.used(0)==2,"repeat event counted once");
+        AutoRaid.reset();
+        AutoRaid.start(many,false);
+        require(AutoRaid.status().contains("0/1 raids"),"only one left across sessions");
+        AutoRaid.publish(phaseEvent(Long.parseLong(config()[1]),"done",1,"one"));
+        requireThrows(()->AutoRaid.start(many),"Maximum per day","daily limit enforced");
+        require(DailyLimits.blocked(15)==1,"other activities remain available");
+        require(DailyLimits.used(records.get("raids"),DailyLimits.day(java.util.Calendar.getInstance())+1)==0,"new day resets");
+        DailyLimits.store=null;
         System.out.println("PASS AutoRaid: " + checks + " checks");
     }
 }

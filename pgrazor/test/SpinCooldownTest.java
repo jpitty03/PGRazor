@@ -116,7 +116,9 @@ public final class SpinCooldownTest {
         SpinCooldownPreferences goals=new SpinCooldownPreferences();
         goals.autoGym=goals.autoRaid=true;
         check(goals.defenderTarget==5,"default defender target");goals.defenderTarget=goals.defenderGoal=7;check(goals.skipGymAtCoinCap,"coin cap default");goals.skipGymAtCoinCap=false;
-        check(goals.travelActivityMask()==1,"defender goal replaces cycle gyms");
+        check(goals.travelActivityMask()==9,"defender target keeps scheduled gyms");
+        goals.autoGym=false;
+        check(goals.travelActivityMask()==1,"Auto Gym controls scheduled gyms");
         int[] completed=new int[7];completed[0]=goals.limits[0];goals.cycles=0;
         check(goals.next(completed,1,new long[65],100)==0,"session raids stop repeating");
         goals.sessionMask=0;

@@ -44,6 +44,7 @@ public final class AutoRocket {
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         AutoRocketPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
+        copy.maxBattles=DailyLimits.capped(1,copy.maxBattles);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Team GO Rocket stops";}
         Control.event("auto-rocket-session","Started; "+AutoRocketPreferences.TARGET_LABELS[value.targets]+", "+(value.useTransferRules?"transfer rules":"keep all"));
     }
@@ -85,7 +86,9 @@ public final class AutoRocket {
                         throw new IllegalArgumentException("Invalid travel");
                 }
                 message=event.optString("message",message);
+                int previousCount=completed;
                 completed=Math.min(session.maxBattles,Math.max(completed,event.optInt("completed",completed)));
+                DailyLimits.completed(1,completed-previousCount);
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
                 // Never keep walking once a battle is under way, whatever the travel state.
                 if("opening".equals(phase)||"challenge".equals(phase)||"party".equals(phase)||"battle".equals(phase)||"catching".equals(phase)){

@@ -1603,7 +1603,7 @@ void catch_record_queue(void* response,const std::string& kind,void* target=null
     catch_records.push_back(std::move(pending));
 }
 
-bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind,uint64_t encounter_id,bool placed,double lat,double lon){
+bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind,uint64_t encounter_id,bool placed,double lat,double lon,uint64_t caught_id=0){
     if(!pk)return false;
     auto i32=[&](const char* getter){return unbox_val<int32_t>(call_obj(pk,getter));};
     const int dex=i32("get_PokemonId"),cp=i32("get_Cp");
@@ -1619,14 +1619,16 @@ bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind
         form=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Form"));
         costume=read_field_val<int32_t>(display.get(),find_field_by_name_checked(dk,"Costume"));
     }
+    char caught_part[48]="";
+    if(caught_id)std::snprintf(caught_part,sizeof(caught_part),",\"caughtId\":\"%llu\"",static_cast<unsigned long long>(caught_id));
     char eid_part[48]="";
     if(encounter_id)std::snprintf(eid_part,sizeof(eid_part),",\"eid\":\"%llu\"",static_cast<unsigned long long>(encounter_id));
     char place[80]="";
     if(placed&&std::isfinite(lat)&&std::isfinite(lon)&&std::fabs(lat)<=90&&std::fabs(lon)<=180&&!(lat==0&&lon==0))
         std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
     char json[480];
-    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s%s}",
-        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),eid_part,place);
+    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s%s%s}",
+        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),eid_part,place,caught_part);
     auto tr=transport();if(!tr||!tr->emit)return false;
     PgrRuntimeTransportString strings[]={{event_kind,uint32_t(std::strlen(event_kind))},{json,uint32_t(std::strlen(json))}};
     tr->emit(19,nullptr,0,strings,2);
@@ -1637,7 +1639,7 @@ bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind
 void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
     if(!pk||!id||catch_record_was_sent(id))return;
     catch_record_sent[catch_record_next]=id;catch_record_next=(catch_record_next+1)%64;
-    emit_pokemon_record("catch-record",pk,p.kind,p.encounter_id,p.placed,p.lat,p.lon);
+    emit_pokemon_record("catch-record",pk,p.kind,p.encounter_id,p.placed,p.lat,p.lon,id);
 }
 
 // Extracts the confirmed PokemonProto from a map Pokemon's stored *EncounterOutProto (never preview data).

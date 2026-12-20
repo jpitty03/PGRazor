@@ -50,6 +50,25 @@ public class BattleFeedTest {
         check(c.current(4010)==null);
         c.add("{\"dex\":2,\"iv\":[15,14,15]}",4100);
         c.reset();
-        check(c.current(4200)==null);
+        check(c.current(4200)==null&&c.size()==0);
+        c.transfer("aod-transfer","{\"id\":\"12\",\"state\":\"transferred\"}");
+        for(int id=10;id<=20;id++){
+            String data="{\"dex\":25,\"cp\":456,\"iv\":[15,13,14],\"caughtId\":\""+id+"\"}";
+            c.add(data,id);c.add(data,id);
+        }
+        check(c.size()==11&&c.current(20000)==null);
+        check(c.entry(2).status().equals("Transferred")&&c.entry(1).status().equals("Not transferred"));
+        c.transfer("transfer-kept","{\"id\":\"11\"}");
+        c.transfer("transfer-requested","{\"id\":\"10\"}");
+        check(c.entry(1).status().equals("Kept")&&c.entry(0).status().equals("Transfer pending"));
+        c.transfer("transfer-confirmed","{\"id\":\"10\"}");
+        c.transfer("transfer-error","{\"id\":\"10\"}");
+        check(c.entry(0).status().equals("Transferred"));
+        AodCatches restored=new AodCatches();
+        restored.restore(c.checkpoint());
+        check(restored.size()==11&&restored.entry(0).status().equals("Transferred"));
+        check(restored.entry(1).cp==456&&restored.entry(1).def==13&&restored.entry(1).percent().equals("93.3%"));
+        c.reset();check(c.size()==0);
+        System.out.println("AOD catch history passed");
     }
 }

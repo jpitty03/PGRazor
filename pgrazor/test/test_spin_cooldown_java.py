@@ -20,6 +20,8 @@ class SpinCooldownJavaTests(unittest.TestCase):
                 str(ROOT / 'src/dev/pgrazor/SpinCooldownState.java'),
                 str(ROOT / 'src/dev/pgrazor/DefenderGoal.java'),
                 str(ROOT / 'test/DefenderGoalTest.java'),
+                str(ROOT / 'src/dev/pgrazor/AodBoosts.java'),
+                str(ROOT / 'test/AodBoostsTest.java'),
                 str(ROOT / 'test/SpinCooldownTest.java'),
             ], capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
@@ -27,6 +29,8 @@ class SpinCooldownJavaTests(unittest.TestCase):
                                  capture_output=True, text=True, timeout=15)
             self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
             self.assertIn('SpinCooldown:', ran.stdout)
+            subprocess.run([str(runtime), '-ea', '-cp', directory, 'dev.pgrazor.AodBoostsTest'],
+                           check=True, timeout=15)
             subprocess.run([str(runtime), '-ea', '-cp', directory, 'dev.pgrazor.DefenderGoalTest'],
                            check=True, timeout=15)
 

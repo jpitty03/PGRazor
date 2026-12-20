@@ -134,8 +134,6 @@ public final class SpinCooldownCoordinator {
         for(int i=0;i<7;i++)if(done[i]>=p.limits[i])completed|=1<<i;
         int result=0;
         for(int i=0;i<7;i++)if(done[i]>0||p.eligible(i,(now-cycleStart)/1000,spins,caught,meters,minute,completed,cap,BagCatchWalk.full(),BagCatchWalk.low()))result|=1<<i;
-        if(p.autoGym&&p.skipGymAtCoinCap&&SpinCooldownController.managing()&&!AutoGym.coinAllowsGym(now))
-            result&=~ACT_GYM;
         return result;
     }
     private static boolean finished;
@@ -309,7 +307,7 @@ public final class SpinCooldownCoordinator {
         if(activeKind==ACT_WALK&&ownWalkToken!=0&&Control.engine.routeGeneration()!=ownWalkToken){
             pause();return;
         }
-        if(prefs.defenderGoal>0&&SpinCooldownController.managing()&&!manualJoystick&&!parking&&!resting()&&!walkingGifts&&
+        if(prefs.autoGym&&prefs.defenderGoal>0&&DailyLimits.blocked(ACT_GYM)==0&&SpinCooldownController.managing()&&!manualJoystick&&!parking&&!resting()&&!walkingGifts&&
             Control.engine.walking&&(activeKind==ACT_WALK||activeKind==NONE&&BagCatchWalk.ownsWalk())&&
             !preparingRoutes&&!preparingNearbyWalk&&!otherAutomationRunning(NONE)&&AutoGym.tryMaintain(prefs.defenderGoal,nowMono))return;
         if(walkingGifts&&!GiftBatchSettings.running()){
@@ -362,18 +360,33 @@ public final class SpinCooldownCoordinator {
             handleCooldownEnded();
             return;
         }
+        int capped=DailyLimits.blocked(prefs.travelActivityMask());
         if(!preparingRoutes&&!preparingNearbyWalk){
             readyMask=ready(prefs,nowMono,cooling);
+            if(prefs.autoGym&&prefs.skipGymAtCoinCap&&SpinCooldownController.managing()
+                    &&(skipped&ACT_GYM)==0&&done[3]<prefs.limits[3]&&AutoGym.coinGoalReached(nowMono)){
+                // With only gyms left to repeat, wait for the projection to change instead of looping empty cycles.
+                if((prefs.travelActivityMask()&~prefs.sessionMask)==ACT_GYM&&(prefs.cycles==0||cycle<prefs.cycles)){
+                    readyMask&=~ACT_GYM;
+                }else{
+                    skipped|=ACT_GYM;
+                    lastSkip="Auto Gym · 50 projected coins today";
+                    note(lastSkip);
+                }
+            }
+            for(int i=0;i<4;i++)if((capped&(1<<i))!=0&&done[i]<prefs.limits[i]){
+                lastSkip=kindLabel(1<<i)+" · Maximum per day reached";
+            }
             boolean dependencyChanged;
             do{
                 dependencyChanged=false;
-                for(int i=0;i<7;i++)if((prefs.travelActivityMask()&(1<<i))!=0&&(skipped&(1<<i))==0&&(prefs.rules[i][5]&skipped)!=0){
+                for(int i=0;i<7;i++)if((prefs.travelActivityMask()&(1<<i))!=0&&(skipped&(1<<i))==0&&(prefs.rules[i][5]&(skipped|capped))!=0){
                     int[] rule=prefs.rules[i];
                     if(rule[9]==0&&(rule[0]+rule[1]+rule[2]+rule[3]+rule[4]+rule[6]+rule[7]+rule[8])>0)continue;
                     skipped|=1<<i;dependencyChanged=true;lastSkip=kindLabel(1<<i)+" · prerequisite skipped";note(lastSkip);
                 }
             }while(dependencyChanged);
-            int pending=prefs.travelActivityMask()&~skipped;
+            int pending=prefs.travelActivityMask()&~(skipped|capped);
             for(int i=0;i<7;i++)if(done[i]>=prefs.limits[i])pending&=~(1<<i);
             if(pending!=0&&(pending&readyMask)==0){
                 awaiting=true;
@@ -392,10 +405,15 @@ public final class SpinCooldownCoordinator {
         if(Control.engine.walking){pause();return;}
         if(preparingRoutes){stepPrepareRoutes(prefs,nowMono);return;}
         if(preparingNearbyWalk){stepPrepareNearbyWalk(prefs,nowMono);return;}
-        int next=prefs.next(done,cycle,backoffUntilMono,nowMono,skipped|(127&~readyMask));
+        int next=prefs.next(done,cycle,backoffUntilMono,nowMono,skipped|capped|(127&~readyMask));
         if(next>0){
             waiting=parking=parked=false;
             startCandidate(next,prefs,nowMono);
+            return;
+        }
+        if(next==SpinCooldownPreferences.REPEAT&&(prefs.travelActivityMask()&~prefs.sessionMask&~capped)==0){
+            awaiting=true;
+            if(held){held=false;handleCooldownEnded();}
             return;
         }
         if(next==SpinCooldownPreferences.REPEAT){
@@ -412,7 +430,7 @@ public final class SpinCooldownCoordinator {
             return;
         }
         if(prefs.immediate){
-            int remaining=prefs.travelActivityMask()&~skipped;
+            int remaining=prefs.travelActivityMask()&~(skipped|capped);
             for(int i=0;i<done.length;i++)if(done[i]>=prefs.limits[i])remaining&=~(1<<i);
             if(remaining==0){
                 finished=true;

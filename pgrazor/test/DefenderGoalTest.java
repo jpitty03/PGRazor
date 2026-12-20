@@ -2,6 +2,12 @@ package dev.pgrazor;
 public class DefenderGoalTest {
     public static void main(String[] args){
         DefenderGoal d=new DefenderGoal();
+        assert !d.coinGoalReached("today",1);
+        d.observe("today","1",49,"0:09:59",1000,true);
+        assert !d.coinGoalReached("today",1000);
+        assert d.coinGoalReached("today",2000);
+        assert !d.coinGoalReached("tomorrow",2000);
+        d.clear();
         assert DefenderGoal.projected(25,new long[]{18000},0)==50;
         assert DefenderGoal.projected(0,new long[]{599,599},0)==0;
         assert DefenderGoal.projected(0,new long[]{600,600},0)==2;
@@ -65,6 +71,23 @@ public class DefenderGoalTest {
         assert d.count()==0;
         d.displayTimers("today","","",932000);
         assert d.display("today",932000).count==0;
+        d.observeCoins("partial",12);
+        assert d.display("partial",1000000).count==-1;
+        d.displayTimers("partial","00:20:00","25",1000000);
+        d.observeCoins("partial",13);
+        live=d.display("partial",1600000);
+        assert live.count==1&&live.species[0]==25&&live.durations[0].equals("00:30:00");
+        assert live.earned==13&&live.total==16;
+        assert d.needed("partial",5,1600000,false)==0;
+        assert d.display("partial",1630001).count==-1;
+        d.observeCoins("other",-1);
+        assert d.display("other",1600000).earned==-1;
+        d.observeCoins("scroll",21);
+        d.displayTimers("scroll","00:20:00,00:09:00","",2000000);
+        d.observe("scroll","a,b",-1,"",2001000);
+        live=d.display("scroll",2060000);
+        assert live.count==2&&live.earned==21&&live.total==24;
+        assert live.durations[0].equals("00:21:00")&&live.durations[1].equals("00:10:00");
         System.out.println("Defender goals passed");
     }
 }

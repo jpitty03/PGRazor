@@ -39,7 +39,7 @@ public final class LogActivity extends Activity {
         String saved=state==null?null:state.getString("exportFile");
         if(saved!=null)exportFile=new File(saved);
         if(getIntent().getBooleanExtra("settingsBackup",false)){
-            settingsBackup=new SettingsBackup(this);settingsBackup.show();return;
+            settingsBackup=new SettingsBackup(this,getIntent().getBooleanExtra("presetBackup",false));settingsBackup.show();return;
         }
         LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL); layout.setPadding(20,48,20,20);
         TextView heading = new TextView(this); heading.setText("PGRazor · current run"); heading.setTextSize(22); layout.addView(heading);

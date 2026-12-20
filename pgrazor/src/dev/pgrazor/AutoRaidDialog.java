@@ -49,6 +49,8 @@ public final class AutoRaidDialog {
         final TextView bosses = button(body, "");
         final TextView bossLimits = button(body, "");
         final TextView maxRaids = button(body, "");
+        final TextView dailyLimit=button(body,"");
+        ActionUi.dailyButton(dailyLimit,0);
         final TextView minPlayers = button(body, "");
         final TextView waitSeconds = button(body, "");
         final TextView travel = button(body, "");
@@ -78,7 +80,7 @@ public final class AutoRaidDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {tiers, bosses, bossLimits, maxRaids, minPlayers, waitSeconds, travel, distance, stopShiny, freePass, premiumPass, razzBerry, goldenRazzBerry};
+        final View[] config = {tiers, bosses, bossLimits, maxRaids, dailyLimit, minPlayers, waitSeconds, travel, distance, stopShiny, freePass, premiumPass, razzBerry, goldenRazzBerry};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoRaid.running() || multi.running();
@@ -89,7 +91,8 @@ public final class AutoRaidDialog {
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
             bossLimits.setText("Per-boss limits: " + (limited == 0 ? "None" : limited + " set"));
             bossLimits.setVisibility(draft.bosses.isEmpty() ? View.GONE : View.VISIBLE);
-            maxRaids.setText("Maximum raids: " + draft.maxRaids);
+            ActionUi.dailyLabel(dailyLimit,0);
+            maxRaids.setText("Maximum raids (standalone only): " + draft.maxRaids);
             minPlayers.setText("Minimum players in lobby: " + draft.minPlayers);
             waitSeconds.setText("Lobby wait: " + draft.waitSeconds + " s");
             travel.setText("Travel to raids: " + (draft.walk ? "Walk" : "Teleport"));

@@ -109,7 +109,12 @@ final class AutomationManager implements Runnable {
         new AlertDialog.Builder(ui).setTitle("Presets").setItems(actions,(d,i)->{
             String old=title();
             if(i==4){
-                ((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Automation Manager",encode()));
+                try{
+                    JSONObject copy=new JSONObject(encode());
+                    copy.put(PresetBackup.LAYOUT,SettingsBackup.dashboard(a).getInt(PresetBackup.LAYOUT,0));
+                    ((android.content.ClipboardManager)a.getSystemService(Context.CLIPBOARD_SERVICE))
+                        .setPrimaryClip(ClipData.newPlainText("Automation Manager",copy.toString()));
+                }catch(org.json.JSONException invalid){message("Cannot copy preset");return;}
                 message("Preset copied");return;
             }
             if((i==1||i==3)&&p.preset.isEmpty()){message("Save a named copy first");return;}
@@ -129,9 +134,15 @@ final class AutomationManager implements Runnable {
                 String n=name.getText().toString().trim();
                 if(n.isEmpty()||n.length()>48||saved.contains(n)||Arrays.asList(MODES).contains(n)){message("Choose a unique name");return;}
                 try{
-                    if(i==5)p=decode(json.getText().toString());
+                    int layout=-1;
+                    if(i==5){
+                        String raw=json.getText().toString();
+                        layout=PresetBackup.layout(new JSONObject(raw));
+                        p=decode(raw);
+                    }
                     if(p.mode<0)p.mode=1;
                     p.preset=n;save();if(i==1)saved.edit().remove(old).apply();
+                    if(layout>=0)SettingsBackup.dashboard(a).edit().putInt(PresetBackup.LAYOUT,layout).apply();
                 }catch(Exception e){message("Check the preset JSON");}
             }).show();
         }).show();
@@ -158,6 +169,10 @@ final class AutomationManager implements Runnable {
     public void run(){
         p=SpinCooldownController.draft();
         if(!drawn.equals(p.key())){drawn=p.key();draw();}
+        for(int i=0;i<4;i++){
+            TextView daily=root.findViewWithTag("daily-limit-"+i);
+            if(daily!=null)ActionUi.dailyLabel(daily,i);
+        }
         boolean armed=SpinCooldownController.managing();
         headline.setText(armed?SpinCooldownCoordinator.currentAction():p.walkPriority()?"Walk & catch  ·  "+p.walkShare+"% of active time":"Session overview");
         headline.setTextColor(Theme.accent());
@@ -165,7 +180,7 @@ final class AutomationManager implements Runnable {
         start.setTextColor(armed?Theme.danger():android.graphics.Color.WHITE);
         start.setText(armed?"Stop":"Start");pause.setEnabled(armed);pause.setText(SpinCooldownCoordinator.paused?"Resume":"Pause");
         skip.setEnabled(armed&&SpinCooldownCoordinator.busy());rest.setVisibility(SpinCooldownCoordinator.resting()?0:8);
-        live.setText((armed&&(p.defenderGoal>0||p.autoGym&&p.skipGymAtCoinCap)?AutoGym.goalStatus(p.defenderGoal)+"\n":"")+(armed?SpinCooldownCoordinator.details():"Ready · "+estimate())+
+        live.setText((armed&&(p.autoGym&&(p.defenderGoal>0||p.skipGymAtCoinCap))?AutoGym.goalStatus(p.defenderGoal)+"\n":"")+(armed?SpinCooldownCoordinator.details():"Ready · "+estimate())+
             "\n"+SpinCounter.details()+"\n"+SpinCooldownController.diagnostics());
     }
     String estimate(){
@@ -220,6 +235,12 @@ final class AutomationManager implements Runnable {
         ActionHelp.attach(a,heading,"Automation mode");
         Button mode=button(root,title()+"     ▾",this::choose);mode.setTextSize(18);
         button(root,"Manage presets",this::presets);
+        button(root,"Export / import presets",()->{
+            if(SpinCooldownController.managing()){message("Stop automation before transferring presets.");return;}
+            if(PgAssets.rooted())new SettingsBackup(a,true).show();
+            else a.startActivity(new android.content.Intent(a,LogActivity.class)
+                .putExtra("settingsBackup",true).putExtra("presetBackup",true));
+        });
         LinearLayout card=column(ui);
         int inset=Theme.dp(ui,14);
         card.setPadding(inset,inset,inset,inset);
@@ -270,17 +291,6 @@ final class AutomationManager implements Runnable {
         });
         label(bg,"Automatically taps one nearby Pokémon and catches others within 50 m of it.");
         check(bg,"Area Spin",p.areaSpin).setOnCheckedChangeListener((b,v)->{p.areaSpin=v;if(v)p.lanes|=2;save();});
-        LinearLayout gyms=section("Gym defenders");
-        flag(gyms,"Maintain defenders while walking",p.defenderGoal>0,v->{
-            p.defenderGoal=v?p.defenderTarget:0;
-            if(v)p.continuousWalk=true;
-        });
-        value(gyms,"Defender target (1–20)",p.defenderTarget,n->{
-            if(n<1||n>20)throw new IllegalArgumentException();
-            p.defenderTarget=n;if(p.defenderGoal>0)p.defenderGoal=n;
-        });
-        flag(gyms,"Skip gyms when daily coin goal is covered",p.skipGymAtCoinCap,v->p.skipGymAtCoinCap=v);
-        label(gyms,"Checks Research → Today every 10 minutes. Prefer open spots. Coin goal uses today’s earnings plus estimated defender coins (50 max).");
         LinearLayout walk=section("Walking & inventory");
         flag(walk,"Continuous AutoWalk between activities",p.continuousWalk,v->p.continuousWalk=v);
         button(walk,"Nearby POIs · "+(p.walkAll?"All":p.nearbyCount),()->ActionUi.showNearbyWalkCount(a,this::changed,false));
@@ -291,7 +301,7 @@ final class AutomationManager implements Runnable {
             for(int i=0;i<3;i++){int j=i;value(walk,"Reserve "+balls[i],p.reserve[i],v->p.reserve[j]=v);}
         }
         LinearLayout rules=section("Inventory responses");
-        label(rules,"Do nothing leaves the current task alone. Ball reserves and the spin limit still apply.");
+        label(rules,"Choose what automation does when storage fills up, balls run low or spins reach the limit. Tap a row to change it. “Do nothing” keeps the current task running. Reserves and spin limits still apply.");
         if(p.bag){
             response(rules,1,"Bag full","Prioritise catching");
             response(rules,2,"At ball reserves","Walk to refill");
@@ -338,8 +348,8 @@ final class AutomationManager implements Runnable {
         SpinCooldownPreferences q=SpinCooldownController.draft();int[] r=q.rules[index];
         CheckBox maintain=index==3?check(l,"Maintain defenders while walking",q.defenderGoal>0):null;
         EditText target=index==3?number(l,"Defender target (1–20)",q.defenderTarget):null;
-        CheckBox coinCap=index==3?check(l,"Skip gyms when daily coin goal is covered",q.skipGymAtCoinCap):null;
-        if(index==3)label(l,"Refresh Today every 10 minutes. With the coin goal checked, skip gyms once today's earned coins plus estimated defender coins reach 50. Cycle triggers below apply only when maintenance is off.");
+        CheckBox coinCap=index==3?check(l,"Skip Auto Gym at 50 projected PokéCoins today",q.skipGymAtCoinCap):null;
+        if(index==3)label(l,"Today’s earned coins + estimated coins from current defenders. At 50, skip scheduled gyms and defender maintenance. The defender target only affects placements while walking.");
         label(l,"Per cycle · leave all conditions off to start immediately. Zero disables a numeric condition.");
         String[] names={"Elapsed minutes","Successful spins","Pokémon caught","Metres walked"};
         EditText[] fields=new EditText[4];for(int j=0;j<4;j++)fields[j]=number(l,names[j],r[j]);

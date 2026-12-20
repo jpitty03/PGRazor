@@ -38,6 +38,8 @@ public final class AutoMaxDialog {
         final TextView tiers = button(body, "");
         final TextView bosses = button(body, "");
         final TextView maxBattles = button(body, "");
+        final TextView dailyLimit=button(body,"");
+        ActionUi.dailyButton(dailyLimit,2);
         final TextView minPlayers = button(body, "");
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
@@ -51,7 +53,7 @@ public final class AutoMaxDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {tiers, bosses, maxBattles, minPlayers, travel, distance, station, collect};
+        final View[] config = {tiers, bosses, maxBattles, dailyLimit, minPlayers, travel, distance, station, collect};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoMax.running() || multi.running();
@@ -59,7 +61,8 @@ public final class AutoMaxDialog {
             multi.refresh(running);
             tiers.setText("Battles: " + AutoMaxPreferences.tierSummary(draft.tierMask));
             bosses.setText("Bosses: " + bossSummary(draft.bosses, names[0]));
-            maxBattles.setText("Maximum battles: " + draft.maxBattles);
+            ActionUi.dailyLabel(dailyLimit,2);
+            maxBattles.setText("Maximum battles (standalone only): " + draft.maxBattles);
             minPlayers.setText("Minimum trainers: " + draft.minPlayers);
             travel.setText("Travel to Power Spots: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoMaxPreferences.distanceSummary(draft.maxDistanceKm));

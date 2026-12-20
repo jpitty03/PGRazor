@@ -47,6 +47,13 @@ final class AccountProfiles {
         StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskWrites();
         try {
             store=new AccountProfileStore(app.getFilesDir()); startupId=store.selected().id;
+            SharedPreferences daily=preferences(app,DailyLimits.SCOPE);
+            DailyLimits.store=new DailyLimits.Store(){
+                public int limit(String key){return daily.getInt(key,0);}
+                public long tally(String key){return daily.getLong(key+".used",0);}
+                public void record(String key,long value){daily.edit().putLong(key+".used",value).apply();}
+                public void setLimit(String key,int value){daily.edit().putInt(key,value).apply();}
+            };
             // A switch still queued here was never applied by the restart step. Counts only: no id or label.
             boolean unapplied=!store.pendingId().isEmpty();
             store.cancelPending();

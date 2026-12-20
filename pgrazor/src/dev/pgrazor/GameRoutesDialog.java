@@ -31,9 +31,15 @@ public final class GameRoutesDialog {
     private static final int DEFAULT_COMPLETIONS = GameRoutesController.DEFAULT_MAX_COMPLETIONS;
 
     public static AlertDialog show(Activity activity) {
+        return configure(activity,DEFAULT_COMPLETIONS,null);
+    }
+
+    interface SaveCount { void save(int count); }
+
+    static AlertDialog configure(Activity activity,int initial,SaveCount save) {
         if (activity.isFinishing() || activity.isDestroyed()) return null;
         // A run is already active: there is nothing to set up, so show its live details instead.
-        if (Control.gameRoutesRunning()) return GameRoutesDetailsDialog.show(activity);
+        if (save==null && Control.gameRoutesRunning()) return GameRoutesDetailsDialog.show(activity);
         Context ctx = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -51,11 +57,12 @@ public final class GameRoutesDialog {
         EditText countField = new EditText(ctx);
         countField.setInputType(InputType.TYPE_CLASS_NUMBER);
         countField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
-        countField.setText(String.valueOf(DEFAULT_COMPLETIONS));
+        countField.setText(String.valueOf(initial));
         countField.setSingleLine(true);
         countRow.addView(countField, new LinearLayout.LayoutParams(Theme.dp(ctx, 72), -2));
         layout.addView(countRow);
 
+        if(save!=null)layout.addView(label(ctx,"This limit resets each cycle. Saving does not start a walk.",13));
         TextView status = label(ctx, "Waiting for Route support…", 13);
         status.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         layout.addView(status);
@@ -64,14 +71,14 @@ public final class GameRoutesDialog {
         layout.addView(nearby);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
-            .setTitle("Walk Routes")
+            .setTitle(save==null?"Walk Routes":"In-game Routes per cycle")
             .setView(layout)
             .setNegativeButton("Close", null)
-            .setNeutralButton("Stop", null)
-            .setPositiveButton("Start walking routes", null)
+            .setNeutralButton(save==null?"Stop":null, null)
+            .setPositiveButton(save==null?"Start walking routes":"Save", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby);
+        Controller controller = new Controller(activity, dialog, countField, status, nearby,save);
         DialogLifecycle.bind(activity, dialog, controller::close);
         dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
@@ -84,14 +91,16 @@ public final class GameRoutesDialog {
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
+        private final SaveCount save;
 
-        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby) {
+        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby,SaveCount save) {
+            this.save=save;
             this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby;
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            if(save==null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             poll();
         }
 
@@ -105,8 +114,8 @@ public final class GameRoutesDialog {
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
             Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (start != null) start.setEnabled(ready && !running);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
+            if (start != null) start.setEnabled(save!=null||(ready && !running));
+            if(save==null)dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
             main.removeCallbacks(poll);
             main.postDelayed(poll, 1000);
         }
@@ -117,6 +126,7 @@ public final class GameRoutesDialog {
             try { count = Integer.parseInt(countField.getText().toString().trim()); }
             catch (NumberFormatException e) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
             if (count < 1 || count > MAX_COMPLETIONS) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
+            if(save!=null){save.save(count);dialog.dismiss();return;}
             try { Control.startGameRoutes(count); }
             catch(IllegalArgumentException e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}
             // Dismiss only once a run truly began; otherwise keep the dialog so validation/errors stay visible.

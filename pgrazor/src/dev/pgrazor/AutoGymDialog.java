@@ -44,6 +44,8 @@ public final class AutoGymDialog {
             + "On the AOD map, tap a gym and choose Auto Gym to visit only that gym. A paused AutoWalk resumes after normal completion. Walk to gym only changes your destination.");
         final TextView travel = button(body, "");
         final TextView maxGyms = button(body, "");
+        final TextView dailyLimit=button(body,"");
+        ActionUi.dailyButton(dailyLimit,3);
         final CheckBox deploy = new CheckBox(ui);
         deploy.setText("Place defenders in eligible gyms"); body.addView(deploy);
         OptionHelp.attach(deploy, "Defender tags and berries",
@@ -59,7 +61,7 @@ public final class AutoGymDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {area, travel, maxGyms, deploy, tag, fallback, feed};
+        final View[] config = {area, travel, maxGyms, dailyLimit, deploy, tag, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoGym.running() || multi.running();
@@ -67,7 +69,8 @@ public final class AutoGymDialog {
             multi.refresh(running);
             area.setText("Area: " + AutoGymPreferences.radiusSummary(draft.radiusM));
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
-            maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
+            ActionUi.dailyLabel(dailyLimit,3);
+            maxGyms.setText("Gyms to take down (standalone only): " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
             deploy.setChecked(draft.deploy);
             fallback.setChecked(GymAutomationSettings.fallback());
             feed.setChecked(draft.feed);

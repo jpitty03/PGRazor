@@ -33,7 +33,7 @@ public final class SettingsBackupRules {
         for(String key:keys(settings))setting(key,settings.get(key));
         JSONObject preferences=root.getJSONObject("preferences");
         for(String scope:keys(preferences)){JSONObject group=preferences.getJSONObject(scope);
-            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1","pgrazor-session-stats").contains(scope),"Unknown settings group");
+            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1","display-options","pgrazor-pogofeed","pgrazor-events-v1","automation-daily","pgrazor-session-stats").contains(scope),"Unknown settings group");
             for(String key:keys(group))preference(scope,key,group.get(key));
         }
     }
@@ -145,7 +145,28 @@ public final class SettingsBackupRules {
         require(n>=0&&n<=max,"Invalid "+key);
     }
     private static void preference(String scope,String key,Object value)throws JSONException{
-        if(scope.equals("gym-itinerary-v1")){
+        if(scope.equals("automation-daily")){
+            require(Arrays.asList("raids","rocket","max","gyms").contains(key),"Unknown daily limit");
+            integer(value,100000,key);
+        }else if(scope.equals("display-options")){
+            if(key.equals("timer"))bool(value,key);
+            else if(key.equals("hours"))require(Arrays.asList(1,2,3,4,6,8).contains(value),"Invalid restart interval");
+            else{
+                require(key.matches("size[0-9]{1,2}"),"Invalid overlay");
+                integer(value,300,key);require(((Number)value).intValue()>=75,"Invalid overlay size");
+            }
+        }else if(scope.equals("pgrazor-events-v1")){
+            require(Arrays.asList("halloween_2026.box_collector","go_wild_november_2026.vgp_plus_safari","go_wild_november_2026.auto_ball_safari").contains(key),"Unknown event");
+            bool(value,key);
+        }else if(scope.equals("pgrazor-pogofeed")){
+            if(key.equals("feedMode"))require(Arrays.asList("POKEMON","RAIDS","QUESTS","WEATHER","ROCKET","POWER_SPOTS").contains(value),"Invalid feed");
+            else if(key.equals("radiusKm"))number(value,0,50000,key);
+            else if(key.equals("refreshIntervalIndex"))integer(value,5,key);
+            else{
+                require(key.equals("filters_v1")&&value instanceof String,"Invalid feed filters");
+                PogoFeedFilters.fromJson(new JSONObject((String)value));
+            }
+        }else if(scope.equals("gym-itinerary-v1")){
             require(key.equals("entries")&&value instanceof String,"Invalid gym list");
             try{GymItinerary.saved((String)value);}catch(IllegalArgumentException e){throw new JSONException("Invalid gym list");}
         }

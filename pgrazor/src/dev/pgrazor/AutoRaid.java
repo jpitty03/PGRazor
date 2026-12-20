@@ -37,6 +37,7 @@ public final class AutoRaid {
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
         AutoRaidPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
+        copy.maxRaids=DailyLimits.capped(0,copy.maxRaids);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));
     }
@@ -74,7 +75,9 @@ public final class AutoRaid {
                         throw new IllegalArgumentException("Invalid raid travel");
                 }
                 lastEvent=SystemClock.elapsedRealtime();
-                message=event.optString("message",message);completed=Math.min(session.maxRaids,Math.max(completed,event.optInt("completed",completed)));
+                message=event.optString("message",message);int previousCount=completed;
+                completed=Math.min(session.maxRaids,Math.max(completed,event.optInt("completed",completed)));
+                DailyLimits.completed(0,completed-previousCount);
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
                 // The raid was given up: stop walking to it, or the walk goes on while the next one is chosen.
                 if("leaving".equals(phase)){

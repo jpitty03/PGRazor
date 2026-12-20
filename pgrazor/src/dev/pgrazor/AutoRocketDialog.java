@@ -43,6 +43,8 @@ public final class AutoRocketDialog {
         final TextView targets = button(body, "");
         final TextView grunts = button(body, "");
         final TextView maxBattles = button(body, "");
+        final TextView dailyLimit=button(body,"");
+        ActionUi.dailyButton(dailyLimit,1);
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final TextView catches = button(body, "");
@@ -54,14 +56,15 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
+        final View[] config = {targets, grunts, maxBattles, dailyLimit, travel, distance, catches};
         final Runnable update = () -> {
             boolean running = AutoRocket.running() || multi.running();
             status.setText(multi.status(AutoRocket.status()));
             multi.refresh(running);
             targets.setText("Battle: " + AutoRocketPreferences.TARGET_LABELS[draft.targets]);
             grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
-            maxBattles.setText("Maximum battles: " + draft.maxBattles);
+            ActionUi.dailyLabel(dailyLimit,1);
+            maxBattles.setText("Maximum battles (standalone only): " + draft.maxBattles);
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
             catches.setText("Caught Pokémon: " + (draft.useTransferRules ? "Use my transfer rules" : "Keep all"));

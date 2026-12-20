@@ -14,6 +14,13 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        JSONObject full=valid(),display=new JSONObject().put("size0",125).put("hours",4).put("timer",true);
+        full.getJSONObject("preferences").put("display-options",display)
+            .put("pgrazor-pogofeed",new JSONObject().put("feedMode","ROCKET").put("radiusKm",2.5))
+            .put("pgrazor-events-v1",new JSONObject().put("halloween_2026.box_collector",true));
+        SettingsBackupRules.validate(full);
+        display.put("size0",999);rejects(full);
+        display.put("size0",125).put("handoff","unsafe");rejects(full);
         JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
         itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
         gyms.put("due",1);rejects(itinerary);gyms.remove("due");
