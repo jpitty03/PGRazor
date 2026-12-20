@@ -88,10 +88,16 @@ public final class SettingsSearchTest {
         search.add("Location spoofing", "Location & movement", "Location & Map", 0);
         search.add("Dark theme", "Interface", "Display & Performance", 4);
         search.add("Autopilot status", "Autopilot", "Autopilot", 3);
+        search.add("PokéStop Spin Manager", "One-shot tasks", "Automation", 6);
+        search.add("Count 24h PokéStop spins", "PokéStop spin counter", "Location & Map", 0);
+        search.add("Matte black screen (AMOLED)", "Matte black screen (AMOLED)", "Display & Performance", 8);
         eq("Location spoofing", single(search.find("fake gps")));
         eq("Location spoofing", single(search.find("mock location")));
         eq("Dark theme", single(search.find("light mode")));
         eq("Autopilot status", single(search.find("hide banner")));
+        eq("PokéStop Spin Manager", single(search.find("1200 rotation")));
+        eq("Count 24h PokéStop spins", single(search.find("pokestop quota")));
+        eq("Matte black screen (AMOLED)", single(search.find("amoled aod overheat")));
     }
 
     private static void emptyQueries() {

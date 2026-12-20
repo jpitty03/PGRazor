@@ -328,6 +328,14 @@ int main(int argc, char **argv) {
   assert(g_handles.empty());
 
   // Validate the candidate's own location before haversine: 360 degrees otherwise wraps to zero
+  reset();
+  { auto r=make_request(PGR_VC_ACTION_SMART_CATCH,&g_wild,nullptr,0,0,tid,2000);
+    g_wild.lat=0.00030;g_wild.lon=0;
+    r.reserved=30;assert(api->inspect(&r,&out)==PGR_VC_NOT&&out.reason==PGR_VC_REASON_OUT_OF_RANGE);
+    r.reserved=50;assert(api->inspect(&r,&out)==PGR_VC_ELIGIBLE);
+    r.lat=0.00025;r.reserved=15;assert(api->inspect(&r,&out)==PGR_VC_ELIGIBLE);
+    assert(g_handles.empty());
+  }
   // Smart mode may attempt loaded visible spawns beyond the legacy 40 m cutoff.
   for(double latitude:{0.00045,0.00072,0.0018}){
     reset();g_wild.lat=latitude;

@@ -47,6 +47,7 @@ def control_shell():
     specs.append(('pokemonDumpConfig', '', 'String'))
     specs.append(('concealUsernameConfig', '', 'String'))
     specs.append(('bulkTransferConfig', '', 'String'))
+    specs.append(('bagPriorityConfig', '', 'String'))
     methods = []
     for name, params, expected_result in specs:
         actual = re.search(r'public static\s+(?:synchronized\s+)?([\w\[\]]+)\s+' + name + r'\(([^)]*)\)', source)
@@ -90,6 +91,8 @@ def control_shell():
             body = 'reads++;return "U2|1|Player42";'
         elif name == 'bulkTransferConfig':
             body = 'reads++;return "B1|1";'
+        elif name == 'bagPriorityConfig':
+            body = 'reads++;return "P1|1|10|20|30";'
         elif name == 'routeGiftConfig':
             body = 'reads++;return "M1|1";'
         elif name == 'evolveTransferConfig':

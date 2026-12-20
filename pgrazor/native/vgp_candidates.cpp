@@ -228,7 +228,8 @@ int inspect(const PgrVgpCandidateRequest *req, PgrVgpCandidateResult *out) {
       std::memcpy(&clon, static_cast<char *>(p) + 8, sizeof(double));
       if (!std::isfinite(clat) || !std::isfinite(clon) || std::fabs(clat)>90 || std::fabs(clon)>180) { out->reason=PGR_VC_REASON_OUT_OF_RANGE; return PGR_VC_NOT; }
       double dist = haversine(req->lat, req->lon, clat, clon);
-      if (!std::isfinite(dist) || (req->action==PGR_VC_ACTION_CATCH && dist > 40.0)) { out->reason = PGR_VC_REASON_OUT_OF_RANGE; return PGR_VC_NOT; }
+      const bool area=req->reserved==15||req->reserved==30||req->reserved==50;
+      if (!std::isfinite(dist) || (area&&dist>req->reserved) || (req->action==PGR_VC_ACTION_CATCH && dist > 40.0)) { out->reason = PGR_VC_REASON_OUT_OF_RANGE; return PGR_VC_NOT; }
     }
     // EncounterId (non-virtual) -> UInt64; key = 'p'<decimal>.
     uint64_t id;

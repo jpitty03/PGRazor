@@ -11,6 +11,7 @@ void pgr_heal_stop(uint64_t tid);
 // (an item use in flight or Pokemon queued to heal). Touches no IL2CPP/managed state,
 // so another owner-thread feature can wait for healing to settle without racing it.
 int pgr_heal_busy();
+void pgr_heal_before_rocket();
 
 // ---------------------------------------------------------------------------------------------
 // Explicit between-round gym healing (off-map). pgr_heal_tick heals ONLY while the transport

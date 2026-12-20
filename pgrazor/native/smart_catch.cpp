@@ -145,9 +145,11 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  *out={};out->ball=1;out->premium=1;out->high_cp=1500;out->high_level=30;out->grade=3;out->curve=1;out->auto_target=75;
  if(!text||len>PGR_SMART_CONFIG_MAX)return 0;
  std::vector<std::string> parts;size_t start=0;
- for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>21)return 0;}
- const bool v12=parts.size()==21&&parts[0]=="12";
- const bool v11=v12||(parts.size()==20&&parts[0]=="11");
+ for(size_t i=0;i<=len;++i)if(i==len||text[i]==';'){parts.emplace_back(text+start,i-start);start=i+1;if(parts.size()>26)return 0;}
+ const bool v13=parts.size()==23&&parts[0]=="13";
+ const bool v12_budget=parts.size()==26&&parts[0]=="12";
+ const bool v12_cap=parts.size()==21&&parts[0]=="12";
+ const bool v11=v12_cap||v12_budget||v13||(parts.size()==20&&parts[0]=="11");
  const bool v10=v11||(parts.size()==19&&parts[0]=="10");
  const bool v9=v10||(parts.size()==19&&parts[0]=="9");
  const bool v8=v9||(parts.size()==18&&parts[0]=="8");
@@ -176,8 +178,14 @@ extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSett
  if(v8&&!number(parts[17],0,1,s.background_only))return 0;
  s.premium_iv=s.premium; // Versions 1-8 used one flag for both conditions.
  if(v9&&!number(parts[18],0,1,s.premium_iv))return 0;
+ if(v12_budget){
+  if(!number(parts[20],1,1000000000,s.budget_id)||!number(parts[21],0,100000,s.catch_limit)||!number(parts[22],0,100000,s.throw_limit))return 0;
+  for(int i=1;i<=3;i++)if(!number(parts[22+i],0,100000,s.reserve[i]))return 0;
+  s.speed=0;s.mighty_safari=0;
+ }
+ if(v13)for(int i=1;i<=3;i++)if(!number(parts[19+i],0,100000,s.reserve[i]))return 0;
  if(v11&&!number(parts[19],0,1,s.premium_rare))return 0;
- if(v12&&!number(parts[20],1,3,s.max_ball))return 0;
+ if(v12_cap&&!number(parts[20],1,3,s.max_ball))return 0;
  *out=s;return 0;
 }
 extern "C" int pgr_smart_ball_cap(const PgrSmartSettings *s,int planned){
@@ -303,7 +311,7 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  int stocks[4]={};
  if(use_safari)out->ball=safari_item;
  else{
-  for(int item=1;item<=3;++item){int rc=quantity(bag,item,stocks[item]);if(rc)return rc;}
+  for(int item=1;item<=3;++item){int rc=quantity(bag,item,stocks[item]);if(rc)return rc;stocks[item]=std::max(0,stocks[item]-settings.reserve[item]);}
   if(stocks[out->ball]<1){out->ball=0;for(int item=1;item<=cap;++item)if(stocks[item]>0){out->ball=item;break;}}
  }
  if(pgr_smart_rule_berry(&settings,shiny,atk+def+sta,iv_valid,species)||!settings.berry_count){

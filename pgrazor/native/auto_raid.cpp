@@ -1431,6 +1431,10 @@ int map_real_transfer(void* raw_response,uint64_t tid){return pgr_map_catch_tran
 
 } // namespace
 
+bool pgr_auto_raid_walking() {
+    return session.active && session.command.walk && session.stage == RaidStage::Travel;
+}
+
 bool pgr_auto_raid_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata) {
     if (busy || tid == 0 || tid != static_cast<uint64_t>(gettid()) || (owner != 0 && owner != tid)) {
         return session.active;
@@ -1556,10 +1560,39 @@ uint64_t caught_id_of(void* response){
     catch(...){return 0;}
 }
 
+// session_stats.cpp: weak so test binaries that compile auto_raid.cpp standalone still link.
+extern "C" void pgr_session_stats_add_stardust(int32_t amount) __attribute__((weak));
+uint64_t dust_recorded_ids[256]{};
+int dust_recorded_next=0;
+
+void record_catch_stardust(void* response,uint64_t id){
+    if(!pgr_session_stats_add_stardust||!response)return;
+    if(id){
+        for(uint64_t seen:dust_recorded_ids)if(seen==id)return;
+        dust_recorded_ids[dust_recorded_next]=id;
+        dust_recorded_next=(dust_recorded_next+1)%256;
+    }
+    try{
+        void* scores=read_field_val<void*>(response,find_field_by_name_checked(obj_klass(response),"Scores","Holoholo.Rpc.CaptureScoreProto"));
+        if(!scores)return;
+        void* list=read_field_val<void*>(scores,find_field_by_name_checked(obj_klass(scores),"Stardust"));
+        if(!list)return;
+        const int n=unbox_val<int32_t>(call_obj(list,"get_Count"));
+        int sum=0;
+        for(int i=0;i<n&&i<32;++i){
+            void* args[]={&i};
+            const int v=unbox_val<int32_t>(call_obj(list,"get_Item",1,args));
+            if(v>0&&v<1000000)sum+=v;
+        }
+        if(sum>0)pgr_session_stats_add_stardust(sum);
+    }catch(...){}
+}
+
 void catch_record_queue(void* response,const std::string& kind,void* target=nullptr,bool need_encounter=false){
     if(!response)return;
     for(auto& p:catch_records)if(p.response.get()==response)return;
     const uint64_t id=caught_id_of(response);
+    record_catch_stardust(response,id);
     if(id)for(auto& p:catch_records)if(p.id==id)return;
     if(catch_record_was_sent(id))return;
     if(catch_records.size()>=16)catch_records.erase(catch_records.begin());  // oldest gives way

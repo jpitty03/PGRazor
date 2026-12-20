@@ -41,7 +41,8 @@ struct MapTapSession {
     uint64_t id=0;
     MapTapPhase phase=MapTapIdle;
     int attempts=0,active_berry=0,ball=0;
-    bool uncertain=false,berry_prepared=false,stop_new=false,ended=false;
+    int actionRadius=0,ballReserve[4]{};
+    bool uncertain=false,berry_prepared=false,stop_new=false,ended=false,requested=false,keep=false,inspect=false;
     int64_t next_ms=0,promise_ms=0,wait_ms=0,tap_ms=0,settings_ms=0;
     // scaled: the size was read and is being changed; shrink_ms 0 while it stands at full size.
     bool scaled=false;float scale[3]{};int64_t shrink_ms=0;bool gone=false;
@@ -113,7 +114,7 @@ void map_done(MapTapSession& s,const char* phase,const std::string& why,bool rem
     if(s.ended)return;
     s.ended=true;map_event(s,phase,why);
     // A tap dropped while waiting sent no request, so the same Pokemon can be tapped again.
-    if(s.phase!=MapTapWaiting&&(remember||s.uncertain||s.attempts)&&s.id)map_remember(s.account,s.id);
+    if(!s.inspect&&s.phase!=MapTapWaiting&&(remember||s.uncertain||s.attempts)&&s.id)map_remember(s.account,s.id);
     map_show(s);
     s.target.reset();s.promise.reset();s.response.reset();s.berry_response.reset();s.catch_response.reset();
 }
@@ -141,7 +142,7 @@ bool map_command_idle(const char* raw,uint32_t n){
     return fields[5]=="0"||fields[5]=="1";
 }
 bool map_mode_on(const MapTapPermission& p){return p.coherent&&p.foreground&&p.config.autothrow&&p.config.onmap;}
-bool map_tap_consume(void* tapped,bool gate,bool vgp_busy=false){
+bool map_tap_consume(void* tapped,bool gate,bool vgp_busy=false,bool requested=false,bool keep=false,bool inspect=false){
     if(!tapped)return false;
     const auto& a=map_tap_adapter();Root target(tapped);
     const bool catching=map_tap_catching();
@@ -151,7 +152,7 @@ bool map_tap_consume(void* tapped,bool gate,bool vgp_busy=false){
     const auto refuse=[&](const char* why){if(catching)map_event("busy",why);return catching;};
     if(!gate)return refuse("Finish the current map catches first");
     const auto p=map_permission();
-    if(!map_mode_on(p)||p.config.cooldown_ms)return refuse("Map catching is off or waiting for cooldown");
+    if((requested?(!p.coherent||!p.foreground):!map_mode_on(p))||p.config.cooldown_ms)return refuse("Map catching is off or waiting for cooldown");
     if(!id||!a.eligible(target.get()))return refuse("Not a Pokemon the map can catch");
     const std::string account=a.account();
     if(account.empty())return refuse("Account not read yet");
@@ -162,12 +163,13 @@ bool map_tap_consume(void* tapped,bool gate,bool vgp_busy=false){
     }
     if(map_tap_count()>=kMapTaps){map_event_for(id,0,"busy","Too many catches at once; tap again in a moment");return true;}
     map_taps.emplace_back();MapTapSession& s=map_taps.back();
-    s.target=std::move(target);s.account=account;s.id=id;s.tap_ms=map_last_tap_ms=clock_ms();map_hide(s,s.tap_ms);
+    s.target=std::move(target);s.account=account;s.id=id;s.requested=requested;s.keep=keep;s.inspect=inspect;
+    s.tap_ms=map_last_tap_ms=clock_ms();if(!inspect)map_hide(s,s.tap_ms);
     if(vgp_busy){
         s.phase=MapTapWaiting;s.wait_ms=s.tap_ms;
-        map_event(s,"queued","Waiting for Autopilot, then catching on the map");
-    }else{s.phase=MapTapEncounter;map_event(s,"tap","Catching tapped Pokemon on the map");}
-    map_draw(s,s.tap_ms);return true;
+        map_event(s,"queued",inspect?"Waiting to inspect Pokémon":"Waiting for Autopilot, then catching on the map");
+    }else{s.phase=MapTapEncounter;map_event(s,"tap",inspect?"Reading Pokémon details":"Catching tapped Pokemon on the map");}
+    if(!inspect)map_draw(s,s.tap_ms);return true;
 }
 // One look at the open request. True when it was answered and the catch can take its next step at once.
 bool map_poll(MapTapSession& s,uint64_t tid,int64_t now){
@@ -182,6 +184,10 @@ bool map_poll(MapTapSession& s,uint64_t tid,int64_t now){
     s.promise.reset();s.uncertain=false;
     if(s.phase==MapTapEncounter){
         require(bool(response),"Encounter was not accepted");s.response=std::move(response);
+        if(s.inspect){
+            pgr_aod_pokemon_details(s.id,s.response.get());
+            map_done(s,"inspected","Encounter details requested");return false;
+        }
         s.active_berry=a.active_berry(s.response.get());s.phase=MapTapCapture;return true;
     }
     if(s.phase==MapTapBerry){
@@ -200,6 +206,9 @@ bool map_poll(MapTapSession& s,uint64_t tid,int64_t now){
         map_remember(s.account,s.id);map_left.insert({s.account,s.id});
         try{if(a.remove&&s.target&&a.alive(s.target.get()))a.remove(s.target.get());}catch(...){}
         if(s.ended)return false;
+        if(status==1&&s.keep){
+            map_done(s,"caught","Caught on the map; kept by request",true);return false;
+        }
         if(status==1&&response){
             s.catch_response=std::move(response);s.phase=MapTapTransfer;s.wait_ms=now;
             map_event(s,"transfer","Caught on the map; waiting for storage to check transfer rules");return false;
@@ -220,7 +229,7 @@ bool map_advance(MapTapSession& s,uint64_t tid,const MapTapPermission& p,bool vg
         if(p.config.cooldown_ms>0){map_done(s,"stopped","Waiting for cooldown; tap again when ready");return false;}
         if(vgp_busy){if(now-s.wait_ms>=kMapTapWaitMs)map_done(s,"stopped","Autopilot stayed busy; tap dropped");return false;}
         // From here the tap owns the map: the host stops ticking VGP+ until it finishes.
-        s.phase=MapTapEncounter;map_event(s,"tap","Catching tapped Pokemon on the map");return true;
+        s.phase=MapTapEncounter;map_event(s,"tap",s.inspect?"Reading Pokémon details":"Catching tapped Pokemon on the map");return true;
     }
     // Poll first: the game may already have removed a successfully caught map object.
     if(s.promise)return map_poll(s,tid,now);
@@ -289,7 +298,7 @@ void step_map_auto_throw(uint64_t tid,bool blocked,bool vgp_busy=false){
     for(auto& s:map_taps){
         if(s.ended)continue;
         if(account!=s.account){map_block(s,"Account changed; tap abandoned without retry");continue;}
-        if(off)s.stop_new=true;
+        if(blocked||(!s.requested&&off))s.stop_new=true;
         map_draw(s,now);
         // One catch failing must not touch the others.
         try{for(int i=0;i<6&&!s.ended&&map_advance(s,tid,p,vgp_busy,now);++i){}}

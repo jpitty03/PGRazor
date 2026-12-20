@@ -66,6 +66,7 @@ final class AccountProfiles {
     static String currentId(){return startupId;}
     /** The signed-in account is known to be this session's profile. */
     static boolean verified(){return verified;}
+    static boolean verifiedProfile(){return verified&&!switching&&!restarting&&!deleting;}
     static boolean matchesAutomationIdentity(String id){return verified&&!switching&&!restarting&&id!=null&&id.equals(observed);}
     static AccountProfileStore store(){return store;}
     static boolean canSwitch(){return store!=null&&available&&verified&&!switching&&!restarting&&!deleting;}

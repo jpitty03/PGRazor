@@ -16,7 +16,12 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+**Unreleased:**
+- In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+- **Unreleased** — Open **Automation → Action**. Choose Balanced Automation to run eligible activities while catching and spinning. Spin Priority waits for the rolling limit, which defaults to 1,200 spins. Stop Action to restore your normal settings.
+  - **Ball reserves** — Enable **Prioritise catching Pokémon when the item bag is full**. Spinning pauses until each ball type reaches its reserve. Zero allows all balls of that type to be used. Catching can continue above the reserves while spins refill the bag.
+  - **Selected gym battles** — Tap a gym on the **AOD map** and choose **Auto Gym** to use the saved radius, travel, defender and feeding settings for that gym only. Active raid bosses are excluded. Normal completion resumes a suspended AutoWalk. Manual movement cancels automatic resumption. **Walk to gym** only changes your destination.
+- **Unreleased** — Open **Display & Performance → Extreme Power Saving** to see session stats and trainer XP. Minimal shows the clock. Detailed adds the map, live gym results and defenders placed. Both follow your device brightness. Tap a location to walk there, then choose **Resume AutoWalk** to continue your route. Tap a Pokémon to inspect available level and IV details, catch it or choose **Catch & keep** to skip automatic transfer for that catch.
 
 ## Install
 

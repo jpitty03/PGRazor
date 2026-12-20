@@ -74,19 +74,24 @@ final class NearbyData {
     static final class Details {
         final Source source;
         final Integer cp, level;
+        final Double preciseLevel;
         final Ivs ivs;
         final Boolean shiny;
         final Double reportedPercent;
         Details(Source source, Integer cp, Integer level, Ivs ivs, Boolean shiny, Double reportedPercent) {
+            this(source,cp,level,ivs,shiny,reportedPercent,level==null?null:level.doubleValue());
+        }
+        Details(Source source, Integer cp, Integer level, Ivs ivs, Boolean shiny, Double reportedPercent,Double preciseLevel) {
             this.source = source;
             this.cp = cp != null && cp > 0 && cp <= 100000 ? cp : null;
             this.level = level != null && level >= 1 && level <= 55 ? level : null;
+            this.preciseLevel=preciseLevel!=null&&preciseLevel>=1&&preciseLevel<=55?preciseLevel:null;
             this.ivs = ivs;
             this.shiny = shiny;
             this.reportedPercent = reportedPercent != null && Double.isFinite(reportedPercent)
                 && reportedPercent >= 0 && reportedPercent <= 100 ? reportedPercent : null;
         }
-        boolean empty() { return cp == null && level == null && ivs == null && shiny == null && reportedPercent == null; }
+        boolean empty() { return cp == null && preciseLevel == null && ivs == null && shiny == null && reportedPercent == null; }
     }
 
     /** A wild Pokémon the game has loaded on the map, copied by the native reader. */
@@ -160,7 +165,7 @@ final class NearbyData {
             String id = r.has("id") ? normalizeEncounterId(r.optString("id", null)) : null;
             if (r.has("id") && id == null) return null;
             Details own = null;
-            if (r.has("cp") || r.has("iv") || r.has("shiny") || r.has("level")) {
+            if (r.has("cp") || r.has("iv") || r.has("shiny") || r.has("level") || r.has("multiplier")) {
                 Ivs ivs = null;
                 JSONArray iv = r.optJSONArray("iv");
                 if (iv != null) {
@@ -168,8 +173,11 @@ final class NearbyData {
                     ivs = Ivs.of(iv.optInt(0, -1), iv.optInt(1, -1), iv.optInt(2, -1));
                     if (ivs == null) return null;
                 }
-                own = new Details(Source.OWN_ENCOUNTER, r.has("cp") ? r.optInt("cp") : null, r.has("level") ? r.optInt("level") : null,
-                    ivs, r.has("shiny") ? r.optBoolean("shiny") : null, null);
+                Integer level=r.has("level")?r.optInt("level"):null;
+                Double precise=r.has("multiplier")?PokemonLevel.fromMultiplier(r.optDouble("multiplier")):
+                    level==null?null:level.doubleValue();
+                own = new Details(Source.OWN_ENCOUNTER, r.has("cp") ? r.optInt("cp") : null, level,
+                    ivs, r.has("shiny") ? r.optBoolean("shiny") : null, null,precise);
             }
             return new NativeRow(id, species, optInt(r, "form"), optInt(r, "costume"), optInt(r, "gender"), lat, lon,
                 Accuracy.EXACT, receivedMs, r.optLong("expires", 0), own);

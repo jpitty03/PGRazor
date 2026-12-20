@@ -9,7 +9,7 @@ constexpr size_t kAreaPending=4,kAreaScan=512,kAreaRingPoints=36;
 constexpr int64_t kAreaStaleMs=1500;
 struct AreaVec3{float x,y,z;};
 struct AreaLatLng{double lat,lon;};
-struct AreaTap{Root target;int64_t ms=0;};
+struct AreaTap{Root target;int64_t ms=0;int limit=0,reserve[4]{};};
 std::deque<AreaTap> area_taps;
 
 // From the map tap hook, after the tapped Pokemon started its own catch.
@@ -104,12 +104,16 @@ Root area_find_all(){
 
 void area_catch(const AreaTap& a,uint64_t tid){
     const auto p=map_permission();
-    if(!map_mode_on(p)||p.config.area_m<=0)return;
+    if(!map_mode_on(p)||p.config.cooldown_ms||p.config.area_m<=0)return;
     void* tapped=a.target.get();
     if(!tapped||!unity_obj_alive(tapped))return;
+    const uint64_t tapped_id=map_real_id(tapped);
+    if(a.limit){
+        auto *seed=map_tap_find(tapped_id);
+        if(!seed||seed->stop_new||seed->actionRadius!=p.config.area_m||!map_gate||!map_command_free())return;
+    }
     AreaLatLng center{};AreaVec3 center_pos{};
     if(!area_where(tapped,center,center_pos)){map_event("area","Tapped Pokemon position unreadable");return;}
-    const uint64_t tapped_id=map_real_id(tapped);
     Root all=area_find_all();
     if(!all)return;
     auto length=fn<size_t(*)(void*)>(exp_sym("array_length"));
@@ -137,9 +141,16 @@ void area_catch(const AreaTap& a,uint64_t tid){
             const auto known=account==gate_account?gate_known.find(map_real_id(c.second.get())):gate_known.end();
             if(known==gate_known.end()||!known->second){++skipped;continue;}
         }
+        if(a.limit&&started+1>=a.limit)break;
         const size_t before=map_tap_count();
         map_tap_consume(c.second.get(),map_gate&&map_hook_ready&&map_command_free(),map_vgp_busy());
-        started+=map_tap_count()>before;
+        if(map_tap_count()==before)continue;
+        ++started;
+        if(a.limit){
+            auto &session=map_taps.back();
+            session.actionRadius=p.config.area_m;
+            for(int i=1;i<=3;i++)session.ballReserve[i]=a.reserve[i];
+        }
     }
     std::string msg=std::to_string(near.size())+" more within "+std::to_string(p.config.area_m)+" m, "+std::to_string(started)+" started";
     if(skipped)msg+=", "+std::to_string(skipped)+" not known shiny";

@@ -147,7 +147,7 @@ struct PgrVgpCandidateRequest {
   uint32_t version;    // == PGR_VC_REQUEST_VERSION
   uint32_t size;       // == sizeof(PgrVgpCandidateRequest)
   uint32_t action;     // normal catch, smart catch, or spin (PGR_VC_ACTION_*)
-  uint32_t reserved;   // 0
+  uint32_t reserved;   // Optional Action catch radius in metres (0 keeps normal behavior).
   uint64_t owner_tid;  // proven Unity owner tid
   uint64_t lease_ms;   // residual foreground lease (ms)
   double   lat;        // player latitude

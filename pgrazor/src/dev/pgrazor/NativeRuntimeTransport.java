@@ -98,7 +98,7 @@ public final class NativeRuntimeTransport {
     private final Exchange exchange;
     private final Method[] boolReaders, intReaders, doubleReaders, stringReaders, pulseReaders, actions;
     private final Class<?>[][] actionParams;
-    private final Method snapshotReader, smartCatchReader, gymAutomationReader, buddyEmotionReader, buddyEmotionHistoryReader, batchEvolutionReader, automationReader, researchReader, storageIvReader, catchChanceReader, pvpKeepReader, cutsceneSkipReader, healReader, shundoReader, shinyScanReader, batteryReader, smartBattleReader, evolveTransferReader, routeGiftReader, transferKeepIvReader, autoBoostReader, eggPreviewReader, nearbyReader, pokemonDumpReader, concealUsernameReader, eventAction, bulkTransferReader;
+    private final Method snapshotReader, smartCatchReader, gymAutomationReader, buddyEmotionReader, buddyEmotionHistoryReader, batchEvolutionReader, automationReader, researchReader, storageIvReader, catchChanceReader, pvpKeepReader, cutsceneSkipReader, healReader, shundoReader, shinyScanReader, batteryReader, smartBattleReader, evolveTransferReader, routeGiftReader, transferKeepIvReader, autoBoostReader, eggPreviewReader, nearbyReader, pokemonDumpReader, concealUsernameReader, eventAction, bulkTransferReader, bagPriorityReader;
     private final long[] pulseCounts = new long[PULSE_READERS.length];
     private ByteBuffer snapshotBuffer, eventBuffer;
     // The settings strings are sent 20 times a second but rarely change: each slot keeps its last text and
@@ -159,6 +159,7 @@ public final class NativeRuntimeTransport {
         pokemonDumpReader = reader("pokemonDumpConfig", String.class);
         concealUsernameReader = reader("concealUsernameConfig", String.class);
         bulkTransferReader = reader("bulkTransferConfig", String.class);
+        bagPriorityReader = reader("bagPriorityConfig", String.class);
         actions = new Method[ACTIONS.length];
         actionParams = new Class<?>[ACTIONS.length][];
         if (ACTIONS.length != ACTION_COUNT) throw invalid();
@@ -396,6 +397,7 @@ public final class NativeRuntimeTransport {
         putString(buffer, readSnapshot(pokemonDumpReader)); // slot 29
         putString(buffer, readSnapshot(concealUsernameReader)); // slot 30
         putString(buffer, readSnapshot(bulkTransferReader)); // slot 31
+        putString(buffer, readSnapshot(bagPriorityReader)); // slot 32
         int frameSize = buffer.position();
         buffer.putInt(OFF_MAGIC, MAGIC_SNAPSHOT);
         buffer.putInt(OFF_VERSION, FRAME_VERSION);

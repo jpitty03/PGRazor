@@ -62,6 +62,23 @@ final class LocalTimeClock {
         return dateTime(TimeZone.getTimeZone(zone), now, twentyFourHour);
     }
 
+    static String pair(boolean knownLocation,double lat,double lon,long now,boolean use24,Locale locale){
+        SimpleDateFormat format=new SimpleDateFormat(use24?"HH:mm · MMM d":"h:mm a · MMM d",locale);
+        Date instant=new Date(now);
+        String device=format.format(instant);
+        String game="--:--";
+        if(knownLocation){
+            try{
+                String id=known(TimeZoneLookup.zoneId(lat,lon));
+                if(id!=null){
+                    format.setTimeZone(TimeZone.getTimeZone(id));
+                    game=format.format(instant);
+                }
+            }catch(IllegalArgumentException invalid){ /* keep unknown label */ }
+        }
+        return "Game  "+game+"\nDevice  "+device;
+    }
+
     static String offset(int ms) {
         int minutes = Math.abs(ms) / 60000;
         String label = "UTC" + (ms < 0 ? "-" : "+") + minutes / 60;

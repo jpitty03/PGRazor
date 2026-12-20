@@ -1,4 +1,5 @@
 #include "smart_battle.h"
+#include "pokemon_dump.h"
 #include "scene_cache.h"
 #include "battle_counter.h"
 #include "battle_tactics.h"
@@ -290,17 +291,28 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
  void *old_team=at<void*>(original,team_at);
  const uint64_t old_length=old_team?at<uint64_t>(old_team,0x18):0;if(old_length>6)return nullptr;
  const int old_size=int(old_length),size=pgr_smart_party::team_size(old_size,rocket);if(!size)return nullptr;
- std::vector<void*> kept;
- if(keep_saved){
-  for(int i=0;i<old_size&&int(kept.size())<size;++i){void *p=at<void*>(old_team,0x20+size_t(i)*8);if(p&&klass(p)==pf.k&&at<int32_t>(p,pf.hp)>0)kept.push_back(p);}
-  if(int(kept.size())>=size)return nullptr;
- }
- auto is_kept=[&](void *p){const uint64_t id=at<uint64_t>(p,pf.id);for(void *k:kept)if(at<uint64_t>(k,pf.id)==id)return true;return false;};
  Root hold;std::vector<void*> all=storage(hold);
+ auto healthy=[](void *p){return p&&klass(p)==pf.k&&at<uint64_t>(p,pf.id)&&
+     !at<bool>(p,pf.egg)&&!has_text(p,pf.fort)&&!has_text(p,pf.station)&&at<int32_t>(p,pf.hp)>0;};
+ std::vector<void*> kept;
+ auto is_kept=[&](void *p){const uint64_t id=at<uint64_t>(p,pf.id);for(void *k:kept)if(at<uint64_t>(k,pf.id)==id)return true;return false;};
+ if(keep_saved){
+  // Previous parties can contain stale copies. Resolve identities against current storage.
+  bool stale=false;
+  for(int i=0;i<old_size&&int(kept.size())<size;++i){
+   void *saved=at<void*>(old_team,0x20+size_t(i)*8);
+   if(!saved||klass(saved)!=pf.k)continue;
+   for(void *live:all)if(at<uint64_t>(live,pf.id)==at<uint64_t>(saved,pf.id)){
+    if(healthy(live)&&!is_kept(live)){kept.push_back(live);stale|=at<int32_t>(saved,pf.hp)!=at<int32_t>(live,pf.hp);}
+    break;
+   }
+  }
+  if(int(kept.size())==size&&!stale)return nullptr;
+ }
  const auto healing=healing_policy();
  struct Rated {void *p;std::vector<double> scores;double best;};
  std::vector<Rated> rated;rated.reserve(all.size());
- for(void *p:all){
+ if(int(kept.size())<size&&tables_ready())for(void *p:all){
   if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p)||fused_in(p))continue;
   Fighter f;if(!fighter_of(p,f))continue;
   f.hp=pgr_smart_party::selection_hp(at<int32_t>(p,pf.hp),at<int32_t>(p,pf.max_hp),healing);
@@ -316,10 +328,22 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   eligible.push_back(std::move(r));
  }
  std::vector<std::vector<double>> scores;for(const Rated &r:eligible)scores.push_back(r.scores);
- const std::vector<int> picks=pick_team(scores,int(foes.size()),size-int(kept.size()));
- if(picks.empty())return nullptr;
+ const std::vector<int> picks=scores.empty()?std::vector<int>{}:pick_team(scores,int(foes.size()),size-int(kept.size()));
+ if(picks.empty()&&!keep_saved)return nullptr;
  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pf.k,uintptr_t(size)));require(bool(array),"team array");
  std::vector<void*> team=kept;for(int i:picks)team.push_back(eligible[size_t(i)].p);
+ if(rocket&&int(team.size())<size){
+  // With incomplete move tables, use healthy storage CP as a deterministic fallback.
+  const size_t cp=off(pf.k,"cp_");
+  std::sort(all.begin(),all.end(),[&](void *a,void *b){return at<int32_t>(a,cp)>at<int32_t>(b,cp);});
+  for(void *p:all){
+   if(!healthy(p))continue;
+   bool duplicate=false;for(void *prev:team)if(at<uint64_t>(prev,pf.id)==at<uint64_t>(p,pf.id))duplicate=true;
+   if(!duplicate)team.push_back(p);
+   if(int(team.size())==size)break;
+  }
+  if(int(team.size())<size){status("error","Not enough healthy Pokemon for a Rocket party");return nullptr;}
+ }
  // Slots we could not fill keep the game's own choices.
  for(int i=0;!keep_saved&&i<old_size&&int(team.size())<size;++i){
   void *p=at<void*>(old_team,0x20+size_t(i)*8);if(!p)continue;
@@ -332,7 +356,10 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
  int number=at<int32_t>(original,off(party_class,"<TeamNumber>k__BackingField"));
  void *args[]={&number,at<void*>(original,off(party_class,"<TeamName>k__BackingField")),array.get(),at<void*>(original,off(party_class,"LeagueId"))};
  invoke(method(party_class,".ctor",4),out.get(),args);
- if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ std::string party_ids="[";
+ for(void *member:team){if(party_ids.size()>1)party_ids+=",";party_ids+=std::to_string(at<int32_t>(member,pf.species));}
+ event(std::string("{\"phase\":\"lineup\",\"party\":")+party_ids+"]}");
+ if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(team.size()-kept.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  else event("{\"phase\":\"team\",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  return out.get();
 }
@@ -378,12 +405,12 @@ using FindGrunt=void*(*)(void*,int,const void*);
 std::atomic<FindGrunt> grunt_original{nullptr};
 void *hook_grunt(void *self,int character,const void *m){
  void *result=grunt_original.load(std::memory_order_acquire)(self,character,m);
- if(!gate()||!tables_ready())return result;
+ if(!gate())return result;
  try{
   auto it=grunt_types.find(character);
   event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"type\":"+std::to_string(it==grunt_types.end()?0:it->second)+",\"saved\":"+(result?"true":"false")+"}");
   if(!result)return result;
-  if(it!=grunt_types.end()&&!fill_only.load(std::memory_order_acquire)){
+  if(tables_ready()&&it!=grunt_types.end()&&!fill_only.load(std::memory_order_acquire)){
    Foe e;e.type[0]=it->second;
    if(void *party=counter_party({e},result,nullptr,true))return party;
   }
@@ -877,6 +904,8 @@ int pgr_smart_battle_pick_prompt(void *const *buttons,int count){
 }
 
 static const char *battle_name(int b){static const char *n[]={"training","rocket","gym","raid","max"};return pgr_tactics::valid_battle(b)?n[b]:"?";}
+#include "aod_battle.inc"
+
 int pgr_smart_battle_pick_charge(void *const *displays,const bool *ready,int count,int battle){
  if(!gate()||fill_only.load(std::memory_order_acquire)||!pgr_tactics::valid_battle(battle))return -2;
  if(!tables_ready()||!pf.k||!displays||!ready||count<=0||count>8){log_unknown("charge",!tables_ready()?"tables":!pf.k?"pokemon fields":"buttons");return -2;}

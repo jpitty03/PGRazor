@@ -242,11 +242,20 @@ bool capture_source(void *target,uint64_t,double out[4]){assert(target==&wild);+
 }
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t version){return version==1?&transport:nullptr;}
 int main(){
+ {auto v=parse("13;1;1;701;0;0;0;3;1;0;75;;;0;0;5;0;0;0;0;10;20;30");
+  assert(v.enabled&&v.speed==5&&v.reserve[1]==10&&v.reserve[2]==20&&v.reserve[3]==30);}
  pure_tests();transport.version=1;transport.size=sizeof(transport);transport.sample=sample;transport.get_bool=get_bool;transport.get_string=get_string;
  auto b=binding();assert(pgr_smart_bind(nullptr)==PGR_SMART_ERR_NULL_ARG);auto bad=b;bad.gc_new=nullptr;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_MISSING_PTR);bad=b;bad.version=1;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_BAD_VERSION);
  for(auto member:{&PgrSmartBinding::class_encounter,&PgrSmartBinding::class_wild_proto,&PgrSmartBinding::f_encounter_status,&PgrSmartBinding::f_encounter_pokemon,&PgrSmartBinding::f_wild_pokemon}){bad=b;bad.*member=nullptr;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_MISSING_PTR);}
  assert(pgr_smart_bind(&b)==0);assert(pgr_smart_bind(&b)==0);bad=b;bad.rpc_id++;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_RECONFIG);
  auto tid=uint64_t(gettid());PgrSmartDecision d{};stock[1]=10;stock[4]=999;stock[705]=5;
+ config="12;1;1;701;0;0;0;3;1;0;75;;;0;0;5;0;0;0;0;7;50;70;10;3;4";
+ auto budget=parse(config);
+ assert(budget.enabled&&budget.budget_id==7&&budget.catch_limit==50&&budget.throw_limit==70&&budget.speed==0);
+ stock[2]=3;stock[3]=4;
+ assert(pgr_smart_plan(&wild,&bag,tid,&d)==PGR_SMART_NO_BALLS);
+ stock[3]=5;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3);
+ stock[2]=stock[3]=0;
  config="1;1;3;705;1;1500;30;3;1;25";
  assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==1&&d.berry==705);assert(roots.empty());
  stock[705]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.berry==0);assert(roots.empty());

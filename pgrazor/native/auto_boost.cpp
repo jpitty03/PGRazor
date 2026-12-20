@@ -65,23 +65,24 @@ void status(const char *phase,const std::string &message){event(std::string("{\"
 // Slot 26 settings, honoured only with a fresh snapshot while the game is active, the account ready
 // and the map showing (the same gates Smart healing uses).
 Config configured(bool &on_map){
- Config c;on_map=false;auto tr=transport();PgrRuntimeTransportSample a{};char s[32]{};uint32_t n=0;
+ Config c;on_map=false;auto tr=transport();PgrRuntimeTransportSample a{};char s[64]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(26,s,sizeof(s)-1,&n)||n>=sizeof(s))return {};
  s[n]=0;c=parse(s);if(!c.valid)return {};
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- if(!active||!ready){c.egg=c.star=false;}
+ if(!active||!ready){c.egg=c.star=c.incense=false;}
  on_map=map!=0;return c;
 }
 
 constexpr uint64_t kPollMs=10000,kSettleMs=30000,kBackoffMs=600000;constexpr int kMaxMisses=3;
 struct Boost {
  const char *name;const char *item_field;void *klass=nullptr;int item=0;
- uint64_t not_before=0;int misses=0;bool pending=false;  // pending: used, not yet seen active
+ uint64_t last_use=0,not_before=0;int misses=0;bool pending=false;  // pending: used, not yet seen active
 };
 struct State {
  Root buffs_service,items,master;void *buff_iface=nullptr,*buff_base=nullptr,*is_active=nullptr;int main_menu=0;
  void *screen_class=nullptr,*state_field=nullptr,*find_all=nullptr,*alive=nullptr;
  int confirm=-1;uint64_t confirm_until=0,next_confirm=0;  // the boost whose screen we opened, and until when
+ Boost incense{"Regular Incense","IncenseOrdinary"};
  Boost boost[2]={{"Lucky Egg","LuckyEgg"},{"Star Piece","StarPiece"}};
  uint64_t next_poll=0;
 } st;
@@ -148,10 +149,11 @@ void use(int j,uint64_t now){
  b.pending=true;b.not_before=now+kSettleMs;st.confirm=j;st.confirm_until=now+kConfirmMs;st.next_confirm=now;
 }
 // Presses Use on the screen use() opened. Returns once that is done or given up.
-void confirm(uint64_t now){
+void confirm(uint64_t now,const Config &c){
  Boost &b=st.boost[st.confirm];
+ if(!(st.confirm==0?c.egg:c.star)||stock(b)<=c.reserve[st.confirm]){st.confirm=-1;b.pending=false;return;}
  if(Root screen=open_screen()){
-  call(screen.get(),"PressUse");st.confirm=-1;b.not_before=now+kSettleMs;
+  call(screen.get(),"PressUse");b.last_use=now;st.confirm=-1;b.not_before=now+kSettleMs;
   status("used",std::string(b.name)+" used");return;
  }
  if(now>=st.confirm_until){st.confirm=-1;status("warning",std::string(b.name)+" screen did not open");}
@@ -173,11 +175,21 @@ void tick(const Config &c,uint64_t now){
    if(++b.misses>=kMaxMisses){b.misses=0;b.not_before=now+kBackoffMs;status("warning",std::string(b.name)+" did not start; trying again in 10 minutes");continue;}
   }
   if(!want[j]||b.pending)continue;
-  if(should_use(true,false,stock(b),now,b.not_before)){
+  if(b.last_use&&now-b.last_use<uint64_t(c.interval[j])*60000)continue;
+  if(should_use(true,false,stock(b)-c.reserve[j],now,b.not_before)){
    if(open_screen())return;  // a buff screen is already open (the player's): leave it alone
    use(j,now);return;        // one item per tick
   }
  }
+ Boost &b=st.incense;
+ if(!c.incense||(b.last_use&&now-b.last_use<uint64_t(c.interval[2])*60000))return;
+ if(unbox<int32_t>(call(st.buffs_service.get(),"get_ActiveIncense"))!=0)return;
+ if(!b.item)b.item=literal(cls("Holoholo.Rpc","Item"),b.item_field);
+ if(b.item<=0||stock(b)<=c.reserve[2]||open_screen())return;
+ int item=b.item;void *args[]={&item};
+ b.last_use=now;
+ call(st.buffs_service.get(),"ActivateBuffItem",1,args);
+ status("running","Starting regular Incense");
 }
 }  // namespace
 
@@ -189,9 +201,9 @@ void pgr_auto_boost_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(st.confirm>=0){  // the screen opened by use() leaves the map: follow it regardless of the map gate
    if(now<st.next_confirm)return;st.next_confirm=now+kConfirmPollMs;
    require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
-   confirm(now);return;
+   confirm(now,c);return;
   }
-  if((!c.egg&&!c.star)||!on_map||now<st.next_poll)return;
+  if((!c.egg&&!c.star&&!c.incense)||!on_map||now<st.next_poll)return;
   st.next_poll=now+kPollMs;
   ensure_init(metadata,tid);
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");

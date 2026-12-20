@@ -126,7 +126,7 @@ public final class GameRoutesDialog {
 
         private void stop() {
             if (closed) return;
-            Control.stopGameRoutes();
+            SpinCooldownCoordinator.manual(16); Control.stopGameRoutes();
             Toast.makeText(activity, "Route automation stopped.", Toast.LENGTH_SHORT).show();
             poll();
         }

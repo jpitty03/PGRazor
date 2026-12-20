@@ -16,6 +16,7 @@
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
+#include "bag_priority.h"
 #include "vgp_results.h"
 #include <algorithm>
 #include <cmath>
@@ -347,6 +348,7 @@ void start(Tap &tap,const Permission &p){
  b.active=true;batch=std::move(b);
 }
 void send_next(const Permission &p){
+ if(!pgr_bag_priority::spin_allowed()){finish("paused for ball reserves");return;}
  Target &t=batch.targets[batch.next];
  if(!t.stop||!alive(t.stop.get())){++batch.failed;batch.reasons["gone from the map"]++;++batch.next;return;}
  // Measured at send time, from the position this request carries; a stop now out of range is sent anyway, so the
@@ -376,6 +378,14 @@ void read_result(uint64_t tid){
   Root response;response.h=out.value_handle;
   require(response&&klass(response.get())==cls("Holoholo.Rpc","FortSearchOutProto"),"spin response identity");
   const std::string words=result_words(response.get());
+  if(words=="OutOfRange"&&t.in_range&&t.from_player<=40){
+   auto tr=transport();
+   if(tr&&tr->emit){
+    const std::string &id=t.fort.id;
+    PgrRuntimeTransportString args[]={{"spin-range-refused",18},{id.c_str(),uint32_t(id.size())}};
+    tr->emit(19,nullptr,0,args,2);
+   }
+  }
   if(words=="Success"){
    ++batch.spun;cooldown_record();
    PgrRewards got;got.count=1;try{add_rewards(response.get(),got);}catch(const Failure &f){event("rewards unreadable: "+f.where);}
@@ -464,6 +474,7 @@ extern "C" bool pgr_radius_spin_wants_hook(){return ready&&spin_on;}
 // MapPokestop.OnTap from a player (map_catch.cpp's hook, Unity owner thread). True: queued here, so the game does
 // not open the stop. Any doubt (off, not ready, wrong thread, a read failing) leaves the tap to the game.
 extern "C" bool pgr_radius_spin_tap(void *stop){
+ if(!pgr_bag_priority::spin_allowed())return false;
  if(!stop||!ready||!spin_on||busy||owner!=uint64_t(gettid())||clock_ms()<failed_until)return false;
  if(taps.size()>=kMaxTaps)return false;  // a burst past the queue: the game opens this one
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;  // spinnable() calls into the game

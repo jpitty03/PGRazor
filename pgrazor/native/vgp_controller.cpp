@@ -7,11 +7,15 @@
 #include "vgp_candidates.h"
 #include "vgp_results.h"
 #include "vgp_discovery.h"
+#include "bag_priority.h"
+extern "C" int pgr_vd_ball_counts(void*,uint64_t,uint64_t,int32_t*) __attribute__((weak));
 #include "vgp_maintenance.h"
 #include "vgp_marker.h"
 #include "items.h"
 #include "runtime_transport.h"
 #include "smart_catch.h"
+extern bool pgr_map_walk_area(uint64_t,double,double,int,int,const int*) __attribute__((weak));
+extern bool pgr_map_tap_queued() __attribute__((weak));
 #include "smart_catch_binding.h"
 
 #include <atomic>
@@ -245,7 +249,14 @@ std::string smartConfig(){
   if(!t||t->get_string(7,text,sizeof(text),&size)!=0||size>=sizeof(text))return {};
   return std::string(text,size);
 }
-int smartSpeed(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled?options.speed:0;}
+bool areaBurst(){
+  pgr_bag_priority::Config config;
+  return pgr_bag_priority::config(config)&&config.area_m>0;
+}
+int smartSpeed(const std::string &s){
+  PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);
+  return options.enabled?(areaBurst()?5:options.speed):0;
+}
 bool smartEnabled(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled!=0;}
 void smartEvent(int ball,int berry,unsigned attempt,int grade=-1){
   const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
@@ -646,13 +657,30 @@ void smartWait(uint64_t now){
   const int speed=smartSpeed(cur->smart_config);
   cur->next_throw=now+pgr_smart_throw_base_ms(speed)+(now%pgr_smart_throw_jitter_ms(speed));cur->deadline=now+20000;
 }
+// Only the Unity thread updates these. Keep consumption across route and POI transitions.
+static int budgetId=0,budgetCaught=0,budgetThrows=0;
 void tickSmartWait(const PgrVgpControllerTick *in,PgrVgpControllerOut *o,uint64_t now,bool stale){
   if(!smartMayAct(in,stale)){retrySeen(in->owner,30000);dropPending(o);setStatus(o,PGR_VGC_ST_WAIT_READY);return;}
   if(now<cur->next_throw){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
-  // Ludicrous: one ball (or berry) out at a time. A catch sent while another is still unanswered
+  // Outside Area Catch, one ball (or berry) out at a time. A catch sent while another is still unanswered
   // flees far more often (2026-12-14: about half fled), while back-to-back throws 0.2-1 s apart don't.
-  for(const Pending &l:catchLanes)
-    if(&l!=cur&&l.active&&(l.phase==PGR_VGC_PH_CATCH||l.phase==PGR_VGC_PH_SMART_BERRY)){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
+  int inFlight=0;
+  for(const Pending &l:catchLanes)if(&l!=cur&&l.active){
+    if(l.phase==PGR_VGC_PH_SMART_BERRY){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
+    if(l.phase==PGR_VGC_PH_CATCH)++inFlight;
+  }
+  if(inFlight&&!areaBurst()){setStatus(o,PGR_VGC_ST_SMART_WAIT);return;}
+  PgrSmartSettings budget{};
+  pgr_smart_parse_settings(cur->smart_config.data(),cur->smart_config.size(),&budget);
+  if(budget.budget_id){
+    if(budget.budget_id!=budgetId){budgetId=budget.budget_id;budgetCaught=budgetThrows=0;}
+    if((budget.catch_limit&&budgetCaught>=budget.catch_limit)||(budget.throw_limit&&budgetThrows>=budget.throw_limit)){
+      retrySeen(in->owner,30000);dropPending(o);setStatus(o,PGR_VGC_ST_WATCHING);return;
+    }
+  }
+  if(inFlight&&budget.catch_limit&&budgetCaught+inFlight>=budget.catch_limit){
+    setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
+  }
   PgrSmartDecision decision{};
   int planned=pgr_smart_plan(rootGet(cur->target),rootGet(cur->item_bag),in->owner,&decision);
   if(planned<0){pauseError(o,planned);return;}
@@ -661,6 +689,15 @@ void tickSmartWait(const PgrVgpControllerTick *in,PgrVgpControllerOut *o,uint64_
   // don't encounter it again this hour.
   if(planned==PGR_SMART_SKIP_SPECIES){retrySeen(in->owner,3600000);dropPending(o);setStatus(o,PGR_VGC_ST_WATCHING);return;}
   if(!decision.enabled||!smartMayAct(in,stale)||!armActions(in,in->lease_ms)){onRefused(o,in->owner,now);return;}
+  if(inFlight){
+    // Count outstanding throws conservatively until the inventory catches up.
+    int32_t stock[3]{};
+    if((!cur->berry_done&&decision.berry)||decision.ball<1||decision.ball>3||!pgr_vd_ball_counts||
+       !pgr_vd_ball_counts(rootGet(cur->item_bag),in->owner,remaining(in->lease_ms),stock)||
+       stock[decision.ball-1]<=budget.reserve[decision.ball]+inFlight){
+      setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
+    }
+  }
   // A spawn kind without a spawn point id cannot take an encounter berry; it is thrown at without one.
   if(!cur->berry_done&&decision.berry){
     const PgrVgpIncense *kind=pgr_vgp_kind_where([&](void *k){return exactClass(rootGet(cur->target),k);});
@@ -685,6 +722,7 @@ void tickSmartWait(const PgrVgpControllerTick *in,PgrVgpControllerOut *o,uint64_
   if(rc<0){pauseError(o,rc);return;}
   if(rc!=PGR_VA_ISSUED){onRefused(o,in->owner,now);return;}
   cur->promise=promise;rootCount.fetch_add(1);++cur->attempts;
+  if(budget.budget_id)++budgetThrows;
   smartEvent(decision.ball,0,cur->attempts,decision.grade);
   cur->phase=PGR_VGC_PH_CATCH;cur->deadline=nowMs()+20000;
   o->flags|=PGR_VGC_EV_CATCH_ISSUED;setStatus(o,PGR_VGC_ST_CATCHING);
@@ -868,6 +906,7 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
     value = 0;
   }
   // A VGP+ catch rescans after its chosen speed's delay; spins and plain VGP keep 2.5 s.
+  if(isCatch&&success&&cur->smart_config.rfind("12;",0)==0)++budgetCaught;
   const uint64_t rescan = isCatch && cur->smart ? pgr_smart_rescan_ms(smartSpeed(cur->smart_config)) : 2500;
   dropPending(o);
   POL->arm(owner, rescan);
@@ -954,13 +993,16 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   if (!allowed) { setStatus(o, PGR_VGC_ST_WAIT_READY); return false; }
   if (stale) { setStatus(o, PGR_VGC_ST_NATIVE_UNAVAILABLE); return false; }
   if (!(in->flags & PGR_VGC_TF_MANUAL_READY)) { setStatus(o, PGR_VGC_ST_INIT_SUPPORT); return false; }
-  if(smartEnabled(smartConfig())){
+  int catchSetupError=0;
+  if((in->mask&1)&&smartEnabled(smartConfig())){
     // Menus may hide the map while its loaded spawns remain valid. A manual
     // encounter still owns its target until the player returns to the map.
     {std::lock_guard<std::mutex> lock(manualMutex);
      if(manualTarget){setStatus(o,PGR_VGC_ST_WAIT_READY);return false;}}
-    int bound=pgr_smart_ensure_bound(owner);
-    if(bound!=0){setStatus(o,PGR_VGC_ST_NATIVE_UNAVAILABLE);o->error=bound;return false;}
+    catchSetupError=pgr_smart_ensure_bound(owner);
+    if(catchSetupError&&!(in->mask&2)){
+      setStatus(o,PGR_VGC_ST_NATIVE_UNAVAILABLE);o->error=catchSetupError;return false;
+    }
   }
   const int due = POL->due(owner);
   if (due < 0) { pauseError(o, due); return false; }
@@ -1016,6 +1058,13 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   rootCount.fetch_add(2);
   const int32_t balls = snap.balls, stored = snap.stored, capacity = snap.capacity;
   const int32_t totalItems = snap.total_items, maxItems = snap.max_items;
+  pgr_bag_priority::Config bagPriority;
+  if(pgr_bag_priority::config(bagPriority)&&(bagPriority.enabled||bagPriority.actions>=0)){
+    int32_t stock[3]{};
+    if(pgr_vd_ball_counts&&pgr_vd_ball_counts(rootGet(itemBag),owner,remaining(in->lease_ms),stock))
+      pgr_bag_priority::update(totalItems,maxItems,stock);
+    else pgr_bag_priority::update(-1,0,nullptr);
+  }else pgr_bag_priority::update(-1,0,nullptr);
 
   uint64_t arrHandle = 0;  // the enumeration array handle currently held (freed by cleanup on every exit)
   auto cleanup = [&]() {
@@ -1030,11 +1079,25 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
                         : balls < 1&&!smartEnabled(smartConfig()) ? PGR_VGC_ST_OUT_BALLS
                         : stored >= capacity ? PGR_VGC_ST_STORAGE_FULL
                                              : 0;
-  const bool canCatch = catchLane && catchBlock == 0;
-  const bool canSpin = spinLane && (in->mask & 2) && totalItems < maxItems;
+  bool canCatch = catchLane && !catchSetupError && catchBlock == 0;
+  bool mapBatch=false;
+  // One automatic map tap owns the group. Do not race it with individual catches.
+  // Keep the filtered worker for rules the map tap controller cannot apply.
+  if(catchLane&&!catchBlock&&bagPriority.area_m>0&&pgr_map_walk_area){
+    PgrSmartSettings rules{};
+    pgr_smart_parse_settings(laneConfig.data(),laneConfig.size(),&rules);
+    if(rules.enabled&&!rules.catch_count&&!rules.shiny_only&&!rules.background_only&&
+       !rules.catch_limit&&!rules.throw_limit){
+      canCatch=false;
+      if(!anyCatchActive()&&!xfer.active&&remaining(in->lease_ms))
+        mapBatch=pgr_map_walk_area(owner,in->lat,in->lon,bagPriority.area_m,capacity-stored,rules.reserve);
+    }
+  }
+  const bool canSpin = !mapBatch && spinLane && (in->mask & 2) && totalItems < maxItems && pgr_bag_priority::spin_allowed();
   if (!canCatch && !canSpin) {
     const uint32_t why = catchBlock ? catchBlock : spinLane && (in->mask & 2) ? PGR_VGC_ST_ITEM_FULL : 0;
-    if (why) setStatus(o, why);
+    if(mapBatch)setStatus(o,PGR_VGC_ST_CATCHING);
+    else if (why) setStatus(o, why);
     cleanup();
     return false;
   }
@@ -1078,6 +1141,12 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
     } else {
       if (!isCatch) spinTrace.searches++;
       int er = DSC->enumerate(kind, owner, remaining(in->lease_ms), &en);
+      // Some clients lack the inactive-object finder used by the AOD. Keep
+      // active map spawns available without requiring a tap to show the map.
+      if(kind==PGR_VD_KIND_CATCH_LOADED&&er==PGR_VD_ERR_METADATA&&!en.array_handle&&bagPriority.area_m>0){
+        en={};
+        er=DSC->enumerate(PGR_VD_KIND_CATCH,owner,remaining(in->lease_ms),&en);
+      }
       if(smart&&er>0)discoveryTrace.loaded+=en.count;
       if (er < 0) { cleanup(); pauseError(o, er); return false; }
       if (er == 0) continue;
@@ -1108,8 +1177,9 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         uintptr_t h=0;int rc=DSC->at(rootGet(arrHandle),i,owner,remaining(in->lease_ms),&h);
         if(rc<0){cleanup();pauseError(o,rc);return false;}
         if(!h)continue;rootCount.fetch_add(1);uint64_t candidate=h;
-        PgrVgpCandidateRequest q{PGR_VC_REQUEST_VERSION,sizeof(q)};
+        PgrVgpCandidateRequest q{};q.version=PGR_VC_REQUEST_VERSION;q.size=sizeof(q);
         q.action=PGR_VC_ACTION_SMART_CATCH;q.owner_tid=owner;q.lease_ms=remaining(in->lease_ms);
+        q.reserved=bagPriority.area_m;
         q.lat=in->lat;q.lon=in->lon;q.target=rootGet(candidate);
         PgrVgpCandidateResult r{};rc=CND->inspect(&q,&r);rootFree(candidate);
         if(r.fort_handle){uint64_t f=r.fort_handle;rootCount.fetch_add(1);rootFree(f);}
@@ -1125,6 +1195,9 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         if(was<0){cleanup();pauseError(o,was);return false;}
         if(was==PGR_VP_YES){++discoveryTrace.recent;recent++;continue;}
         ordered.emplace_back(arrival,i);
+        // Start an encounter before a dense map exhausts the scan lease.
+        // The recent-target check advances the next scan through the area.
+        if(bagPriority.area_m>0&&ordered.size()>=8&&!catchList.catch_count)break;
       }
       smartArrival.swap(current);std::sort(ordered.begin(),ordered.end());
       for(const auto &entry:ordered)indices.push_back(entry.second);
@@ -1187,6 +1260,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       creq.version = PGR_VC_REQUEST_VERSION;
       creq.size = sizeof(creq);
       creq.action = isCatch ? (smartEnabled(smartConfig())?PGR_VC_ACTION_SMART_CATCH:PGR_VC_ACTION_CATCH) : PGR_VC_ACTION_SPIN;
+      if(isCatch)creq.reserved=bagPriority.area_m;
       creq.owner_tid = owner;
       creq.lease_ms = remaining(in->lease_ms);
       creq.lat = in->lat;
@@ -1319,7 +1393,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   }
   // The catch owns the status line when both lanes start in one scan (the host adds the spin note); a
   // refusal keeps its "waiting" status unless the other lane started.
-  if (issuedCatch) setStatus(o, PGR_VGC_ST_CATCHING);
+  if (issuedCatch||mapBatch) setStatus(o, PGR_VGC_ST_CATCHING);
   else if (issuedSpin) setStatus(o, PGR_VGC_ST_SPINNING);
   else if (!refused)  // nothing issued this scan
     setStatus(o, catchBlock ? catchBlock
@@ -1469,7 +1543,10 @@ int tick(const PgrVgpControllerTick *in, PgrVgpControllerOut *out) {
   const uint32_t lanes = smartEnabled(scanConfig) ? pgr_smart_catch_lanes(smartSpeed(scanConfig)) : 1;
   const bool catchFree = lanes > 1 ? freeCatchLane(lanes) != nullptr : !catchOwnsStatus;
   const bool spinFree = !spinPolled;
-  if (!(out->flags & acted) && (catchFree || spinFree)) {
+  // Let an explicit map or area tap take ownership after pending requests drain.
+  // Otherwise a walking Route can continually refill the worker and starve the tap.
+  const bool tapQueued=pgr_map_tap_queued && pgr_map_tap_queued();
+  if (!tapQueued && !(out->flags & acted) && (catchFree || spinFree)) {
     // The catch side keeps the status line while it is busy, and through a scan that could only spin
     // unless that scan starts a spin ("Pokemon caught" is not replaced by "Watching...").
     const uint32_t status = out->status; const int32_t error = out->error;

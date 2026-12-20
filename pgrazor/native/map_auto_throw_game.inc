@@ -7,6 +7,14 @@ MapTapFn map_original=nullptr;
 bool shiny_gate_hold(void* tapped);  // shiny_gate.inc
 void* map_wild_class=nullptr;
 
+// Both a finger tap and an Action tap start exactly one area expansion.
+bool map_area_tap(void *target,bool gate,bool waiting){
+    const size_t before=map_tap_count();
+    if(!map_tap_consume(target,gate,waiting))return false;
+    if(map_tap_count()>before)area_queue(target);
+    return true;
+}
+
 bool map_vgp_busy(){
     auto api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));
     if(!api||!api->sample)return true;
@@ -157,12 +165,13 @@ int map_real_ball(void* raw,void* raw_response,const PgrCatchChanceOptions& cfg,
             if(mighty&&map_stock(safari)>map_balls_in_flight(safari)&&pgr_catch_chance_offers_ball(response.get(),safari))return safari;
         }
     }
+    const auto *session=map_tap_find(map_real_id(raw));
     double base[4]{};const bool rates=pgr_catch_chance_base(response.get(),base);
     int best=0;double best_chance=-1;
     // Server probabilities after a berry already include its effect.
     const double mult=(value.bullseye?2.0-value.radius:1.0)*(value.spinning?1.7:1.0);
     for(int item=1;item<=3;item++){
-        if(map_stock(item)<=map_balls_in_flight(item))continue;
+        if(map_stock(item)<=map_balls_in_flight(item)+(session?session->ballReserve[item]:0))continue;
         if(!cfg.autoball)return item;
         if(!rates||base[item]<=0)continue;
         const double chance=1-std::pow(1-base[item],mult);
@@ -337,12 +346,7 @@ void map_tap_hook(void* self,void* sender,void* event,void* method){
             }else{
                 const bool vgp_busy=map_vgp_busy(),command_free=map_command_free();
                 // A tap during a VGP+ request waits for it instead of opening the encounter.
-                const size_t before=map_tap_count();
-                if(map_tap_consume(self,map_gate&&map_hook_ready&&command_free,vgp_busy)){
-                    // Area catch: a tap that started a catch also takes the Pokemon around it.
-                    if(map_tap_count()>before)area_queue(self);
-                    return;
-                }
+                if(map_area_tap(self,map_gate&&map_hook_ready&&command_free,vgp_busy))return;
                 if(map_mode_on(map_permission()))map_event("fallback",!map_gate?"Another automation owns the game":!command_free?"Another automation command is active":"Unsupported Pokemon type, cooldown, or map not ready");
             }
         }

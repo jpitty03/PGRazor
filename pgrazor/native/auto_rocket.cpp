@@ -436,6 +436,7 @@ void step_travel(const Permission &p,int64_t now){
  }
  if(session.command.cooldown_ms>0){if(session.message!="Waiting for cooldown")status("cooldown","Waiting for cooldown");return;}
  if(!p.map_ready)return;
+ pgr_heal_before_rocket();
  enter(Stage::Heal,now);
 }
 void step_heal(int64_t now){
@@ -485,10 +486,15 @@ void step_open(const Permission &p,int64_t now){
 }
 void step_party(const Permission &p,int64_t now){
  if(battle_open()){session.drops_in_row=0;status("battle","Battling");enter(Stage::Battle,now);return;}
+ if(now-session.stage_ms>kPartyTimeoutMs){
+  diag("party-timeout","No battle after "+std::to_string(session.submits)+" submits; heal queue "+(pgr_heal_busy()?"busy":"idle"));
+  quarantine[session.target.key]=now+kSkipMs;
+  finish("stopped","Party unavailable. Check healthy Pokémon, Revives and potions.");return;
+ }
  if(press_conversations())return;
  {std::string heading;const Prompt prompt=press_prompt(heading);
   if(prompt==Prompt::Blocked){stop_blocked(heading);return;}
-  if(prompt==Prompt::Radar){session.stage_ms=now;session.party_gone_ms=0;return;}}
+  if(prompt==Prompt::Radar){session.party_gone_ms=0;return;}}
  Root w=live(cls("Niantic.Holoholo.Combat.PokemonPartyState","CombatPokemonPartyWidget"));
  // Back on the map with no party screen: this stop's battle is not going to start.
  if(!w&&p.map_ready&&!screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"),true)){
@@ -502,13 +508,6 @@ void step_party(const Permission &p,int64_t now){
   next(now,"The Rocket battle did not start; trying another");return;
  }
  session.party_gone_ms=0;
- if(now-session.stage_ms>kPartyTimeoutMs){
-  // A party that cannot start (fainted Pokemon, nothing healed) would fail every stop the same way.
-  // The party screen is left open: its own Cancel asks "Exit the Trainer Battle?", which has no
-  // handler to press here, so the player backs out (or heals and battles) themselves.
-  quarantine[session.target.key]=now+kSkipMs;
-  finish("stopped","Stopped: the battle party could not start. Heal or revive your Pokémon, then start again");return;
- }
  if(session.submits>=3||now-session.last_tap<5000||!w)return;
  call(w.get(),"SubmitButtonPressed");++session.submits;session.last_tap=now;status("party","Using the battle party");
 }

@@ -30,11 +30,37 @@ public final class SmartCatchSettings {
         new int[]{0,701,703,705,706,708},new String[]{"Off","Razz Berry","Nanab Berry","Pinap Berry","Golden Razz Berry","Silver Pinap Berry"},
         preferences::berries,BerryPriority::validVgpId,id->set("Berry",BerryPriority.select(preferences.berries(),id,BerryPriority::validVgpId)));
     public static void init(Context context) {}
-    public static void read(Properties p){preferences.read(p);triggers.read(p);}
-    public static void write(Properties p){preferences.write(p);triggers.write(p);}
+    private static volatile boolean bagPriority;
+    private static volatile int reservePoke,reserveGreat,reserveUltra;
+    private static int reserve(Properties p,String key){
+        try{return Math.max(0,Math.min(100000,Integer.parseInt(p.getProperty(key,"0"))));}
+        catch(NumberFormatException e){return 0;}
+    }
+    public static void read(Properties p){preferences.read(p);triggers.read(p);
+        bagPriority=Boolean.parseBoolean(p.getProperty("bagCatchPriority","false"));
+        reservePoke=reserve(p,"bagReservePoke");reserveGreat=reserve(p,"bagReserveGreat");reserveUltra=reserve(p,"bagReserveUltra");
+    }
+    public static void write(Properties p){preferences.write(p);triggers.write(p);
+        p.setProperty("bagCatchPriority",String.valueOf(bagPriority));p.setProperty("bagReservePoke",String.valueOf(reservePoke));
+        p.setProperty("bagReserveGreat",String.valueOf(reserveGreat));p.setProperty("bagReserveUltra",String.valueOf(reserveUltra));
+    }
+    static String bagConfig(){
+        if(SpinCooldownController.managing()){
+            SpinCooldownPreferences p=SpinCooldownController.preferences();
+            return (Control.screenBlankActive()||(p.defenderGoal>0||p.autoGym&&p.skipGymAtCoinCap)&&!SpinCooldownCoordinator.paused?"P4|":"P3|")+(p.bag?1:0)+"|"+p.reserve[0]+"|"+p.reserve[1]+"|"+p.reserve[2]+"|"+p.responses+
+                "|"+(SpinCooldownCoordinator.paused?0:p.areaRadius);
+        }
+        if(Control.screenBlankActive()){
+            if(!bagPriority)return "D2|0|0|0|0|0";
+            return "D1|1|"+reservePoke+"|"+reserveGreat+"|"+reserveUltra;
+        }
+        return "P1|"+(bagPriority?1:0)+"|"+reservePoke+"|"+reserveGreat+"|"+reserveUltra;
+    }
+    static boolean bagPriority(){return SpinCooldownController.managing()?SpinCooldownController.preferences().bag:bagPriority;}
+    static int[] bagReserves(){return SpinCooldownController.managing()?SpinCooldownController.preferences().reserve:new int[]{reservePoke,reserveGreat,reserveUltra};}
     public static String config(){return preferences.config();}
     /** Gym-disc spinning follows VGP's actual run/cooldown gate, not catch availability. */
-    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.vgpEnabled()&&(vgpHeldLanes()&VgpTriggerPreferences.LANE_SPIN)==0;}
+    public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.autopilotOn()&&((vgpHeldLanes()|SpinCooldownController.heldVgpLanes())&VgpTriggerPreferences.LANE_SPIN)==0;}
     public static String normalizeSpecies(String value){return SmartCatchPreferences.normalizeSpecies(value);}
     static int speed(){return preferences.speed();}
     static boolean shinyOnly(){return preferences.shinyOnly();}
@@ -127,10 +153,40 @@ public final class SmartCatchSettings {
     private static String count(String ids,String none){return ids.isEmpty()?none:ids.split(",").length+" selected";}
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
+    static void addWalkingAndBagControls(Activity activity,LinearLayout options){
+        Context ui=options.getContext();
+        CheckBox priority=new CheckBox(ui);priority.setText("Prioritise catching Pokémon when the item bag is full");
+        priority.setChecked(bagPriority);options.addView(priority);
+        OptionHelp.attach(priority, "Ball reserves and refills",
+            "When the item bag fills, spinning pauses. Autopilot catches Pokémon until each ball type reaches its reserve. Set a reserve to 0 to use every ball of that type.\n\n"
+            + "Spinning then resumes. Autopilot can still catch Pokémon with balls above the reserves while the bag refills.");
+        priority.setOnCheckedChangeListener((v,on)->{bagPriority=on;persist();});
+        String[] ballNames={"Reserve Poké Balls","Reserve Great Balls","Reserve Ultra Balls"};
+        for(int i=0;i<3;i++){
+            final int index=i;
+            input(activity,options,ballNames[i],String.valueOf(bagReserves()[i]),value->{
+                int n=bounded(value,100000);
+                if(index==0)reservePoke=n;else if(index==1)reserveGreat=n;else reserveUltra=n;
+                persist();
+            },true);
+        }
+    }
+    private static void addManualWalk(Activity activity,LinearLayout options){
+        TextView walk=button(options,"Plan an AutoWalk…");
+        OptionHelp.attach(walk, "Planning an AutoWalk",
+            "The route planner opens with the Automation Manager’s saved number of points of interest (POIs). Choose All in Nearby Auto-walk to save all available POIs. GPX is a file format for saved routes.");
+        walk.setOnClickListener(v->{
+            SpinCooldownPreferences settings=SpinCooldownController.preferences();
+            AutoWalkDialog.show(activity,settings.walkAll?"":String.valueOf(settings.limits[5]));
+        });
+    }
+
     public static Runnable populate(Activity activity,LinearLayout body){
         Context ui=body.getContext();
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
-        TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. High CP/level targets use Ultra Balls; 0 turns a threshold off.");options.addView(description);
+        TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. Use Ultra Balls for high-CP or high-level Pokémon. Set a threshold to 0 to disable it.");options.addView(description);
+        addWalkingAndBagControls(activity,options);
+        addManualWalk(activity,options);
         TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
         // Issue: running out of the standard ball moved on to Ultra Balls. This caps it; Ultra rules below still apply.
         row(activity,options,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});

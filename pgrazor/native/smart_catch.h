@@ -125,6 +125,7 @@ enum PgrSmartStatus {
 // Field 0 is the schema tag "1". A malformed string, a wrong tag, an out-of-range field or an over-long
 // buffer yields a SAFE DISABLED result (enabled == false): smart is never run on an unparseable config.
 struct PgrSmartSettings {
+  int budget_id, catch_limit, throw_limit, reserve[4];
   int32_t  enabled;        // 0/1
   int32_t  ball;           // 1..3 (default 1)
   uint32_t berry_count;    // standard berries in berries[] (0 == Off)

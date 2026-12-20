@@ -156,6 +156,8 @@ public final class NativeRuntimeTransportTest {
         at += 4 + "U2|1|Player42".length(); // Conceal username slot 30.
         require(readString(snap, at).equals("B1|1"));
         at += 4 + "B1|1".length(); // Bulk transfer slot 31.
+        require(readString(snap, at).equals("P1|1|10|20|30"));
+        at += 4 + "P1|1|10|20|30".length(); // Bag priority slot 32.
         require(at == fake.lastSnapshot.length);
 
         // The new setting must reach native as true, then clear on the following snapshot.
