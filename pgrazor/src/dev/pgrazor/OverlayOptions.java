@@ -79,9 +79,12 @@ final class OverlayOptions {
                 if(SessionStats.latestTime()<state.getLong("at")||SpinCooldownCoordinator.busy())return;
                 if(Control.spinArmed()||Control.engine.walking){p.edit().remove("handoff").apply();return;}
                 if(!p.edit().remove("handoff").commit())return;
-                if(state.getString("plan").equals(SpinCooldownController.preferences().key())){
+                boolean manager=state.optBoolean("manager")&&state.getBoolean("armed");
+                SpinCooldownPreferences expected=manager?SpinCooldownController.draft():SpinCooldownController.autopilotSettings();
+                if(state.getString("plan").equals(expected.key())){
+                    if(manager)SpinCooldownController.beginManager();
                     SpinCooldownCoordinator.restore(state);
-                    if(state.getBoolean("armed"))Control.setVgpEnabled(true);
+                    if(!manager&&state.getBoolean("armed"))Control.setVgpEnabled(true);
                     if(state.getBoolean("blank")){ScreenBlankOverlay.restored=state;Control.setScreenBlankActive(true);}
                 }
                 return;
@@ -96,7 +99,7 @@ final class OverlayOptions {
             if(now-lastSave<60000&&!(due&&idle))return;
             JSONObject state=SpinCooldownCoordinator.checkpoint();
             state.put("id",id).put("at",now).put("armed",Control.spinArmed()).put("blank",Control.screenBlankActive())
-                .put("plan",SpinCooldownController.preferences().key());
+                .put("manager",SpinCooldownController.managing()).put("plan",SpinCooldownController.preferences().key());
             if(screen!=null)screen.saveBaseline(state);
             lastSave=now;
             if(!due||!idle){p.edit().putString("checkpoint",state.toString()).apply();return;}

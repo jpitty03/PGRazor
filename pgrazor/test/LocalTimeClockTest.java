@@ -16,6 +16,13 @@ public final class LocalTimeClockTest {
     private static long at(String iso) { return Instant.parse(iso).toEpochMilli(); }
 
     public static void main(String[] args) throws Exception {
+        TimeZone original=TimeZone.getDefault();
+        try{
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Kolkata"));
+            long sample=at("2026-12-19T19:15:00Z");
+            equal("Game  14:15 · Dec 19\nDevice  00:45 · Dec 20",LocalTimeClock.pair(true,40.7128,-74.006,sample,true,Locale.US));
+            equal("Game  --:--\nDevice  12:45 AM · Dec 20",LocalTimeClock.pair(false,0,0,sample,false,Locale.US));
+        }finally{TimeZone.setDefault(original);}
         equal("America/Los_Angeles", TimeZoneLookup.zoneId(37.7749, -122.4194));
         equal("America/New_York", TimeZoneLookup.zoneId(40.7128, -74.0060));
         equal("Asia/Tokyo", TimeZoneLookup.zoneId(35.6762, 139.6503));

@@ -44,9 +44,20 @@ public final class SmartCatchSettings {
         p.setProperty("bagCatchPriority",String.valueOf(bagPriority));p.setProperty("bagReservePoke",String.valueOf(reservePoke));
         p.setProperty("bagReserveGreat",String.valueOf(reserveGreat));p.setProperty("bagReserveUltra",String.valueOf(reserveUltra));
     }
-    static String bagConfig(){return "P1|"+(bagPriority?1:0)+"|"+reservePoke+"|"+reserveGreat+"|"+reserveUltra;}
-    static boolean bagPriority(){return bagPriority;}
-    static int[] bagReserves(){return new int[]{reservePoke,reserveGreat,reserveUltra};}
+    static String bagConfig(){
+        if(SpinCooldownController.managing()){
+            SpinCooldownPreferences p=SpinCooldownController.preferences();
+            return (Control.screenBlankActive()||(p.defenderGoal>0||p.autoGym&&p.skipGymAtCoinCap)&&!SpinCooldownCoordinator.paused?"P4|":"P3|")+(p.bag?1:0)+"|"+p.reserve[0]+"|"+p.reserve[1]+"|"+p.reserve[2]+"|"+p.responses+
+                "|"+(SpinCooldownCoordinator.paused?0:p.areaRadius);
+        }
+        if(Control.screenBlankActive()){
+            if(!bagPriority)return "D2|0|0|0|0|0";
+            return "D1|1|"+reservePoke+"|"+reserveGreat+"|"+reserveUltra;
+        }
+        return "P1|"+(bagPriority?1:0)+"|"+reservePoke+"|"+reserveGreat+"|"+reserveUltra;
+    }
+    static boolean bagPriority(){return SpinCooldownController.managing()?SpinCooldownController.preferences().bag:bagPriority;}
+    static int[] bagReserves(){return SpinCooldownController.managing()?SpinCooldownController.preferences().reserve:new int[]{reservePoke,reserveGreat,reserveUltra};}
     public static String config(){return preferences.config();}
     /** Gym-disc spinning follows VGP's actual run/cooldown gate, not catch availability. */
     public static boolean gymSpinActive(){return preferences.enabled()&&preferences.spinGyms()&&Control.autopilotOn()&&((vgpHeldLanes()|SpinCooldownController.heldVgpLanes())&VgpTriggerPreferences.LANE_SPIN)==0;}
@@ -162,7 +173,7 @@ public final class SmartCatchSettings {
     private static void addManualWalk(Activity activity,LinearLayout options){
         TextView walk=button(options,"Plan an AutoWalk…");
         OptionHelp.attach(walk, "Planning an AutoWalk",
-            "The route planner opens with the Spin Manager’s saved number of points of interest (POIs). Choose All in Nearby Auto-walk to save all available POIs. GPX is a file format for saved routes.");
+            "The route planner opens with the Automation Manager’s saved number of points of interest (POIs). Choose All in Nearby Auto-walk to save all available POIs. GPX is a file format for saved routes.");
         walk.setOnClickListener(v->{
             SpinCooldownPreferences settings=SpinCooldownController.preferences();
             AutoWalkDialog.show(activity,settings.walkAll?"":String.valueOf(settings.limits[5]));

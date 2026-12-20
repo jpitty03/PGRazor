@@ -4,6 +4,9 @@
 
 ### New features
 
+- **AMOLED** follows device brightness. Detailed view shows Auto Gym wins, the gym target and defenders placed.
+- **Action** opens Automation Manager. Balanced sessions can run activities before the rolling spin limit. Autopilot retains its own settings.
+
 - **Always-on display** shows trainer XP gains, a route line and a recent movement trail. Tap the map for a detour or select a Pokémon to inspect or catch it.
 
 - **PokéStop Spin Manager** adds a start/stop badge, paired pause/resume controls and a configurable nearby walk. The default limit is 1,200 spins per rolling day. Repeated range errors can produce a correctable estimate.

@@ -13,6 +13,15 @@ final class BattleFeed {
     private final ArrayDeque<String> lines=new ArrayDeque<>();
     private String lastAction="";
 
+    static float hpFraction(int hp,int max){
+        return hp<0||max<=0?-1f:Math.min(hp,max)/(float)max;
+    }
+    static String gymTitle(int rounds){
+        return rounds<0?"GYM BATTLE":"GYM BATTLE  ·  "+rounds+(rounds==1?" round done":" rounds done");
+    }
+    static String gymProgress(int won,int limit,int placed,boolean deploy){
+        return "Gyms won: "+won+(limit>0?" / "+limit:" (no limit)")+" · Defenders: "+(deploy?placed+" placed":"off");
+    }
     static String clock(long ms){
         return String.format(Locale.US,"%02d:%02d",ms/60000,(ms/1000)%60);
     }
@@ -91,6 +100,11 @@ final class BattleFeed {
 
     static final class Frame {
         String title,elapsed,message;
+        boolean gym;
+        String activityLabel(){
+            if(gym)return "Battling gym";
+            return "Battling · "+title;
+        }
         String[] log;
         JSONObject me,foe;
         boolean bossPercent;
@@ -100,6 +114,7 @@ final class BattleFeed {
         if(kind.isEmpty())return null;
         if(now<seen||now-seen>EXPIRE){end(now);return null;}
         Frame f=new Frame();
+        f.gym="gym".equals(kind);
         f.title=kind.equals("rocket")?"TEAM GO ROCKET":kind.toUpperCase(Locale.US)+" BATTLE";
         f.elapsed=clock(now-started);f.message=message;
         f.log=lines.toArray(new String[0]);

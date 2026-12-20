@@ -9,6 +9,7 @@
 #include "scene_cache.h"
 #include "shared_metadata.h"
 #include "vgp_controller.h"
+#include "vgp_results.h"
 #include <cstdio>
 #include <cstring>
 #include <dlfcn.h>
@@ -192,7 +193,7 @@ struct Session {
  bool vgp_closed=false;int64_t arrive_ms=0,close_ms=0;
  Gym target;Kind kind=Kind::Skip;int taps=0,presses=0;
  // The battle at the current gym: Battle presses, whether a repeat session took it, rounds seen.
- int starts=0,restarts=0,rounds=0,refusals_in_row=0;bool battled=false,repeat_armed=false;uint64_t repeat_sessions=0;
+ int starts=0,restarts=0,rounds=0,completed_rounds=0,refusals_in_row=0;bool battled=false,repeat_armed=false;uint64_t repeat_sessions=0;
  int64_t battle_ms=0,blocked_ms=0,gym_ms=0;
  Why why=Why::Failed;std::string leave_message;
  int64_t deploy_from=0,deploy_started=0,no_defender_until=0,lockout_end=0,winner_lock=0;bool won=false;
@@ -216,6 +217,7 @@ std::string quote(const std::string &s){std::string o="\"";for(unsigned char c:s
 void status(const char *phase,const std::string &message,const std::string &extra=""){
  if(!session.command.token)return;
  emit("{\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+
+      ",\"completedRounds\":"+std::to_string(session.completed_rounds)+
       ",\"defeated\":"+std::to_string(session.tally.defeated)+",\"deployed\":"+std::to_string(session.tally.deployed)+extra+"}");
  session.phase=phase;session.message=message;session.last_heartbeat=clock_ms();
 }
@@ -234,6 +236,7 @@ void finish(const char *phase,const std::string &message){
 }
 void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.taps=0;session.presses=0;session.last_tap=0;session.gone_ms=0;session.blocked_ms=0;}
 void next(int64_t now,const std::string &why){
+ if(session.command.expected_defenders>=0){finish("done",why);return;}
  switch(end_rule(session.command,session.tally)){
   case End::Losses:finish("error","Lost "+std::to_string(kMaxLossesInRow)+" battles in a row");return;
   case End::Done:finish("done","Finished: "+gyms_text(session.tally.defeated)+" defeated");return;
@@ -245,7 +248,7 @@ void next(int64_t now,const std::string &why){
   finish("done",why.empty()?"Selected gym finished":why);return;
  }
  session.target=Gym{};session.kind=Kind::Skip;
- session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
+ session.starts=session.restarts=session.completed_rounds=session.rounds=0;session.battled=session.repeat_armed=false;session.battle_ms=session.gym_ms=0;
  session.deploy_from=session.deploy_started=session.lockout_end=session.winner_lock=0;session.won=false;pgr_gym_battle_won("");session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  enter(Stage::Settle,now);if(!why.empty())status("scanning",why);
 }
@@ -382,11 +385,9 @@ void note_modal(){
 
 // The player's defenders, from the Pokémon bag: one CopyTo of get_AllPokemon (the path Smart healing
 // uses; the bag's enumerator failed on a live game), every kDefenderRescanMs. Always returns false.
-bool step_defenders(int64_t now){
- if(defenders.failures>=2)return false;
- if(defenders.done_ms&&now-defenders.done_ms<kDefenderRescanMs)return false;
- try{
-  Root bag=service("Niantic.Holoholo","IPokemonBag");if(!bag)return false;
+#include "defender_today.inc"
+std::set<std::string> read_defending(int &scanned,std::string *roster=nullptr,const TodayData *data=nullptr){
+  Root bag=service("Niantic.Holoholo","IPokemonBag");require(bool(bag),"Pokémon bag");
   Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokémon list");
   static void *pokemon_k=nullptr,*fort_f=nullptr;
   if(!fort_f){pokemon_k=cls("Holoholo.Rpc","PokemonProto");fort_f=field_info(pokemon_k,"deployedFortId_");}
@@ -398,8 +399,117 @@ bool step_defenders(int64_t now){
   for(int i=0;i<n;++i){
    void *pk=*reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20+size_t(i)*8);
    if(!pk||klass(pk)!=pokemon_k)continue;
-   const std::string id=text(read<void*>(pk,fort_f));if(!id.empty())forts.insert(id);
+   const std::string id=text(read<void*>(pk,fort_f));if(id.empty()||!forts.insert(id).second||!roster)continue;
+   try{
+    uint64_t key=today_number<uint64_t>(pk,"id_","UInt64");
+    int species=today_number<int32_t>(pk,"pokemonId_","Int32");
+    int64_t age=-1;
+    if(data&&data->ages.count(key))age=data->ages.at(key);
+    else{
+     int64_t duration=today_number<int64_t>(pk,"deployedDurationMs_","Int64");
+     if(duration>0)age=duration/1000;
+    }
+    if(!roster->empty())*roster+=",";
+    *roster+=std::to_string(key)+":"+std::to_string(species)+":"+std::to_string(age);
+   }catch(const Failure&){ /* Keep the count even when details are unavailable. */ }
   }
+  scanned=n;return forts;
+}
+// The Today cards are transient. Only associate numbers under the same card,
+// never a wallet balance or a clock elsewhere in the scene.
+struct TodayLabel {std::string value;std::vector<int> parents;};
+int today_cards(void *k,std::string &timers){
+ Root arr=list_of(k);
+ size_t n=array_length(arr.get());
+ if(!n||n>600)return -1;
+ std::vector<TodayLabel> labels;
+ int earned=-1,gyms=-1,coins=-1;
+ for(size_t i=0;i<n;++i){
+  Root label(element(arr.get(),i));
+  if(!label||!alive(label.get()))continue;
+  std::string s=text(call(label.get(),"get_text"));
+  if(s.empty())continue;
+  if(s=="Earned Today")earned=int(labels.size());
+  else if(s=="Pokémon in Gyms")gyms=int(labels.size());
+  else if(s=="PokéCoins")coins=int(labels.size());
+  else if(s.size()>14||s.find_first_not_of("0123456789:")!=std::string::npos)continue;
+  labels.push_back({s,{int(i)}});
+ }
+ if(earned<0||coins<0)return -1;
+ for(auto &l:labels){
+  Root node(call(element(arr.get(),size_t(l.parents.front())),"get_transform"));
+  l.parents.clear();
+  for(int d=0;node&&d<10;++d){
+   l.parents.push_back(unbox<int>(call(node.get(),"GetInstanceID")));
+   node=Root(call(node.get(),"get_parent"));
+  }
+ }
+ auto under=[](const TodayLabel &l,int id){
+  return std::find(l.parents.begin(),l.parents.end(),id)!=l.parents.end();
+ };
+ int amount=-1;
+ for(int id:labels[earned].parents){
+  if(gyms>=0&&under(labels[gyms],id))break;
+  if(!under(labels[coins],id))continue;
+  for(auto &l:labels)if(under(l,id)&&l.value.size()<=2&&l.value.find(':')==std::string::npos){
+   if(amount>=0)return -1;
+   amount=std::atoi(l.value.c_str());
+  }
+  break;
+ }
+ if(amount<0||amount>50)return -1;
+ if(gyms<0)return amount;
+ for(int id:labels[gyms].parents){
+  if(under(labels[earned],id))break;
+  for(auto &l:labels)if(under(l,id)&&l.value.find(':')!=std::string::npos){
+   if(!timers.empty())timers+=",";
+   timers+=l.value;
+  }
+  if(!timers.empty())break;
+ }
+ return amount;
+}
+void observe_today(int64_t now){
+ static int64_t next_read=0,next_bag=0;
+ static int source=0;
+ if(now<next_read)return;
+ next_read=now+500;
+ char config[80]{};uint32_t n=0;
+ if(transport()->get_string(32,config,sizeof(config),&n)||n<3||(std::memcmp(config,"P4|",3)&&(std::memcmp(config,"D1|",3)&&std::memcmp(config,"D2|",3)))){today=TodayRefresh{};return;}
+ if(!md)return;
+ // The AOD-only observer has no visible Research cards to search.
+ const bool passive=config[0]=='D';
+ if(passive&&now<next_bag&&now<today.next&&!today.request)return;
+ if(session.active){
+  if(now<next_bag&&!today.request)return;
+ }else if(!pgr_scene_claim())return;
+ next_read=now+1600;
+ if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
+ TodayData data;bool direct=false;
+ try{direct=refresh_today(now,data);}catch(const Failure&){today.request=Root();}
+ if(!today.request)today.service=Root();
+ source^=1;
+ std::string timers;
+ int amount=direct?data.coins:-1;
+ if(direct)timers=data.timers;
+ else if(!passive)try{
+  void *k=source?cls_or_null("TMPro","TMP_Text"):cls_or_null("UnityEngine.UI","Text");
+  if(!session.active&&k)amount=today_cards(k,timers);
+ }catch(const Failure&){}
+ if(amount<0&&now<next_bag)return;
+ int scanned=0;
+ std::string roster;auto forts=read_defending(scanned,&roster,direct?&data:nullptr);
+ if(!scanned)return;
+ next_bag=now+30000;
+ std::string ids;
+ for(auto &id:forts){if(!ids.empty())ids+=",";ids+=id;}
+ emit("{\"phase\":\"today-goal\",\"direct\":"+std::to_string(direct?1:0)+",\"roster\":"+quote(roster)+",\"ids\":"+quote(ids)+",\"coins\":"+std::to_string(amount)+",\"timers\":"+quote(timers)+"}");
+}
+bool step_defenders(int64_t now){
+ if(defenders.failures>=2)return false;
+ if(defenders.done_ms&&now-defenders.done_ms<kDefenderRescanMs)return false;
+ try{
+  int n=0;auto forts=read_defending(n);
   defenders.forts.swap(forts);defenders.done_ms=now;defenders.failures=0;defenders.scanned=n;
   diag("defenders",gyms_text(int(defenders.forts.size()))+" already defended, "+std::to_string(n)+" Pokémon checked");
   return false;
@@ -436,6 +546,9 @@ void after_clear(int64_t now,bool ours){
 }
 void step_scan(const Permission &p,int64_t now){
  const bool checking=session.command.deploy&&step_defenders(now);
+ if(session.command.expected_defenders>=0&&(!defenders.scanned||int(defenders.forts.size())!=session.command.expected_defenders||!deploy_possible(now))){
+  finish("done","Refresh defenders or check deployment settings");return;
+ }
  if(now-session.last_scan<kScanMs)return;
  if(!p.map_ready){session.last_scan=now;if(session.message!="Waiting for the map")status("waiting","Waiting for the map");return;}
  if(session.stop_requested){finish("stopped","Stopped after "+gyms_text(session.tally.defeated));return;}
@@ -448,6 +561,7 @@ void step_scan(const Permission &p,int64_t now){
  Kind kind=Kind::Skip;
  const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall,session.anchor_lat,session.anchor_lon,deploy_possible(now),&kind);
  if(pick<0){
+  if(session.command.expected_defenders>=0){finish("done","No eligible gym nearby");return;}
   if(!session.command.target_id.empty()){
    if(now-session.stage_ms<3000)return;
    finish("done","Selected gym unavailable or ineligible for Auto Gym");return;
@@ -474,7 +588,7 @@ void step_scan(const Permission &p,int64_t now){
  }
  session.returned_to_anchor=false;
  session.target=found[size_t(pick)];session.kind=kind;session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
- session.starts=session.restarts=session.rounds=0;session.battled=session.repeat_armed=false;
+ session.starts=session.restarts=session.completed_rounds=session.rounds=0;session.battled=session.repeat_armed=false;
  diag("target",std::string(kind==Kind::Battle?"battle ":"fill ")+session.target.fort_id+(session.target.neutral?" (neutral)":"")+
       (session.target.raid_battle_ms>wall?" (egg)":"")+", slots "+std::to_string(session.target.slots));
  const double d=distance_m(p.lat,p.lon,session.target.lat,session.target.lon);
@@ -629,8 +743,11 @@ void step_battle(const Permission &p,int64_t now){
  if(raid_boss_active(session.target,wall)){raid_took(now,session.target.raid_end_ms);return;}  // the egg hatched
  PgrGymRepeatSample s{};const bool rep=repeat_sample(s);
  if(rep&&!session.repeat_armed&&s.sessions>session.repeat_sessions&&now-session.battle_ms<30000){
-  session.repeat_armed=true;diag("repeat","Battle until defeated took the battle");
+  session.rounds=0;session.repeat_armed=true;diag("repeat","Battle until defeated took the battle");
  }
+ // Repeat counters restart after healing. Count only new results, including the final sample.
+ if(rep&&session.repeat_armed&&int(s.rounds)>session.rounds)
+  session.completed_rounds+=int(s.rounds)-session.rounds;
  if(rep&&session.repeat_armed&&repeat_running(s)){
   const int rounds=int(s.rounds);
   if(rounds!=session.rounds||session.message.rfind("Battling",0)!=0){
@@ -647,6 +764,7 @@ void step_battle(const Permission &p,int64_t now){
   switch(round_from_repeat_end(s.last_end)){
    case Round::Raid:raid_took(now,session.target.raid_end_ms);return;
    case Round::Loss:
+    ++session.completed_rounds;
     // A lost round: heal and go again at the same gym; kMaxLossesInRow in a row ends the session.
     if(session.stop_requested){begin_leave(now,Why::Stop,"Stopping");return;}
     on_loss(session.tally);
@@ -810,6 +928,9 @@ bool pgr_auto_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  const Permission p=read_permission();
  if(!p.coherent)return session.active;
  const int64_t now=clock_ms();
+ if(p.foreground&&p.coords&&(!p.valid||(session.active&&session.command.expected_defenders>=0))){
+  try{observe_today(now);}catch(...){ /* Missing UI or bag data cannot authorize a gym. */ }
+ }
  if(!session.active){
   if(!p.valid||!p.command.running||p.command.token<=finished_token)return false;
   if(!p.foreground||!p.coords)return false;

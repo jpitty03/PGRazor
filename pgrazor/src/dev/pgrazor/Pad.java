@@ -206,7 +206,7 @@ public final class Pad {
         panelView.setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
         panelView.requestApplyInsets();
 
-        vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{if(SpinCooldownCoordinator.held||SpinCooldownCoordinator.paused)SpinCooldownUi.show(activity);else Control.setVgpEnabled(!Control.autopilotOn());refresh();});
+        vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{if(!SpinCooldownController.managing()&&(SpinCooldownCoordinator.held||SpinCooldownCoordinator.paused))SpinCooldownUi.show(activity);else Control.setVgpEnabled(!Control.autopilotOn());refresh();});
         vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams vgpLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);vgpLayout.leftMargin=dp(12);vgpLayout.topMargin=dp(216);overlays.addView(vgpActivity,vgpLayout);vgpActivity.setVisibility(View.GONE);
         buddyEmotionStatus=text("EP: waiting",12,ink());buddyEmotionStatus.setPadding(dp(10),dp(6),dp(10),dp(6));buddyEmotionStatus.setMaxLines(3);
@@ -242,7 +242,7 @@ public final class Pad {
         restartTimer=text("",13,ink());restartTimer.setBackground(rounded(surface(),10));restartTimer.setPadding(dp(10),dp(6),dp(10),dp(6));
         overlays.addView(restartTimer,new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL));
         restartDrag=OverlayDrag.attach(overlays,restartTimer,"restart");
-        spinBadge=text("",12,ink());spinBadge.setPadding(dp(10),dp(6),dp(10),dp(6));spinBadge.setMaxLines(2);spinBadge.setOnClickListener(v->SpinCooldownUi.show(activity));
+        spinBadge=text("Action",14,ink());spinBadge.setGravity(Gravity.CENTER);spinBadge.setContentDescription("Open Automation Manager");spinBadge.setPadding(dp(10),dp(6),dp(10),dp(6));spinBadge.setMaxLines(2);spinBadge.setOnClickListener(v->ActionUi.show(activity,this::refresh));
         FrameLayout.LayoutParams spinLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);spinLayout.rightMargin=dp(12);spinLayout.topMargin=dp(224);
         spinControls=new LinearLayout(activity);
         spinControls.setGravity(Gravity.CENTER_VERTICAL);
@@ -254,13 +254,14 @@ public final class Pad {
                 canvas.scale(getWidth()/44f,getHeight()/44f);
                 paint.setColor(Theme.border());
                 canvas.drawRect(43,11,44,33,paint);
-                int color=isActivated()?Theme.danger():Theme.accent();
+                int color=Theme.accent();
                 paint.setColor(color);
                 paint.setAlpha(32);
                 canvas.drawCircle(22,22,16,paint);
                 paint.setColor(color);
                 if(isActivated()){
-                    canvas.drawRoundRect(15.5f,15.5f,28.5f,28.5f,2,2,paint);
+                    canvas.drawRoundRect(15.5f,14,20,30,1.5f,1.5f,paint);
+                    canvas.drawRoundRect(24,14,28.5f,30,1.5f,1.5f,paint);
                 }else{
                     play.rewind();
                     play.moveTo(17,14);
@@ -275,12 +276,16 @@ public final class Pad {
         };
         spinToggle.setFocusable(true);
         spinToggle.setOnClickListener(v->{
-            if(Control.spinArmed())Control.setVgpEnabled(false);
-            else {if(!Control.vgpOverlay())Control.setVgpOverlay(true);Control.setVgpEnabled(true);}
+            if(SpinCooldownController.managing()){
+                if(SpinCooldownCoordinator.paused)SpinCooldownCoordinator.resume();
+                else SpinCooldownCoordinator.pause();
+            }else if(!AutomationManager.tryStart(activity)){
+                ActionUi.show(activity,this::refresh);
+            }
             refresh();
         });
         spinControls.addView(spinToggle,new LinearLayout.LayoutParams(dp(44),dp(44)));
-        spinControls.addView(spinBadge,new LinearLayout.LayoutParams(-2,-2));
+        spinControls.addView(spinBadge,new LinearLayout.LayoutParams(-2,-1));
         overlays.addView(spinControls,spinLayout);
         spinControls.setVisibility(View.GONE);
         spinDrag=OverlayDrag.attach(overlays,spinControls,"spin");
@@ -338,7 +343,7 @@ public final class Pad {
         settings.hide();refreshJoystickVisibility();applyTheme();
         unhideWatcher=new ThreeFingerWatcher(host);parent.addView(unhideWatcher,new FrameLayout.LayoutParams(-1,-1));
         proximityPocketMode=new ProximityPocketMode(host,parent);
-        screenBlankOverlay=new ScreenBlankOverlay(activity,this::refresh);
+        screenBlankOverlay=new ScreenBlankOverlay(activity,this::refresh,this::openAodSettings);
         refresh();parent.post(this::applyMapScale); handler.post(tick);
     }
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
@@ -552,12 +557,18 @@ public final class Pad {
         if(encounterBadge!=null){String count=!Control.encounterOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":EncounterCounter.label();
             encounterBadge.setVisibility(count.isEmpty()?View.GONE:View.VISIBLE);
             if(!count.isEmpty()){setTextIfChanged(encounterBadge,count);if(encounterDrag!=null)encounterDrag.refreshBounds();}}
-        if(spinBadge!=null){String spins=!Control.spinOverlay()||settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?"":SpinCounter.label();
-            spinControls.setVisibility(spins.isEmpty()?View.GONE:View.VISIBLE);
-            boolean armed=Control.spinArmed();
-            spinToggle.setActivated(armed);
-            spinToggle.setContentDescription(armed?"Stop PokéStop manager":"Start PokéStop manager");
-            if(!spins.isEmpty()){setTextIfChanged(spinBadge,spins);if(spinDrag!=null)spinDrag.refreshBounds();}}
+        if(spinBadge!=null){
+            boolean visible=Control.spinOverlay()&&!settings.isVisible()&&(quickMenu==null||!quickMenu.isShowing());
+            spinControls.setVisibility(visible?View.VISIBLE:View.GONE);
+            boolean armed=SpinCooldownController.managing();
+            boolean playing=armed&&!SpinCooldownCoordinator.paused;
+            if(spinToggle.isActivated()!=playing){
+                spinToggle.setActivated(playing);
+                spinToggle.invalidate();
+            }
+            setDescriptionIfChanged(spinToggle,playing?"Pause Action":armed?"Resume Action":"Start Action");
+            if(visible&&spinDrag!=null)spinDrag.refreshBounds();
+        }
         if(nonShinyMarks!=null)nonShinyMarks.sync(settings.isVisible());if(areaRing!=null)areaRing.sync(settings.isVisible());
         if(shinyMark!=null){boolean mark=ShinyScanner.targetVisible()&&!settings.isVisible();shinyMark.setVisibility(mark?View.VISIBLE:View.GONE);
             if(mark){// The point is the top of the Pokémon; the symbol sits just above it.
@@ -788,6 +799,10 @@ public final class Pad {
         });
     }
     /** Opens the existing settings panel full screen; the game runtime is left untouched. */
+    private void openAodSettings(){
+        settings.fromAod(screenBlankOverlay::returnFromSettings);
+        openSettings();
+    }
     void openSettings() {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);

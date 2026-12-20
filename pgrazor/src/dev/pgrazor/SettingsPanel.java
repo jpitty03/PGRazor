@@ -42,6 +42,14 @@ final class SettingsPanel {
     private final LinearLayout panel, content, body, home, results;
     private final ScrollView bodyScroll;
     private TextView coords, speedReadout, homeStatus;
+    private View aodReturn;
+    private Runnable onAodReturn;
+    void fromAod(Runnable restore){
+        onAodReturn=restore;
+        aodReturn.setVisibility(View.VISIBLE);
+        closeIcon.setVisibility(View.GONE);
+        aodReturn.post(()->aodReturn.requestFocus());
+    }
     private View closeIcon, themeIcon, backIcon;
     private TextView title, versionLabel, discord;
     private SettingsUi.Dot homeDot;
@@ -284,6 +292,30 @@ final class SettingsPanel {
     }
 
     /** A drawn back chevron inside a 48dp hitbox; shown only while a category page is open. */
+    private final class AodReturnIcon extends View {
+        private final Paint pen=new Paint(Paint.ANTI_ALIAS_FLAG);
+        AodReturnIcon(Context c){
+            super(c);setFocusable(true);
+            setBackground(new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(Theme.rippleColor()),null,rounded(0xffffffff,22)));
+        }
+        @Override protected void onDraw(Canvas canvas){
+            super.onDraw(canvas);
+            float mid=getHeight()/2f;
+            pen.setStyle(Paint.Style.STROKE);pen.setStrokeWidth(dp(1));
+            pen.setColor(Theme.border());
+            canvas.drawRoundRect(dp(1),mid-dp(17),getWidth()-dp(1),mid+dp(17),dp(17),dp(17),pen);
+            pen.setColor(Theme.accent());pen.setStrokeWidth(dp(2));pen.setStrokeCap(Paint.Cap.ROUND);
+            canvas.drawLine(dp(13),mid,dp(27),mid,pen);
+            canvas.drawLine(dp(13),mid,dp(19),mid-dp(6),pen);
+            canvas.drawLine(dp(13),mid,dp(19),mid+dp(6),pen);
+            pen.setStyle(Paint.Style.FILL);pen.setTextSize(dp(13));pen.setTypeface(Theme.medium());
+            pen.setColor(Theme.ink());
+            canvas.drawText("AOD",dp(36),mid-(pen.ascent()+pen.descent())/2,pen);
+        }
+        @Override public CharSequence getAccessibilityClassName(){return Button.class.getName();}
+    }
+
     private final class BackIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         BackIcon(Context c){super(c);setContentDescription("Back to all settings");setFocusable(true);setClickable(true);
@@ -360,12 +392,21 @@ final class SettingsPanel {
 
     SettingsPanel(Activity activity, Host host) {
         this.activity = activity; this.host = host;
+        ActionUi.register(activity,this);
         android.content.res.Configuration config=activity.getResources().getConfiguration();
         // Short windows (a phone in landscape) keep only the controls that navigate; version and
         // the community footer move out of the way so the scrolling body keeps a usable viewport.
         shortWindow=config.screenHeightDp>0&&config.screenHeightDp<480;
         int gutter=dp(SettingsUi.gutter(activity));
-        panel = new LinearLayout(activity); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(gutter, dp(8), gutter, dp(12));
+        panel = new LinearLayout(activity){
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent event){
+                if(onAodReturn!=null && event.getKeyCode()==android.view.KeyEvent.KEYCODE_BACK){
+                    if(event.getAction()==android.view.KeyEvent.ACTION_UP&&!event.isCanceled()){hideKeyboard();hide();}
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+        }; panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(gutter, dp(8), gutter, dp(12));
         panel.setBackgroundColor(Theme.bg());
         content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL);
         panel.addView(content,new LinearLayout.LayoutParams(-1,-1));
@@ -390,6 +431,12 @@ final class SettingsPanel {
         themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
         closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        aodReturn=new AodReturnIcon(activity);
+        aodReturn.setContentDescription("Return to AOD");
+        aodReturn.setVisibility(View.GONE);
+        aodReturn.setFocusableInTouchMode(true);
+        aodReturn.setOnClickListener(v->{hideKeyboard();hide();});
+        header.addView(aodReturn,new LinearLayout.LayoutParams(dp(82),dp(48)));
         content.addView(header);
 
         // Search sits at the top of Settings, above the scrolling body, so it is always one tap away.
@@ -581,9 +628,9 @@ final class SettingsPanel {
         LinearLayout spins = group(loc, "PokéStop spin counter");
         spinCounterSwitch = switchRow(spins, "Count 24h PokéStop spins"); spinCounterSwitch.setChecked(Control.spinCounter());
         spinCounterSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinCounter())return; Control.setSpinCounter(spinCounterSwitch.isChecked()); host.refresh(); });
-        spinOverlaySwitch = switchRow(spins, "Show spin count on the map"); spinOverlaySwitch.setChecked(Control.spinOverlay());
+        spinOverlaySwitch = switchRow(spins, "Show Action button on the map"); spinOverlaySwitch.setChecked(Control.spinOverlay());
         spinOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.spinOverlay())return; Control.setSpinOverlay(spinOverlaySwitch.isChecked()); host.refresh(); });
-        caption(spins, "PokéStops spun by this account in the rolling last 24 hours, optionally shown on the map as PokéStops: X / Y. Reads the game's own PokéStop counter, so it includes manual play and play on other devices.");
+        caption(spins, "PokéStops spun by this account in the rolling last 24 hours, shown in Automation Manager. Tap the play icon to start or pause. Tap Action to open the manager. Reads the game's own PokéStop counter, so it includes manual play and play on other devices.");
     }
 
     private void buildCatchingPage() {
@@ -1019,7 +1066,7 @@ final class SettingsPanel {
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
-        launch(tasks, "PokéStop Spin Manager", () -> SpinCooldownUi.show(activity, host::refresh));
+        launch(tasks, "Action", () -> ActionUi.show(activity, host::refresh));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
@@ -1071,11 +1118,11 @@ final class SettingsPanel {
         concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
 
         LinearLayout power = group(page,"Extreme Power Saving");
-        caption(power,"Session only. Both views use 25% render scale and a 20 FPS cap. Tap the map to inspect nearby objects. Return to game restores your settings.");
+        caption(power,"Session only. Both views use 25% render scale and a 20 FPS cap. Minimal shows the clock and stats. Detailed adds the map and battle progress. Return to game restores your settings.");
         powerModeButton=button(Control.powerName());Button mode=powerModeButton;power.addView(mode);
         mode.setOnClickListener(v->new AlertDialog.Builder(dialogContext()).setTitle("Extreme Power Saving")
-            .setSingleChoiceItems(new String[]{"Standard","Minimal 2D Map","AMOLED Text Only"},Math.max(0,Control.powerMode()-1),(d,index)->{
-                int i=index==0?0:index+1;
+            .setSingleChoiceItems(new String[]{"Standard","Minimal","Detailed"},Control.powerMode()==3?1:Control.powerMode()==2?2:0,(d,index)->{
+                int i=index==0?0:index==1?3:2;
                 d.dismiss();Control.setPowerMode(i);mode.setText(Control.powerName());
                 if(i!=0)hide();
                 host.refresh();
@@ -1201,7 +1248,7 @@ final class SettingsPanel {
         refreshUpdate();
         if(current>=0)return;
         summary(0,active("Spoofing",Control.desiredEnabled(),"Joystick",Control.joystickVisible(),"Idle walk",Control.idleWalking(),"Cooldown",Control.cooldownOverlay(),"Local time",Control.localTimeOverlay()));
-        summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
+        summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.configuredItemTransfer(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(2,active("Auto-transfer",Control.autoTransferEnabled(),"Evolve first",Control.autoTransferEnabled()&&Control.evolveTransferEnabled(),"IVs shown",Control.ivCatchMode()!=0||Control.ivOwnedMode()!=0||Control.storageIvMode()!=0));
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown(),"24h spin cooldown",SpinCooldownController.enabled()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting()));
@@ -1227,7 +1274,14 @@ final class SettingsPanel {
         panel.postDelayed(()->{if(panel.getVisibility()==View.VISIBLE)SettingsUi.systemBars(activity,!Theme.dark());},250);
     }
     /** Hidden state matches the original startup and the close affix: returns to the game underneath. */
-    void hide(){panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);}
+    void hide(){
+        panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);
+        Runnable restore=onAodReturn;
+        onAodReturn=null;
+        aodReturn.setVisibility(View.GONE);
+        closeIcon.setVisibility(View.VISIBLE);
+        if(restore!=null)restore.run();
+    }
     /** Release this panel's dialog polling when its owning activity panel is detached. */
     void close(){
         if(berryPicker!=null)berryPicker.close();
@@ -1407,6 +1461,7 @@ final class SettingsPanel {
 
     void applyTheme(){
         panel.setBackgroundColor(Theme.bg());styleTree(panel);
+        if(aodReturn!=null)aodReturn.invalidate();
         if(panel.getVisibility()==View.VISIBLE)syncSystemBars();
         for(TextView head:groupHeads){head.setTextColor(muted());head.setTypeface(Theme.medium());}
         for(TextView c:captions)c.setTextColor(muted());
@@ -1437,10 +1492,16 @@ final class SettingsPanel {
         return Control.engine.enabled?Theme.success():Theme.warn();
     }
 
+    void managerShortcut(String label){
+        if("Auto-transfer items".equals(label)){showItemSettings();return;}
+        show();
+        open(pageTitles.indexOf(label));
+        host.refresh();
+    }
     private void showItemSettings(){
         Control.requestItemCatalog();
         LinearLayout form=new LinearLayout(activity);form.setOrientation(LinearLayout.VERTICAL);form.setPadding(dp(16),dp(8),dp(16),dp(8));
-        CheckBox enabled=new CheckBox(activity);enabled.setText("Enable automatic item transfer");enabled.setChecked(Control.itemTransferEnabled());form.addView(enabled);
+        CheckBox enabled=new CheckBox(activity);enabled.setText("Enable automatic item transfer");enabled.setChecked(Control.configuredItemTransfer());form.addView(enabled);
         TextView explanation=new TextView(activity);explanation.setText("Check items to trim and set the maximum to keep. Saving applies to your current bag and future items. A limit of 0 removes all of that item. Unchecked items are kept.");form.addView(explanation);
         java.util.Map<Integer,Integer> limits=new java.util.HashMap<>();java.util.Set<Integer> selected=new java.util.HashSet<>();
         for(String row:Control.itemLimits().split(";"))try{String[] b=row.split(":");limits.put(Integer.parseInt(b[0]),Integer.parseInt(b[1]));}catch(RuntimeException ignored){}
@@ -1631,7 +1692,7 @@ final class SettingsPanel {
     }
 
     private void refreshItems() {
-        set(itemSettings,"Auto-transfer items: "+(Control.itemTransferEnabled()?"ON":"OFF"));status(itemStatus,Control.itemStatus());
+        set(itemSettings,"Auto-transfer items: "+(Control.configuredItemTransfer()?"ON":"OFF"));status(itemStatus,Control.itemStatus());
     }
 
     private void refreshQuickCatch() {
@@ -1676,7 +1737,7 @@ final class SettingsPanel {
         encounterCounterSwitch.setChecked(Control.encounterCounter());encounterOverlaySwitch.setChecked(Control.encounterOverlay());
         SettingsUi.enabled(encounterOverlaySwitch,Control.encounterCounter());
         spinCounterSwitch.setChecked(Control.spinCounter());spinOverlaySwitch.setChecked(Control.spinOverlay());
-        SettingsUi.enabled(spinOverlaySwitch,Control.spinCounter());
+
         if(current<0)set(title,"PGRazor");
     }
 

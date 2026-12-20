@@ -13,6 +13,7 @@ final class BagCatchWalk {
     private static volatile String waiting="";
     private static final int CONTINUOUS=3;
     private static int routePhase,routeCount;
+    static boolean ownsWalk(){return owned!=0&&owned==Control.engine.routeGeneration();}
     static void rebind(long previous,long current){
         if(previous!=0&&owned==previous)owned=current;
     }
@@ -22,6 +23,8 @@ final class BagCatchWalk {
         long age=SystemClock.elapsedRealtime()-seen;
         return SmartCatchSettings.bagPriority()&&phase!=0&&age>=0&&age<12000;
     }
+    static boolean full(){return needed()&&phase==1;}
+    static boolean low(){return needed()&&phase==2;}
     static boolean stalled(){return stalled;}
     static String status(){
         if(!Control.engine.walking&&!waiting.isEmpty())return waiting;
@@ -51,14 +54,14 @@ final class BagCatchWalk {
         return false;
     }
     static void tick(boolean joystick){
-        if(!Control.foregroundActive()||!Control.autopilotOn()||joystick){
+        if(!Control.foregroundActive()||!Control.backgroundActive()||joystick){
             stopOwned();
             return;
         }
         SpinCooldownPreferences prefs=SpinCooldownController.preferences();
-        int mode=prefs.continuousWalk?CONTINUOUS:(needed()?phase:0);
+        int mode=prefs.mode<0&&prefs.continuousWalk?CONTINUOUS:needed()?phase:prefs.continuousWalk?CONTINUOUS:0;
         int limit=prefs.walkAll?AutoWalkPlanner.MAX_STOPS:
-            Math.max(1,Math.min(prefs.limits[5],AutoWalkPlanner.MAX_STOPS));
+            Math.max(1,Math.min(prefs.mode<0?prefs.limits[5]:prefs.nearbyCount,AutoWalkPlanner.MAX_STOPS));
         if(mode==0){stopOwned();return;}
         if(owned!=0&&(routePhase!=mode||routeCount!=limit))stopOwned();
         long now=SystemClock.elapsedRealtime();

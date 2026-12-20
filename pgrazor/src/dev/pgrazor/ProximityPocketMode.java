@@ -156,7 +156,7 @@ final class ProximityPocketMode implements SensorEventListener {
 
         Window window = dialog.getWindow();
         if (window != null) {
-            configureBlackoutWindow(dialog, window);
+            configureBlackoutWindow(dialog, window, WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF);
         }
 
         blackoutDialog = dialog;
@@ -166,14 +166,14 @@ final class ProximityPocketMode implements SensorEventListener {
         }
     }
 
-    /** Configures an AMOLED pure-black, full-bleed, low-brightness, wake-kept blackout window. */
-    static void configureBlackoutWindow(Dialog dialog, Window window) {
+    /** Configures an AMOLED pure-black, full-bleed, wake-kept blackout window. */
+    static void configureBlackoutWindow(Dialog dialog, Window window, float brightness) {
         window.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         WindowManager.LayoutParams lp = window.getAttributes();
         lp.width = WindowManager.LayoutParams.MATCH_PARENT;
         lp.height = WindowManager.LayoutParams.MATCH_PARENT;
-        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF;
+        lp.screenBrightness = brightness;
         lp.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
                 ? WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                 : WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;

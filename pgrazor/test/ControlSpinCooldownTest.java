@@ -32,6 +32,74 @@ public final class ControlSpinCooldownTest {
         setField("desiredEnabled", true);
         Cooldown.remaining = 0;
 
+        String originalPlan=SpinCooldownController.preferences().key();
+        SpinCooldownPreferences plan=SpinCooldownPreferences.defaults(0);
+        plan.areaRadius=30;plan.areaSpin=false;plan.reserve[2]=20;
+        SpinCooldownController.saveDraft(plan);
+        check(originalPlan.equals(SpinCooldownController.preferences().key()),"draft leaves Autopilot unchanged");
+        check(Control.radiusSpin()&&!Control.spinArmed(),"editing Action does not start or change Catch & Collect");
+        String manualConfig=Control.smartCatchConfig();
+        SpinCooldownController.beginManager();
+        check(Control.smartCatchConfig().startsWith("11;1;")&&(Control.vgpOptions()&1)!=0,
+                "Area Catch enables the automatic catch queue without a tap");
+        check(Control.backgroundActive()&&!Control.autopilotOn(),"Action owns background walking independently");
+        check(!Control.radiusSpin()&&Control.areaCatch()==50,"session-specific area actions");
+        String[] tap=Control.catchChanceConfig().split("[|]");
+        check(tap[6].equals("1")&&tap[8].equals("1")&&tap[11].equals("50"),"Action enables 50 m map taps");
+        SpinCooldownCoordinator.walkingOnly=true;
+        check((Control.vgpOptions()&3)==1,"dedicated walk stays catch-only without Area Spin");
+        plan.areaSpin=true;plan.lanes=0;
+        SpinCooldownController.saveDraft(plan);
+        check((Control.vgpOptions()&3)==1,"Area Spin still waits for fresh spin history");
+        check(Control.vgpStatus().contains("waiting for 24h spin stats"),"explain the spin hold");
+        SessionStats.history.record(System.currentTimeMillis(),reading(1000.0));
+        SessionStats.ver++;
+        SpinCooldownController.saveDraft(plan);
+        check(Control.radiusSpin()&&(Control.vgpOptions()&3)==3&&Control.smartCatchConfig().startsWith("11;1;"),
+                "area switches enable both queues during dedicated walking without Autopilot");
+        plan.areaRadius=0;
+        SpinCooldownController.saveDraft(plan);
+        check((Control.vgpOptions()&3)==2,"area spin runs independently of catch");
+        plan.areaSpin=false;plan.areaRadius=30;plan.lanes=3;
+        SpinCooldownController.saveDraft(plan);
+        SpinCooldownCoordinator.walkingOnly=false;
+        java.util.Properties persisted=new java.util.Properties();
+        SpinCooldownController.write(persisted);
+        Control.setVgpOverlay(true);
+        Control.setVgpEnabled(true);
+        check(Control.autopilotOn()&&SpinCooldownController.managing(),"can start Autopilot during Action");
+        SpinCooldownCoordinator.paused=true;
+        check(Control.autopilotOn()&&Control.vgpEnabled(),"Action pause does not disable Autopilot");
+        SpinCooldownCoordinator.paused=false;
+        Control.setVgpEnabled(false);
+        check(!Control.autopilotOn()&&SpinCooldownController.managing(),"Autopilot off leaves Action running");
+        Control.setVgpEnabled(true);
+        Control.stopAction();
+        check(manualConfig.equals(Control.smartCatchConfig()),"Area Catch does not modify manual Smart Catch settings");
+        check(Control.autopilotOn()&&!SpinCooldownController.managing(),"Action stop leaves Autopilot running");
+        Control.setVgpEnabled(false);
+        check(!Control.spinArmed()&&Control.radiusSpin()&&Control.areaCatch()==0,"Stop restores area actions");
+        check(originalPlan.equals(SpinCooldownController.preferences().key()),"Stop restores Autopilot");
+        SpinCooldownController.read(persisted);
+        check(!SpinCooldownController.managing()&&SpinCooldownController.preferences().mode<0,"reload stays idle");
+        check(SpinCooldownController.draft().areaRadius==50&&SpinCooldownController.draft().reserve[2]==20,"Action preset survives reload");
+        Control.setVgpStopOnCooldown(true);
+        Cooldown.remaining=60000;
+        Control.setContinuousWalk(true);
+        check(!Control.spinArmed(),"continuous walking respects active cooldown");
+        Control.setContinuousWalk(false);
+        Cooldown.remaining=0;
+        Control.setVgpStopOnCooldown(false);
+        Control.setVgpOverlay(false);
+        Control.setContinuousWalk(true);
+        check(Control.autopilotOn()&&SpinCooldownController.preferences().walkAll,"checkbox starts Autopilot with all POIs");
+        Control.setVgpEnabled(false);
+        Control.setContinuousWalk(true);
+        check(!Control.spinArmed(),"refresh does not restart stopped Autopilot");
+        Control.setVgpEnabled(true);
+        check(SpinCooldownController.preferences().continuousWalk,"Start retains walking");
+        Control.setContinuousWalk(false);
+        check(Control.autopilotOn(),"turning off walking preserves Autopilot");
         Control.setVgpOverlay(true);
         Control.setVgpOptions(3); // Catch + Spin
         Control.setVgpEnabled(true);
@@ -114,6 +182,10 @@ public final class ControlSpinCooldownTest {
 
         // Screen blank (AMOLED blackout): optional, activates dark render scale in B2, and clears on disable/background.
         String original=Control.batteryConfig();
+        Control.setPowerMode(3);
+        check(Control.powerName().equals("Minimal"),"default clock label");
+        Control.setPowerMode(2);
+        check(Control.powerName().equals("Detailed"),"map label");
         Control.setPowerMode(1);
         check(Control.batteryConfig().equals("B2|1|1|1|0|0"),"Ultra Low 3D");
         for(int mode:new int[]{2,3}){

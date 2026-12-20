@@ -41,6 +41,7 @@ struct MapTapSession {
     uint64_t id=0;
     MapTapPhase phase=MapTapIdle;
     int attempts=0,active_berry=0,ball=0;
+    int actionRadius=0,ballReserve[4]{};
     bool uncertain=false,berry_prepared=false,stop_new=false,ended=false,requested=false,keep=false,inspect=false;
     int64_t next_ms=0,promise_ms=0,wait_ms=0,tap_ms=0,settings_ms=0;
     // scaled: the size was read and is being changed; shrink_ms 0 while it stands at full size.

@@ -101,7 +101,7 @@ public final class SpinCooldownUi {
             + "The Gym Defender Bonus has a separate daily limit of 50 PokéCoins.");
 
         CheckBox overlayBox = new CheckBox(ui);
-        overlayBox.setText("Show the 24-hour spin counter");
+        overlayBox.setText("Show Action button on the map");
         root.addView(overlayBox);
 
         LinearLayout options = new LinearLayout(ui);
@@ -127,6 +127,11 @@ public final class SpinCooldownUi {
         Button startStop=actionButton(commands,""),pauseResume=actionButton(commands,"");
         for(Button b:new Button[]{startStop,pauseResume})b.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
         startStop.setOnClickListener(v->{
+            if(SpinCooldownController.managing()){
+                if(!Control.vgpOverlay())Control.setVgpOverlay(true);
+                Control.setVgpEnabled(!Control.autopilotOn());
+                return;
+            }
             if(Control.spinArmed()){SpinCooldownCoordinator.reset();Control.setVgpEnabled(false);}
             else {if(!Control.vgpOverlay())Control.setVgpOverlay(true);Control.setVgpEnabled(true);}
         });
@@ -141,7 +146,7 @@ public final class SpinCooldownUi {
         final String[] lastSummaryText = {""};
 
         Runnable refresh = () -> {
-            SpinCooldownPreferences p = SpinCooldownController.preferences();
+            SpinCooldownPreferences p = SpinCooldownController.autopilotSettings();
             long nowMono = SystemClock.elapsedRealtime();
             long ver = SessionStats.version();
             String key = p.key() + "|" + SpinCooldownController.isCoolingDown() + "|" + SpinCooldownController.shortRemaining() + "|" + Control.spinOverlay() + "|" + Control.spinCounter();
@@ -158,11 +163,13 @@ public final class SpinCooldownUi {
             continuous.setChecked(p.continuousWalk);
             setTextIfChanged(nearbyCount,"Nearby POIs · "+(p.walkAll?"All":String.valueOf(p.limits[5])));
             enableBox.setChecked(p.enabled);
-            overlayBox.setChecked(Control.spinCounter()&&Control.spinOverlay());
+            overlayBox.setChecked(Control.spinOverlay());
             options.setVisibility(p.enabled?View.VISIBLE:View.GONE);
-            startStop.setText(Control.spinArmed()?"Stop":"Start");
+            boolean available=!SpinCooldownController.managing();
+            startStop.setEnabled(true);
+            startStop.setText((available?Control.spinArmed():Control.autopilotOn())?"Stop":"Start");
             pauseResume.setText(SpinCooldownCoordinator.paused?"Resume":"Pause");
-            pauseResume.setEnabled(Control.spinArmed());
+            pauseResume.setEnabled(available&&Control.spinArmed());
             limitBtn.setText("24-hour limit · "+p.limit);
             if(!drawn[0].equals(p.key())){
                 drawn[0]=p.key();
@@ -171,17 +178,16 @@ public final class SpinCooldownUi {
         };
         plan.setTag(refresh);
         continuous.setOnCheckedChangeListener((v,on)->{
-            if(on!=SpinCooldownController.preferences().continuousWalk)edit(p->p.continuousWalk=on);
+            if(on!=SpinCooldownController.autopilotSettings().continuousWalk)edit(p->p.continuousWalk=on);
         });
         nearbyCount.setOnClickListener(v->showNearbyWalkCount(activity,refresh,false));
         enableBox.setOnCheckedChangeListener((v, on) -> {
-            if (on != SpinCooldownController.preferences().enabled) {
+            if (on != SpinCooldownController.autopilotSettings().enabled) {
                 edit(p -> p.enabled = on);
                 refresh.run();
             }
         });
         overlayBox.setOnCheckedChangeListener((v, on) -> {
-            if (on && !Control.spinCounter()) Control.setSpinCounter(true);
             if (on != Control.spinOverlay()) {
                 Control.setSpinOverlay(on);
                 refresh.run();
@@ -194,7 +200,7 @@ public final class SpinCooldownUi {
         });
         restore.setOnClickListener(v->{SessionStats.correctSpins(-1);refresh.run();});
         limitBtn.setOnClickListener(v -> promptInt(activity, "24-hour spin limit (1–" + SpinCooldownPreferences.MAX_LIMIT + ")",
-            SpinCooldownController.preferences().limit,
+            SpinCooldownController.autopilotSettings().limit,
             (p, val) -> {
                 p.limit = val;
                 if (p.rotation > p.limit) p.rotation = p.limit;
@@ -313,7 +319,7 @@ public final class SpinCooldownUi {
                     edit.setError("Enter a whole number.");
                     return;
                 }
-                SpinCooldownPreferences copy = SpinCooldownController.preferences();
+                SpinCooldownPreferences copy = SpinCooldownController.autopilotSettings();
                 if(parsed<0||parsed>100000){edit.setError("Use 0–100000");return;}
                 setter.set(copy, parsed);
                 try {
@@ -359,9 +365,9 @@ public final class SpinCooldownUi {
         LinearLayout box=new LinearLayout(ui);box.setOrientation(LinearLayout.VERTICAL);
         TextView available=new TextView(ui);box.addView(available);
         EditText count=new EditText(ui);count.setInputType(InputType.TYPE_CLASS_NUMBER);
-        count.setText(String.valueOf(SpinCooldownController.preferences().limits[5]));
+        count.setText(String.valueOf(SpinCooldownController.autopilotSettings().limits[5]));
         count.setHint("POIs to visit");box.addView(count);
-        CheckBox all=new CheckBox(ui);all.setText("All");all.setChecked(SpinCooldownController.preferences().walkAll);
+        CheckBox all=new CheckBox(ui);all.setText("All");all.setChecked(SpinCooldownController.autopilotSettings().walkAll);
         count.setEnabled(!all.isChecked());box.addView(all);
         AlertDialog d=new AlertDialog.Builder(ui).setTitle("Nearby Auto-walk")
             .setView(box).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
@@ -443,7 +449,7 @@ public final class SpinCooldownUi {
     }
 
     private static void edit(PrefEdit mutator) {
-        SpinCooldownPreferences copy = SpinCooldownController.preferences();
+        SpinCooldownPreferences copy = SpinCooldownController.autopilotSettings();
         mutator.apply(copy);
         try { SpinCooldownController.configure(copy); }
         catch (IllegalArgumentException ignored) {}

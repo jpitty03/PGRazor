@@ -23,7 +23,7 @@ class Control {
  static NearbyData nearby=new NearbyData();
  static boolean foregroundActive(){return true;}
  static boolean on=true;
- static boolean autopilotOn(){return on;}
+ static boolean backgroundActive(){return on;}
  static boolean automationPlanning(){return false;}
  static boolean gameRoutesRunning(){return false;}
  static String mapPoiSnapshot(){return "";}
@@ -41,7 +41,7 @@ class AutoWalkDialog {
  static double[][] parse(String s,boolean stops){return new double[][]{{1,1.0001},{1,1.001},{1,1.002}};}
 }
 class SmartCatchSettings {static boolean bagPriority(){return true;}}
-class SpinCooldownPreferences {boolean walkAll,continuousWalk; int[] limits={0,0,0,0,0,2};}
+class SpinCooldownPreferences {int mode=-1,nearbyCount=100;boolean walkAll,continuousWalk; int[] limits={0,0,0,0,0,2};}
 class SpinCooldownController {static SpinCooldownPreferences prefs=new SpinCooldownPreferences(); static SpinCooldownPreferences preferences(){return prefs;}}
 class SpinCooldownCoordinator {static boolean busy(){return false;}}
 class MapWalkDetour {static boolean canResume(){return false;}}

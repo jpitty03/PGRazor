@@ -20,14 +20,103 @@ public final class SpinCooldownPreferences {
     private static final Pattern ROUTE_ID = Pattern.compile("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
 
     public boolean enabled = false;
+    static final String[] MODES={"Balanced Automation","Spin Priority","Catch Priority","Custom Sequence"};
+    // Optional responses. A cleared bit means no intervention by Action.
+    static final int FULL=1,LOW=2,EMPTY=4,ITEMS=8,POKEMON=16,CAP=32,RESTORE=64;
+    int responses=127,walkShare;
+    boolean responds(int condition){return (responses&condition)!=0;}
+    int collectionLanes(){
+        return lanes|(areaRadius>0?1:0)|(areaSpin?2:0);
+    }
+    boolean walkPriority(){return mode>=0&&walkShare>0&&continuousWalk&&(collectionLanes()&1)!=0;}
+    static final class WalkBudget {
+        long walk,other,last;
+        boolean collecting;
+        void reset(){last=walk=other=0;collecting=false;}
+        void sample(long now,boolean active,boolean scheduled){
+            long delta=last==0?0:Math.min(5000,Math.max(0,now-last));
+            last=now;
+            if(!active)return;
+            if(scheduled)other+=delta;else walk+=delta;
+        }
+        long remaining(int share){
+            if(share<=0||share>=100)return 0;
+            // A five-minute opening block, then repay activity time between units.
+            return Math.max(0,Math.max(300000L,other*share/(100-share))-walk);
+        }
+        boolean due(int share){
+            long left=remaining(share);
+            collecting=left>0&&(collecting||walk<300000L||left>=30000L);
+            return collecting;
+        }
+    }
+    int areaRadius; boolean areaSpin;
+    int mode=-1, lanes=3, stopMinutes, finish, nearbyCount=100;
+    boolean bag, movingOnly=true;
+    String preset="";
+    int[] boost=new int[6];
+    // Minutes, spins, catches, metres, clock minute+1, dependency, cap, full, low, all, timeout, retries, delay, travel mask.
+    int[][] rules=new int[7][14];
+    {for(int[] r:rules){r[10]=25;r[12]=90;r[13]=3;}}
+    boolean managed(){return enabled||mode>=0;}
+    static SpinCooldownPreferences defaults(int m){
+        SpinCooldownPreferences p=new SpinCooldownPreferences();
+        p.walkShare=m==0?50:0;p.responses=m==3?0:127;
+        p.mode=m;p.enabled=m!=3;p.blockManualSpin=true;p.immediate=m!=1;
+        p.continuousWalk=p.walkAll=m!=3;p.bag=m==0||m==2;
+        p.autoRocket=p.autoGym=p.gifts=m==0||m==1;
+        p.gameRoutes=p.catchPokemon=m!=3;p.lanes=m==3?0:3;
+        p.limits[1]=3;p.limits[4]=3;
+        return p;
+    }
+    boolean eligible(int i,long seconds,long spins,long catches,long meters,int minute,int completed,boolean cap,boolean full,boolean low){
+        int[] r=rules[i];
+        boolean[] passed={seconds>=r[0]*60L,spins>=r[1],catches>=r[2],meters>=r[3],minute>=r[4]-1,
+            (completed&r[5])!=0,cap,full,low};
+        int required=0,met=0;
+        for(int j=0;j<9;j++)if(r[j]!=0){required++;if(passed[j])met++;}
+        return required==0||(r[9]==1?met==required:met>0);
+    }
+    String schedule(){
+        StringBuilder b=new StringBuilder();
+        for(int[] row:rules)for(int v:row)b.append(v).append(',');
+        for(int v:boost)b.append(v).append(',');
+        return b.toString();
+    }
+    void readSchedule(String raw){
+        if(raw.isEmpty())return;
+        String[] fields=raw.split(",");
+        if(fields.length!=102&&fields.length!=104)return;
+        int[][] temp=new int[7][14];int[] items=new int[6];int k=0;
+        try{
+            for(int[] row:temp)for(int j=0;j<14;j++){
+                int n=Integer.parseInt(fields[k++]);if(n<0||n>100000)return;row[j]=n;
+            }
+            for(int j=0;k<fields.length;j++){int n=Integer.parseInt(fields[k++]);if(n<0||n>100000)return;items[j]=n;}
+            rules=temp;boost=items;
+        }catch(NumberFormatException ignored){}
+    }
     public int[] order={2,8,16,32,1,4,64};
     public int[] limits={1,1,1,1,1,100,1};
     public int cycles=1, catches, throwsMax;
     public int[] reserve={0,0,0};
-    public boolean gifts, waitOnly;
+    public boolean gifts, waitOnly, immediate;
+    public int breakEvery, breakMinutes=15;
+    boolean sequenceDue(boolean cooling,boolean finished){
+        return immediate ? !finished && travelActivityMask()!=0 : cooling&&responds(CAP);
+    }
+    long restMs(int completed){
+        return breakEvery>0 && completed%breakEvery==0 && (cycles==0||completed<cycles)
+            ? breakMinutes*60000L : 0;
+    }
     void planFrom(SpinCooldownPreferences src){
+        skipGymAtCoinCap=src.skipGymAtCoinCap;defenderTarget=src.defenderTarget;defenderGoal=src.defenderGoal;sessionMask=src.sessionMask;responses=src.responses;walkShare=src.walkShare;areaRadius=src.areaRadius;areaSpin=src.areaSpin;mode=src.mode;lanes=src.lanes;bag=src.bag;preset=src.preset;stopMinutes=src.stopMinutes;finish=src.finish;
+        movingOnly=src.movingOnly;nearbyCount=src.nearbyCount;boost=src.boost.clone();
+        for(int i=0;i<7;i++)rules[i]=src.rules[i].clone();
         order=src.order.clone(); limits=src.limits.clone(); reserve=src.reserve.clone();
         cycles=src.cycles; catches=src.catches; throwsMax=src.throwsMax;walkAll=src.walkAll;continuousWalk=src.continuousWalk;
+        immediate=src.immediate;
+        breakEvery=src.breakEvery;breakMinutes=src.breakMinutes;
         gifts=src.gifts; waitOnly=src.waitOnly;
     }
     String plan(){
@@ -60,6 +149,8 @@ public final class SpinCooldownPreferences {
     public boolean autoRaid = false;
     public boolean autoRocket = false;
     public boolean autoMax = false;
+    boolean skipGymAtCoinCap=true;
+    int defenderTarget=5,defenderGoal, sessionMask=ACT_RAID;
     public boolean autoGym = false;
     public boolean gameRoutes = false;
     public boolean autoWalk = false;
@@ -95,7 +186,7 @@ public final class SpinCooldownPreferences {
     public synchronized long minWaitMs() { return Math.max(0, minWaitMinutes) * 60_000L; }
     boolean catchOnTravel(int activity,boolean walking,boolean held,boolean paused,boolean parking){
         int travel=ACT_WALK|ACT_ROUTES|ACT_GYM|ACT_RAID|ACT_ROCKET|ACT_MAX;
-        return enabled && catchPokemon && held && !paused && walking && !parking
+        return managed() && (catchPokemon||areaRadius>0) && held && !paused && walking && !parking
             && Integer.bitCount(activity)==1 && (activity & travel & travelActivityMask())!=0;
     }
     public synchronized int travelActivityMask() {
@@ -103,7 +194,7 @@ public final class SpinCooldownPreferences {
         if (autoRaid) mask |= ACT_RAID;
         if (autoRocket) mask |= ACT_ROCKET;
         if (autoMax) mask |= ACT_MAX;
-        if (autoGym) mask |= ACT_GYM;
+        if (autoGym && defenderGoal==0) mask |= ACT_GYM;
         if (gameRoutes) mask |= ACT_ROUTES;
         if (autoWalk) mask |= ACT_WALK;
         return mask;
@@ -111,18 +202,22 @@ public final class SpinCooldownPreferences {
     // A unit is committed only on completion. A refill never advances this cursor.
     static final int REPEAT=-1, WAIT=0;
     int next(int[] done,int cycle,long[] backoff,long now){
+        return next(done,cycle,backoff,now,0);
+    }
+    // Skips expire at the cycle boundary. Retry deadlines also protect an empty repeat loop.
+    int next(int[] done,int cycle,long[] backoff,long now,int skipped){
         int mask=travelActivityMask();
         boolean pending=false;
         for(int kind:order){
             int i=Integer.numberOfTrailingZeros(kind);
-            if((mask&kind)==0||done[i]>=limits[i])continue;
+            if((mask&kind)==0||(skipped&kind)!=0||done[i]>=limits[i])continue;
             pending=true;
             if(now>=backoff[kind])return kind;
         }
-        return !pending&&mask!=0&&(cycles==0||cycle<cycles)?REPEAT:WAIT;
+        return !pending&&(mask&~sessionMask)!=0&&(cycles==0||cycle<cycles)?REPEAT:WAIT;
     }
     public synchronized String key() {
-        return plan()+"|"+enabled + "|" + limit + "|" + rotation + "|" + minWaitMinutes + "|" + catchPokemon + "|"
+        return skipGymAtCoinCap+"|"+defenderTarget+"|"+defenderGoal+"|"+sessionMask+"|"+walkShare+"|"+responses+"|"+areaRadius+"|"+areaSpin+"|"+mode+"|"+lanes+"|"+bag+"|"+stopMinutes+"|"+finish+"|"+schedule()+"|"+continuousWalk+"|"+walkAll+"|"+nearbyCount+"|"+movingOnly+"|"+preset+"|"+plan()+"|"+immediate+"|"+breakEvery+"|"+breakMinutes+"|"+enabled + "|" + limit + "|" + rotation + "|" + minWaitMinutes + "|" + catchPokemon + "|"
             + powerSpots + "|" + travelActivityMask() + "|" + autoWalkMode + "|" + autoWalkRouteId + "|" + blockManualSpin;
     }
 
@@ -138,6 +233,8 @@ public final class SpinCooldownPreferences {
     }
 
     public synchronized void validate() {
+        if(areaRadius>0)areaRadius=50; // Migrate older Action presets.
+        if(breakMinutes<1||breakMinutes>1440)throw new IllegalArgumentException("Choose 1–1440 minutes.");
         for(int n:limits)if(n<1||n>100000)throw new IllegalArgumentException("Choose at least one unit.");
         if (limit < 1 || limit > MAX_LIMIT)
             throw new IllegalArgumentException("Enter a 24-hour spin limit from 1 to " + MAX_LIMIT + ".");
@@ -162,6 +259,24 @@ public final class SpinCooldownPreferences {
 
     public synchronized void read(Properties p) {
         try{planFrom(parsePlan(p.getProperty("spinCooldownPlan","")));}catch(IllegalArgumentException invalid){planFrom(new SpinCooldownPreferences());}
+        skipGymAtCoinCap=flag(p,"SkipGymAtCoinCap",true);
+        defenderGoal=number(p,"DefenderGoal",0,0,20);
+        defenderTarget=number(p,"DefenderTarget",defenderGoal>0?defenderGoal:5,1,20);
+        sessionMask=number(p,"SessionMask",1,0,11)&11;
+        areaRadius=number(p,"AreaRadius",0,0,50);
+        areaRadius=(areaRadius==15||areaRadius==30||areaRadius==50)?50:0;
+        areaSpin=flag(p,"AreaSpin",false);
+        mode=number(p,"Mode",-1,-1,3);
+        walkShare=number(p,"WalkShare",mode==0?50:0,0,90);
+        responses=number(p,"Responses",mode==3?0:127,0,127);
+        lanes=number(p,"Lanes",3,0,3);bag=flag(p,"Bag",false);
+        preset=p.getProperty("spinCooldownPreset","");movingOnly=flag(p,"Moving",true);
+        stopMinutes=number(p,"StopMinutes",0,0,100000);finish=number(p,"Finish",0,0,1);
+        nearbyCount=number(p,"NearbyCount",limits[5],1,100000);
+        readSchedule(p.getProperty("spinCooldownSchedule",""));
+        immediate=flag(p,"Immediate",false);
+        breakEvery=number(p,"BreakEvery",0,0,100000);
+        breakMinutes=number(p,"BreakMinutes",15,1,1440);
         walkAll=flag(p,"WalkAll",false);
         continuousWalk=flag(p,"ContinuousWalk",false);
         enabled = flag(p, "Enabled", false);
@@ -185,6 +300,18 @@ public final class SpinCooldownPreferences {
     }
 
     public synchronized void write(Properties p) {
+        p.setProperty("spinCooldownAreaRadius",String.valueOf(areaRadius));
+        p.setProperty("spinCooldownAreaSpin",String.valueOf(areaSpin));
+        p.setProperty("spinCooldownMode",""+mode);p.setProperty("spinCooldownLanes",""+lanes);
+        p.setProperty("spinCooldownBag",""+bag);p.setProperty("spinCooldownPreset",preset);
+        p.setProperty("spinCooldownSchedule",schedule());p.setProperty("spinCooldownMoving",""+movingOnly);
+        p.setProperty("spinCooldownStopMinutes",""+stopMinutes);p.setProperty("spinCooldownFinish",""+finish);
+        p.setProperty("spinCooldownNearbyCount",""+nearbyCount);
+        p.setProperty("spinCooldownImmediate",String.valueOf(immediate));
+        p.setProperty("spinCooldownWalkShare",String.valueOf(walkShare));
+        p.setProperty("spinCooldownResponses",String.valueOf(responses));
+        p.setProperty("spinCooldownBreakEvery",String.valueOf(breakEvery));
+        p.setProperty("spinCooldownBreakMinutes",String.valueOf(breakMinutes));
         p.setProperty("spinCooldownPlan",plan());
         p.setProperty("spinCooldownEnabled", String.valueOf(enabled));
         p.setProperty("spinCooldownLimit", String.valueOf(limit));
@@ -195,6 +322,10 @@ public final class SpinCooldownPreferences {
         p.setProperty("spinCooldownAutoRaid", String.valueOf(autoRaid));
         p.setProperty("spinCooldownAutoRocket", String.valueOf(autoRocket));
         p.setProperty("spinCooldownAutoMax", String.valueOf(autoMax));
+        p.setProperty("spinCooldownSkipGymAtCoinCap",""+skipGymAtCoinCap);
+        p.setProperty("spinCooldownDefenderTarget",""+defenderTarget);
+        p.setProperty("spinCooldownDefenderGoal",""+defenderGoal);
+        p.setProperty("spinCooldownSessionMask",""+sessionMask);
         p.setProperty("spinCooldownAutoGym", String.valueOf(autoGym));
         p.setProperty("spinCooldownGameRoutes", String.valueOf(gameRoutes));
         p.setProperty("spinCooldownAutoWalk", String.valueOf(autoWalk));

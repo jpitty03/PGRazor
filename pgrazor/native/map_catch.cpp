@@ -229,10 +229,66 @@ void pgr_map_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadat
         if(map_hook_ready)try{shiny_gate_tick(tid,blocked);}catch(const Failure& f){gate_event("failed",f.where);}
         map_ghost_tick();
         if(map_hook_ready)map_press_tick();
+        if(map_tap_count()){
+            auto tr=transport();int32_t mask=0;int allowed=0;
+            const auto p=map_permission();
+            for(auto &s:map_taps)if(s.actionRadius&&p.coherent){
+                if(!tr||!tr->get_int||tr->get_int(9,&mask)||!(mask&1)||
+                   tr->get_bool(36,&allowed)||!allowed||p.config.area_m!=s.actionRadius)s.stop_new=true;
+            }
+        }
         if(map_hook_ready)area_tick(tid);else area_taps.clear();
         step_map_auto_throw(tid,blocked||!map_command_free(),map_vgp_busy());
         rewards_flush();
     }catch(const Failure& f){map_block_all(f.where);}catch(...){map_block_all("Unexpected native failure; not retried");}
+}
+// Called from an admitted collection scan on the same Unity thread.
+bool pgr_map_walk_area(uint64_t tid,double lat,double lon,int radius,int capacity,const int* reserve){
+    if(!boot_ready||tid!=owner||busy||!map_gate||capacity<=0||!reserve||
+       map_tap_count()||!area_taps.empty()||map_press.pokemon||!std::isfinite(lat)||!std::isfinite(lon)||
+       std::fabs(lat)>90||std::fabs(lon)>180)return false;
+    try{
+        const auto p=map_permission();
+        if(!map_command_free()||!p.coherent||!p.foreground||p.config.cooldown_ms||
+           radius<=0||p.config.area_m!=radius||gate_on(p))return false;
+        if(!map_hook_ready)map_install_hook();
+        if(!map_hook_ready)return false;
+        int available=0;
+        for(int i=1;i<=3;i++)available+=std::max(0,map_stock(i)-reserve[i]);
+        if(available<=0)return false;
+        // Use the player only to choose one nearby target. The normal tap
+        // handler centres its ring and all secondary catches on that target.
+        Root all=area_find_all();
+        if(!all)return false;
+        auto length=fn<size_t(*)(void*)>(exp_sym("array_length"));
+        const size_t n=std::min<size_t>(length(all.get()),kAreaScan);
+        std::vector<std::pair<double,Root>> candidates;
+        for(size_t i=0;i<n;++i)try{
+            auto items=reinterpret_cast<void**>(static_cast<char*>(all.get())+32);
+            Root target(items[i]);
+            AreaLatLng at{};AreaVec3 pos{};
+            if(!target||!gate_kind(target.get())||!map_real_alive(target.get())||
+               !map_real_eligible(target.get())||!area_where(target.get(),at,pos))continue;
+            double distance=area_meters({lat,lon},at);
+            if(distance<=radius)candidates.emplace_back(distance,std::move(target));
+        }catch(const Failure&){}
+        std::sort(candidates.begin(),candidates.end(),[](const auto& a,const auto& b){return a.first<b.first;});
+        for(auto &candidate:candidates){
+            map_area_tap(candidate.second.get(),true,true);
+            if(!map_tap_count())continue;
+            auto &seed=map_taps.back();
+            seed.actionRadius=radius;
+            for(int i=1;i<=3;i++)seed.ballReserve[i]=reserve[i];
+            if(!area_taps.empty()){
+                auto &tap=area_taps.back();
+                tap.limit=std::min({capacity,available,int(kMapTaps)});
+                for(int i=1;i<=3;i++)tap.reserve[i]=reserve[i];
+            }
+            break;
+        }
+    }catch(const Failure& f){map_event("area",f.where);}
+    catch(...){map_event("area","Walking scan unavailable");}
+    return map_tap_count()>0;
 }
 bool pgr_map_tap_queued(){return map_tap_count()!=0;}
 bool pgr_map_auto_throw_active(){return map_tap_active();}

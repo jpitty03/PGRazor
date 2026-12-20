@@ -21,7 +21,49 @@ public final class SpinCooldownController {
     private static final long CHECK_MS = 1000L;
     private static final long FRESH_MS = 120_000L;
 
-    private static final SpinCooldownPreferences prefs = new SpinCooldownPreferences();
+    // Only the running session selects the effective policy. Editing Action never
+    // changes the policy used by ordinary Autopilot or its persisted settings.
+    private static SpinCooldownPreferences autopilot = new SpinCooldownPreferences();
+    private static SpinCooldownPreferences action = new SpinCooldownPreferences();
+    private static SpinCooldownPreferences prefs = autopilot;
+    private static volatile boolean managing;
+
+    static SpinCooldownPreferences autopilotSettings(){
+        synchronized(LOCK){return autopilot.copy();}
+    }
+    static boolean allows(int response){
+        synchronized(LOCK){return !managing||prefs.responds(response);}
+    }
+    static boolean managing(){ return managing; }
+    static SpinCooldownPreferences draft(){
+        synchronized(LOCK){ return action.copy(); }
+    }
+    static void saveDraft(SpinCooldownPreferences input){
+        SpinCooldownPreferences copy=input.copy();
+        copy.validate();
+        synchronized(LOCK){
+            action=copy;
+            if(managing){prefs=action;checkedAt=0;}
+        }
+        Control.saveSettings();
+    }
+    static void beginManager(){
+        synchronized(LOCK){
+            if(managing||action.mode<0)return;
+            prefs=action;
+            state.reset();
+            checkedAt=0;
+            managing=true;
+        }
+    }
+    static void endManager(){
+        synchronized(LOCK){
+            managing=false;
+            prefs=autopilot;
+            state.reset();
+            checkedAt=0;
+        }
+    }
     private static final SpinCooldownState state = new SpinCooldownState();
 
     private static long checkedAt;
@@ -39,6 +81,14 @@ public final class SpinCooldownController {
                 checkedAt=0;
             }
         }
+    }
+    private static String age(long now,long at){
+        if(at==0)return "—";
+        long sec=Math.max(0,(now-at)/1000);
+        return sec<60?sec+"s ago":sec<3600?sec/60+"m ago":sec/3600+"h ago";
+    }
+    static String recentActions(long now){
+        return "Last catch "+age(now,lastCatch)+" · Last spin "+age(now,lastSpin);
     }
     static String diagnostics(){
         return "Last catch "+(lastCatch==0?"—":formatTime(lastCatch))+" · Last spin "+(lastSpin==0?"—":formatTime(lastSpin))
@@ -85,26 +135,13 @@ public final class SpinCooldownController {
         SpinCooldownPreferences copy = value.copy();
         copy.validate();
         synchronized (LOCK) {
-            boolean was = prefs.enabled;
-            prefs.planFrom(copy); prefs.enabled = copy.enabled; prefs.walkAll=copy.walkAll;
-            prefs.limit = copy.limit;
-            prefs.rotation = copy.rotation;
-            prefs.minWaitMinutes = copy.minWaitMinutes;
-            prefs.catchPokemon = copy.catchPokemon;
-            prefs.powerSpots = copy.powerSpots;
-            prefs.autoRaid = copy.autoRaid;
-            prefs.autoRocket = copy.autoRocket;
-            prefs.autoMax = copy.autoMax;
-            prefs.autoGym = copy.autoGym;
-            prefs.gameRoutes = copy.gameRoutes;
-            prefs.autoWalk = copy.autoWalk;
-            prefs.autoWalkMode = copy.autoWalkMode;
-            prefs.autoWalkRouteId = copy.autoWalkRouteId;
-            prefs.autoWalkRouteName = copy.autoWalkRouteName;
-            prefs.blockManualSpin = copy.blockManualSpin;
+            boolean was = autopilot.enabled;
+            if(copy.mode>=0)throw new IllegalArgumentException("Use Action for manager presets");
+            autopilot=copy;
+            if(!managing)prefs=autopilot;
             checkedAt = 0L;
             checkedStatsVersion = -1L;
-            if (was && !copy.enabled) {
+            if (!managing && was && !copy.enabled) {
                 state.reset();
                 lastCoolingDown = false;
                 lastWaiting = false;
@@ -115,7 +152,19 @@ public final class SpinCooldownController {
 
     public static void read(Properties p) {
         synchronized (LOCK) {
-            lastCatch=lastSpin=0;observedMinimum=-1; prefs.read(p); prefs.rotation=1; prefs.minWaitMinutes=0; prefs.powerSpots=false; prefs.blockManualSpin=true;
+            managing=false;
+            prefs=autopilot=new SpinCooldownPreferences();
+            action=new SpinCooldownPreferences();
+            Properties plan=new Properties();
+            for(String key:p.stringPropertyNames())if(key.startsWith("action."))
+                plan.setProperty(key.substring(7),p.getProperty(key));
+            action.read(plan);
+            lastCatch=lastSpin=0;observedMinimum=-1; prefs.read(p);
+            if(prefs.mode>=0){
+                if(plan.isEmpty())action=prefs;
+                prefs=autopilot=new SpinCooldownPreferences();
+            }
+             prefs.rotation=1; prefs.minWaitMinutes=0; prefs.powerSpots=false; prefs.blockManualSpin=true;
             state.reset();
             checkedAt = 0L;
             checkedStatsVersion = -1L;
@@ -126,7 +175,12 @@ public final class SpinCooldownController {
     }
 
     public static void write(Properties p) {
-        synchronized (LOCK) { prefs.write(p); }
+        synchronized (LOCK) {
+            autopilot.write(p);
+            Properties plan=new Properties();
+            action.write(plan);
+            for(String key:plan.stringPropertyNames())p.setProperty("action."+key,plan.getProperty(key));
+        }
     }
 
     public static void reset() {

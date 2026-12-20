@@ -28,12 +28,15 @@ unsigned idle_enumerations=0;
 uint32_t last_discovery_kind=0;
 int idle_due(uint64_t){return idle_clock>=idle_deadline?PGR_VP_YES:PGR_VP_OK;}
 int idle_arm(uint64_t,uint64_t delay){idle_deadline=idle_clock+delay;return 0;}
+bool area_walk=false;
 int idle_enumerate(uint32_t kind,uint64_t owner,uint64_t lease,PgrVgpDiscoveryEnumeration *out){
+ if(area_walk&&kind==PGR_VD_KIND_CATCH_LOADED)return PGR_VD_ERR_METADATA;
  last_discovery_kind=kind;++idle_enumerations;return dsc_enumerate(kind,owner,lease,out);
 }
 bool (*admission)(void*)=nullptr;void *admission_context=nullptr;
 uint64_t clock_ms(){return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now().time_since_epoch()).count();}
 int smart_string(uint32_t index,char *out,uint32_t cap,uint32_t *len){
+ if(index==32&&area_walk){const char cfg[]="P4|0|0|0|20|127|30";*len=sizeof(cfg)-1;assert(cap>=*len);memcpy(out,cfg,*len);return 0;}
  if(index==32){const char off[]="P1|0|0|0|0";*len=sizeof(off)-1;if(cap<*len)return -1;memcpy(out,off,*len);return 0;}
  assert(index==7);*len=smart_text.size();if(cap<*len)return -1;memcpy(out,smart_text.data(),*len);return 0;
 }
@@ -70,6 +73,9 @@ void assert_clean(){PgrVgpControllerSample s{};assert(api->sample(&s)==0);if(s.r
 extern "C" int pgr_smart_parse_settings(const char *text,size_t len,PgrSmartSettings *out){
  if(!out)return PGR_SMART_ERR_NULL_ARG;*out={};out->enabled=len>3&&text&&text[0]=='1'&&text[2]=='1';if(out->enabled&&std::string(text,len).find('L')!=std::string::npos)out->speed=5;return 0;
 }
+extern "C" int pgr_vd_ball_counts(void*,uint64_t,uint64_t,int32_t *stock){
+ stock[0]=stock[1]=stock[2]=60;return 1;
+}
 extern "C" int pgr_smart_ensure_bound(uint64_t owner){assert(owner==tid);return 0;}
 extern "C" int pgr_smart_spawn_fresh(void *target,uint64_t owner){assert((any_target||target==candObj.p())&&owner==tid);return 1;}
 extern "C" int pgr_smart_map_species(void *target,uint64_t owner){assert((any_target||target==candObj.p())&&owner==tid);return 0;}
@@ -86,6 +92,12 @@ extern "C" int pgr_smart_berry_success(void *response,uint64_t owner){assert(res
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t version){return version==1?&smart_transport:nullptr;}
 extern "C" const void *pgrazor_vgp_actions_api(uint32_t version){return version==2?&selected_api:nullptr;}
 extern "C" void pgr_vgp_smart_escape_status(int32_t);
+static bool acceptBatch=false;
+static int batches=0;
+bool pgr_map_walk_area(uint64_t owner,double,double,int radius,int capacity,const int*){
+ assert(owner==tid&&radius==30&&capacity>0);
+ ++batches;return acceptBatch;
+}
 int main(){
  api=static_cast<const PgrVgpControllerApi*>(pgrazor_vgp_controller_api(1));assert(api);tid=gettid();
  smart_transport.version=1;smart_transport.size=sizeof(smart_transport);smart_transport.get_string=smart_string;smart_transport.emit=smart_emit;
@@ -96,6 +108,12 @@ int main(){
  auto visible=smart_tick();visible.flags|=PGR_VGC_TF_MAP_VISIBLE;
  run(visible);assert(last_discovery_kind==PGR_VD_KIND_CATCH);
  step();assert(last_discovery_kind==PGR_VD_KIND_CATCH_LOADED);
+ area_walk=true;acceptBatch=true;
+ int searches=idle_enumerations;
+ step();assert(batches==1&&idle_enumerations==searches);
+ acceptBatch=false;
+ step();assert(batches==2&&last_discovery_kind==PGR_VD_KIND_CATCH);
+ area_walk=false;
  smart_text="1;0;3;0;1;1500;30;3;1;";
  run(visible);assert(last_discovery_kind==PGR_VD_KIND_CATCH);
  step();assert(last_discovery_kind==PGR_VD_KIND_CATCH);
@@ -156,6 +174,23 @@ int main(){
   const uint64_t took=clock_ms()-started;
   for(int i=0;i<4&&o.phase!=PGR_VGC_PH_NONE;i++)o=step();
   assert(o.phase==PGR_VGC_PH_NONE&&caught==5&&selected_calls==before+5&&took>=500&&took<2000);assert_clean();
+  // Area Catch at ordinary speed: five throws go out before any is answered.
+  resetScenario();area_walk=true;smart_text="1;1;3;0;1;1500;30;3;1;";
+  g_count=5;g_pollRc=PGR_VR_PENDING;
+  const int baseline=selected_calls;
+  o=step();assert(o.phase==PGR_VGC_PH_ENCOUNTER);
+  g_pollRc=PGR_VR_DONE;g_success=true;g_statusKnown=true;g_catchStatus=1;
+  for(int i=0;i<6;i++)step();
+  g_pollRc=PGR_VR_PENDING;
+  usleep(750000);
+  for(int i=0;i<10;i++)step();
+  assert(selected_calls==baseline+5);
+  g_pollRc=PGR_VR_DONE;
+  int resolved=0;
+  for(int i=0;i<12;i++){o=step();if((o.flags&PGR_VGC_EV_CATCH_RESULT)&&o.success)++resolved;}
+  assert(resolved==5);assert_clean();
+  area_walk=false;smart_text="1;1;3;0;1;1500;30;3;1;L";
+  const int beforeTransfer=selected_calls;
   // A caught result waits while another catch's transfer holds the single transfer slot, then goes through.
   resetScenario();g_count=2;g_pollRc=PGR_VR_PENDING;
   auto t=smart_tick();t.flags|=PGR_VGC_TF_TRANSFER_ENABLED;
@@ -166,8 +201,8 @@ int main(){
   o=run(t);assert((o.flags&PGR_VGC_EV_TRANSFER_READY)&&o.phase==PGR_VGC_PH_HANDED_OFF);
   uint64_t token=o.transfer_token;freeExports(o);
   // The other lane still throws while the transfer is out; only its result waits.
-  {const uint64_t s=clock_ms();while(selected_calls<before+7&&clock_ms()-s<3000){usleep(20000);o=run(t);assert(!(o.flags&PGR_VGC_EV_CATCH_RESULT));}}
-  assert(selected_calls==before+7);
+  {const uint64_t s=clock_ms();while(selected_calls<beforeTransfer+2&&clock_ms()-s<3000){usleep(20000);o=run(t);assert(!(o.flags&PGR_VGC_EV_CATCH_RESULT));}}
+  assert(selected_calls==beforeTransfer+2);
   for(int i=0;i<3;i++){o=run(t);assert(!(o.flags&PGR_VGC_EV_CATCH_RESULT)&&o.phase==PGR_VGC_PH_HANDED_OFF);}
   assert(api->transfer_feedback(token,PGR_VGC_FB_SUCCESS,tid)==0);
   o=run(t);assert(o.status==PGR_VGC_ST_TRANSFERRED&&!(o.flags&PGR_VGC_EV_CATCH_RESULT));

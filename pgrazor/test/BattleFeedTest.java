@@ -6,6 +6,16 @@ import org.json.JSONObject;
 public class BattleFeedTest {
     static void check(boolean ok){if(!ok)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
+        check(BattleFeed.gymProgress(2,5,1,true).equals("Gyms won: 2 / 5 · Defenders: 1 placed"));
+        check(BattleFeed.gymProgress(3,0,0,false).equals("Gyms won: 3 (no limit) · Defenders: off"));
+        check(BattleFeed.hpFraction(0,100)==0f);
+        check(BattleFeed.hpFraction(65,100)==0.65f);
+        check(BattleFeed.hpFraction(200,150)==1f);
+        check(BattleFeed.hpFraction(-1,100)<0&&BattleFeed.hpFraction(10,0)<0);
+        check(BattleFeed.gymTitle(-1).equals("GYM BATTLE"));
+        check(BattleFeed.gymTitle(0).endsWith("0 rounds done"));
+        check(BattleFeed.gymTitle(1).endsWith("1 round done"));
+        check(BattleFeed.gymTitle(2).endsWith("2 rounds done"));
         BattleFeed b=new BattleFeed();
         String start="{\"mode\":0,\"active\":true}";
         String sample="{\"battle\":\"raid\",\"me\":{\"dex\":1,\"shields\":2},\"foe\":{\"dex\":2,\"hp\":80,\"maxHp\":100},\"balls\":42}";
@@ -24,6 +34,7 @@ public class BattleFeedTest {
         for(String type:new String[]{"gym","max","rocket","raid"}){
             b.accept("auto-"+type,"{\"phase\":\"battle\"}",6000);
             check(b.frame(6100).log.length==0);
+            check(b.frame(6100).activityLabel().equals("Battling gym")==type.equals("gym"));
             b.accept("auto-"+type,"{\"phase\":\"done\"}",6200);
             check(b.frame(6200)==null);
         }

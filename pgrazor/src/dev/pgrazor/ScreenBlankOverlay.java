@@ -39,12 +39,28 @@ final class ScreenBlankOverlay {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private PowerMapView map;
     private BattlePanel battlePanel;
-    private TextView catchNotice;
+    private TextView catchNotice,clocks,secondClock,managerInfo;
+    private TextView defenderCount,defenderCoins;
+    private LinearLayout defenderRows;
+    private TextView modeValue,catchValue,spinValue,skippedValue,reasonValue,bagValue;
+    private TextView freeSpace,breakValue,estimateValue;
+    private final TextView[] ballValues=new TextView[3];
+    private LinearLayout actionControls;
+    private final Runnable openSettings;
+    private boolean inSettings,deviceFirst;
+    private TextView sessionTitle,travel;
+    private Button pauseAction,skipAction,stopAction;
+    void returnFromSettings(){
+        if(!inSettings)return;
+        inSettings=false;
+        if(!Control.screenBlankActive()||closed||dialog==null||activity.isDestroyed()||activity.isFinishing())return;
+        dialog.show();
+        ProximityPocketMode.hideSystemBars(dialog.getWindow());
+        updateDisplayAndSchedule();
+    }
     private Button resumeWalk;
     private Dialog dialog;
     private LinearLayout content;
-    private TextView timeView;
-    private TextView dateView;
     private TextView sessionVal, xpVal, dustVal, caughtVal, stopsVal, kmVal;
     private TextView spinCount, slotLabel, countdown, slotTime, cycle, action, planned, completed, pilot, restart;
     private TextView levelTitle, levelNumbers, xpGain;
@@ -64,7 +80,8 @@ final class ScreenBlankOverlay {
 
     private final Runnable refreshTick = this::updateDisplayAndSchedule;
 
-    ScreenBlankOverlay(Activity activity, Runnable onReturn) {
+    ScreenBlankOverlay(Activity activity, Runnable onReturn, Runnable openSettings) {
+        this.openSettings=openSettings;
         this.activity = activity;
         this.onReturn = onReturn;
     }
@@ -128,17 +145,8 @@ final class ScreenBlankOverlay {
 
         Window window = d.getWindow();
         if (window != null) {
-            ProximityPocketMode.configureBlackoutWindow(d, window);
-            // An underlying game window can also override the system brightness.
-            Window game=activity.getWindow();
-            if(game!=null){
-                android.view.WindowManager.LayoutParams attrs=game.getAttributes();
-                if(attrs.screenBrightness>=0){
-                    gameBrightness=attrs.screenBrightness;
-                    attrs.screenBrightness=android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF;
-                    game.setAttributes(attrs);
-                }
-            }
+            ProximityPocketMode.configureBlackoutWindow(d, window, android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE);
+            followSystemBrightness();
         }
 
         this.dialog = d;
@@ -152,7 +160,20 @@ final class ScreenBlankOverlay {
     }
 
     // The opaque host stays attached for the entire AOD session.
+    // Use the actual window as a lower bound for text scale on low-density displays.
+    // Standard phone density and the user's larger font settings are preserved.
+    private float dashboardDensity;
+    private boolean compact;
+    private void size(TextView label,float sp){
+        android.util.DisplayMetrics dm=activity.getResources().getDisplayMetrics();
+        label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,sp*dashboardDensity*dm.scaledDensity/dm.density);
+    }
     private void renderMode(FrameLayout host) {
+        android.util.DisplayMetrics metrics=activity.getResources().getDisplayMetrics();
+        int width=host.getWidth()>0?host.getWidth():metrics.widthPixels;
+        int height=host.getHeight()>0?host.getHeight():metrics.heightPixels;
+        dashboardDensity=Math.max(metrics.density,Math.min(width/392f,height/710f));
+        compact=width<dp(365)||height<dp(720);
         battlePanel = null;
         map = null;
         resumeWalk = null;
@@ -164,76 +185,52 @@ final class ScreenBlankOverlay {
 
         LinearLayout center = new LinearLayout(activity);
         center.setOrientation(LinearLayout.VERTICAL);
-        center.setGravity(Gravity.CENTER_HORIZONTAL);
+        center.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
         boolean split=Control.powerMode()==2;
-        int width=activity.getResources().getDisplayMetrics().widthPixels;
-        int height=activity.getResources().getDisplayMetrics().heightPixels;
-        float u=Math.max(1f,Math.min(width/390f,height/(split?650f:700f)));
-        int pad=Math.round(u*(split?10:18));
+        int pad=dp(compact?10:14);
         center.setPadding(pad,pad,pad,pad);
         LinearLayout stack=new LinearLayout(activity);
         stack.setOrientation(LinearLayout.VERTICAL);
         FrameLayout.LayoutParams stackParams=new FrameLayout.LayoutParams(-1,-1);
-        stackParams.topMargin=dp(44);
+        stackParams.topMargin=dp(60);
         root.addView(stack,stackParams);
         LinearLayout tools=new LinearLayout(activity);
         tools.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams toolsParams=new FrameLayout.LayoutParams(-2,dp(44),Gravity.TOP|Gravity.END);
+        FrameLayout.LayoutParams toolsParams=new FrameLayout.LayoutParams(-2,dp(60),Gravity.TOP|Gravity.END);
         toolsParams.rightMargin=dp(8);
         root.addView(tools,toolsParams);
         catchNotice=new TextView(activity);
         catchNotice.setGravity(Gravity.CENTER_VERTICAL);
         catchNotice.setTextColor(MINT);
         catchNotice.setTypeface(Theme.medium());
-        catchNotice.setTextSize(14);
-        catchNotice.setMaxLines(2);
-        catchNotice.setVisibility(View.GONE);
-        FrameLayout.LayoutParams noticeParams=new FrameLayout.LayoutParams(-1,dp(44),Gravity.TOP|Gravity.START);
-        noticeParams.setMarginStart(dp(12));noticeParams.setMarginEnd(dp(122));
-        root.addView(catchNotice,noticeParams);
-        final int amber=0xffffb640;
-        TextView switchView=new TextView(activity){
-            private final Paint stroke=new Paint(Paint.ANTI_ALIAS_FLAG);
-            @Override protected void onDraw(Canvas canvas){
-                super.onDraw(canvas);
-                canvas.save();
-                canvas.translate(dp(14),getHeight()/2f-dp(10));
-                float density=getResources().getDisplayMetrics().density;
-                canvas.scale(density,density);
-                stroke.setColor(amber);
-                stroke.setStrokeWidth(1.6f);
-                stroke.setStrokeCap(Paint.Cap.ROUND);
-                if(split){
-                    canvas.drawLine(2,4,18,4,stroke);
-                    canvas.drawLine(2,10,18,10,stroke);
-                    canvas.drawLine(2,16,13,16,stroke);
-                }else{
-                    for(int k=0;k<4;k++){
-                        float x=1+6*k,y=k%2==0?5:2;
-                        canvas.drawLine(x,y,x,y+13,stroke);
-                        if(k<3){
-                            float next=k%2==0?2:5;
-                            canvas.drawLine(x,y,x+6,next,stroke);
-                            canvas.drawLine(x,y+13,x+6,next+13,stroke);
-                        }
-                    }
-                }
-                canvas.restore();
-            }
-        };
-        switchView.setText(split?"Text":"Map");
-        switchView.setGravity(Gravity.CENTER);
-        switchView.setPadding(dp(33),0,dp(6),0);
-        switchView.setTextColor(amber);
-        switchView.setTypeface(Theme.medium());
-        switchView.setTextSize(16);
-        switchView.setFocusable(true);
-        switchView.setBackground(new android.graphics.drawable.RippleDrawable(
-            android.content.res.ColorStateList.valueOf(0x38ffb640),
-            Theme.shape(activity,Color.BLACK,0xaaffb640,12),null));
-        switchView.setContentDescription(split?"Switch to text AOD":"Switch to map AOD");
-        tools.addView(switchView,new LinearLayout.LayoutParams(dp(108),-1));
+        size(catchNotice,14);
+        catchNotice.setSingleLine(true);
+        catchNotice.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        catchNotice.setVisibility(View.INVISIBLE);
+        LinearLayout clockRow=new LinearLayout(activity);
+        clockRow.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams clockParams=new FrameLayout.LayoutParams(-1,dp(60),Gravity.TOP|Gravity.START);
+        clockParams.setMarginStart(dp(16));clockParams.setMarginEnd(dp(108));
+        root.addView(clockRow,clockParams);
+        clocks=clockCell(clockRow,MINT);
+        secondClock=clockCell(clockRow,WHITE);
+        clockRow.setFocusable(true);
+        clockRow.setOnClickListener(v->{deviceFirst=!deviceFirst;updateDisplayAndSchedule();});
+        View gear=new AodIcon(activity,AodIcon.Symbol.SETTINGS,"Open PGRazor settings");
+        gear.setOnClickListener(v->{
+            if(dialog==null||inSettings)return;
+            inSettings=true;
+            handler.removeCallbacks(refreshTick);
+            dialog.hide();
+            openSettings.run();
+        });
+        View switchView=new AodIcon(activity,split?AodIcon.Symbol.DASHBOARD:AodIcon.Symbol.MAP,
+                split?"Show matte black dashboard":"Show detailed map");
         switchView.setOnClickListener(v->switchMode(host,split?3:2));
+        tools.addView(switchView,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        tools.addView(gear,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        catchNotice.setPadding(dp(16),0,dp(16),dp(6));
+        stack.addView(catchNotice,new LinearLayout.LayoutParams(-1,Math.max(dp(25),catchNotice.getLineHeight()+dp(6))));
         if(split){
             map=new PowerMapView(activity);
             FrameLayout stage=new FrameLayout(activity);
@@ -241,41 +238,64 @@ final class ScreenBlankOverlay {
             battlePanel=new BattlePanel(activity,map);
             battlePanel.setVisibility(View.GONE);
             stage.addView(battlePanel,new FrameLayout.LayoutParams(-1,-1));
-            stack.addView(stage,new LinearLayout.LayoutParams(-1,0,1));
+            stack.addView(stage,new LinearLayout.LayoutParams(-1,0,compact?.40f:.44f));
         }
-        TextView time=line(center,40,WHITE,0);
-        time.setGravity(Gravity.CENTER);
-        time.setTypeface(Typeface.create("sans-serif-light",Typeface.NORMAL));
-        TextView date=line(center,14,SOFT,0);
-        if(split){time.setVisibility(View.GONE);date.setVisibility(View.GONE);}
-        LinearLayout statsBox=card(center,-1,split?0:16);
-        LinearLayout left=statsBox,right=statsBox;
-        if(split){
-            statsBox.setOrientation(LinearLayout.HORIZONTAL);
-            left=new LinearLayout(activity);right=new LinearLayout(activity);
-            left.setOrientation(LinearLayout.VERTICAL);right.setOrientation(LinearLayout.VERTICAL);
-            left.setPadding(0,0,pad,0);right.setPadding(pad,0,0,0);
-            statsBox.addView(left,new LinearLayout.LayoutParams(0,-2,1));
-            statsBox.addView(right,new LinearLayout.LayoutParams(0,-2,1));
-        }
-        int gap=split?3:10;
-        TextView sVal=statRow(left,split?"Session":"Current session",WHITE,true,0);
-        TextView xVal=statRow(left,split?"XP":"XP gained",MINT,false,dp(gap));
-        TextView dVal=statRow(left,split?"Stardust":"Stardust gained",MINT,false,dp(gap));
-        TextView cVal=statRow(right,split?"Caught":"Pokémon caught",WHITE,false,split?0:dp(gap));
-        TextView pVal=statRow(right,split?"Stops":"PokéStops visited",WHITE,false,dp(gap));
-        TextView kVal=statRow(right,split?"Walked":"Distance walked",WHITE,false,dp(gap));
+        int gap=dp(compact?4:6);
+        LinearLayout statsBox=card(center,-1,0);
+        heading(statsBox,"SESSION GAINS");
+        LinearLayout first=metricRow(statsBox),second=metricRow(statsBox);
+        TextView xVal=metric(first,"XP gained",MINT);
+        TextView dVal=metric(first,"Stardust",MINT);
+        TextView sVal=metric(first,"Elapsed",WHITE);
+        TextView cVal=metric(second,"Caught",WHITE);
+        TextView pVal=metric(second,"Stops spun",WHITE);
+        TextView kVal=metric(second,"Walked",WHITE);
+        LinearLayout live=card(center,-1,10);
+        sessionTitle=line(live,11,MINT,0);
+        sessionTitle.setMaxLines(1);
+        sessionTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        sessionTitle.setLetterSpacing(.055f);
+        sessionTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        sessionTitle.setPadding(0,0,0,dp(10));
+        modeValue=statRow(live,"Mode",WHITE,false,0);
+        cycle=statRow(live,"Cycle",WHITE,false,gap);
+        action=statRow(live,"Current",MINT,false,gap);
+        planned=statRow(live,"Next",WHITE,false,gap);
+        travel=statRow(live,"Movement",WHITE,false,gap);
+        pilot=statRow(live,"Autopilot",SOFT,false,gap);
+        actionControls=new LinearLayout(activity);
+        LinearLayout.LayoutParams controlsParams=new LinearLayout.LayoutParams(-1,-2);
+        controlsParams.topMargin=dp(12);
+        live.addView(actionControls,controlsParams);
+        pauseAction=controlButton("Pause",MINT);
+        skipAction=controlButton("Skip",WHITE);
+        stopAction=controlButton("Stop",0xffffa49b);
+        pauseAction.setOnClickListener(v->{
+            if(!SpinCooldownController.managing())return;
+            if(SpinCooldownCoordinator.paused)SpinCooldownCoordinator.resume();else SpinCooldownCoordinator.pause();
+            updateDisplayAndSchedule();
+        });
+        skipAction.setOnClickListener(v->{if(SpinCooldownController.managing())SpinCooldownCoordinator.skipCurrent();});
+        stopAction.setOnClickListener(v->{Control.stopAction();updateDisplayAndSchedule();});
+
+        LinearLayout gyms=card(center,-1,10);
+        heading(gyms,"GYM DEFENCE");
+        defenderCount=statRow(gyms,"Defending",MINT,false,gap);
+        defenderCoins=statRow(gyms,"PokéCoins",WHITE,false,gap);
+        defenderRows=new LinearLayout(activity);
+        defenderRows.setOrientation(LinearLayout.VERTICAL);
+        gyms.addView(defenderRows,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout levelBox=card(center,-1,split?5:10);
         LinearLayout levelRow=new LinearLayout(activity);
         levelRow.setGravity(Gravity.CENTER_VERTICAL);
         levelBox.addView(levelRow,new LinearLayout.LayoutParams(-1,-2));
         levelTitle=new TextView(activity);
         levelTitle.setTextColor(SOFT);
-        levelTitle.setTextSize(14);
+        size(levelTitle,14);
         levelRow.addView(levelTitle,new LinearLayout.LayoutParams(0,-2,1));
         xpGain=new TextView(activity);
         xpGain.setTextColor(MINT);
-        xpGain.setTextSize(14);
+        size(xpGain,14);
         xpGain.setFontFeatureSettings("tnum");
         levelRow.addView(xpGain,new LinearLayout.LayoutParams(-2,-2));
         levelBar=new XpBar();
@@ -283,32 +303,38 @@ final class ScreenBlankOverlay {
         barParams.topMargin=dp(6);
         levelBox.addView(levelBar,barParams);
         levelNumbers=line(levelBox,12,SOFT,4);
-        LinearLayout live=card(center,-1,split?5:14);
-        spinCount=statRow(live,"PokéStops · 24h",WHITE,true,0);
+        LinearLayout collection=card(center,-1,10);
+        heading(collection,"COLLECTION");
+        spinCount=statRow(collection,"PokéStops · 24h",WHITE,false,gap);
         LinearLayout timing=new LinearLayout(activity);
         timing.setGravity(Gravity.CENTER_VERTICAL);
-        live.addView(timing,new LinearLayout.LayoutParams(-1,-2));
-        slotLabel=line(timing,13,SOFT,4);
-        countdown=line(timing,20,MINT,4);
+        collection.addView(timing,new LinearLayout.LayoutParams(-1,-2));
+        slotLabel=line(timing,13,SOFT,6);
+        countdown=line(timing,14,MINT,6);
         countdown.setGravity(Gravity.END);
         countdown.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1f));
-        slotTime=line(timing,13,SOFT,4);
-        slotTime.setPadding(pad,0,0,0);
-        divide(live);
-        cycle=statRow(live,"Current activity",SOFT,true,0);
-        action=line(live,15,WHITE,4);
-        planned=statRow(live,"Next planned",SOFT,false,dp(gap));
-        completed=statRow(live,"Completed",WHITE,false,dp(gap));
-        pilot=statRow(live,"Autopilot",SOFT,false,dp(gap));
-        restart=line(live,13,SOFT,4);
-        if(split){
-            statsBox.setPadding(pad,pad,pad,pad);
-            live.setPadding(pad,pad,pad,pad);
-        }
+        slotTime=line(timing,12,SOFT,6);
+        catchValue=statRow(collection,"Catching",WHITE,false,gap);
+        spinValue=statRow(collection,"Spinning",WHITE,false,gap);
+        divide(collection);
+        bagValue=statRow(collection,"Item bag",WHITE,false,0);
+        freeSpace=statRow(collection,"Free space",SOFT,false,gap);
+        String[] names={"Poké Balls","Great Balls","Ultra Balls"};
+        for(int i=0;i<3;i++)ballValues[i]=statRow(collection,names[i],WHITE,false,gap);
+        LinearLayout history=card(center,-1,10);
+        heading(history,"ACTIVITY");
+        estimateValue=statRow(history,"Cycle estimate",WHITE,false,gap);
+        breakValue=statRow(history,"Next break",WHITE,false,gap);
+        completed=statRow(history,"Completed",WHITE,false,gap);
+        skippedValue=statRow(history,"Skipped",WHITE,false,gap);
+        reasonValue=statRow(history,"Last skipped",SOFT,false,gap);
+        managerInfo=line(history,13,SOFT,10);
+        managerInfo.setLineSpacing(dp(3),1);
+        restart=line(history,13,SOFT,4);
         Button returnBtn = new Button(activity);
         returnBtn.setText("Return to game");
         returnBtn.setAllCaps(false);
-        returnBtn.setTextSize(14);
+        size(returnBtn,14);
         returnBtn.setTypeface(Typeface.DEFAULT_BOLD);
         returnBtn.setTextColor(0xFFE6E6E6);
         returnBtn.setMinHeight(dp(46));
@@ -324,19 +350,16 @@ final class ScreenBlankOverlay {
             if (onReturn != null) onReturn.run();
         });
         LinearLayout.LayoutParams btnParams = new LinearLayout.LayoutParams(-2, -2);
-        enlarge(center,u*(split?0.94f:1.14f));
-        time.setTextSize(0,48*u);
-        countdown.setTextSize(0,(split?18:22)*u);
-        returnBtn.setTextSize(0,15*u);
-        btnParams.topMargin=split?0:pad;
+        size(returnBtn,14);
+        btnParams.topMargin=dp(4);btnParams.bottomMargin=dp(6);
         android.widget.ScrollView scroll=new android.widget.ScrollView(activity);
-        scroll.setFillViewport(true);
+        scroll.setFillViewport(false);scroll.setClipToPadding(false);
         scroll.addView(center,new FrameLayout.LayoutParams(-1,-2));
         if(split){
             LinearLayout lower=new LinearLayout(activity);
             lower.setGravity(Gravity.CENTER_HORIZONTAL);
             lower.setOrientation(LinearLayout.VERTICAL);
-            stack.addView(lower,new LinearLayout.LayoutParams(-1,0,1));
+            stack.addView(lower,new LinearLayout.LayoutParams(-1,0,compact?.60f:.56f));
             lower.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
             resumeWalk=new Button(activity);resumeWalk.setAllCaps(false);resumeWalk.setText("Resume AutoWalk");
             resumeWalk.setVisibility(MapWalkDetour.canResume()?View.VISIBLE:View.GONE);
@@ -347,13 +370,12 @@ final class ScreenBlankOverlay {
             lower.addView(resumeWalk,new LinearLayout.LayoutParams(-2,-2));
             lower.addView(returnBtn,btnParams);
         }else{
-            center.setGravity(Gravity.CENTER);
-            center.addView(returnBtn,btnParams);
-            stack.addView(scroll,new LinearLayout.LayoutParams(-1,-1));
+            center.setGravity(Gravity.TOP|Gravity.CENTER_HORIZONTAL);
+            stack.setGravity(Gravity.CENTER_HORIZONTAL);
+            stack.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+            stack.addView(returnBtn,btnParams);
         }
         this.content = center;
-        this.timeView = time;
-        this.dateView = date;
         this.sessionVal = sVal;
         this.xpVal = xVal;
         this.dustVal = dVal;
@@ -374,21 +396,53 @@ final class ScreenBlankOverlay {
         renderMode(host);
     }
 
-    private void enlarge(View view,float unit){
-        if(view instanceof TextView){
-            TextView label=(TextView)view;
-            if(label!=countdown)label.setTextSize(0,Math.max(label.getTextSize(),14*unit));
-
-        }else if(view instanceof ViewGroup){
-            ViewGroup group=(ViewGroup)view;
-            for(int i=0;i<group.getChildCount();i++)enlarge(group.getChildAt(i),unit);
-        }
+    private TextView clockCell(LinearLayout row,int color){
+        TextView cell=new TextView(activity);
+        cell.setTextColor(color);
+        cell.setTypeface(Theme.medium());
+        cell.setFontFeatureSettings("tnum");
+        size(cell,16);
+        cell.setMaxLines(2);
+        cell.setAutoSizeTextTypeUniformWithConfiguration(dp(10),dp(18),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        row.addView(cell,new LinearLayout.LayoutParams(0,dp(54),1));
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        return cell;
     }
-
+    private Button controlButton(String name,int tint){
+        Button button=new Button(activity);
+        button.setAllCaps(false);button.setText(name);size(button,13);
+        button.setTextColor(tint);button.setMinWidth(0);button.setPadding(0,0,0,0);
+        button.setBackground(Theme.shape(activity,0xff101514,0xff202927,12));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(44),1);
+        lp.setMarginEnd(dp(4));actionControls.addView(button,lp);
+        return button;
+    }
+    private void heading(LinearLayout parent,String text){
+        TextView label=line(parent,11,MINT,0);
+        label.setLetterSpacing(.10f);label.setTypeface(Theme.medium());label.setText(text);
+    }
+    private LinearLayout metricRow(LinearLayout parent){
+        LinearLayout row=new LinearLayout(activity);
+        row.setBaselineAligned(false);
+        parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
+        return row;
+    }
+    private TextView metric(LinearLayout row,String label,int tint){
+        LinearLayout cell=new LinearLayout(activity);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        row.addView(cell,new LinearLayout.LayoutParams(0,-2,1));
+        line(cell,11,SOFT,10).setText(label);
+        TextView value=line(cell,16,tint,2);
+        value.setTypeface(Theme.medium());value.setMaxLines(1);
+        value.setLayoutParams(new LinearLayout.LayoutParams(-1,dp(25)));
+        value.setAutoSizeTextTypeUniformWithConfiguration(dp(10),dp(17),1,android.util.TypedValue.COMPLEX_UNIT_PX);
+        return value;
+    }
     private LinearLayout card(LinearLayout parent, int width, int gap) {
         LinearLayout box = new LinearLayout(activity);
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(18), dp(14), dp(18), dp(14));
+        int x=dp(compact?12:16),y=dp(compact?10:13);
+        box.setPadding(x,y,x,y);
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.BLACK);
         bg.setStroke(Math.max(1, dp(1)), 0x1EFFFFFF);
@@ -411,7 +465,7 @@ final class ScreenBlankOverlay {
     private TextView line(LinearLayout parent, int size, int color, int gap) {
         TextView text = new TextView(activity);
         text.setTextColor(color);
-        text.setTextSize(size);
+        size(text,size);
         text.setFontFeatureSettings("tnum");
         text.setIncludeFontPadding(false);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
@@ -420,7 +474,7 @@ final class ScreenBlankOverlay {
         return text;
     }
 
-    private void updateActivity(long now) {
+    private void updateActivity(long now, BattleFeed.Frame frame) {
         int limit = SpinCounter.limit();
         SessionStatsHistory.SpinRefreshEstimate estimate = SessionStats.stopsRefreshEstimate(limit - 1);
         long count = estimate == null ? -1 : estimate.currentStops24h;
@@ -439,18 +493,124 @@ final class ScreenBlankOverlay {
             slotLabel.setText("Next slot");
             countdown.setText("Checking…");
         }
-        cycle.setText(SpinCooldownCoordinator.held ? "Cycle " + SpinCooldownCoordinator.cycle : "");
-        action.setText(SpinCooldownCoordinator.currentAction()+(map==null||map.getVisibility()!=View.VISIBLE?"":map.battle()));
-        planned.setText(SpinCooldownCoordinator.plannedAction());
-        String last = SpinCooldownCoordinator.lastDone;
-        if(last.isEmpty())last="—";
-        completed.setText(last);
-        boolean on = Control.autopilotOn();
-        pilot.setText(on ? "On" : "Off");
-        pilot.setTextColor(on ? MINT : SOFT);
+        SpinCooldownPreferences plan=SpinCooldownController.preferences();
+        boolean managed=SpinCooldownController.managing();
+        boolean auto=Control.autopilotOn();
+        boolean paused=SpinCooldownCoordinator.paused;
+        boolean resting=SpinCooldownCoordinator.resting();
+        String status=managed?(paused?"AUTOMATION PAUSED":resting?"SCHEDULED BREAK":"AUTOMATION RUNNING"):
+                auto?"AUTOPILOT RUNNING":"SESSION OVERVIEW";
+        if(map!=null&&managed&&!paused&&!resting)status+="  ·  "+SpinCooldownCoordinator.dashboardActivity(plan);
+        textIfChanged(sessionTitle,status);
+        sessionTitle.setTextColor(paused||resting?0xffffca81:MINT);
+        String mode=managed?(!plan.preset.isEmpty()?plan.preset:SpinCooldownPreferences.MODES[plan.mode]):
+                auto?"Autopilot":"Manual";
+        textIfChanged(modeValue,mode);
+        textIfChanged(cycle,managed?SpinCooldownCoordinator.cycle+" / "+(plan.cycles==0?"∞":plan.cycles):"—");
+        textIfChanged(action,managed?SpinCooldownCoordinator.dashboardActivity(plan):
+                frame!=null?frame.activityLabel():auto?Control.vgpStatus():"—");
+        textIfChanged(planned,managed?SpinCooldownCoordinator.dashboardNext(plan):"—");
+        textIfChanged(pilot,auto?"On":"Off");
+        MotionEngine.RouteProgress route=Control.engine.routeProgress();
+        String movement=Control.engine.walking?"Walking to "+SpinCooldownCoordinator.destination():"Stationary";
+        if(route.active){
+            double speed=Control.engine.speedKmh;
+            movement+=String.format(Locale.US," · %,.0f m",route.remainingMeters);
+            if(speed>0)movement+=" · ~"+SpinCooldownState.formatShortDuration((long)(3600*route.remainingMeters/speed));
+        }
+        textIfChanged(travel,movement);
+        actionControls.setVisibility(managed?View.VISIBLE:View.GONE);
+        textIfChanged(pauseAction,paused?"Resume":"Pause");
+        skipAction.setEnabled(managed&&SpinCooldownCoordinator.busy()&&!paused);
+        skipAction.setAlpha(skipAction.isEnabled()?1f:.45f);
+        int lanes=Control.vgpRunningLanes();
+        textIfChanged(catchValue,(lanes&1)!=0?"Active":"Idle");
+        textIfChanged(spinValue,(lanes&2)!=0?"Active":"Idle");
+        catchValue.setTextColor((lanes&1)!=0?MINT:SOFT);
+        spinValue.setTextColor((lanes&2)!=0?MINT:SOFT);
+        updateStock(managed?plan.reserve:SmartCatchSettings.bagReserves());
+        textIfChanged(estimateValue,managed?SpinCooldownCoordinator.cycleEstimate(plan):"—");
+        textIfChanged(breakValue,managed?SpinCooldownCoordinator.nextBreak(plan):"—");
+        textIfChanged(completed,managed?activities(SpinCooldownCoordinator.completedCount()):"—");
+        textIfChanged(skippedValue,managed?activities(SpinCooldownCoordinator.skippedCount()):"—");
+        textIfChanged(reasonValue,managed?SpinCooldownCoordinator.skipReason():"—");
+        String summary=SpinCooldownController.recentActions(now);
+        updateDefenders(managed?plan.defenderGoal:0);
+        if(map!=null){
+            if(managed)summary+="\n\n"+SpinCooldownCoordinator.details();
+            if(frame!=null)summary+="\n"+frame.activityLabel();
+            if(AutoGym.running())summary+="\n"+AutoGym.status();
+            if(AutoRaid.running())summary+="\n"+AutoRaid.status();
+            if(!AutoGym.lastScan.isEmpty())summary+="\n"+AutoGym.lastScan;
+            if(!AutoGym.defenderScan.isEmpty())summary+="\n"+AutoGym.defenderScan;
+            summary+="\nArea Catch · "+(Control.areaCatch()==0?"Off":Control.areaCatch()+" m")+
+                     "    Area Spin · "+(Control.radiusSpin()?"On":"Off");
+        }
+        textIfChanged(managerInfo,summary);
         String timer = OverlayOptions.restartText(activity).trim();
         restart.setVisibility(timer.isEmpty() ? View.GONE : View.VISIBLE);
         restart.setText(timer);
+    }
+
+    private void updateDefenders(int target){
+        DefenderGoal.Display d=AutoGym.defenderDisplay();
+        textIfChanged(defenderCount,d.count<0?"Checking…":d.count+(target>0?" / "+target:"")+" Pokémon");
+        textIfChanged(defenderCoins,d.earned<0?"Syncing Today…":
+            d.earned==DefenderGoal.CAP?"50 / 50 · Daily cap reached":
+            d.total<0?d.earned+" earned today":d.earned+" earned · "+d.total+"/50 projected");
+        defenderRows.setVisibility(d.count>0?View.VISIBLE:View.GONE);
+        if(d.count<=0)return;
+        org.json.JSONObject table=PokemonSpeciesDialog.readNames(activity);
+        while(defenderRows.getChildCount()>d.count)defenderRows.removeViewAt(d.count);
+        for(int i=0;i<d.count;i++){
+            if(i==defenderRows.getChildCount()){
+                LinearLayout row=new LinearLayout(activity);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);
+                params.topMargin=dp(6);
+                defenderRows.addView(row,params);
+                TextView label=line(row,13,SOFT,0);
+                label.setLayoutParams(new LinearLayout.LayoutParams(0,-2,1));
+                label.setSingleLine(true);
+                label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                label.setPadding(0,0,dp(8),0);
+                line(row,13,WHITE,0);
+            }
+            LinearLayout row=(LinearLayout)defenderRows.getChildAt(i);
+            int dex=d.species[i];
+            String name=dex<=0?"Defender "+(i+1):table==null?"#"+dex:table.optString(""+dex,"#"+dex);
+            textIfChanged((TextView)row.getChildAt(0),name);
+            textIfChanged((TextView)row.getChildAt(1),d.durations[i]);
+        }
+    }
+
+    private static String activities(int count){return count+(count==1?" activity":" activities");}
+    private static CharSequence clockText(String value){
+        int boundary=value.indexOf("  ");
+        if(boundary<0)return value;
+        String time=value.substring(boundary+2);
+        int date=time.indexOf(" · ");
+        String label=value.substring(0,boundary)+(date<0?"":time.substring(date));
+        android.text.SpannableString text=new android.text.SpannableString(label+"\n"+(date<0?time:time.substring(0,date)));
+        text.setSpan(new android.text.style.RelativeSizeSpan(.66f),0,label.length(),33);
+        text.setSpan(new android.text.style.ForegroundColorSpan(SOFT),0,label.length(),33);
+        return text;
+    }
+    private void updateStock(int[] reserve){
+        String[] stock=Control.managerStock().split("\\|",-1);
+        boolean valid=stock.length==5;
+        String free="—";
+        if(valid){
+            try{free=String.valueOf(Math.max(0,Integer.parseInt(stock[1])-Integer.parseInt(stock[0])));}
+            catch(NumberFormatException invalid){valid=false;}
+        }
+        textIfChanged(freeSpace,free);
+        textIfChanged(bagValue,valid?stock[0]+" / "+stock[1]:"—");
+        for(int i=0;i<3;i++){
+            String count=valid?stock[i+2]:"—";
+            if(reserve[i]>0)count+=" · Reserve "+reserve[i];
+            textIfChanged(ballValues[i],count);
+        }
     }
 
     private TextView statRow(LinearLayout parent, String label, int valueColor, boolean boldLabel, int topMarginDp) {
@@ -461,18 +621,21 @@ final class ScreenBlankOverlay {
         rowParams.topMargin = topMarginDp;
         TextView name = new TextView(activity);
         name.setText(label);
-        name.setTextSize(13);
+        size(name,compact?13:14);
         name.setTextColor(boldLabel ? 0xFFA8A8A8 : 0xFF999999);
         if (boldLabel) name.setTypeface(Typeface.DEFAULT_BOLD);
         row.addView(name, new LinearLayout.LayoutParams(0, -2, 1f));
         TextView value = new TextView(activity);
-        value.setTextSize(13);
+        size(value,compact?13:14);
         value.setTextColor(valueColor);
         value.setTypeface(Typeface.DEFAULT_BOLD);
         value.setFontFeatureSettings("tnum");
         value.setGravity(Gravity.END);
-        value.setMaxWidth((int)(activity.getResources().getDisplayMetrics().widthPixels*0.58));
-        row.addView(value, new LinearLayout.LayoutParams(-2, -2));
+        value.setIncludeFontPadding(false);
+        name.setIncludeFontPadding(false);
+        row.setBaselineAligned(false);
+        row.setGravity(Gravity.TOP);
+        row.addView(value,new LinearLayout.LayoutParams(0,-2,1.65f));
         parent.addView(row, rowParams);
         return value;
     }
@@ -480,17 +643,16 @@ final class ScreenBlankOverlay {
     private void updateDisplayAndSchedule() {
         handler.removeCallbacks(refreshTick);
         if (!showing || closed) return;
+        followSystemBrightness();
         long nowMs = System.currentTimeMillis();
-        Date now = new Date(nowMs);
-        String timePattern = DateFormat.is24HourFormat(activity) ? "HH:mm" : "h:mm a";
-        if (timeView != null) {
-            timeView.setText(new SimpleDateFormat(timePattern, Locale.getDefault()).format(now));
-        }
-        if (dateView != null) {
-            dateView.setText(new SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(now));
-        }
+        String pair=LocalTimeClock.pair(Control.locationKnown(),Control.engine.latitude,
+            Control.engine.longitude,nowMs,DateFormat.is24HourFormat(activity),Locale.getDefault());
+        int splitAt=pair.indexOf('\n');
+        String game=pair.substring(0,splitAt).trim(),device=pair.substring(splitAt+1).trim();
+        textIfChanged(clocks,clockText(deviceFirst?device:game));
+        textIfChanged(secondClock,clockText(deviceFirst?game:device));
+        BattleFeed.Frame frame=Control.battleFeed.frame(android.os.SystemClock.elapsedRealtime());
         if(map!=null){
-            BattleFeed.Frame frame=Control.battleFeed.frame(android.os.SystemClock.elapsedRealtime());
             if(frame==null){
                 battlePanel.setVisibility(View.GONE);
                 map.setVisibility(View.VISIBLE);
@@ -504,11 +666,12 @@ final class ScreenBlankOverlay {
         }
         if(resumeWalk!=null)resumeWalk.setVisibility(map.getVisibility()==View.VISIBLE&&MapWalkDetour.canResume()?View.VISIBLE:View.GONE);
         AodCatches.Notice caught=Control.aodCatches.current(android.os.SystemClock.elapsedRealtime());
-        catchNotice.setVisibility(caught==null?View.GONE:View.VISIBLE);
+        catchNotice.setVisibility(caught==null?View.INVISIBLE:View.VISIBLE);
+
         if(caught!=null)textIfChanged(catchNotice,caught.label(PokemonSpeciesDialog.readNames(activity)));
         updateSessionStatsRows(nowMs);
         updateLevel();
-        updateActivity(nowMs);
+        updateActivity(nowMs,frame);
         long currentMinute = nowMs / 60_000L;
         if (map==null && content != null && currentMinute != lastShiftMinute) {
             lastShiftMinute = currentMinute;
@@ -539,8 +702,8 @@ final class ScreenBlankOverlay {
             }
         }
     }
-    private static void textIfChanged(TextView view,String text){
-        if(!text.contentEquals(view.getText()))view.setText(text);
+    private static void textIfChanged(TextView view,CharSequence text){
+        if(!android.text.TextUtils.equals(text,view.getText()))view.setText(text);
     }
     private void updateLevel(){
         if(levelBar==null)return;
@@ -634,6 +797,17 @@ final class ScreenBlankOverlay {
     }
 
     private float gameBrightness=-1f;
+    // Unity may set a window override again after focus changes. Leave system settings untouched.
+    private void followSystemBrightness(){
+        Window game=activity.getWindow();
+        if(game==null)return;
+        android.view.WindowManager.LayoutParams attrs=game.getAttributes();
+        if(attrs.screenBrightness>=0){
+            gameBrightness=attrs.screenBrightness;
+            attrs.screenBrightness=android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+            game.setAttributes(attrs);
+        }
+    }
     private void dismiss() {
         if(gameBrightness>=0){
             Window game=activity.getWindow();
@@ -646,13 +820,11 @@ final class ScreenBlankOverlay {
         }
         handler.removeCallbacks(refreshTick);
         if(showing)Control.aodCatches.reset();
-        catchNotice=null;
+        inSettings=false;clocks=secondClock=null;catchNotice=null;
         showing = false;
         Dialog d = dialog;
         dialog = null;
         content = null;
-        timeView = null;
-        dateView = null;
         sessionVal = null;
         xpVal = null;
         dustVal = null;
@@ -666,13 +838,13 @@ final class ScreenBlankOverlay {
         levelTitle=levelNumbers=xpGain=null;levelBar=null;
         previousXp=-1;gain=gainUntil=0;xpAccount="";
         spinCount = slotLabel = countdown = slotTime = cycle = action = completed = pilot = restart = null;
-        if (d != null && d.isShowing()) {
+        if (d != null) {
             try { d.dismiss(); }
             catch (RuntimeException ignored) {}
         }
     }
 
     private int dp(float x) {
-        return Math.round(x * activity.getResources().getDisplayMetrics().density);
+        return Math.round(x * (dashboardDensity>0?dashboardDensity:activity.getResources().getDisplayMetrics().density));
     }
 }

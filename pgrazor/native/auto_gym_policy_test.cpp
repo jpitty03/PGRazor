@@ -8,6 +8,11 @@ static bool parse(const char* s, Command& c) { return parse_command(s, std::strl
 
 int main() {
     Command c;
+    assert(parse("A3|3|42|1|1|1000|0|1|1",c)&&c.expected_defenders==3);
+    assert(!parse("A3|20|42|1|1|1000|0|1|1",c));
+    assert(!parse("A3|3|42|1|0|1000|0|1|1",c));
+    assert(!parse("A3|3|42|1|1|1000|0|2|1",c));
+    assert(!parse("A3|3|42|1|1|1000|0|1|0",c));
     assert(parse("A1|42|1|1|1000|0|0|1", c));
     assert(c.token == 42 && c.running && c.walk && c.radius_m == 1000 && c.cooldown_ms == 0 && c.max_gyms == 0 && c.deploy);
     assert(parse("A1|9223372036854775807|0|0|10000|7200000|1000|0", c) && !c.running && !c.walk && c.radius_m == 10000 &&
@@ -77,6 +82,16 @@ int main() {
     assert(!parse("A2||42|1|1|1000|0|0|1", pinned));
     // An open slot to fill beats a full enemy gym next door (111 m + 6 x 100 m against 334 m).
     assert(select_target(v, 1.0, 1.0, cmd, q, 5000, wall, 1.0, 1.0, true, &k) == 3 && k == Kind::Deploy);
+    // Even a distant open slot outranks a one-defender opponent next door.
+    {
+        Gym weak=near, open=fill;
+        weak.slots=5;open.lon=1.008;
+        assert(select_target({weak,open},1,1,cmd,{},5000,wall,1,1,true,&k)==1&&k==Kind::Deploy);
+        assert(select_target({open,weak},1,1,cmd,{},5000,wall,1,1,true,&k)==0&&k==Kind::Deploy);
+        assert(select_target({weak,open,fill},1,1,cmd,{},5000,wall,1,1,true,&k)==2);
+        open.slots=0;
+        assert(select_target({weak,open},1,1,cmd,{},5000,wall,1,1,true,&k)==0&&k==Kind::Battle);
+    }
     // Among battles alone, the nearest (all full).
     assert(select_target(v, 1.0, 1.0, cmd, q, 5000, wall, 1.0, 1.0, false, &k) == 1 && k == Kind::Battle);
     q["near"] = 6000;

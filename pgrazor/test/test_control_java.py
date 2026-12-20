@@ -206,7 +206,8 @@ public final class SessionStats {
     'dev/pgrazor/SpinCooldownCoordinator.java': '''package dev.pgrazor;
 public final class SpinCooldownCoordinator {
     public static void pause(){paused=true;}
- public static int budgetId; public static boolean traveling; public static boolean catching(){return traveling;} public static boolean held,paused; public static boolean stopCalled;
+    public static void resume(){paused=false;}
+ public static int budgetId; public static boolean walkingOnly; public static boolean walkOnly(){return walkingOnly;} public static boolean resting(){return false;} public static boolean spinning(){return false;} public static boolean traveling; public static boolean catching(){return traveling;} public static boolean held,paused; public static boolean stopCalled;
  public static boolean finishingBattle;
  public static void tick(boolean m){}
  public static void reset(){}

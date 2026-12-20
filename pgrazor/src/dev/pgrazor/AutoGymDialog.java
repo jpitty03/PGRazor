@@ -47,7 +47,7 @@ public final class AutoGymDialog {
         final CheckBox deploy = new CheckBox(ui);
         deploy.setText("Place defenders in eligible gyms"); body.addView(deploy);
         OptionHelp.attach(deploy, "Defender tags and berries",
-            "Use a tag to choose which Pokémon can defend gyms. Enable the fallback to place the eligible Pokémon with the lowest CP if no tagged Pokémon is available. Feeding uses your berry reserves.");
+            "Open friendly and neutral gyms come first. Battles start only when no eligible placement is available. Use a tag to choose which Pokémon can defend gyms. Enable the fallback to place the eligible Pokémon with the lowest CP if no tagged Pokémon is available. Feeding uses your berry reserves.");
         final TextView tag = GymAutomationSettings.tagButton(activity, body);
         final CheckBox fallback = new CheckBox(ui);
         fallback.setText("Use the lowest-CP Pokémon if no tagged Pokémon is available"); body.addView(fallback);
