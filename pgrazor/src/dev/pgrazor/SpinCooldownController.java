@@ -35,6 +35,7 @@ public final class SpinCooldownController {
         synchronized(LOCK){return !managing||prefs.responds(response);}
     }
     static boolean managing(){ return managing; }
+    static int scanMode(){synchronized(LOCK){return managing?prefs.scanMode():0;}}
     static SpinCooldownPreferences draft(){
         synchronized(LOCK){ return action.copy(); }
     }

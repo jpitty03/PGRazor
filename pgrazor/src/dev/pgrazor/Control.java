@@ -474,9 +474,11 @@ public final class Control {
     // premium catching. Version 11 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
-        if(base.startsWith("5;"))base="12;"+base.substring(2);
+        int scan=SpinCooldownController.scanMode();
+        // A managed hunt uses Smart Catch's existing shiny filter and catch limits.
+        if(base.startsWith("5;"))base=scan>=2?"11;1;"+base.substring(4):"12;"+base.substring(2);
         Application app=hostApplication;
-        String normal=base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        String normal=base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(scan==3||SmartCatchSettings.shinyOnly()?1:0)+";"+(scan!=3&&SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
         if(!normal.startsWith("11;"))return normal;
         int[] bag=SmartCatchSettings.bagReserves();
         // Action needs the catch lane to schedule its map tap.
@@ -962,7 +964,7 @@ public final class Control {
     /** Area catch radii in metres; 0 is off. Tapping a Pokémon also catches every Pokémon within it (needs Catch on map). */
     public static final int[] AREA_CATCH_RADII={0,15,30,50};
     private static volatile int areaCatch;
-    public static int areaCatch(){return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused?SpinCooldownController.preferences().areaRadius:areaCatch;}
+    public static int areaCatch(){if(SpinCooldownController.scanMode()==3)return 0;return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused?SpinCooldownController.preferences().areaRadius:areaCatch;}
     static int validAreaCatch(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
     public static void setAreaCatch(int m){areaCatch=validAreaCatch(m);saveSettings();event("area-catch",areaCatch+" m");}
     /** Area spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */
@@ -993,7 +995,7 @@ public final class Control {
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         boolean areaTap=SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused&&areaCatch()>0;
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
-        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(((autoThrow||areaTap)&&!StampRally.runsFromRewards())||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap||areaTap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch()+"|"+(radiusSpin()&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
+        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(((autoThrow||areaTap)&&!StampRally.runsFromRewards())||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+((autoThrowOnMap||areaTap)&&SpinCooldownController.scanMode()!=3?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch()+"|"+(radiusSpin()&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -2064,6 +2066,7 @@ public final class Control {
         }
         if(screenBlankActive&&detail!=null&&kind!=null&&kind.startsWith("transfer-"))aodCatches.transfer(kind,detail);
         if("catch-record".equals(kind)){
+            ShinyScanner.recordedCatch(detail);
             if(screenBlankActive)aodCatches.add(detail,SystemClock.elapsedRealtime());
             Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing

@@ -281,6 +281,15 @@ final class AutomationManager implements Runnable {
         LinearLayout bg=section("Background catching & spinning");
         if(p.mode>=0){
             flag(bg,"Catch Pokémon",(p.lanes&1)!=0,v->{p.lanes=v?p.lanes|1:p.lanes&~1;p.catchPokemon=v;if(!v)p.areaRadius=0;});
+            flag(bg,"Shiny Scanner",p.shinyScanner,v->{
+                p.shinyScanner=v;
+                if(v)ShinyScanner.requestNotifications(a);
+            });
+            if(p.shinyScanner){
+                label(bg,"Checks nearby wild Pokémon only while walking with catching active.");
+                button(bg,"Configure Shiny Scanner · "+ShinyScanner.MODES[p.shinyMode-1],
+                    ()->ShinyScanner.show(a,this::changed));
+            }
             flag(bg,"Spin PokéStops",(p.lanes&2)!=0,v->{p.lanes=v?p.lanes|2:p.lanes&~2;if(!v)p.areaSpin=false;});
             value(bg,"Catches per travel cycle · 0 unlimited",p.catches,v->p.catches=v);
             value(bg,"Throws per travel cycle · 0 unlimited",p.throwsMax,v->p.throwsMax=v);

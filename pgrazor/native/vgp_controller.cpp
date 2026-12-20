@@ -39,6 +39,8 @@ extern "C" void pgr_encounter_record_map(void *target, void *pokemon) __attribut
 // tables through the config. It installs no hook. The shared auto-transfer classifier/executor stays in JS;
 // the controller only hands off OWNED record handles via Out120 and consumes transfer_feedback().
 
+extern "C" int pgr_scan_order(void*) __attribute__((weak));
+extern "C" void pgr_scan_result(void*,bool,int) __attribute__((weak));
 namespace {
 
 // ---- decoupled view of the feature-34 aux table (owned by the aux worker) --------------------------
@@ -864,6 +866,7 @@ void tickPending(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_
     smartWait(now);setStatus(o,PGR_VGC_ST_SMART_WAIT);return;
   }
   int32_t catchStatus = (isCatch && pr.status_known) ? pr.status : 0;
+  if(isCatch&&pgr_scan_result)pgr_scan_result(rootGet(cur->target),pr.success!=0,catchStatus);
   if (isCatch) {
     uint64_t delay = 30000;
     POL->catch_delay(pr.status_known ? pr.status : 0, &delay);
@@ -1181,6 +1184,8 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         q.action=PGR_VC_ACTION_SMART_CATCH;q.owner_tid=owner;q.lease_ms=remaining(in->lease_ms);
         q.reserved=bagPriority.area_m;
         q.lat=in->lat;q.lon=in->lon;q.target=rootGet(candidate);
+        int scanOrder=pgr_scan_order?pgr_scan_order(q.target):0;
+        if(scanOrder<0){rootFree(candidate);continue;}
         PgrVgpCandidateResult r{};rc=CND->inspect(&q,&r);rootFree(candidate);
         if(r.fort_handle){uint64_t f=r.fort_handle;rootCount.fetch_add(1);rootFree(f);}
         if(rc<0){cleanup();pauseError(o,rc);return false;}
@@ -1194,7 +1199,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
         const int was=POL->seen(owner,r.key,r.key_len);
         if(was<0){cleanup();pauseError(o,was);return false;}
         if(was==PGR_VP_YES){++discoveryTrace.recent;recent++;continue;}
-        ordered.emplace_back(arrival,i);
+        ordered.emplace_back(scanOrder>0?0:arrival,i);
         // Start an encounter before a dense map exhausts the scan lease.
         // The recent-target check advances the next scan through the area.
         if(bagPriority.area_m>0&&ordered.size()>=8&&!catchList.catch_count)break;
@@ -1239,6 +1244,7 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
       if (ar == 0 || !candH) continue;
       rootCount.fetch_add(1);
       uint64_t cand = candH;
+      if(isCatch&&pgr_scan_order&&pgr_scan_order(rootGet(cand))<0){rootFree(cand);continue;}
       if(isCatch&&smartEnabled(smartConfig())){
         int fresh=pgr_smart_spawn_fresh(rootGet(cand),owner);
         if(fresh<0){rootFree(cand);cleanup();pauseError(o,fresh);return false;}
@@ -1652,3 +1658,8 @@ extern "C" const void *pgrazor_vgp_controller_api(uint32_t version) {
   return version == PGR_VGC_API_VERSION ? &api : nullptr;
 }
 extern "C" void pgr_vgp_smart_escape_status(int32_t status){smartEscapeStatus=status;}
+
+extern "C" bool pgr_vgp_scanning(void *target){
+ for(const Pending &lane:catchLanes)if(lane.active&&lane.target&&rootGet(lane.target)==target)return true;
+ return false;
+}

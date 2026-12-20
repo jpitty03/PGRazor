@@ -32,7 +32,17 @@ public final class ShinyScanner {
     private static final ShinyScanPreferences prefs = new ShinyScanPreferences();
     private static long session = System.currentTimeMillis() & 0x3fffffffL;
     private static String nativeStatus = "";
-    private static int checked, shinies;
+    static final String[] MODES={"Normal catching","Shiny priority","Shiny only"};
+    private static int checked, shinies, caught, fled, managedMode;
+    private static final java.util.HashSet<String> detected=new java.util.HashSet<>();
+    private static String lastId="";
+    private static void resetStats(){
+        checked=shinies=caught=fled=foundSpecies=0;detected.clear();lastId="";
+        foundAt=0;popup=null;catching=gone=false;nativeStatus="";
+    }
+    static void requestNotifications(Activity a){
+        if(prefs.notify)askToNotify(a,false);
+    }
     private static int foundSpecies, foundCp; private static int[] foundIv = new int[3];
     private static double foundLat, foundLon; private static long foundAt;
     private static volatile Context app;
@@ -44,13 +54,14 @@ public final class ShinyScanner {
     private static boolean catching, gone;
     private static volatile JSONObject names;
 
-    public static void read(Properties p) { synchronized (LOCK) { prefs.read(p); session++; nativeStatus = ""; foundAt = 0; } }
+    public static void read(Properties p) { synchronized (LOCK) { prefs.read(p);session++;managedMode=0;resetStats(); } }
     public static void write(Properties p) { synchronized (LOCK) { prefs.write(p); } }
     public static boolean enabled() { synchronized (LOCK) { return prefs.enabled; } }
 
     /** Why the scanner is waiting although it is on; null when nothing else is in its way. */
     private static String blocked() {
-        if (Control.vgpEnabled()) return "Paused while Autopilot is on";
+        if(SpinCooldownController.managing()&&SpinCooldownController.scanMode()==0)return "Off in this automation preset";
+        if (SpinCooldownController.scanMode()==0&&Control.vgpEnabled()) return "Paused while Autopilot is on";
         if (ShundoSniper.active()) return "Paused while Shiny Sniper runs";
         if (AutoRaid.running()) return "Paused while Auto-Raid runs";
         if (AutoRocket.running()) return "Paused while Auto Rocket runs";
@@ -63,15 +74,30 @@ public final class ShinyScanner {
     /** Read by the native transport (string slot 23). */
     public static String config() {
         // Asks other features first, never while holding LOCK.
-        boolean allowed = blocked() == null;
-        int encounters = Math.max(0, EncounterCounter.total());
-        synchronized (LOCK) { return prefs.config(session, allowed, encounters, catchSeq); }
+        int mode=SpinCooldownController.scanMode();
+        boolean allowed=blocked()==null;
+        boolean moving=mode==0||walkingCatch();
+        int encounters=EncounterCounter.total();
+        synchronized(LOCK){
+            if(mode!=managedMode){
+                if(managedMode==0||mode==0)resetStats();
+                session++;managedMode=mode;
+            }
+            boolean held=mode>0&&foundAt!=0&&(prefs.hold||catching||prefs.stopWalking);
+            if(mode>0&&(!allowed||(!moving&&!held)))nativeStatus="";
+            return prefs.config(session,allowed&&(moving||held),Math.max(0,encounters),catchSeq,
+                held&&!moving?4:mode);
+        }
+    }
+    static boolean walkingCatch(){
+        return Control.engine.walking&&!SpinCooldownCoordinator.paused&&!SpinCooldownCoordinator.resting()
+            &&(Control.vgpRunningLanes()&1)!=0;
     }
 
     public static void setEnabled(boolean on) {
         synchronized (LOCK) {
             if (prefs.enabled == on) return;
-            prefs.enabled = on; session++; nativeStatus = ""; checked = shinies = 0;
+            prefs.enabled = on; session++;resetStats();
             if (!on) { foundAt = 0; popup = null; catching = gone = false; }
         }
         Control.saveSettings();
@@ -84,7 +110,7 @@ public final class ShinyScanner {
     /** Whether the shiny symbol should be drawn: the scanner is on and its place was reported in the last second. */
     static boolean targetVisible() {
         long at = targetAt;
-        return at != 0 && SystemClock.elapsedRealtime() - at < 1000 && enabled();
+        return at != 0 && SystemClock.elapsedRealtime() - at < 1000 && (enabled()||SpinCooldownController.scanMode()>0);
     }
     static float targetX() { return targetX; }
     static float targetY() { return targetY; }
@@ -111,6 +137,9 @@ public final class ShinyScanner {
             String phase = o.optString("phase");
             synchronized (LOCK) {
                 if (o.optLong("session") != session) return;
+                if ("outcome".equals(phase)){
+                    outcome(o.optString("id"),o.optString("result"));return;
+                }
                 if ("gone".equals(phase)) { gone = true; return; }
                 // Caught or fled through the game's own encounter: nothing left to show.
                 if ("closed".equals(phase)) { foundAt = 0; catching = gone = false; return; }
@@ -120,6 +149,7 @@ public final class ShinyScanner {
                     if ("throwing".equals(result)) { catching = true; return; }
                     if ("opened".equals(result)) { catching = false; return; }  // the game takes it from here
                     catching = false;
+                    outcome(lastId,result);
                     if ("caught".equals(result)) { foundAt = 0; popup = new String[]{"✨ Shiny caught", who + ". " + said + ".", "result"}; }
                     else if ("fled".equals(result)) { foundAt = 0; popup = new String[]{"Shiny fled", who + ". " + said + ".", "result"}; }
                     else popup = new String[]{"Catch did not finish", who + ". " + said + ". Tap the shiny badge to try again.", "result"};
@@ -132,6 +162,8 @@ public final class ShinyScanner {
                 if (o.optBoolean("shiny")) {
                     species = o.optInt("species"); double lat = o.optDouble("lat"), lon = o.optDouble("lon");
                     if (species > 0 && Double.isFinite(lat) && Double.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+                        lastId=o.optString("id","");
+                        detected.add(lastId);
                         shiny = true; shinies++; notify = prefs.notify; stop = prefs.stopWalking; catching = gone = false;
                         foundSpecies = species; foundCp = o.optInt("cp"); foundLat = lat; foundLon = lon; foundAt = SystemClock.elapsedRealtime();
                         org.json.JSONArray iv = o.optJSONArray("iv");
@@ -224,7 +256,7 @@ public final class ShinyScanner {
     static String foundLabel() {
         int species, cp; double lat, lon; long at; int[] iv; boolean held, left, throwing;
         synchronized (LOCK) {
-            if (!prefs.enabled || foundAt == 0) return "";
+            if ((!prefs.enabled&&managedMode==0) || foundAt == 0) return "";
             species = foundSpecies; cp = foundCp; lat = foundLat; lon = foundLon; at = foundAt; iv = foundIv.clone();
             held = prefs.hold; left = gone; throwing = catching;
         }
@@ -244,11 +276,44 @@ public final class ShinyScanner {
     static void dismissFound() { synchronized (LOCK) { if (foundAt == 0) return; foundAt = 0; catching = gone = false; session++; } }
 
     /** One line for the dialog and the settings summary. */
+    private static void outcome(String id,String result){
+        if(!"caught".equals(result)&&!"fled".equals(result))return;
+        if(detected.remove(id)){
+            if("caught".equals(result))caught++;else fled++;
+            if(id.equals(lastId)){foundAt=0;catching=gone=false;popup=null;}
+        }
+    }
+    static void recordedCatch(String detail){
+        synchronized(LOCK){if(detected.isEmpty())return;}
+        try{
+            JSONObject record=new JSONObject(detail);
+            if(record.optBoolean("shiny"))synchronized(LOCK){
+                String id=record.optString("caughtId",record.optString("eid"));
+                outcome(id,"caught");
+            }
+        }catch(Exception ignored){}
+    }
+    static String[] dashboard(){
+        String wait=blocked();
+        int mode=SpinCooldownController.scanMode(),encounters=EncounterCounter.total();
+        if(mode>0&&wait==null&&!walkingCatch())wait="Waiting for Walk & Catch";
+        synchronized(LOCK){
+            String status=mode==0&&!prefs.enabled?"Off":foundAt!=0&&prefs.hold?"Holding shiny":wait!=null?wait:
+                nativeStatus.isEmpty()?"Waiting for map":nativeStatus;
+            int sum=foundIv[0]+foundIv[1]+foundIv[2];
+            return new String[]{status,""+checked,""+shinies,""+caught,""+fled,
+                (encounters<0?"—":""+encounters)+(prefs.dailyLimit>0?" / "+prefs.dailyLimit:" · Unlimited"),
+                foundSpecies>0?name(foundSpecies):"—",
+                foundSpecies>0&&foundIv[0]>=0&&foundIv[1]>=0&&foundIv[2]>=0?
+                String.format(java.util.Locale.US,"%.1f%% · %d/%d/%d",sum*100.0/45,foundIv[0],foundIv[1],foundIv[2]):"—"};
+        }
+    }
     public static String status() {
         String blocked = blocked();
+        if(blocked==null&&SpinCooldownController.scanMode()>0&&!walkingCatch())blocked="Waiting for Walk & Catch";
         int encounters = EncounterCounter.total();
         synchronized (LOCK) {
-            if (!prefs.enabled) return "Off";
+            if (!prefs.enabled&&managedMode==0) return "Off";
             String counts = checked + " checked, " + shinies + (shinies == 1 ? " shiny" : " shinies") + " · "
                 + (encounters < 0 ? "–" : String.valueOf(encounters)) + (prefs.dailyLimit > 0 ? "/" + prefs.dailyLimit : "") + " in 24 h";
             if (blocked != null) return blocked + " · " + counts;
@@ -256,7 +321,8 @@ public final class ShinyScanner {
         }
     }
 
-    public static void show(Activity activity) {
+    public static void show(Activity activity) {show(activity,null);}
+    static void show(Activity activity,Runnable changed) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         prepare(activity); EncounterCounter.prepare(activity);
         Context ui = Theme.wrap(activity);
@@ -268,12 +334,25 @@ public final class ShinyScanner {
         body.addView(description);
         final TextView status = new TextView(ui); body.addView(status);
         final CheckBox on = new CheckBox(ui); on.setText("Scan for shinies"); body.addView(on);
+        on.setText("Scan outside Automation Manager");
+        if(changed!=null)on.setVisibility(android.view.View.GONE);
+        if(changed!=null||SpinCooldownController.draft().shinyScanner){
+            final Button mode=button(body);
+            mode.setText("Walk & catch · "+MODES[SpinCooldownController.draft().shinyMode-1]);
+            mode.setOnClickListener(v->choose(activity,"Walk & catch mode",MODES,i->{
+                SpinCooldownPreferences plan=SpinCooldownController.draft();
+                plan.shinyMode=i+1;
+                SpinCooldownController.saveDraft(plan);
+                if(changed!=null)changed.run();
+                mode.setText("Walk & catch · "+MODES[i]);
+            }));
+        }
         final CheckBox notifyBox = new CheckBox(ui); notifyBox.setText("Phone notification"); body.addView(notifyBox);
         final CheckBox stopBox = new CheckBox(ui); stopBox.setText("Stop walking when found"); body.addView(stopBox);
         final CheckBox holdBox = new CheckBox(ui); holdBox.setText("Hold it (pause checks until caught or dismissed)"); body.addView(holdBox);
         final Button speed = button(body), species = button(body), limit = button(body);
         TextView note = new TextView(ui);
-        note.setText("Pauses while Autopilot, Shiny Sniper or Auto-Raid runs.");
+        note.setText("During managed walks, Normal keeps the usual catch order. Priority puts detected shinies first. Shiny only skips ordinary Pokémon. Scans pause during battles, breaks and stops.");
         body.addView(note);
 
         final boolean[] refreshing = {false};

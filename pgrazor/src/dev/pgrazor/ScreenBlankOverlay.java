@@ -45,6 +45,7 @@ final class ScreenBlankOverlay {
     private final TextView[] boostName=new TextView[4],boostState=new TextView[4];
     private final Button[] useBoost=new Button[4];
     private TextView recent;
+    private final TextView[] shinyStats=new TextView[8];
     private TextView defenderCount,defenderCoins;
     private LinearLayout defenderRows;
     private TextView modeValue,catchValue,spinValue,skippedValue,reasonValue,bagValue;
@@ -369,6 +370,20 @@ final class ScreenBlankOverlay {
         for(int i=0;i<3;i++)ballValues[i]=statRow(bag,names[i],WHITE,false,gap);
         divide(bag);
         for(int i=0;i<4;i++)addBoost(bag,i);
+        LinearLayout shiny=section(center,"Shiny hunting",10,128);
+        String[] stats={"Scanner","Pokémon checked","Shinies found","Shinies caught","Shinies fled",
+                        "Encounters · 24h","Last shiny","Last shiny IV"};
+        for(int i=0;i<stats.length;i++)shinyStats[i]=statRow(shiny,stats[i],i==0||i==2?MINT:WHITE,false,i==0?0:gap);
+        shinyStats[0].setLines(2);
+        shinyStats[0].setEllipsize(android.text.TextUtils.TruncateAt.END);
+        ((View)shinyStats[3].getParent()).setOnClickListener(v->showCatchHistory(root,true));
+        Button shinyHistory=new Button(activity);
+        shinyHistory.setText("Shiny catches ›");
+        shinyHistory.setAllCaps(false);
+        shinyHistory.setTextColor(MINT);
+        shinyHistory.setBackground(Theme.shape(activity,0xff101514,0xff202927,12));
+        shinyHistory.setOnClickListener(v->showCatchHistory(root,true));
+        shiny.addView(shinyHistory,new LinearLayout.LayoutParams(-1,dp(44)));
         LinearLayout gyms=section(center,"Gym defence",10,64);
         defenderCount=statRow(gyms,"Defending",MINT,false,gap);
         defenderCoins=statRow(gyms,"Coins earned today",WHITE,false,gap);
@@ -438,6 +453,7 @@ final class ScreenBlankOverlay {
     private TextView catchHeading;
     private CatchAdapter catchAdapter;
     private int catchRevision;
+    private boolean shinyHistoryOnly;
     private long sessionCatchTotal;
 
     private void dpadBackForHistory(){
@@ -455,8 +471,10 @@ final class ScreenBlankOverlay {
         catchPage=null;catchAdapter=null;catchList=null;catchHeading=null;
     }
 
-    private void showCatchHistory(FrameLayout root){
+    private void showCatchHistory(FrameLayout root){showCatchHistory(root,false);}
+    private void showCatchHistory(FrameLayout root,boolean shinyOnly){
         if(catchPage!=null)return;
+        shinyHistoryOnly=shinyOnly;
         catchPage=new LinearLayout(activity);
         catchPage.setOrientation(LinearLayout.VERTICAL);
         catchPage.setBackgroundColor(Color.BLACK);
@@ -483,7 +501,7 @@ final class ScreenBlankOverlay {
         catchList.setDividerHeight(Math.max(1,dp(1)));
         catchPage.addView(catchList,new LinearLayout.LayoutParams(-1,0,1));
         TextView empty=line(catchPage,14,SOFT,18);
-        empty.setText("No catch details yet. New catches will appear here.");
+        empty.setText(shinyOnly?"No shiny catches recorded yet.":"No catch details yet. New catches will appear here.");
         catchList.setEmptyView(empty);
         catchAdapter=new CatchAdapter();
         catchList.setAdapter(catchAdapter);
@@ -500,25 +518,33 @@ final class ScreenBlankOverlay {
         int revision=data.revision();
         int recorded=data.size();
         String totals=sessionCatchTotal>recorded?recorded+" of "+sessionCatchTotal:Integer.toString(recorded);
-        textIfChanged(catchHeading,"Session catches · "+totals);
+        textIfChanged(catchHeading,shinyHistoryOnly?"Shiny catches · "+catchAdapter.count:"Session catches · "+totals);
         if(revision==catchRevision)return;
         catchRevision=revision;
         int first=catchList.getFirstVisiblePosition();
         View top=catchList.getChildAt(0);
         int offset=top==null?0:top.getTop();
-        int added=recorded-catchAdapter.count;
-        catchAdapter.count=recorded;
+        int previous=catchAdapter.count;
+        catchAdapter.rebuild(data);
+        int added=catchAdapter.count-previous;
+        if(shinyHistoryOnly)textIfChanged(catchHeading,"Shiny catches · "+catchAdapter.count);
         catchAdapter.notifyDataSetChanged();
         if(first>0&&added>0)catchList.setSelectionFromTop(first+added,offset);
     }
 
     private final class CatchAdapter extends android.widget.BaseAdapter {
         final org.json.JSONObject names=PokemonSpeciesDialog.readNames(activity);
+        final java.util.ArrayList<Integer> indices=new java.util.ArrayList<>();
         int count;
+        void rebuild(AodCatches data){
+            indices.clear();
+            for(int i=data.size()-1;i>=0;i--)if(!shinyHistoryOnly||data.entry(i).shiny)indices.add(i);
+            count=indices.size();
+        }
         public int getCount(){return count;}
         public long getItemId(int position){return count-1-position;}
         public AodCatches.Notice getItem(int position){
-            return Control.aodCatches.entry(count-1-position);
+            return Control.aodCatches.entry(indices.get(position));
         }
         public boolean areAllItemsEnabled(){return false;}
         public boolean isEnabled(int position){return false;}
@@ -770,6 +796,8 @@ final class ScreenBlankOverlay {
         textIfChanged(reasonValue,managed?SpinCooldownCoordinator.skipReason():"—");
         textIfChanged(recent,SpinCooldownController.recentActions(now));
         String summary="";
+        String[] scan=ShinyScanner.dashboard();
+        for(int i=0;i<scan.length;i++)textIfChanged(shinyStats[i],scan[i]);
         updateDefenders(managed&&plan.autoGym?plan.defenderGoal:0);
         if(map!=null){
             if(managed)summary=SpinCooldownCoordinator.details();

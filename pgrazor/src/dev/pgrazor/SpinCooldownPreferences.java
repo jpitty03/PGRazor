@@ -51,6 +51,9 @@ public final class SpinCooldownPreferences {
         }
     }
     int areaRadius; boolean areaSpin;
+    boolean shinyScanner;
+    int shinyMode=2; // 1 normal, 2 priority, 3 shiny only
+    int scanMode(){return mode>=0&&shinyScanner&&(collectionLanes()&1)!=0?shinyMode:0;}
     int mode=-1, lanes=3, stopMinutes, finish, nearbyCount=100;
     boolean bag, movingOnly=true;
     String preset="";
@@ -110,6 +113,7 @@ public final class SpinCooldownPreferences {
             ? breakMinutes*60000L : 0;
     }
     void planFrom(SpinCooldownPreferences src){
+        shinyScanner=src.shinyScanner;shinyMode=src.shinyMode;
         skipGymAtCoinCap=src.skipGymAtCoinCap;defenderTarget=src.defenderTarget;defenderGoal=src.defenderGoal;sessionMask=src.sessionMask;responses=src.responses;walkShare=src.walkShare;areaRadius=src.areaRadius;areaSpin=src.areaSpin;mode=src.mode;lanes=src.lanes;bag=src.bag;preset=src.preset;stopMinutes=src.stopMinutes;finish=src.finish;
         movingOnly=src.movingOnly;nearbyCount=src.nearbyCount;boost=src.boost.clone();
         for(int i=0;i<7;i++)rules[i]=src.rules[i].clone();
@@ -217,7 +221,7 @@ public final class SpinCooldownPreferences {
         return !pending&&(mask&~sessionMask)!=0&&(cycles==0||cycle<cycles)?REPEAT:WAIT;
     }
     public synchronized String key() {
-        return skipGymAtCoinCap+"|"+defenderTarget+"|"+defenderGoal+"|"+sessionMask+"|"+walkShare+"|"+responses+"|"+areaRadius+"|"+areaSpin+"|"+mode+"|"+lanes+"|"+bag+"|"+stopMinutes+"|"+finish+"|"+schedule()+"|"+continuousWalk+"|"+walkAll+"|"+nearbyCount+"|"+movingOnly+"|"+preset+"|"+plan()+"|"+immediate+"|"+breakEvery+"|"+breakMinutes+"|"+enabled + "|" + limit + "|" + rotation + "|" + minWaitMinutes + "|" + catchPokemon + "|"
+        return shinyScanner+"|"+shinyMode+"|"+skipGymAtCoinCap+"|"+defenderTarget+"|"+defenderGoal+"|"+sessionMask+"|"+walkShare+"|"+responses+"|"+areaRadius+"|"+areaSpin+"|"+mode+"|"+lanes+"|"+bag+"|"+stopMinutes+"|"+finish+"|"+schedule()+"|"+continuousWalk+"|"+walkAll+"|"+nearbyCount+"|"+movingOnly+"|"+preset+"|"+plan()+"|"+immediate+"|"+breakEvery+"|"+breakMinutes+"|"+enabled + "|" + limit + "|" + rotation + "|" + minWaitMinutes + "|" + catchPokemon + "|"
             + powerSpots + "|" + travelActivityMask() + "|" + autoWalkMode + "|" + autoWalkRouteId + "|" + blockManualSpin;
     }
 
@@ -265,6 +269,8 @@ public final class SpinCooldownPreferences {
         sessionMask=number(p,"SessionMask",1,0,11)&11;
         areaRadius=number(p,"AreaRadius",0,0,50);
         areaRadius=(areaRadius==15||areaRadius==30||areaRadius==50)?50:0;
+        shinyScanner=flag(p,"ShinyScanner",false);
+        shinyMode=number(p,"ShinyMode",2,1,3);
         areaSpin=flag(p,"AreaSpin",false);
         mode=number(p,"Mode",-1,-1,3);
         walkShare=number(p,"WalkShare",mode==0?50:0,0,90);
@@ -301,6 +307,8 @@ public final class SpinCooldownPreferences {
 
     public synchronized void write(Properties p) {
         p.setProperty("spinCooldownAreaRadius",String.valueOf(areaRadius));
+        p.setProperty("spinCooldownShinyScanner",String.valueOf(shinyScanner));
+        p.setProperty("spinCooldownShinyMode",String.valueOf(shinyMode));
         p.setProperty("spinCooldownAreaSpin",String.valueOf(areaSpin));
         p.setProperty("spinCooldownMode",""+mode);p.setProperty("spinCooldownLanes",""+lanes);
         p.setProperty("spinCooldownBag",""+bag);p.setProperty("spinCooldownPreset",preset);

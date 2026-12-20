@@ -21,7 +21,7 @@ final class PresetBackup {
     final Properties action=new Properties();
 
     static int layout(JSONObject data)throws JSONException{
-        if(data.has(LAYOUT)&&(!(data.get(LAYOUT) instanceof Integer)||data.getInt(LAYOUT)<0||data.getInt(LAYOUT)>127))
+        if(data.has(LAYOUT)&&(!(data.get(LAYOUT) instanceof Integer)||data.getInt(LAYOUT)<0||data.getInt(LAYOUT)>255))
             throw new JSONException("Invalid dashboard layout");
         return data.optInt(LAYOUT,-1); // Older backups leave the local layout alone.
     }

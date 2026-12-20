@@ -20,6 +20,7 @@ extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const c
 // Shiny Scanner (see shiny_scan.h). Every call goes through the game's own objects on the Unity thread:
 // WildMapPokemon.SendEncounterRequest for the check and the encounter response the game keeps on the map
 // Pokemon for the answer. Only while the game is active and the map is showing.
+extern "C" bool pgr_vgp_scanning(void*) __attribute__((weak));
 namespace {
 using namespace pgr_shiny_scan;
 using namespace pgr_shared_meta;
@@ -106,6 +107,7 @@ constexpr int kMaxThrows=10;
 enum CatchStep {C_NONE,C_BERRY,C_BERRY_WAIT,C_THROW_WAIT};
 struct Pending {uint64_t id=0,at=0;Root wild,promise;};
 struct State {
+ unsigned manager=0;
  std::vector<Pending> pending;Seen seen;Pace pace;
  // The latest shiny found, kept so its place on the screen can be followed until it leaves the map.
  Root shiny;uint64_t next_mark=0;bool marked=false;
@@ -350,15 +352,21 @@ void scan(const Config &c,uint64_t now){
   void *p=at<void*>(list.get(),0x20+i*8);if(!p||klass(p)!=st.wild_class)continue;
   const uint64_t id=unbox<uint64_t>(invoke(st.get_id,p));if(!id)continue;
   if(!c.command.on||is_pending(id))continue;
+  if(c.command.manager&&pgr_vgp_scanning&&pgr_vgp_scanning(p))continue;
   void *proto=at<void*>(p,st.proto_offset);if(!proto)continue;
   if(!in_range(c.lat,c.lon,field<double>(proto,"Latitude","System.Double"),field<double>(proto,"Longitude","System.Double")))continue;
   ++nearby;if(st.seen.has(id,now))continue;
+  if(c.command.manager&&(st.step!=C_NONE||(c.command.hold&&st.held)))break;
+  if(c.command.manager&&!c.command.species.empty()){
+   void *pk=field<void*>(proto,"Pokemon","Holoholo.Rpc.PokemonProto");
+   if(!pk||!wanted(c.command,unbox<int32_t>(call(pk,"get_PokemonId"))))continue;
+  }
   // The game already has this one's answer (the player or VGP+ opened it): reading it costs nothing.
   if(at<void*>(p,st.response_offset)){
    if(free_reads++>=kFreeReadsPerScan){++waiting;continue;}
    st.seen.add(id,now);read_answer(p,id,false,0);continue;
   }
-  if(!c.command.species.empty()){
+  if(!c.command.manager&&!c.command.species.empty()){
    void *pokemon=field<void*>(proto,"Pokemon","Holoholo.Rpc.PokemonProto");
    if(!pokemon||!wanted(c.command,unbox<int32_t>(call(pokemon,"get_PokemonId"))))continue;
   }
@@ -383,10 +391,28 @@ void scan(const Config &c,uint64_t now){
 void drop_pending(){for(const auto &p:st.pending)failed(p.id,true,"Stopped before it answered");st.pending.clear();}
 }  // namespace
 
+// Both controllers run on the same game thread. Never issue two encounters
+// for the same target, and let the existing catcher own all managed throws.
+extern "C" int pgr_scan_order(void *target){
+ if(!st.manager||!target||faulted||!initialized||owner!=uint64_t(gettid()))return 0;
+ for(auto &p:st.pending)if(p.wild.get()==target)return -1;
+ if(st.held&&st.shiny.get()==target){
+  if(st.opened||st.step!=C_NONE)return -1;
+  return st.manager>=2?1:0;
+ }
+ return st.manager==3?-1:0;
+}
+extern "C" void pgr_scan_result(void *target,bool success,int result){
+ if(!st.manager||!st.held||!target||!md||owner!=uint64_t(gettid())||st.shiny.get()!=target)return;
+ if(!success&&(result<=0||result!=md->opt_ints[I_VGP_CS_FLEE]))return;
+ event("\"phase\":\"outcome\",\"id\":\""+std::to_string(st.shiny_id)+"\",\"result\":\""+(success?"caught":"fled")+"\"");
+ release();
+}
 void pgr_shiny_scan_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  const Config c=configured();const uint64_t now=clock_ms();
+ st.manager=c.valid&&c.command.on?c.command.manager:0;
  try{
   // Switching the scanner off lets a held shiny go, but never abandons a throw that is already out.
   if(!c.valid||!c.command.on){if(initialized&&!st.pending.empty())drop_pending();if(initialized&&st.step==C_NONE)release();st.status.clear();}
@@ -405,7 +431,7 @@ void pgr_shiny_scan_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   // A request already sent is followed to its answer; nothing new starts off the map or in the background.
   if(!st.pending.empty())follow(now);
   if(c.active&&c.map)mark(now);else if(st.marked)show_mark(false,0,0);
-  if(!c.active||!c.map||now<st.next_scan)return;
+  if(!c.active||!c.map||c.command.manager==4||now<st.next_scan)return;
   st.next_scan=now+kScanMs;scan(c,now);
  }catch(const Failure &f){
   // A failed catch step is reported and leaves the scanner running; anything else stops it for this
@@ -417,5 +443,5 @@ void pgr_shiny_scan_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
 }
 void pgr_shiny_scan_stop(uint64_t tid){
  if(!initialized||tid!=owner||tid!=uint64_t(gettid()))return;
- st.pending.clear();st.marked=false;release();st.items.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.seen.clear();st.pace=Pace{};st.status.clear();st.next_scan=0;
+ st.manager=0;st.pending.clear();st.marked=false;release();st.items.reset();st.berry_reflection.reset();st.catch_reflection.reset();st.berry_method=st.catch_method=nullptr;st.seen.clear();st.pace=Pace{};st.status.clear();st.next_scan=0;
 }
