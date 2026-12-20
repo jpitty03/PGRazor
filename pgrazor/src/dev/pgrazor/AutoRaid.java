@@ -14,6 +14,10 @@ public final class AutoRaid {
     private static AutoRaidPreferences preferences=new AutoRaidPreferences(), session;
     private static long token=System.currentTimeMillis(), lastEvent, route, travelSerial, abandonedSerial, motionGeneration;
     private static boolean running,stopping;
+    // Only a terminal event for this session can release account rotation. A watchdog
+    // timeout, missing outcome or controller reset never implies a finished encounter.
+    private static boolean rotationSafe;
+    static boolean rotationSafe(){synchronized(LOCK){return session!=null&&!running&&!stopping&&rotationSafe;}}
     private static String message="Not running";
     private static int completed;
     public static AutoRaidPreferences preferences(){synchronized(LOCK){return preferences.copy();}}
@@ -38,7 +42,7 @@ public final class AutoRaid {
         AutoRaidPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
         copy.maxRaids=DailyLimits.capped(0,copy.maxRaids);
-        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Checking raid support";}
+        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));
     }
     static boolean unitDone(){synchronized(LOCK){return completed>0;}}
@@ -68,6 +72,7 @@ public final class AutoRaid {
                 if(received!=token||(!running&&!stopping))return;
                 String phase=event.optString("phase","");
                 if(phase.isEmpty())throw new IllegalArgumentException("Missing raid phase");
+                MultiAccount.recordRaidEvent(event);
                 long serial=0;double lat=0,lon=0;
                 if("travel".equals(phase)){
                     serial=event.getLong("travel");lat=event.getDouble("latitude");lon=event.getDouble("longitude");
@@ -78,7 +83,11 @@ public final class AutoRaid {
                 message=event.optString("message",message);int previousCount=completed;
                 completed=Math.min(session.maxRaids,Math.max(completed,event.optInt("completed",completed)));
                 DailyLimits.completed(0,completed-previousCount);
-                if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
+                if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){
+                    String outcome=event.optString("outcome","");
+                    rotationSafe="none".equals(outcome)||"lost".equals(outcome)||"caught".equals(outcome)||"fled".equals(outcome);
+                    stopMovement();running=stopping=false;return;
+                }
                 // The raid was given up: stop walking to it, or the walk goes on while the next one is chosen.
                 if("leaving".equals(phase)){
                     abandonedSerial=travelSerial;

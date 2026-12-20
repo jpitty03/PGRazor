@@ -458,7 +458,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;
@@ -995,7 +995,9 @@ public final class Control {
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         boolean areaTap=SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused&&areaCatch()>0;
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
-        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(((autoThrow||areaTap)&&!StampRally.runsFromRewards())||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+((autoThrowOnMap||areaTap)&&SpinCooldownController.scanMode()!=3?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch()+"|"+(radiusSpin()&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
+        // Keep global Auto Throw from taking over during a multi-account raid or manual review.
+        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID);
+        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(manualThrow||areaTap||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+((autoThrowOnMap||areaTap)&&SpinCooldownController.scanMode()!=3?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch()+"|"+(radiusSpin()&&!SpinCooldownController.blocksManualSpin()?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -1643,7 +1645,7 @@ public final class Control {
         MultiAccount.tick();
         PtcImport.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(!SpinCooldownCoordinator.held&&!SpinCooldownCoordinator.paused&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);

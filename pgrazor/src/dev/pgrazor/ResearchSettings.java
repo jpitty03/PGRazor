@@ -45,7 +45,7 @@ public final class ResearchSettings {
         try {
             JSONObject o = new JSONObject(detail);
             String phase = o.optString("phase", "");
-            if ("story".equals(phase)) return;  // the story research listing is for the log
+            if ("story".equals(phase) || "needs".equals(phase) || phase.endsWith("-wait")) return;  // the story research listing is for the log
             if ("catalog".equals(phase)) {
                 JSONArray tasks = o.optJSONArray("tasks");
                 boolean changed = false;
@@ -101,14 +101,26 @@ public final class ResearchSettings {
         LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
         CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (buddy or wild)");
         taskSnapshot.setChecked(preferences.taskSnapshot()); kinds.addView(taskSnapshot);
+        CheckBox taskThrow = new CheckBox(ui); taskThrow.setText("Throws (Autopilot rating, curveball)");
+        taskThrow.setChecked(preferences.taskThrow()); kinds.addView(taskThrow);
+        CheckBox taskBerry = new CheckBox(ui); taskBerry.setText("Berries (Autopilot feeds one)");
+        taskBerry.setChecked(preferences.taskBerry()); kinds.addView(taskBerry);
+        CheckBox taskEvolve = new CheckBox(ui); taskEvolve.setText("Evolve a new catch, then transfer");
+        taskEvolve.setChecked(preferences.taskEvolve()); kinds.addView(taskEvolve);
+        TextView evolveHelp = new TextView(ui);
+        evolveHelp.setText("For tasks that accept any Pok\u00e9mon. Uses one new catch eligible for Auto Transfer and spends up to 25 candy per evolution. Requires Auto Transfer. Keep rules still apply.");
+        kinds.addView(evolveHelp);
         body.addView(kinds);
-        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
+        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); taskThrow.setEnabled(preferences.tasks()); taskBerry.setEnabled(preferences.tasks()); taskEvolve.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
         kindsState.run();
         claimSpecial.setOnCheckedChangeListener((v, on) -> { preferences.setClaimSpecial(on); Control.saveSettings(); });
         claimTimed.setOnCheckedChangeListener((v, on) -> { preferences.setClaimTimed(on); Control.saveSettings(); });
         claimOther.setOnCheckedChangeListener((v, on) -> { preferences.setClaimOther(on); Control.saveSettings(); });
         doTasks.setOnCheckedChangeListener((v, on) -> { preferences.setTasks(on); Control.saveSettings(); kindsState.run(); });
         taskSnapshot.setOnCheckedChangeListener((v, on) -> { preferences.setTaskSnapshot(on); Control.saveSettings(); });
+        taskThrow.setOnCheckedChangeListener((v, on) -> { preferences.setTaskThrow(on); Control.saveSettings(); });
+        taskEvolve.setOnCheckedChangeListener((v, on) -> { preferences.setTaskEvolve(on); Control.saveSettings(); });
+        taskBerry.setOnCheckedChangeListener((v, on) -> { preferences.setTaskBerry(on); Control.saveSettings(); });
 
         CheckBox remove = new CheckBox(ui); remove.setText("Auto-delete selected tasks");
         remove.setChecked(preferences.remove()); body.addView(remove);

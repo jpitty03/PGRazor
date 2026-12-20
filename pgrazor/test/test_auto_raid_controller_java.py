@@ -5,7 +5,7 @@ The Android handler/looper/clock and the org.json parser under
 exercise the controller's explicit raid-session lifecycle (token handling,
 deferred main-thread travel, the movement/manual/watchdog guards, and the
 frozen session copy), not Android rendering or general JSON parsing. The real
-AutoRaid, AutoRaidPreferences, and MotionEngine are compiled unmodified.
+AutoRaid, MultiAccount, RaidRunLog, AutoRaidPreferences and MotionEngine are compiled unmodified.
 """
 from pathlib import Path
 import subprocess
@@ -26,6 +26,8 @@ class AutoRaidControllerJavaTests(unittest.TestCase):
         real_sources = [
             ROOT / "src/dev/pgrazor/DailyLimits.java",
             ROOT / "src/dev/pgrazor/AutoRaid.java",
+            ROOT / "src/dev/pgrazor/MultiAccount.java",
+            ROOT / "src/dev/pgrazor/RaidRunLog.java",
             ROOT / "src/dev/pgrazor/AutoRaidPreferences.java",
             ROOT / "src/dev/pgrazor/MotionEngine.java",
             HERE / "AutoRaidControllerTest.java",
@@ -41,7 +43,7 @@ class AutoRaidControllerJavaTests(unittest.TestCase):
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
             tested = subprocess.run(
                 [str(runtime), "-ea", "-cp", str(work), "dev.pgrazor.AutoRaidControllerTest"],
-                capture_output=True, text=True, timeout=30)
+                cwd=work, capture_output=True, text=True, timeout=30)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             self.assertIn("PASS AutoRaid:", tested.stdout)
 

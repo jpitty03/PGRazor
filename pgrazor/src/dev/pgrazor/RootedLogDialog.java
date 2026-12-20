@@ -67,6 +67,9 @@ final class RootedLogDialog {
         Button bundle=new Button(ui);
         bundle.setText("Save log + settings (.zip)");
         body.addView(bundle);
+        TextView details = new TextView(ui);
+        details.setText("ZIP includes the latest multi-account raid history by account number.");
+        body.addView(details);
 
         Runnable reload = () -> load(hint, text);
         refresh.setOnClickListener(v -> reload.run());

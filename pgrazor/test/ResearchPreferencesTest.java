@@ -12,7 +12,7 @@ public final class ResearchPreferencesTest {
     public static void main(String[] args) {
         ResearchPreferences p = new ResearchPreferences();
         p.read(new Properties());
-        require(!p.claim() && !p.remove() && p.config().equals("R3|0|0|0|0|0|"), "defaults are off");
+        require(!p.taskEvolve() && !p.claim() && !p.remove() && p.config().equals("R3|0|0|0|0|0|"), "defaults are off");
 
         require(p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "new task stored");
         require(!p.observe("CHALLENGE_CATCH_EASY", "Catch 5 Pokémon", "Item", "i"), "unchanged task ignored");
@@ -40,8 +40,15 @@ public final class ResearchPreferencesTest {
         require(p.config().startsWith("R3|1|1|1|3|1|"), "Timed claim bit and snapshots with the master switch on");
         p.setClaimOther(true);
         require(p.config().startsWith("R3|1|1|1|7|1|"), "other research claim bit");
+        p.setTaskThrow(true); p.setTaskBerry(true);
+        require(p.config().startsWith("R3|1|1|1|7|7|"), "throw and berry task bits");
+        p.setTaskEvolve(true);
+        require(p.config().startsWith("R3|1|1|1|7|15|HALLOWEEN_26_NICE_THROWS_P2"), "two-digit mask preserves selection");
+        p.setTasks(false);
+        require(p.taskEvolve() && p.config().startsWith("R3|1|1|1|7|0|"), "master switch pauses evolutions");
+        p.setTasks(true);
         { Properties saved = new Properties(); p.write(saved); ResearchPreferences q = new ResearchPreferences(); q.read(saved);
-          require(q.claimSpecial() && q.claimTimed() && q.claimOther() && q.tasks() && q.taskSnapshot() && q.config().equals(p.config()), "story and task switches are saved"); }
+          require(q.claimSpecial() && q.claimTimed() && q.claimOther() && q.taskThrow() && q.taskBerry() && q.taskEvolve() && q.tasks() && q.taskSnapshot() && q.config().equals(p.config()), "story and task switches are saved"); }
         p.setClaimSpecial(false); p.setClaimTimed(false); p.setTasks(false); p.setTaskSnapshot(false);
         refused(() -> p.select("bad template", true), "invalid selection refused");
         p.selectAll(java.util.Arrays.asList("CHALLENGE_CATCH_EASY", "HALLOWEEN_26_NICE_THROWS_P2"), true);

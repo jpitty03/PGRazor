@@ -1,6 +1,7 @@
 #include "game_bindings.h"
 #include "scene_cache.h"
 #include "evolve_transfer.h"
+#include "research.h"
 #include "evolve_transfer_policy.h"
 #include "batch_evolution_policy.h"
 #include "batch_evolution.h"
@@ -91,6 +92,8 @@ void put_enum(void *o,const char *name,int v){enum_field(o,name);auto f=fn<void*
 int enum_box(void *o){require(o&&fn<bool(*)(void*)>(boot.meta.class_is_enum)(klass(o)),"enum return");int v=0;memcpy(&v,fn<void*(*)(void*)>(boot.runtime.object_unbox)(o),4);return v;}
 
 using Config=pgr_evolve_transfer::Config;
+constexpr int kResearchCandyLimit=25;
+constexpr uint64_t kResearchCatchLifetimeMs=15000;
 struct Permission {
  Config config;bool valid=false,allowed=false,keep_all=false;
  uint32_t protect=2047,keep_iv=0;std::set<int> keep;std::string pvp;
@@ -105,10 +108,10 @@ Permission permission(){
  // Keep-IV cutoff, string slot 25; missing or malformed keeps the original 90%.
  if(tr->get_string(25,text,sizeof(text),&n)==0&&n<sizeof(text))p.keep_iv=pgr_transfer_keep_iv_parse(text,n);
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
- p.valid=true;p.allowed=allowed&&p.config.enabled;p.keep_all=keep_all;p.protect=protect;return p;
+ p.valid=true;p.allowed=allowed;p.keep_all=keep_all;p.protect=protect;return p;
 }
 struct Pending {
- uint64_t id=0;int species=0;bool manual=false;Config config;std::string account;
+ uint64_t id=0;int species=0;bool manual=false,research=false;uint64_t caught_at=0;Config config;std::string account;
  Root bag,gm,player,buddy;
 };
 struct Job : Pending {
@@ -141,7 +144,11 @@ void initialize(const PgrSharedMetadataOutput *metadata=nullptr){
 }
 Root pokemon(uint64_t id){void *a[]={&id};return Root(call(job.bag.get(),"GetPokemon",1,a));}
 int candy_stock(int family){void *a[]={&family};return boxed<int>(call(job.player.get(),"GetCandyCountForPokemonFamily",1,a),"System.Int32");}
-bool authorized(const Permission &p){return p.valid&&p.allowed&&p.config==job.config&&p.config.selects(job.original_species)&&!(job.manual&&p.keep_all);}
+bool authorized(const Permission &p){
+ if(!p.valid||!p.allowed||!(p.config==job.config)||(job.manual&&p.keep_all))return false;
+ if(p.config.enabled&&!p.config.selects(job.original_species))return false;
+ return job.research?!p.keep_all&&pgr_research_evolve_enabled():p.config.enabled;
+}
 bool same_rules(const Permission &a,const Permission &b){return authorized(b)&&a.protect==b.protect&&a.keep_iv==b.keep_iv&&a.keep==b.keep&&a.pvp==b.pvp;}
 bool identity(){
  Root player=resolve("Niantic.Holoholo","IPlayerService"),bag=resolve("Niantic.Holoholo","IPokemonBag");
@@ -162,6 +169,7 @@ bool classify(Root &p,const Permission &settings,PgrTransferInput &input,std::ve
  if(facts->inspect(&req,&out)!=1)return false;
  kept.assign(settings.keep.begin(),settings.keep.end());
  input={1,sizeof(input),out.attack,out.defense,out.stamina,out.species,settings.protect,out.known,out.flags,uint32_t(job.manual&&settings.keep_all),uint32_t(kept.size()),settings.keep_iv,kept.data()};
+ if(job.research&&out.species!=(job.completed?job.sending.target:job.original_species))return false;
  if(policy->decide(&input)!=0)return false;
  char reason[128]{};if(pgr_level_keep&&pgr_level_keep(p.get(),settings.keep_iv,out.species,owner,reason,sizeof(reason))>0)return false;
  if(!pgr_pvp_keep||pgr_pvp_keep(p.get(),out.attack,out.defense,out.stamina,out.species,owner,reason,sizeof(reason))>0)return false;
@@ -209,10 +217,13 @@ void act(){
  const auto settings=permission();if(!authorized(settings)||!identity()){finish("Kept: evolve/transfer settings or account changed");return;}
  Root current=pokemon(job.id);PgrTransferInput input{};std::vector<int32_t> keep;
  if(!classify(current,settings,input,keep)){finish("Kept: current transfer protections apply");return;}
- if(!pgr_evolve_transfer::another_stage(job.config,job.completed)){release(current,settings);return;}
+ const bool evolve=job.research ? job.completed==0 : pgr_evolve_transfer::another_stage(job.config,job.completed);
+ if(!evolve){release(current,settings);return;}
  Candidate next;std::string why;
  if(!evolution_candidate(current,next,&why)){release(current,settings);return;}
- if(!job.config.affordable(next.candy)){release(current,settings);return;}
+ // An unsuitable catch still follows ordinary Auto Transfer. Leave the research
+ // goal open for a later catch and never use a disabled Evolve First preference.
+ if((job.research&&next.candy>kResearchCandyLimit)||(job.config.enabled&&!job.config.affordable(next.candy))){release(current,settings);return;}
  require(!job.evolved_species.count(next.target),"Kept: cyclic evolution target");
  const int candy=candy_stock(next.family);require(candy>=0,"Candy count unavailable");
  if(candy<next.candy){release(current,settings);return;}
@@ -225,10 +236,13 @@ void act(){
  if(!evolution_candidate(fresh,checked)||checked.id!=next.id||checked.species!=next.species||checked.target!=next.target||checked.form!=next.form||checked.family!=next.family||checked.candy!=next.candy){finish("Kept: evolution requirements changed");return;}
  const int final_candy=candy_stock(next.family);require(final_candy>=0,"Candy count unavailable");
  if(final_candy<next.candy){release(fresh,settings);return;}
- if(!same_rules(settings,permission())){finish("Kept: evolve/transfer permission changed");return;}
+ if(job.research&&(clock_ms()-job.caught_at>=kResearchCatchLifetimeMs||!pgr_research_begin_evolution(job.account.c_str()))){
+  finish("Kept: evolution task or progress changed");return;
+ }
+ if(!identity()||!same_rules(settings,permission())){finish("Kept: evolve/transfer permission changed");return;}
  job.sending=next;job.candy_before=final_candy;job.since=clock_ms();job.next=job.since+500;  // was 1500: about 1.3 s of every cycle was this wait, slower than Autopilot catches
  void *args[]={fresh.get(),req.get()};job.promise=Root(call(job.bag.get(),"EvolvePokemon",2,args));
- require(bool(job.promise),"Evolution outcome unknown; Pokemon kept");status("Evolving before transfer");
+ require(bool(job.promise),"Evolution outcome unknown; Pokemon kept");status(job.research?"Evolving one new catch for research":"Evolving before transfer");
 }
 void poll(){
  if(job.release_token){
@@ -261,18 +275,27 @@ void poll(){
 }
 } // namespace
 
-int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual){
- auto settings=permission();if(settings.valid&&!settings.config.enabled)return 0;
- if(!settings.allowed||!request||request->version!=1||request->size!=sizeof(*request)||request->tid!=uint64_t(gettid())||busy)return 2;
+int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual,bool automated_catch){
+ auto settings=permission();
+ if(!request||request->version!=1||request->size!=sizeof(*request)||request->tid!=uint64_t(gettid())||busy)return 2;
+ if(request->captured_id&&((job.research&&job.id==request->captured_id)||
+    (!queue.empty()&&queue.front().research&&queue.front().id==request->captured_id)))return 2;
+ // Research borrows the normal protected transfer path for a single new catch.
+ // Manual catches, hatches and previously queued work cannot become research jobs.
+ const bool research=automated_catch&&!settings.keep_all&&!job.id&&queue.empty()&&
+                     pgr_research_evolve_pending()&&pgr_research_evolve_enabled()&&!pgr_evolution_busy();
+ if(settings.valid&&!settings.config.enabled&&!research)return 0;
+ if(!settings.allowed)return 2;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}} guard;
  try{
-  if(!settings.config.selects(request->input.species)){status("Kept: not in the evolve/transfer list");return 2;}
+  if(settings.config.enabled&&!settings.config.selects(request->input.species)){status("Kept: not in the evolve/transfer list");return 2;}
   if(manual&&settings.keep_all)return 2;
   initialize();require(owner==uint64_t(gettid()),"Wrong evolution thread");
   // Catching outpaces evolving (about 1.7 s each). A full queue hands the catch to the normal transfer
   // instead of keeping it.
   if(queue.size()>=pgr_evolve_transfer::kQueueLimit){status("Evolution queue full; transferring without evolving");return 0;}
-  Pending pending;pending.id=request->captured_id;pending.species=request->input.species;pending.manual=manual;pending.config=settings.config;
+  Pending pending;pending.id=request->captured_id;pending.species=request->input.species;pending.manual=manual;pending.research=research;pending.config=settings.config;
+  if(research)pending.caught_at=clock_ms();
   pending.bag=Root(request->bag);require(bool(pending.bag),"Catch inventory unavailable");
   pending.gm=reference(pending.bag.get(),PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME,"IGameMasterData");
   void *lookup[]={&pending.id};Root pokemon_root(call(pending.bag.get(),"GetPokemon",1,lookup));
@@ -280,7 +303,7 @@ int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual)
   require(field<uint64_t>(pokemon_root.get(),"id_","System.UInt64")==pending.id&&field<int>(pokemon_root.get(),"pokemonId_","System.Int32")==pending.species,"Changed catch identity");
   pending.player=resolve("Niantic.Holoholo","IPlayerService");pending.buddy=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(pending.player&&pending.buddy,"Evolution services unavailable; Pokemon kept");
   pending.account=string(call(pending.player.get(),"get_PlayerId"));require(!pending.account.empty(),"Account identity unavailable");
-  auto final=permission();if(!final.allowed||!(final.config==settings.config)||(manual&&final.keep_all))return 2;
+  auto final=permission();if(!final.valid||!final.allowed||!(final.config==settings.config)||((manual||research)&&final.keep_all))return 2;
   if(!remember(pending.account,pending.id))return 2;
   queue.push_back(std::move(pending));status("Queued to evolve before transfer");return 1;
  }catch(const Failure&e){status(e.where);}catch(...){status("Evolution queue failed; Pokemon kept");}return 2;
@@ -293,7 +316,12 @@ void pgr_evolve_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metada
   initialize(metadata);const auto settings=permission();
   // Switched off: drop the queue. Only paused (a menu or game screen covers the map): keep the queue for
   // when it reopens; it used to be dropped, keeping every queued catch. The Pokemon in hand is let go.
-  if(settings.valid&&!settings.config.enabled){queue.clear();if(job.id)finish("Evolve/transfer stopped; pending Pokemon kept");return;}
+  if(!queue.empty()&&queue.front().research&&
+     (!settings.allowed||clock_ms()-queue.front().caught_at>=kResearchCatchLifetimeMs))queue.pop_front();
+  const bool researching=job.research||(!queue.empty()&&queue.front().research);
+  if(settings.valid&&!settings.config.enabled&&!researching){
+   queue.clear();if(job.id)finish("Evolve/transfer stopped; pending Pokemon kept");return;
+  }
   if(!settings.allowed){if(job.id)finish("Evolve/transfer paused; this Pokemon kept");return;}
   if(job.id&&(!authorized(settings)||!identity())){finish("Evolve/transfer stopped; rules or account changed");return;}
   if(job.promise||job.await_inventory||job.release_token){poll();return;}
@@ -302,6 +330,7 @@ void pgr_evolve_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metada
    while(!queue.empty()){
     Pending next=std::move(queue.front());queue.pop_front();
     if(!(next.config==settings.config)||(next.manual&&settings.keep_all))continue;
+    if(next.research&&(!pgr_research_evolve_pending()||!pgr_research_evolve_enabled()||settings.keep_all))continue;
     job=Job{};static_cast<Pending&>(job)=std::move(next);job.original_species=job.species;job.evolved_species.insert(job.species);break;
    }
   }

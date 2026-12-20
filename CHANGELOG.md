@@ -21,13 +21,15 @@
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on.
 - **Hide the 3D world** (Display & Performance > Battery usage): stops drawing the map and everything on it, leaving only menus, for unattended runs.
-- **Special and Timed research** (Research): new switches claim finished Special, Timed, weekly and pass research tasks and pages for you. Research with a reward choice stays manual. **Auto-catch research encounters** now also catches the reward encounters of that research (always kept), which the game requires before the next claim. **Complete tasks automatically** takes wild snapshots for snapshot tasks, in field research too; buddy snapshots are included but not yet confirmed on a live task.
+- **Special and Timed research** can claim finished Special, Timed, weekly and pass tasks and pages. Auto-catch keeps their reward Pokémon, and you still choose branching rewards yourself.
+- **Complete tasks automatically** supports buddy and wild snapshots, including snapshots before Autopilot throws. For open field and story tasks, Autopilot can feed a berry, raise the throw rating or add a curveball.
+- **Evolve a new catch, then transfer** uses one eligible catch at a time for research that accepts any Pokémon. Requires Auto Transfer, respects keep rules and spends at most 25 candy per evolution.
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
 
 ### Improvements & fixes
 
 - Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
-- Skip cutscenes: taps through the professor's dialogue boxes.
+- **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.
 - Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
 - Auto-Raid and Auto Max close the XP screen after a battle even with Skip cutscenes off.
 - **Shiny Sniper:** new **LivePokeMap area** option reads only the regions you tick instead of the whole world, for a much smaller request. A max distance is meant to narrow the read the same way (not yet confirmed). The LivePokeMap options gray out while that feed is off.

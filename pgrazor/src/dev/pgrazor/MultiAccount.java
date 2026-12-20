@@ -15,7 +15,8 @@ import java.util.Properties;
  * saved accounts the user ticked, one after the other. When the automation ends on an account (done, a
  * limit reached, or stopped by a failure) the run switches to the next account ({@link AccountSwitcher},
  * a game restart) and starts it again there with the same settings. After the last account it switches
- * back to the account the run started on and stops.
+ * back to the account the run started on and stops. An unresolved raid instead waits on that
+ * account until the player finishes manually and explicitly continues, or stops the run.
  *
  * <p>Account switching is only offered with Sync location on, so every account starts where the run began.
  * When an account still has a cooldown, the run either waits for it to end or skips that account.
@@ -49,12 +50,33 @@ public final class MultiAccount {
     private static final List<String> ids = new ArrayList<>(), results = new ArrayList<>();
     private static int index, cooldownMode, restarts;
     private static long phaseWall;
+    private static long raidStarted;
+    private static int raidAccounts;
+    private static volatile RaidRunLog raidLog;
+    private static volatile int raidSlot = -1;
+    static RaidRunLog lastRaidLog() { synchronized (LOCK) { load(); return raidLog; } }
+    // Called with the AutoRaid lock held. Never take the multi-account lock here.
+    static void recordRaidEvent(org.json.JSONObject event) {
+        RaidRunLog log = raidLog;
+        int slot = raidSlot;
+        if (log != null && slot >= 0) log.event(slot, event);
+    }
+    private static void openRaidLog() {
+        java.io.File current = Control.currentLog();
+        raidLog = current == null || raidStarted == 0 ? null :
+            new RaidRunLog(current.getParentFile(), raidStarted, raidAccounts);
+    }
+    private static void noteRaid(String detail) {
+        if (kind == Kind.RAID && raidLog != null) raidLog.append(index, detail);
+    }
     // Not saved.
     private static long lastTick, endedAt, readyAt;
     /** This process started the current account's automation (a restart loses it with the automation). */
     private static boolean startedHere;
     private static volatile boolean busyFlag;
     private static volatile Kind busyKind;
+    private static volatile boolean raidManual;
+    static boolean raidPaused() { return raidManual; }
 
     private static SharedPreferences prefs() { return AccountSwitcher.runStore(PREFS); }
 
@@ -66,20 +88,31 @@ public final class MultiAccount {
         home = p.getString("home", ""); settings = p.getString("settings", ""); message = p.getString("message", "");
         phase = p.getString("phase", "idle"); index = p.getInt("index", 0); cooldownMode = p.getInt("cooldown", COOLDOWN_WAIT);
         phaseWall = p.getLong("phaseWall", 0);
+        raidStarted = p.getLong("raidStarted", 0);
+        raidAccounts = p.getInt("raidAccounts", 0);
+        openRaidLog();
         restarts = p.getInt("restarts", 0);
         ids.clear(); ids.addAll(split(p.getString("ids", "")));
         results.clear(); for (String r : p.getString("results", "").split("\n")) if (!r.isEmpty()) results.add(r);
         if (kind == null) running = false;
-        loaded = true; busyFlag = running; busyKind = running ? kind : null;
+        loaded = true;
+        publishState();
+    }
+
+    private static void publishState() {
+        busyFlag = running; busyKind = running ? kind : null;
+        raidManual = running && kind == Kind.RAID && "manual".equals(phase);
+        raidSlot = running && kind == Kind.RAID && "active".equals(phase) ? index : -1;
     }
 
     private static void save() {
-        busyFlag = running; busyKind = running ? kind : null;
+        publishState();
         SharedPreferences p = prefs();
         if (p == null) return;
         p.edit().putBoolean("running", running).putString("kind", kind == null ? "" : kind.key).putString("home", home)
             .putString("settings", settings).putString("message", message).putString("phase", phase).putInt("index", index)
             .putInt("cooldown", cooldownMode).putLong("phaseWall", phaseWall).putInt("restarts", restarts).putString("ids", String.join(",", ids))
+            .putLong("raidStarted", raidStarted).putInt("raidAccounts", raidAccounts)
             .putString("results", String.join("\n", results)).commit();
     }
 
@@ -190,6 +223,11 @@ public final class MultiAccount {
             load();
             if (running) throw new IllegalStateException("A multi-account run is already going.");
             kind = k; home = cur; settings = write(prefs); ids.clear(); ids.addAll(order); results.clear();
+            if (kind == Kind.RAID) {
+                raidStarted = System.currentTimeMillis();
+                raidAccounts = order.size();
+                openRaidLog();
+            }
             index = 0; cooldownMode = cooldownMode(k); running = true; endedAt = 0; AccountSwitcher.cancel(OWNER);
             enter(order.get(0).equals(cur) ? "wait" : "switch", "Starting");
             save();
@@ -212,6 +250,7 @@ public final class MultiAccount {
     }
 
     private static void end(String text) {
+        noteRaid("run stopped during " + phase);
         running = false; phase = "idle"; message = text; endedAt = SystemClock.elapsedRealtime(); AccountSwitcher.cancel(OWNER); save();
         Control.event("multi-account", text + (results.isEmpty() ? "" : " · " + String.join(" · ", results)));
     }
@@ -222,12 +261,25 @@ public final class MultiAccount {
 
     /** The account at {@link #index} is finished: note how it went and go on to the next, or home. */
     private static void advance(String result) {
+        noteRaid("advance " + result);
         String who = AccountSwitcher.trainer(ids.get(Math.min(index, ids.size() - 1)));
         results.add((who.isEmpty() ? "Account " + (index + 1) : who) + ": " + result);
         index++;
         if (index >= ids.size()) enter("home", "Back to " + AccountSwitcher.trainer(home));
         else enter("switch", "Next: " + AccountSwitcher.trainer(ids.get(index)));
         save();
+    }
+
+    static void continueAfterRaid() {
+        synchronized (LOCK) {
+            load();
+            if (!raidManual) return;
+            if (index < 0 || index >= ids.size() || !AccountSwitcher.current().equals(ids.get(index)) || !AccountSwitcher.ready()
+                    || !Control.automationReady() || Control.catchScreenVisible() || !Control.vgpMapVisible())
+                throw new IllegalStateException("Finish the raid and return to the map on this account first.");
+            Control.event("multi-account", "Player confirmed raid review on account " + (index + 1));
+            advance("Manually reviewed");
+        }
     }
 
     /** Session reset (new process): the saved run carries on; only in-memory timing is cleared. */
@@ -243,6 +295,7 @@ public final class MultiAccount {
         synchronized (LOCK) {
             load();
             if (!running || kind == null) return;
+            if (raidManual) return; // No load timeout, restart, switch or automatic pass retry.
             long wall = System.currentTimeMillis(), inPhase = wall - phaseWall;
             String cur = AccountSwitcher.current();
             // Each account must start where the run began: never go on without Sync location.
@@ -284,15 +337,26 @@ public final class MultiAccount {
                         message = name + ": cooldown " + clock(cooldown);
                         return;
                     }
+                    noteRaid("starting");
                     startKind = kind; startPrefs = read(settings); startWho = name;
                     break;
                 }
                 case "active": {
                     if (automationRunning(kind)) return;
                     String result = automationStatus(kind);
-                    // "Not running" is a reset, not an ending: the game went to the background or restarted
-                    // mid-run. Stop rather than count a barely started account as done (or start it twice).
-                    if (!startedHere || result.isEmpty() || result.startsWith("Not running")) {
+                    // A reset or restart loses the controller's last result. Never replay a pass or
+                    // treat this as completion. Other automations retain their stop-on-reset policy.
+                    boolean interrupted = !startedHere || result.isEmpty() || result.startsWith("Not running");
+                    if (kind == Kind.RAID && (interrupted || !AutoRaid.rotationSafe() || Control.catchScreenVisible())) {
+                        if (interrupted) result = "Raid interrupted before the result was saved.";
+                        noteRaid("manual review " + result);
+                        enter("manual", "Paused. Check the raid, then continue from the map. " + result);
+                        AccountSwitcher.cancel(OWNER);
+                        save();
+                        Control.event("multi-account", "Paused on account " + (index + 1) + ". " + result);
+                        return;
+                    }
+                    if (interrupted) {
                         end("Stopped: " + AccountSwitcher.trainer(cur) + " was interrupted"); return;
                     }
                     advance(result);
@@ -326,6 +390,11 @@ public final class MultiAccount {
 
     /** Asks for (or keeps waiting on) a switch to {@code id}; false once the switch has taken too long. */
     private static boolean go(String id, long inPhase) {
+        if (kind == Kind.RAID && Control.catchScreenVisible()) {
+            message = "Waiting for the encounter to close";
+            phaseWall = System.currentTimeMillis();
+            return true;
+        }
         if (inPhase > SWITCH_MS) return false;
         if (AccountSwitcher.pending(OWNER)) { AccountSwitcher.tick(); message = "Switching to " + AccountSwitcher.trainer(id); return true; }
         if (!AccountSwitcher.ready()) { message = "Waiting to switch"; return true; }
