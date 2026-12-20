@@ -12,9 +12,16 @@ final class DefenderGoal {
     private int[] todaySpecies=new int[0];
     private long todayAt;
     private boolean bagRead,emptyConfirmed;
-    synchronized void observeCoins(String day,int coins){
+    enum CoinState { WAITING, BELOW_CAP, COVERED }
+    private long earnedAt;
+    synchronized void observeCoins(String day,int coins,long now){
         if(!key.equals(day)){clear();key=day;}
-        if(coins>=0&&coins<=CAP&&coins>earned)earned=coins;
+        if(!day.isEmpty()&&coins>=0&&coins<=CAP&&coins>=earned){
+            earned=coins;earnedAt=now;
+        }
+    }
+    private boolean freshCoins(long now){
+        return earned>=0&&(earned==CAP||now>=earnedAt&&now-earnedAt<=630000);
     }
     synchronized void displayTimers(String day,String timers,String species,long now){
         if(!key.equals(day))return;
@@ -46,6 +53,7 @@ final class DefenderGoal {
     }
     static final class Display {
         int count=-1,earned=-1,total=-1;
+        boolean coinsFresh;
         int[] species=new int[0];
         String[] durations=new String[0];
     }
@@ -75,6 +83,7 @@ final class DefenderGoal {
         Display d=new Display();
         if(day.isEmpty()||!key.equals(day))return d;
         d.earned=earned;
+        d.coinsFresh=freshCoins(now);
         if(earned==CAP)d.total=CAP;
         boolean freshBag=bagRead&&now>=checkedAt&&now-checkedAt<=90000;
         // The normal Today refresh interval is ten minutes, independent of bag polling.
@@ -130,7 +139,7 @@ final class DefenderGoal {
     }
     synchronized void clear(){
         emptyConfirmed=false;bagRead=false;todayTimers=new long[0];
-        current=false;earned=-1;previous=null;gyms.clear();roster.clear();key="";seconds=new long[0];
+        current=false;earned=-1;earnedAt=0;previous=null;gyms.clear();roster.clear();key="";seconds=new long[0];
     }
     synchronized void observe(String accountDay,String ids,int coins,String timers,long now){
         observe(accountDay,ids,coins,timers,now,false);
@@ -157,7 +166,7 @@ final class DefenderGoal {
         bagRead=true;gyms=found;checkedAt=now;
         // Earned coins persist for the account-day even when the roster changes.
         if(coins<0||coins>CAP||coins<earned)return;
-        earned=coins;
+        observeCoins(accountDay,coins,now);
         if(coins==CAP){
             seconds=new long[0];current=true;earned=CAP;confirmedAt=sampledAt=now;previous=null;
             if(!timers.isEmpty()){
@@ -195,6 +204,13 @@ final class DefenderGoal {
         if(accountDay.isEmpty()||!key.equals(accountDay))return false;
         return earned==CAP||(current&&now>=checkedAt&&now-checkedAt<=90000&&now-confirmedAt<=630000
             &&projected(earned,seconds,(now-sampledAt)/1000)>=CAP);
+    }
+    /** Scheduled gym runs wait for a current coin reading, independent of the roster.
+     * Confirmed 50/50 stays covered for this account-day even if later reads fail. */
+    synchronized CoinState coinState(String accountDay,long now){
+        if(coinGoalReached(accountDay,now))return CoinState.COVERED;
+        if(accountDay.isEmpty()||!key.equals(accountDay)||!freshCoins(now))return CoinState.WAITING;
+        return CoinState.BELOW_CAP;
     }
     synchronized boolean coinAllowsGym(String accountDay,long now){
         return current&&!accountDay.isEmpty()&&key.equals(accountDay)&&now>=checkedAt&&

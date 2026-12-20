@@ -45,6 +45,9 @@ public final class AutoGym {
     static boolean coinGoalReached(long now){
         return goal.coinGoalReached(day(),now);
     }
+    static DefenderGoal.CoinState coinState(long now){
+        return goal.coinState(day(),now);
+    }
     static boolean tryMaintain(int target,long now){
         if(now<retryAt||running()||!Control.foregroundActive()||Cooldown.remaining()>0)return false;
         retryAt=now+5000;
@@ -191,7 +194,7 @@ public final class AutoGym {
                 synchronized(goal){
                     if(event.optInt("bagRead",1)==1)
                         goal.observe(key,event.getString("ids"),coins,event.getString("timers"),now,direct,event.optString("roster",""));
-                    else goal.observeCoins(key,coins);
+                    else goal.observeCoins(key,coins,now);
                     // A coin-only response says nothing about whether defenders returned.
                     if(event.optInt("gymsRead")==1||!event.optString("todayTimers").isEmpty())
                         goal.displayTimers(key,event.optString("todayTimers"),event.optString("todaySpecies"),now);

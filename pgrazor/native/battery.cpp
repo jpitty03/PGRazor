@@ -1,4 +1,5 @@
 #include "battery.h"
+#include "battery_config.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "runtime_bootstrap.h"
@@ -51,14 +52,12 @@ void event(const std::string &message){
  PgrRuntimeTransportString s[]={{"battery",7},{message.c_str(),uint32_t(message.size())}};tr->emit(19,nullptr,0,s,2);
 }
 
-struct Config {bool res=false,fps=false,quality=false,dark=false,world=false;};
-// "B3|r|f|q|d|w"; anything malformed or stale means everything off (the game's values come back).
+using Config=PgrBatteryConfig;
+// Malformed or stale commands turn all options off.
 Config configured(){
- Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[32]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=12)return c;
- if(std::memcmp(s,"B3|",3))return c;
- for(int i=3;i<12;i+=2)if((s[i]!='0'&&s[i]!='1')||(i<11&&s[i+1]!='|'))return c;
- c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';c.world=s[11]=='1';return c;
+ auto tr=transport();PgrRuntimeTransportSample a{};char s[32]{};uint32_t n=0;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n))return {};
+ return pgr_parse_battery_config(s,n);
 }
 
 // ---- The game's own render steps, skipped while low quality is on ----------------------------------

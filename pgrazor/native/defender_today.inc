@@ -108,15 +108,41 @@ bool refresh_today(int64_t now,TodayData &data){
   require(today.service&&today_class(today.service.get())=="QuestListRpcService","Today service");
   today.started=now;
   today.request=Root(call(today.service.get(),"UpdateTodayView"));
+  require(bool(today.request),"Today request unavailable");
   return false;
  }
- auto api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));
- require(api&&api->poll,"Today result observer");
- PgrVgpResultsResult out{};int rc=api->poll(today.request.get(),1,owner,&out);
- Root result;result.h=out.value_handle;
- if(!rc&&now-today.started<20000)return false;
+ // UpdateTodayView can complete without a payload (the refreshed card is on
+ // the quest service). The generic VGP poll rejects null completedValue.
+ // Read the same typed completion/error flags here, allowing a void result
+ // only when actual completion is confirmed and the account still matches.
+ void *promise=today.request.get();
+ auto promise_field=[&](const char *name,bool optional)->void*{
+  void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(klass(promise),name);
+  if(!f){require(optional,name);return nullptr;}
+  require(!(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10),name);
+  return f;
+ };
+ auto flag=[&](const char *name,bool optional){
+  void *f=promise_field(name,optional);
+  if(!f)return false;
+  void *t=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
+  require(fn<void*(*)(void*)>(boot.meta.class_from_type)(t)==cls("System","Boolean"),name);
+  return read<bool>(promise,f);
+ };
+ require(!flag("errorCalled",false)&&!flag("statusErrorCalled",true),"Today request failed");
+ if(!flag("completeCalled",false)){
+  require(now-today.started<20000,"Today request timed out");
+  return false;
+ }
+ Root result;
+ if(void *f=promise_field("completedValue",true)){
+  void *type=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
+  void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(type);
+  require(k,"Today result type");
+  if(!fn<bool(*)(void*)>(exp("class_is_valuetype"))(k))result=Root(read<void*>(promise,f));
+ }
  today.request=Root();
- require(rc==PGR_VR_DONE&&today_player()==today.player,"Today refresh");
+ require(today_player()==today.player,"Today account changed");
  auto inner=[&](void *tab){
   if(!tab||today_class(tab)!="CustomizeQuestTabProto")return;
   today_each(tab,"Sections",200,[&](void *s){
@@ -142,9 +168,33 @@ bool refresh_today(int64_t now,TodayData &data){
  }
  if(data.coins<0||!data.gyms){
   // A completion-only response leaves the refreshed outer tab on the service.
-  try{Root cached(read<void*>(today.service.get(),today_field(today.service.get(),"efne",true)));
-  outer(cached.get());}catch(const Failure&){}
+  // Prefer the known field; if its obfuscated name changes, find a unique
+  // field of the exact outer-tab type rather than guessing another offset.
+  Root cached;
+  try{cached=Root(read<void*>(today.service.get(),today_field(today.service.get(),"efne",true)));
+   if(cached&&today_class(cached.get())!="CustomizeQuestOuterTabProto")cached=Root();
+  }catch(const Failure&){}
+  if(!cached)try{
+   void *iter=nullptr,*candidate=nullptr;
+   auto fields=fn<void*(*)(void*,void**)>(exp("class_get_fields"));
+   auto name=fn<const char*(*)(void*)>(exp("class_get_name"));
+   auto is_value=fn<bool(*)(void*)>(exp("class_is_valuetype"));
+   for(int i=0;i<256;++i){
+    void *f=fields(klass(today.service.get()),&iter);if(!f)break;
+    if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
+    void *t=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
+    void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(t);
+    if(!k||is_value(k))continue;
+    const char *n=name(k);
+    if(!n||std::strcmp(n,"CustomizeQuestOuterTabProto"))continue;
+    if(candidate){candidate=nullptr;break;}
+    candidate=f;
+   }
+   if(candidate)cached=Root(read<void*>(today.service.get(),candidate));
+  }catch(const Failure&){}
+  try{outer(cached.get());}catch(const Failure&){}
  }
  if(data.coins>=0&&data.gyms)today.next=now+600000;
+ if(data.coins<0)emit("{\"phase\":\"today-refresh\",\"message\":\"Today refreshed but daily PokéCoin card was not available\"}");
  return data.coins>=0;
 }

@@ -2,11 +2,11 @@ package dev.pgrazor;
 public class DefenderGoalTest {
     public static void main(String[] args){
         DefenderGoal d=new DefenderGoal();
-        d.observeCoins("unknown",50);
+        d.observeCoins("unknown",50,1);
         assert d.display("unknown",0).count==-1;
         d.observe("unknown","",-1,"",1);
         assert d.display("unknown",1).count==0;
-        d.observeCoins("unknown",50);
+        d.observeCoins("unknown",50,1);
         assert d.display("unknown",2).count==0&&d.display("unknown",2).earned==50;
         d.displayTimers("unknown","","",3);
         assert d.display("unknown",3).count==0;
@@ -82,23 +82,42 @@ public class DefenderGoalTest {
         assert d.count()==0;
         d.displayTimers("today","","",932000);
         assert d.display("today",932000).count==0;
-        d.observeCoins("partial",12);
+        d.observeCoins("partial",12,1000000);
         assert d.display("partial",1000000).count==-1;
         d.displayTimers("partial","00:20:00","25",1000000);
-        d.observeCoins("partial",13);
+        d.observeCoins("partial",13,1000001);
         live=d.display("partial",1600000);
         assert live.count==1&&live.species[0]==25&&live.durations[0].equals("00:30:00");
         assert live.earned==13&&live.total==16;
         assert d.needed("partial",5,1600000,false)==0;
         assert d.display("partial",1630001).count==-1;
-        d.observeCoins("other",-1);
+        d.observeCoins("other",-1,1600001);
         assert d.display("other",1600000).earned==-1;
-        d.observeCoins("scroll",21);
+        d.observeCoins("scroll",21,2000000);
         d.displayTimers("scroll","00:20:00,00:09:00","",2000000);
         d.observe("scroll","a,b",-1,"",2001000);
         live=d.display("scroll",2060000);
         assert live.count==2&&live.earned==21&&live.total==24;
         assert live.durations[0].equals("00:21:00")&&live.durations[1].equals("00:10:00");
+        // A scheduled run must not start on an unknown or expired coin reading.
+        d.clear();
+        assert d.coinState("account|day",100)==DefenderGoal.CoinState.WAITING;
+        d.observeCoins("account|day",20,100);
+        assert d.display("account|day",100).count==-1;
+        assert d.coinState("account|day",100)==DefenderGoal.CoinState.BELOW_CAP;
+        assert d.coinState("account|day",630101)==DefenderGoal.CoinState.WAITING;
+        d.observeCoins("account|day",20,630102);
+        assert d.coinState("account|day",630102)==DefenderGoal.CoinState.BELOW_CAP;
+        d.observeCoins("account|day",50,630103);
+        d.observeCoins("account|day",-1,630104);
+        d.observeCoins("account|day",0,630105);
+        assert d.coinState("account|day",2000000)==DefenderGoal.CoinState.COVERED;
+        assert d.display("account|day",2000000).earned==50;
+        assert d.display("account|day",2000000).count==-1;
+        assert d.coinState("account|tomorrow",2000000)==DefenderGoal.CoinState.WAITING;
+        assert d.coinState("other|day",2000000)==DefenderGoal.CoinState.WAITING;
+        d.observe("account|tomorrow","gym",49,"0:10:00",2000000,true);
+        assert d.coinState("account|tomorrow",2000000)==DefenderGoal.CoinState.COVERED;
         System.out.println("Defender goals passed");
     }
 }

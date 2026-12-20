@@ -119,6 +119,9 @@ public final class SpinCooldownCoordinator {
             else b.append(cycleRuns[i]).append("/").append(p.limits[i]).append(" · ").append(sessionRuns[i]).append(" total");
             if((skipped&k)!=0)b.append(" · skipped");
             else if(activeKind==k)b.append(" · active");
+            else if(k==ACT_GYM&&done[i]<p.limits[i]&&p.skipGymAtCoinCap&&SpinCooldownController.managing()
+                    &&AutoGym.coinState(SystemClock.elapsedRealtime())==DefenderGoal.CoinState.WAITING)
+                b.append(" · waiting for PokéCoin status");
             else if(done[i]<p.limits[i]&&(readyMask&k)==0)b.append(" · waiting for trigger");
         }
         if(!lastSkip.isEmpty())b.append("\nLast skipped · ").append(lastSkip);
@@ -385,14 +388,20 @@ public final class SpinCooldownCoordinator {
         if(!preparingRoutes&&!preparingNearbyWalk){
             readyMask=ready(prefs,nowMono,cooling);
             if(prefs.autoGym&&prefs.skipGymAtCoinCap&&SpinCooldownController.managing()
-                    &&(skipped&ACT_GYM)==0&&done[3]<prefs.limits[3]&&AutoGym.coinGoalReached(nowMono)){
-                // With only gyms left to repeat, wait for the projection to change instead of looping empty cycles.
-                if((prefs.travelActivityMask()&~prefs.sessionMask)==ACT_GYM&&(prefs.cycles==0||cycle<prefs.cycles)){
+                    &&(skipped&ACT_GYM)==0&&done[3]<prefs.limits[3]){
+                DefenderGoal.CoinState coins=AutoGym.coinState(nowMono);
+                if(coins==DefenderGoal.CoinState.WAITING){
+                    // Do not spend the activity allowance or spin empty cycles while Today is loading.
                     readyMask&=~ACT_GYM;
-                }else{
-                    skipped|=ACT_GYM;
-                    lastSkip="Auto Gym · 50 projected coins today";
-                    note(lastSkip);
+                }else if(coins==DefenderGoal.CoinState.COVERED){
+                    // With only gyms left to repeat, wait for the projection to change instead of looping empty cycles.
+                    if((prefs.travelActivityMask()&~prefs.sessionMask)==ACT_GYM&&(prefs.cycles==0||cycle<prefs.cycles)){
+                        readyMask&=~ACT_GYM;
+                    }else{
+                        skipped|=ACT_GYM;
+                        lastSkip="Auto Gym · coin goal covered today";
+                        note(lastSkip);
+                    }
                 }
             }
             for(int i=0;i<4;i++)if((capped&(1<<i))!=0&&done[i]<prefs.limits[i]){
@@ -631,6 +640,9 @@ public final class SpinCooldownCoordinator {
         }
 
         if (!Control.desiredEnabled() || !Control.automationReady()) return;
+        // Re-check immediately before dispatch, including an account or date change since ready().
+        if(kind==ACT_GYM&&prefs.skipGymAtCoinCap&&SpinCooldownController.managing()
+                &&AutoGym.coinState(SystemClock.elapsedRealtime())!=DefenderGoal.CoinState.BELOW_CAP)return;
 
         snapshotAndClearWalkIfNeeded();
         try {
