@@ -20,6 +20,11 @@
 
 ### Improvements & fixes
 
+- The AOD item bag continues read-only inventory sampling during scheduled breaks, pauses and battles; unchanged counts refresh their age, and temporary read failures retain the last known values.
+
+- Automation Manager waits for the daily PokéCoin reading before scheduling Auto Gym when the coin-goal option is enabled. Automatic Today refresh accepts successful completion-only responses, independently of defender availability.
+- Minimal and Detailed AOD keep session stats updating during travel between battles, using the current power-saving configuration.
+
 - Area Catch resumes group attempts when Shiny Scanner is off and filters allow it. Auto-Raid can skip an unsuccessful search after the configured retries.
 - Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
 - **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.

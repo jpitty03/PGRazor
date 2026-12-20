@@ -7,6 +7,8 @@ struct PgrSharedMetadataOutput;
 // IPlayerBuffService.SelectBuff (what using it from the item bag does). Settings ride transport
 // string slot 26 ("B1|luckyEgg|starPiece"). Unity owner thread only.
 void pgr_auto_boost_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata);
+// Read-only AOD item counts, independent of map visibility, boosts and collection.
+void pgr_aod_bag_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata);
 void pgr_auto_boost_stop(uint64_t tid);
 
 namespace pgr_auto_boost {
@@ -33,6 +35,10 @@ inline Config parse(const char *s){
  }
  if(!s||std::sscanf(s,"B1|%d|%d%n",&e,&st,&end)!=2||s[end]||(e!=0&&e!=1)||(st!=0&&st!=1))return {};
  c.valid=true;c.egg=e==1;c.star=st==1;return c;
+}
+// A dashboard wrapped around a disabled schedule is still an inventory observer.
+inline bool observe_bag(const Config &c,bool items_ready){
+ return c.valid&&c.dashboard&&items_ready;
 }
 // Whether to use the item now: wanted, not active, in stock, and not inside the wait after the last
 // use (or the longer back-off after uses that did not start the boost).

@@ -50,7 +50,13 @@ public final class SpinCooldownPreferences {
             return collecting;
         }
     }
+    static final int[] AREA_CATCH_RADII={0,15,30,50};
+    static int validAreaRadius(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
     int areaRadius; boolean areaSpin;
+    void setAreaRadius(int m){
+        areaRadius=validAreaRadius(m);
+        if(areaRadius>0){lanes|=1;catchPokemon=true;shinyScanner=false;}
+    }
     boolean shinyScanner;
     int shinyMode=2; // 1 normal, 2 priority, 3 shiny only
     int scanMode(){return mode>=0&&shinyScanner&&(collectionLanes()&1)!=0?shinyMode:0;}
@@ -210,15 +216,60 @@ public final class SpinCooldownPreferences {
     }
     // Skips expire at the cycle boundary. Retry deadlines also protect an empty repeat loop.
     int next(int[] done,int cycle,long[] backoff,long now,int skipped){
-        int mask=travelActivityMask();
-        boolean pending=false;
-        for(int kind:order){
-            int i=Integer.numberOfTrailingZeros(kind);
-            if((mask&kind)==0||(skipped&kind)!=0||done[i]>=limits[i])continue;
-            pending=true;
-            if(now>=backoff[kind])return kind;
-        }
-        return !pending&&(mask&~sessionMask)!=0&&(cycles==0||cycle<cycles)?REPEAT:WAIT;
+        return next(done,cycle,backoff,now,skipped,127);
+    }
+    int completedMask(int[] done){
+        int result=0;
+        for(int i=0;i<limits.length;i++)if(done[i]>=limits[i])result|=1<<i;
+        return result;
+    }
+    int pendingMask(int[] done,int excluded){
+        return travelActivityMask()&~(excluded|completedMask(done));
+    }
+    // Unmet conditions are not skips. They must not exhaust a cycle.
+    int next(int[] done,int cycle,long[] backoff,long now,int skipped,int ready){
+        int mask=travelActivityMask(),pending=pendingMask(done,skipped);
+        for(int kind:order)
+            if((pending&ready&kind)!=0&&now>=backoff[kind])return kind;
+        return pending==0&&(mask&~sessionMask)!=0&&(cycles==0||cycle<cycles)?REPEAT:WAIT;
+    }
+    boolean repeatBlockedByDailyCaps(int next,int capped){
+        return next==REPEAT&&(travelActivityMask()&~sessionMask&~capped)==0;
+    }
+    boolean yieldWhileWaiting(int pending,int ready,int next){
+        // Action can collect while waiting, even when its sequence was triggered by the spin cap.
+        // The independent spin guard still holds the spin lane. Keep legacy Autopilot parking.
+        return pending!=0&&next==WAIT&&(mode>=0||immediate||(pending&ready)==0);
+    }
+    long retryDelay(int pending,int ready,long[] backoff,long now){
+        long earliest=Long.MAX_VALUE;
+        for(int kind:order)if((pending&ready&kind)!=0)
+            earliest=Math.min(earliest,Math.max(0,backoff[kind]-now));
+        return earliest==Long.MAX_VALUE?0:earliest;
+    }
+    // A completed prerequisite remains satisfied even if it also reaches a daily cap.
+    // Dependency is an ANY-of mask; optional conditions can still unlock an ANY rule.
+    boolean prerequisiteBlocked(int i,int completed,int unavailable){
+        int[] r=rules[i];
+        int dependency=r[5];
+        if(dependency==0||(dependency&completed)!=0||(dependency&~unavailable)!=0)return false;
+        if(r[9]!=1)
+            for(int j=0;j<9;j++)if(j!=5&&r[j]!=0)return false;
+        return true;
+    }
+    int blockedDependencies(int[] done,int unavailable){
+        int completed=completedMask(done),pending=pendingMask(done,unavailable);
+        unavailable|=127&~travelActivityMask();
+        int blocked=0,previous;
+        do{
+            previous=blocked;
+            for(int i=0;i<limits.length;i++){
+                int kind=1<<i;
+                if((pending&kind)!=0&&done[i]==0&&prerequisiteBlocked(i,completed,unavailable|blocked))
+                    blocked|=kind;
+            }
+        }while(previous!=blocked);
+        return blocked;
     }
     public synchronized String key() {
         return shinyScanner+"|"+shinyMode+"|"+skipGymAtCoinCap+"|"+defenderTarget+"|"+defenderGoal+"|"+sessionMask+"|"+walkShare+"|"+responses+"|"+areaRadius+"|"+areaSpin+"|"+mode+"|"+lanes+"|"+bag+"|"+stopMinutes+"|"+finish+"|"+schedule()+"|"+continuousWalk+"|"+walkAll+"|"+nearbyCount+"|"+movingOnly+"|"+preset+"|"+plan()+"|"+immediate+"|"+breakEvery+"|"+breakMinutes+"|"+enabled + "|" + limit + "|" + rotation + "|" + minWaitMinutes + "|" + catchPokemon + "|"
@@ -237,7 +288,7 @@ public final class SpinCooldownPreferences {
     }
 
     public synchronized void validate() {
-        if(areaRadius>0)areaRadius=50; // Migrate older Action presets.
+        areaRadius=validAreaRadius(areaRadius);
         if(breakMinutes<1||breakMinutes>1440)throw new IllegalArgumentException("Choose 1–1440 minutes.");
         for(int n:limits)if(n<1||n>100000)throw new IllegalArgumentException("Choose at least one unit.");
         if (limit < 1 || limit > MAX_LIMIT)
@@ -267,8 +318,7 @@ public final class SpinCooldownPreferences {
         defenderGoal=number(p,"DefenderGoal",0,0,20);
         defenderTarget=number(p,"DefenderTarget",defenderGoal>0?defenderGoal:5,1,20);
         sessionMask=number(p,"SessionMask",1,0,11)&11;
-        areaRadius=number(p,"AreaRadius",0,0,50);
-        areaRadius=(areaRadius==15||areaRadius==30||areaRadius==50)?50:0;
+        areaRadius=validAreaRadius(number(p,"AreaRadius",0,0,50));
         shinyScanner=flag(p,"ShinyScanner",false);
         shinyMode=number(p,"ShinyMode",2,1,3);
         areaSpin=flag(p,"AreaSpin",false);

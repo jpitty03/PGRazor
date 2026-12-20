@@ -13,7 +13,14 @@ int main(){
 
  const Config dash=parse("B4|4|123456789|B3|30|2|30|1|60|1");
  assert(dash.valid&&dash.dashboard&&dash.request==4&&dash.serial==123456789&&dash.incense&&dash.reserve[0]==2);
- assert(parse("B4|0|0|B1|0|0").dashboard);
+ // Breaks and pauses wrap a completely disabled boost schedule in B4.
+ const Config rest=parse("B4|0|0|B1|0|0");
+ assert(rest.valid&&rest.dashboard&&!rest.egg&&!rest.star&&!rest.incense);
+ assert(observe_bag(rest,true));  // no map, boost or collection gate
+ assert(observe_bag(dash,true));
+ assert(!observe_bag(rest,false)); // item/account access still required
+ assert(!observe_bag(parse("B1|0|0"),true)); // no AOD request
+ assert(!observe_bag(parse("B4|0|0|invalid"),true));
  assert(!parse("B4|5|12|B1|0|0").valid);
  assert(!parse("B4|1|0|B1|0|0").valid);
  assert(!parse("B4|1|1|B1|0|2").valid);

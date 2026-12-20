@@ -477,12 +477,18 @@ void observe_today(int64_t now){
  if(passive&&now<next_bag&&now<today.next&&!today.request&&today.next-now>60000)return;
  if(session.active){
   if(now<next_bag&&!today.request)return;
- }else if(!pgr_scene_claim())return;
+ }
+ // Poll a pending Today request independently of other periodic scene scans.
+ // The service read uses the shared map cache; only the visible-label fallback
+ // needs a full scene search claim.
  next_read=now+1600;
  if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
  TodayData data;bool direct=false;
  if(visibleOnly)today=TodayRefresh{};
- else try{direct=refresh_today(now,data);}catch(const Failure&){today.request=Root();}
+ else try{direct=refresh_today(now,data);}catch(const Failure& f){
+  today.request=Root();
+  emit("{\"phase\":\"today-refresh\",\"message\":"+quote("Automatic Today refresh unavailable: "+f.where)+"}");
+ }
  if(!today.request)today.service=Root();
  source^=1;
  std::string timers;
@@ -490,7 +496,7 @@ void observe_today(int64_t now){
  if(direct)timers=data.timers;
  else if(!passive||now>=next_bag||today.next-now<=60000)try{
   void *k=source?cls_or_null("TMPro","TMP_Text"):cls_or_null("UnityEngine.UI","Text");
-  if(!session.active&&k)amount=today_cards(k,timers);
+  if(!session.active&&k&&pgr_scene_claim())amount=today_cards(k,timers);
  }catch(const Failure&){}
  if(visibleOnly||(!direct&&!data.gyms&&amount<0&&!timers.empty())){
   // Keep partial card reads separate from inventory and deployment decisions.

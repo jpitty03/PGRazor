@@ -2953,6 +2953,9 @@ static int api_tick(uint64_t proven_tid) {
     pgr_auto_boost_tick(os_tid, &g_md);
   PGR_LAP(lap,"auto_boost");
   }
+  // Read-only bag observation must run even while catch/spin and boosts are paused.
+  pgr_aod_bag_tick(os_tid,&g_md);
+  PGR_LAP(lap,"aod_bag");
   if(!raid_block&&!rocket_block&&!max_block){
     pgr_shundo_tick(os_tid, &g_md);
   PGR_LAP(lap,"shundo");

@@ -12,6 +12,32 @@ public final class SpinCooldownTest {
     }
 
     public static void main(String[] args) {
+        // Every Area Catch choice survives validation, copying, and storage.
+        for(int radius:SpinCooldownPreferences.AREA_CATCH_RADII){
+            SpinCooldownPreferences area=SpinCooldownPreferences.defaults(0);
+            area.lanes=0;area.catchPokemon=false;area.shinyScanner=true;
+            area.setAreaRadius(radius);
+            area.validate();
+            check(area.areaRadius==radius&&area.copy().areaRadius==radius,"preserve Area Catch "+radius);
+            check(radius==0?area.lanes==0&&!area.catchPokemon&&area.shinyScanner:(area.lanes&1)!=0&&area.catchPokemon&&!area.shinyScanner,
+                    "Area Catch choice keeps expected background lanes and scanner");
+            Properties stored=new Properties();area.write(stored);
+            SpinCooldownPreferences restored=new SpinCooldownPreferences();restored.read(stored);
+            check(restored.areaRadius==radius,"reload Area Catch "+radius);
+            if(radius>0){
+                area.setAreaRadius(0);
+                check((area.lanes&1)!=0&&area.catchPokemon,"Area Catch Off leaves background catching enabled");
+            }
+        }
+        for(int invalid:new int[]{-1,20,51}){
+            SpinCooldownPreferences area=SpinCooldownPreferences.defaults(0);
+            area.areaRadius=invalid;area.validate();
+            check(area.areaRadius==0,"invalid Area Catch validation");
+            Properties stored=new Properties();
+            stored.setProperty("spinCooldownAreaRadius",String.valueOf(invalid));
+            area.read(stored);
+            check(area.areaRadius==0,"invalid stored Area Catch");
+        }
         // Preferences read/write roundtrip + validation/sanitization.
         SpinCooldownPreferences prefs = new SpinCooldownPreferences();
         check(!prefs.enabled && prefs.limit == 1200 && prefs.rotation == 1 && prefs.catchPokemon && !prefs.blockManualSpin, "defaults");
@@ -158,6 +184,46 @@ public final class SpinCooldownTest {
         check(plan.next(new int[7],1,backoff,100,26)==SpinCooldownPreferences.REPEAT,"all unavailable");
         backoff[8]=backoff[16]=200;
         check(plan.next(new int[7],2,backoff,100,0)==SpinCooldownPreferences.WAIT,"empty loop throttled");
+        // A ready task on backoff must not make the remaining trigger-gated tasks look skipped.
+        check(plan.next(new int[7],2,backoff,100,0,2)==SpinCooldownPreferences.WAIT,"retry wait with other unmet triggers");
+        check(plan.next(new int[7],2,backoff,100,0,0)==SpinCooldownPreferences.WAIT,"unmet triggers never repeat a cycle");
+        check(plan.next(new int[7],2,backoff,200,0,8)==8,"only eligible activity dispatches");
+        check(plan.retryDelay(26,2,backoff,100)==100,"retry countdown");
+        check(!plan.yieldWhileWaiting(26,2,SpinCooldownPreferences.WAIT),"legacy cooldown keeps parking policy");
+        plan.immediate=true;
+        check(plan.yieldWhileWaiting(26,2,SpinCooldownPreferences.WAIT),"immediate plan collects while retry pending");
+        check(!plan.yieldWhileWaiting(26,2,2),"ready task dispatches rather than collecting");
+        check(!plan.yieldWhileWaiting(0,0,SpinCooldownPreferences.WAIT),"finished plan does not wait for a trigger");
+        plan.immediate=false;
+        check(plan.yieldWhileWaiting(26,0,SpinCooldownPreferences.WAIT),"legacy trigger can progress during collection");
+        plan.mode=1;
+        check(plan.yieldWhileWaiting(26,2,SpinCooldownPreferences.WAIT),"spin-triggered Action collects during retry");
+        plan.mode=-1;
+        check(plan.retryDelay(26,0,backoff,100)==0,"unknown trigger wait has no retry deadline");
+        check(plan.next(new int[7],2,backoff,100,26,0)==SpinCooldownPreferences.REPEAT,"true skips still repeat");
+        check(plan.repeatBlockedByDailyCaps(SpinCooldownPreferences.REPEAT,26),"all repeatable activities capped: keep collecting");
+        check(!plan.repeatBlockedByDailyCaps(SpinCooldownPreferences.REPEAT,2),"uncapped repeatable task can start next cycle");
+        check(!plan.repeatBlockedByDailyCaps(2,26),"ready unit is not a repeat");
+        SpinCooldownPreferences dependencies=new SpinCooldownPreferences();
+        dependencies.autoRocket=dependencies.autoGym=dependencies.gameRoutes=true;
+        dependencies.rules[3][5]=2;
+        dependencies.rules[4][5]=8;
+        int[] dependencyCounts=new int[7];
+        check(dependencies.blockedDependencies(dependencyCounts,2)==24,"unavailable prerequisite propagates");
+        dependencyCounts[1]=dependencies.limits[1];
+        check(dependencies.blockedDependencies(dependencyCounts,2)==0,"completed prerequisite at daily cap remains satisfied");
+        dependencyCounts[1]=0;
+        dependencies.rules[3][1]=10;
+        check(dependencies.blockedDependencies(dependencyCounts,2)==0,"ANY rule may still become eligible");
+        dependencies.rules[3][9]=1;
+        check(dependencies.blockedDependencies(dependencyCounts,2)==24,"ALL rule requires prerequisite");
+        dependencies.autoMax=true;
+        dependencies.rules[3][5]=2|4;
+        check(dependencies.blockedDependencies(dependencyCounts,2)==0,"another prerequisite remains possible");
+        dependencies.limits[3]=2;dependencyCounts[3]=1;dependencies.rules[3][5]=2;
+        check(dependencies.blockedDependencies(dependencyCounts,2)==0,"already-started multi-unit activity stays eligible");
+        dependencyCounts[3]=0;dependencies.autoRocket=false;
+        check(dependencies.blockedDependencies(dependencyCounts,0)==24,"disabled prerequisite cannot deadlock a cycle");
         check(!plan.sequenceDue(false,false),"legacy trigger waits for cap");
         plan.immediate=true;plan.breakEvery=2;plan.breakMinutes=30;
         plan.write(saved);restored.read(saved);

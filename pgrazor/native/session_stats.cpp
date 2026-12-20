@@ -1,4 +1,5 @@
 #include "session_stats.h"
+#include "battery_config.h"
 #include "scene_cache.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
@@ -81,8 +82,8 @@ void check_aod(uint64_t now){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
  PgrRuntimeTransportSample sample{};char config[16]{};uint32_t n=0;
  if(tr&&!tr->sample(&sample)&&sample.snapshot_fresh&&!sample.fault
-    &&!tr->get_string(20,config,sizeof(config)-1,&n)&&n==12
-    &&std::memcmp(config,"B2|",3)==0&&config[10]=='|'&&config[11]=='1')active=true;
+    &&!tr->get_string(20,config,sizeof(config)-1,&n))
+    active=pgr_parse_battery_config(config,n).dark;
  if(active!=aod){aod=active;next_sample=0;}
 }
 void step(){

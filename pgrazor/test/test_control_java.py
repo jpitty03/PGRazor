@@ -135,6 +135,7 @@ public class NotificationManager {
  public void createNotificationChannel(NotificationChannel channel){}
  public void notify(int id,Notification notification){}
 }''',
+    'dev/pgrazor/AutomationManager.java': 'package dev.pgrazor; final class AutomationManager {static void saveNamedPreset(android.app.Application app, SpinCooldownPreferences p){}}',
     'dev/pgrazor/AccountProfiles.java': """package dev.pgrazor;
 public class AccountProfiles {
     public static String currentId(){return "test";}

@@ -36,11 +36,9 @@ The feature list and how-to guides live on the website, so there is one place to
 | A boost is due | Schedule Lucky Eggs, Star Pieces and regular Incense independently. Set an interval in minutes, minimum stock and optional walking requirement. Zero minutes disables that schedule. |
 | You want a boost immediately | Use **Item bag → Use now** on AOD for those three items or Daily Adventure Incense. Availability requires fresh inventory and map readings. AOD uses reduced rendering in place of hiding the 3D world. |
 
-**Area Catch** starts a group attempt within 50 m of one selected Pokémon. Shiny Scanner switches to individual checks. Species, shiny-only and background filters can also require individual checks. Area Spin is independent.
+**Area Catch** starts a group attempt within 15, 30 or 50 m of one selected Pokémon, or can be turned Off. Shiny Scanner switches to individual checks. Species, shiny-only and background filters can also require individual checks. Area Spin is independent.
 
 **Gym defence** shows earned coins separately from projected returns. A successful empty roster scan shows **No Pokémon defending**. If the roster is unavailable, open **Research → Today** to refresh. Reaching 50 projected coins can skip gym activity when enabled.
-
-**Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 
 ## Install
 

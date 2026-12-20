@@ -111,9 +111,17 @@ final class AutomationManager implements Runnable {
             }catch(IllegalArgumentException ex){e.setError("Check the value");p=SpinCooldownController.draft();}});
         });
     }
-    String title(){return !p.preset.isEmpty()?p.preset:p.mode<0?"Choose automation mode":MODES[p.mode];}
-    String encode(){
-        Properties props=new Properties();p.write(props);return new JSONObject(props).toString();
+    private static String title(SpinCooldownPreferences plan){return !plan.preset.isEmpty()?plan.preset:plan.mode<0?"Choose automation mode":MODES[plan.mode];}
+    String title(){return title(p);}
+    private static String encode(SpinCooldownPreferences plan){
+        Properties props=new Properties();plan.write(props);return new JSONObject(props).toString();
+    }
+    String encode(){return encode(p);}
+    // The Settings panel can edit the active Action without opening this panel.
+    static void saveNamedPreset(Context context,SpinCooldownPreferences plan){
+        if(context!=null&&plan.mode>=0)
+            context.getSharedPreferences("manager-"+AccountProfiles.currentId(),0)
+                    .edit().putString(title(plan),encode(plan)).apply();
     }
     SpinCooldownPreferences decode(String json)throws Exception{
         JSONObject obj=new JSONObject(json);Properties props=new Properties();
@@ -327,11 +335,21 @@ final class AutomationManager implements Runnable {
             value(bg,"Catches per travel cycle · 0 unlimited",p.catches,v->p.catches=v);
             value(bg,"Throws per travel cycle · 0 unlimited",p.throwsMax,v->p.throwsMax=v);
         }else button(bg,"Configure Autopilot",()->SmartCatchSettings.show(a));
-        flag(bg,"Area Catch · 50 m",p.areaRadius>0,v->{
-            p.areaRadius=v?50:0;
-            if(v){p.lanes|=1;p.catchPokemon=true;p.shinyScanner=false;}
+        int configuredRadius=p.areaRadius;
+        button(bg,"Area Catch · "+(configuredRadius==0?"Off":configuredRadius+" m"),()->{
+            int[] radii=SpinCooldownPreferences.AREA_CATCH_RADII;
+            String[] names=new String[radii.length];
+            int selected=0;
+            for(int i=0;i<radii.length;i++){
+                names[i]=radii[i]==0?"Off":radii[i]+" m";
+                if(radii[i]==p.areaRadius)selected=i;
+            }
+            new AlertDialog.Builder(ui).setTitle("Area Catch").setSingleChoiceItems(names,selected,(d,i)->{
+                p=SpinCooldownController.draft();
+                p.setAreaRadius(radii[i]);d.dismiss();save();
+            }).setNegativeButton("Cancel",null).show();
         });
-        label(bg,"Automatically taps one nearby Pokémon and catches others within 50 m of it.");
+        label(bg,"Automatically taps one nearby Pokémon and catches others within the selected radius.");
         check(bg,"Area Spin",p.areaSpin).setOnCheckedChangeListener((b,v)->{p.areaSpin=v;if(v)p.lanes|=2;save();});
         LinearLayout shiny=section("Shiny Scanner");
         if(p.mode>=0){

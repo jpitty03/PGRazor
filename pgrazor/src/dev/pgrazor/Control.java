@@ -162,6 +162,7 @@ public final class Control {
     public static boolean gameRoutesRunning() { return gameRoutes.running(); }
     public static String gameRoutesStatus() { return gameRoutes.ready()?gameRoutes.status():gameRoutesReadiness; }
     public static String gameRoutesSnapshot() { return gameRoutes.snapshot(); }
+    static boolean gameRoutesSnapshotFresh() { return gameRoutes.snapshotFresh(); }
     public static String gameRoutesLastReward() { return gameRoutes.lastReward(); }
     public static String takeGameRoutesRewardNotice() { return gameRoutes.takeRewardNotice(); }
     public static String gameRoutesDetails() { return gameRoutes.details(); }
@@ -966,11 +967,26 @@ public final class Control {
     public static boolean blockNonShiny(){return blockNonShiny;}
     public static void setBlockNonShiny(boolean on){blockNonShiny=on;saveSettings();event("block-non-shiny",on?"ON":"OFF");}
     /** Area catch radii in metres; 0 is off. Tapping a Pokémon also catches every Pokémon within it (needs Catch on map). */
-    public static final int[] AREA_CATCH_RADII={0,15,30,50};
+    public static final int[] AREA_CATCH_RADII=SpinCooldownPreferences.AREA_CATCH_RADII;
     private static volatile int areaCatch;
-    public static int areaCatch(){if(ShinyScanner.enabled()||SpinCooldownController.scanMode()>0)return 0;return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused?SpinCooldownController.preferences().areaRadius:areaCatch;}
-    static int validAreaCatch(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
-    public static void setAreaCatch(int m){areaCatch=validAreaCatch(m);saveSettings();event("area-catch",areaCatch+" m");}
+    static boolean actionOwnsAreaCatch(){return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused;}
+    // The configured radius is distinct from the scanner-suppressed effective radius.
+    static int areaCatchSetting(){return actionOwnsAreaCatch()?SpinCooldownController.preferences().areaRadius:areaCatch;}
+    public static int areaCatch(){return ShinyScanner.enabled()||SpinCooldownController.scanMode()>0?0:areaCatchSetting();}
+    static int validAreaCatch(int m){return SpinCooldownPreferences.validAreaRadius(m);}
+    public static void setAreaCatch(int m){
+        int radius=validAreaCatch(m);
+        if(actionOwnsAreaCatch()){
+            SpinCooldownPreferences plan=SpinCooldownController.draft();
+            plan.setAreaRadius(radius);
+            SpinCooldownController.saveDraft(plan);
+            AutomationManager.saveNamedPreset(hostApplication,plan);
+        }else{
+            areaCatch=radius;
+            saveSettings();
+        }
+        event("area-catch",radius+" m");
+    }
     /** Area spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */
     public static final int RADIUS_SPIN_M=80;
     private static volatile boolean radiusSpin;

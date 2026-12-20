@@ -691,7 +691,8 @@ final class SettingsPanel {
         areaCatch = button(areaCatchLabel()); autoC.addView(areaCatch);
         areaCatch.setOnClickListener(v -> {
             int[] radii=Control.AREA_CATCH_RADII;int next=radii[0];
-            for(int i=0;i<radii.length;i++)if(radii[i]==Control.areaCatch()){next=radii[(i+1)%radii.length];break;}
+            int configured=Control.areaCatchSetting();
+            for(int i=0;i<radii.length;i++)if(radii[i]==configured){next=radii[(i+1)%radii.length];break;}
             Control.setAreaCatch(next); host.refresh(); });
         quickBallStatus = caption(autoC, "");
 
@@ -704,7 +705,10 @@ final class SettingsPanel {
         buildStopsAndItems(page);
     }
 
-    private static String areaCatchLabel(){int m=Control.areaCatch();return "Area catch: "+(m==0?"Off":m+" m");}
+    private static String areaCatchLabel(){
+        int m=Control.areaCatchSetting();
+        return "Area catch: "+(m==0?"Off":m+" m")+(m>0&&Control.areaCatch()==0?" · Shiny Scanner active":"");
+    }
 
     /**
      * "Keep IV at or above" row: the label and a number field on one line, the 0..100 slider under
@@ -1769,7 +1773,7 @@ final class SettingsPanel {
         autoThrowSwitch.setChecked(Control.autoThrow());
         autoThrowMapSwitch.setChecked(Control.autoThrowOnMap());
         autoThrowMapSwitch.setEnabled(Control.autoThrow());
-        set(areaCatch,areaCatchLabel());areaCatch.setEnabled(Control.autoThrow()&&Control.autoThrowOnMap());
+        set(areaCatch,areaCatchLabel());areaCatch.setEnabled(Control.actionOwnsAreaCatch()||(Control.autoThrow()&&Control.autoThrowOnMap()));
         set(ivCatchMode,"Encounter: "+IV_MODES[Control.ivCatchMode()]);ivCatchMode.setEnabled(Control.quickBallConfigured());
         set(ivOwnedMode,"Pokémon stats screen: "+IV_MODES[Control.ivOwnedMode()]);ivOwnedMode.setEnabled(Control.quickBallConfigured());
         set(storageIv,"Pokémon storage list: "+IV_MODES[Control.storageIvMode()]);

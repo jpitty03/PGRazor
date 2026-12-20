@@ -833,8 +833,9 @@ final class ScreenBlankOverlay {
     private void updateDefenders(int target){
         DefenderGoal.Display d=AutoGym.defenderDisplay();
         textIfChanged(defenderCount,d.count<0?"Roster unavailable":d.count==0?"No Pokémon defending":d.count+(target>0?" / "+target:"")+" Pokémon");
-        textIfChanged(defenderCoins,d.earned<0?"Open Research → Today":
+        textIfChanged(defenderCoins,d.earned<0?"Waiting for PokéCoin status":
             d.earned==DefenderGoal.CAP?"50 / 50 · Daily cap reached":
+            !d.coinsFresh?d.earned+" earned · refreshing":
             d.total<0?d.earned+" earned today":d.earned+" earned · "+d.total+"/50 projected");
         defenderRows.setVisibility(d.count>0?View.VISIBLE:View.GONE);
         if(d.count<=0)return;

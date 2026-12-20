@@ -121,6 +121,8 @@ final class GameRoutesController {
     String lastReward() { synchronized(lock) { return lastReward; } }
     String takeRewardNotice() { synchronized(lock) { String value=pendingReward; pendingReward=""; return value; } }
     String snapshot() { synchronized (lock) { return rawSnapshot; } }
+    /** The cached payload is kept for the UI, but the scheduler must wait for a fresh list. */
+    boolean snapshotFresh() { synchronized (lock) { return ready&&freshSnapshot(); } }
 
     /**
      * A compact, immutable JSON description of the active run for the details UI. Everything is copied
