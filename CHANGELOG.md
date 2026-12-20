@@ -22,6 +22,7 @@
 - Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
 - **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.
 - Automations now try to dismiss startup news, weekly challenge prompts and the raid lobby courtesy reminder. Group selection stays manual.
+- **Auto Transfer** now checks for costume forms and clones even when game data is unavailable. With Keep costume enabled, it also keeps catches whose form it cannot verify.
 - Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
 - Auto-Raid and Auto Max close the XP screen after a battle even with Skip cutscenes off.
 - **Shiny Sniper:** new **LivePokeMap area** option reads only the regions you tick instead of the whole world, for a much smaller request. A max distance is meant to narrow the read the same way (not yet confirmed). The LivePokeMap options gray out while that feed is off.
