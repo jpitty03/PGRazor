@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- Minimal graphics keeps the normal map view distance while hiding the sky and scenery.
+
 ## v0.3.27
 
 [Full release notes](docs/releases/v0.3.27.md)
