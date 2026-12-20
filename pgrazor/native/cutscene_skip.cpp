@@ -1,4 +1,5 @@
 #include "cutscene_skip.h"
+#include "menu_visibility.h"
 #include "catch_presentation.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
@@ -128,7 +129,8 @@ constexpr uint64_t kRaidStepMs=250,kRaidWatchMs=30000,kRaidRecoveryMs=60000;
 // the map ignoring taps (Pixel, until another pop-up closed). It is hidden and stepped through instead,
 // as taps do: its summary's ClaimRewardsButtonClicked and its rewards screen's OnScreenClicked, every
 // 250 ms, only after that child screen is visible, fully faded in and interactable,
-// until the screen closes itself; one still open after 30 s is shown again for taps.
+// until the screen closes itself. After 30 s excluding time covered by research
+// notifications, a screen still open is shown again for taps.
 // Nothing here grants anything: level-up
 // rewards are requested by PlayerService itself when the level changes (its Claim Rewards button only
 // runs a UI callback), medals are awarded by the server before the pop-up opens, and the weekly summary
@@ -148,7 +150,7 @@ DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning
  {"Niantic.Holoholo.Tutorial","ComposableTutorialGuiController","unlock-card",false,nullptr}};
 constexpr int kDismissKinds=int(sizeof(dismiss_kinds)/sizeof(dismiss_kinds[0]));
 // The level-up screen's two step screens and their tap handlers.
-void *levelup_summary=nullptr,*levelup_rewards=nullptr,*levelup_claim=nullptr,*levelup_click=nullptr;
+void *levelup_top=nullptr,*levelup_summary=nullptr,*levelup_rewards=nullptr,*levelup_claim=nullptr,*levelup_click=nullptr;
 void *levelup_summary_canvas=nullptr,*levelup_rewards_canvas=nullptr;
 void *levelup_summary_visibility=nullptr,*levelup_rewards_visibility=nullptr;
 void *levelup_active=nullptr,*levelup_visible=nullptr,*levelup_alpha=nullptr,*levelup_interactable=nullptr;
@@ -156,6 +158,7 @@ void *levelup_active=nullptr,*levelup_visible=nullptr,*levelup_alpha=nullptr,*le
 // kLevelUpStallMs: with the screen on top and no step for this long it is shown again for taps.
 constexpr uint64_t kLevelUpStepMs=250,kLevelUpWatchMs=30000,kLevelUpRetryMs=1500,kLevelUpStallMs=10000;
 struct PendingPopup{uintptr_t handle;int kind;uint64_t since,next;int steps;bool summary_claimed=false,rewards_wait=false,opened=false;uint64_t clicked=0,progress=0;
+ uint64_t research_at=0,research_wait_ms=0;
  // closing: nothing more is done to it; it is only watched until it has really closed, so the log
  // shows how long a dismissed or failed screen stayed open (and could still hold map input).
  bool closing=false;uint64_t closing_since=0;};
@@ -697,19 +700,28 @@ bool levelup_screen_ready(void *screen,void *canvas_field,void *visibility_field
  return std::isfinite(alpha)&&alpha>=0.99f;
 }
 // One step for the hidden level-up screen; true once it has closed itself or is left for taps.
-bool advance_levelup(PendingPopup &p,void *gui){
- const uint64_t now=clock_ms();
+bool advance_levelup(PendingPopup &p,void *gui,uint64_t now=clock_ms()){
  levelup_step="state";
  const int32_t state=int_field(gui,gui_state);
  if(state==2)p.opened=true;
- if(state==0&&p.opened){event("{\"phase\":\"skipped\",\"kind\":\"level-up\",\"ms\":"+std::to_string(now-p.since)+",\"steps\":"+std::to_string(p.steps)+"}");return true;}
- if(now-p.since>kLevelUpWatchMs){set_alpha(gui,1.f);status("warning","level-up left for taps (state "+std::to_string(state)+")");return true;}
+ // Charge the interval to the screen observed on the previous tick, including
+ // the last interval before the level-up becomes interactive again.
+ if(p.research_at){p.research_wait_ms+=now-p.research_at;p.progress=now;}
+ if(state==0&&p.opened){
+  event("{\"phase\":\"skipped\",\"kind\":\"level-up\",\"ms\":"+std::to_string(now-p.since)+
+        ",\"researchWaitMs\":"+std::to_string(p.research_wait_ms)+",\"steps\":"+std::to_string(p.steps)+"}");
+  return true;
+ }
+ if(now-p.since-p.research_wait_ms>kLevelUpWatchMs){set_alpha(gui,1.f);status("warning","level-up left for taps (state "+std::to_string(state)+")");return true;}
  if(!p.progress)p.progress=p.since;
- // Another screen opened over it (a tutorial, for one) takes the taps; the level-up waits underneath,
- // hidden, exactly as it would visibly. That wait is not a stall, but the 30 s limit above still holds.
- bool top=true;
  levelup_step="is-top";
- if(inventory_top){void *v=invoke(inventory_top,gui);top=!v||*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(v));}
+ void *boxed=invoke(levelup_top,gui);
+ void *value=boxed?fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed):nullptr;
+ require(value,"Level-up top GUI");
+ const bool top=*static_cast<bool*>(value);
+ // All other overlays still consume the overall timeout. Never tap through a toast.
+ const bool covered=!top&&(state==1||state==2)&&pgr_menu_research_toast_on_top(gui);
+ p.research_at=covered?now:0;
  if(!top)p.progress=now;
  else if(now-p.progress>kLevelUpStallMs){set_alpha(gui,1.f);status("warning","level-up left for taps (no step for "+std::to_string(now-p.progress)+" ms, state "+std::to_string(state)+")");return true;}
  levelup_step="hide";
@@ -1377,6 +1389,7 @@ void install(){
     k.klass=class_of(api,k.ns,k.name);
     if(k.step){
      auto field=[&](const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k.klass,name);require(f,name);return f;};
+     levelup_top=method(class_of(api,"Niantic.Holoholo.NUI","GuiController"),"get_IsTopGui",0);
      levelup_summary=field("levelUpSummaryScreen");levelup_rewards=field("levelUpRewardsScreen");
      levelup_claim=method(class_of(api,"Niantic.Holoholo.UI","LevelUpSummaryScreen"),"ClaimRewardsButtonClicked",0);
      levelup_click=method(class_of(api,"Niantic.Holoholo.UI","LevelUpRewardsScreen"),"OnScreenClicked",0);

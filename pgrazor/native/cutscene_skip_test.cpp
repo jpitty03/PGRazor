@@ -41,7 +41,7 @@ void *fixture_hatch(void*,void*,float,void*,const void*){++hatch_calls;return &o
 void *fixture_evolve(void*,void*,void*,const void*){++evolve_calls;return &original_result;}
 void fixture_result(void*,void *callback,const void*){result_bypassed=bypass_show_info(nullptr,nullptr,nullptr,callback);}
 void *fail_method=nullptr;void *fail_object=nullptr;int failures=0;
-bool fail_reveal=false;
+bool fail_reveal=false,research_on_top=false;
 uintptr_t new_root(void *o,int){++allocations;roots[++serial]=o;return serial;}
 void *get_root(uintptr_t h){auto it=roots.find(h);return it==roots.end()?nullptr:it->second;}
 void free_root(uintptr_t h){assert(roots.erase(h)==1);++frees;}
@@ -158,6 +158,7 @@ const void *pgrazor_runtime_transport_api(uint32_t){return &transport_mock;}
 const void *pgrazor_runtime_bootstrap_api(uint32_t){return nullptr;}
 const void *pgrazor_runtime_metadata_api(uint32_t){return nullptr;}
 int pgrazor_hook(void*,void*,void**){return -1;}
+bool pgr_menu_research_toast_on_top(void *self){assert(self==&gui&&!gui.top);return research_on_top;}
 bool pgr_catch_presentation_attached(const void*){return false;}
 int pgr_catch_presentation_set_bypass(PgrCatchBypass,void*){return -1;}
 
@@ -237,6 +238,7 @@ int main(){
  Obj summary,rewards,summary_canvas,rewards_canvas,summary_visibility,rewards_visibility;
  gui.summary=&summary;gui.rewards=&rewards;summary.canvas=&summary_canvas;rewards.canvas=&rewards_canvas;
  summary.visibility=&summary_visibility;rewards.visibility=&rewards_visibility;
+ levelup_top=&egg_ids[E_TOP];
  levelup_summary=&ids[SUMMARY];levelup_rewards=&ids[REWARDS];levelup_claim=&ids[CLAIM];levelup_click=&ids[REWARD_CLICK];
  levelup_summary_canvas=levelup_rewards_canvas=&ids[CANVAS];
  levelup_summary_visibility=levelup_rewards_visibility=&ids[VISIBILITY];
@@ -257,13 +259,45 @@ int main(){
  rewards_canvas.alpha=1;p.next=0;advance_levelup(p,&gui);assert(rewards.taps==2);
  gui.state=3;p.next=0;advance_levelup(p,&gui);assert(rewards.taps==2);
  gui.state=0;assert(advance_levelup(p,&gui)&&contains("\"kind\":\"level-up\""));
+ // A stream of quest notifications can outlast the entire watch. No taps while
+ // covered, no action until a child is interactive, and no repeat of Claim.
+ const uint64_t start=100000;
+ p={0,1,start,0,0};gui.state=2;gui.top=false;research_on_top=true;
+ summary.taps=rewards.taps=0;rewards_visibility.active=false;
+ for(uint64_t t=0;t<=40000;t+=1000)assert(!advance_levelup(p,&gui,start+t));
+ assert(p.research_wait_ms==40000&&summary.taps==0&&rewards.taps==0&&base.alpha==0);
+ gui.top=true;research_on_top=false;summary_canvas.interactable=false;
+ assert(!advance_levelup(p,&gui,start+40100)&&summary.taps==0);
+ summary_canvas.interactable=true;
+ assert(!advance_levelup(p,&gui,start+40400)&&summary.taps==1);
+ gui.top=false;research_on_top=true;rewards_visibility.active=true;
+ assert(!advance_levelup(p,&gui,start+40500));
+ assert(!advance_levelup(p,&gui,start+72500)&&rewards.taps==0);
+ gui.top=true;research_on_top=false;
+ assert(!advance_levelup(p,&gui,start+73000)&&summary.taps==1&&rewards.taps==1);
+ gui.state=0;assert(advance_levelup(p,&gui,start+73500)&&contains("\"researchWaitMs\":72600"));
+ // A toast pauses only the time it covers. A different overlay consumes the
+ // remaining budget, including time the level-up already spent waiting before it.
+ p={0,1,start,0,0};gui.state=2;gui.top=false;
+ assert(!advance_levelup(p,&gui,start));
+ research_on_top=true;assert(!advance_levelup(p,&gui,start+20000));
+ research_on_top=false;assert(!advance_levelup(p,&gui,start+60000));
+ assert(!advance_levelup(p,&gui,start+70000));
+ assert(advance_levelup(p,&gui,start+70001)&&base.alpha==1&&p.steps==0);
+ // A genuinely stalled button still has its 10 s fallback after the toast clears.
+ p={0,1,start,0,0};research_on_top=true;summary_canvas.interactable=false;rewards_visibility.active=false;
+ assert(!advance_levelup(p,&gui,start));
+ gui.top=true;research_on_top=false;
+ assert(!advance_levelup(p,&gui,start+45000));
+ assert(advance_levelup(p,&gui,start+45000+kLevelUpStallMs+1)&&base.alpha==1&&p.steps==0);
+ summary_canvas.interactable=true;rewards_visibility.active=true;
  // An unready screen times out visibly, and readiness failures use the same visible fallback.
  p={0,1,clock_ms()-kLevelUpWatchMs-1,0,0};gui.state=1;base.alpha=0;
  assert(advance_levelup(p,&gui)&&base.alpha==1);
  p={new_root(&gui,0),1,clock_ms(),0,0};gui.state=2;base.alpha=0;
  // A failed step shows the screen again and keeps watching it until it closes (closing state).
  fail_method=&ids[ACTIVE];failures=1;assert(!advance_popup(p)&&base.alpha==1&&p.closing);free_root(p.handle);cleared();
- std::puts("PASS level-up readiness: opening, hidden/inactive/fading/noninteractable children, one action per step, reward transition, completion and visible recovery");
+ std::puts("PASS level-up readiness: research toast pause/resume and unrelated timeout, opening, hidden/inactive/fading/noninteractable children, one action per step, reward transition, completion and visible recovery");
  // Gym badge "Share / Save" modal (Niantic.Holoholo.GymBadges.GymBadgeAwardGuiController): classified
  // by its class as it opens and dismissed once through the inherited GuiController.Dismiss, like the
  // medal pop-ups. The badge is awarded server-side so no step sequence is needed; the modal's own
