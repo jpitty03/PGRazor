@@ -10,6 +10,10 @@
 #include "vgp_results.h"
 #include "safari_ball_policy.h"
 #include "auto_throw_values.h"
+#include "raid_premium_flag.h"
+// The production controller calls this weak map-hold hook (defined in map_catch.cpp);
+// the fixture leaves it undefined, so held-encounter blocking stays off here.
+extern "C" bool pgr_map_held_encounter(void* pokemon) __attribute__((weak));
 namespace {
 struct Failure {std::string where;};
 void require(bool ok,const char* why){if(!ok)throw Failure{why};}
@@ -25,7 +29,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
+int selected=1,stock=10,golden_stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
 constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=1200;
 int g_berry_success=1,g_berry_active_exists=3,g_berry_no_stock=2;
@@ -56,6 +60,8 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  const std::string n=method;
  if(n=="bvps")return ownership?&interaction:nullptr;
  if(n=="bvpr")return &state;
+ if(n=="bvpy")return ownership?&interaction:nullptr;
+ if(n=="bvpx")return &state;
  if(n=="get_MapPokemon")return &pokemon;
  if(n=="get_Pokeball")return &ball;
  if(n=="get_BallType"){boxed.i=selected;return &boxed.i;}
@@ -65,7 +71,7 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
  if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
- if(n=="GetItemCount"||n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
+ if(n=="GetItemCount"||n=="get_RaidBallCount"){int id=args&&args[0]?*static_cast<int*>(args[0]):-1;boxed.i=(id==706)?golden_stock:stock;return &boxed.i;}
  if(n=="get_ActiveBerry"){boxed.i=active_berry;return &boxed.i;}
  if(n=="set_ActiveBerry"){active_berry=*static_cast<int*>(args[0]);return nullptr;}
  if(n=="EncounterStateComplete"){assert(o==&state);++completions;last_completion=*static_cast<int*>(args[0]);return nullptr;}
@@ -93,6 +99,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
+ pgr_set_raid_premium_setting(false);pgr_clear_raid_premium_boss();golden_stock=10;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -137,5 +144,21 @@ int main(){
  assert(!queue_caught_transfer(&response,now));  // already handed off once
  recent_transfer_response.reset();assert(queue_caught_transfer(&response,now));rocket_transfer_response.reset();
  manual_throw=ManualThrowSession{};rocket_transfer_response.reset();recent_transfer_response.reset();assert(roots.empty());
- puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots");
+ // Raid premium catch: a qualifying legendary/mythical raid boss is fed the Golden Razz override
+ // while the player's berry permission is open; off, out of stock, cleared or a normal encounter
+ // falls back to the player's own selected berry.
+ reset();pgr_set_raid_premium_setting(true);pgr_note_raid_premium_boss();
+ settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==706);  // qualifying boss + berry permission open -> Golden Razz
+ reset();pgr_set_raid_premium_setting(true);pgr_note_raid_premium_boss();golden_stock=0;
+ settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==705);  // no Golden Razz stock -> player's selected berry
+ reset();pgr_set_raid_premium_setting(true);pgr_note_raid_premium_boss();
+ settings="C3|1|1|75|0|0|1|0";tick();assert(!manual_throw.berry_item);  // berry permission closed -> override stays inert
+ reset();pgr_set_raid_premium_setting(false);pgr_note_raid_premium_boss();
+ settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==705);  // setting off -> existing berry behaviour
+ reset();pgr_set_raid_premium_setting(true);pgr_note_raid_premium_boss();
+ settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==706);
+ pgr_clear_raid_premium_boss();reset();pgr_set_raid_premium_setting(true);settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==705);  // leaving the encounter -> player's berry resumes
+ reset();pgr_set_raid_premium_setting(true);pgr_note_raid_premium_boss();active_berry=705;settings="C3|1|1|75|705|0|1|0";tick();assert(attempts==1&&!manual_throw.berry_item);  // an active berry effect still suppresses feeding, even on a raid boss
+ pgr_clear_raid_premium_boss();reset();pgr_set_raid_premium_setting(true);settings="C3|1|1|75|705|0|1|0";tick();assert(manual_throw.berry_item==705);  // normal encounter with the setting on keeps the player's berry
+ puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots, raid premium Golden Razz override, stock/permission/setting fallbacks, berry-effect and normal-encounter pass-through");
 }

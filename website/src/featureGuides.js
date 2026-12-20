@@ -527,6 +527,7 @@ export const featureGuides = [
       'Start the battle in the game; the enabled assists act on the game’s natural callbacks.',
     ],
     notes: [
+      'Raid premium catch (Raids, default off): legendary, mythical and Ultra Beast raid bosses get an Excellent throw; when berry use is allowed and Golden Razz is in stock, those bosses also get a Golden Razz Berry, otherwise your selected berry is used.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',

@@ -431,7 +431,8 @@ public final class Control {
     public static boolean gymRepeatSetting(){return gymRepeatEnabled;}
     public static void setGymRepeatEnabled(boolean enabled){gymRepeatEnabled=enabled;saveSettings();event("gym-repeat",enabled?"ON":"OFF");}
     // Raid premium catch: legendary, mythical and Ultra Beast raid bosses get an Excellent
-    // throw and a Golden Razz Berry, overriding the user's throw grade and berry settings.
+    // throw. When berry use is enabled, they also get a Golden Razz Berry; otherwise the
+    // existing berry permission gate is respected and no berry is used.
     // Defaults off.
     private static volatile boolean raidPremiumCatch;
     public static boolean raidPremiumCatch(){return raidPremiumCatch;}

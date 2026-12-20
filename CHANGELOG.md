@@ -8,6 +8,7 @@
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on.
 - **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on, such as when an event ends. The status shows the minutes left.
 - **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
+- **Raid premium catch** (Raids, default off): legendary, mythical and Ultra Beast raid bosses get an Excellent throw. When berry use is allowed and Golden Razz is in stock, those bosses also get a Golden Razz Berry; otherwise your selected berry is used. Improves catch odds; does not guarantee a catch.
 
 ### Improvements & fixes
 

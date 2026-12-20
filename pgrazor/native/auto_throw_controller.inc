@@ -187,7 +187,15 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     if(permission.config.berry&&!manual_throw.berry_prepared&&
        !unbox_val<int32_t>(call_obj(manual_throw.interaction.get(),"get_ActiveBerry"))){
         if(!unbox_val<bool>(call_obj(manual_throw.interaction.get(),"get_CanUseBerry"))){throw_wait("Waiting for berry controls");return;}
-        int berry=permission.config.berry;void* count_args[]={&berry};
+        int berry=permission.config.berry;
+        // Raid premium catch: legendary/mythic/Ultra Beast raid bosses use Golden Razz (706) while the
+        // player's own berry permission is open (permission.config.berry>0 gates this block); no
+        // Golden Razz in stock keeps the player's selected berry (existing behavior).
+        if(raid_premium_berry_active()){
+            int golden=706;void* golden_args[]={&golden};
+            if(unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,golden_args))>0)berry=golden;
+        }
+        void* count_args[]={&berry};
         if(unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,count_args))>0){
             real_ensure_berry_ready();
             void* use=require_map_method(obj_klass(bag.get()),"UseItemForEncounter",2,

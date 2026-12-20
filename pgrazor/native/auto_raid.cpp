@@ -1761,9 +1761,11 @@ void step_quick_flee(){
 // the throw-grade and berry overrides consume the record. A raid boss's species is the MapPokemon's
 // get_PokemonId; the rare table is the same one Smart catch uses (legendaries, mythicals, Ultra Beasts).
 void step_raid_premium(){
-    if(!g_pgr_raid_premium_setting_on()){pgr_clear_raid_premium_boss();return;}
+    if(!pgr_raid_premium_setting_on()){pgr_clear_raid_premium_boss();return;}
     try{
-        Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+        // Reuse the single-tick EncounterGuiController lookup cache instead of walking
+        // the scene every tick (BusyGuard clears it at tick exit).
+        Root gui=find_tick_encounter_gui();
         if(!gui){pgr_clear_raid_premium_boss();return;}
         Root state(call_obj(gui.get(),"bvpx"));
         if(!state){pgr_clear_raid_premium_boss();return;}

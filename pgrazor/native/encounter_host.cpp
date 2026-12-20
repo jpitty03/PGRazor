@@ -1722,12 +1722,15 @@ static void sync_from_transport(uint64_t tid) {
   }
 
   if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
-    const bool premium = raid_premium_berry_active();
-    uint32_t cnt = premium ? 1u : (g_opts.berries_allowed ? g_opts.berry_priority_count : 0u);
-    uint64_t lease = premium ? (g_opts.lease_remaining_ms > 0 ? g_opts.lease_remaining_ms : 2500ULL)
-                             : ((g_opts.berries_allowed && cnt > 0) ? g_opts.lease_remaining_ms : 0ULL);
-    const int32_t *ids = premium ? k_premium_berry_ids : (cnt ? g_opts.berry_priority_ids : nullptr);
-    g_berries->update(ids, cnt, lease, tid);
+    const uint32_t user_cnt = g_opts.berries_allowed ? g_opts.berry_priority_count : 0u;
+    const uint64_t user_lease = (g_opts.berries_allowed && user_cnt > 0) ? g_opts.lease_remaining_ms : 0ULL;
+    // Raid premium catch: swap the berry selection to Golden Razz only while the user's own
+    // permission gate already arms berries. A cancelled or expired gate stays cancelled —
+    // the override never re-arms berries or invents a lease.
+    const bool use_premium = raid_premium_berry_active() && user_cnt > 0 && user_lease > 0;
+    const uint32_t cnt = use_premium ? 1u : user_cnt;
+    const int32_t *ids = use_premium ? k_premium_berry_ids : (cnt ? g_opts.berry_priority_ids : nullptr);
+    g_berries->update(ids, cnt, user_lease, tid);
   }
 
   bool vgp_en = (g_opts.vgp_allowed && g_opts.vgp_enabled);
@@ -2758,14 +2761,16 @@ static int api_update_options(const PgrEncounterHostOptions *options, uint64_t p
   g_lease_deadline_ms = lease > 0 ? (monotonic_ms() + lease) : 0ULL;
 
   if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
-    const bool premium = raid_premium_berry_active();
-    uint32_t cnt = premium ? 1u : ((options->berries_allowed && options->berry_priority_count <= 3)
-                       ? options->berry_priority_count
-                       : 0u);
-    const uint64_t feed_lease = premium ? (lease > 0 ? lease : 2500ULL)
-                                        : (options->berries_allowed ? lease : 0ULL);
-    const int32_t *ids = premium ? k_premium_berry_ids : (cnt ? options->berry_priority_ids : nullptr);
-    g_berries->update(ids, cnt, feed_lease, tid);
+    const uint32_t user_cnt = (options->berries_allowed && options->berry_priority_count <= 3)
+                                  ? options->berry_priority_count : 0u;
+    const uint64_t user_lease = options->berries_allowed ? lease : 0ULL;
+    // Raid premium catch: swap the berry selection to Golden Razz only while the user's own
+    // permission gate already arms berries. A cancelled or expired gate stays cancelled —
+    // the override never re-arms berries or invents a lease.
+    const bool use_premium = raid_premium_berry_active() && user_cnt > 0 && user_lease > 0;
+    const uint32_t cnt = use_premium ? 1u : user_cnt;
+    const int32_t *ids = use_premium ? k_premium_berry_ids : (cnt ? options->berry_priority_ids : nullptr);
+    g_berries->update(ids, cnt, user_lease, tid);
   }
 
   bool vgp_en = (options->vgp_allowed && options->vgp_enabled);
