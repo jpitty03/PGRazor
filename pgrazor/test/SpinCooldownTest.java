@@ -12,6 +12,32 @@ public final class SpinCooldownTest {
     }
 
     public static void main(String[] args) {
+        // Every Area Catch choice survives validation, copying, and storage.
+        for(int radius:SpinCooldownPreferences.AREA_CATCH_RADII){
+            SpinCooldownPreferences area=SpinCooldownPreferences.defaults(0);
+            area.lanes=0;area.catchPokemon=false;area.shinyScanner=true;
+            area.setAreaRadius(radius);
+            area.validate();
+            check(area.areaRadius==radius&&area.copy().areaRadius==radius,"preserve Area Catch "+radius);
+            check(radius==0?area.lanes==0&&!area.catchPokemon&&area.shinyScanner:(area.lanes&1)!=0&&area.catchPokemon&&!area.shinyScanner,
+                    "Area Catch choice keeps expected background lanes and scanner");
+            Properties stored=new Properties();area.write(stored);
+            SpinCooldownPreferences restored=new SpinCooldownPreferences();restored.read(stored);
+            check(restored.areaRadius==radius,"reload Area Catch "+radius);
+            if(radius>0){
+                area.setAreaRadius(0);
+                check((area.lanes&1)!=0&&area.catchPokemon,"Area Catch Off leaves background catching enabled");
+            }
+        }
+        for(int invalid:new int[]{-1,20,51}){
+            SpinCooldownPreferences area=SpinCooldownPreferences.defaults(0);
+            area.areaRadius=invalid;area.validate();
+            check(area.areaRadius==0,"invalid Area Catch validation");
+            Properties stored=new Properties();
+            stored.setProperty("spinCooldownAreaRadius",String.valueOf(invalid));
+            area.read(stored);
+            check(area.areaRadius==0,"invalid stored Area Catch");
+        }
         // Preferences read/write roundtrip + validation/sanitization.
         SpinCooldownPreferences prefs = new SpinCooldownPreferences();
         check(!prefs.enabled && prefs.limit == 1200 && prefs.rotation == 1 && prefs.catchPokemon && !prefs.blockManualSpin, "defaults");

@@ -50,7 +50,13 @@ public final class SpinCooldownPreferences {
             return collecting;
         }
     }
+    static final int[] AREA_CATCH_RADII={0,15,30,50};
+    static int validAreaRadius(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
     int areaRadius; boolean areaSpin;
+    void setAreaRadius(int m){
+        areaRadius=validAreaRadius(m);
+        if(areaRadius>0){lanes|=1;catchPokemon=true;shinyScanner=false;}
+    }
     boolean shinyScanner;
     int shinyMode=2; // 1 normal, 2 priority, 3 shiny only
     int scanMode(){return mode>=0&&shinyScanner&&(collectionLanes()&1)!=0?shinyMode:0;}
@@ -282,7 +288,7 @@ public final class SpinCooldownPreferences {
     }
 
     public synchronized void validate() {
-        if(areaRadius>0)areaRadius=50; // Migrate older Action presets.
+        areaRadius=validAreaRadius(areaRadius);
         if(breakMinutes<1||breakMinutes>1440)throw new IllegalArgumentException("Choose 1–1440 minutes.");
         for(int n:limits)if(n<1||n>100000)throw new IllegalArgumentException("Choose at least one unit.");
         if (limit < 1 || limit > MAX_LIMIT)
@@ -312,8 +318,7 @@ public final class SpinCooldownPreferences {
         defenderGoal=number(p,"DefenderGoal",0,0,20);
         defenderTarget=number(p,"DefenderTarget",defenderGoal>0?defenderGoal:5,1,20);
         sessionMask=number(p,"SessionMask",1,0,11)&11;
-        areaRadius=number(p,"AreaRadius",0,0,50);
-        areaRadius=(areaRadius==15||areaRadius==30||areaRadius==50)?50:0;
+        areaRadius=validAreaRadius(number(p,"AreaRadius",0,0,50));
         shinyScanner=flag(p,"ShinyScanner",false);
         shinyMode=number(p,"ShinyMode",2,1,3);
         areaSpin=flag(p,"AreaSpin",false);

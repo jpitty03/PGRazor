@@ -49,16 +49,23 @@ public final class ControlSpinCooldownTest {
         SpinCooldownController.saveDraft(plan);
         check(originalPlan.equals(SpinCooldownController.preferences().key()),"draft leaves Autopilot unchanged");
         check(Control.radiusSpin()&&!Control.spinArmed(),"editing Action does not start or change Catch & Collect");
+        Control.setAreaCatch(15);
         String manualConfig=Control.smartCatchConfig();
         SpinCooldownController.beginManager();
         check(Control.smartCatchConfig().startsWith("12;1;")&&(Control.vgpOptions()&1)!=0,
                 "Area Catch enables the automatic catch queue without a tap");
         check(Control.backgroundActive()&&!Control.autopilotOn(),"Action owns background walking independently");
-        check(!Control.radiusSpin()&&Control.areaCatch()==50,"session-specific area actions");
+        check(!Control.radiusSpin()&&Control.areaCatch()==30,"session-specific area actions");
+        for(int radius:Control.AREA_CATCH_RADII){
+            Control.setAreaCatch(radius);
+            check(Control.areaCatch()==radius&&SpinCooldownController.draft().areaRadius==radius,"active Settings edits Action radius "+radius);
+            check(Control.catchChanceConfig().split("[|]")[11].equals(String.valueOf(radius)),"native config uses selected radius "+radius);
+        }
+        Control.setAreaCatch(30);
         check(Control.smartCatchConfig().split(";",-1).length==21,"Area Catch includes the v12 max-ball field");
         plan.shinyScanner=true;plan.shinyMode=3;
         SpinCooldownController.saveDraft(plan);
-        check(Control.areaCatch()==0&&Control.smartCatchConfig().split(";",-1)[16].equals("1"),"Shiny-only uses filtered catches");
+        check(Control.areaCatch()==0&&Control.areaCatchSetting()==30&&Control.smartCatchConfig().split(";",-1)[16].equals("1"),"Shiny-only uses filtered catches without losing configured radius");
         plan.shinyScanner=false;plan.areaRadius=50;
         SpinCooldownController.saveDraft(plan);
         check(Control.areaCatch()==50&&Control.smartCatchConfig().split(";",-1)[16].equals("0"),"Area Catch resumes after scanner");
@@ -88,7 +95,12 @@ public final class ControlSpinCooldownTest {
         check(Control.autopilotOn()&&SpinCooldownController.managing(),"can start Autopilot during Action");
         SpinCooldownCoordinator.paused=true;
         check(Control.autopilotOn()&&Control.vgpEnabled(),"Action pause does not disable Autopilot");
+        check(Control.areaCatch()==15,"pause shows separate manual radius");
+        Control.setAreaCatch(0);
+        check(Control.areaCatch()==0&&SpinCooldownController.draft().areaRadius==30,"paused edit affects only manual radius");
+        Control.setAreaCatch(15);
         SpinCooldownCoordinator.paused=false;
+        check(Control.areaCatch()==30,"resume restores the Action radius");
         Control.setVgpEnabled(false);
         check(!Control.autopilotOn()&&SpinCooldownController.managing(),"Autopilot off leaves Action running");
         Control.setVgpEnabled(true);
@@ -96,11 +108,11 @@ public final class ControlSpinCooldownTest {
         check(manualConfig.equals(Control.smartCatchConfig()),"Area Catch does not modify manual Smart Catch settings");
         check(Control.autopilotOn()&&!SpinCooldownController.managing(),"Action stop leaves Autopilot running");
         Control.setVgpEnabled(false);
-        check(!Control.spinArmed()&&Control.radiusSpin()&&Control.areaCatch()==0,"Stop restores area actions");
+        check(!Control.spinArmed()&&Control.radiusSpin()&&Control.areaCatch()==15,"Stop restores area actions");
         check(originalPlan.equals(SpinCooldownController.preferences().key()),"Stop restores Autopilot");
         SpinCooldownController.read(persisted);
         check(!SpinCooldownController.managing()&&SpinCooldownController.preferences().mode<0,"reload stays idle");
-        check(SpinCooldownController.draft().areaRadius==50&&SpinCooldownController.draft().reserve[2]==20,"Action preset survives reload");
+        check(SpinCooldownController.draft().areaRadius==30&&SpinCooldownController.draft().reserve[2]==20,"Action preset survives reload");
         Control.setVgpStopOnCooldown(true);
         Cooldown.remaining=60000;
         Control.setContinuousWalk(true);
