@@ -82,12 +82,57 @@ public final class ActionUi {
         int pad = Theme.dp(ui, 16);
         body.setPadding(pad, pad, pad, pad);
 
-        final Runnable update = new AutomationManager(activity,body);
+        final AutomationManager manager = new AutomationManager(activity,body);
+        final Runnable update = manager;
+        LinearLayout searchBar = new LinearLayout(ui);
+        searchBar.setOrientation(LinearLayout.HORIZONTAL);
+        searchBar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        searchBar.setBackground(SettingsUi.fieldBackground(ui));
+        searchBar.setMinimumHeight(Theme.dp(ui, 48));
+        searchBar.setPadding(Theme.dp(ui, 12), 0, Theme.dp(ui, 2), 0);
+        SettingsUi.SearchGlyph glass = new SettingsUi.SearchGlyph(ui);
+        LinearLayout.LayoutParams glassLp = new LinearLayout.LayoutParams(Theme.dp(ui, 18), Theme.dp(ui, 18));
+        glassLp.rightMargin = Theme.dp(ui, 10);
+        searchBar.addView(glass, glassLp);
+        EditText searchField = new EditText(ui);
+        searchField.setTag(SettingsUi.TAG_PLAIN_FIELD, Boolean.TRUE);
+        searchField.setBackground(null);
+        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Theme.TYPE_BODY);
+        searchField.setTextColor(Theme.ink());
+        searchField.setHintTextColor(Theme.faint());
+        searchField.setIncludeFontPadding(false);
+        searchField.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        searchField.setHint("Search Automation Manager");
+        searchField.setSingleLine(true);
+        searchField.setPadding(0, Theme.dp(ui, 8), 0, Theme.dp(ui, 8));
+        searchField.setMinHeight(Theme.dp(ui, 48));
+        searchField.setInputType(android.text.InputType.TYPE_CLASS_TEXT);
+        searchField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        searchBar.addView(searchField, new LinearLayout.LayoutParams(0, -2, 1f));
+        SettingsUi.ClearGlyph clearSearch = new SettingsUi.ClearGlyph(ui);
+        clearSearch.setVisibility(View.GONE);
+        searchBar.addView(clearSearch, new LinearLayout.LayoutParams(Theme.dp(ui, 48), Theme.dp(ui, 48)));
+        clearSearch.setOnClickListener(v -> searchField.setText(""));
+        searchField.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+            public void afterTextChanged(android.text.Editable s) {
+                String q = s.toString();
+                clearSearch.setVisibility(q.isEmpty() ? View.GONE : View.VISIBLE);
+                manager.filter(q);
+            }
+        });
+        LinearLayout container = new LinearLayout(ui);
+        container.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(-1, -2);
+        barLp.setMargins(pad, pad, pad, Theme.dp(ui, 4));
+        container.addView(searchBar, barLp);
         ScrollView scroll = new ScrollView(ui);
         scroll.addView(body);
+        container.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         AlertDialog dialog = new AlertDialog.Builder(ui)
             .setTitle("Automation Manager")
-            .setView(scroll)
+            .setView(container)
             .setPositiveButton("Done", null)
             .create();
         shortcuts(activity,body,dialog);

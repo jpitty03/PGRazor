@@ -13,6 +13,12 @@ final class AutomationManager implements Runnable {
     private final LinearLayout root;
     private final SharedPreferences saved;
     private final Set<String> expanded=new HashSet<>();
+    private static final class Section {
+        final View header; final LinearLayout body; final String title;
+        Section(View h,LinearLayout b,String t){header=h;body=b;title=t;}
+    }
+    private final ArrayList<Section> sections=new ArrayList<>();
+    private String search="";
     private TextView live,headline;
     private ProgressBar shareBar;
     private Button start,pause,skip,rest;
@@ -47,7 +53,42 @@ final class AutomationManager implements Runnable {
         Runnable toggle=()->{boolean on=expanded.contains(title);h.setText((on?"▾  ":"▸  ")+title);l.setVisibility(on?0:8);};
         h.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);
         h.setOnClickListener(v->{if(!expanded.remove(title))expanded.add(title);toggle.run();});
-        toggle.run();return l;
+        toggle.run();
+        sections.add(new Section(header,l,title));
+        return l;
+    }
+    void filter(String q){search=q==null?"":q.trim().toLowerCase(Locale.US);applyFilter();}
+    private static boolean hasMatch(View v,String q){
+        if(v instanceof TextView){
+            CharSequence t=((TextView)v).getText();
+            if(t!=null&&t.toString().toLowerCase(Locale.US).contains(q))return true;
+        }
+        if(v instanceof ViewGroup){
+            ViewGroup g=(ViewGroup)v;
+            for(int i=0;i<g.getChildCount();i++)if(hasMatch(g.getChildAt(i),q))return true;
+        }
+        return false;
+    }
+    private void applyFilter(){
+        boolean filtering=!search.isEmpty();
+        for(Section s:sections){
+            if(!filtering){
+                s.header.setVisibility(View.VISIBLE);
+                s.body.setVisibility(expanded.contains(s.title)?View.VISIBLE:View.GONE);
+                for(int i=0;i<s.body.getChildCount();i++)s.body.getChildAt(i).setVisibility(View.VISIBLE);
+                continue;
+            }
+            boolean titleMatch=s.title.toLowerCase(Locale.US).contains(search);
+            boolean childMatch=false;
+            for(int i=0;i<s.body.getChildCount();i++){
+                View c=s.body.getChildAt(i);
+                boolean hit=titleMatch||hasMatch(c,search);
+                c.setVisibility(hit?View.VISIBLE:View.GONE);
+                childMatch|=hit;
+            }
+            s.header.setVisibility(childMatch?View.VISIBLE:View.GONE);
+            s.body.setVisibility(childMatch?View.VISIBLE:View.GONE);
+        }
     }
     static CheckBox check(LinearLayout l,String s,boolean on){
         CheckBox b=new CheckBox(l.getContext());b.setText(s);b.setChecked(on);l.addView(b);return b;
@@ -227,6 +268,7 @@ final class AutomationManager implements Runnable {
         return "";
     }
     void draw(){
+        sections.clear();
         root.removeAllViews();
         LinearLayout heading=row();
         heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -281,14 +323,6 @@ final class AutomationManager implements Runnable {
         LinearLayout bg=section("Background catching & spinning");
         if(p.mode>=0){
             flag(bg,"Catch Pokémon",(p.lanes&1)!=0,v->{p.lanes=v?p.lanes|1:p.lanes&~1;p.catchPokemon=v;if(!v)p.areaRadius=0;});
-            flag(bg,"Shiny Scanner",p.shinyScanner,v->{
-                p.shinyScanner=v;
-                if(v){p.areaRadius=0;ShinyScanner.requestNotifications(a);}
-            });
-            if(p.shinyScanner){
-                label(bg,"Area Catch is disabled while Shiny Scanner is on.");
-                button(bg,"Configure Shiny Scanner",()->ShinyScanner.show(a));
-            }
             flag(bg,"Spin PokéStops",(p.lanes&2)!=0,v->{p.lanes=v?p.lanes|2:p.lanes&~2;if(!v)p.areaSpin=false;});
             value(bg,"Catches per travel cycle · 0 unlimited",p.catches,v->p.catches=v);
             value(bg,"Throws per travel cycle · 0 unlimited",p.throwsMax,v->p.throwsMax=v);
@@ -299,6 +333,17 @@ final class AutomationManager implements Runnable {
         });
         label(bg,"Automatically taps one nearby Pokémon and catches others within 50 m of it.");
         check(bg,"Area Spin",p.areaSpin).setOnCheckedChangeListener((b,v)->{p.areaSpin=v;if(v)p.lanes|=2;save();});
+        LinearLayout shiny=section("Shiny Scanner");
+        if(p.mode>=0){
+            flag(shiny,"Shiny Scanner",p.shinyScanner,v->{
+                p.shinyScanner=v;
+                if(v){p.areaRadius=0;ShinyScanner.requestNotifications(a);}
+            });
+            label(shiny,"Area Catch is disabled while Shiny Scanner is on.");
+            if(p.shinyScanner){
+                button(shiny,"Configure Shiny Scanner",()->ShinyScanner.show(a));
+            }
+        }else label(shiny,"Choose an automation mode first.");
         LinearLayout walk=section("Walking & inventory");
         flag(walk,"Continuous AutoWalk between activities",p.continuousWalk,v->p.continuousWalk=v);
         button(walk,"Nearby POIs · "+(p.walkAll?"All":p.nearbyCount),()->ActionUi.showNearbyWalkCount(a,this::changed,false));
@@ -340,6 +385,7 @@ final class AutomationManager implements Runnable {
         button(root,"Session history & gym diagnostics",()->new AlertDialog.Builder(ui).setTitle("Session history")
             .setMessage(SpinCooldownCoordinator.history()+"\n"+AutoGym.lastScan+"\n"+AutoGym.defenderScan).setPositiveButton("Done",null).show());
         Theme.style(root);
+        applyFilter();
     }
     void changed(){p=SpinCooldownController.draft();save();}
     static String conditionLabel(int[] r){
