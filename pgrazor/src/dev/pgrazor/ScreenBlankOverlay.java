@@ -45,6 +45,7 @@ final class ScreenBlankOverlay {
     private final TextView[] boostName=new TextView[4],boostState=new TextView[4];
     private final Button[] useBoost=new Button[4];
     private TextView recent;
+    private View shinyCard;
     private final TextView[] shinyStats=new TextView[8];
     private TextView defenderCount,defenderCoins;
     private LinearLayout defenderRows;
@@ -371,6 +372,8 @@ final class ScreenBlankOverlay {
         divide(bag);
         for(int i=0;i<4;i++)addBoost(bag,i);
         LinearLayout shiny=section(center,"Shiny hunting",10,128);
+        shinyCard=(View)shiny.getParent();
+        shinyCard.setVisibility(View.GONE);
         LinearLayout shinyHeader=(LinearLayout)((LinearLayout)shiny.getParent()).getChildAt(0);
         TextView shinyCatchesBtn=new TextView(activity);
         shinyCatchesBtn.setText("Catches ›");
@@ -804,8 +807,12 @@ final class ScreenBlankOverlay {
         textIfChanged(reasonValue,managed?SpinCooldownCoordinator.skipReason():"—");
         textIfChanged(recent,SpinCooldownController.recentActions(now));
         String summary="";
-        String[] scan=ShinyScanner.dashboard();
-        for(int i=0;i<scan.length;i++)textIfChanged(shinyStats[i],scan[i]);
+        boolean showScanner=SpinCooldownController.scannerConfigured();
+        shinyCard.setVisibility(showScanner?View.VISIBLE:View.GONE);
+        if(showScanner){
+            String[] scan=ShinyScanner.dashboard();
+            for(int i=0;i<scan.length;i++)textIfChanged(shinyStats[i],scan[i]);
+        }
         updateDefenders(managed&&plan.autoGym?plan.defenderGoal:0);
         if(map!=null){
             if(managed)summary=SpinCooldownCoordinator.details();
@@ -825,8 +832,8 @@ final class ScreenBlankOverlay {
 
     private void updateDefenders(int target){
         DefenderGoal.Display d=AutoGym.defenderDisplay();
-        textIfChanged(defenderCount,d.count<0?"Checking…":d.count+(target>0?" / "+target:"")+" Pokémon");
-        textIfChanged(defenderCoins,d.earned<0?"Waiting for Today…":
+        textIfChanged(defenderCount,d.count<0?"Roster unavailable":d.count==0?"No Pokémon defending":d.count+(target>0?" / "+target:"")+" Pokémon");
+        textIfChanged(defenderCoins,d.earned<0?"Open Research → Today":
             d.earned==DefenderGoal.CAP?"50 / 50 · Daily cap reached":
             d.total<0?d.earned+" earned today":d.earned+" earned · "+d.total+"/50 projected");
         defenderRows.setVisibility(d.count>0?View.VISIBLE:View.GONE);

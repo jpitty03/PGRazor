@@ -20,6 +20,15 @@ public final class AutoRaid {
     static boolean rotationSafe(){synchronized(LOCK){return session!=null&&!running&&!stopping&&rotationSafe;}}
     private static String message="Not running";
     private static int completed;
+    // Only Action supplies a deadline. Check it at scan boundaries, never during a raid.
+    private static long searchDeadline;
+    private static boolean scanning;
+    private static void checkSearchDeadline(long now){
+        if(running && scanning && searchDeadline!=0 && now>=searchDeadline && completed==0){
+            stop();
+            message="Raid search timed out; waiting for controller to stop";
+        }
+    }
     public static AutoRaidPreferences preferences(){synchronized(LOCK){return preferences.copy();}}
     public static void configure(AutoRaidPreferences value){
         AutoRaidPreferences copy=value.copy();copy.validate();
@@ -32,7 +41,8 @@ public final class AutoRaid {
     public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxRaids+" raids");}}
     public static void start(AutoRaidPreferences value){start(value,true);}
     /** save=false: a multi-account run uses its own settings without writing them into this account's. */
-    static void start(AutoRaidPreferences value,boolean save){
+    static void start(AutoRaidPreferences value,boolean save){start(value,save,0);}
+    static void start(AutoRaidPreferences value,boolean save,int searchSeconds){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
         if((Control.battleOptions()&1)==0)throw new IllegalStateException("Enable Raid auto quick attack in battle settings first.");
@@ -42,7 +52,10 @@ public final class AutoRaid {
         AutoRaidPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
         copy.maxRaids=DailyLimits.capped(0,copy.maxRaids);
-        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
+        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();
+            searchDeadline=searchSeconds>0 ? lastEvent+searchSeconds*1000L : 0;
+            scanning=true;
+            running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));
     }
     static boolean unitDone(){synchronized(LOCK){return completed>0;}}
@@ -53,6 +66,7 @@ public final class AutoRaid {
     public static void tick(boolean manual){synchronized(LOCK){
         if(!running&&!stopping)return;
         if(running&&(manual||Control.engine.routeGeneration()!=motionGeneration)){stopMovement();running=false;stopping=true;message="Stopping: movement changed";}
+        checkSearchDeadline(SystemClock.elapsedRealtime());
         if(SystemClock.elapsedRealtime()-lastEvent>45000){stopMovement();running=stopping=false;token++;message="Stopped: raid controller stopped responding; check the game before restarting.";}
     }}
     public static String config(){
@@ -72,6 +86,7 @@ public final class AutoRaid {
                 if(received!=token||(!running&&!stopping))return;
                 String phase=event.optString("phase","");
                 if(phase.isEmpty())throw new IllegalArgumentException("Missing raid phase");
+                if("scan-diagnostic".equals(phase))return;
                 MultiAccount.recordRaidEvent(event);
                 long serial=0;double lat=0,lon=0;
                 if("travel".equals(phase)){
@@ -88,6 +103,8 @@ public final class AutoRaid {
                     rotationSafe="none".equals(outcome)||"lost".equals(outcome)||"caught".equals(outcome)||"fled".equals(outcome);
                     stopMovement();running=stopping=false;return;
                 }
+                scanning="scanning".equals(phase);
+                checkSearchDeadline(lastEvent);
                 // The raid was given up: stop walking to it, or the walk goes on while the next one is chosen.
                 if("leaving".equals(phase)){
                     abandonedSerial=travelSerial;

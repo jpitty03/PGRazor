@@ -5,6 +5,12 @@ public class AodBoostsTest {
         AodBoosts b=new AodBoosts();
         String schedule="B3|30|2|30|1|60|1";
         assert !b.request(0,1);
+        b.accept("10|0|6|0|12|0|-1|0|0|0",2);
+        for(int i=0;i<4;i++)assert !b.available(i,3);
+        assert b.status(3,3).equals("Waiting for map");
+        b.accept("10|0|6|0|12|0|1|0|0|1",4);
+        for(int i=0;i<4;i++)assert b.available(i,5);
+        b.reset();
         b.accept("3|0|0|0|1|0|1|0|0",100);
         assert b.name(0,100).endsWith("× 3");
         assert !b.request(1,101);

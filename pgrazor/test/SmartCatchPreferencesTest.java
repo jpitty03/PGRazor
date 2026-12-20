@@ -8,6 +8,11 @@ public final class SmartCatchPreferencesTest {
         SmartCatchPreferences p=new SmartCatchPreferences();
         String defaults="5;1;1;;1;1500;30;3;1;0;75;;;0";
         eq(defaults,p.config());
+        for(int mode=0;mode<=3;mode++){
+            String core=SmartCatchPreferences.wireCore(p.config(),mode,false,0,false,false,true,true);
+            eq("11;1;1;;1;1500;30;3;1;0;75;;;0;0;0;"+(mode==3?1:0)+";0;1;1",core);
+            eq(20,core.split(";").length);
+        }
         {Properties off=new Properties();off.setProperty("smartCatchEnabled","false");p.read(off);eq(true,p.enabled());reject(()->p.set("Enabled","false"));p.read(new Properties());}
         eq(false,p.spinGyms());
         eq(true,p.premium());eq(true,p.premiumIv());eq(true,p.premiumRare());
@@ -58,6 +63,11 @@ public final class SmartCatchPreferencesTest {
         reject(()->p.set("Unknown","1"));
         reject(()->p.set(null,"1"));reject(()->p.set("Ball",null));
         eq(defaults,p.config());
+        for(int mode=0;mode<=3;mode++){
+            String core=SmartCatchPreferences.wireCore(p.config(),mode,false,0,false,false,true,true);
+            eq("11;1;1;;1;1500;30;3;1;0;75;;;0;0;0;"+(mode==3?1:0)+";0;1;1",core);
+            eq(20,core.split(";").length);
+        }
         for(String value:new String[]{"1,,2","1,","x","0","2001","-1","1;2"})reject(()->SmartCatchPreferences.normalizeSpecies(value));
         eq("",SmartCatchPreferences.normalizeSpecies("  "));
         eq("1,25,2000",SmartCatchPreferences.normalizeSpecies("2000,25,1,25"));

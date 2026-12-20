@@ -64,6 +64,15 @@ public final class SmartCatchPreferences {
         p.setProperty("smartCatchCandySpecies",candySpecies);
         p.setProperty("smartCatchCatchSpecies",catchSpecies);
     }
+    // The native parser only accepts version 12 with a max-ball or travel-budget
+    // suffix. Always complete the common v11 fields before choosing a suffix.
+    static String wireCore(String base,int scan,boolean safari,int speed,boolean shinyOnly,
+                           boolean backgroundOnly,boolean premiumIv,boolean premiumRare){
+        if(!base.startsWith("5;"))return base;
+        String prefix=scan>=2?"11;1;"+base.substring(4):"11;"+base.substring(2);
+        return prefix+";"+(safari?1:0)+";"+speed+";"+(scan==3||shinyOnly?1:0)
+            +";"+(scan!=3&&backgroundOnly?1:0)+";"+(premiumIv?1:0)+";"+(premiumRare?1:0);
+    }
     public synchronized String config(){
         // Version 2 adds auto ball and its target before the species list; version 3 appends the
         // catch-only species list (empty catches every species); version 4 appends throw variety;

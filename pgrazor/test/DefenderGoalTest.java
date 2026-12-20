@@ -2,6 +2,15 @@ package dev.pgrazor;
 public class DefenderGoalTest {
     public static void main(String[] args){
         DefenderGoal d=new DefenderGoal();
+        d.observeCoins("unknown",50);
+        assert d.display("unknown",0).count==-1;
+        d.observe("unknown","",-1,"",1);
+        assert d.display("unknown",1).count==0;
+        d.observeCoins("unknown",50);
+        assert d.display("unknown",2).count==0&&d.display("unknown",2).earned==50;
+        d.displayTimers("unknown","","",3);
+        assert d.display("unknown",3).count==0;
+        assert d.display("unknown",630004).count==-1;
         assert !d.coinGoalReached("today",1);
         d.observe("today","1",49,"0:09:59",1000,true);
         assert !d.coinGoalReached("today",1000);
@@ -56,6 +65,8 @@ public class DefenderGoalTest {
         assert d.display("c",150000).count==-1&&d.display("other",53000).count==-1;
         d.observe("c","",-1,"",54000);
         d.observe("c","",0,"",55000,true);
+        assert d.display("c",55000).count==0;
+        d.displayTimers("c","","",55000);
         assert d.display("c",55000).count==0&&d.display("c",55000).earned==50;
         assert d.display("c",900000).total==50&&!d.coinAllowsGym("c",55000);
         assert d.display("other",55000).earned==-1;

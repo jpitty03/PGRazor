@@ -465,7 +465,33 @@ public final class AutoRaidControllerTest {
         }
     }
 
+    private static void testManagedSearchDeadline(){
+        setup(); AutoRaid.start(prefs(),false,25); long id=token();
+        SystemClock.now+=24000;
+        AutoRaid.publish(phaseEvent(id,"scanning",0,"No matching bosses"));
+        require("1".equals(config()[2]),"scan still within budget");
+        SystemClock.now+=1000;
+        AutoRaid.tick(false);
+        require("0".equals(config()[2]) && AutoRaid.running(),"stop requested, wait for acknowledgement");
+        AutoRaid.publish(phaseEvent(id,"stopped"));
+        require(!AutoRaid.running() && !AutoRaid.unitDone(),"failed search releases scheduler without credit");
+        for(String phase:new String[]{"walking","cooldown","lobby","battle","rewards","catching"}){
+            setup(); AutoRaid.start(prefs(),false,25); id=token();
+            AutoRaid.publish(phaseEvent(id,phase));
+            SystemClock.now+=30000;
+            AutoRaid.tick(false);
+            require("1".equals(config()[2]),"protect "+phase);
+            AutoRaid.publish(phaseEvent(id,"scanning",0,"Trying another gym"));
+            require("0".equals(config()[2]),"rescan cannot reset deadline");
+        }
+        setup(); AutoRaid.start(prefs());
+        SystemClock.now+=30000;
+        AutoRaid.publish(phaseEvent(token(),"scanning"));
+        require("1".equals(config()[2]),"standalone has no managed deadline");
+    }
+
     public static void main(String[] args) throws Exception {
+        testManagedSearchDeadline();
         testStartPreflight();
         testStartAndImmutableSession();
         testStaleToken();

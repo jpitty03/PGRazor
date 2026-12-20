@@ -458,7 +458,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (screenBlankActive()||MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;
@@ -471,14 +471,15 @@ public final class Control {
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
     // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous), then the catch-only-shinies flag (0/1), then the
     // catch-only-backgrounds flag (0/1), then independent high-IV premium catching, then legendary/mythical/Ultra Beast
-    // premium catching. Version 11 is emitted.
+    // premium catching. Build the 20-field v11 core before adding a v12/v13 suffix.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
         int scan=SpinCooldownController.scanMode();
-        // A managed hunt uses Smart Catch's existing shiny filter and catch limits.
-        if(base.startsWith("5;"))base=scan>=2?"11;1;"+base.substring(4):"12;"+base.substring(2);
         Application app=hostApplication;
-        String normal=base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(scan==3||SmartCatchSettings.shinyOnly()?1:0)+";"+(scan!=3&&SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        String normal=SmartCatchPreferences.wireCore(base,scan,
+            app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app),SmartCatchSettings.speed(),
+            SmartCatchSettings.shinyOnly(),SmartCatchSettings.backgroundOnly(),
+            SmartCatchSettings.premiumIv(),SmartCatchSettings.premiumRare());
         if(!normal.startsWith("11;"))return normal;
         int[] bag=SmartCatchSettings.bagReserves();
         // Action needs the catch lane to schedule its map tap.
@@ -1086,7 +1087,9 @@ public final class Control {
     /** "B3|lowRes|fps20|minimalGraphics|blackScreen|noWorld" for the native graphics module (transport slot 20). */
     public static String batteryConfig(){
         boolean save=powerMode!=0;
-        return "B3|"+(save||batteryLowRes?1:0)+"|"+(save||batteryFps20?1:0)+"|"+(save||batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0)+"|"+((batteryNoWorld||screenBlankActive)?1:0);
+        // Zeroing the camera mask also removes the map visibility signal used by
+        // boosts and collection. Retain the dark render scale and short view on AOD.
+        return "B3|"+(save||batteryLowRes?1:0)+"|"+(save||batteryFps20?1:0)+"|"+(save||batteryLowQuality||screenBlankActive?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout||screenBlankActive)?1:0)+"|"+(batteryNoWorld&&!screenBlankActive?1:0);
     }
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent

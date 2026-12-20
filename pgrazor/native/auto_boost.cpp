@@ -124,7 +124,7 @@ int seconds_left(void *buff){
 
   timespec local{};clock_gettime(CLOCK_REALTIME,&local);
   int64_t wall=int64_t(local.tv_sec)*1000+local.tv_nsec/1000000;
-  if(now<wall-86400000||now>wall+86400000)now=wall;
+  if(now<wall-kDayMs||now>wall+kDayMs)now=wall;
   return remaining_seconds(end,now);
  }catch(const Failure&){}
  return -1;

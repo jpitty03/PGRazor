@@ -10,13 +10,14 @@ void pgr_auto_boost_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata);
 void pgr_auto_boost_stop(uint64_t tid);
 
 namespace pgr_auto_boost {
+constexpr int64_t kDayMs=24LL*60*60*1000;
 // Normalize absolute end timestamps before comparing with the server clock.
 inline int remaining_seconds(int64_t end,int64_t now){
  if(end<=0||now<=0)return -1;
  if(end>=621355968000000000LL)end=(end-621355968000000000LL)/10000;
  else if(end>=100000000000000LL)end/=1000;
  else if(end<100000000000LL)end*=1000;
- return end>now&&end-now<=7LL*86400000?int((end-now+999)/1000):-1;
+ return end>now&&end-now<=7LL*kDayMs?int((end-now+999)/1000):-1;
 }
 struct Config {bool dashboard=false;int request=0;unsigned long long serial=0;bool valid=false,egg=false,star=false,incense=false;int interval[3]{},reserve[3]{};};
 // B4 wraps the existing schedule with a single dashboard command (0 means observe only).

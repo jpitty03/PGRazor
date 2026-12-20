@@ -32,8 +32,13 @@ template<class T>T today_number(void *o,const char *name,const char *expected){
  require(fn<void*(*)(void*)>(boot.meta.class_from_type)(t)==cls("System",expected),name);
  return read<T>(o,f);
 }
+// Some generated messages expose a property rather than a named backing field.
+Root today_object(void *o,const char *name){
+ try{return Root(read<void*>(o,today_field(o,name,true)));}
+ catch(const Failure&){return Root(call(o,(std::string("get_")+name).c_str()));}
+}
 template<class Visit>void today_each(void *o,const char *name,int max,Visit visit){
- Root list(read<void*>(o,today_field(o,name,true)));
+ Root list=today_object(o,name);
  if(!list)return;
  int n=unbox<int>(call(list.get(),"get_Count"));
  require(n>=0&&n<=max,"Today list size");
@@ -50,13 +55,22 @@ struct TodayData {
  std::vector<uint64_t> order;
  void section(void *s){
   require(today_class(s)=="TodayViewSectionProto","Today section");
-  Root coin(call(s,"get_Pokecoin"));
-  if(coin){
-   require(today_class(coin.get())=="PokecoinSectionProto"&&coins<0,"Today coins");
-   coins=today_number<int32_t>(coin.get(),"CoinsEarnedToday","Int32");
-   require(coins>=0&&coins<=50,"Today coin range");
-  }
-  Root defenders(call(s,"get_GymPokemon"));
+  // Read the two cards independently. A missing coin accessor must not discard defenders.
+  try{
+   Root coin=today_object(s,"Pokecoin");
+   if(coin&&today_class(coin.get())=="PokecoinSectionProto"){
+    int64_t value;
+    try{value=today_number<int32_t>(coin.get(),"CoinsEarnedToday","Int32");}
+    catch(const Failure&){
+     Root boxed(call(coin.get(),"get_CoinsEarnedToday"));
+     if(klass(boxed.get())==cls("System","Int32"))value=unbox<int32_t>(boxed.get());
+     else if(klass(boxed.get())==cls("System","UInt32"))value=unbox<uint32_t>(boxed.get());
+     else{require(klass(boxed.get())==cls("System","Int64"),"Today coin type");value=unbox<int64_t>(boxed.get());}
+    }
+    if(value>=0&&value<=50)coins=int(value);
+   }
+  }catch(const Failure&){}
+  Root defenders=today_object(s,"GymPokemon");
   if(!defenders)return;
   require(!gyms&&today_class(defenders.get())=="GymPokemonSectionProto","Today defenders");
   gyms=true;
@@ -119,7 +133,7 @@ bool refresh_today(int64_t now,TodayData &data){
  };
  if(result&&today_class(result.get())=="GetQuestUiOutProto"){
   // TodayView is a single tab. Newer layouts also nest tabs under OuterTabs.
-  try{Root tab(read<void*>(result.get(),today_field(result.get(),"TodayView",true)));
+  try{Root tab=today_object(result.get(),"TodayView");
   inner(tab.get());}catch(const Failure&){}
   if(data.coins<0||!data.gyms)try{today_each(result.get(),"OuterTabs",12,outer);}catch(const Failure&){}
  }else if(result){

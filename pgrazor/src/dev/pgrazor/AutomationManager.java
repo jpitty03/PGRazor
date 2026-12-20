@@ -414,7 +414,8 @@ final class AutomationManager implements Runnable {
         for(int i=0;i<7;i++)if(i!=index){titles.add("After "+SpinCooldownCoordinator.kindLabel(1<<i));ids.add(1<<i);}
         Spinner after=new Spinner(c);after.setAdapter(new ArrayAdapter<String>(c,android.R.layout.simple_spinner_dropdown_item,titles));after.setSelection(Math.max(0,ids.indexOf(r[5])));l.addView(after);
         CheckBox cap=check(l,"Spin limit reached",r[6]>0),full=check(l,"Full bag · catch priority",r[7]>0),low=check(l,"Refill phase",r[8]>0),all=check(l,"Require ALL selected conditions",r[9]==1);
-        EditText timeout=number(l,"Idle battle search timeout (seconds)",r[10]),tries=number(l,"Retries before skipping",r[11]),delay=number(l,"Retry delay (seconds)",r[12]);
+        EditText timeout=number(l,index==0?"Raid search timeout (seconds)":"Idle battle search timeout (seconds)",r[10]),tries=number(l,"Retries before skipping",r[11]),delay=number(l,"Retry delay (seconds)",r[12]);
+        if(index==0)label(l,"The timer starts with each raid attempt. If time runs out during travel or a raid, Action waits for scanning to resume. Set retries to 0 to skip after one failed attempt this cycle.");
         CheckBox catchBox=check(l,"Catch while travelling",(r[13]&1)!=0),spinBox=check(l,"Spin while travelling",(r[13]&2)!=0);
         if(index==6){catchBox.setVisibility(8);spinBox.setVisibility(8);}
         AlertDialog d=new AlertDialog.Builder(c).setTitle(SpinCooldownCoordinator.kindLabel(1<<index)).setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).show();

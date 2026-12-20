@@ -11,7 +11,7 @@ final class DefenderGoal {
     private long[] todayTimers=new long[0];
     private int[] todaySpecies=new int[0];
     private long todayAt;
-    private boolean bagRead;
+    private boolean bagRead,emptyConfirmed;
     synchronized void observeCoins(String day,int coins){
         if(!key.equals(day)){clear();key=day;}
         if(coins>=0&&coins<=CAP&&coins>earned)earned=coins;
@@ -27,6 +27,7 @@ final class DefenderGoal {
         if(ids.length==ages.length)for(int i=0;i<ids.length;i++){
             try{todaySpecies[i]=Integer.parseInt(ids[i]);}catch(NumberFormatException ignored){}
         }
+        emptyConfirmed=ages.length==0;
         todayTimers=ages;
         todayAt=now;
     }
@@ -88,6 +89,12 @@ final class DefenderGoal {
             for(int i=0;i<d.count;i++)d.durations[i]=duration(todayTimers[i]+(now-todayAt)/1000);
             return d;
         }
+        // A complete inventory scan can be empty even when Today omits the gym card.
+        // Active Today timers above still take precedence over missing fort IDs.
+        if(gyms.isEmpty()&&emptyConfirmed&&now>=todayAt&&now-todayAt<=630000){
+            d.count=0;
+            return d;
+        }
         if(!freshBag)return d;
         d.count=gyms.size();
         boolean fresh=current&&now-confirmedAt<=630000;
@@ -122,7 +129,7 @@ final class DefenderGoal {
         return n;
     }
     synchronized void clear(){
-        bagRead=false;todayTimers=new long[0];
+        emptyConfirmed=false;bagRead=false;todayTimers=new long[0];
         current=false;earned=-1;previous=null;gyms.clear();roster.clear();key="";seconds=new long[0];
     }
     synchronized void observe(String accountDay,String ids,int coins,String timers,long now){
@@ -145,6 +152,8 @@ final class DefenderGoal {
             seconds=Arrays.copyOf(seconds,found.size());
             sampledAt=now;
         }
+        if(!found.isEmpty())emptyConfirmed=false;
+
         bagRead=true;gyms=found;checkedAt=now;
         // Earned coins persist for the account-day even when the roster changes.
         if(coins<0||coins>CAP||coins<earned)return;

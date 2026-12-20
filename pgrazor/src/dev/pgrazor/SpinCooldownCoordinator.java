@@ -542,6 +542,9 @@ public final class SpinCooldownCoordinator {
             stopOwned(true);
             return;
         }
+        // AutoRaid enforces its own phase-aware deadline. A stopped search follows
+        // the normal failed-unit retry path after the controller acknowledges stop.
+        if(activeKind==ACT_RAID)return;
         String status = currentActivityStatus(activeKind);
         if (stoppingOwned) return;
         if (!isInitialScanStatus(status) || Control.engine.walking) {
@@ -611,7 +614,7 @@ public final class SpinCooldownCoordinator {
         snapshotAndClearWalkIfNeeded();
         try {
             if(kind==64)GiftBatchSettings.start(GiftBatchSettings.fullBagDefault(),GiftBatchSettings.pinPostcardsDefault());
-            else if (kind == ACT_RAID) { AutoRaidPreferences p=AutoRaid.preferences(); p.maxRaids=1; AutoRaid.start(p,false);raidStarts++; }
+            else if (kind == ACT_RAID) { AutoRaidPreferences p=AutoRaid.preferences(); p.maxRaids=1; AutoRaid.start(p,false,Math.max(1,prefs.rules[0][10]));raidStarts++; }
             else if (kind == ACT_ROCKET) { AutoRocketPreferences p=AutoRocket.preferences(); p.maxBattles=1; AutoRocket.start(p,false); }
             else if (kind == ACT_MAX) { AutoMaxPreferences p=AutoMax.preferences(); p.maxBattles=1; AutoMax.start(p,false); }
             else if (kind == ACT_GYM) { AutoGymPreferences p=AutoGym.preferences(); p.maxGyms=1; AutoGym.start(p,false); }

@@ -14,7 +14,7 @@ public SharedPreferences getSharedPreferences(String n,int m){return null;}
 public Context getApplicationContext(){return this;}}''',
     'android/content/Intent.java': 'package android.content; public class Intent {}',
     'android/content/SharedPreferences.java': '''package android.content;
-public interface SharedPreferences {Editor edit(); String getString(String k,String d); interface Editor {boolean commit(); Editor putString(String k,String v); Editor remove(String k);}}''',
+public interface SharedPreferences {Editor edit(); String getString(String k,String d); int getInt(String k,int d); long getLong(String k,long d); interface Editor {void apply(); Editor putInt(String k,int v); Editor putLong(String k,long v); boolean commit(); Editor putString(String k,String v); Editor remove(String k);}}''',
     'android/app/Application.java': 'package android.app; public class Application extends android.content.Context {}',
     'android/app/Activity.java': '''package android.app; public class Activity extends android.content.Context {
 public boolean finishing,destroyed; public boolean isFinishing(){return finishing;}
@@ -107,7 +107,7 @@ class AccountRestartLifecycleTests(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(content, encoding='utf-8')
                 sources.append(path)
-            sources += [ROOT / 'src/dev/pgrazor/AccountProfiles.java', ROOT / 'src/dev/pgrazor/AccountCommandState.java']
+            sources += [ROOT / 'src/dev/pgrazor/DailyLimits.java', ROOT / 'src/dev/pgrazor/AccountProfiles.java', ROOT / 'src/dev/pgrazor/AccountCommandState.java']
             result = subprocess.run([str(javac), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(java), '-cp', directory, 'dev.pgrazor.RestartLifecycleTest'], capture_output=True, text=True, timeout=20)

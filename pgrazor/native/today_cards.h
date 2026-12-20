@@ -4,6 +4,19 @@
 #include <string>
 #include <vector>
 
+// Normalize Today progress labels without accepting a wallet balance or an arbitrary fraction.
+inline bool today_value_label(std::string &s){
+ if(s.empty()||s.size()>14)return false;
+ auto slash=s.find('/');
+ if(slash!=std::string::npos){
+  std::string compact=s;
+  compact.erase(std::remove(compact.begin(),compact.end(),' '),compact.end());
+  slash=compact.find('/');
+  if(!slash||slash>2||compact.substr(slash)!="/50"||compact.find_first_not_of("0123456789")!=slash)return false;
+  s=compact.substr(0,slash);
+ }
+ return s.find_first_not_of("0123456789:")==std::string::npos;
+}
 struct TodayLabel {std::string value;std::vector<int> parents;};
 // The two Today cards may be mounted independently while scrolling.
 inline int today_values(const std::vector<TodayLabel> &labels,int earned,int coins,int gyms,std::string &timers){
