@@ -184,6 +184,8 @@ public final class AutoGym {
             if("today-goal".equals(event.optString("phase"))){
                 String key=day();
                 if(!key.isEmpty())goal.observe(key,event.getString("ids"),event.getInt("coins"),event.getString("timers"),SystemClock.elapsedRealtime(),event.optInt("direct",0)==1,event.optString("roster",""));
+                if(!key.isEmpty()&&event.has("todayTimers")&&(event.optInt("direct")==1||!event.optString("todayTimers").isEmpty()))
+                    goal.displayTimers(key,event.optString("todayTimers"),event.optString("todaySpecies"),SystemClock.elapsedRealtime());
                 return;
             }
             long received=event.getLong("token");

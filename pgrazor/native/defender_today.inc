@@ -10,7 +10,16 @@ std::string today_class(void *o){
  return fn<const char*(*)(void*)>(exp("class_get_name"))(klass(o));
 }
 void *today_field(void *o,const char *name,bool object){
- void *f=field_info(klass(o),name);
+ void *f=nullptr;
+ try{f=field_info(klass(o),name);}
+ catch(const Failure&){
+  // Generated protobufs may expose a lowerCamelCase_ backing field.
+  if(name[0]<'A'||name[0]>'Z')throw;
+  std::string backing(name);
+  backing[0]+='a'-'A';
+  backing+="_";
+  f=field_info(klass(o),backing.c_str());
+ }
  void *t=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
  void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(t);
  require(k,"Today field type");
@@ -38,6 +47,7 @@ struct TodayData {
  bool gyms=false;
  std::string timers;
  std::map<uint64_t,int64_t> ages;
+ std::vector<uint64_t> order;
  void section(void *s){
   require(today_class(s)=="TodayViewSectionProto","Today section");
   Root coin(call(s,"get_Pokecoin"));
@@ -56,10 +66,13 @@ struct TodayData {
    int64_t now=wall_ms();
    require(stamp>0&&stamp<=now,"Today deployment time");
    int64_t age=(now-stamp)/1000;
+   uint64_t id=0;
    try{
-    uint64_t id=uint64_t(today_number<int64_t>(pk,"PokemonId","Int64"));
+    try{id=today_number<uint64_t>(pk,"PokemonId","UInt64");}
+    catch(const Failure&){id=uint64_t(today_number<int64_t>(pk,"PokemonId","Int64"));}
     if(id)ages[id]=age;
    }catch(const Failure&){ /* A missing ID does not invalidate the timer. */ }
+   order.push_back(id);
    char buf[40];std::snprintf(buf,sizeof(buf),"%lld:%02d:%02d",(long long)(age/3600),int(age/60%60),int(age%60));
    if(!timers.empty())timers+=",";
    timers+=buf;
@@ -97,7 +110,7 @@ bool refresh_today(int64_t now,TodayData &data){
    TodayData part;
    try{part.section(s);}catch(const Failure&){part.gyms=false;}
    if(data.coins<0&&part.coins>=0&&part.coins<=50)data.coins=part.coins;
-   if(!data.gyms&&part.gyms){data.gyms=true;data.timers=part.timers;data.ages=part.ages;}
+   if(!data.gyms&&part.gyms){data.gyms=true;data.timers=part.timers;data.ages=part.ages;data.order=part.order;}
   });
  };
  auto outer=[&](void *tab){
@@ -106,18 +119,18 @@ bool refresh_today(int64_t now,TodayData &data){
  };
  if(result&&today_class(result.get())=="GetQuestUiOutProto"){
   // TodayView is a single tab. Newer layouts also nest tabs under OuterTabs.
-  Root tab(read<void*>(result.get(),today_field(result.get(),"TodayView",true)));
-  inner(tab.get());
-  if(data.coins<0||!data.gyms)today_each(result.get(),"OuterTabs",12,outer);
+  try{Root tab(read<void*>(result.get(),today_field(result.get(),"TodayView",true)));
+  inner(tab.get());}catch(const Failure&){}
+  if(data.coins<0||!data.gyms)try{today_each(result.get(),"OuterTabs",12,outer);}catch(const Failure&){}
  }else if(result){
   inner(result.get());
   outer(result.get());
  }
- if(data.coins<0){
+ if(data.coins<0||!data.gyms){
   // A completion-only response leaves the refreshed outer tab on the service.
-  Root cached(read<void*>(today.service.get(),today_field(today.service.get(),"efne",true)));
-  outer(cached.get());
+  try{Root cached(read<void*>(today.service.get(),today_field(today.service.get(),"efne",true)));
+  outer(cached.get());}catch(const Failure&){}
  }
- if(data.coins>=0)today.next=now+600000;
+ if(data.coins>=0&&data.gyms)today.next=now+600000;
  return data.coins>=0;
 }

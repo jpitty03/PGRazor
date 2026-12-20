@@ -7,6 +7,24 @@ import java.util.Set;
 /** A snapshot belongs to one account and one game-local date. No wallet balance is used. */
 final class DefenderGoal {
     static final int CAP=50;
+    // Display-only fallback. Never supply synthetic gym IDs to deployment decisions.
+    private long[] todayTimers=new long[0];
+    private int[] todaySpecies=new int[0];
+    private long todayAt;
+    synchronized void displayTimers(String day,String timers,String species,long now){
+        if(!key.equals(day))return;
+        String[] parts=timers.isEmpty()?new String[0]:timers.split(",");
+        if(parts.length>20)return;
+        long[] ages=new long[parts.length];
+        for(int i=0;i<ages.length;i++)if((ages[i]=timer(parts[i]))<0)return;
+        todaySpecies=new int[ages.length];
+        String[] ids=species.split(",");
+        if(ids.length==ages.length)for(int i=0;i<ids.length;i++){
+            try{todaySpecies[i]=Integer.parseInt(ids[i]);}catch(NumberFormatException ignored){}
+        }
+        todayTimers=ages;
+        todayAt=now;
+    }
     private int earned=-1;
     private long confirmedAt,sampledAt,checkedAt,previousAt;
     private long[] seconds=new long[0],previous;
@@ -54,6 +72,13 @@ final class DefenderGoal {
         if(earned==CAP)d.total=CAP;
         if(now<checkedAt||now-checkedAt>90000)return d;
         d.count=gyms.size();
+        if(d.count==0&&todayTimers.length>0&&now>=todayAt&&now-todayAt<=120000){
+            d.count=todayTimers.length;
+            d.species=todaySpecies.clone();
+            d.durations=new String[d.count];
+            for(int i=0;i<d.count;i++)d.durations[i]=duration(todayTimers[i]+(now-todayAt)/1000);
+            return d;
+        }
         boolean fresh=current&&now-confirmedAt<=630000;
         if(fresh){
             d.total=projected(earned,seconds,(now-sampledAt)/1000);
@@ -87,6 +112,7 @@ final class DefenderGoal {
         return n;
     }
     synchronized void clear(){
+        todayTimers=new long[0];
         current=false;earned=-1;previous=null;gyms.clear();roster.clear();key="";seconds=new long[0];
     }
     synchronized void observe(String accountDay,String ids,int coins,String timers,long now){

@@ -15,7 +15,7 @@ import java.util.List;
 /** North-up, read-only view of loaded objects. Never requests external tiles. */
 final class PowerMapView extends View {
     private float dp;
-    private int metres=180;
+    private int metres=250;
     private final JSONObject names;
     private String selection="";
     private long selectionAt;
@@ -221,10 +221,10 @@ final class PowerMapView extends View {
             paint.setStyle(Paint.Style.FILL);
             if(f[2]==0){
                 if(f[4]>System.currentTimeMillis()){
-                    paint.setColor(0xffff394d);c.drawCircle(0,0,8,paint);
+                    paint.setColor(0xffbf5050);c.drawCircle(0,0,8,paint);
                     paint.setColor(0xff000000);c.drawCircle(0,0,6,paint);
                 }
-                paint.setColor(0xff319fff);c.drawCircle(0,0,4.5f,paint);
+                paint.setColor(0xff285766);c.drawCircle(0,0,4.5f,paint);
                 paint.setColor(0xff001932);c.drawCircle(0,0,2,paint);
             }else{
                 c.rotate(45);
@@ -249,7 +249,7 @@ final class PowerMapView extends View {
         }
         if(previousPoint!=null)c.drawLine(x(previousPoint[1]),y(previousPoint[0]),cx,cy,paint);
         if(Control.engine.walking){
-            paint.setColor(0xff65e5c7);
+            paint.setColor(0xff4fae94);
             paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.5f*dp);
             MotionEngine.RouteSnapshot route=Control.engine.routeSnapshot();
             android.graphics.Path path=new android.graphics.Path();path.moveTo(cx,cy);

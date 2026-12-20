@@ -386,7 +386,7 @@ void note_modal(){
 // The player's defenders, from the Pokémon bag: one CopyTo of get_AllPokemon (the path Smart healing
 // uses; the bag's enumerator failed on a live game), every kDefenderRescanMs. Always returns false.
 #include "defender_today.inc"
-std::set<std::string> read_defending(int &scanned,std::string *roster=nullptr,const TodayData *data=nullptr){
+std::set<std::string> read_defending(int &scanned,std::string *roster=nullptr,const TodayData *data=nullptr,std::string *names=nullptr){
   Root bag=service("Niantic.Holoholo","IPokemonBag");require(bool(bag),"Pokémon bag");
   Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokémon list");
   static void *pokemon_k=nullptr,*fort_f=nullptr;
@@ -406,12 +406,28 @@ std::set<std::string> read_defending(int &scanned,std::string *roster=nullptr,co
     int64_t age=-1;
     if(data&&data->ages.count(key))age=data->ages.at(key);
     else{
-     int64_t duration=today_number<int64_t>(pk,"deployedDurationMs_","Int64");
-     if(duration>0)age=duration/1000;
+     try{int64_t duration=today_number<int64_t>(pk,"deployedDurationMs_","Int64");
+     if(duration>0)age=duration/1000;}catch(const Failure&){}
     }
     if(!roster->empty())*roster+=",";
     *roster+=std::to_string(key)+":"+std::to_string(species)+":"+std::to_string(age);
    }catch(const Failure&){ /* Keep the count even when details are unavailable. */ }
+  }
+  // Match Today IDs in timer order when the bag lacks deployed fort IDs.
+  if(forts.empty()&&data&&names&&!data->order.empty()){
+   std::map<uint64_t,int> species;
+   try{
+    for(int i=0;i<n&&species.size()<data->ages.size();++i){
+     void *pk=*reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20+size_t(i)*8);
+     if(!pk||klass(pk)!=pokemon_k)continue;
+     auto key=today_number<uint64_t>(pk,"id_","UInt64");
+     if(data->ages.count(key))species[key]=today_number<int32_t>(pk,"pokemonId_","Int32");
+    }
+   }catch(const Failure&){}
+   for(auto id:data->order){
+    if(!names->empty())*names+=",";
+    *names+=std::to_string(species[id]);
+   }
   }
   scanned=n;return forts;
 }
@@ -496,14 +512,15 @@ void observe_today(int64_t now){
   void *k=source?cls_or_null("TMPro","TMP_Text"):cls_or_null("UnityEngine.UI","Text");
   if(!session.active&&k)amount=today_cards(k,timers);
  }catch(const Failure&){}
- if(amount<0&&now<next_bag)return;
+ if(amount<0&&!data.gyms&&now<next_bag)return;
  int scanned=0;
- std::string roster;auto forts=read_defending(scanned,&roster,direct?&data:nullptr);
+ std::string roster,names;auto forts=read_defending(scanned,&roster,data.gyms?&data:nullptr,&names);
+ if(forts.empty()&&data.gyms&&!data.order.empty())today.next=now+90000;
  if(!scanned)return;
  next_bag=now+30000;
  std::string ids;
  for(auto &id:forts){if(!ids.empty())ids+=",";ids+=id;}
- emit("{\"phase\":\"today-goal\",\"direct\":"+std::to_string(direct?1:0)+",\"roster\":"+quote(roster)+",\"ids\":"+quote(ids)+",\"coins\":"+std::to_string(amount)+",\"timers\":"+quote(timers)+"}");
+ emit("{\"phase\":\"today-goal\",\"direct\":"+std::to_string(direct?1:0)+",\"todaySpecies\":"+quote(names)+",\"todayTimers\":"+quote(data.gyms?data.timers:"")+",\"roster\":"+quote(roster)+",\"ids\":"+quote(ids)+",\"coins\":"+std::to_string(amount)+",\"timers\":"+quote(timers)+"}");
 }
 bool step_defenders(int64_t now){
  if(defenders.failures>=2)return false;

@@ -57,6 +57,14 @@ public class DefenderGoalTest {
         assert d.display("next",900001).earned==50;
         d.observe("new day","",0,"",900002,true);
         assert d.display("new day",900002).earned==0;
+        d.observe("today","",50,"",901000,true);
+        d.displayTimers("today","01:02:03,00:15:00","25,0",901000);
+        d.observe("today","",-1,"",931000);
+        live=d.display("today",931000);
+        assert live.count==2&&live.species[0]==25&&live.earned==50&&live.durations[0].equals("01:02:33");
+        assert d.count()==0;
+        d.displayTimers("today","","",932000);
+        assert d.display("today",932000).count==0;
         System.out.println("Defender goals passed");
     }
 }
