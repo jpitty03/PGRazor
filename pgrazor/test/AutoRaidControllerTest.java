@@ -399,7 +399,73 @@ public final class AutoRaidControllerTest {
         require(!AutoRaid.running(),"invalid traffic cannot keep watchdog alive");
     }
 
-    public static void main(String[] args) {
+    private static void pollRun() { SystemClock.now+=1100; MultiAccount.tick(); }
+
+    private static void testAccountRotation() throws Exception {
+        MultiAccount.Kind raid=MultiAccount.Kind.RAID;
+        MultiAccount.setSelected(raid,java.util.Arrays.asList("first","second"));
+        MultiAccount.setSwitchedOn(raid,true);
+        java.util.Properties p=new java.util.Properties();
+        prefs().write(p);
+        for(String outcome:new String[]{"unresolved","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
+            setup();
+            AccountSwitcher.switches=0;
+            MultiAccount.start(raid,p);
+            pollRun();
+            require(AutoRaid.running(),"first account started");
+            long id=token();
+            AutoRaid.publish(phaseEvent(id,"catching"));
+            if(outcome.equals("reset")){
+                AutoRaid.reset();
+            } else if(outcome.equals("watchdog")){
+                SystemClock.now+=45001;
+                AutoRaid.tick(false);
+            } else {
+                Control.encounter=outcome.equals("open");
+                String result=Control.encounter?"caught":outcome;
+                AutoRaid.publish("{\"token\":"+id+",\"phase\":\"error\",\"outcome\":\""+result+"\",\"message\":\"check game\"}");
+            }
+            pollRun();pollRun();
+            if (java.util.Arrays.asList("caught","fled","lost","none").contains(outcome)) {
+                require(AccountSwitcher.switches==1 && AccountSwitcher.target.equals("second"),"safe rotation "+outcome);
+            } else {
+                require(MultiAccount.raidPaused() && AccountSwitcher.switches==0,"held "+outcome);
+                // Reload from the same preferences as after a cold start.
+                java.lang.reflect.Field loaded=MultiAccount.class.getDeclaredField("loaded");
+                loaded.setAccessible(true);loaded.setBoolean(null,false);
+                AutoRaid.reset();SystemClock.now+=600000;pollRun();
+                require(MultiAccount.raidPaused() && !AutoRaid.running() && AccountSwitcher.switches==0,"persisted hold");
+                java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+                try(java.util.zip.ZipOutputStream zip=new java.util.zip.ZipOutputStream(bytes)){
+                    MultiAccount.lastRaidLog().addTo(zip);
+                }
+                try(java.util.zip.ZipInputStream zip=new java.util.zip.ZipInputStream(new java.io.ByteArrayInputStream(bytes.toByteArray()))){
+                    require(zip.getNextEntry().getName().equals("multi-raid/account-1.txt"),"history for first account");
+                    String history=new String(zip.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);
+                    require(history.contains("catching") && history.contains("manual review"),"history survives a restart");
+                    require(zip.getNextEntry()==null,"no entries for unvisited accounts");
+                }
+                Control.encounter=true;
+                requireThrows(MultiAccount::continueAfterRaid,"map","no switch while encounter open");
+                Control.encounter=false;Control.map=false;
+                requireThrows(MultiAccount::continueAfterRaid,"map","no switch until map returns");
+                Control.map=true;
+                if (outcome.equals("watchdog")) {
+                    MultiAccount.stop(raid);pollRun();
+                    require(!MultiAccount.running() && AccountSwitcher.switches==0,"stop leaves account in place");
+                    continue;
+                }
+                AccountSwitcher.account="second";
+                requireThrows(MultiAccount::continueAfterRaid,"map","no switch from another account");
+                AccountSwitcher.account="first";
+                MultiAccount.continueAfterRaid();pollRun();
+                require(AccountSwitcher.switches==1 && AccountSwitcher.target.equals("second"),"manual continuation");
+            }
+            MultiAccount.stop(raid);
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
         testStartPreflight();
         testStartAndImmutableSession();
         testStaleToken();
@@ -414,6 +480,7 @@ public final class AutoRaidControllerTest {
         testReplacedRoute();
         testCooldownAndManualTeleport();
         testInvalidTravelDoesNotConsumeSerial();
+        testAccountRotation();
         System.out.println("PASS AutoRaid: " + checks + " checks");
     }
 }
