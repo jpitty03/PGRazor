@@ -25,6 +25,9 @@ public final class ControlSpinCooldownTest {
         android.os.SystemClock.now+=15000;
         Control.event("manager-bag","-1|0|0|0|0");
         check(Control.stockAgeSeconds()==15&&Control.managerStock().equals("810|850|3|4|5"),"retain delayed inventory");
+        // A scheduled break can leave the inventory unchanged for minutes.
+        Control.event("manager-bag","810|850|3|4|5");
+        check(Control.stockAgeSeconds()==0&&Control.managerStock().equals("810|850|3|4|5"),"same inventory is a fresh reading");
         android.os.SystemClock.now=before;
         Control.event("manager-bag","811|850|3|4|6");
         check(Control.stockAgeSeconds()==0&&Control.managerStock().equals("811|850|3|4|6"),"refresh without navigation");

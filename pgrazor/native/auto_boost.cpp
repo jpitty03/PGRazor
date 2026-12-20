@@ -64,10 +64,15 @@ void status(const char *phase,const std::string &message){event(std::string("{\"
 
 // Slot 26 settings, honoured only with a fresh snapshot while the game is active, the account ready
 // and the map showing (the same gates Smart healing uses).
-Config configured(bool &on_map){
- Config c;on_map=false;auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
+Config read_config(){
+ auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(26,s,sizeof(s)-1,&n)||n>=sizeof(s))return {};
- s[n]=0;c=parse(s);if(!c.valid)return {};
+ s[n]=0;return parse(s);
+}
+Config configured(bool &on_map){
+ on_map=false;
+ Config c=read_config();if(!c.valid)return {};
+ auto tr=transport();
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(!active||!ready)return {};
  on_map=map!=0;return c;
@@ -162,22 +167,28 @@ Root open_screen(){
  }
  return {};
 }
-// AOD stays open during activities where collection scans are paused.
+// Read the live services independently of boost initialization. Resolve fresh
+// roots for each sample, even when the map is not currently visible; this
+// observes inventory only and cannot open a UI or enable collection.
+uint64_t next_bag_poll=0,next_bag_error=0;
 void dashboard_bag(){
  auto tr=transport();
- if(!tr||!tr->emit||!h(H_VGP_M_TOTAL_ITEMS)||!h(H_VGP_M_MAX_ITEMS))return;
+ require(tr&&tr->emit&&h(H_VGP_M_TOTAL_ITEMS)&&h(H_VGP_M_MAX_ITEMS)&&h(H_VGP_M_ITEM_COUNT),"bag count bindings");
  Root player=resolve(cls("Niantic.Holoholo","IPlayerService"));
- if(!player)return;
- int total=unbox<int32_t>(invoke(h(H_VGP_M_TOTAL_ITEMS),st.items.get()));
+ Root items=resolve(cls("Niantic.Holoholo","IItemBag"));
+ require(player&&items,"player or item bag unavailable");
+ int total=unbox<int32_t>(invoke(h(H_VGP_M_TOTAL_ITEMS),items.get()));
  int maximum=unbox<int32_t>(invoke(h(H_VGP_M_MAX_ITEMS),player.get()));
- if(total<0||maximum<=0)return;
+ require(total>=0&&maximum>0,"bag count unavailable");
  std::string value=std::to_string(total)+"|"+std::to_string(maximum);
  for(int id=1;id<=3;++id){
   void *args[]={&id};
-  int count=unbox<int32_t>(call(st.items.get(),"GetItemCount",1,args));
-  if(count<0)return;
+  int count=unbox<int32_t>(invoke(h(H_VGP_M_ITEM_COUNT),items.get(),args));
+  require(count>=0,"ball count unavailable");
   value+="|"+std::to_string(count);
  }
+ // Always publish a successful reading, including unchanged counts, so
+ // the age label reflects when the inventory was read, not when it changed.
  PgrRuntimeTransportString fields[]={{"manager-bag",11},{value.c_str(),uint32_t(value.size())}};
  tr->emit(19,nullptr,0,fields,2);
 }
@@ -214,7 +225,6 @@ void tick(const Config &c,uint64_t now,bool on_map){
  int left[4]{},incense=-1,current=0;
  int counts[4]={-1,-1,-1,-1};
  if(c.dashboard){
-  if(on_map)try{dashboard_bag();}catch(const Failure&){}
   current=unbox<int32_t>(call(st.buffs_service.get(),"get_ActiveIncense"));
   if(!st.incense.item)st.incense.item=literal(cls("Holoholo.Rpc","Item"),st.incense.item_field);
   if(on_map)try{
@@ -289,6 +299,29 @@ void tick(const Config &c,uint64_t now,bool on_map){
 }
 }  // namespace
 
+void pgr_aod_bag_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
+ if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
+ const uint64_t now=clock_ms();
+ if(now<next_bag_poll)return;
+ next_bag_poll=now+1000;
+ const Config c=read_config();
+ int ready=0;auto tr=transport();
+ if(!c.valid||!c.dashboard||!tr||tr->get_bool(16,&ready)||!observe_bag(c,ready!=0))return;
+ next_bag_poll=now+5000;
+ struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ try{
+  ensure_init(metadata,tid);
+  require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
+  dashboard_bag();
+ }catch(const Failure &f){
+  // Leave the last good display reading intact. The next poll retries even
+  // if the boost module has faulted or the scheduled break is still active.
+  if(now>=next_bag_error){next_bag_error=now+60000;status("warning",std::string("AOD bag refresh: ")+f.where);}
+ }catch(...){
+  if(now>=next_bag_error){next_bag_error=now+60000;status("warning","AOD bag refresh unavailable");}
+ }
+}
+
 void pgr_auto_boost_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
@@ -315,6 +348,7 @@ void pgr_auto_boost_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
 }
 void pgr_auto_boost_stop(uint64_t tid){
  if(!initialized||tid!=owner||tid!=uint64_t(gettid()))return;
+ next_bag_poll=next_bag_error=0;
  st.buffs_service.reset();st.items.reset();st.master.reset();st.confirm=-1;
  for(auto &b:st.boost){b.pending=false;b.misses=0;b.not_before=0;}
 }

@@ -20,6 +20,8 @@
 
 ### Improvements & fixes
 
+- The AOD item bag continues read-only inventory sampling during scheduled breaks, pauses and battles; unchanged counts refresh their age, and temporary read failures retain the last known values.
+
 - Automation Manager waits for the daily PokéCoin reading before scheduling Auto Gym when the coin-goal option is enabled. Automatic Today refresh accepts successful completion-only responses, independently of defender availability.
 - Minimal and Detailed AOD keep session stats updating during travel between battles, using the current power-saving configuration.
 
