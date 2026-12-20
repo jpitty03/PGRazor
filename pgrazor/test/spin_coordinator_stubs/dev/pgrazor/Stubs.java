@@ -12,19 +12,25 @@ class MotionEngine {
 class Control {
  static MotionEngine engine=new MotionEngine();
  static boolean spinArmed(){return true;} static boolean foregroundActive(){return true;} static boolean automationReady(){return true;}
- static boolean desiredEnabled(){return true;} static boolean autopilotOn(){return false;} static boolean automationPlanning(){return false;}
- static boolean gameRoutesReady(){return true;} static boolean gameRoutesRunning(){return false;} static String gameRoutesSnapshot(){return "";}
- static String gameRoutesStatus(){return "";} static void startGameRoutes(int n){} static void stopGameRoutes(){} static void setGameRoutesPlanning(boolean b){}
+ static boolean desiredEnabled(){return true;} static boolean autopilotOn(){return false;} static boolean automationPlanning(){return routePlanning;}
+ static boolean routesFresh,routesRunning,routePlanning; static int routeStarts,routeRequests; static String routeStatus="";
+ static boolean gameRoutesReady(){return true;} static boolean gameRoutesRunning(){return routesRunning;}
+ static String gameRoutesSnapshot(){return "cached Route list";} static boolean gameRoutesSnapshotFresh(){return routesFresh;}
+ static String gameRoutesStatus(){return routeStatus;}
+ static void startGameRoutes(int n){routeStarts++;routesRunning=routesFresh;routeStatus=routesFresh?"Walking the route":"Waiting for a fresh Route list.";}
+ static void stopGameRoutes(){routesRunning=false;routeStatus="Stopped";}
+ static void setGameRoutesPlanning(boolean b){if(b&&!routePlanning)routeRequests++;routePlanning=b;}
  static void setVgpEnabled(boolean b){} static int actionStops; static void stopAction(){actionStops++;SpinCooldownCoordinator.reset();} static int vgpOptionsSetting(){return 3;}
- static String vgpStatus(){return "";} static void event(String a,String b){} static Application application(){return null;}
+ static final java.util.ArrayList<String> events=new java.util.ArrayList<>();
+ static String vgpStatus(){return "";} static void event(String a,String b){events.add(a+": "+b);} static Application application(){return null;}
  static void leaseMapPoi(){} static String mapPoiSnapshot(){return "points";}
  static void startAutoWalk(double[][] p,boolean l){engine.walking=true;engine.generation++;}
  static void walkRoute(double[][] p,boolean l){startAutoWalk(p,l);}
 }
 class SpinCooldownController {
- static SpinCooldownPreferences p=new SpinCooldownPreferences(); static boolean managing(){return true;}
- static SpinCooldownPreferences preferences(){return p;} static boolean tick(boolean a){return false;}
- static boolean isCoolingDown(){return false;} static boolean isSpinHeld(){return false;}
+ static SpinCooldownPreferences p=new SpinCooldownPreferences(); static boolean cooling; static boolean managing(){return p.mode>=0;}
+ static SpinCooldownPreferences preferences(){return p;} static boolean tick(boolean a){return cooling;}
+ static boolean isCoolingDown(){return cooling;} static boolean isSpinHeld(){return cooling;}
  static String formatTime(long t){return "";}
 }
 class DailyLimits { static int capped; static int blocked(int m){return m&capped;} }

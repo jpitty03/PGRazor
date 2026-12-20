@@ -170,6 +170,9 @@ public final class SpinCooldownTest {
         check(!plan.yieldWhileWaiting(0,0,SpinCooldownPreferences.WAIT),"finished plan does not wait for a trigger");
         plan.immediate=false;
         check(plan.yieldWhileWaiting(26,0,SpinCooldownPreferences.WAIT),"legacy trigger can progress during collection");
+        plan.mode=1;
+        check(plan.yieldWhileWaiting(26,2,SpinCooldownPreferences.WAIT),"spin-triggered Action collects during retry");
+        plan.mode=-1;
         check(plan.retryDelay(26,0,backoff,100)==0,"unknown trigger wait has no retry deadline");
         check(plan.next(new int[7],2,backoff,100,26,0)==SpinCooldownPreferences.REPEAT,"true skips still repeat");
         check(plan.repeatBlockedByDailyCaps(SpinCooldownPreferences.REPEAT,26),"all repeatable activities capped: keep collecting");

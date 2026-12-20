@@ -162,6 +162,7 @@ public final class Control {
     public static boolean gameRoutesRunning() { return gameRoutes.running(); }
     public static String gameRoutesStatus() { return gameRoutes.ready()?gameRoutes.status():gameRoutesReadiness; }
     public static String gameRoutesSnapshot() { return gameRoutes.snapshot(); }
+    static boolean gameRoutesSnapshotFresh() { return gameRoutes.snapshotFresh(); }
     public static String gameRoutesLastReward() { return gameRoutes.lastReward(); }
     public static String takeGameRoutesRewardNotice() { return gameRoutes.takeRewardNotice(); }
     public static String gameRoutesDetails() { return gameRoutes.details(); }

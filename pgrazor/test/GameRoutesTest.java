@@ -35,6 +35,7 @@ public final class GameRoutesTest {
     public static void main(String[] args) throws Exception {
         happyPathReversedAndNoDuplicate();
         malformedSnapshotKept();
+        staleSnapshotAfterBreak();
         cooldownBlocksSelection();
         farRoutesNotPicked();
         manualTakeoverCancels();
@@ -127,6 +128,27 @@ public final class GameRoutesTest {
         String good = c.snapshot();
         check(!c.acceptSnapshot("{not valid json"), "Malformed snapshot rejected");
         check(c.snapshot().equals(good), "Previous snapshot retained after malformed input");
+    }
+
+    private static void staleSnapshotAfterBreak() throws Exception {
+        long[] clock={1000,1000};
+        MotionEngine engine=new MotionEngine();engine.position(0,0);engine.speed(30);
+        GameRoutesController c=new GameRoutesController(engine,()->clock[0],()->clock[1]);
+        c.setReady(true);
+        check(c.acceptSnapshot(snap(null))&&c.snapshotFresh(),"Initial list is fresh");
+        clock[0]+=15*60000L;
+        check(!c.snapshot().isEmpty()&&!c.snapshotFresh(),"Break expires cached list without losing UI payload");
+        c.start(1);
+        check(!c.running()&&c.status().contains("fresh Route list"),"Stale list cannot start a route");
+        c.setPlanning(true);
+        JSONObject command=lastCommand(c);
+        check(command!=null&&"discover".equals(command.optString("action")),"Planning requests a new discovery");
+        check(!c.acceptSnapshot("{not valid json")&&!c.snapshotFresh(),"Malformed response cannot refresh stale list");
+        check(c.acceptSnapshot(snap(null))&&c.snapshotFresh(),"New discovery makes the list fresh");
+        c.setPlanning(false);c.start(1);
+        check(c.running(),"Fresh list can resume after the break");
+        c.setReady(false);
+        check(!c.snapshotFresh(),"Unavailable Route support invalidates freshness");
     }
 
     private static void cooldownBlocksSelection() {

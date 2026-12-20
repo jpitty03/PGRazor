@@ -231,8 +231,9 @@ public final class SpinCooldownPreferences {
         return next==REPEAT&&(travelActivityMask()&~sessionMask&~capped)==0;
     }
     boolean yieldWhileWaiting(int pending,int ready,int next){
-        // Keep legacy spin-cap parking behaviour. Immediate plans can collect while a retry is pending.
-        return pending!=0&&next==WAIT&&(immediate||(pending&ready)==0);
+        // Action can collect while waiting, even when its sequence was triggered by the spin cap.
+        // The independent spin guard still holds the spin lane. Keep legacy Autopilot parking.
+        return pending!=0&&next==WAIT&&(mode>=0||immediate||(pending&ready)==0);
     }
     long retryDelay(int pending,int ready,long[] backoff,long now){
         long earliest=Long.MAX_VALUE;
