@@ -18,12 +18,25 @@ int main(){
  assert(parses("R3|1|1|1|3|1|B_TWO,A_ONE",c)&&c.remove&&c.claim&&c.catch_encounters&&c.templates.size()==2&&c.templates.count("A_ONE"));
  assert(parses("R3|0|0|1|0|0|",c)&&c.catch_encounters&&!c.claim);
  assert(parses("R3|0|0|0|7|0|",c)&&(c.story&kStoryOther)&&!parses("R3|0|0|0|8|0|",c));
- for(const char *bad:{"","R3|","R2|1|1|1|","R3|2|0|0|0|0|","R3|1|1|1|0|0|A,","R3|1|1|1|0|0|,A","R3|1|1|1|0|0|A,,B","R3|1|1|1|0|0|A,A","R3|1|1|1|0|0|lower","R3|1|1|1|0|0|A B","R3|1|1|1|0|0","R3|1|1|2|0|0|","R3|1|1|1|4|0|","R3|1|1|1|0|2|","R3|1|1|1|0|"})
+ assert(parses("R3|0|0|0|0|7|",c)&&(c.tasks&kTaskThrow)&&(c.tasks&kTaskBerry)&&!(c.tasks&kTaskEvolve));
+ for(const char *bad:{"","R3|","R2|1|1|1|","R3|2|0|0|0|0|","R3|1|1|1|0|0|A,","R3|1|1|1|0|0|,A","R3|1|1|1|0|0|A,,B","R3|1|1|1|0|0|A,A","R3|1|1|1|0|0|lower","R3|1|1|1|0|0|A B","R3|1|1|1|0|0","R3|1|1|2|0|0|","R3|1|1|1|0|16|","R3|1|1|1|0|08|","R3|1|1|1|0|10","R3|1|1|1|0|1x|","R3|1|1|1|0|"})
   assert(!parses(bad,c)&&!c.valid);
  assert(!parses("R3|1|1|0|0|0|"+std::string(kMaxTemplateBytes+1,'A'),c));
  std::string many="R3|1|1|0|0|0|";for(size_t i=0;i<=kMaxTemplates;++i)many+=(i?",T":"T")+std::to_string(i);
  assert(!parses(many,c));
 
+ for(int i=0;i<=15;i++)assert(parses("R3|1|0|0|7|"+std::to_string(i)+"|TASK",c)&&c.tasks==i&&c.templates.count("TASK"));
+ assert(any_evolution("QuestEvolvePokemon",0,0,1)&&any_evolution("QuestEvolvePokemon",0,2,3));
+ for(int conditions:{-1,1,3})assert(!any_evolution("QuestEvolvePokemon",conditions,0,1));
+ for(auto type:{"QuestEvolveIntoPokemon","QuestMegaEvolvePokemon","QuestCatchPokemon",""})assert(!any_evolution(type,0,0,1));
+ assert(!any_evolution("QuestEvolvePokemon",0,1,1)&&!any_evolution("QuestEvolvePokemon",0,-1,1));
+ EvolutionGate gate;EvolutionGoals both{{"field",0},{"story/sub",1}};
+ gate.refresh(both);assert(gate.needed()&&!gate.reserve({})&&!gate.reserve({{"field",1}}));
+ assert(gate.reserve(both)&&!gate.needed());
+ gate.refresh(both);assert(!gate.reserve(both)); // repeated scan or lost response
+ both.erase("field");gate.refresh(both);assert(!gate.needed()); // one action credited both
+ ++both["story/sub"];gate.refresh(both);assert(gate.reserve(both));
+ gate.refresh({});assert(!gate.needed());gate.refresh(both);assert(gate.needed());
  const int challenge=2,active=1;
  assert(parses("R3|1|1|0|0|0|CHALLENGE_CATCH_EASY",c));
  assert(decide(quest(5,5),c,challenge,active)==CLAIM);                 // met goal claims, never removes
@@ -57,6 +70,6 @@ int main(){
   assert(decide_story(single,c,active,completed)==kStoryPage);single.progress=0;assert(decide_story(single,c,active,completed)==kStoryNone);
   page.status=active;page.parts={{"",active,5,5}};assert(decide_story(page,c,active,completed)==kStoryNone);  // a part without an id
   assert(decide_story(page,Config{},active,completed)==kStoryNone);}
- std::puts("PASS research policy: wire config bounds, claim-before-remove, selected templates only, bonus/special/claimed tasks protected, bounded removal retries, unlisted ids forgotten, story parts before the page, branching and unticked kinds left alone");
+ std::puts("PASS research policy: unrestricted evolution goals and progress deduplication, wire config bounds, claim-before-remove, selected templates only, bonus/special/claimed tasks protected, bounded removal retries, unlisted ids forgotten, story parts before the page, branching and unticked kinds left alone");
  return 0;
 }

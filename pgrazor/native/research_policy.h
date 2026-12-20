@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
+#include <map>
 #include <set>
 #include <utility>
 #include <vector>
@@ -11,22 +12,27 @@ namespace pgr_research {
 constexpr size_t kMaxTemplates=300,kMaxTemplateBytes=96;
 // story: which story research is claimed (bit 1 Special, bit 2 Timed, bit 4 every other kind that is not
 // field research: weekly, pass and walking tasks). tasks: which tasks are completed
-// for the player (bit 1 snapshots of the buddy).
-constexpr int kStorySpecial=1,kStoryTimed=2,kStoryOther=4,kTaskSnapshot=1;
+// for the player (bit 1 snapshots, bit 2 throws, bit 4 berries, bit 8 unrestricted evolution tasks).
+constexpr int kStorySpecial=1,kStoryTimed=2,kStoryOther=4,kTaskSnapshot=1,kTaskThrow=2,kTaskBerry=4,kTaskEvolve=8;
 struct Config {bool valid=false,remove=false,claim=false,catch_encounters=false;int story=0,tasks=0;std::set<std::string> templates;};
 inline const std::string &key_of(const std::string &id){return id;}
 template<class V>inline const std::string &key_of(const std::pair<const std::string,V> &entry){return entry.first;}
 // Template ids are the game's quest template keys, e.g. CHALLENGE_CATCH_EASY_POKEMON.
 inline bool template_char(char c){return (c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_';}
-// "R3|remove|claim|catch|story|tasks|T1,T2,..." with 0/1 flags, two masks (story 0..7, tasks 0..1) and an
+// "R3|remove|claim|catch|story|tasks|T1,T2,..." with 0/1 flags, two masks (story 0..7, tasks 0..15) and an
 // optional, duplicate-free template list.
 inline bool flag(char c){return c=='0'||c=='1';}
 inline bool parse(const char *s,size_t n,Config &out){
  out=Config{};if(!s||n<13||n>kMaxTemplates*(kMaxTemplateBytes+1)+14||std::memcmp(s,"R3|",3))return false;
  if(!flag(s[3])||s[4]!='|'||!flag(s[5])||s[6]!='|'||!flag(s[7])||s[8]!='|')return false;
- if(s[9]<'0'||s[9]>'7'||s[10]!='|'||!flag(s[11])||s[12]!='|')return false;
+ if(s[9]<'0'||s[9]>'7'||s[10]!='|'||s[11]<'0'||s[11]>'9')return false;
  Config c;c.remove=s[3]=='1';c.claim=s[5]=='1';c.catch_encounters=s[7]=='1';c.story=s[9]-'0';c.tasks=s[11]-'0';
- size_t at=13;
+ size_t at=12;
+ if(s[at]!='|'){
+  if(n<14||s[11]!='1'||s[12]<'0'||s[12]>'5'||s[13]!='|')return false;
+  c.tasks=10+s[12]-'0';++at;
+ }
+ ++at;
  while(at<n){
   size_t end=at;while(end<n&&s[end]!=',')++end;
   if(end==at||end-at>kMaxTemplateBytes)return false;
@@ -38,6 +44,37 @@ inline bool parse(const char *s,size_t n,Config &out){
  c.valid=true;out=c;return true;
 }
 struct Quest {int context=0,status=0,progress=0,target=0;bool bonus=false;std::string id,templ;};
+// Unknown, unreadable and non-empty condition lists all stay manual. A task that
+// asks for a particular result (QuestEvolveIntoPokemon) is a different quest type.
+inline bool any_evolution(const std::string &type,int conditions,int progress,int target){
+ return type=="QuestEvolvePokemon"&&conditions==0&&progress>=0&&progress<target;
+}
+// A single evolution can credit several tasks. Reserve every matching goal at its
+// current progress before sending the request, even if its response is lost.
+using EvolutionGoals=std::map<std::string,int>;
+struct EvolutionGate {
+ EvolutionGoals open,attempted;
+ void refresh(EvolutionGoals goals){
+  for(auto it=attempted.begin();it!=attempted.end();){
+   if(!goals.count(it->first))it=attempted.erase(it);else ++it;
+  }
+  open=std::move(goals);
+ }
+ bool needed()const{
+  for(const auto &goal:open){
+   auto it=attempted.find(goal.first);
+   if(it==attempted.end()||goal.second>it->second)return true;
+  }
+  return false;
+ }
+ bool reserve(const EvolutionGoals &live){
+  if(open!=live||!needed())return false;
+  for(const auto &goal:open){
+   int &last=attempted[goal.first];if(goal.second>last)last=goal.second;
+  }
+  return true;
+ }
+};
 enum Action {NONE,CLAIM,REMOVE};
 // Only active field research (context == challenge) is ever touched. A met goal is claimed when
 // claiming is on and is never removed; an unmet goal is removed only when its exact template is

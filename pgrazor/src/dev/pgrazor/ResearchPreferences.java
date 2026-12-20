@@ -17,7 +17,7 @@ public final class ResearchPreferences {
     static final int MAX_TEMPLATES = 300, MAX_TEMPLATE = 96, MAX_TEXT = 160;
     private boolean claim, remove, catchEncounters;
     // Story research claimed for the player, and the tasks completed for them (a master switch and its kinds).
-    private boolean claimSpecial, claimTimed, claimOther, tasks, taskSnapshot;
+    private boolean claimSpecial, claimTimed, claimOther, tasks, taskSnapshot, taskThrow, taskBerry, taskEvolve;
     private final TreeSet<String> selected = new TreeSet<>();
     /** Catalog categories, in display order: item reward, Pokemon encounter reward, game-tagged task. */
     public static final String ITEM = "i", ENCOUNTER = "e", EVENT = "v";
@@ -58,6 +58,9 @@ public final class ResearchPreferences {
         claimOther = "true".equals(p.getProperty("researchClaimOther"));
         tasks = "true".equals(p.getProperty("researchTasks"));
         taskSnapshot = "true".equals(p.getProperty("researchTaskSnapshot"));
+        taskThrow = "true".equals(p.getProperty("researchTaskThrow"));
+        taskBerry = "true".equals(p.getProperty("researchTaskBerry"));
+        taskEvolve = "true".equals(p.getProperty("researchTaskEvolve"));
         selected.clear(); catalog.clear();
         for (String t : p.getProperty("researchSelected", "").split(",", -1))
             if (validTemplate(t) && selected.size() < MAX_TEMPLATES) selected.add(t);
@@ -79,6 +82,9 @@ public final class ResearchPreferences {
         p.setProperty("researchClaimOther", String.valueOf(claimOther));
         p.setProperty("researchTasks", String.valueOf(tasks));
         p.setProperty("researchTaskSnapshot", String.valueOf(taskSnapshot));
+        p.setProperty("researchTaskThrow", String.valueOf(taskThrow));
+        p.setProperty("researchTaskBerry", String.valueOf(taskBerry));
+        p.setProperty("researchTaskEvolve", String.valueOf(taskEvolve));
         p.setProperty("researchSelected", String.join(",", selected));
         StringBuilder out = new StringBuilder();
         for (Map.Entry<String, String[]> e : catalog.entrySet()) {
@@ -90,12 +96,12 @@ public final class ResearchPreferences {
         p.setProperty("researchCatalogFormat", "2");
     }
     /**
-     * {@code R3|remove|claim|catch|story|tasks|T1,T2,...}: story is 1 Special + 2 Timed + 4 other, tasks is 1 for
-     * snapshots (only while the master switch is on); selected templates are sent only while removal is on.
+     * {@code R3|remove|claim|catch|story|tasks|T1,T2,...}: story is 1 Special + 2 Timed + 4 other, tasks is 1 snapshots + 2 throws
+     * + 4 berries + 8 evolutions (only while the master switch is on); selected templates are sent only while removal is on.
      */
     public synchronized String config() {
         return "R3|" + (remove ? 1 : 0) + "|" + (claim ? 1 : 0) + "|" + (catchEncounters ? 1 : 0) + "|"
-            + ((claimSpecial ? 1 : 0) + (claimTimed ? 2 : 0) + (claimOther ? 4 : 0)) + "|" + (tasks && taskSnapshot ? 1 : 0) + "|"
+            + ((claimSpecial ? 1 : 0) + (claimTimed ? 2 : 0) + (claimOther ? 4 : 0)) + "|" + (tasks ? (taskSnapshot ? 1 : 0) + (taskThrow ? 2 : 0) + (taskBerry ? 4 : 0) + (taskEvolve ? 8 : 0) : 0) + "|"
             + (remove ? String.join(",", selected) : "");
     }
     public synchronized boolean claimSpecial() { return claimSpecial; }
@@ -103,11 +109,17 @@ public final class ResearchPreferences {
     public synchronized boolean claimOther() { return claimOther; }
     public synchronized boolean tasks() { return tasks; }
     public synchronized boolean taskSnapshot() { return taskSnapshot; }
+    public synchronized boolean taskThrow() { return taskThrow; }
+    public synchronized boolean taskEvolve() { return taskEvolve; }
+    public synchronized boolean taskBerry() { return taskBerry; }
     public synchronized void setClaimSpecial(boolean on) { claimSpecial = on; }
     public synchronized void setClaimTimed(boolean on) { claimTimed = on; }
     public synchronized void setClaimOther(boolean on) { claimOther = on; }
     public synchronized void setTasks(boolean on) { tasks = on; }
     public synchronized void setTaskSnapshot(boolean on) { taskSnapshot = on; }
+    public synchronized void setTaskThrow(boolean on) { taskThrow = on; }
+    public synchronized void setTaskEvolve(boolean on) { taskEvolve = on; }
+    public synchronized void setTaskBerry(boolean on) { taskBerry = on; }
 
     public synchronized boolean claim() { return claim; }
     public synchronized boolean remove() { return remove; }
