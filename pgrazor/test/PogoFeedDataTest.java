@@ -43,7 +43,7 @@ public final class PogoFeedDataTest {
             if(e.kind==PogoFeedData.Kind.POKEMON){
                 spawns++;
                 if(e.dexId==6){check(e.id.contains("18446744073709551615"),"Preserve unsigned encounter ID precision");check(e.iv==100&&e.cp==2345&&e.level==30,"Keep known stats");check(!e.expired(now)&&e.expired(now+60001),"Expiry milliseconds");}
-                if(e.dexId==2)check(!e.hasStats&&e.iv<0,"Unknown IV must not become a zero-IV claim");
+                if(e.dexId==2)check(e.expiresAt==0&&!e.hasStats&&e.iv<0,"Unknown IV must not become a zero-IV claim");
             }
         }
         check(stops==2,"CHECKPOINT and POKESTOP both render as stops");

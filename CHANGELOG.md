@@ -7,6 +7,7 @@
 - Minimal graphics keeps the normal map view distance while hiding the sky and scenery.
 - Auto-Raid reuses the saved boss lineup when ScrapedDuck confirms it is unchanged.
 - Reopening PoGoCoordinates refreshes the boss, task and reward filter choices.
+- PoGoCoordinates leaves missing despawn times unknown and drops those sightings on the next search.
 
 ## v0.3.27
 
