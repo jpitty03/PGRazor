@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.28
+
+[Full release notes](docs/releases/v0.3.28.md)
+
 ### Improvements & fixes
 
 - Minimal graphics keeps the normal map view distance while hiding the sky and scenery.
@@ -11,6 +15,10 @@
 - Live feeds keep server-supplied refresh intervals between 5 seconds and 10 minutes.
 - Shiny Sniper stops and asks you to check the game if a submitted catch has no result after three minutes.
 - Floating panels stay within reach after resizing or rotating. Use Overlay positions in Settings to reset a moved panel.
+
+### Contributors
+
+- Thanks to [@Uppala-mahesh](https://github.com/Uppala-mahesh) for Auto-Raid lineup caching ([#84](https://github.com/jpitty03/PGRazor/pull/84)), PoGoCoordinates filter and despawn fixes ([#85](https://github.com/jpitty03/PGRazor/pull/85), [#86](https://github.com/jpitty03/PGRazor/pull/86)), live feed refresh limits ([#87](https://github.com/jpitty03/PGRazor/pull/87)), the Shiny Sniper timeout ([#88](https://github.com/jpitty03/PGRazor/pull/88)) and floating panel positioning ([#90](https://github.com/jpitty03/PGRazor/pull/90)).
 
 ## v0.3.27
 
