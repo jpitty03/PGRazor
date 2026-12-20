@@ -1,5 +1,5 @@
 // Map detail, included in battery.cpp's namespace: parts of the map scene that are switched off while
-// Battery usage > Minimal graphics (the first five) or Hide the 3D world (the last) is on, and put back
+// Battery usage > Minimal graphics (the first four) or Hide the 3D world (the last) is on, and put back
 // when it goes off.
 //   buildings: every map tile's Building meshes, and the far skyline around the ground disc
 //   ground:    every map tile's other meshes (roads, water, parks, piers and their outlines); the plain
@@ -7,19 +7,17 @@
 //   sky:       the sky dome, clouds and stars
 //   effects:   particle effects in the 3D world, except a lure's (they show which lure a stop has) and
 //              the rings under map Pokemon; the world's pollen and confetti too
-//   view:      the map camera's far plane pulled in, so far stops and gyms are not drawn
 //   world:     the map camera draws nothing at all; menus stay
 // The scene was read on a live game (0.441.2): WorldMapRenderer/MapTile/<Water|Road|Pier|Park|Extra|
 // Building>[/<..Border|RoadOutlines|BuildingDepth>], and MapScene/GroundDisc/<SkydomeParent|Dense..|
 // WorldFX>. Tiles are reused as the player moves and the game may switch a renderer back on, so each
 // pass (2 s) switches the wanted ones off again. A renderer this switched off is held by a GC handle
 // and switched back on when no longer wanted; one the game destroyed meanwhile is just let go.
-struct MapConfig {bool buildings=false,ground=false,sky=false,effects=false,view=false,world=false;
- bool any()const{return buildings||ground||sky||effects||view||world;}};
-constexpr float kViewDistance=60.f;       // the game's own is 380
+struct MapConfig {bool buildings=false,ground=false,sky=false,effects=false,world=false;
+ bool any()const{return buildings||ground||sky||effects||world;}};
 constexpr uint64_t kEffectsEveryMs=6000;  // the search for particle effects walks the whole scene
 void *go_children=nullptr,*go_transform=nullptr,*go_get_layer=nullptr,*comp_object=nullptr,*comp_transform=nullptr,
-     *tr_count=nullptr,*tr_child=nullptr,*tr_up=nullptr,*cam_list=nullptr,*cam_mask_get=nullptr,*cam_mask_set=nullptr,*cam_far_get=nullptr,*cam_far_set=nullptr,
+     *tr_count=nullptr,*tr_child=nullptr,*tr_up=nullptr,*cam_list=nullptr,*cam_mask_get=nullptr,*cam_mask_set=nullptr,
      *particle_renderer=nullptr;
 bool map_bound=false;
 // The overload of name on k with exactly these parameter type names.
@@ -45,7 +43,6 @@ void bind_map(){
  comp_object=method(comp,"get_gameObject",0);comp_transform=method(comp,"get_transform",0);
  tr_count=method(tr,"get_childCount",0);tr_child=method(tr,"GetChild",1);tr_up=method(tr,"get_parent",0);
  cam_list=method(cam,"get_allCameras",0);cam_mask_get=method(cam,"get_cullingMask",0);cam_mask_set=method(cam,"set_cullingMask",1);
- cam_far_get=method(cam,"get_farClipPlane",0);cam_far_set=method(cam,"set_farClipPlane",1);
  particle_renderer=cls("UnityEngine","ParticleSystemRenderer");
  map_bound=true;
 }
@@ -138,8 +135,8 @@ bool keep_effect(void *renderer){
  }
  return false;
 }
-Knob<float> view_far;Knob<int> world_mask;
-bool map_held(){return !tiles_hidden.off.empty()||!disc_hidden.off.empty()||!effects_hidden.off.empty()||view_far.applied||world_mask.applied;}
+Knob<int> world_mask;
+bool map_held(){return !tiles_hidden.off.empty()||!disc_hidden.off.empty()||!effects_hidden.off.empty()||world_mask.applied;}
 void *main_camera(){
  Root cams(invoke(cam_list,nullptr));const uintptr_t n=length(cams.get());
  for(uintptr_t i=0;i<n;++i){void *c=element(cams.get(),i);if(c&&lower_name(c)=="main camera")return c;}
@@ -195,13 +192,11 @@ std::string map_detail(const MapConfig &c,uint64_t now){
    for(auto &e:effects_hidden.off)e.second.second=effects_hidden.pass;
   }
  }else{effects_at=0;shown+=effects_hidden.clear();}
- // The map camera.
+ // Only Hide the 3D world changes the camera. A shorter far plane cuts through the ground disc.
  bool camera_changed=false;
- if(c.view||c.world||view_far.applied||world_mask.applied){
+ if(c.world||world_mask.applied){
   Root cam(main_camera());
   if(void *o=cam.get()){
-   if(c.view)camera_changed|=view_far.on([&]{return get_float(cam_far_get,o);},[&](float v){set_float(cam_far_set,v,o);},[](float f){return f>kViewDistance?kViewDistance:f;});
-   else camera_changed|=view_far.off([&](float v){set_float(cam_far_set,v,o);});
    if(c.world)camera_changed|=world_mask.on([&]{return get_int(cam_mask_get,o);},[&](int v){set_int(cam_mask_set,v,o);},[](int){return 0;});
    else camera_changed|=world_mask.off([&](int v){set_int(cam_mask_set,v,o);});
   }
@@ -209,7 +204,7 @@ std::string map_detail(const MapConfig &c,uint64_t now){
  const int off_now=int(tiles_hidden.off.size()+disc_hidden.off.size()+effects_hidden.off.size());
  if(off_now==off_before&&!shown&&!camera_changed)return {};
  char text[160];
- std::snprintf(text,sizeof(text),"map detail: %d tile parts, %d sky and skyline parts, %d effects off; view %s; world %s",
-  int(tiles_hidden.off.size()),int(disc_hidden.off.size()),int(effects_hidden.off.size()),view_far.applied?"short":"full",world_mask.applied?"not drawn":"drawn");
+ std::snprintf(text,sizeof(text),"map detail: %d tile parts, %d sky and skyline parts, %d effects off; world %s",
+  int(tiles_hidden.off.size()),int(disc_hidden.off.size()),int(effects_hidden.off.size()),world_mask.applied?"not drawn":"drawn");
  return text;
 }

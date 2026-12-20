@@ -40,6 +40,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Gym defence** shows earned coins separately from projected returns. A successful empty roster scan shows **No Pokémon defending**. If the roster is unavailable, open **Research → Today** to refresh. Reaching 50 projected coins can skip gym activity when enabled.
 
+**Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
+
 ## Install
 
 There are two builds. Each release lists the Pokémon GO version it supports; native features are built for that exact version.

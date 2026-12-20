@@ -27,6 +27,7 @@ class AutoRaidControllerJavaTests(unittest.TestCase):
             ROOT / "src/dev/pgrazor/DailyLimits.java",
             ROOT / "src/dev/pgrazor/AutoRaid.java",
             ROOT / "src/dev/pgrazor/MultiAccount.java",
+            ROOT / "src/dev/pgrazor/TrainerTeam.java",
             ROOT / "src/dev/pgrazor/RaidRunLog.java",
             ROOT / "src/dev/pgrazor/AutoRaidPreferences.java",
             ROOT / "src/dev/pgrazor/MotionEngine.java",

@@ -6,6 +6,7 @@ import android.graphics.RectF;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.ReplacementSpan;
+import android.widget.TextView;
 
 /**
  * The settings rows of the newest release's new features. Each gets a small "NEW" chip after its
@@ -16,20 +17,34 @@ import android.text.style.ReplacementSpan;
 final class NewFeatures {
     private NewFeatures() {}
 
-    /** Row labels as the settings panel shows them; "Label: value" rows match on their label. */
-    static final String[] LABELS = {"Area spin", "Area catch", "Bulk transfer any Pokémon", "Keep research Pokemon",
-        "Auto Rocket", "PokéStop Tour"};
+    /** Settings and dialog labels, without their changing values. */
+    static final String[] LABELS = {
+        "Accounts", "Import PTC accounts (CSV)", "Set up new accounts",
+        "Multi-account", "Auto-Raid", "Auto Gym", "Unassigned accounts",
+        "World map", "Pokémon storage list", "Auto-off timer", "Highest ball", "Hide the 3D world",
+        "Research", "Auto-claim Special research", "Auto-claim Timed research",
+        "Auto-claim weekly, pass and other tasks", "Complete tasks automatically",
+        "Evolve a new catch, then transfer", "Shiny Sniper", "LivePokeMap area", "Last 7 days"
+    };
     /** What the chip adds to a label's text: a no-break space and the placeholder the chip draws over. */
     static final String MARK = " ￼";
 
     static boolean matches(CharSequence text) {
         if (text == null) return false;
         String s = plain(text.toString());
-        for (String label : LABELS) if (s.equals(label) || s.startsWith(label + ":")) return true;
+        for (String label : LABELS) if (s.equals(label) || s.startsWith(label + ":") || s.startsWith(label + " · ")) return true;
         return false;
     }
     static String plain(String text) { return text == null ? "" : text.replace(MARK, ""); }
     static boolean marked(CharSequence text) { return text != null && text.toString().contains(MARK); }
+
+    /** Dialog rows outside the settings panel and controls that refresh their own text. */
+    static CharSequence label(String text) {
+        return matches(text) ? withChip(text) : text;
+    }
+    static void setLabel(TextView view, String text) {
+        if (!text.equals(plain(view.getText().toString()))) view.setText(label(text));
+    }
 
     /** The text with the chip after it. */
     static SpannableStringBuilder withChip(CharSequence text) {

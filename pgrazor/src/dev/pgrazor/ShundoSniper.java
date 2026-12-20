@@ -246,9 +246,9 @@ public final class ShundoSniper {
             return "LivePokeMap refresh: " + ShundoPacing.LIVE_INTERVAL_LABELS[3];
         }
     }
-    private static String liveAreaLabel() {
+    private static CharSequence liveAreaLabel() {
         synchronized (LOCK) {
-            return "LivePokeMap area: " + (maxKm > 0 ? "Max distance" : ShundoPacing.liveAreaLabel(liveArea));
+            return NewFeatures.label("LivePokeMap area: " + (maxKm > 0 ? "Max distance" : ShundoPacing.liveAreaLabel(liveArea)));
         }
     }
     /** The dex numbers of a comma list, ignoring anything that isn't one (1..2000), at most MAX_SPECIES. */
@@ -436,6 +436,7 @@ public final class ShundoSniper {
     // Under LOCK: forget the spawn in progress and every timer, as a fresh start does.
     private static void resetRunLocked() {
         dark = false; readinessWait = "";
+        holding = go = heldShiny = heldBackground = false; targetSince = 0;
         target = null; teleporting = false; candidates.clear(); nextPick = nextLive = nextPogo = nextMoonani = nextShared = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
         startLat = startLon = Double.NaN; startAt = 0;
     }
@@ -590,7 +591,15 @@ public final class ShundoSniper {
                 if (!CooldownState.valid(startLat, startLon) && CooldownState.valid(lat, lon)) { startLat = lat; startLon = lon; startAt = now + START_DELAY_MS; }
                 if (teleporting) return;
                 if (target != null) {
-                    if (holding) { hold(now); return; }
+                    if (holding) {
+                        // Only time the submitted catch. Waiting for cooldown can legitimately take longer.
+                        if (go && now - targetSince > RESULT_TIMEOUT_MS) {
+                            enabled = false; resumeAt = 0; resetRunLocked(); stopWorker();
+                            status = "Stopped. Catch result unknown. Check the game before restarting.";
+                            Control.event("shundo-sniper", status);
+                        } else hold(now);
+                        return;
+                    }
                     if (now - targetSince > RESULT_TIMEOUT_MS) done(target.name + " · no answer from the game");
                     else return;
                 }

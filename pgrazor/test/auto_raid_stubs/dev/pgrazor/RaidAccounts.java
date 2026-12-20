@@ -15,6 +15,12 @@ class AccountProfiles {
 class AccountRestartActivity {
     static boolean launch(Object ignored,boolean switchAccount){throw new AssertionError("unexpected restart");}
 }
+class TrainerTeamUi {
+    static int prompts;
+    static void ask(TrainerTeam t) { prompts++; }
+    static void close() {}
+    static void notice(String message) {}
+}
 class AccountSwitcher {
     static String account="first",target="";
     static int switches;
@@ -35,6 +41,6 @@ class OtherAutomation {
     static String status(){return "";}
     static void stop(){}
 }
-class AutoGymPreferences { int maxGyms; void read(Properties p){} }
+class AutoGymPreferences { int maxGyms; void read(Properties p){maxGyms=Integer.parseInt(p.getProperty("maxGyms","0"));} }
 class AutoRocketPreferences extends AutoGymPreferences {}
 class AutoMaxPreferences extends AutoGymPreferences {}

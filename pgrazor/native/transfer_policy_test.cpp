@@ -1,5 +1,6 @@
 // Standalone Android policy test, never packaged in the APK.
 #include "transfer_policy.h"
+#include "transfer_facts.h"
 #include "pgrazor_native_api.h"
 #include <dlfcn.h>
 #include <cstdio>
@@ -14,6 +15,16 @@ int main(int argc,char **argv) {
  if(!api||api->size!=16)return 3;
  PgrTransferInput v{1,sizeof(v),0,0,0,25,63,255,0,0,0,0,nullptr};
  if(api->decide(nullptr)!=16)return 4;
+ // Reported configuration: keep rare, shiny and costume at the perfect IV threshold.
+ {auto input=v;input.protect=131;input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|100u;
+  input.attack=1;input.defense=10;input.stamina=2;
+  if(api->decide(&input)!=0)return 41;
+  input.flags=PGR_TF_FLAG_COSTUME;if(api->decide(&input)!=20)return 42;
+  input.flags=PGR_TF_FLAG_FORM_UNKNOWN;if(api->decide(&input)!=26)return 43;
+  input.protect=3;if(api->decide(&input)!=0)return 44;
+  input.flags|=PGR_TF_FLAG_SHINY;if(api->decide(&input)!=11)return 45;
+  input.flags=PGR_TF_FLAG_FORM_UNKNOWN;input.attack=input.defense=input.stamina=15;
+  if(api->decide(&input)!=9)return 46;}
  for(int a=0;a<16;++a)for(int d=0;d<16;++d)for(int s=0;s<16;++s){
   v.attack=a;v.defense=d;v.stamina=s;
   if(api->decide(&v)!=(a+d+s>=41?9:0))return 5;

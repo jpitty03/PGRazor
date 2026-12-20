@@ -20,6 +20,7 @@ void *call(const void *method,void *self,void **args,void **ex){
  if(method==&top_marker){assert(self==&service_object);return top_object;}
  if(method==&any_marker){assert(self==&service_object);return &layer_guis[*static_cast<int32_t*>(args[0])];}
  if(method==&layer_marker)return self==&state?&menu_layer:&toast_layer;
+ if(method==&opened_state&&self==&screen_object)return &opened_state;
  assert(self==&state);return method?const_cast<void*>(method):&state;
 }
 void read_field(void *self,const void *field,void *out){assert(self==&state&&field==&field_marker);*static_cast<void**>(out)=no_service?nullptr:&service_object;}
@@ -67,6 +68,9 @@ int main(){
  assert(!pgr_menu_research_toast_on_top(&state)); // Non-research toast.
  toast_classes[0].research=true;
  top_object=&screen_object;assert(!pgr_menu_research_toast_on_top(&state));
+ assert(pgr_menu_open_top_gui()==&screen_object);
+ opened_state=false;assert(!pgr_menu_open_top_gui());opened_state=true;
+ fail=true;assert(!pgr_menu_open_top_gui());fail=false;
  top_object=nullptr;assert(!pgr_menu_research_toast_on_top(&state));
  top_object=&toast_object;fail=true;assert(!pgr_menu_research_toast_on_top(&state));fail=false;
  no_service=true;assert(!pgr_menu_research_toast_on_top(&state));no_service=false;

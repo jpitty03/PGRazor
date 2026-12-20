@@ -391,8 +391,7 @@ public final class PogoFeedData {
             if (despawn <= 0 && o.has("despawn_time")) despawn = toMillisFromEpochSeconds(o.optLong("despawn_time", 0));
             if (despawn <= 0 && o.has("despawn_ts")) despawn = toMillisFromEpochSeconds(o.optLong("despawn_ts", 0));
             if (despawn <= 0 && o.has("despawn")) despawn = toMillisFromEpochSeconds(o.optLong("despawn", 0));
-            if (despawn <= 0) despawn = now + 15 * 60 * 1000L; // default 15m active window if unlisted
-            if (despawn < 0 || despawn <= now) continue; // invalid or already despawned
+            if (despawn < 0 || (despawn > 0 && despawn <= now)) continue; // zero means unknown
 
             boolean isShiny = o.optBoolean("is_shiny", o.optBoolean("shiny", false));
             String id = (isShiny ? "shiny:" : "pokemon:") + encounter;
