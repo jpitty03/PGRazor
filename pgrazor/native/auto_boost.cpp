@@ -124,7 +124,7 @@ int seconds_left(void *buff){
 
   timespec local{};clock_gettime(CLOCK_REALTIME,&local);
   int64_t wall=int64_t(local.tv_sec)*1000+local.tv_nsec/1000000;
-  if(now<wall-86400000||now>wall+86400000)now=wall;
+  if(now<wall-kDayMs||now>wall+kDayMs)now=wall;
   return remaining_seconds(end,now);
  }catch(const Failure&){}
  return -1;
@@ -162,6 +162,25 @@ Root open_screen(){
  }
  return {};
 }
+// AOD stays open during activities where collection scans are paused.
+void dashboard_bag(){
+ auto tr=transport();
+ if(!tr||!tr->emit||!h(H_VGP_M_TOTAL_ITEMS)||!h(H_VGP_M_MAX_ITEMS))return;
+ Root player=resolve(cls("Niantic.Holoholo","IPlayerService"));
+ if(!player)return;
+ int total=unbox<int32_t>(invoke(h(H_VGP_M_TOTAL_ITEMS),st.items.get()));
+ int maximum=unbox<int32_t>(invoke(h(H_VGP_M_MAX_ITEMS),player.get()));
+ if(total<0||maximum<=0)return;
+ std::string value=std::to_string(total)+"|"+std::to_string(maximum);
+ for(int id=1;id<=3;++id){
+  void *args[]={&id};
+  int count=unbox<int32_t>(call(st.items.get(),"GetItemCount",1,args));
+  if(count<0)return;
+  value+="|"+std::to_string(count);
+ }
+ PgrRuntimeTransportString fields[]={{"manager-bag",11},{value.c_str(),uint32_t(value.size())}};
+ tr->emit(19,nullptr,0,fields,2);
+}
 int stock(const Boost &b){int id=b.item;void *a[]={&id};const int n=unbox<int32_t>(call(st.items.get(),"GetItemCount",1,a));return n>0?n:0;}
 constexpr uint64_t kConfirmMs=8000,kConfirmPollMs=300;
 // Opens the item's screen (as tapping it in the bag); confirm() presses its Use once it is open.
@@ -195,6 +214,7 @@ void tick(const Config &c,uint64_t now,bool on_map){
  int left[4]{},incense=-1,current=0;
  int counts[4]={-1,-1,-1,-1};
  if(c.dashboard){
+  if(on_map)try{dashboard_bag();}catch(const Failure&){}
   current=unbox<int32_t>(call(st.buffs_service.get(),"get_ActiveIncense"));
   if(!st.incense.item)st.incense.item=literal(cls("Holoholo.Rpc","Item"),st.incense.item_field);
   if(on_map)try{

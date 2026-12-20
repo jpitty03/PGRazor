@@ -86,6 +86,7 @@ final class AodBoosts {
         if(pending==i)return "Starting…";
         if(end[i]>now)return "Active";
         if(end[i]<0&&now-seen[i]<120000)return "Active · Time unknown";
+        if(i==3&&!onMap&&now<freshUntil)return "Waiting for map";
         if(count[i]<0)return "Checking inventory…";
         if(now>=freshUntil||!usable[i])return "Last known · Refreshing";
         if(end[i]>0)return "Checking…";

@@ -445,10 +445,10 @@ int today_cards(void *k,std::string &timers){
   if(!label||!alive(label.get()))continue;
   std::string s=text(call(label.get(),"get_text"));
   if(s.empty())continue;
-  if(s=="Earned Today")earned=int(labels.size());
-  else if(s=="Pokémon in Gyms")gyms=int(labels.size());
+  if(s=="Earned Today"||s=="Coins earned today"||s=="PokéCoins earned today")earned=int(labels.size());
+  else if(s=="Pokémon in Gyms"||s=="Defending Pokémon")gyms=int(labels.size());
   else if(s=="PokéCoins")coins=int(labels.size());
-  else if(s.size()>14||s.find_first_not_of("0123456789:")!=std::string::npos)continue;
+  else if(!today_value_label(s))continue;
   labels.push_back({s,{int(i)}});
  }
  if(gyms<0&&(earned<0||coins<0))return -1;
@@ -474,7 +474,7 @@ void observe_today(int64_t now){
  if(!md)return;
  // In passive mode, only look for visible Today cards on a scheduled read.
  const bool passive=config[0]=='D';
- if(passive&&now<next_bag&&now<today.next&&!today.request)return;
+ if(passive&&now<next_bag&&now<today.next&&!today.request&&today.next-now>60000)return;
  if(session.active){
   if(now<next_bag&&!today.request)return;
  }else if(!pgr_scene_claim())return;
@@ -488,7 +488,7 @@ void observe_today(int64_t now){
  std::string timers;
  int amount=direct?data.coins:-1;
  if(direct)timers=data.timers;
- else if(!passive||now>=next_bag)try{
+ else if(!passive||now>=next_bag||today.next-now<=60000)try{
   void *k=source?cls_or_null("TMPro","TMP_Text"):cls_or_null("UnityEngine.UI","Text");
   if(!session.active&&k)amount=today_cards(k,timers);
  }catch(const Failure&){}

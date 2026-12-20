@@ -80,6 +80,14 @@ Settings setters capture a snapshot under `Control`'s state lock and submit it t
 
 The map view owns projection, gestures, routes and selection. `MapTileSource` owns the bounded worker, viewport generation, retries and UI delivery; `MapTileCache` owns memory/disk bounds and tile validation. `MapPoiLayer` receives projection and snapshot interfaces and owns markers, hit testing and detail-dialog refresh. Closing the map closes both sources and suppresses stale callbacks. Tile cache code has no `Control` dependency.
 
+## Action and the always-on display
+
+`AutomationManager` edits the Action preset. `SpinCooldownController` separates it from ordinary Autopilot. `SpinCooldownCoordinator` owns the active task, per-cycle retries and handoff after cancellation. Managed Auto-Raid checks its deadline during scanning and waits for the controller to stop before another task starts.
+
+`Control` completes the Smart Catch wire format with a ball cap, reserves or travel budget before native parsing. `ScreenBlankOverlay` reads session state. `AodBoosts` requires a recent inventory and map sample for a manual request. `DefenderGoal` keeps account-day earnings separate from roster freshness.
+
+`test_control_java.py` covers scanner transitions and map visibility settings. `test_smart_catch_preferences_java.py` checks shared configuration fields. `test_spin_cooldown_java.py` runs dashboard and defender fixtures. `test_auto_raid_controller_java.py` exercises search deadlines and cancellation.
+
 ## Verification map
 
 `python -B tools/check.py` is the device-free gate used by CI.

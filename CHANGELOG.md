@@ -5,17 +5,9 @@
 ### New features
 
 - **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too.
-- **AMOLED** follows device brightness. Detailed view shows Auto Gym wins, the gym target and defenders placed.
-- **Action** opens Automation Manager. Balanced sessions can run activities before the rolling spin limit. Autopilot retains its own settings.
-
-- **Always-on display** shows trainer XP gains, a route line and a recent movement trail. Tap the map for a detour or select a Pokémon to inspect or catch it.
-
-- **PokéStop Spin Manager** adds a start/stop badge, paired pause/resume controls and a configurable nearby walk. The default limit is 1,200 spins per rolling day. Repeated range errors can produce a correctable estimate.
-  - **Ball reserves** pause spinning while Autopilot catches Pokémon with surplus balls. Catching can continue during refills.
-  - **Selected gym battles** use saved Auto Gym settings for one gym on the AOD map. AutoWalk resumes after normal completion.
-
-- **Session stats Reset & Backup** (Settings > Session stats, Accounts & Backup): Added a **Reset** action on the Last hour card to measure gains from a chosen moment without erasing the rolling history (with a **Rolling** toggle to return to the rolling 1-hour view), persists `SessionStats` rolling history every 1 minute when updated, and includes rolling `SessionStats` history in **Export / import settings** so 24-hour spin and encounter counts survive reinstalls.
-- **Matte black screen (AMOLED)** (Display & Performance > Matte black screen (AMOLED)): Optional Always-On-Display-style pure-black blackout mode with an optional draggable icon-only button on the game screen. Displays the current time, day/date, live current-session stats measured since activating the matte black screen (`XP`, stardust, catches, PokéStops, `km`, elapsed time), and a **Return to game** button while lowering native 3D render load to reduce heat while charging.
+- **Automation Manager** lets you save a routine and start it with one tap on Action. Set activity triggers, breaks, ball reserves, refill rules and automatic boosts.
+- **Always-on display** shows session gains, catch history, gym progress, completed cycles and session totals for each activity. The item bag refreshes independently and labels delayed readings. Pause or skip tasks, use boosts or open the interactive map without leaving the dashboard.
+- **Session stats** can be reset for a fresh measurement while retaining rolling history. Settings backups include spin and encounter history.
 - **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
 - **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
 - **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
@@ -28,6 +20,7 @@
 
 ### Improvements & fixes
 
+- Area Catch resumes group attempts when Shiny Scanner is off and filters allow it. Auto-Raid can skip an unsuccessful search after the configured retries.
 - Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
 - **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.
 - Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.

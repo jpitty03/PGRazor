@@ -20,6 +20,14 @@ public final class ControlSpinCooldownTest {
     }
 
     public static void main(String[] args) throws Exception {
+        long before=android.os.SystemClock.now;
+        Control.event("manager-bag","810|850|3|4|5");
+        android.os.SystemClock.now+=15000;
+        Control.event("manager-bag","-1|0|0|0|0");
+        check(Control.stockAgeSeconds()==15&&Control.managerStock().equals("810|850|3|4|5"),"retain delayed inventory");
+        android.os.SystemClock.now=before;
+        Control.event("manager-bag","811|850|3|4|6");
+        check(Control.stockAgeSeconds()==0&&Control.managerStock().equals("811|850|3|4|6"),"refresh without navigation");
         Control.configureQuickSummary(true);
         Control.setQuickSummaryReady(true, "Ready");
         Control.setItemReady(true, "Ready");
@@ -40,10 +48,17 @@ public final class ControlSpinCooldownTest {
         check(Control.radiusSpin()&&!Control.spinArmed(),"editing Action does not start or change Catch & Collect");
         String manualConfig=Control.smartCatchConfig();
         SpinCooldownController.beginManager();
-        check(Control.smartCatchConfig().startsWith("11;1;")&&(Control.vgpOptions()&1)!=0,
+        check(Control.smartCatchConfig().startsWith("12;1;")&&(Control.vgpOptions()&1)!=0,
                 "Area Catch enables the automatic catch queue without a tap");
         check(Control.backgroundActive()&&!Control.autopilotOn(),"Action owns background walking independently");
         check(!Control.radiusSpin()&&Control.areaCatch()==50,"session-specific area actions");
+        check(Control.smartCatchConfig().split(";",-1).length==21,"Area Catch includes the v12 max-ball field");
+        plan.shinyScanner=true;plan.shinyMode=3;
+        SpinCooldownController.saveDraft(plan);
+        check(Control.areaCatch()==0&&Control.smartCatchConfig().split(";",-1)[16].equals("1"),"Shiny-only uses filtered catches");
+        plan.shinyScanner=false;plan.areaRadius=50;
+        SpinCooldownController.saveDraft(plan);
+        check(Control.areaCatch()==50&&Control.smartCatchConfig().split(";",-1)[16].equals("0"),"Area Catch resumes after scanner");
         String[] tap=Control.catchChanceConfig().split("[|]");
         check(tap[6].equals("1")&&tap[8].equals("1")&&tap[11].equals("50"),"Action enables 50 m map taps");
         SpinCooldownCoordinator.walkingOnly=true;
@@ -55,7 +70,7 @@ public final class ControlSpinCooldownTest {
         SessionStats.history.record(System.currentTimeMillis(),reading(1000.0));
         SessionStats.ver++;
         SpinCooldownController.saveDraft(plan);
-        check(Control.radiusSpin()&&(Control.vgpOptions()&3)==3&&Control.smartCatchConfig().startsWith("11;1;"),
+        check(Control.radiusSpin()&&(Control.vgpOptions()&3)==3&&Control.smartCatchConfig().startsWith("12;1;"),
                 "area switches enable both queues during dedicated walking without Autopilot");
         plan.areaRadius=0;
         SpinCooldownController.saveDraft(plan);
@@ -180,17 +195,17 @@ public final class ControlSpinCooldownTest {
         Control.setVgpEnabled(false);
         check(SpinCooldownCoordinator.stopCalled, "coordinator notified on VGP disable");
 
-        // Screen blank (AMOLED blackout): optional, activates dark render scale in B2, and clears on disable/background.
+        // Screen blank (AMOLED blackout): optional, activates dark render scale in B3, and clears on disable/background.
         String original=Control.batteryConfig();
         Control.setPowerMode(3);
         check(Control.powerName().equals("Minimal"),"default clock label");
         Control.setPowerMode(2);
         check(Control.powerName().equals("Detailed"),"map label");
         Control.setPowerMode(1);
-        check(Control.batteryConfig().equals("B2|1|1|1|0|0"),"Ultra Low 3D");
+        check(Control.batteryConfig().equals("B3|1|1|1|0|0"),"Ultra Low 3D");
         for(int mode:new int[]{2,3}){
             Control.setPowerMode(mode);
-            check(Control.screenBlankActive()&&Control.batteryConfig().equals("B2|1|1|1|1|1"),"dashboard mode");
+            check(Control.screenBlankActive()&&Control.batteryConfig().equals("B3|1|1|1|1|0"),"dashboard mode");
             Control.setScreenBlankActive(false);
             check(Control.powerMode()==0&&Control.batteryConfig().equals(original),"return restores graphics");
         }
@@ -202,9 +217,9 @@ public final class ControlSpinCooldownTest {
         Control.setScreenBlankEnabled(true);
         check(Control.screenBlankOverlayVisible(), "overlay button visible when both master and overlay switches on");
         Control.setScreenBlankActive(true);
-        check(Control.screenBlankActive() && Control.batteryConfig().endsWith("|1"), "screen blank active sets B2 blackScreen=1");
+        check(Control.screenBlankActive() && Control.batteryConfig().endsWith("|1|0"), "AOD keeps dark rendering with a visible map layer");
         Control.setScreenBlankEnabled(false);
-        check(!Control.screenBlankActive() && Control.batteryConfig().endsWith("|0"), "disabling screen blank clears active state and B2 flag");
+        check(!Control.screenBlankActive() && Control.batteryConfig().endsWith("|0"), "disabling screen blank clears active state and B3 flag");
         Control.setScreenBlankEnabled(true);
         Control.setScreenBlankActive(true);
         Control.suspendForBackground();

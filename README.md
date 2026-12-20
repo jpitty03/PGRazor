@@ -18,10 +18,27 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:**
 - In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
-- **Unreleased** — Open **Automation → Action**. Choose Balanced Automation to run eligible activities while catching and spinning. Spin Priority waits for the rolling limit, which defaults to 1,200 spins. Stop Action to restore your normal settings.
-  - **Ball reserves** — Enable **Prioritise catching Pokémon when the item bag is full**. Spinning pauses until each ball type reaches its reserve. Zero allows all balls of that type to be used. Catching can continue above the reserves while spins refill the bag.
-  - **Selected gym battles** — Tap a gym on the **AOD map** and choose **Auto Gym** to use the saved radius, travel, defender and feeding settings for that gym only. Active raid bosses are excluded. Normal completion resumes a suspended AutoWalk. Manual movement cancels automatic resumption. **Walk to gym** only changes your destination.
-- **Unreleased** — Open **Display & Performance → Extreme Power Saving** to see session stats and trainer XP. Minimal shows the clock. Detailed adds the map, live gym results and defenders placed. Both follow your device brightness. Tap a location to walk there, then choose **Resume AutoWalk** to continue your route. Tap a Pokémon to inspect available level and IV details, catch it or choose **Catch & keep** to skip automatic transfer for that catch.
+
+### Automation Manager and always-on display (unreleased)
+
+**Set up once. Tap Action to run. Follow the session on AOD.** Open **Automation → Action**, select a preset and turn on **Show Action button on the map**. Tap the label to edit the plan. Tap the icon to start, pause or resume. Autopilot keeps its own switch.
+
+1. **Choose the work.** Add walks, Routes, Rocket battles, gyms, raids, Max Battles or gifts. Order tasks by priority and set per-cycle, session or daily limits where available.
+2. **Choose when to run.** Select **On Start** or wait for the rolling spin limit (1,200 by default). Use ANY or ALL for conditions like catch count, time, distance and inventory state. Preview the plan before starting. Estimates exclude trigger waits.
+3. **Choose when to stop.** Start with one cycle. For repeating sessions set total cycles and the session time limit to zero. Add breaks as needed. Cooldowns, eligibility and stock limits still apply.
+4. **Monitor progress.** Open **Display & Performance → Extreme Power Saving**. Minimal shows session gains and controls. Detailed adds the map, movement trail and gym progress. Tap a gym for a selected battle or a Pokémon to inspect it. Tap the catch total to review session catches.
+
+| When this happens | What you can configure |
+| --- | --- |
+| Item bag fills | Prioritize catching with surplus balls and pause spins. Reserve Poké, Great and Ultra Balls separately. |
+| Balls reach reserve or run out | Walk to refill when there is bag space. End the refill walk when usable balls return. Cleanup follows existing transfer rules. |
+| A raid search stalls | Set a search timeout, retries and delay. With zero retries a failed search yields to the next eligible task. An expired timer waits for scanning to resume during travel, cooldown or a raid. |
+| A boost is due | Schedule Lucky Eggs, Star Pieces and regular Incense independently. Set an interval in minutes, minimum stock and optional walking requirement. Zero minutes disables that schedule. |
+| You want a boost immediately | Use **Item bag → Use now** on AOD for those three items or Daily Adventure Incense. Availability requires fresh inventory and map readings. AOD uses reduced rendering in place of hiding the 3D world. |
+
+**Area Catch** starts a group attempt within 50 m of one selected Pokémon. Shiny Scanner switches to individual checks. Species, shiny-only and background filters can also require individual checks. Area Spin is independent.
+
+**Gym defence** shows earned coins separately from projected returns. A successful empty roster scan shows **No Pokémon defending**. If the roster is unavailable, open **Research → Today** to refresh. Reaching 50 projected coins can skip gym activity when enabled.
 
 ## Install
 

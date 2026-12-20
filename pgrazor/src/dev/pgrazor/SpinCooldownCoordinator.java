@@ -25,9 +25,19 @@ public final class SpinCooldownCoordinator {
 
     private static int skipped;
     private static int pastCompleted,pastSkipped;
+    // Scheduler quotas can be exhausted without a success (e.g. no more POIs).
+    private static final int[] sessionRuns=new int[7], cycleRuns=new int[7];
+    private static void recordRun(int i){
+        sessionRuns[i]++;
+        cycleRuns[i]++;
+        done[i]++;
+    }
+    static String cycleProgress(SpinCooldownPreferences p){
+        return cycle+" / "+(p.cycles==0?"∞":p.cycles)+" · "+(cycle-1+(finished?1:0))+" completed";
+    }
     static int completedCount(){
         int total=pastCompleted;
-        for(int count:done)total+=count;
+        for(int count:sessionRuns)total+=count;
         return total;
     }
     static int skippedCount(){return pastSkipped+Integer.bitCount(skipped);}
@@ -100,10 +110,13 @@ public final class SpinCooldownCoordinator {
     static long elapsed(){return sessionStart==0?0:Math.max(0,SystemClock.elapsedRealtime()-sessionStart);}
     static String details(){
         SpinCooldownPreferences p=SpinCooldownController.preferences();
-        StringBuilder b=new StringBuilder("Cycle "+cycle+" / "+(p.cycles==0?"∞":p.cycles)+" · "+elapsed()/60000+" min");
+        StringBuilder b=new StringBuilder("Cycle "+cycleProgress(p)+" · "+elapsed()/60000+" min");
         for(int k:p.order)if((p.travelActivityMask()&k)!=0){
             int i=Integer.numberOfTrailingZeros(k);
-            b.append("\n").append(kindLabel(k)).append("  ").append(done[i]).append("/").append(p.limits[i]);
+            boolean perSession=(p.sessionMask&k)!=0;
+            b.append("\n").append(kindLabel(k)).append("  ");
+            if(perSession)b.append(sessionRuns[i]).append("/").append(p.limits[i]).append(" session · ").append(cycleRuns[i]).append(" this cycle");
+            else b.append(cycleRuns[i]).append("/").append(p.limits[i]).append(" · ").append(sessionRuns[i]).append(" total");
             if((skipped&k)!=0)b.append(" · skipped");
             else if(activeKind==k)b.append(" · active");
             else if(done[i]<p.limits[i]&&(readyMask&k)==0)b.append(" · waiting for trigger");
@@ -117,6 +130,8 @@ public final class SpinCooldownCoordinator {
         skipped|=k;lastSkip=kindLabel(k)+" (manual)";stopOwned(false);
     }
     private static void resetTiming(){
+        java.util.Arrays.fill(sessionRuns,0);
+        java.util.Arrays.fill(cycleRuns,0);
         pastCompleted=pastSkipped=0;budget.reset();walkRemaining=0;closeGifts();awaiting=false;sessionStart=cycleStart=0;baseline=null;readyMask=127;lastSkip="";
         java.util.Arrays.fill(attempts,0);
     }
@@ -215,6 +230,7 @@ public final class SpinCooldownCoordinator {
     private static final java.util.HashSet<String> visited=new java.util.HashSet<>();
     static org.json.JSONObject checkpoint() throws org.json.JSONException {
         return new org.json.JSONObject().put("raidStarts",raidStarts).put("cycle",cycle).put("done",new org.json.JSONArray(done))
+            .put("sessionRuns",new org.json.JSONArray(sessionRuns)).put("cycleRuns",new org.json.JSONArray(cycleRuns))
             .put("pastCompleted",pastCompleted).put("pastSkipped",pastSkipped).put("lastSkip",lastSkip)
             .put("walkMs",budget.walk).put("otherMs",budget.other).put("finished",finished).put("skipped",skipped).put("defendersPlaced",defendersPlaced).put("last",lastDone).put("parked",parked);
     }
@@ -225,7 +241,11 @@ public final class SpinCooldownCoordinator {
         skipped=state.optInt("skipped",0);
         defendersPlaced=state.optInt("defendersPlaced",0);
         raidStarts=state.optInt("raidStarts");cycle=state.getInt("cycle");lastDone=state.getString("last");parked=state.getBoolean("parked");
-        for(int i=0;i<done.length;i++)done[i]=state.getJSONArray("done").getInt(i);
+        for(int i=0;i<done.length;i++){
+            done[i]=state.getJSONArray("done").getInt(i);
+            sessionRuns[i]=state.has("sessionRuns")?state.getJSONArray("sessionRuns").getInt(i):done[i];
+            cycleRuns[i]=state.has("cycleRuns")?state.getJSONArray("cycleRuns").getInt(i):done[i];
+        }
         lastPrefKey=SpinCooldownController.preferences().key();
     }
     static boolean atRest(){return waiting&&parked&&activeKind==NONE&&!paused;}
@@ -312,7 +332,7 @@ public final class SpinCooldownCoordinator {
             !preparingRoutes&&!preparingNearbyWalk&&!otherAutomationRunning(NONE)&&AutoGym.tryMaintain(prefs.defenderGoal,nowMono))return;
         if(walkingGifts&&!GiftBatchSettings.running()){
             walkingGifts=false;
-            if(success(64)){done[6]++;lastDone="Send & Open Gifts";note(lastDone);}
+            if(success(64)){recordRun(6);lastDone="Send & Open Gifts";note(lastDone);}
             else setBackoffLocked(64,nowMono+BACKOFF_EMPTY_MS);
         }
         if(activeKind==ACT_WALK&&!parking&&Control.engine.walking&&prefs.gifts&&prefs.mode>=0&&!walkingGifts&&
@@ -334,7 +354,8 @@ public final class SpinCooldownCoordinator {
             if(parking){parked=success(kind);parking=false;}
             else if(!stoppingOwned&&success(kind)){
                 int i=Integer.numberOfTrailingZeros(kind);
-                lastDone=kindLabel(kind)+" "+(++done[i])+"/"+prefs.limits[i];note(lastDone);
+                recordRun(i);
+                lastDone=kindLabel(kind)+" "+done[i]+"/"+prefs.limits[i];note(lastDone);
             }else if(!stoppingOwned)setBackoffLocked(kind,nowMono+BACKOFF_EMPTY_MS);
             if(kind==ACT_RAID&&(prefs.sessionMask&ACT_RAID)!=0&&raidStarts>=prefs.limits[0]&&done[0]<prefs.limits[0])skipped|=ACT_RAID;
             activeKind=NONE;ownWalkToken=0;existingUserWalk=stoppingOwned=false;
@@ -419,13 +440,13 @@ public final class SpinCooldownCoordinator {
         if(next==SpinCooldownPreferences.REPEAT){
             restUntil=nowMono+prefs.restMs(cycle);
             cycleStart=restUntil;baseline=SessionStats.snapshotLatest();java.util.Arrays.fill(attempts,0);
-            pastCompleted=completedCount();pastSkipped=skippedCount();
+            java.util.Arrays.fill(cycleRuns,0);
+            pastSkipped=skippedCount();
             cycle++;
             skipped=0;
             budgetId++;visited.clear();defendersPlaced=0;
             for(int i=0;i<done.length;i++){
                 if((prefs.sessionMask&(1<<i))==0)done[i]=0;
-                else pastCompleted-=done[i];
             }
             return;
         }
@@ -542,6 +563,9 @@ public final class SpinCooldownCoordinator {
             stopOwned(true);
             return;
         }
+        // AutoRaid enforces its own phase-aware deadline. A stopped search follows
+        // the normal failed-unit retry path after the controller acknowledges stop.
+        if(activeKind==ACT_RAID)return;
         String status = currentActivityStatus(activeKind);
         if (stoppingOwned) return;
         if (!isInitialScanStatus(status) || Control.engine.walking) {
@@ -611,7 +635,7 @@ public final class SpinCooldownCoordinator {
         snapshotAndClearWalkIfNeeded();
         try {
             if(kind==64)GiftBatchSettings.start(GiftBatchSettings.fullBagDefault(),GiftBatchSettings.pinPostcardsDefault());
-            else if (kind == ACT_RAID) { AutoRaidPreferences p=AutoRaid.preferences(); p.maxRaids=1; AutoRaid.start(p,false);raidStarts++; }
+            else if (kind == ACT_RAID) { AutoRaidPreferences p=AutoRaid.preferences(); p.maxRaids=1; AutoRaid.start(p,false,Math.max(1,prefs.rules[0][10]));raidStarts++; }
             else if (kind == ACT_ROCKET) { AutoRocketPreferences p=AutoRocket.preferences(); p.maxBattles=1; AutoRocket.start(p,false); }
             else if (kind == ACT_MAX) { AutoMaxPreferences p=AutoMax.preferences(); p.maxBattles=1; AutoMax.start(p,false); }
             else if (kind == ACT_GYM) { AutoGymPreferences p=AutoGym.preferences(); p.maxGyms=1; AutoGym.start(p,false); }

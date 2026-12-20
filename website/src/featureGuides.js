@@ -253,9 +253,26 @@ export const featureGuides = [
       'Premium rules take priority over candy rules. Empty selected stock falls back to available regular balls or skips the berry; Master Balls are never used.',
       'Turn off Autopilot status to hide the label under the button; it still appears while Autopilot is paused, for example by a cooldown.',
       'Catching, transfer, and protection rules follow your existing settings, and ratings do not guarantee a catch.',
-      'Unreleased: Open Automation > Action. Choose Balanced Automation to run eligible activities while catching and spinning. Spin Priority waits for the rolling limit, which defaults to 1,200 spins. Stop Action to restore your normal settings.',
-      'Unreleased: In PokéStop Spin Manager, enable Prioritise catching Pokémon when the item bag is full. Spinning pauses until each ball type reaches its reserve. Zero allows all balls of that type to be used. Catching can continue above the reserves while spins refill the bag.',
-      'Unreleased: For a PokéStop Spin Manager gym detour, tap a gym on the AOD map and choose Auto Gym to use the saved radius, travel, defender and feeding settings for that gym only. Active raid bosses are excluded. Normal completion resumes a suspended AutoWalk. Manual movement cancels automatic resumption. Walk to gym only changes your destination.',
+    ],
+  },
+  {
+    id: 'automation-manager',
+    title: 'Automation Manager and always-on display (unreleased)',
+    category: 'Automation',
+    summary: 'Save a routine, start it with one tap and follow its progress on the always-on display.',
+    where: 'Automation > Action and Display & Performance > Extreme Power Saving.',
+    steps: [
+      'Choose a preset and enable Show Action button on the map. The label opens your plan. The icon starts, pauses or resumes it.',
+      'Choose activities and order them by priority. Combine triggers with ANY or ALL. Preview the sequence to check counts and estimated duration.',
+      'Start with one cycle. Set total cycles and stop minutes to zero for continuous scheduling. You can add a 15-minute break every 15 cycles, for example.',
+      'Set ball reserves. When the bag fills, prioritize catching. When usable balls run out, walk to refill. End that walk when stock recovers.',
+      'For Lucky Eggs, Star Pieces and regular Incense, set an interval and a reserve for each. Choose Only while walking if desired. Zero minutes disables that schedule.',
+      'Open Minimal for session gains or Detailed for the map. Pause, skip or stop from the dashboard. Tap Use now for an available boost, including Daily Adventure Incense.',
+    ],
+    notes: [
+      'Autopilot is independent. Area Catch attempts a group within 50 m of the selected Pokémon. Shiny Scanner and restrictive catch filters use individual checks.',
+      'Daily caps, cooldowns and inventory limits still apply. Auto-Raid can skip an unsuccessful search after its retries. An active raid can outlast the search timer.',
+      'Select a gym on the map for a single Auto Gym visit. Gym defence separates earned coins from projected returns. Open Research > Today if the roster is unavailable.',
     ],
   },
   {
@@ -642,7 +659,7 @@ export const featureGuides = [
       'Each battery option returns to the game’s own setting when you switch it off.',
       'The three battery options are independent; combine them for the largest saving.',
       'The clock follows your spoofed location, not your phone’s time zone.',
-      'Unreleased: Open Display & Performance > Extreme Power Saving to see session stats and trainer XP. Minimal shows the clock. Detailed adds the map, live gym results and defenders placed. Both follow your device brightness. Tap a location to walk there, then choose Resume AutoWalk to continue your route. Tap a Pokémon to inspect available level and IV details, catch it or choose Catch & keep to skip automatic transfer for that catch.',
+      'Unreleased: Open Display & Performance > Extreme Power Saving to see session stats and trainer XP. Minimal shows the clock, session gains and automation controls. Detailed adds the map, live gym results and defenders placed. Both follow your device brightness. Tap a location to walk there, then choose Resume AutoWalk to continue your route. Tap a Pokémon to inspect available level and IV details, catch it or choose Catch & keep to skip automatic transfer for that catch.',
     ],
   },
   {
