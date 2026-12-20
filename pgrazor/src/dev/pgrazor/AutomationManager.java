@@ -283,12 +283,11 @@ final class AutomationManager implements Runnable {
             flag(bg,"Catch Pokémon",(p.lanes&1)!=0,v->{p.lanes=v?p.lanes|1:p.lanes&~1;p.catchPokemon=v;if(!v)p.areaRadius=0;});
             flag(bg,"Shiny Scanner",p.shinyScanner,v->{
                 p.shinyScanner=v;
-                if(v)ShinyScanner.requestNotifications(a);
+                if(v){p.areaRadius=0;ShinyScanner.requestNotifications(a);}
             });
             if(p.shinyScanner){
-                label(bg,"Checks nearby wild Pokémon only while walking with catching active.");
-                button(bg,"Configure Shiny Scanner · "+ShinyScanner.MODES[p.shinyMode-1],
-                    ()->ShinyScanner.show(a,this::changed));
+                label(bg,"Area Catch is disabled while Shiny Scanner is on.");
+                button(bg,"Configure Shiny Scanner",()->ShinyScanner.show(a));
             }
             flag(bg,"Spin PokéStops",(p.lanes&2)!=0,v->{p.lanes=v?p.lanes|2:p.lanes&~2;if(!v)p.areaSpin=false;});
             value(bg,"Catches per travel cycle · 0 unlimited",p.catches,v->p.catches=v);
@@ -296,7 +295,7 @@ final class AutomationManager implements Runnable {
         }else button(bg,"Configure Autopilot",()->SmartCatchSettings.show(a));
         flag(bg,"Area Catch · 50 m",p.areaRadius>0,v->{
             p.areaRadius=v?50:0;
-            if(v){p.lanes|=1;p.catchPokemon=true;}
+            if(v){p.lanes|=1;p.catchPokemon=true;p.shinyScanner=false;}
         });
         label(bg,"Automatically taps one nearby Pokémon and catches others within 50 m of it.");
         check(bg,"Area Spin",p.areaSpin).setOnCheckedChangeListener((b,v)->{p.areaSpin=v;if(v)p.lanes|=2;save();});

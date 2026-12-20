@@ -52,6 +52,7 @@ struct MapTapSession {
 std::list<MapTapSession> map_taps;
 int64_t map_last_tap_ms=0;
 int64_t map_transfer_next_ms=0,map_transfer_progress_ms=0,map_lease_lost_ms=0;
+int area_budget_caught=0,area_budget_throws=0;
 // A waiting tap owns nothing yet, so VGP+ keeps running until the tap is started.
 bool map_tap_active(){for(const auto& s:map_taps)if(!s.ended&&s.phase!=MapTapWaiting)return true;return false;}
 // A catch that still needs the game's map, not only the transfer hand-off.
@@ -198,6 +199,7 @@ bool map_poll(MapTapSession& s,uint64_t tid,int64_t now){
         s.phase=MapTapCapture;return true;
     }
     map_event(s,"catch-result","Confirmed capture response; "+std::to_string(now-s.tap_ms)+" ms after the tap",status);
+    if(status==1&&s.actionRadius>0)++area_budget_caught;
     if(status==1&&response){live_catch_record(response.get(),s.target.get());catch_reward(response.get(),s.target.get());}
     if(status==1||status==3){
         // The game removes a wild spawn itself. A lure spawn stays standing after a map catch and
@@ -259,6 +261,7 @@ bool map_advance(MapTapSession& s,uint64_t tid,const MapTapPermission& p,bool vg
         map_cooldown("Map tap berry");map_event(s,"berry","Applying selected berry",p.config.berry);return false;
     }
     s.uncertain=true;s.promise_ms=now;s.phase=MapTapCapture;++s.attempts;s.ball=value.item;
+    if(s.actionRadius>0)++area_budget_throws;
     if(!s.shrink_ms)map_hide(s,now);  // it had popped back out after breaking free
     s.promise=a.capture(s.target.get(),value);require(bool(s.promise),"Capture returned no promise; not retried");
     // Its own name: "Ball throw" is a hand throw, which Java counts only while an encounter screen of a

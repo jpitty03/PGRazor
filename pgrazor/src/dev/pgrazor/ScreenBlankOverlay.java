@@ -371,19 +371,27 @@ final class ScreenBlankOverlay {
         divide(bag);
         for(int i=0;i<4;i++)addBoost(bag,i);
         LinearLayout shiny=section(center,"Shiny hunting",10,128);
+        LinearLayout shinyHeader=(LinearLayout)((LinearLayout)shiny.getParent()).getChildAt(0);
+        TextView shinyCatchesBtn=new TextView(activity);
+        shinyCatchesBtn.setText("Catches ›");
+        shinyCatchesBtn.setTextColor(MINT);
+        size(shinyCatchesBtn,12);
+        shinyCatchesBtn.setGravity(Gravity.CENTER);
+        shinyCatchesBtn.setPadding(dp(10),dp(4),dp(10),dp(4));
+        shinyCatchesBtn.setBackground(Theme.shape(activity,0xff101514,0xff202927,10));
+        shinyCatchesBtn.setContentDescription("Open shiny catches");
+        shinyCatchesBtn.setOnClickListener(v->showCatchHistory(root,true));
+        LinearLayout.LayoutParams btnLp=new LinearLayout.LayoutParams(-2,dp(28));
+        btnLp.rightMargin=dp(10);
+        shinyHeader.addView(shinyCatchesBtn,shinyHeader.getChildCount()-1,btnLp);
         String[] stats={"Scanner","Pokémon checked","Shinies found","Shinies caught","Shinies fled",
                         "Encounters · 24h","Last shiny","Last shiny IV"};
         for(int i=0;i<stats.length;i++)shinyStats[i]=statRow(shiny,stats[i],i==0||i==2?MINT:WHITE,false,i==0?0:gap);
         shinyStats[0].setLines(2);
         shinyStats[0].setEllipsize(android.text.TextUtils.TruncateAt.END);
         ((View)shinyStats[3].getParent()).setOnClickListener(v->showCatchHistory(root,true));
-        Button shinyHistory=new Button(activity);
-        shinyHistory.setText("Shiny catches ›");
-        shinyHistory.setAllCaps(false);
-        shinyHistory.setTextColor(MINT);
-        shinyHistory.setBackground(Theme.shape(activity,0xff101514,0xff202927,12));
-        shinyHistory.setOnClickListener(v->showCatchHistory(root,true));
-        shiny.addView(shinyHistory,new LinearLayout.LayoutParams(-1,dp(44)));
+        TextView shinyNote=line(shiny,11,SOFT,6);
+        shinyNote.setText("Area Catch is disabled while Shiny Scanner is on.");
         LinearLayout gyms=section(center,"Gym defence",10,64);
         defenderCount=statRow(gyms,"Defending",MINT,false,gap);
         defenderCoins=statRow(gyms,"Coins earned today",WHITE,false,gap);
@@ -806,7 +814,7 @@ final class ScreenBlankOverlay {
             if(AutoRaid.running())summary+="\n"+AutoRaid.status();
             if(!AutoGym.lastScan.isEmpty())summary+="\n"+AutoGym.lastScan;
             if(!AutoGym.defenderScan.isEmpty())summary+="\n"+AutoGym.defenderScan;
-            summary+="\nArea Catch · "+(Control.areaCatch()==0?"Off":Control.areaCatch()+" m")+
+            summary+="\nArea Catch · "+(Control.areaCatch()==0?(ShinyScanner.enabled()||SpinCooldownController.scanMode()>0?"Off (Shiny Scanner on)":"Off"):Control.areaCatch()+" m")+
                      "    Area Spin · "+(Control.radiusSpin()?"On":"Off");
         }
         textIfChanged(managerInfo,summary);

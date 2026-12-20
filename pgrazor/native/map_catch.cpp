@@ -292,6 +292,11 @@ bool pgr_map_walk_area(uint64_t tid,double lat,double lon,int radius,int capacit
 }
 bool pgr_map_tap_queued(){return map_tap_count()!=0;}
 bool pgr_map_auto_throw_active(){return map_tap_active();}
+void pgr_map_walk_area_take_counts(int* caught,int* throws){
+    if(caught)*caught=area_budget_caught;
+    if(throws)*throws=area_budget_throws;
+    area_budget_caught=area_budget_throws=0;
+}
 // Explicit AOD selection. Only called on the Unity owner thread with a live map object.
 extern "C" int pgr_map_requested_catch(void* target,int action,uint64_t tid){
     if(!target||busy||!boot_ready||tid!=owner||tid!=uint64_t(gettid())||!map_gate)return 0;

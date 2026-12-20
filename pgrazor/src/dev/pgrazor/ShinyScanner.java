@@ -330,30 +330,14 @@ public final class ShinyScanner {
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
-        description.setText("Checks wild Pokémon within 80 m for shinies. Each check uses one encounter.");
+        description.setText("Checks wild Pokémon within 80 m for shinies. Each check uses one encounter. Area Catch is disabled while Shiny Scanner is on.");
         body.addView(description);
         final TextView status = new TextView(ui); body.addView(status);
         final CheckBox on = new CheckBox(ui); on.setText("Scan for shinies"); body.addView(on);
-        on.setText("Scan outside Automation Manager");
-        if(changed!=null)on.setVisibility(android.view.View.GONE);
-        if(changed!=null||SpinCooldownController.draft().shinyScanner){
-            final Button mode=button(body);
-            mode.setText("Walk & catch · "+MODES[SpinCooldownController.draft().shinyMode-1]);
-            mode.setOnClickListener(v->choose(activity,"Walk & catch mode",MODES,i->{
-                SpinCooldownPreferences plan=SpinCooldownController.draft();
-                plan.shinyMode=i+1;
-                SpinCooldownController.saveDraft(plan);
-                if(changed!=null)changed.run();
-                mode.setText("Walk & catch · "+MODES[i]);
-            }));
-        }
         final CheckBox notifyBox = new CheckBox(ui); notifyBox.setText("Phone notification"); body.addView(notifyBox);
         final CheckBox stopBox = new CheckBox(ui); stopBox.setText("Stop walking when found"); body.addView(stopBox);
         final CheckBox holdBox = new CheckBox(ui); holdBox.setText("Hold it (pause checks until caught or dismissed)"); body.addView(holdBox);
         final Button speed = button(body), species = button(body), limit = button(body);
-        TextView note = new TextView(ui);
-        note.setText("During managed walks, Normal keeps the usual catch order. Priority puts detected shinies first. Shiny only skips ordinary Pokémon. Scans pause during battles, breaks and stops.");
-        body.addView(note);
 
         final boolean[] refreshing = {false};
         final Runnable update = () -> {

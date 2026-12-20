@@ -16,6 +16,7 @@ extern "C" int pgr_vd_ball_counts(void*,uint64_t,uint64_t,int32_t*) __attribute_
 #include "smart_catch.h"
 extern bool pgr_map_walk_area(uint64_t,double,double,int,int,const int*) __attribute__((weak));
 extern bool pgr_map_tap_queued() __attribute__((weak));
+extern void pgr_map_walk_area_take_counts(int*,int*) __attribute__((weak));
 #include "smart_catch_binding.h"
 
 #include <atomic>
@@ -1086,14 +1087,22 @@ bool tickScan(const PgrVgpControllerTick *in, PgrVgpControllerOut *o, uint64_t n
   bool mapBatch=false;
   // One automatic map tap owns the group. Do not race it with individual catches.
   // Keep the filtered worker for rules the map tap controller cannot apply.
+  int areaDc=0,areaDt=0;
+  if(catchLane&&pgr_map_walk_area_take_counts)pgr_map_walk_area_take_counts(&areaDc,&areaDt);
   if(catchLane&&!catchBlock&&bagPriority.area_m>0&&pgr_map_walk_area){
     PgrSmartSettings rules{};
     pgr_smart_parse_settings(laneConfig.data(),laneConfig.size(),&rules);
-    if(rules.enabled&&!rules.catch_count&&!rules.shiny_only&&!rules.background_only&&
-       !rules.catch_limit&&!rules.throw_limit){
+    if(rules.budget_id){
+      if(rules.budget_id!=budgetId){budgetId=rules.budget_id;budgetCaught=budgetThrows=0;}
+      else{budgetCaught+=areaDc;budgetThrows+=areaDt;}
+    }
+    if(rules.enabled&&!rules.catch_count&&!rules.shiny_only&&!rules.background_only){
+      int cap=capacity-stored;
+      if(rules.budget_id&&rules.catch_limit)cap=std::min(cap,std::max(0,rules.catch_limit-budgetCaught));
+      if(rules.budget_id&&rules.throw_limit)cap=std::min(cap,std::max(0,rules.throw_limit-budgetThrows));
       canCatch=false;
-      if(!anyCatchActive()&&!xfer.active&&remaining(in->lease_ms))
-        mapBatch=pgr_map_walk_area(owner,in->lat,in->lon,bagPriority.area_m,capacity-stored,rules.reserve);
+      if(cap>0&&!anyCatchActive()&&!xfer.active&&remaining(in->lease_ms))
+        mapBatch=pgr_map_walk_area(owner,in->lat,in->lon,bagPriority.area_m,cap,rules.reserve);
     }
   }
   const bool canSpin = !mapBatch && spinLane && (in->mask & 2) && totalItems < maxItems && pgr_bag_priority::spin_allowed();

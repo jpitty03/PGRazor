@@ -964,7 +964,7 @@ public final class Control {
     /** Area catch radii in metres; 0 is off. Tapping a Pokémon also catches every Pokémon within it (needs Catch on map). */
     public static final int[] AREA_CATCH_RADII={0,15,30,50};
     private static volatile int areaCatch;
-    public static int areaCatch(){if(SpinCooldownController.scanMode()==3)return 0;return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused?SpinCooldownController.preferences().areaRadius:areaCatch;}
+    public static int areaCatch(){if(ShinyScanner.enabled()||SpinCooldownController.scanMode()>0)return 0;return SpinCooldownController.managing()&&!SpinCooldownCoordinator.paused?SpinCooldownController.preferences().areaRadius:areaCatch;}
     static int validAreaCatch(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
     public static void setAreaCatch(int m){areaCatch=validAreaCatch(m);saveSettings();event("area-catch",areaCatch+" m");}
     /** Area spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */

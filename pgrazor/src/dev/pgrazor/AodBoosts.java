@@ -12,7 +12,7 @@ final class AodBoosts {
     private final long[] end=new long[4];
     private long freshUntil,deadline,serial;
     private int pending=-1,failed=-1;
-    private boolean incenseBusy;
+    private boolean incenseBusy,onMap;
 
     synchronized void reset(){
         java.util.Arrays.fill(end,0);
@@ -20,7 +20,7 @@ final class AodBoosts {
         java.util.Arrays.fill(seen,0);
         java.util.Arrays.fill(missing,false);
         java.util.Arrays.fill(usable,false);
-        incenseBusy=false;
+        incenseBusy=onMap=false;
         freshUntil=deadline=0;
         pending=failed=-1;
     }
@@ -32,9 +32,10 @@ final class AodBoosts {
             for(int i=0;i<fields.length;i++)values[i]=Integer.parseInt(fields[i]);
         }catch(NumberFormatException invalid){return;}
         boolean onMap=fields.length==9||values[9]==1;
+        this.onMap=onMap;
         for(int i=0;i<4;i++){
             int stock=values[2*i],seconds=values[2*i+1];
-            usable[i]=onMap&&stock>=0&&seconds==0;
+            usable[i]=stock>=0&&seconds==0;
             if(stock>=0)count[i]=stock;
             if(seconds< -1)continue;
             // One empty poll can occur while switching scenes. A different active
@@ -62,7 +63,7 @@ final class AodBoosts {
     }
     synchronized boolean available(int i,long now){
         expire(now);
-        return now<freshUntil&&usable[i]&&pending<0&&count[i]>0&&end[i]==0&&(i<2||!incenseBusy);
+        return now<freshUntil&&onMap&&usable[i]&&pending<0&&count[i]>0&&end[i]==0&&(i<2||!incenseBusy);
     }
     synchronized boolean request(int i,long now){
         if(!available(i,now))return false;
@@ -90,8 +91,9 @@ final class AodBoosts {
         if(end[i]>0)return "Checking…";
         if(failed==i)return "Start unconfirmed";
         if(i>=2&&incenseBusy)return "Other incense active";
-        if(i==3)return count[i]>0?"Available today":"Unavailable today";
-        return count[i]==0?"Unavailable":"Ready";
+        if(i==3)return count[i]>0?(onMap?"Available today":"Available today · Waiting for map"):"Unavailable today";
+        if(count[i]==0)return "Unavailable";
+        return onMap?"Ready":"Ready · Waiting for map";
     }
     synchronized String name(int i,long now){
         String name=NAMES[i];

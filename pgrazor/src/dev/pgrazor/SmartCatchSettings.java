@@ -48,7 +48,7 @@ public final class SmartCatchSettings {
         if(SpinCooldownController.managing()){
             SpinCooldownPreferences p=SpinCooldownController.preferences();
             return (Control.screenBlankActive()||(p.defenderGoal>0||p.autoGym&&p.skipGymAtCoinCap)&&!SpinCooldownCoordinator.paused?"P4|":"P3|")+(p.bag?1:0)+"|"+p.reserve[0]+"|"+p.reserve[1]+"|"+p.reserve[2]+"|"+p.responses+
-                "|"+(SpinCooldownCoordinator.paused||p.scanMode()==3?0:p.areaRadius);
+                "|"+(SpinCooldownCoordinator.paused||ShinyScanner.enabled()||p.scanMode()>0?0:p.areaRadius);
         }
         if(Control.screenBlankActive()){
             if(!bagPriority)return "D2|0|0|0|0|0";
