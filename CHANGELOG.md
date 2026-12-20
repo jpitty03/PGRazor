@@ -10,6 +10,7 @@
 - PoGoCoordinates leaves missing despawn times unknown and drops those sightings on the next search.
 - Live feeds keep server-supplied refresh intervals between 5 seconds and 10 minutes.
 - Shiny Sniper stops and asks you to check the game if a submitted catch has no result after three minutes.
+- Floating panels stay within reach after resizing or rotating. Use Overlay positions in Settings to reset a moved panel.
 
 ## v0.3.27
 
