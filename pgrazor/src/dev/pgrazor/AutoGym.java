@@ -66,6 +66,8 @@ public final class AutoGym {
     private static MotionEngine.RouteSnapshot interruptedWalk;
     private static boolean resumePending;
     static boolean selectedActive(){synchronized(LOCK){return (expected>=0||!targetId.isEmpty())&&(running||stopping||resumePending);}}
+    // Only manager-owned defender maintenance, not a manually selected gym.
+    static boolean maintenanceActive(){synchronized(LOCK){return expected>=0&&(running||stopping||resumePending);}}
     private static int defeated,deployed,completedRounds=-1;
     public static AutoGymPreferences preferences(){synchronized(LOCK){return preferences.copy();}}
     public static void configure(AutoGymPreferences value){

@@ -343,13 +343,17 @@ public final class SpinCooldownCoordinator {
             if(sessionStart!=0||finished||held||paused||activeKind!=NONE||preparingRoutes||preparingNearbyWalk)reset();
             return;
         }
+        boolean maintaining=AutoGym.maintenanceActive();
         budget.sample(nowMono,prefs.walkPriority()&&!paused&&!resting()&&!manualJoystick&&
             Control.foregroundActive()&&Control.automationReady()&&Cooldown.remaining()==0,
-            held||activeKind!=NONE||preparingRoutes||preparingNearbyWalk);
+            held||activeKind!=NONE||preparingRoutes||preparingNearbyWalk||maintaining);
         if(sessionStart==0){synchronized(SpinCooldownCoordinator.class){history.clear();}note("Started");sessionStart=cycleStart=nowMono;baseline=SessionStats.snapshotLatest();}
         if(paused)return;
-        if(prefs.stopMinutes>0&&elapsed()>=prefs.stopMinutes*60000L&&activeKind==NONE){if(SpinCooldownController.managing())Control.stopAction();else Control.setVgpEnabled(false);return;}
+        if(prefs.stopMinutes>0&&elapsed()>=prefs.stopMinutes*60000L&&activeKind==NONE&&!maintaining){if(SpinCooldownController.managing())Control.stopAction();else Control.setVgpEnabled(false);return;}
         if(manualJoystick&&held){pause();return;}
+        // AutoGym owns movement during the temporary defender detour. Its return path
+        // rebinds the scheduled/background route; do not mistake the detour for manual movement.
+        if(maintaining)return;
         if(!prefs.key().equals(lastPrefKey)){
             clearBackoffsLocked();lastPrefKey=prefs.key(); parked=false;
         }

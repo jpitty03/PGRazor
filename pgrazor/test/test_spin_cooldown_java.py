@@ -34,6 +34,28 @@ class SpinCooldownJavaTests(unittest.TestCase):
             subprocess.run([str(runtime), '-ea', '-cp', directory, 'dev.pgrazor.DefenderGoalTest'],
                            check=True, timeout=15)
 
+    def test_coordinator_waits_and_maintenance_handoff(self):
+        """Compile the real scheduler against deterministic game-service boundaries."""
+        compiler, runtime = java_tools()
+        stub_root = ROOT / 'test/spin_coordinator_stubs'
+        stubs = sorted(stub_root.rglob('*.java'))
+        self.assertTrue(stubs)
+        with tempfile.TemporaryDirectory(prefix='pgrazor-coordinator-') as directory:
+            real = [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in (
+                'SpinCooldownCoordinator', 'SpinCooldownPreferences', 'SpinCooldownState',
+                'SessionStatsHistory', 'VgpTriggerPreferences', 'DefenderGoal',
+            )]
+            compiled = subprocess.run([
+                str(compiler), '-encoding', 'UTF-8', '-d', directory,
+                *map(str, stubs), *map(str, real),
+                str(ROOT / 'test/SpinCooldownCoordinatorTest.java'),
+            ], capture_output=True, text=True, timeout=30)
+            self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            ran = subprocess.run([str(runtime), '-ea', '-cp', directory, 'dev.pgrazor.SpinCooldownCoordinatorTest'],
+                                 capture_output=True, text=True, timeout=15)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn('Coordinator integration:', ran.stdout)
+
 
 if __name__ == '__main__':
     unittest.main()
