@@ -87,17 +87,17 @@ public final class ResearchSettings {
         claimHelp.setText("Claims field research once its goal is met. Pokémon encounter rewards wait in the game's research view for you to catch.");
         body.addView(claimHelp);
 
-        CheckBox claimSpecial = new CheckBox(ui); claimSpecial.setText("Auto-claim Special research");
+        CheckBox claimSpecial = new CheckBox(ui); claimSpecial.setText(NewFeatures.label("Auto-claim Special research"));
         claimSpecial.setChecked(preferences.claimSpecial()); body.addView(claimSpecial);
-        CheckBox claimTimed = new CheckBox(ui); claimTimed.setText("Auto-claim Timed research");
+        CheckBox claimTimed = new CheckBox(ui); claimTimed.setText(NewFeatures.label("Auto-claim Timed research"));
         claimTimed.setChecked(preferences.claimTimed()); body.addView(claimTimed);
-        CheckBox claimOther = new CheckBox(ui); claimOther.setText("Auto-claim weekly, pass and other tasks");
+        CheckBox claimOther = new CheckBox(ui); claimOther.setText(NewFeatures.label("Auto-claim weekly, pass and other tasks"));
         claimOther.setChecked(preferences.claimOther()); body.addView(claimOther);
         TextView storyHelp = new TextView(ui);
         storyHelp.setText("Claims finished tasks and pages. Research with a reward choice stays manual.");
         body.addView(storyHelp);
 
-        CheckBox doTasks = new CheckBox(ui); doTasks.setText("Complete tasks automatically");
+        CheckBox doTasks = new CheckBox(ui); doTasks.setText(NewFeatures.label("Complete tasks automatically"));
         doTasks.setChecked(preferences.tasks()); body.addView(doTasks);
         LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
         CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (buddy or wild)");
@@ -106,7 +106,7 @@ public final class ResearchSettings {
         taskThrow.setChecked(preferences.taskThrow()); kinds.addView(taskThrow);
         CheckBox taskBerry = new CheckBox(ui); taskBerry.setText("Berries (Autopilot feeds one)");
         taskBerry.setChecked(preferences.taskBerry()); kinds.addView(taskBerry);
-        CheckBox taskEvolve = new CheckBox(ui); taskEvolve.setText("Evolve a new catch, then transfer");
+        CheckBox taskEvolve = new CheckBox(ui); taskEvolve.setText(NewFeatures.label("Evolve a new catch, then transfer"));
         taskEvolve.setChecked(preferences.taskEvolve()); kinds.addView(taskEvolve);
         TextView evolveHelp = new TextView(ui);
         evolveHelp.setText("For tasks that accept any Pok\u00e9mon. Uses one new catch eligible for Auto Transfer and spends up to 25 candy per evolution. Requires Auto Transfer. Keep rules still apply.");

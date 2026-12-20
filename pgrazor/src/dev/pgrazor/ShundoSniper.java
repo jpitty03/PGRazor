@@ -246,9 +246,9 @@ public final class ShundoSniper {
             return "LivePokeMap refresh: " + ShundoPacing.LIVE_INTERVAL_LABELS[3];
         }
     }
-    private static String liveAreaLabel() {
+    private static CharSequence liveAreaLabel() {
         synchronized (LOCK) {
-            return "LivePokeMap area: " + (maxKm > 0 ? "Max distance" : ShundoPacing.liveAreaLabel(liveArea));
+            return NewFeatures.label("LivePokeMap area: " + (maxKm > 0 ? "Max distance" : ShundoPacing.liveAreaLabel(liveArea)));
         }
     }
     /** The dex numbers of a comma list, ignoring anything that isn't one (1..2000), at most MAX_SPECIES. */

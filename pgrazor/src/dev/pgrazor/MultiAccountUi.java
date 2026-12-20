@@ -37,7 +37,7 @@ final class MultiAccountUi {
         body.addView(panel, panelLp);
 
         LinearLayout head = new LinearLayout(c); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
-        TextView title = new TextView(c); title.setText("Multi-account"); title.setTextSize(16); title.setTypeface(Theme.medium());
+        TextView title = new TextView(c); title.setText(NewFeatures.label("Multi-account")); title.setTextSize(16); title.setTypeface(Theme.medium());
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
         toggle = new Switch(c); toggle.setContentDescription("Multi-account"); toggle.setChecked(MultiAccount.switchedOn(kind));
         head.addView(toggle);
@@ -83,7 +83,7 @@ final class MultiAccountUi {
         SettingsUi.enabled(toggle, !locked);
         SettingsUi.enabled(choices, on && !locked);
         if (team != null) {
-            team.setText("Unassigned accounts · " + MultiAccount.teamMode(kind).label);
+            NewFeatures.setLabel(team, "Unassigned accounts · " + MultiAccount.teamMode(kind).label);
             SettingsUi.enabled(team, on && !locked);
         }
     }

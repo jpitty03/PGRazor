@@ -2,44 +2,39 @@
 
 ## Unreleased
 
+## v0.3.27
+
+[Full release notes](docs/releases/v0.3.27.md)
+
 ### New features
 
-- **Auto-Raid and Auto Gym** check your team before starting. For multi-account runs, choose a team for unassigned trainers, ask each time, or skip them.
-
-- **Import PTC accounts** (Switch account): pick a CSV file with a `username,password` header and each Pokémon Trainer Club account is added and signed in for you, one after another, then the game returns to the account you started on. Logins are kept encrypted on the device. Tick **Set up new accounts** and accounts that have never played are taken through the game's first steps too.
-- **Multi-account automation:** Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies can run on several saved accounts in turn, then switch back to the first. Needs Sync location; waits for or skips an account's cooldown.
-- **Lures on the map** (World map): PokéStops with a lure get a ring in the lure's colour. Tap one to see which lure it is.
-- **Shiny sparkles in storage:** shiny Pokémon show sparkles behind them in the storage list while storage IVs are on, in place of the game's small shiny mark. Where a location background is drawn in a cell, the game's small background badge is hidden too.
-- **Autopilot auto-off timer** (Autopilot): switches Autopilot off 15 minutes to 4 hours after you turn it on.
-- **Hide the 3D world** (Display & Performance > Battery usage): stops drawing the map and everything on it, leaving only menus, for unattended runs.
-- **Special and Timed research** can claim finished Special, Timed, weekly and pass tasks and pages. Auto-catch keeps their reward Pokémon, and you still choose branching rewards yourself.
-- **Complete tasks automatically** supports buddy and wild snapshots, including snapshots before Autopilot throws. For open field and story tasks, Autopilot can feed a berry, raise the throw rating or add a curveball.
-- **Evolve a new catch, then transfer** uses one eligible catch at a time for research that accepts any Pokémon. Requires Auto Transfer, respects keep rules and spends at most 25 candy per evolution.
-- **Highest ball** (Autopilot): caps the ball Autopilot moves up to when your standard ball runs out or by catch chance, so it doesn't spend Ultra Balls you're saving. The shiny, IV and legendary Ultra Ball rules still apply.
+- **Multi-account runs** let Auto-Raid, Auto Gym, Auto Rocket, Auto Max and EZ Button Dailies cycle through saved accounts and return to the first. Enable Sync location and choose whether to wait for cooldowns or skip accounts.
+- **Team selection** happens before Auto-Raid and Auto Gym start. For trainers without a team, pick one, ask each time or skip them.
+- **PTC import** adds accounts from a CSV with a `username,password` header under Switch account. Optional setup guides new accounts through their first steps.
+- **Research** can claim Special, Timed, weekly and pass rewards. You still choose branching rewards.
+- **Complete tasks automatically** handles buddy and wild snapshots. Autopilot can use berries, adjust throw ratings and add curveballs for research.
+- **Evolve a new catch, then transfer** works for tasks that accept any Pokémon. It requires Auto Transfer, respects keep rules and spends at most 25 candy per evolution.
+- **Autopilot** adds a 15-minute to 4-hour timer and a Highest ball limit. Your shiny, IV and legendary Ultra Ball rules still take priority.
+- **World map** marks lured PokéStops with coloured rings. Tap a stop to see its lure.
+- **Shiny Pokémon** sparkle in storage when storage IVs are on.
+- **Hide the 3D world** keeps menus available while the map is hidden.
 
 ### Improvements & fixes
 
-- Low graphics quality is now **Minimal graphics** and also hides map buildings, roads, water, the sky and effects (lure effects stay), with a shorter view distance.
-- **Skip cutscenes** taps through the professor's dialogue and pauses the level-up timer while research notifications cover the screen.
-- Automations now try to dismiss startup news, weekly challenge prompts and the raid lobby courtesy reminder. Group selection stays manual.
-- **Auto Transfer** now checks for costume forms and clones even when game data is unavailable. With Keep costume enabled, it also keeps catches whose form it cannot verify.
-- Global settings now shares saved GPX routes too: every account sees one list, and an account's own routes are moved into it.
-- Auto-Raid and Auto Max close the XP screen after a battle even with Skip cutscenes off.
-- **Shiny Sniper:** new **LivePokeMap area** option reads only the regions you tick instead of the whole world, for a much smaller request. A max distance is meant to narrow the read the same way (not yet confirmed). The LivePokeMap options gray out while that feed is off.
-- **Shiny Sniper:** no longer labelled Experimental. The dialog has less text, and Sign in / Sign out is a small button in the top right corner so it is not pressed by mistake.
-- Manual gym disc spins now count toward the cooldown.
-- Cooldown history shows the caught Pokémon on throw rows, and its buttons fit on small screens.
-- Session stats has a Last 7 days card next to Last hour and Last 24 hours.
-- Auto-Raid joins a lobby with up to 15 s of cooldown left, and leaves it if the battle would start before the cooldown ends.
-- Evolve before transferring works about twice as fast and no longer keeps catches when it falls behind: a full queue transfers them without evolving, opening a menu no longer drops the queue, and a long session no longer stops it. Evolutions are no longer kept when catches add candy during them.
-- Log export saves the whole run, not just its newest 1 MB segment.
-- Settings export and import now include the research task list, so imported research picks show up without seeing each task again.
-- Daily Incense: the Daily Incense Session starts today's incense itself, and both it and EZ Button Dailies walk exactly the time left on the incense, to the second.
-- **Send & Open Gifts:** checks several friends at once and no longer pauses after a friend it skips.
-- **Skip cutscenes:** the friend level-up screen should no longer flash on screen while it is being closed (not yet confirmed on a live level-up).
-
-
-- Thanks to [@sadiesilverhand](https://github.com/sadiesilverhand) for the Auto-Raid cooldown timing ([#112](https://github.com/jpitty03/PGRazor/pull/112)).
+- Multi-account Auto-Raid pauses if it can’t confirm an encounter’s outcome.
+- Keep costume covers clones and holds catches for review when costume status is unknown.
+- Shiny Sniper lets you select multiple LivePokeMap regions.
+- Session stats adds a seven-day view. Global settings shares GPX routes across accounts.
+- Manual gym spins count toward cooldown. Cooldown history shows catches.
+- Research notifications pause the level-up timer. Automations try to dismiss startup news, weekly prompts and raid reminders.
+- Minimal graphics hides more scenery. Lure effects stay visible.
+- Evolve before transferring keeps its queue when menus open. Gift checks run in parallel.
+- Auto-Raid can join a lobby with up to 15 seconds of cooldown left and leaves if the battle would start too early.
+- Auto-Raid and Auto Max close the XP screen even with Skip cutscenes off.
+- Daily Incense Session starts the incense automatically. EZ Button Dailies also uses the remaining incense time.
+- Skip cutscenes advances the professor’s dialogue. Weekly group selection stays manual.
+- Settings backups include research picks. Log exports cover the full run.
+- Thanks to [@sadiesilverhand](https://github.com/sadiesilverhand) for Auto-Raid cooldown timing ([#112](https://github.com/jpitty03/PGRazor/pull/112)).
 
 ## v0.3.26
 

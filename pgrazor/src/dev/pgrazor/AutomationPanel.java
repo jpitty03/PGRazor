@@ -161,7 +161,7 @@ public final class AutomationPanel {
         }
         row.addView(tile, new LinearLayout.LayoutParams(Theme.dp(ui, 36), Theme.dp(ui, 36)));
         LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL); texts.setPadding(Theme.dp(ui, 8), 0, 0, 0);
-        TextView title = new TextView(ui); title.setText(NewFeatures.matches(name) ? NewFeatures.withChip(name) : name); title.setTextSize(14); title.setTypeface(Theme.medium()); title.setMaxLines(2); texts.addView(title);
+        TextView title = new TextView(ui); title.setText(NewFeatures.label(name)); title.setTextSize(14); title.setTypeface(Theme.medium()); title.setMaxLines(2); texts.addView(title);
         TextView line = new TextView(ui); line.setText(running ? "Running" : "Needs spoofing"); line.setTextSize(11); line.setMaxLines(1);
         line.setEllipsize(android.text.TextUtils.TruncateAt.END); line.setVisibility(running || off ? View.VISIBLE : View.GONE); texts.addView(line);
         row.setContentDescription(name + ". " + about);
