@@ -44,11 +44,11 @@ public final class Theme {
     static boolean acrylic() { return Control.acrylicUi(); }
     static boolean lightAcrylic() { return acrylic() && !dark(); }
     /** Page backdrop behind cards (settings page, full-screen dialogs, feeds). */
-    static int bg()      { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0x66191919 : dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return lightAcrylic() ? 0x33999999 : acrylic() && dark() ? 0x66191919 : dark() ? 0xff0d131a : 0xfff3f6f9; }
     /** Cards, floating dialogs, menus, floating pills. */
-    static int surface() { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0xb5222222 : dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return lightAcrylic() ? 0x66999999 : acrylic() && dark() ? 0xb5222222 : dark() ? 0xff121a23 : 0xffffffff; }
     /** Fields, buttons and the second surface step. */
-    static int raised()  { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0x88383838 : dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return lightAcrylic() ? 0x55999999 : acrylic() && dark() ? 0x88383838 : dark() ? 0xff19222d : 0xfff7fafc; }
     /** Hairline borders on cards, fields and pills, dividers and the title rule. */
     static int border()  { return lightAcrylic() ? 0x335e5e5e : acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
     /** Primary text. */

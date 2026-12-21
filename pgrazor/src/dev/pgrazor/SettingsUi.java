@@ -180,7 +180,8 @@ final class SettingsUi {
     static Drawable cardBackground(Context context) { return shape(context, surface(), RADIUS_CARD, border()); }
     static Drawable fieldBackground(Context context) { return shape(context, raised(), RADIUS_FIELD, border()); }
     static Drawable rowBackground(Context context) { return ripple(shape(context, raised(), RADIUS_CONTROL, border())); }
-    static Drawable pillBackground(Context context) { return shape(context, surface(), RADIUS_FIELD, border()); }
+    static int statusSurface() { return Theme.lightAcrylic() ? 0xbb999999 : Theme.acrylic() ? 0xdd222222 : surface(); }
+    static Drawable pillBackground(Context context) { return shape(context, statusSurface(), RADIUS_FIELD, border()); }
     static Drawable pressable(Context context) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, null); }
     static Drawable accentPill(Context context) { return rounded(context, accentSoft(), 8); }
     static Drawable ripple(Drawable content) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, null); }

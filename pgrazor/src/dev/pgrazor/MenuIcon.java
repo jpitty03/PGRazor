@@ -42,7 +42,7 @@ final class MenuIcon extends View {
         super.onDraw(canvas);
         float scale = Math.min(getWidth(), getHeight()) / 24f; canvas.save(); canvas.scale(scale, scale);
         paint.setColor(disabled ? Theme.muted() : accent ? Theme.accent() : Theme.ink());
-        if (Theme.acrylic()) paint.setShadowLayer(0.8f, 0, 0, Color.BLACK);
+        paint.clearShadowLayer();
         paint.setStrokeCap(Paint.Cap.ROUND); paint.setStrokeJoin(Paint.Join.ROUND);
         switch (kind) {
             case ROUTES: {

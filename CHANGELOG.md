@@ -4,7 +4,8 @@
 
 ### Improvements & fixes
 
-- **Light Acrylic UI:** Menus, dialogs, cards and controls now use transparent backgrounds with a subtle grey outline, matching the supplied reference.
+- **Light Acrylic UI:** Menus, dialogs, cards and controls use neutral translucent surfaces with a subtle grey outline over the Acrylic blur.
+- **Quick Access and status overlays:** Removed the icon glow and gave the automation, cooldown, Autopilot, gym feeder, Shiny Sniper and local clock windows a stronger tint in both Acrylic themes.
 - **Acrylic UI:** Optional translucent surfaces and background blur now follow the selected theme across dialogs, feeds, overlays, and the quick menu. The quick menu also supports a compact icon-only layout.
 
 ### New features
