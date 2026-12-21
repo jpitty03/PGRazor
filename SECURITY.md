@@ -24,7 +24,7 @@ Before sharing logs or screenshots, remove all personal data, account credential
 
 ## Safe Use Guidance for Users
 
-- Only install the APK from the official [Releases](https://github.com/jpitty03/PGRazor/releases) page, and verify the published **SHA-256 checksum** before installing (see Discord to see how).
+- Only install the APK from the official [Releases](https://github.com/jpitty03/PGRazor/releases) page, and verify the published SHA-256 checksum before installing [as per online methods](https://stackoverflow.com/questions/51372652/how-to-verify-the-signing-certificate-on-an-apk-matches-the-sha256-fingerprint).
 - Do not install builds shared through unofficial channels. Modified copies could contain malware, and cannot be vouched for by the team.
 - Use your own account for any feed sign-in, and never share session tokens, exported settings you have modified, or logs that may contain personal information.
 - Treat Pokémon GO account safety as your own risk, and consider using an account you can afford to lose.
