@@ -150,10 +150,11 @@ public final class Theme {
         static final int BUTTON_DP = 44;
         /** Space between rail buttons. */
         static final int GAP_DP = 8;
-        /** Distance from the screen edge. */
-        static final int EDGE_DP = 12;
-        /** Top of the left rail (under the R launcher) and of the right rail (under the cooldown pill). */
-        static final int LEFT_TOP_DP = 160, RIGHT_TOP_DP = 232;
+        /** The line that ties the buttons to the R button. */
+        static final int SPINE_DP = 6;
+        /** Fold animation: time of one button, delay between buttons, and the size of a folded button. */
+        static final int OPEN_MS = 300, OPEN_STEP_MS = 32, FOLD_MS = 210, FOLD_STEP_MS = 20, MENU_FADE_MS = 120;
+        static final float FOLD_SCALE = .35f;
         /** Size of the icon inside a rail button and inside a menu row. */
         static final int ICON_DP = 20, ROW_ICON_DP = 16, ROW_ICON_BOX_DP = 30;
         /** Icon stroke in 24-unit icon space. */
