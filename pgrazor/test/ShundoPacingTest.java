@@ -6,6 +6,7 @@ public final class ShundoPacingTest {
     }
 
     public static void main(String[] args) {
+        walking();
         check(ShundoPacing.waitReason(true,true,true,true,true).isEmpty(), "healthy search is unchanged");
         check(ShundoPacing.waitReason(true,true,true,false,false).contains("game account"), "location working during account handoff must not permit teleport");
         check(ShundoPacing.waitReason(true,true,true,true,false).contains("game readiness"), "native prerequisites are required");
@@ -80,5 +81,43 @@ public final class ShundoPacingTest {
         stops.missed(0, 78); stops.missed(0, 78); stops.missed(0, 78);
         check(!stops.missed(0, 0), "a hidden map neither counts nor clears");
         check(stops.missed(0, 78), "the count carries on once the map is back");
+    }
+
+    private static void walking() {
+        long now = 100_000;
+        check(ShundoWalk.reachable(1, 10, now, now + 510_000, 150_000), "one km fits with time to check");
+        check(!ShundoWalk.reachable(1, 10, now, now + 509_999, 150_000), "skip if time is too short");
+        check(!ShundoWalk.reachable(1, 0, now, 0, 0), "paused speed cannot start a leg");
+        MotionEngine e = new MotionEngine();
+        e.position(0, 0);
+        e.speed(5);
+        e.walkRoute(new double[][]{{0, .003}});
+        ShundoWalk leg = new ShundoWalk(e.routeGeneration(), now + 600_000);
+        for (int i = 0; i < 800; i++) e.step(.25);
+        check(leg.state(e, now + 200_000) == ShundoWalk.State.WALKING, "longer than encounter timeout is OK");
+        check(e.longitude > 0 && e.longitude < .003, "moving progressively");
+        e.speed(0);
+        check(leg.state(e, now + 210_000) == ShundoWalk.State.WALKING, "pause isn't arrival");
+        e.speed(5);
+        for (int i = 0; i < 200; i++) e.step(.25);
+        check(leg.state(e, now + 260_000) == ShundoWalk.State.ARRIVED, "arrival at the target");
+        e.walkRoute(new double[][]{{0, .003}});
+        leg = new ShundoWalk(e.routeGeneration(), 0);
+        check(leg.state(e, now) == ShundoWalk.State.ARRIVED, "already there");
+        e.walkRoute(new double[][]{{0, .004}});
+        leg = new ShundoWalk(e.routeGeneration(), now + 200_000);
+        e.speed(1);
+        check(leg.state(e, now) == ShundoWalk.State.EXPIRED, "slower speed makes target unreachable");
+        e.speed(0);
+        check(leg.state(e, now + 200_000) == ShundoWalk.State.EXPIRED, "despawn during pause");
+        leg.cancel(e);
+        check(!e.walking, "stopping cancels the owned walk");
+        e.speed(5);
+        e.walkRoute(new double[][]{{0, .004}});
+        leg = new ShundoWalk(e.routeGeneration(), 0);
+        e.walkRoute(new double[][]{{0, .005}});
+        check(leg.state(e, now) == ShundoWalk.State.INTERRUPTED, "replacement isn't arrival");
+        leg.cancel(e);
+        check(e.walking && e.targetLongitude == .005, "preserve replacement route");
     }
 }
