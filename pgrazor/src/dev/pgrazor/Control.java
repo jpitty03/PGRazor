@@ -1389,7 +1389,7 @@ public final class Control {
         }
         saveState();
     }
-    private static boolean darkTheme=true, joystickVisible=true;
+    private static boolean darkTheme=true, joystickVisible=true, railsCollapsed;
     // Visibility only. Bits are stable menu-entry IDs, independent of feature settings.
     private static volatile int quickMenuHidden;
     public static int quickMenuHidden(){return quickMenuHidden;}
@@ -1468,6 +1468,9 @@ public final class Control {
     }
     public static void setDarkTheme(boolean value){darkTheme=value;saveSettings();}
     public static void setJoystickVisible(boolean value){joystickVisible=value;saveSettings();}
+    /** The map rails are folded away; only the R button stays. */
+    public static boolean railsCollapsed(){return railsCollapsed;}
+    public static void setRailsCollapsed(boolean value){railsCollapsed=value;saveSettings();}
     private static void loadSettings(Application app) {
         TrainerTeam.reset();
         OneShotAutomation.reset();
@@ -1531,6 +1534,7 @@ public final class Control {
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
                 if(!validJoystickRadius(joystickRadius))joystickRadius=JOYSTICK_RADIUS_AUTO;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
+                railsCollapsed=Boolean.parseBoolean(p.getProperty("railsCollapsed","false"));
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
@@ -1718,6 +1722,7 @@ public final class Control {
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
+        p.setProperty("railsCollapsed",String.valueOf(railsCollapsed));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));
