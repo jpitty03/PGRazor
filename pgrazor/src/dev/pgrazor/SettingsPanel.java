@@ -1216,6 +1216,8 @@ final class SettingsPanel {
     }
     /** Hidden state matches the original startup and the close affix: returns to the game underneath. */
     void hide(){panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);}
+    /** The Back key: clears a search, then leaves a page, then closes the panel. */
+    void back(){if(searchField.length()>0)searchField.setText("");else if(current>=0)open(-1);else closeIcon.performClick();}
     /** Release this panel's dialog polling when its owning activity panel is detached. */
     void close(){
         if(berryPicker!=null)berryPicker.close();

@@ -282,6 +282,16 @@ public final class Pad {
         settings.hide();refreshJoystickVisibility();applyTheme();
         unhideWatcher=new ThreeFingerWatcher(host);parent.addView(unhideWatcher,new FrameLayout.LayoutParams(-1,-1));
         proximityPocketMode=new ProximityPocketMode(host,parent);
+        backKey=new BackKey(host,new BackKey.Panels(){
+            public boolean open(){return panelOpen();}
+            public void back(){
+                if(downRail!=null&&downRail.menuShowing())downRail.closeMenu();
+                else if(sideRail!=null&&sideRail.menuShowing())sideRail.closeMenu();
+                else if(quickMenu!=null&&quickMenu.isShowing())quickMenu.hide();
+                else if(settings.isVisible())settings.back();
+                refresh();refreshJoystickVisibility();
+            }
+        });
         refresh();parent.post(this::applyMapScale); handler.post(tick);
     }
     // ---------------------------------------------------------------------------------------
@@ -554,6 +564,11 @@ public final class Pad {
             if(show)scheduleJoystickClamp();
         }
     }
+    private BackKey backKey;
+    /** A PGRazor panel that is part of the game's window, so Back must close it instead of reaching the game. */
+    private boolean panelOpen(){
+        return !closed&&(settings.isVisible()||quickMenu!=null&&quickMenu.isShowing()||downRail!=null&&downRail.menuShowing()||sideRail!=null&&sideRail.menuShowing());
+    }
     private void refresh() {
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
@@ -623,6 +638,7 @@ public final class Pad {
         railsTapped=false;
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
         if(settings.isVisible())settings.refresh();
+        if(backKey!=null)backKey.sync(panelOpen());
     }
     // The toggles' drawn state; they are redrawn only when it changes, not on every 100 ms tick.
     private int vgpToggleLook=-1,transferToggleLook=-1;
@@ -844,6 +860,7 @@ public final class Pad {
         if (closed) return;
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
+        if(backKey!=null){backKey.close();backKey=null;}
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(downRail!=null){downRail.destroy();downRail=null;}if(sideRail!=null){sideRail.destroy();sideRail=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}
