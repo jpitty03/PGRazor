@@ -29,6 +29,7 @@ public final class Pad {
     private View launcher;
     private boolean launcherMoved;
     private VgpToggle vgpToggle;
+    private HudRail leftRail,rightRail;
     private int appliedUiScale,appliedJoystickRadius;
     private int appliedWindowWidth,appliedWindowHeight;
     private final Rect appliedWindowBounds=new Rect();
@@ -258,6 +259,7 @@ public final class Pad {
             public void onHideOverlays(){confirmHideOverlays();}
         });
         launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
+        buildRails();
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
         for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge}){
@@ -269,6 +271,87 @@ public final class Pad {
         proximityPocketMode=new ProximityPocketMode(host,parent);
         refresh();parent.post(this::applyMapScale); handler.post(tick);
     }
+    // ---------------------------------------------------------------------------------------
+    // Map HUD rails. Left: one-tap shortcuts. Right: auto modes. Touch and hold any button for its menu.
+    // ---------------------------------------------------------------------------------------
+    private boolean walking(){return Control.engine.activeRouteToken()!=0;}
+    /** Walk and teleport actions need Location spoofing, like the quick menu entries. */
+    private Runnable spoofed(Runnable action){return ()->{if(!Control.desiredEnabled()){Toast.makeText(activity,Control.NEEDS_SPOOFING,Toast.LENGTH_SHORT).show();return;}stick.release(true);action.run();};}
+    private void showTeleport(){QuickLocationDialogs.showTeleport(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
+    private void showFavorites(){QuickLocationDialogs.showFavorites(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
+    private void showHotspots(){HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
+    private static final String[] MAP_TAP_MODES={"Off","Walk","Teleport","Walk, double tap to teleport"};
+    private static String speedTag(){double s=Control.engine.speedKmh;return s==Math.rint(s)?String.valueOf((int)s):String.format(java.util.Locale.US,"%.1f",s);}
+
+    private void buildRails(){
+        java.util.List<HudRail.Item> left=new java.util.ArrayList<>();
+        left.add(new HudRail.Item("Catch","ball",()->Control.setAutoThrow(!Control.autoThrow()),()->new HudRail.Menu("Catch","Tap the button to turn auto throw on or off.","ball")
+            .toggle("ball","Auto throw","Throws for you when an encounter opens.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
+            .toggle("map","Catch on map","Catch from the map without the encounter screen.",Control::autoThrowOnMap,()->Control.setAutoThrowOnMap(!Control.autoThrowOnMap()))
+            .toggle("sparkle","Shinies only","Autopilot runs from Pokémon that are not shiny.",SmartCatchSettings::shinyOnly,()->SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()))
+            .toggle("trash","Transfer new catches","Sends away catches below your IV cutoff.",Control::autoTransferEnabled,()->Control.setAutoTransferEnabled(!Control.autoTransferEnabled()))
+            .action("sliders","Catch settings","Throws, balls, berries and filters.",this::openSettings))
+            .on(Control::autoThrow).linked(this::walking));
+        left.add(new HudRail.Item("Teleport","pin",spoofed(this::showTeleport),()->new HudRail.Menu("Teleport","Tap the button to type or paste coordinates.","pin")
+            .action("paste","Teleport to coordinates","Type or paste a latitude and longitude.",spoofed(this::showTeleport))
+            .action("star","Favorites","Your saved places.",spoofed(this::showFavorites))
+            .action("fire","Hotspots","Busy areas with many spawns.",spoofed(this::showHotspots))
+            .action("map","World map","Find a place on the map.",this::openWorldMap)
+            .action("map","Map tap: "+MAP_TAP_MODES[Math.max(0,Math.min(MAP_TAP_MODES.length-1,Control.mapTapMode()))],"Tap to change what a game map tap does.",()->Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_MODES.length))));
+        left.add(new HudRail.Item("Speed","gauge",()->Control.cycleWalkSpeed(),()->new HudRail.Menu("Speed","Tap the button to step through walk speeds. Above 10 km/h, eggs stop counting.","gauge")
+            .toggle("clock","Idle steps","Small random steps when you stand still.",Control::idleWalking,()->Control.setIdleWalking(!Control.idleWalking()))
+            .action("walk","Autowalk","Plan a walk between places.",spoofed(()->AutoWalkDialog.show(activity)))
+            .action("route","In-game Routes","Follow a route made in the game.",spoofed(()->GameRoutesDialog.show(activity))))
+            .tag(Pad::speedTag).state(()->speedTag()+" km/h"));
+        left.add(new HudRail.Item("Favorites","star",spoofed(this::showFavorites),()->new HudRail.Menu("Favorites","Tap the button to open your saved places.","star")
+            .action("star","Favorites","Teleport or walk to a saved place.",spoofed(this::showFavorites))
+            .action("fire","Hotspots","Busy areas with many spawns.",spoofed(this::showHotspots))
+            .action("radar","Feeds","Rare Pokémon and raids from live feeds.",()->{stick.release(true);FeedChooser.show(activity);})));
+        left.add(new HudRail.Item("Auto walk","walk",()->{if(walking())confirmStopRoute();else spoofed(()->AutoWalkDialog.show(activity)).run();},()->{
+            HudRail.Menu m=new HudRail.Menu("Auto walk","Tap the button to start or stop. Outlined buttons run while you walk.","walk");
+            if(walking())m.action("stop","Stop walking","Ends the route or Autowalk.",this::confirmStopRoute);
+            else m.action("walk","Plan a walk","Pick stops and walk them at your speed.",spoofed(()->AutoWalkDialog.show(activity)));
+            return m.toggle("ball","Catch on the way","Same switch as the Catch button.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
+                .toggle("spin","Autopilot on the way","Same switch as the Autopilot button.",Control::vgpEnabled,()->Control.setVgpEnabled(!Control.vgpEnabled()))
+                .toggle("sword","Battle on the way","Same switch as the Auto battle button.",Control::smartBattle,()->Control.setSmartBattle(!Control.smartBattle()))
+                .action("route","In-game Routes","Follow a route made in the game.",spoofed(()->GameRoutesDialog.show(activity)));
+        }).on(this::walking));
+        left.add(new HudRail.Item("Autopilot","spin",()->Control.setVgpEnabled(!Control.vgpEnabled()),()->new HudRail.Menu("Autopilot","Tap the button to spin stops and catch on the map as you move.","spin")
+            .toggle("spin","Autopilot",Control.vgpEnabled()?Control.vgpStatus():"Spins stops and catches on the map.",Control::vgpEnabled,()->Control.setVgpEnabled(!Control.vgpEnabled()))
+            .action("sliders","Autopilot settings","What it spins and catches, and when it stops.",this::openSettings))
+            .on(Control::vgpEnabled).linked(this::walking).state(()->Control.vgpEnabled()?Control.vgpStatus():""));
+        left.add(new HudRail.Item("Auto battle","sword",()->Control.setSmartBattle(!Control.smartBattle()),()->new HudRail.Menu("Auto battle","Tap the button to pick counters and dodge in battles.","sword")
+            .toggle("sword","Smart battle","Picks counters and dodges for you.",Control::smartBattle,()->Control.setSmartBattle(!Control.smartBattle()))
+            .action("sliders","Battle settings","Gyms, raids, Rocket, healing.",this::openSettings))
+            .on(Control::smartBattle).linked(this::walking).state(Control::smartBattleStatus));
+        left.add(new HudRail.Item("Hide","eyeoff",this::confirmHideOverlays,()->new HudRail.Menu("View","Tap the button to hide every overlay.","eyeoff")
+            .action("eyeoff","Hide all overlays","Touch the screen with three fingers to show them again.",this::confirmHideOverlays)
+            .action("grid","Mini window","Shrinks the game into a small window.",()->PipMode.enter(activity))
+            .action("sliders","Settings","Every PGRazor setting.",this::openSettings)));
+
+        java.util.List<HudRail.Item> right=new java.util.ArrayList<>();
+        right.add(autoMode("Auto-Raid","raid","Joins and battles raids one after another.",AutoRaid::running,AutoRaid::status,AutoRaid::stop,()->AutoRaidDialog.show(activity)));
+        right.add(autoMode("Auto Rocket","flag","Finds Team Rocket stops and battles them.",AutoRocket::running,AutoRocket::status,AutoRocket::stop,()->AutoRocketDialog.show(activity)));
+        right.add(autoMode("Auto Max","max","Clears Power Spots and Max Battles.",AutoMax::running,AutoMax::status,AutoMax::stop,()->AutoMaxDialog.show(activity)));
+        right.add(autoMode("Auto Gym","shield","Battles gyms until they fall, then places a defender.",AutoGym::running,AutoGym::status,AutoGym::stop,()->AutoGymDialog.show(activity)));
+        right.add(new HudRail.Item("Shiny Sniper","sparkle",()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper","Jumps to shinies and hundos from live feeds. Tap the button to start or stop.","sparkle")
+            .action("sliders","Shiny Sniper settings",ShundoSniper.active()?ShundoSniper.statusText():"Feeds, filters and pacing.",()->ShundoSniper.show(activity)))
+            .running(ShundoSniper::active).state(()->ShundoSniper.active()?ShundoSniper.statusText():""));
+        right.add(autoMode("EZ dailies","check","Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
+
+        leftRail=new HudRail(activity,overlays,parent,true,left,this::refresh);
+        rightRail=new HudRail(activity,overlays,parent,false,right,this::refresh);
+    }
+
+    /** An auto mode: tap stops it when it runs, or opens its setup (which starts it) when it does not. */
+    private HudRail.Item autoMode(String label,String icon,String desc,HudRail.Flag running,HudRail.Text status,Runnable stop,Runnable setup){
+        return new HudRail.Item(label,icon,()->{if(running.get())stop.run();else setup.run();},()->{
+            HudRail.Menu m=new HudRail.Menu(label,desc,icon);
+            if(running.get())m.action("stop","Stop",status.get(),stop);
+            return m.action("sliders",running.get()?"Settings":"Set up and start","Choose what it does.",setup);
+        }).running(running).state(()->running.get()?status.get():"");
+    }
+
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
     private Bitmap decodeMapIcon(String name){
         try(java.io.InputStream in=PgAssets.open(activity, "pgrazor/map-icons/"+name)){return BitmapFactory.decodeStream(in);}
@@ -432,6 +515,7 @@ public final class Pad {
         if(radiusChanged)scheduleJoystickClamp();
         if(encounterBerry!=null)encounterBerry.applyUiScale(scale);
         if(quickMenu!=null)quickMenu.applyScale(scale);
+        if(leftRail!=null)leftRail.applyScale(scale);if(rightRail!=null)rightRail.applyScale(scale);
     }
     private boolean joystickAllowed(){
         return !closed&&!overlaysHidden&&!settings.isVisible()
@@ -480,7 +564,7 @@ public final class Pad {
         if(shundoOverlay!=null){shundoOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
         if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
         if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());}
-        if(vgpToggle!=null){vgpToggle.setVisibility(Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
+        if(vgpToggle!=null){vgpToggle.setVisibility(leftRail==null&&Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
             int wanted=Control.vgpOptionsSetting()&Control.VGP_LANES,running=Control.vgpEnabled()?Control.vgpRunningLanes():0;
             int look=(Control.vgpEnabled()?1:0)|(Theme.dark()?2:0)|(wanted<<2)|(running<<6);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
 
@@ -506,6 +590,8 @@ public final class Pad {
         if (launcher != null && launcherSpoofing != Control.desiredEnabled()) { launcherSpoofing = Control.desiredEnabled(); launcher.invalidate(); }
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
+        boolean railsShown=!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
+        if(leftRail!=null)leftRail.refresh(railsShown);if(rightRail!=null)rightRail.refresh(railsShown);
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
         if(settings.isVisible())settings.refresh();
     }
@@ -730,6 +816,7 @@ public final class Pad {
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
+        if(leftRail!=null){leftRail.destroy();leftRail=null;}if(rightRail!=null){rightRail.destroy();rightRail=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}
         if(localTimeDrag!=null){localTimeDrag.detach();localTimeDrag=null;}if(localTime!=null){localTime.close();overlays.removeView(localTime);localTime=null;}
         if(buddyEmotionDrag!=null){buddyEmotionDrag.detach();buddyEmotionDrag=null;}
