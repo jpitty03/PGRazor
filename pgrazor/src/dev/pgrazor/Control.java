@@ -366,6 +366,10 @@ public final class Control {
     private static volatile String cooldownEncounter="";
     public static boolean cooldownOverlay(){return cooldownOverlay;}
     public static void setCooldownOverlay(boolean value){cooldownOverlay=value;saveSettings();}
+    /** Allow encounter Auto Throw for verified Galarian birds during a Daily Incense walk. */
+    private static volatile boolean incenseBirdAuto=true;
+    public static boolean incenseBirdAuto(){return incenseBirdAuto;}
+    public static void setIncenseBirdAuto(boolean value){incenseBirdAuto=value;saveSettings();event("incense-bird-auto",value?"ON":"OFF");}
     // Skip the teleport cooldown confirmation: teleports start right away (a toast shows the cooldown).
     private static volatile boolean skipTeleportConfirm;
     public static boolean skipTeleportConfirm(){return skipTeleportConfirm;}
@@ -823,7 +827,8 @@ public final class Control {
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
         // Keep global Auto Throw from taking over during a multi-account raid or manual review.
-        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID);
+        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID)
+            && !OneShotAutomation.birdPausesWalk();
         return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(manualThrow||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
@@ -1454,7 +1459,7 @@ public final class Control {
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
-        engine.step(seconds);
+        if(!OneShotAutomation.birdPausesWalk())engine.step(seconds);
     }
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
@@ -1463,6 +1468,11 @@ public final class Control {
     // screen never shows them, although location, items and the map camera all report ready.
     private static volatile boolean mapShownOnce,mapShownUnknown;
     static boolean mapShown(){return mapShownOnce||mapShownUnknown;}
+    // The camera can still see the world behind a full-screen recap. Require fresh menu evidence
+    // as well, independently of whether the player chose to display the joystick.
+    static boolean incenseMapReady(){
+        return mapShownUnknown?vgpMapVisible():joystickMapState.visible(SystemClock.elapsedRealtime());
+    }
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
@@ -1534,6 +1544,7 @@ public final class Control {
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
+                incenseBirdAuto=Boolean.parseBoolean(p.getProperty("incenseBirdAuto","true"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
                 quickSummaryEnabled=Boolean.parseBoolean(p.getProperty("autoDismiss","false"));
@@ -1731,7 +1742,7 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("incenseBirdAuto",String.valueOf(incenseBirdAuto));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
@@ -1858,6 +1869,8 @@ public final class Control {
         if("area-ring".equals(kind)){AreaRing.show(detail);return;}  // not logged: one ring per Area catch tap
         if("area-sound".equals(kind)){AreaRing.scooped(detail);return;}  // not logged: the "area" catch event says it
         if("joystick-visibility".equals(kind)&&detail!=null&&detail.startsWith("unsupported"))mapShownUnknown=true;  // can't tell: don't wait on it
+        if(("joystick-visibility".equals(kind)||"cutscene-skip".equals(kind))&&detail!=null&&detail.contains("GlobalErrorController"))
+            OneShotAutomation.birdGameError();
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{

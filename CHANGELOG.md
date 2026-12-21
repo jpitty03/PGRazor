@@ -5,11 +5,16 @@
 ### New features
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **Auto-catch Galarian birds** is on by default for Daily Incense walks and EZ Button Dailies. Auto Throw works independently of Autopilot and uses the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
 
 ### Improvements & fixes
 
 - When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
+- EZ Button Dailies tracks each account’s progress by the local date at your in-game location. **Reset today's record** clears only that account’s checklist in PGRazor. In-game rewards and limits stay the same.
 - Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
+- Turn off **Auto-catch Galarian birds** to throw manually. Walking and account switching pause during the encounter, and the walk resumes if there’s time left.
+- If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
+- Automations dismiss the Daily Incense summary so it doesn’t block encounters on the map.
 
 ## v0.3.28
 

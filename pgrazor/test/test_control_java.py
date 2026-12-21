@@ -163,6 +163,8 @@ public class Pad {public final android.app.Activity activity; public Pad(android
     'dev/pgrazor/TrainerTeam.java': 'package dev.pgrazor; class TrainerTeam { static TrainerTeam pending(){return null;} static void reset(){} static String config(){return null;} static void publish(String s){} }',
     'dev/pgrazor/OneShotAutomation.java': '''package dev.pgrazor;
 public final class OneShotAutomation {
+ public static boolean birdPausesWalk(){return false;}
+ public static void birdGameError(){}
  public static void reset(){} public static boolean enabled(){return false;}
  public static String config(){return "1|0|0|0|0|0|0|0";}
  public static void tick(boolean joystickHeld){} public static boolean idleBlocked(){return false;}

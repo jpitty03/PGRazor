@@ -43,7 +43,10 @@ public final class ControlJoystickVisibilityTest {
         at(now+100);settle();
         map(false);check(!Control.joystickOnMap(),"Profile hides immediately");
         at(now+100);settle();
-        Control.setJoystickVisible(false);menu(false);at(now+100);both();at(now+700);both();
+        Control.setJoystickVisible(false);menu(false);
+        check(Control.vgpMapVisible()&&!Control.incenseMapReady(),"Incense recap blocks a live map camera");
+        at(now+100);both();at(now+700);both();
+        check(Control.incenseMapReady(),"Incense can resume with the joystick disabled");
         check(!Control.joystickOnMap(),"Menu return never enables a disabled preference");
         Control.setJoystickVisible(true);check(Control.joystickOnMap(),"Enabled preference on settled map works");
         at(now+1500);check(!Control.joystickOnMap(),"Expired map/menu signals hide joystick");

@@ -2,6 +2,7 @@
 #include "pulse_perf.h"
 #include "scene_cache.h"
 #include "auto_throw.h"
+#include "incense_guard.h"
 #include "vgp_controller.h"
 extern int pgrazor_hook(void*,void*,void**);
 #include "auto_throw_values.h"

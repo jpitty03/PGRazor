@@ -151,6 +151,8 @@ DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning
  // Only the unsolicited prompts. The news reader, player profile and group picker belong to the player.
  {"Niantic.Holoholo.UI.News","NewsStartupEntryGuiController","startup-news",false,nullptr,true},
  {"","NewChallengeModal","weekly-challenge",false,nullptr,true},
+ // A previous day's recap can already cover the map when the next account starts walking.
+ {"Items.PlayerBuffs.Incense","DailyIncenseRecapGuiController","daily-incense-recap",false,nullptr,true},
  // The courtesy reminder shown in a crowded raid lobby, separate from pass confirmation.
  {"","LargePlayerWarningModal","raid-courtesy",false,nullptr,true}};
 constexpr int kDismissKinds=int(sizeof(dismiss_kinds)/sizeof(dismiss_kinds[0]));

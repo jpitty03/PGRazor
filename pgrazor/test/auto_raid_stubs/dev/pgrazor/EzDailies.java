@@ -1,6 +1,10 @@
 package dev.pgrazor;
 
-/** Shell: only the competing-automation query AutoRaid consults. */
+/** Dailies run as seen by the account rotation controller. */
 public final class EzDailies extends OtherAutomation {
-    public static boolean running() { return false; }
+    static boolean active,birds;
+    static void start(int steps,boolean autoBird){active=true;birds=autoBird;}
+    static void stop(){active=false;}
+    static String status(){return active?"Walking":"Done";}
+    public static boolean running() { return active; }
 }
