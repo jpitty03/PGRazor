@@ -1,8 +1,5 @@
 package dev.pgrazor;
 
-import android.animation.Animator;
-import android.animation.AnimatorListenerAdapter;
-import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -71,7 +68,8 @@ final class HudRail {
     private final Activity activity;
     private final boolean vertical;
     private final Runnable changed;
-    private final Deck deck;
+    // Holds the buttons. Touches between them reach the map.
+    private final FrameLayout deck;
     private final List<Item> items = new ArrayList<>();
     private final List<FrameLayout> buttons = new ArrayList<>();
     private final List<RailIcon> icons = new ArrayList<>();
@@ -88,8 +86,6 @@ final class HudRail {
     // Placement: the direction the rail grows from R, its scale, and the distance from R's centre to its edge.
     private boolean forward = true, shown;
     private float anchorHalf;
-    // Runs as long as the buttons move: redraws the line behind them and hides the rail after folding.
-    private ValueAnimator spine;
 
     /**
      * @param overlays the map overlay layer the rail is added to
@@ -101,7 +97,7 @@ final class HudRail {
         this.activity = activity; this.vertical = vertical; this.changed = changed;
         items.addAll(list); looks = new int[list.size()];
         java.util.Arrays.fill(looks, -1);
-        deck = new Deck();
+        deck = new FrameLayout(activity); deck.setClipChildren(false); deck.setClipToPadding(false);
         deck.setContentDescription(vertical ? "Shortcuts" : "Auto modes");
         int size = dp(Theme.Rail.BUTTON_DP);
         for (int i = 0; i < items.size(); i++) {
@@ -177,7 +173,6 @@ final class HudRail {
             if (vertical) lp.topMargin = at; else lp.leftMargin = at;
             buttons.get(i).setLayoutParams(lp);
         }
-        deck.invalidate();
     }
 
     /** How far button {@code i} moves to sit behind R. */
@@ -190,7 +185,6 @@ final class HudRail {
     /** Opens or folds the rail. Buttons leave R one after another and go back in the reverse order. */
     private void show(boolean visible, boolean animate) {
         shown = visible;
-        if (spine != null) { spine.removeAllListeners(); spine.cancel(); spine = null; }
         boolean fresh = deck.getVisibility() != View.VISIBLE;
         if (!visible && fresh) animate = false;
         for (int i = 0; i < buttons.size(); i++) {
@@ -202,18 +196,12 @@ final class HudRail {
             b.animate().translationX(vertical ? 0 : move).translationY(vertical ? move : 0).scaleX(scale).scaleY(scale).alpha(visible ? 1 : 0)
                 .setStartDelay((long) (visible ? i : buttons.size() - 1 - i) * (visible ? Theme.Rail.OPEN_STEP_MS : Theme.Rail.FOLD_STEP_MS))
                 .setDuration(visible ? Theme.Rail.OPEN_MS : Theme.Rail.FOLD_MS)
-                .setInterpolator(visible ? new OvershootInterpolator(1.1f) : new AccelerateInterpolator(1.2f)).start();
+                .setInterpolator(visible ? new OvershootInterpolator(1.1f) : new AccelerateInterpolator(1.2f))
+                // The button next to R folds last.
+                .withEndAction(!visible && i == 0 ? () -> { if (!shown) deck.setVisibility(View.GONE); } : null).start();
         }
         if (visible) deck.setVisibility(View.VISIBLE);
-        if (!animate) { deck.invalidate(); if (!visible) deck.setVisibility(View.GONE); return; }
-        int steps = Math.max(0, buttons.size() - 1);
-        spine = ValueAnimator.ofFloat(0, 1);
-        spine.setDuration(visible ? Theme.Rail.OPEN_MS + steps * Theme.Rail.OPEN_STEP_MS : Theme.Rail.FOLD_MS + steps * Theme.Rail.FOLD_STEP_MS);
-        spine.addUpdateListener(a -> deck.invalidate());
-        spine.addListener(new AnimatorListenerAdapter() {
-            @Override public void onAnimationEnd(Animator a) { spine = null; deck.invalidate(); if (!shown) deck.setVisibility(View.GONE); }
-        });
-        spine.start();
+        else if (!animate) deck.setVisibility(View.GONE);
     }
 
     /** Puts a button in its open or folded state at once. */
@@ -381,30 +369,9 @@ final class HudRail {
 
     void destroy() {
         closeMenu();
-        if (spine != null) { spine.removeAllListeners(); spine.cancel(); spine = null; }
         for (View b : buttons) b.animate().cancel();
         if (menuRoot.getParent() instanceof ViewGroup) ((ViewGroup) menuRoot.getParent()).removeView(menuRoot);
         if (deck.getParent() instanceof ViewGroup) ((ViewGroup) deck.getParent()).removeView(deck);
-    }
-
-    /** Holds the buttons and draws the line that ties them to R. Touches between the buttons reach the map. */
-    private final class Deck extends FrameLayout {
-        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
-        Deck() { super(activity); setClipChildren(false); setClipToPadding(false); setWillNotDraw(false); }
-        @Override protected void onDraw(Canvas c) {
-            // The line ends at the button that is farthest from R now, so it moves with the buttons.
-            float half = dp(Theme.Rail.BUTTON_DP) / 2f, reach = 0;
-            float across = (vertical ? getWidth() : getHeight()) / 2f, total = vertical ? getHeight() : getWidth();
-            for (View b : buttons) {
-                float centre = (vertical ? b.getTop() + b.getTranslationY() : b.getLeft() + b.getTranslationX()) + half;
-                reach = Math.max(reach, forward ? centre : total - centre);
-            }
-            if (reach <= 0) return;
-            float from = forward ? 0 : total, to = forward ? reach : total - reach;
-            line.setStrokeCap(Paint.Cap.ROUND);
-            line.setColor(Theme.Rail.offFill()); line.setStrokeWidth(dp(Theme.Rail.SPINE_DP));
-            if (vertical) c.drawLine(across, from, across, to, line); else c.drawLine(from, across, to, across, line);
-        }
     }
 
     private final class MiniSwitch extends View {

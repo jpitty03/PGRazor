@@ -197,8 +197,9 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
 | **Quick menu** | Bottom dock: location status, search and settings; quick switches; feature shortcuts with icon tiles; the running tasks; the last hour. It scrolls when the window is short. |
+| **Task dialog** | The status card with Start and Stop stays at the top; only the options scroll. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Tap to open or fold the map rails (the choice is saved), hold for the quick menu, drag to reposition. |
-| **Map rails** | Round 44 dp buttons mounted to the launcher with a line: shortcuts go down, auto modes go to the side. They follow the launcher, turn around near an edge, and shrink to fit. A tap on the launcher slides the buttons out one after another, and back. Hold a button for its menu. |
+| **Map rails** | Round 44 dp buttons mounted to the launcher: shortcuts go down, auto modes go to the side. They follow the launcher, turn around near an edge, and shrink to fit. A tap on the launcher slides the buttons out one after another, and back. Hold a button for its menu. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
 | **Dialog** | Surface card, left title with its feature icon, 14 sp body, secondary pill + primary accent fill actions. |
 | **Empty / no-results** | Card with a short explanation and a hint about what to try; never a bare blank page. |
