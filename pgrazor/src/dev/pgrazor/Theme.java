@@ -42,30 +42,32 @@ public final class Theme {
     // ---------------------------------------------------------------------------------------
     static boolean dark() { return Control.darkTheme(); }
     /** Page backdrop behind cards (settings page, full-screen dialogs, feeds). */
-    static int bg()      { return dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return dark() ? 0xff0a0c0f : 0xfff4f5f1; }
     /** Cards, floating dialogs, menus, floating pills. */
-    static int surface() { return dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return dark() ? 0xff12161b : 0xffffffff; }
     /** Fields, buttons and the second surface step. */
-    static int raised()  { return dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return dark() ? 0xff1a1f26 : 0xfff8f9f5; }
     /** Hairline borders on cards, fields and pills, dividers and the title rule. */
-    static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
+    static int border()  { return dark() ? 0xff262c35 : 0xffdfe2da; }
     /** Primary text. */
-    static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
+    static int ink()     { return dark() ? 0xfff2f4f1 : 0xff15191e; }
     /** Secondary text and captions. */
-    static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
+    static int muted()   { return dark() ? 0xffa3acb8 : 0xff5a636e; }
     /** Disabled text, hints and chevrons. */
-    static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
+    static int faint()   { return dark() ? 0xff7d8794 : 0xff606a76; }
     /** Toggles, checked choices, links, values and secondary button text. */
-    static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
-    /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
-    static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
+    static int accent()  { return dark() ? 0xffc6f24e : 0xff4b6b00; }
+    /** A solid accent fill (primary buttons, selected options). Pair with {@link #accentInk} text. */
+    static int accentFill() { return dark() ? 0xffc6f24e : 0xff4b6b00; }
     /** Text drawn on an accent fill. */
-    static int accentInk() { return dark() ? 0xff06231d : 0xffffffff; }
+    static int accentInk() { return dark() ? 0xff0a0c0f : 0xffffffff; }
     /** Accent at low alpha: selected tints. */
     static int accentSoft() { return (accent() & 0x00ffffff) | 0x1f000000; }
-    static int success() { return dark() ? 0xff4ed8a0 : 0xff0f7b53; }
-    static int warn()    { return dark() ? 0xfff2b75e : 0xff9a5b00; }
-    static int danger()  { return dark() ? 0xfff07a72 : 0xffb3261e; }
+    static int success() { return dark() ? 0xff6fe3c1 : 0xff0f7b53; }
+    static int warn()    { return dark() ? 0xffffb547 : 0xff9a5b00; }
+    static int danger()  { return dark() ? 0xffff8a7e : 0xffb3261e; }
+    /** Ripple on an accent fill. */
+    static int inkRipple() { return (accentInk() & 0x00ffffff) | 0x33000000; }
     /** Touch ripple. */
     static int rippleColor() { return (accent() & 0x00ffffff) | 0x33000000; }
 
@@ -176,9 +178,9 @@ public final class Theme {
     static GradientDrawable cardBackground(Context c) { return shape(c, surface(), 0, Size.CARD_RADIUS_DP); }
     /** Quiet inset block that groups lists inside a dialog. */
     static GradientDrawable mintBlock(Context c) { return shape(c, raised(), 0, RADIUS_CARD); }
-    /** Primary action: solid accent fill with white text. */
+    /** Primary action: solid accent fill with accent-ink text. */
     static Drawable primaryPill(Context c) {
-        return new RippleDrawable(ColorStateList.valueOf(0x33ffffff), shape(c, accentFill(), 0, RADIUS_CONTROL), null);
+        return new RippleDrawable(ColorStateList.valueOf(inkRipple()), shape(c, accentFill(), 0, RADIUS_CONTROL), null);
     }
     /** Secondary action and every other button: raised fill with a hairline outline. */
     static Drawable secondaryPill(Context c) {
@@ -190,7 +192,7 @@ public final class Theme {
      */
     static Drawable buttonBackground(Context c) { return insetButton(c, raised(), border(), rippleColor()); }
     /** The selected option: the same inset shape as {@link #buttonBackground}, filled with the accent. */
-    static Drawable selectedBackground(Context c) { return insetButton(c, accentFill(), 0, 0x33ffffff); }
+    static Drawable selectedBackground(Context c) { return insetButton(c, accentFill(), 0, inkRipple()); }
     /** Button gap: 3dp a side, so neighbours sit 6dp apart whichever state they are in. */
     private static Drawable insetButton(Context c, int fill, int stroke, int ripple) {
         return new RippleDrawable(ColorStateList.valueOf(ripple),
@@ -230,7 +232,7 @@ public final class Theme {
         if (on) {
             int l = b.getPaddingLeft(), t = b.getPaddingTop(), r = b.getPaddingRight(), bo = b.getPaddingBottom();
             b.setBackground(selectedBackground(b.getContext())); b.setPadding(l, t, r, bo);
-            b.setTextColor(Color.WHITE); b.setAllCaps(false); b.setTypeface(medium()); b.setStateListAnimator(null); b.setElevation(0);
+            b.setTextColor(accentInk()); b.setAllCaps(false); b.setTypeface(medium()); b.setStateListAnimator(null); b.setElevation(0);
         } else styleButton(b);
     }
     /** The settings toggle: stock switch, accent thumb and track when on. */
@@ -415,7 +417,7 @@ public final class Theme {
             b.setSingleLine(true); b.setEllipsize(android.text.TextUtils.TruncateAt.END);
             // Close and Cancel always read as the secondary action, whichever slot the dialog put them in.
             boolean primary = b.getId() == android.R.id.button1 && !isDismissLabel(b.getText());
-            if (primary) { b.setBackground(primaryPill(c)); b.setTextColor(Color.WHITE); elevate(b, 2); }
+            if (primary) { b.setBackground(primaryPill(c)); b.setTextColor(accentInk()); elevate(b, 2); }
             else { b.setBackground(secondaryPill(c)); b.setTextColor(states(faint(), accent())); b.setElevation(0); }
             int min = shown.size() == 1 ? single : 0;
             b.setMinWidth(min); b.setMinimumWidth(min);
