@@ -1,5 +1,7 @@
 #include "auto_rocket.h"
 #include "auto_rocket_policy.h"
+#include "smart_battle_party.h"
+#include <unordered_map>
 #include "heal.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -232,6 +234,33 @@ FortFields &fort_fields(){
  }
  ok=true;return f;
 }
+// The type a grunt announces through its InvasionCharacter name (CharacterWaterGruntMale), resolved
+// once. Anything missing leaves every grunt's type unknown, which only a "every grunt" session takes.
+struct GruntTypes {bool tried=false;void *getter=nullptr,*character=nullptr;std::unordered_map<int,int> types;};
+GruntTypes &grunt_types(){
+ static GruntTypes g;if(g.tried)return g;g.tried=true;
+ try{
+  void *disp=cls("Holoholo.Rpc","PokestopIncidentDisplayProto"),*cd=cls("Holoholo.Rpc","CharacterDisplayProto");
+  void *getter=method(disp,"get_CharacterDisplay",0),*character=field_info(cd,"Character");
+  void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(character));require(k,"character enum");
+  void *iter=nullptr;
+  for(int i=0;i<2048;++i){
+   void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(k,&iter);if(!f)break;
+   if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;
+   int value=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&value);
+   g.types[value]=pgr_smart_party::grunt_type(fn<const char*(*)(void*)>(exp("field_get_name"))(f));
+  }
+  g.getter=getter;g.character=character;
+ }catch(const Failure&){g.types.clear();}
+ return g;
+}
+int grunt_type_of(void *display){
+ GruntTypes &g=grunt_types();if(!g.getter)return -1;
+ try{
+  void *cd=invoke(g.getter,display);if(!cd)return -1;
+  auto it=g.types.find(read<int32_t>(cd,g.character));return it==g.types.end()?-1:it->second;
+ }catch(const Failure&){return -1;}
+}
 // The stop's current invasion: the first shown, unfinished, unexpired display.
 bool read_invasion(void *fort,int64_t wall,Candidate &c){
  FortFields &f=fort_fields();
@@ -240,7 +269,7 @@ bool read_invasion(void *fort,int64_t wall,Candidate &c){
   const int32_t type=read<int32_t>(d,f.inc_type);const int64_t end=read<int64_t>(d,f.inc_end);
   if(read<bool>(d,f.inc_hide)||read<bool>(d,f.inc_done)||end<=wall)return false;
   const Kind k=classify(type,display_types);if(k==KIND_NONE)return false;
-  c.kind=k;c.end_ms=end;c.key=text(read<void*>(fort,f.id))+"|"+text(read<void*>(d,f.inc_id));return true;
+  c.kind=k;c.end_ms=end;if(k==KIND_GRUNT)c.grunt_type=grunt_type_of(d);c.key=text(read<void*>(fort,f.id))+"|"+text(read<void*>(d,f.inc_id));return true;
  };
  if(void *list=read<void*>(fort,f.displays)){
   void *arr=read<void*>(list,f.list_array);int32_t n=read<int32_t>(list,f.list_count);
@@ -343,7 +372,8 @@ void step_scan(const Permission &p,int64_t now){
  std::vector<Candidate> found;scan(&found,nullptr);
  for(auto it=quarantine.begin();it!=quarantine.end();)if(it->second<=now)it=quarantine.erase(it);else ++it;
  const int pick=select_target(found,p.lat,p.lon,session.command.targets,quarantine,now,wall_ms(),session.command.walk,
-                              session.has_anchor,session.anchor_lat,session.anchor_lon,session.command.radius_m);
+                              session.has_anchor,session.anchor_lat,session.anchor_lon,session.command.radius_m,
+                              session.command.grunt_types);
  if(pick<0){
   if(session.command.radius_m>0&&session.has_anchor&&!session.returned_to_anchor&&
      distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
@@ -360,7 +390,11 @@ void step_scan(const Permission &p,int64_t now){
  session.returned_to_anchor=false;
  session.target=found[size_t(pick)];session.vgp_closed=false;session.arrive_ms=session.close_ms=0;
  const double d=distance_m(p.lat,p.lon,session.target.lat,session.target.lon);
- const std::string who=session.target.kind==KIND_LEADER?"a Rocket leader":"a Rocket grunt";
+ static const char *const type_names[]={"","Normal","Fighting","Flying","Poison","Ground","Rock","Bug","Ghost","Steel",
+  "Fire","Water","Grass","Electric","Psychic","Ice","Dragon","Dark","Fairy"};
+ const int gt=session.target.grunt_type;
+ const std::string who=session.target.kind==KIND_LEADER?"a Rocket leader":
+  gt>=1&&gt<=18?std::string("a ")+type_names[gt]+" grunt":"a Rocket grunt";
  if(d<=kArriveM){status("arrived","At "+who);session.travel_deadline=now+kLongTravelSlackMs;enter(Stage::Travel,now);return;}
  ++session.travel_seq;
  char buf[96];std::snprintf(buf,sizeof(buf),",\"travel\":%llu,\"latitude\":%.7f,\"longitude\":%.7f",(unsigned long long)session.travel_seq,session.target.lat,session.target.lon);
@@ -396,7 +430,7 @@ void step_travel(const Permission &p,int64_t now){
    if(session.message!="Arriving at the stop")status("arrived","Arriving at the stop");return;
   }
   if(session.command.walk&&vgp_busy()&&now-session.close_ms<kVgpFinishMs){
-   if(session.message!="Waiting for VGP+ to finish")status("arrived","Waiting for VGP+ to finish");return;
+   if(session.message!="Waiting for Autopilot to finish")status("arrived","Waiting for Autopilot to finish");return;
   }
   session.vgp_closed=true;
  }

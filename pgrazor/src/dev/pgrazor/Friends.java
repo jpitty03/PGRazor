@@ -492,7 +492,7 @@ public final class Friends {
         }
         if (result.equals("AlreadyFriends") || result.equals("AlreadySent") || result.equals("OwnCode") || result.equals("PlayerNotFound")
             || r.contains("already") || r.contains("exist") || r.contains("pending") || r.contains("notfound")) {
-            skipped++; nextAt = now + 1500; message = pretty(code) + ": " + readable(result);
+            skipped++; nextAt = now + 300; message = pretty(code) + ": " + readable(result);
             return false;
         }
         failed++;
@@ -529,8 +529,8 @@ public final class Friends {
         }
     }
 
-    // 4 to 7 seconds between requests, so a long list does not look like a burst.
-    private static long pause() { return 4000 + random.nextInt(3001); }
+    // 1 to 2 seconds between requests (each one already waits for the server's answer).
+    private static long pause() { return 1000 + random.nextInt(1001); }
 
     private static void shareOwn(String code) {
         Context app = Control.application();
@@ -558,7 +558,7 @@ public final class Friends {
     static String status() {
         synchronized (LOCK) {
             String label = phase.isEmpty() ? "" : phase.substring(0, 1).toUpperCase(Locale.US) + phase.substring(1);
-            String line = message.isEmpty() ? "" : label + ": " + message;
+            String line = message.isEmpty() ? "" : message.startsWith(label) ? message : label + ": " + message;
             if (mode == Mode.REMOVING && (running || removed + failed > 0))
                 line += (line.isEmpty() ? "" : "\n") + "Removed " + removed + (failed > 0 ? "   Failed " + failed : "") + (queue.isEmpty() ? "" : "   Left " + queue.size());
             else if (mode == Mode.ADDING && (running || stopping || sent + skipped + failed > 0))

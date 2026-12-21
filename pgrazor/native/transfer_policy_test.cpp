@@ -1,5 +1,6 @@
 // Standalone Android policy test, never packaged in the APK.
 #include "transfer_policy.h"
+#include "transfer_facts.h"
 #include "pgrazor_native_api.h"
 #include <dlfcn.h>
 #include <cstdio>
@@ -14,6 +15,16 @@ int main(int argc,char **argv) {
  if(!api||api->size!=16)return 3;
  PgrTransferInput v{1,sizeof(v),0,0,0,25,63,255,0,0,0,0,nullptr};
  if(api->decide(nullptr)!=16)return 4;
+ // Reported configuration: keep rare, shiny and costume at the perfect IV threshold.
+ {auto input=v;input.protect=131;input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|100u;
+  input.attack=1;input.defense=10;input.stamina=2;
+  if(api->decide(&input)!=0)return 41;
+  input.flags=PGR_TF_FLAG_COSTUME;if(api->decide(&input)!=20)return 42;
+  input.flags=PGR_TF_FLAG_FORM_UNKNOWN;if(api->decide(&input)!=26)return 43;
+  input.protect=3;if(api->decide(&input)!=0)return 44;
+  input.flags|=PGR_TF_FLAG_SHINY;if(api->decide(&input)!=11)return 45;
+  input.flags=PGR_TF_FLAG_FORM_UNKNOWN;input.attack=input.defense=input.stamina=15;
+  if(api->decide(&input)!=9)return 46;}
  for(int a=0;a<16;++a)for(int d=0;d<16;++d)for(int s=0;s<16;++s){
   v.attack=a;v.defense=d;v.stamina=s;
   if(api->decide(&v)!=(a+d+s>=41?9:0))return 5;
@@ -55,6 +66,24 @@ int main(int argc,char **argv) {
   if(!reason&&(protect&64))reason=19; // 0/0/0 kept only with its own bit
   if(api->decide(&v)!=reason)return 6;
  }
+ // Keep raid Pokemon (protect 2048): kept when the raid fact says raid, kept when the fact is unknown,
+ // ignored when the bit is off; earlier reasons (shiny here) still come first.
+ v.attack=v.defense=v.stamina=1;
+ {const unsigned known=1024|8192;
+  v.protect=2048;v.flags=known;if(api->decide(&v)!=6)return 30;
+  v.flags=known|16384;if(api->decide(&v)!=6)return 31;
+  v.flags=known|32768;if(api->decide(&v)!=0)return 32;
+  v.flags=known|32768|16384;if(api->decide(&v)!=24)return 33;
+  v.protect=0;if(api->decide(&v)!=0)return 34;
+  v.protect=2048|2;v.flags=known|32768|16384|2;if(api->decide(&v)!=11)return 35;}
+ // Keep research Pokemon (protect 4096): kept as research (25), kept when unknown, ignored when off.
+ {const unsigned known=1024|8192|32768;
+  v.protect=4096;v.flags=known;if(api->decide(&v)!=6)return 36;
+  v.flags=known|131072;if(api->decide(&v)!=0)return 37;
+  v.flags=known|131072|65536;if(api->decide(&v)!=25)return 38;
+  v.protect=0;if(api->decide(&v)!=0)return 39;
+  v.protect=4096|2048;v.flags=known|131072|65536|16384;if(api->decide(&v)!=24)return 40;}
+ v.attack=v.defense=v.stamina=0;
  // Only an exact 0/0/0 is kept by bit 6; any other low IV still transfers.
  v.flags=0;v.protect=127;for(int a=0;a<3;++a)for(int d=0;d<3;++d)for(int s=0;s<3;++s){v.attack=a;v.defense=d;v.stamina=s;if(api->decide(&v)!=(a+d+s==0?19:0))return 13;}
  v.attack=v.defense=v.stamina=0;
@@ -66,6 +95,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax and Gigantamax keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid and research keep, category masks, unknown data and custom keep priority");
  return 0;
 }

@@ -5,6 +5,10 @@
 
 #include <jni.h>
 
+#include <atomic>
+#include <stdint.h>
+#include <time.h>
+
 #include "pgrazor_native_api.h"
 #include "pgrazor_internal.h"
 #include "runtime_transport_jni.h"
@@ -47,6 +51,11 @@ jlongArray JNICALL jni_runtime_health(JNIEnv *env,jclass){
     return result;
 }
 
+// Finger-down time (CLOCK_MONOTONIC ms, Android's uptimeMillis) of the player's latest touch, stored by Pad's
+// touch watcher before Unity sees the touch. Map catch reads it when the game reports the tap (on lift).
+std::atomic<int64_t> g_touch_down_ms{0};
+void JNICALL jni_touch_down(JNIEnv *,jclass,jlong uptime_ms){g_touch_down_ms.store(uptime_ms,std::memory_order_release);}
+
 const JNINativeMethod kMethods[] = {
     {const_cast<char *>("apiVersion"), const_cast<char *>("()I"),
      reinterpret_cast<void *>(&jni_api_version)},
@@ -55,9 +64,20 @@ const JNINativeMethod kMethods[] = {
     {const_cast<char *>("bootstrapProbe"),const_cast<char *>("()J"),reinterpret_cast<void *>(&jni_bootstrap_probe)},
     {const_cast<char *>("runtimeStart"),const_cast<char *>("(I)I"),reinterpret_cast<void *>(&jni_runtime_start)},
     {const_cast<char *>("runtimeHealth"),const_cast<char *>("()[J"),reinterpret_cast<void *>(&jni_runtime_health)},
+    {const_cast<char *>("touchDown"),const_cast<char *>("(J)V"),reinterpret_cast<void *>(&jni_touch_down)},
 };
 
 } // namespace
+
+// How long the finger behind the tap the game just reported was held, in ms; -1 when unknown.
+// Each finger-down is read once, so a tap Java never saw can't reuse an older touch.
+extern "C" int64_t pgr_touch_held_ms() {
+    const int64_t down=g_touch_down_ms.exchange(0,std::memory_order_acq_rel);
+    if(down<=0)return -1;
+    timespec now{};clock_gettime(CLOCK_MONOTONIC,&now);
+    const int64_t held=int64_t(now.tv_sec)*1000+now.tv_nsec/1000000-down;
+    return held>=0?held:-1;
+}
 
 extern "C" __attribute__((visibility("default")))
 jint JNI_OnLoad(JavaVM *vm, void *) {

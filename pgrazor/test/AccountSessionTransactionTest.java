@@ -29,8 +29,19 @@ public final class AccountSessionTransactionTest {
         check(!provider().contains(AccountSessionTransaction.PROVIDER),"new profile starts signed out");check(provider().contains("unrelated"),"unrelated preference kept");
         check(unrelated.exists(),"unrelated secret kept");check(!new File(secrets,Integer.toString(AccountSessionTransaction.SECRETS[0].hashCode())).exists(),"old refresh credential removed from live store");
         index=new AccountProfileStore(files);check(index.selected().id.equals(b),"target selected");index.observeIdentity("synthetic-B","B");login("B");
+        vault.blobs.put(AccountSessionTransaction.GOOGLE,"google-B".getBytes(StandardCharsets.UTF_8));
         tx.switchPending(b);check(new AccountProfileStore(files).selected().id.equals(b),"retry accepts an already-activated target");
-        index.prepareSwitch(a);tx.switchPending(a);check(provider().contains(">A<"),"A restored without new login");
+        index=new AccountProfileStore(files);index.prepareSwitch(a);
+        try{tx.switchPending(b);throw new AssertionError("wrong target accepted");}catch(IOException expected){}
+        check(provider().contains(">B<"),"wrong expected target cannot swap the live login");
+        tx.switchPending(a);check(provider().contains(">A<"),"A restored without new login");
+        check(!vault.blobs.containsKey(AccountSessionTransaction.GOOGLE),"A had no Google renewal: B's is not left live");
+        vault.blobs.put(AccountSessionTransaction.GOOGLE,"google-A".getBytes(StandardCharsets.UTF_8));
+        index=new AccountProfileStore(files);index.prepareSwitch(b);tx.switchPending();
+        check(new String(vault.blobs.get(AccountSessionTransaction.GOOGLE),StandardCharsets.UTF_8).equals("google-B"),"B's Google renewal restored with B");
+        index=new AccountProfileStore(files);index.prepareSwitch(a);tx.switchPending();
+        check(new String(vault.blobs.get(AccountSessionTransaction.GOOGLE),StandardCharsets.UTF_8).equals("google-A"),"A's Google renewal restored with A");
+        vault.blobs.remove(AccountSessionTransaction.GOOGLE);
         login("A-rotated");index=new AccountProfileStore(files);index.prepareSwitch(b);tx.switchPending();check(provider().contains(">B<"),"B restored");
         index=new AccountProfileStore(files);index.prepareSwitch(a);vault.failDelete=true;
         try{tx.switchPending();throw new AssertionError("interruption expected");}catch(IOException expected){}
@@ -44,7 +55,19 @@ public final class AccountSessionTransactionTest {
         vault.blobs.remove(b);index=new AccountProfileStore(files);index.prepareSwitch(b);vault.failDelete=true;
         try{tx.switchPending();throw new AssertionError("interruption expected");}catch(IOException expected){}
         vault.failDelete=false;tx.cancel();check(provider().contains(">A-rotated<"),"explicit return restores outgoing session");check(new AccountProfileStore(files).selected().id.equals(a),"explicit return restores account selection");
-        tx.resetForSignIn();check(!provider().contains(AccountSessionTransaction.PROVIDER),"recovery fallback cannot start mixed auth");check(provider().contains("unrelated"),"recovery fallback preserves unrelated settings");check(vault.blobs.containsKey(a),"recovery fallback preserves saved sessions");
-        System.out.println("PASS: session roundtrip, new-account isolation, rotation, interrupted recovery, corrupt destination");
+        vault.blobs.put(AccountSessionTransaction.GOOGLE,new byte[]{9});
+        tx.resetForSignIn();check(!provider().contains(AccountSessionTransaction.PROVIDER),"recovery fallback cannot start mixed auth");check(!vault.blobs.containsKey(AccountSessionTransaction.GOOGLE),"fresh sign-in drops the Google renewal");check(provider().contains("unrelated"),"recovery fallback preserves unrelated settings");check(vault.blobs.containsKey(a),"recovery fallback preserves saved sessions");
+        // An imported profile that was never verified can be left only by an import switch.
+        login("A");index=new AccountProfileStore(files);String c=index.add("C").id;index.prepareSwitch(c);tx.switchPending();
+        index=new AccountProfileStore(files);check(index.selected().id.equals(c)&&!index.selected().bound(),"imported profile selected, unverified");
+        index.prepareSwitch(a);
+        try{tx.switchPending();throw new AssertionError("unverified profile left by an ordinary switch");}catch(IOException expected){}
+        tx.switchPending(true);check(provider().contains(">A<"),"import switch leaves a signed-out profile");check(!vault.blobs.containsKey(c),"nothing saved for a profile that never signed in");
+        index=new AccountProfileStore(files);index.prepareSwitch(c);tx.switchPending();login("C");
+        index=new AccountProfileStore(files);index.prepareSwitch(a);tx.switchPending(true);
+        check(provider().contains(">A<")&&vault.blobs.containsKey(c),"import switch saves the new account's sign-in");
+        index=new AccountProfileStore(files);index.prepareSwitch(c);tx.switchPending();check(provider().contains(">C<"),"the new account's sign-in is restored");
+        index=new AccountProfileStore(files);index.prepareSwitch(a);tx.switchPending(true);check(provider().contains(">A<"),"and left again");
+        System.out.println("PASS: session roundtrip, Google renewal follows its account, new-account isolation, rotation, interrupted recovery, corrupt destination");
     }
 }

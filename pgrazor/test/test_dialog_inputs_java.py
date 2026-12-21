@@ -63,6 +63,7 @@ class DialogInputTests(unittest.TestCase):
                 public View findViewById(int id){return null;}}''',
             'dev/pgrazor/MapTheme.java': '''package dev.pgrazor; class MapTheme {
                 static void styleDialog(android.app.AlertDialog dialog){}}''',
+            'dev/pgrazor/Theme.java': 'package dev.pgrazor; public final class Theme { static void prepare(android.app.Dialog d){} }',
             'dev/pgrazor/DialogInputsTest.java': '''package dev.pgrazor;
                 import android.app.*;
                 public class DialogInputsTest {

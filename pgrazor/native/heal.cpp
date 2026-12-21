@@ -130,6 +130,12 @@ size_t offset_of(void *k,const char *name,const char *type){
  require(!(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10),name);
  const size_t at=fn<size_t(*)(void*)>(exp("field_get_offset"))(f);require(at>=0x10&&at<0x1000,name);return at;
 }
+// A field the game may drop in a later version: 0 (not checked) when missing or of another type.
+size_t optional_offset(void *k,const char *name,const char *type){
+ void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);if(!f)return 0;
+ if(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))!=type||(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10))return 0;
+ const size_t at=fn<size_t(*)(void*)>(exp("field_get_offset"))(f);return at>=0x10&&at<0x1000?at:0;
+}
 template<class T>T at(void *o,size_t off){T v{};memcpy(&v,static_cast<char*>(o)+off,sizeof(v));return v;}
 bool has_text(void *o,size_t off){void *s=at<void*>(o,off);return s&&at<int32_t>(s,0x10)>0;}  // System.String length
 
@@ -152,7 +158,7 @@ Config configured(bool &on_map){
 constexpr uint64_t kScanMs=4000,kSweepMs=120000,kFirstSweepMs=10000,kGapMs=400,kResponseMs=15000,kConfirmMs=5000,kRetryMs=600000;
 const char *const kItemNames[KIND_COUNT]={"Potion","Super Potion","Hyper Potion","Max Potion","Revive","Max Revive"};
 const char *const kItemFields[KIND_COUNT]={"Potion","SuperPotion","HyperPotion","MaxPotion","Revive","MaxRevive"};
-struct Fields {size_t id=0,hp=0,max=0,egg=0,fort=0,station=0,species=0;};
+struct Fields {size_t id=0,hp=0,max=0,egg=0,fort=0,station=0,species=0,component=0,escrow=0;};
 struct State {
  Root bag,items;void *pokemon_class=nullptr;Fields f;int item_id[KIND_COUNT]={};
  std::unordered_map<uint64_t,int> last_hp;bool baseline=false;
@@ -173,6 +179,8 @@ void prepare(){
   f.id=offset_of(k,"id_","System.UInt64");f.hp=offset_of(k,"stamina_","System.Int32");f.max=offset_of(k,"maxStamina_","System.Int32");
   f.egg=offset_of(k,"isEgg_","System.Boolean");f.fort=offset_of(k,"deployedFortId_","System.String");f.station=offset_of(k,"deployedStationId_","System.String");
   f.species=offset_of(k,"pokemonId_","System.Int32");
+  // The game refuses items on these: a fusion's stored component and a Pokemon held for a trade.
+  f.component=optional_offset(k,"isComponent_","System.Boolean");f.escrow=optional_offset(k,"inEscrow_","System.Boolean");
   void *item=cls("Holoholo.Rpc","Item");for(int i=0;i<KIND_COUNT;++i){st.item_id[i]=literal(item,kItemFields[i]);require(st.item_id[i]>0,kItemFields[i]);}
   st.f=f;st.pokemon_class=k;
  }
@@ -181,7 +189,10 @@ Stock stock(){
  Stock s;for(int i=0;i<KIND_COUNT;++i){int id=st.item_id[i];void *a[]={&id};s.count[i]=unbox<int32_t>(call(st.items.get(),"GetItemCount",1,a));if(s.count[i]<0)s.count[i]=0;}
  return s;
 }
-bool usable(void *p){return p&&!at<bool>(p,st.f.egg)&&!has_text(p,st.f.fort)&&!has_text(p,st.f.station);}
+bool usable(void *p){
+ return p&&!at<bool>(p,st.f.egg)&&!has_text(p,st.f.fort)&&!has_text(p,st.f.station)&&
+  !(st.f.component&&at<bool>(p,st.f.component))&&!(st.f.escrow&&at<bool>(p,st.f.escrow));
+}
 bool below(int hp,int max,const Config &c){
  if(max<=0||hp>=max)return false;
  if(hp==0)return c.revive;
@@ -269,7 +280,7 @@ void finish_use(bool ok,const std::string &why){
   // Not retried soon: a declined or unconfirmed use must not repeat on the same Pokemon.
   st.skip_until[st.use_id]=clock_ms()+kRetryMs;st.queued.erase(st.use_id);
   for(auto it=st.queue.begin();it!=st.queue.end();++it)if(*it==st.use_id){st.queue.erase(it);break;}
-  status("warning",std::string(kItemNames[st.use_kind])+" not used: "+why);
+  event("{\"phase\":\"warning\",\"message\":\""+escape(std::string(kItemNames[st.use_kind])+" not used: "+why)+"\",\"species\":"+std::to_string(st.use_species)+"}");
  }
  st.promise.reset();st.use_id=0;st.use_kind=-1;st.next_action=clock_ms()+kGapMs;
 }

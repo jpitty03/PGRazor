@@ -23,6 +23,10 @@
 #include "inventory_host.h"
 #include "items.h"
 #include "map_poi.h"
+#include "smart_battle_party.h"
+#include <unordered_map>
+// InvasionCharacter value -> HoloPokemonType a typed grunt announces (map_poi_character_fields).
+static std::unordered_map<int, int> g_grunt_types;
 #include "quickball_host.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -58,6 +62,8 @@
 #include "nearby_snapshot.h"
 #include "battery.h"
 #include "conceal_username.h"
+#include "bulk_transfer.h"
+#include "hatch_transfer.h"
 #include "remote_gym.h"
 #include "gift_batch.h"
 #include "friends.h"
@@ -70,11 +76,13 @@
 #include "stamp_rally.h"
 #include "auto_throw.h"
 #include "map_auto_throw.h"
+#include "radius_spin.h"
 #include "research.h"
 #include "session_stats.h"
 #include "route_gift.h"
 #include "storage_iv.h"
 #include "cutscene_skip.h"
+#include "onboarding.h"
 #include "rocket_swap.h"
 #include "smart_battle.h"
 #include "ar_values.h"
@@ -439,7 +447,7 @@ static void notify_transfer_result(const char *summary) {
 
 static void notify_transfer_outcome(const char *outcome){const char *strings[]={outcome};transport_emit_op(22,nullptr,0,strings,1);}
 static void notify_transfer_error(const char *reason){char text[256];snprintf(text,sizeof(text),"Transfer Error: %s",reason);notify_transfer_result(text);notify_transfer_outcome("transfer-error");}
-static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax"};return code>0&&code<24?reasons[code]:"invalid-input";}
+static const char *transfer_reason(int code){static const char *reasons[]={"","keep-all","invalid-keep-list","unknown-species","custom-keep-list","unknown-iv","unknown-category","unknown-size","favorite-or-egg","iv-at-least-cutoff","protected-rare","protected-shiny","protected-event","protected-background","protected-xxs","protected-xxl","invalid-input","invalid-input","pvp-rank","protected-zero-iv","protected-costume","protected-shadow","protected-dynamax","protected-gigantamax","protected-raid","protected-research","unverified-form"};return code>0&&code<27?reasons[code]:"invalid-input";}
 // Why VGP/VGP+ kept the last catch, as shown in the VGP status line.
 static char g_vgp_kept_text[96] = "Kept: protected";
 static void set_vgp_kept(const char *why){snprintf(g_vgp_kept_text,sizeof(g_vgp_kept_text),"Kept: %s",why);}
@@ -451,6 +459,7 @@ static const char *kept_label(int code){
     case 9:snprintf(iv_label,sizeof(iv_label),"IV %d%%+",pgr_transfer_keep_iv_percent(g_keep_iv));return iv_label;case 10:return "legendary / mythical";case 11:return "shiny";
     case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
     case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
+    case 24:return "raid";case 25:return "research";case 26:return "unverified form";
     default:return "could not be checked";
   }
 }
@@ -809,7 +818,7 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
 
   void *pk_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.pokemon_handle) : nullptr;
   void *gm_obj = g_exp.gchandle_get_target ? g_exp.gchandle_get_target(g_vgp_transfer.gm_handle) : nullptr;
-  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&2047) : 2047u;
+  uint32_t protect_mask = g_opts.transfer_protect >= 0 ? static_cast<uint32_t>(g_opts.transfer_protect&8191) : 2047u;
 
   PgrTransferFactsRequest req = {};
   req.version = PGR_TF_REQUEST_VERSION;
@@ -911,7 +920,7 @@ static void handle_vgp_transfer_ready(const PgrVgpControllerOut &out, uint64_t t
   tx_req.pokemon = pk_obj;
   tx_req.input = tp_in;
 
-  if (int offered = pgr_evolve_transfer_offer(&tx_req, honor_keep_all)) {
+  if (int offered = pgr_evolve_transfer_offer(&tx_req, honor_keep_all, true)) {
     // 1: queued to evolve and then transfer; anything else: Evolve first left it in storage.
     if (offered == 1) snprintf(g_vgp_kept_text, sizeof(g_vgp_kept_text), "Queued to evolve, then transfer");
     else set_vgp_kept("Evolve first skipped it");
@@ -1138,12 +1147,12 @@ static const char *vgp_status_string(uint32_t code) {
     "Pokemon storage full","Item bag full","Waiting for Pokemon retry / new targets",
     "Nearby Pokemon outside 40m catch range","Watching nearby Pokemon and PokeStops","Catching nearby Pokemon",
     "Spinning nearby PokeStop","Pokemon caught","Pokemon not caught","PokeStop spun","Spin unsuccessful",
-    "Request rejected","Response timed out; resuming in 1 minute","Paused: native VGP error","Checking auto-transfer",
+    "Request rejected","Response timed out; resuming in 1 minute","Paused: native Autopilot error","Checking auto-transfer",
     "Transferring caught Pokemon","Transferred","Transfer error","Kept: protected","Caught; transfer inventory update timed out",
     "Cleaning inventory","Waiting for recent targets to expire","Initializing encounter support",
-    "Pokemon catching disabled","VGP native actions unavailable",
+    "Pokemon catching disabled","Autopilot actions unavailable",
     "Smart catch: waiting before throw","Smart catch: applying berry","Smart catch: no regular balls available"};
-  return code<32?kStatuses[code]:"Paused: invalid VGP status";
+  return code<32?kStatuses[code]:"Paused: invalid Autopilot status";
 }
 
 // Where a loaded stop is, for VGP's stop sweep (which skips the far ones). The caller holds the stop
@@ -1266,8 +1275,8 @@ static void tick_vgp_controller(uint64_t tid, uint64_t now_ms, uint64_t lease_ms
 
   if (out.flags & PGR_VGC_EV_CATCH_ISSUED) {
     emit_event("vgp-request", "{\"action\":\"catch\"}");
-    emit_event("cooldown-action", "{\"action\":\"VGP ball throw\"}");
-    notify_cooldown_action("VGP ball throw");
+    emit_event("cooldown-action", "{\"action\":\"Autopilot ball throw\"}");
+    notify_cooldown_action("Autopilot ball throw");
   }
   if(out.flags & PGR_VGC_EV_SMART_BERRY){
     emit_event("cooldown-action","{\"action\":\"Smart catch berry\"}");
@@ -1493,11 +1502,22 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
         pos += static_cast<size_t>(snprintf(
             s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"boss\":%d", pt.boss));
       }
-    } else if (pt.flags & PGR_MP_FLAG_INCIDENT) {
+    } else if (pt.flags & PGR_MP_FLAG_LURE) {
+      // Raw Holoholo.Rpc.Item of the lure module (501 normal, 502 glacial, 503 mossy, 504 magnetic, 505 rainy, 506 golden).
+      pos += static_cast<size_t>(snprintf(s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"lure\":%d", pt.level));
+    }
+    if (pt.kind != PGR_MP_KIND_GYM && (pt.flags & PGR_MP_FLAG_INCIDENT)) {
       // Raw Holoholo.Rpc.IncidentDisplayType (1 grunt, 2 leader, 3 Giovanni, 4 grunt B, 5+ other incidents).
       pos += static_cast<size_t>(snprintf(
           s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"incident\":%u,\"incidentEnd\":%.0f",
           pt.incident, pt.raid_end));
+      if (pt.flags & PGR_MP_FLAG_CHARACTER) {
+        // rocketType: HoloPokemonType 1..18 a typed grunt announces, 0 for any other character.
+        auto t = g_grunt_types.find(pt.boss);
+        pos += static_cast<size_t>(snprintf(
+            s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"character\":%d,\"rocketType\":%d",
+            pt.boss, t == g_grunt_types.end() ? 0 : t->second));
+      }
     }
     s_poi_json[pos++] = '}';
   }
@@ -1805,6 +1825,7 @@ static int install_berries_leaf() {
 }
 
 static void map_poi_incident_fields(PgrMapPoiConfig *cfg);
+static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class);
 static int install_map_poi_leaf(bool *out_has_extra) {
   if (out_has_extra) *out_has_extra = false;
   if (g_md.optional[OPT_MAP_POI] != PGR_SHARED_OPT_AVAILABLE ||
@@ -1925,6 +1946,15 @@ static void map_poi_incident_fields(PgrMapPoiConfig *cfg) {
     return f;
   };
   void *fort = md_k(OC_VGP_FORT);
+  // Lure modules: independent of the incident group below.
+  if (void *modifiers = get(fort, "ActiveFortModifier", "Niantic.Protobuf.Collections.RepeatedField")) {
+    if (type_name(modifiers).find("Holoholo.Rpc.Item>") != std::string::npos) {
+      void *mod_class = from_type(ftype(modifiers));
+      void *mod_array = get(mod_class, "array", "Holoholo.Rpc.Item[]");
+      void *mod_count = get(mod_class, "count", "System.Int32");
+      if (mod_class && mod_array && mod_count) { cfg->f_modifiers = modifiers; cfg->f_modArray = mod_array; cfg->f_modCount = mod_count; }
+    }
+  }
   void *displays = get(fort, "PokestopDisplays", "Niantic.Protobuf.Collections.RepeatedField");
   void *single = get(fort, "PokestopDisplay", "Holoholo.Rpc.PokestopIncidentDisplayProto");
   if (!displays || !single || type_name(displays).find("PokestopIncidentDisplayProto") == std::string::npos) return;
@@ -1942,6 +1972,52 @@ static void map_poi_incident_fields(PgrMapPoiConfig *cfg) {
   cfg->f_displays = displays; cfg->f_rfArray = array; cfg->f_rfCount = count; cfg->f_display = single;
   cfg->class_display = display_class; cfg->f_incType = type; cfg->f_incEnd = end;
   cfg->f_incHide = hide; cfg->f_incDone = done; cfg->m_incActive = active;
+  map_poi_character_fields(cfg, display_class);
+}
+
+// Optional: the character standing at an invaded stop, and the type each InvasionCharacter announces
+// (CharacterWaterGruntMale -> water). The map-display oneof's value field is the only System.Object
+// field of the display; its CharacterDisplayProto class comes from get_CharacterDisplay's return type.
+static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class) {
+  const auto &m = g_exp.meta;
+  if (!g_exp.extra.class_get_fields || !g_exp.extra.field_get_name || !g_exp.extra.field_static_get_value ||
+      !m.field_get_type || !m.class_from_type || !m.type_get_name || !m.mem_free || !m.field_get_flags ||
+      !m.class_get_method_from_name || !m.class_get_field_from_name) return;
+  auto fields = reinterpret_cast<void *(*)(void *, void **)>(g_exp.extra.class_get_fields);
+  auto fname = reinterpret_cast<const char *(*)(void *)>(g_exp.extra.field_get_name);
+  auto ftype = reinterpret_cast<void *(*)(void *)>(m.field_get_type);
+  auto from_type = reinterpret_cast<void *(*)(void *)>(m.class_from_type);
+  auto flags = reinterpret_cast<int (*)(void *)>(m.field_get_flags);
+  auto type_name = [&](void *f) {
+    std::string out;
+    if (char *p = reinterpret_cast<char *(*)(void *)>(m.type_get_name)(ftype(f))) { out = p; reinterpret_cast<void (*)(void *)>(m.mem_free)(p); }
+    return out;
+  };
+  void *oneof = nullptr, *iter = nullptr;
+  for (int i = 0; i < 64; ++i) {
+    void *f = fields(display_class, &iter); if (!f) break;
+    if ((flags(f) & 0x10) || type_name(f) != "System.Object") continue;
+    if (oneof) return;  // more than one: not the shape this expects
+    oneof = f;
+  }
+  void *getter = reinterpret_cast<void *(*)(void *, const char *, int)>(m.class_get_method_from_name)(display_class, "get_CharacterDisplay", 0);
+  void *character_class = derived_return_class(getter);
+  void *character = character_class ? reinterpret_cast<void *(*)(void *, const char *)>(m.class_get_field_from_name)(character_class, "Character") : nullptr;
+  if (!oneof || !character || (flags(character) & 0x10)) return;
+  void *enum_class = from_type(ftype(character));
+  if (!enum_class) return;
+  std::unordered_map<int, int> types;
+  iter = nullptr;
+  for (int i = 0; i < 2048; ++i) {
+    void *f = fields(enum_class, &iter); if (!f) break;
+    if ((flags(f) & 0x8050) != 0x8050) continue;  // static literal
+    int value = 0;
+    reinterpret_cast<void (*)(void *, void *)>(g_exp.extra.field_static_get_value)(f, &value);
+    if (const int t = pgr_smart_party::grunt_type(fname(f))) types[value] = t;
+  }
+  if (types.empty()) return;
+  g_grunt_types.swap(types);
+  cfg->f_incMap = oneof; cfg->class_character = character_class; cfg->f_character = character;
 }
 
 static int install_transfer_leaves() {
@@ -2609,8 +2685,8 @@ static int api_install(void) {
 
       return rc;
     } else {
-      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"VGP metadata unavailable\"}");
-      notify_vgp_ready(0, "VGP metadata unavailable");
+      emit_event("vgp-ready", "{\"ready\":false,\"reason\":\"Autopilot metadata unavailable\"}");
+      notify_vgp_ready(0, "Autopilot metadata unavailable");
     }
   }
 
@@ -2792,6 +2868,8 @@ static int api_tick(uint64_t proven_tid) {
   const bool travel_window=(rocket_block||max_block)&&!rocket_vgp_block;
   pgr_map_auto_throw_tick(os_tid,&g_md,(!map_block&&raid_block)||bird_block||rocket_vgp_block,travel_window);
   PGR_LAP(lap,"map_auto_throw");
+  pgr_radius_spin_tick(os_tid,&g_md);
+  PGR_LAP(lap,"radius_spin");
   tick_map_catch_marker(os_tid, now, rem_lease);
   PGR_LAP(lap,"map_catch_marker");
   if(!raid_block&&!rocket_block&&!max_block)pgr_incense_guard_open(os_tid);
@@ -2837,6 +2915,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"pokemon_dump");
   pgr_cutscene_skip_tick(os_tid, &g_md);
   PGR_LAP(lap,"cutscene_skip");
+  pgr_onboarding_tick(os_tid);
+  PGR_LAP(lap,"onboarding");
   pgr_rocket_swap_tick(os_tid);
   PGR_LAP(lap,"rocket_swap");
   pgr_smart_battle_tick(os_tid, &g_md);
@@ -2886,6 +2966,10 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"nearby");
   pgr_conceal_username_tick(os_tid, &g_md);
   PGR_LAP(lap,"conceal_username");
+  pgr_bulk_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"bulk_transfer");
+  pgr_hatch_transfer_tick(os_tid, &g_md);
+  PGR_LAP(lap,"hatch_transfer");
   if(!raid_block)pgr_buddy_emotion_tick(os_tid, &g_md);
   PGR_LAP(lap,"buddy_emotion");
 
@@ -2912,6 +2996,7 @@ static int api_stop(uint64_t proven_tid) {
     pgr_auto_gym_stop(tid);
     pgr_stamp_rally_stop(tid);
     pgr_map_auto_throw_stop();
+    pgr_radius_spin_stop(tid);
     if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
       g_berries->update(nullptr, 0, 0, tid);
       pump_berry_events_and_resume(tid, 1);
@@ -2942,6 +3027,8 @@ static int api_stop(uint64_t proven_tid) {
       pgr_nearby_stop(tid);
       pgr_battery_stop(tid);
       pgr_conceal_username_stop(tid);
+      pgr_bulk_transfer_stop(tid);
+      pgr_hatch_transfer_stop(tid);
       pgr_buddy_emotion_stop(tid);
       g_vgc->stop(tid);
       notify_vgp_target(0, 0.0, 0.0, 0);

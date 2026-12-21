@@ -593,14 +593,15 @@ void hook_pokemon_selected(void *self,void *pokemon,void *flag,const void *m){
  if(block_now()){note_blocked("pokemon");return;}
  reinterpret_cast<void(*)(void*,void*,void*,const void*)>(orig_pokemon.load(std::memory_order_acquire))(self,pokemon,flag,m);
 }
-void hook_pokestop_selected(void *self,void *stop,void *done,void *flag,const void *m){
+// 0.441.2 added a last argument to both (ExplorationMapMode, an int enum).
+void hook_pokestop_selected(void *self,void *stop,void *done,void *flag,int32_t mode,const void *m){
  if(block_now()){note_blocked("pokestop");return;}
- reinterpret_cast<void(*)(void*,void*,void*,void*,const void*)>(orig_stop.load(std::memory_order_acquire))(self,stop,done,flag,m);
+ reinterpret_cast<void(*)(void*,void*,void*,void*,int32_t,const void*)>(orig_stop.load(std::memory_order_acquire))(self,stop,done,flag,mode,m);
 }
 // 0.437.0 added a fifth argument (IncompleteRaidRecoveryData, a reference).
-void hook_gym_selected(void *self,void *gym,void *flag,void *done,void *context,void *recovery,const void *m){
+void hook_gym_selected(void *self,void *gym,void *flag,void *done,void *context,void *recovery,int32_t mode,const void *m){
  if(block_now()){note_blocked("gym");return;}
- reinterpret_cast<void(*)(void*,void*,void*,void*,void*,void*,const void*)>(orig_gym.load(std::memory_order_acquire))(self,gym,flag,done,context,recovery,m);
+ reinterpret_cast<void(*)(void*,void*,void*,void*,void*,void*,int32_t,const void*)>(orig_gym.load(std::memory_order_acquire))(self,gym,flag,done,context,recovery,mode,m);
 }
 bool pin(void *owner,const char *name,unsigned params,uint64_t rva,const uint8_t *prologue,void *replacement,std::atomic<void*> &original){
  const auto *api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));if(!api)return false;
@@ -618,8 +619,8 @@ void install_block(){
  static_assert(sizeof(p_pokemon)==24&&sizeof(p_stop)==24&&sizeof(p_gym)==24,"24-byte prologues");
  std::string missing;
  if(!pin(state,"PokemonSelected",2,PGR_GAME_SHUNDO_CPP_POKEMON_SELECTED_RVA,p_pokemon,reinterpret_cast<void*>(hook_pokemon_selected),orig_pokemon))missing+="Pokémon ";
- if(!pin(state,"PokestopSelected",3,PGR_GAME_SHUNDO_CPP_POKESTOP_SELECTED_RVA,p_stop,reinterpret_cast<void*>(hook_pokestop_selected),orig_stop))missing+="PokéStops ";
- if(!pin(state,"GymSelected",5,PGR_GAME_SHUNDO_CPP_GYM_SELECTED_RVA,p_gym,reinterpret_cast<void*>(hook_gym_selected),orig_gym))missing+="gyms ";
+ if(!pin(state,"PokestopSelected",4,PGR_GAME_SHUNDO_CPP_POKESTOP_SELECTED_RVA,p_stop,reinterpret_cast<void*>(hook_pokestop_selected),orig_stop))missing+="PokéStops ";
+ if(!pin(state,"GymSelected",6,PGR_GAME_SHUNDO_CPP_GYM_SELECTED_RVA,p_gym,reinterpret_cast<void*>(hook_gym_selected),orig_gym))missing+="gyms ";
  if(!missing.empty())event("block-unavailable",",\"message\":\"Taps not blocked on: "+missing+"\"");
 }
 }  // namespace

@@ -8,6 +8,7 @@
 #include "runtime_transport.h"
 #include "vgp_results.h"
 #include "inventory_host.h"
+#include "runtime_metadata.h"
 #include <android/log.h>
 #include <dlfcn.h>
 #include <unistd.h>
@@ -16,7 +17,9 @@
 #include <algorithm>
 #include <set>
 #include <utility>
+#include <atomic>
 #include <cmath>
+int pgrazor_hook(void *address,void *replacement,void **original);  // hook_engine.h, without its Dobby include for the tests
 namespace {
 using namespace pgr_shared_meta;
 using namespace pgr_gym;
@@ -174,7 +177,10 @@ bool gym_valid(Root &gym,const Permission &p,std::string *why=nullptr,double *me
  if(raid){int64_t start=0,end=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(raid.get(),h(H_MP_BATTLE),&start);fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(raid.get(),h(H_MP_END),&end);auto wall=int64_t(clock_ms(CLOCK_REALTIME));if(start<=wall&&end>wall)return reject("active raid");}
  return true;
 }
-struct Pending {Root gym,promise,keeper,reflection,details,enumerator,bag,gm,buddy;std::string id,config;uint64_t since=0,defender=0;int phase=0,scanned=0,last_item=0,stock_before=0;bool canceled=false,await_stock=false,stock_seen=false;std::vector<uint64_t> tags;std::vector<Defender> candidates;};
+struct Pending {Root gym,promise,keeper,reflection,details,enumerator,bag,gm,buddy;std::string id,config;uint64_t since=0,defender=0;int phase=0,scanned=0,last_item=0,stock_before=0;bool canceled=false,await_stock=false,stock_seen=false;
+ bool no_match=false,defender_tagged=false;
+ int defender_species=0;
+ std::vector<uint64_t> tags;std::vector<Defender> candidates;};
 Pending pending;
 // Defenders already counted for the cooldown (placed by automation, or seen by the manual watcher).
 std::set<uint64_t> placed;
@@ -206,6 +212,7 @@ Root send(Root &request,const char *out_name,const char *rpc_name,Root &reflecti
  if(!strcmp(rpc_name,"GymDeploy")){
   uint64_t id=field<uint64_t>(request.get(),"PokemonId","System.UInt64");void *a[]={&id};Root pokemon(call(pending.bag.get(),"GetPokemon",1,a));require(bool(pokemon),"defender inventory changed");
   auto c=candidate(pokemon);require(c.eligible&&(c.tagged||(p.settings.fallback&&!c.protected_fallback)),"defender eligibility changed");
+  pending.defender_tagged=c.tagged;pending.defender_species=c.species;
  }
  if(!strcmp(rpc_name,"FortSearch"))require(p.settings.spin&&spin_bag_room(),"spin bag full or disabled");
  put(request.get(),"PlayerLatDegrees","System.Double",p.lat);put(request.get(),"PlayerLngDegrees","System.Double",p.lon);
@@ -321,6 +328,11 @@ bool snapshot_valid(const Permission &p){
  Root fresh=fort(pending.gym),reported(field<void*>(pending.details.get(),"PokemonFortProto","Holoholo.Rpc.PokemonFortProto"));
  return fresh&&reported&&string(field<void*>(fresh.get(),"FortId","System.String"))==pending.id&&string(field<void*>(reported.get(),"FortId","System.String"))==pending.id&&field<int>(fresh.get(),"Team","System.Int32")==field<int>(reported.get(),"Team","System.Int32");
 }
+std::string placement_source(){
+ std::string source=pending.defender_tagged?" (tagged)":" (lowest CP fallback)";
+ if(pending.defender_species>0)source+=" #"+std::to_string(pending.defender_species);
+ return source;
+}
 void issue_deploy(uint64_t id,const Permission &p){
  void *args[]={&id};Root pokemon(call(pending.bag.get(),"GetPokemon",1,args));if(!pokemon)return;
  auto d=candidate(pokemon);std::vector<int> species;for(auto r:defenders())species.push_back(r.species);
@@ -328,7 +340,7 @@ void issue_deploy(uint64_t id,const Permission &p){
  Root req=request("GymDeployProto");Root fid(fn<void*(*)(const char*)>(boot.runtime.string_new)(pending.id.c_str()));
  putref(req.get(),"FortId","System.String",fid.get());put(req.get(),"PokemonId","System.UInt64",id);put(req.get(),"PlayerLatDegrees","System.Double",p.lat);put(req.get(),"PlayerLngDegrees","System.Double",p.lon);
  if(!history.deploy_attempt(pending.id,clock_ms()))return;pending.phase=2;pending.since=clock_ms();pending.defender=id;note_placed(id);
- pending.promise=send(req,"GymDeployOutProto","GymDeploy",pending.reflection);require(bool(pending.promise),"deployment outcome unknown");event("Deploying defender");
+ pending.promise=send(req,"GymDeployOutProto","GymDeploy",pending.reflection);require(bool(pending.promise),"deployment outcome unknown");event("Deploying defender"+placement_source());
 }
 // quiet: a placement reason is on show, so reaching the reserves is not announced over it.
 bool issue_feed(const Permission &p,bool quiet=false){
@@ -351,11 +363,16 @@ bool issue_feed(const Permission &p,bool quiet=false){
  event("Feeding gym defender");return true;
 }
 void cooldown(const char *label){const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));PgrRuntimeTransportString s{label,uint32_t(strlen(label))};if(t&&t->emit(17,nullptr,0,&s,1)!=0)paused=true;}
+void finish_no_match(uint64_t now){
+ // Preserve this gym's inspection deadline even if we fed berries after the miss.
+ clear_pending();next_scan=now+1500;
+}
 void act(const Permission &p){
  if(!snapshot_valid(p)){retry_no_action(clock_ms(),1500);return;}auto rows=defenders();
  std::string skip;  // why no defender is placed here, logged once per gym read
  if(p.settings.deploy){
-  if(rows.size()>=6)skip="gym full";
+  if(pending.no_match)skip="no eligible defender for this gym";
+  else if(rows.size()>=6)skip="gym full";
   else if(!history.deploy_allowed(pending.id,clock_ms()))skip="tried here in the last 10 min";
   else if(!gym_valid(pending.gym,p,&skip,nullptr,true)){if(skip.empty())skip="gym not usable";}
   else{
@@ -365,6 +382,7 @@ void act(const Permission &p){
   idle_event("No placement: "+skip+" ("+std::to_string(rows.size())+"/6)");
  }
  if(p.settings.feed&&!rows.empty()&&issue_feed(p,!skip.empty()))return;
+ if(pending.no_match){finish_no_match(clock_ms());return;}
  if(skip.empty()&&status!="Berry reserves reached")idle_event("No eligible gym action; retrying shortly");
  // A placement lockout (set by the server when a teammate places a defender) is read again the moment it ends.
  uint64_t delay=5000;
@@ -375,8 +393,18 @@ void act(const Permission &p){
  }
  retry_no_action(clock_ms(),delay);
 }
-// After a search found no defender to place, free slots stop taking priority for a while so feeding goes on.
-uint64_t no_defender_until=0;
+// A miss belongs to this gym's roster. Keep feeding it if requested, but let
+// another nearby gym take priority without waiting for this one's next check.
+void no_match(const Permission &p,uint64_t now){
+ pending.no_match=true;
+ inspected[pending.id]=now+kNoMatchMs;
+ note_deploy(pending.id,-2);
+ if(choose(pending.candidates,{},p.settings.fallback))event("No eligible defender: matching species already in this gym");
+ else if(pending.tags.empty())event("Defender tag not found");
+ else event("No eligible defender in storage for this gym");
+ if(p.settings.feed&&issue_feed(p,true))return;
+ finish_no_match(now);
+}
 // Free slots the map shows for a gym (its GymDisplay), or -1 when unknown.
 int open_slots(Root &gym){
  Root f=fort(gym);if(!f)return -1;
@@ -404,7 +432,7 @@ Root list_gyms(){
  kept=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(found.get(),0);kept_at=at;return found;
 }
 bool find_open_gym(const Permission &p,uint64_t now,const std::string &skip,Root *out,std::string *out_id){
- if(!p.settings.deploy||now<no_defender_until)return false;
+ if(!p.settings.deploy)return false;
  Root gyms=list_gyms();if(!gyms)return false;
  size_t n=fn<size_t(*)(void*)>(exp("array_length"))(gyms.get());require(n<=2048,"gym array bound");
  for(size_t i=0;i<n;i++){Root gym(*reinterpret_cast<void**>(static_cast<char*>(gyms.get())+32+i*8));
@@ -432,9 +460,10 @@ void poll(const Permission &p){
   if(pending.canceled||!snapshot_valid(p)){retry_no_action(now,1500);return;}
   unsigned steps=0;while(steps++<128){bool more=boxed<bool>(virtual_call(pending.enumerator,h(H_INC_M_MOVE)),"System.Boolean");if(!more){
     virtual_call(pending.enumerator,h(H_INC_M_DISPOSE));pending.enumerator.reset();std::vector<int> species;for(auto d:defenders())species.push_back(d.species);
-    uint64_t id=choose(pending.candidates,species,p.settings.fallback);pending.phase=0;const bool no_tag=!id&&pending.tags.empty();
-    if(id)issue_deploy(id,p);else{no_defender_until=now+600000;note_deploy(pending.id,-2);}
-    if(!pending.promise){if(p.settings.feed&&issue_feed(p))return;if(no_tag)event("Defender tag not found");else if(status!="Berry reserves reached")event("No eligible defender; retrying shortly");retry_no_action(now,10000);}return;
+    uint64_t id=choose(pending.candidates,species,p.settings.fallback);pending.phase=0;
+    if(!id){no_match(p,now);return;}
+    issue_deploy(id,p);
+    if(!pending.promise){if(p.settings.feed&&issue_feed(p))return;if(status!="Berry reserves reached")event("No eligible defender; retrying shortly");retry_no_action(now,10000);}return;
    }
    require(++pending.scanned<=25000,"inventory capacity bound");Root pokemon(virtual_call(pending.enumerator,h(H_INC_M_CURRENT)));if(pokemon)pending.candidates.push_back(candidate(pokemon));
   }return;
@@ -447,7 +476,7 @@ void poll(const Permission &p){
   if(pending.canceled){clear_pending();return;}
   // Feeding a gym with no room for a defender: move on as soon as a nearby gym has a free slot.
   static uint64_t open_check=0;
-  if(p.settings.deploy&&now>=open_check&&now>=no_defender_until&&(defenders().size()>=6||!history.deploy_allowed(pending.id,now))){
+  if(p.settings.deploy&&now>=open_check&&(pending.no_match||defenders().size()>=6||!history.deploy_allowed(pending.id,now))){
    if(pgr_scene_claim()){
     open_check=now+3000;Root open;std::string open_id;
     if(find_open_gym(p,now,pending.id,&open,&open_id)){clear_pending();next_scan=now;event("Gym with a free slot nearby; placing a defender first");return;}
@@ -484,11 +513,11 @@ void poll(const Permission &p){
  bool ok=success(response.get());int result=result_value(response.get());int dust=pending.phase==3?field<int>(response.get(),"StardustAwarded","System.Int32"):0;
  if(pending.phase==2){
   note_deploy(pending.id,ok?1:-1);
-  if(ok){event("Defender deployed",result);cooldown("Gym defender deployed");}
+  if(ok){event("Defender deployed"+placement_source(),result);cooldown("Gym defender deployed");}
   else{
    // What this attempt was based on, so a refusal shows whether the gym read was out of date.
    std::string seen;try{seen=", saw "+std::to_string(defenders().size())+" defenders";const int open=open_slots(pending.gym);if(open>=0)seen+=", map showed "+std::to_string(open)+" free";}catch(const Failure&){}
-   event("Deployment declined: "+result_words(response.get())+seen,result);reserved.erase(pending.defender);
+   event("Deployment declined: "+result_words(response.get())+seen+placement_source(),result);reserved.erase(pending.defender);
   }
  }
  else{event(ok?"Gym berry accepted":"Gym berry declined: "+result_words(response.get()),result,ok?dust:0);if(ok)cooldown("Gym berry feeding");else history.refuse(pending.defender,now);}
@@ -599,6 +628,46 @@ void watch_manual(){
   manual_log(std::string("Placement check paused 30 s: ")+f.where);
  }
 }
+// A gym disc spun by hand counts toward the cooldown too. PokéStop spins are counted by quick_spin's result
+// hook; the gym screen hands its own spinner state (GymApproachSpinnerState) each FortSearch result, so that
+// handler is hooked here. A successful result is noted by the hook and recorded on the next tick. Automation's
+// own spins go straight to the RPC and never reach this state, so they are not counted twice.
+using SpinResult=void(*)(void*,void*,const void*);
+std::atomic<void*> orig_spin{nullptr};
+std::atomic<uint32_t> manual_spins{0};
+void *spin_out_class=nullptr,*spin_result_field=nullptr;int spin_success=1;bool spin_hook_tried=false;
+void hook_spin(void *self,void *proto,const void *m){
+ bool counted=false;
+ if(proto&&reinterpret_cast<void*(*)(void*)>(boot.runtime.object_get_class)(proto)==spin_out_class){
+  int n=0;reinterpret_cast<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(proto,spin_result_field,&n);counted=n==spin_success;
+ }
+ reinterpret_cast<SpinResult>(orig_spin.load(std::memory_order_acquire))(self,proto,m);
+ if(counted)manual_spins.fetch_add(1,std::memory_order_relaxed);
+}
+void install_spin_hook(){
+ spin_hook_tried=true;  // one try a session; gym automation runs either way
+ try{
+  void *k=cls("Niantic.Holoholo.Gym.Approach","GymApproachSpinnerState");
+  const auto *api=static_cast<const PgrMetaApi*>(pgrazor_runtime_metadata_api(1));require(api&&api->validate_method,"metadata validate");
+  static const uint8_t bytes[]=PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_BYTES;static_assert(sizeof(bytes)==24,"24-byte prologue");
+  PgrMetaMethodQuery q{};q.version=1;q.size=sizeof(q);q.owner=k;q.name=PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_NAME;q.return_type="System.Void";q.return_match=PGR_MD_MATCH_EXACT;
+  q.param_count=1;q.expected_code=static_cast<const char*>(boot.module_base)+PGR_GAME_GYM_RUNTIME_CPP_SPIN_RESULT_RVA;q.prologue=bytes;q.prologue_len=24;
+  PgrMetaMethodResult r{};require(api->validate_method(&q,&r)==0&&r.code,"gym spin result handler");
+  spin_out_class=cls("Holoholo.Rpc","FortSearchOutProto");
+  spin_result_field=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(spin_out_class,"Result");require(spin_result_field,"spin Result");
+  spin_success=literal(fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(spin_result_field)),"Success");
+  void *o=nullptr;require(pgrazor_hook(const_cast<void*>(r.code),reinterpret_cast<void*>(hook_spin),&o)==0&&o,"gym spin hook");
+  orig_spin.store(o,std::memory_order_release);
+  __android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual gym spin watch ready");
+ }catch(const Failure &f){
+  __android_log_print(ANDROID_LOG_WARN,"PGRazorGym","Manual gym spin watch unavailable: %s",f.where);
+  manual_log(std::string("Spin check unavailable: ")+f.where);
+ }
+}
+void record_manual_spins(){
+ uint32_t n=manual_spins.exchange(0,std::memory_order_relaxed);if(n>16)n=16;
+ for(;n;--n){__android_log_print(ANDROID_LOG_INFO,"PGRazorGym","Manual gym spin recorded");cooldown("Gym disc spin");manual_log("Spin counted for cooldown");}
+}
 }
 void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
@@ -607,10 +676,10 @@ void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  try{
   auto p=permission();if(remote_hold)p.allowed=false;if(p.valid_config&&!p.settings.deploy&&!p.settings.feed&&!p.settings.spin){paused=false;resume_at=0;}
   if(paused&&resume_at&&clock_ms()>=resume_at){paused=false;resume_at=0;}
-  // Changed settings (another tag, the fallback, a new start) are tried at once.
-  static std::string seen_config;if(p.valid_config&&p.config!=seen_config){seen_config=p.config;no_defender_until=0;}
   if(!initialized){if(!(p.allowed||p.game_ready)||paused)return;auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"runtime bootstrap");md=metadata;require(md,"shared metadata");owner=tid;validate_bindings();initialized=true;}
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner not attached");
+  if(!spin_hook_tried)install_spin_hook();
+  record_manual_spins();
   if(p.game_ready&&!pending.phase)watch_manual();
   if(p.allowed){
    // The account check walks the scene to find the player service: once a second, not every frame.
@@ -618,7 +687,7 @@ void pgr_gym_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    if(!account_checked||checked_at-account_checked>=1000||checked_at<account_checked){
     account_checked=checked_at;account_ok=false;
     Root player=resolve("Niantic.Holoholo","IPlayerService");if(!player){if(pending.phase)pending.canceled=true;return;}std::string id=string(call(player.get(),"get_PlayerId"));if(id.empty())return;
-    if(account!=id){clear_pending();account=id;history=History{};inspected.clear();reserved.clear();no_defender_until=0;}
+    if(account!=id){clear_pending();account=id;history=History{};inspected.clear();reserved.clear();}
     account_ok=true;
    }else if(!account_ok)return;
   }

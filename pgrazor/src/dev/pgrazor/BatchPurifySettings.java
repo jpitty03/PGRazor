@@ -177,9 +177,9 @@ public final class BatchPurifySettings {
 
     public static void show(Activity activity) {
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView explanation=new TextView(ui);
         explanation.setText("Preview Shadow Pokemon to purify, then confirm. Favorites, your buddy, deployed Pokemon and eggs are always skipped. Stardust and candy are checked before each purification. Optionally limit the batch to one tag.");
         body.addView(explanation);
@@ -254,7 +254,7 @@ public final class BatchPurifySettings {
             String cost=(dustSpend>=0&&candySpend>=0)
                 ?"Up to "+dustSpend+" stardust and "+candySpend+" candy may be spent. Reserves are checked before each purification."
                 :"Stardust and candy totals are unavailable; reserves are checked before each purification.";
-            AlertDialog confirm=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Start batch purify?")
+            AlertDialog confirm=new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start batch purify?")
                 .setMessage(count+" Shadow Pokemon will be purified. "+cost
                     +(removeAfter?" The selected tag will be removed after each confirmed purification.":""))
                 .setNegativeButton("Cancel",null).setPositiveButton("Start batch",(d,which)->{
@@ -266,7 +266,7 @@ public final class BatchPurifySettings {
                     refreshControls(status,fields,boxes,preview,start,stop);
                 }).create();
             DialogLifecycle.bind(activity,confirm,null);
-            confirm.setOnShowListener(d->MapTheme.styleButtons(confirm));confirm.show();
+            confirm.setOnShowListener(d->Theme.chrome(confirm));confirm.show();
         });
         stop.setOnClickListener(v->{
             synchronized(LOCK) {
@@ -277,8 +277,7 @@ public final class BatchPurifySettings {
             refreshControls(status,fields,boxes,preview,start,stop);
         });
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);
             handler.post(refresh);
         });
         dialog.show();

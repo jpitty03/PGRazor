@@ -18,7 +18,7 @@ final class QuickMenuCategories {
                 return MOVEMENT;
             case 10: case 11: case 13: case 15: case 16: case 17:
                 return AUTOMATION;
-            case 8: case 12: case 18: case 19:
+            case 8: case 12: case 18: case 19: case 20:
                 return ACCOUNT_DISPLAY;
             default:
                 throw new IllegalArgumentException("Unknown quick-menu entry: " + id);

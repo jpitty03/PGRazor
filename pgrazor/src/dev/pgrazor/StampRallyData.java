@@ -105,6 +105,18 @@ public final class StampRallyData {
         return best;
     }
 
+    /** The point nearest (lat, lon) whatever its state, leaving out {@code skip}; -1 when none is left. */
+    public synchronized int nearestAny(double lat, double lon, Set<Integer> skip) {
+        int best = -1;
+        double bestM = Double.MAX_VALUE;
+        for (int i = 0; i < points.length; i++) {
+            if (skip != null && skip.contains(i)) continue;
+            double d = distanceM(lat, lon, points[i][0], points[i][1]);
+            if (d < bestM) { bestM = d; best = i; }
+        }
+        return best;
+    }
+
     public static double distanceM(double lat1, double lon1, double lat2, double lon2) {
         double k = Math.PI / 180, dlat = (lat2 - lat1) * k, dlon = (lon2 - lon1) * k;
         double a = Math.sin(dlat / 2) * Math.sin(dlat / 2) + Math.cos(lat1 * k) * Math.cos(lat2 * k) * Math.sin(dlon / 2) * Math.sin(dlon / 2);

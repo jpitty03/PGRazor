@@ -298,9 +298,9 @@ public final class BatchShowcaseSettings {
 
     public static void show(Activity activity) {
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView explanation=new TextView(ui);
         explanation.setText("Preview PokeStop Showcases you can enter, then confirm. At most "+BatchShowcasePolicy.MAX_SHOWCASES
             +" showcases are active at once and the daily attempt cap is never exceeded. Favorites, your buddy, Pokemon in gyms, eggs and Pokemon already entered are always skipped. Radius mode walks between stops; the timezone tour teleports Auckland, Sydney, then onward when the cooldown allows.");
@@ -383,7 +383,7 @@ public final class BatchShowcaseSettings {
                 if(mode!=1||!"ready".equals(phase)||total<=0)return;
                 expectedToken=token;count=total;
             }
-            AlertDialog confirm=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Start Auto Showcase Enter?")
+            AlertDialog confirm=new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start Auto Showcase Enter?")
                 .setMessage("Up to "+count+" Pokemon will be entered into showcases. Daily attempts used: "+dailyAttempts()+"/"+maxDailyAttempts()+"."
                     +(hop?" When this area is finished the tour moves to the next timezone.":""))
                 .setNegativeButton("Cancel",null).setPositiveButton("Start batch",(d,which)->{
@@ -396,7 +396,7 @@ public final class BatchShowcaseSettings {
                     refreshControls(status,fields,boxes,scopeGroup,preview,start,stop);
                 }).create();
             DialogLifecycle.bind(activity,confirm,null);
-            confirm.setOnShowListener(d->MapTheme.styleButtons(confirm));confirm.show();
+            confirm.setOnShowListener(d->Theme.chrome(confirm));confirm.show();
         });
         stop.setOnClickListener(v->{
             synchronized(LOCK) {
@@ -407,8 +407,7 @@ public final class BatchShowcaseSettings {
             refreshControls(status,fields,boxes,scopeGroup,preview,start,stop);
         });
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);
             handler.post(refresh);
         });
         dialog.show();

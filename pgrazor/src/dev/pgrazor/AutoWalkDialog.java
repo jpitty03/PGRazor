@@ -7,7 +7,6 @@ import android.text.InputFilter;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ContextThemeWrapper;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -51,8 +50,7 @@ public final class AutoWalkDialog {
     /** Bound to one dialog lifetime; all timers and the snapshot request stop on dismiss/destroy. */
     public static AlertDialog show(Activity activity) {
         if(activity.isFinishing()||activity.isDestroyed())return null;
-        Context ctx = new ContextThemeWrapper(activity, Control.darkTheme()
-            ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
+        Context ctx = Theme.wrap(activity);
 
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
@@ -121,8 +119,7 @@ public final class AutoWalkDialog {
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
         DialogLifecycle.bind(activity,dialog,controller::close);
         dialog.setOnShowListener(d -> {
-            MapTheme.style(layout);
-            MapTheme.styleButtons(dialog);
+            Theme.style(layout); Theme.buttons(layout); Theme.chrome(dialog);
             controller.attach();
         });
         dialog.show();
@@ -324,10 +321,10 @@ public final class AutoWalkDialog {
                 walkGpx(route, points, looping, 0);
                 return true;
             }));
-            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Start “" + route.name + "”")
+            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start “" + route.name + "”")
                 .setNegativeButton("Cancel", null).create(), labels.toArray(new String[0]), which -> actions.get(which).run());
             DialogLifecycle.bind(activity, choose, null);
-            choose.setOnShowListener(d -> MapTheme.styleButtons(choose));
+            choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         }
 

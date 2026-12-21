@@ -488,8 +488,8 @@ int main() {
     auto near_raid = make_active_raid("gym-near", 444, 37.7790, -122.4194, pgr_auto_raid::RAID_LEVEL_5, 150);
     world.gyms = {egg_raid, expired_raid, far_raid, near_raid};
 
-    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=12000
-    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|12000";
+    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=20000 (over the 15 s join grace)
+    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|20000";
 
     // Tick 1: starts session, scans gyms, selects "gym-near", emits travel event with travel=1
     assert(pgr_auto_raid_tick(tid, &metadata));
@@ -503,7 +503,7 @@ int main() {
     pgr_auto_raid_stop(tid + 1);
     assert(session.active && session.stage == RaidStage::Travel);
 
-    // Arrive at gym coordinates, but cooldownMs is still 12000 -> must wait in Travel and emit cooldown phase!
+    // Arrive at gym coordinates, but cooldownMs is still 20000 -> must wait in Travel and emit cooldown phase!
     t_lat = near_raid.latitude;
     t_lon = near_raid.longitude;
     test_clock_override_ms += 1000;
@@ -605,6 +605,7 @@ int main() {
     assert(!pgr_auto_raid_tick(tid,&metadata)); // map ready -> DoneShinyCaught
     assert(!session.active && tracker.finished_token == 200);
     assert(t_events.back().find("\"phase\":\"done\"") != std::string::npos);
+    assert(t_events.back().find("\"outcome\":\"caught\"") != std::string::npos);
     assert(t_events.back().find("\"completed\":1") != std::string::npos);
     assert(test_roots.empty() && root_allocations == root_frees);
 
@@ -657,7 +658,10 @@ int main() {
     test_clock_override_ms += 100;
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(session.stage == RaidStage::ConfirmModalPass && world.join_presses == 1);
-    pgr_auto_raid_stop(tid);
+    test_clock_override_ms += kPassConfirmTimeoutMs;
+    assert(!pgr_auto_raid_tick(tid, &metadata));
+    assert(t_events.back().find("\"outcome\":\"unresolved\"") != std::string::npos);
+    assert(world.join_presses == 1 && world.modal_confirms == 0);
     assert(!session.active && test_roots.empty());
 
     // With no award, it still stops once the wait is over, without pressing join.
@@ -678,6 +682,7 @@ int main() {
     assert(!pgr_auto_raid_tick(tid, &metadata));
     assert(world.join_presses == 0 && world.exit_calls == 1);
     assert(t_events.back().find("Out of allowed raid passes") != std::string::npos);
+    assert(t_events.back().find("\"outcome\":\"none\"") != std::string::npos);
     assert(test_roots.empty());
 
     // ------------------------------------------------------------------------
@@ -797,6 +802,7 @@ int main() {
             assert(!cont && !session.active && tracker.finished_token == 400);
             assert(t_events.back().find("\"phase\":\"error\"") != std::string::npos);
             assert(t_events.back().find("2 consecutive raid losses") != std::string::npos);
+            assert(t_events.back().find("\"outcome\":\"lost\"") != std::string::npos);
         }
         world.resolve_open = false;
         world.lobby_open = false;
@@ -924,11 +930,34 @@ int main() {
         reset_fixture();g_test_adapter=&g_fake_adapter;
         t_command="R2|1000|1|0|3|1|45|0|1|0|0||0|"+std::to_string(mode);
         assert(pgr_auto_raid_tick(tid,&metadata));
-        session.stage=RaidStage::Encounter;session.last_step_ms=0;
+        transition_stage(RaidStage::Encounter,test_clock_override_ms);
         world.encounter_open=true;
     };
     auto tick=[&](){return pgr_auto_raid_tick(tid,&metadata);};
     auto later=[&](){test_clock_override_ms+=kThrowCadenceMs;return tick();};
+    // Transient control loss after a breakout. Recover once without duplicating the throw.
+    start_berry_encounter(0);
+    assert(tick() && world.throws_submitted==1);
+    world.catch_status=2;assert(tick());
+    world.encounter_open=false;
+    assert(later() && session.encounter_missing_ms && world.throws_submitted==1);
+    test_clock_override_ms+=7500;
+    world.encounter_open=true;
+    assert(tick() && !session.encounter_missing_ms && world.throws_submitted==2);
+    world.catch_status=3;assert(tick() && session.stage==RaidStage::CatchSummary);
+    assert(t_events.back().find("\"outcome\":\"fled\"")!=std::string::npos);
+    pgr_auto_raid_stop(tid);
+    start_berry_encounter(706);world.encounter_open=false;
+    assert(tick() && world.berries.empty());
+    test_clock_override_ms+=kEncounterRecoveryMs;
+    assert(!tick() && world.throws_submitted==0 && world.berries.empty() && world.summary_closed==0);
+    assert(t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos && test_roots.empty());
+    start_berry_encounter(0);
+    transition_stage(RaidStage::Resolve,test_clock_override_ms);
+    test_clock_override_ms+=kResolveTimeoutMs;
+    assert(!tick() && t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos);
+    start_berry_encounter(0);t_fresh=false;
+    assert(!tick() && t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos);
     // Golden is sent once, confirmed before the first excellent/curve/non-missed throw.
     start_berry_encounter(706);world.berry_rc=PGR_VR_PENDING;
     assert(tick() && world.berries==std::vector<int>{706} && world.throws_submitted==0);

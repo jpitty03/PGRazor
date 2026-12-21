@@ -2,7 +2,9 @@ package dev.pgrazor;
 
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.style.AbsoluteSizeSpan;
@@ -33,8 +35,10 @@ public final class ChoiceList {
             option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             option.setMinHeight(dp(c, 52));
             option.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
-            GradientDrawable card = SettingsUi.shape(c, SettingsUi.raised(), SettingsUi.RADIUS_CONTROL, SettingsUi.border());
-            option.setBackground(SettingsUi.ripple(card));
+            GradientDrawable card = new GradientDrawable();
+            card.setColor(Theme.raised()); card.setCornerRadius(dp(c, 10));
+            card.setStroke(dp(c, 1), Theme.border());
+            option.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), card, null));
             option.setClickable(true); option.setFocusable(true);
             option.setOnClickListener(v -> { dialog.dismiss(); pick.accept(index); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.bottomMargin = dp(c, 8);
@@ -49,14 +53,14 @@ public final class ChoiceList {
     private static CharSequence label(Context c, String text) {
         int split = text.indexOf('\n');
         SpannableStringBuilder s = new SpannableStringBuilder(text);
-        s.setSpan(new ForegroundColorSpan(MapTheme.ink()), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        s.setSpan(new ForegroundColorSpan(Theme.ink()), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         s.setSpan(new AbsoluteSizeSpan(15, true), 0, split < 0 ? text.length() : split, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         if (split >= 0) {
-            s.setSpan(new ForegroundColorSpan(MapTheme.muted()), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            s.setSpan(new ForegroundColorSpan(Theme.muted()), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             s.setSpan(new AbsoluteSizeSpan(13, true), split, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         }
         return s;
     }
 
-    private static int dp(Context c, float value) { return MapTheme.dp(c, value); }
+    private static int dp(Context c, float value) { return Theme.dp(c, value); }
 }

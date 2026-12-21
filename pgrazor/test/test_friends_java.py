@@ -64,6 +64,7 @@ public class Control {
  public static boolean ready=true;
  static android.app.Application application(){return app;}
  public static boolean giftsAllowed(){return ready;}
+ static String giftsDiagnostic(){return "";}
 }''',
     'dev/pgrazor/SniperAccess.java': 'package dev.pgrazor; final class SniperAccess {static boolean signed; static boolean signedIn(android.content.Context c){return signed;}}',
     'dev/pgrazor/FriendPool.java': r'''package dev.pgrazor;

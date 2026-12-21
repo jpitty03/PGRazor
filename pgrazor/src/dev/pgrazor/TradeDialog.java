@@ -21,9 +21,9 @@ public final class TradeDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView about = new TextView(ui);
         about.setText("Trades tagged Pokémon with another saved account. The game restarts to switch accounts.");
         body.addView(about);
@@ -59,7 +59,7 @@ public final class TradeDialog {
             AlertDialog d = new AlertDialog.Builder(ui).setTitle("Trade with").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, i -> { chosen[0] = partners.get(i).id; update.run(); });
             DialogLifecycle.bind(activity, d, null);
-            d.setOnShowListener(x -> { MapTheme.styleButtons(d); d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface())); });
+            d.setOnShowListener(x -> { Theme.chrome(d); Theme.card(d); });
             d.show();
         });
         start.setOnClickListener(v -> {
@@ -75,8 +75,8 @@ public final class TradeDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();

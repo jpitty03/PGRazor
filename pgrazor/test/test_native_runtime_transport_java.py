@@ -46,9 +46,7 @@ def control_shell():
     specs.append(('nearbyConfig', '', 'String'))
     specs.append(('pokemonDumpConfig', '', 'String'))
     specs.append(('concealUsernameConfig', '', 'String'))
-    specs.append(('batchPurifyConfig', '', 'String'))
-    specs.append(('autoPurifyConfig', '', 'String'))
-    specs.append(('batchShowcaseConfig', '', 'String'))
+    specs.append(('bulkTransferConfig', '', 'String'))
     methods = []
     for name, params, expected_result in specs:
         actual = re.search(r'public static\s+(?:synchronized\s+)?([\w\[\]]+)\s+' + name + r'\(([^)]*)\)', source)
@@ -75,7 +73,7 @@ def control_shell():
         elif name == 'shundoConfig':
             body = 'reads++;return "S1|7|123456789|0|1";'
         elif name == 'batteryConfig':
-            body = 'reads++;return "B2|1|0|1|0";'
+            body = 'reads++;return "B3|1|0|1|0|1";'
         elif name == 'shinyScanConfig':
             body = 'reads++;return "N3|5|1|700|2|8000|1|1|0|25,129";'
         elif name == 'transferKeepIvConfig':
@@ -90,12 +88,8 @@ def control_shell():
             body = 'reads++;return "D|42";'
         elif name == 'concealUsernameConfig':
             body = 'reads++;return "U2|1|Player42";'
-        elif name == 'batchPurifyConfig':
-            body = 'reads++;return "P1|7|1|0|1|1|1|10|0|0|Purify";'
-        elif name == 'autoPurifyConfig':
-            body = 'reads++;return "AP1|1|1|1|2000000000|5";'
-        elif name == 'batchShowcaseConfig':
-            body = 'reads++;return "SC1|7|1|5|10|0|0|0|2000|0|20260101|";'
+        elif name == 'bulkTransferConfig':
+            body = 'reads++;return "B1|1";'
         elif name == 'routeGiftConfig':
             body = 'reads++;return "M1|1";'
         elif name == 'evolveTransferConfig':

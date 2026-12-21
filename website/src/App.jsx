@@ -22,11 +22,14 @@ const HOME_DESCRIPTION =
 // does a full load of the same index.html. Reload, deep links, sharing, and the
 // back button all work without a client-side router, which keeps the static
 // Pages deploy dependency-free.
+// Guides that were renamed: old shared links still open the current page.
+const GUIDE_ALIASES = { 'virtual-go-plus': 'autopilot', 'vgp-plus': 'autopilot', 'shundo-sniper': 'shiny-sniper' };
+
 function readRoute() {
   if (typeof window === 'undefined') return { view: 'home' };
   const guide = new URLSearchParams(window.location.search).get('guide');
   if (guide === 'all') return { view: 'index' };
-  if (guide) return { view: 'detail', id: guide };
+  if (guide) return { view: 'detail', id: GUIDE_ALIASES[guide] || guide };
   return { view: 'home' };
 }
 

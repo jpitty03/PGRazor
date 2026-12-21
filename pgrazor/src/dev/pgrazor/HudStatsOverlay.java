@@ -51,16 +51,16 @@ final class HudStatsOverlay extends LinearLayout {
 
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        sessionLabel = SettingsUi.text(activity, "SESSION", (int) SettingsUi.TYPE_MICRO, SettingsUi.accent());
-        sessionLabel.setTypeface(SettingsUi.medium());
+        sessionLabel = SettingsUi.text(activity, "SESSION", (int) Theme.TYPE_MICRO, Theme.accent());
+        sessionLabel.setTypeface(Theme.medium());
         sessionLabel.setLetterSpacing(0.08f);
         header.addView(sessionLabel, new LayoutParams(0, -2, 1f));
-        sessionTime = SettingsUi.text(activity, "0:00:00", (int) SettingsUi.TYPE_META, SettingsUi.ink());
+        sessionTime = SettingsUi.text(activity, "0:00:00", (int) Theme.TYPE_META, Theme.ink());
         sessionTime.setTypeface(Typeface.MONOSPACE);
         sessionTime.setGravity(Gravity.RIGHT);
         header.addView(sessionTime);
         expandedArrow = SettingsUi.text(activity, expanded ? "⌃" : "⌄",
-            (int) SettingsUi.TYPE_BODY, SettingsUi.accent());
+            (int) Theme.TYPE_BODY, Theme.accent());
         expandedArrow.setGravity(Gravity.CENTER);
         expandedArrow.setContentDescription(expanded ? "Collapse HUD stats" : "Expand HUD stats");
         expandedArrow.setPadding(SettingsUi.dp(activity, 8), 0, 0, 0);
@@ -79,12 +79,12 @@ final class HudStatsOverlay extends LinearLayout {
         LinearLayout section = new LinearLayout(activity);
         section.setGravity(Gravity.CENTER_VERTICAL);
         sectionTitle = SettingsUi.text(activity, "LAST HOUR",
-            (int) SettingsUi.TYPE_META, SettingsUi.accent());
-        sectionTitle.setTypeface(SettingsUi.medium());
+            (int) Theme.TYPE_META, Theme.accent());
+        sectionTitle.setTypeface(Theme.medium());
         sectionTitle.setLetterSpacing(0.06f);
         section.addView(sectionTitle, new LayoutParams(0, -2, 1f));
         detailStatus = SettingsUi.text(activity, "Waiting for the game",
-            (int) SettingsUi.TYPE_META, SettingsUi.muted());
+            (int) Theme.TYPE_META, Theme.muted());
         detailStatus.setGravity(Gravity.RIGHT);
         section.addView(detailStatus);
         details.addView(section);
@@ -133,11 +133,11 @@ final class HudStatsOverlay extends LinearLayout {
             tile.setPadding(SettingsUi.dp(activity, 3), SettingsUi.dp(activity, 2),
                 SettingsUi.dp(activity, 3), SettingsUi.dp(activity, 2));
             TextView value = SettingsUi.text(activity, "–",
-                (int) SettingsUi.TYPE_BODY, SettingsUi.ink());
+                (int) Theme.TYPE_BODY, Theme.ink());
             value.setTypeface(Typeface.MONOSPACE);
             value.setSingleLine(true);
             TextView label = SettingsUi.text(activity, LABELS[i],
-                (int) SettingsUi.TYPE_META, SettingsUi.muted());
+                (int) Theme.TYPE_META, Theme.muted());
             label.setMaxLines(1);
             tile.addView(value);
             tile.addView(label);
@@ -148,7 +148,7 @@ final class HudStatsOverlay extends LinearLayout {
         }
         if (visible == 0) {
             TextView empty = SettingsUi.text(activity, "Choose stats in HUD options.",
-                (int) SettingsUi.TYPE_META, SettingsUi.muted());
+                (int) Theme.TYPE_META, Theme.muted());
             statsGrid.addView(empty);
         } else if ((visible & 1) != 0 && row != null) {
             row.addView(new View(activity), new LayoutParams(0, 1, 1f));
@@ -207,14 +207,14 @@ final class HudStatsOverlay extends LinearLayout {
     boolean statsEnabled() { return enabled; }
 
     void applyTheme() {
-        setBackground(SettingsUi.shape(activity, SettingsUi.overlaySurface(), SettingsUi.RADIUS_CARD, SettingsUi.border()));
-        sessionLabel.setTextColor(SettingsUi.accent());
-        sessionTime.setTextColor(SettingsUi.ink());
-        expandedArrow.setTextColor(SettingsUi.accent());
-        sectionTitle.setTextColor(SettingsUi.accent());
-        detailStatus.setTextColor(SettingsUi.muted());
-        for (TextView value : metricValues) value.setTextColor(SettingsUi.ink());
-        for (TextView label : metricLabels) label.setTextColor(SettingsUi.muted());
+        setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_CARD, Theme.border()));
+        sessionLabel.setTextColor(Theme.accent());
+        sessionTime.setTextColor(Theme.ink());
+        expandedArrow.setTextColor(Theme.accent());
+        sectionTitle.setTextColor(Theme.accent());
+        detailStatus.setTextColor(Theme.muted());
+        for (TextView value : metricValues) value.setTextColor(Theme.ink());
+        for (TextView label : metricLabels) label.setTextColor(Theme.muted());
     }
 
     void close() {

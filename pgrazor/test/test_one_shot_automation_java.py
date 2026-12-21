@@ -54,6 +54,8 @@ public class Control {
  public static boolean desiredEnabled(){return true;}
  public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
  public static boolean giftsAllowed(){return ready;}
+ static String giftsDiagnostic(){return "";}
+ public static void event(String kind,String detail){}
  public static boolean gameRoutesRunning(){return gameRoute;}
  public static boolean automationPlanning(){return planning;}
  public static double currentLatitude(){return engine.latitude;}

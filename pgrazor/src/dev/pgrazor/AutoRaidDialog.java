@@ -20,7 +20,7 @@ import android.widget.Toast;
  * "Auto-Raid" settings dialog in the Automation section. Edits a detached {@link AutoRaidPreferences}
  * draft seeded from the coordinator-owned {@code AutoRaid} controller: every change is validated and
  * persisted through {@link AutoRaid#configure}, and Start hands the draft to {@link AutoRaid#start},
- * which freezes it for the session. Chrome follows {@link MapTheme}; polling and the dialog stay scoped
+ * which freezes it for the session. Chrome follows {@link Theme}; polling and the dialog stay scoped
  * through {@link DialogLifecycle}, refreshing the visible status once a second. While a session runs the
  * configuration controls are disabled so the running settings cannot change underneath it.
  */
@@ -29,9 +29,9 @@ public final class AutoRaidDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         // The draft is this dialog's own working copy; the controller keeps the authoritative one.
         final AutoRaidPreferences draft = AutoRaid.preferences();
@@ -73,15 +73,19 @@ public final class AutoRaidDialog {
             + "Auto-Raid uses Excellent curveballs with Always Hit (never miss). Pokémon can still break out.");
         body.addView(berryNote);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.RAID);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
+        final Button proceed = new Button(ui); proceed.setAllCaps(false);
+        proceed.setText("Finished manually · Continue run"); body.addView(proceed);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
         final View[] config = {tiers, bosses, bossLimits, maxRaids, minPlayers, waitSeconds, travel, distance, stopShiny, freePass, premiumPass, razzBerry, goldenRazzBerry};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoRaid.running();
-            status.setText(AutoRaid.status());
+            boolean running = AutoRaid.running() || multi.running();
+            status.setText(multi.status(AutoRaid.status()));
+            multi.refresh(running);
             tiers.setText("Raid tiers: " + AutoRaidPreferences.tierSummary(draft.tierMask));
             bosses.setText("Raid bosses: " + bossSummary(draft.bosses, names[0]));
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
@@ -99,6 +103,7 @@ public final class AutoRaidDialog {
             goldenRazzBerry.setChecked(draft.goldenRazzBerry);
             for (View v : config) SettingsUi.enabled(v, !running);
             start.setEnabled(!running);
+            proceed.setVisibility(MultiAccount.raidPaused() ? View.VISIBLE : View.GONE);
             stop.setEnabled(running);
             refreshing[0] = false;
         };
@@ -124,11 +129,16 @@ public final class AutoRaidDialog {
         goldenRazzBerry.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.goldenRazzBerry = on; apply(activity, draft, update); } });
 
         start.setOnClickListener(v -> {
-            try { AutoRaid.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRaid.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoRaid.stop(); update.run(); });
+        proceed.setOnClickListener(v -> {
+            try { MultiAccount.continueAfterRaid(); }
+            catch (IllegalStateException refused) { toast(activity, refused.getMessage()); }
+            update.run();
+        });
+        stop.setOnClickListener(v -> { multi.stop(AutoRaid::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -140,8 +150,8 @@ public final class AutoRaidDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -170,13 +180,13 @@ public final class AutoRaidDialog {
 
     private static void intInput(Activity a, AutoRaidPreferences draft, Runnable update,
                                  String title, int min, int max, int current, IntSetter save) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try {
                     int n = Integer.parseInt(edit.getText().toString().trim());
@@ -201,9 +211,9 @@ public final class AutoRaidDialog {
     /** One number per chosen boss; blank means that boss is only bound by the overall maximum. */
     private static void bossLimitsInput(Activity a, AutoRaidPreferences draft, Runnable update, org.json.JSONObject names) {
         if (draft.bosses.isEmpty()) return;
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, MapTheme.dp(ui, 8), pad, 0);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
         TextView help = new TextView(ui);
         help.setText("Raids per boss. Blank = no limit.");
         body.addView(help);
@@ -221,7 +231,7 @@ public final class AutoRaidDialog {
             edit.setInputType(InputType.TYPE_CLASS_NUMBER);
             Integer n = limits.get(id); if (n != null) edit.setText(String.valueOf(n));
             row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(edit, new LinearLayout.LayoutParams(MapTheme.dp(ui, 110), -2));
+            row.addView(edit, new LinearLayout.LayoutParams(Theme.dp(ui, 110), -2));
             body.addView(row);
             ids.add(id); edits.add(edit);
         }
@@ -229,8 +239,8 @@ public final class AutoRaidDialog {
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Per-boss limits").setView(scroll)
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
+            Theme.card(d);
             d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (EditText e : edits) e.setText(""); });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 StringBuilder out = new StringBuilder();
@@ -266,7 +276,7 @@ public final class AutoRaidDialog {
     }
 
     private static void tierPicker(Activity a, AutoRaidPreferences draft, Runnable update) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         TextView help = new TextView(ui);
         help.setText("Select the raid tiers to join. Select none to join any tier."); body.addView(help);
@@ -282,7 +292,7 @@ public final class AutoRaidDialog {
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Raid tiers").setView(scroll)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 draft.tierMask = mask[0]; apply(a, draft, update); d.dismiss();
             });
@@ -291,7 +301,7 @@ public final class AutoRaidDialog {
     }
 
     private static void travelPicker(Activity a, AutoRaidPreferences draft, Runnable update) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Travel to raids")
             .setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, new String[]{
@@ -299,14 +309,14 @@ public final class AutoRaidDialog {
             "Walk\nMove there at walking speed"
         }, index -> { draft.walk = index == 1; apply(a, draft, update); });
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
 
     private static void distancePicker(Activity a, AutoRaidPreferences draft, Runnable update) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Stay within")
             .setNegativeButton("Cancel", null).create();
         final int[] choices = AutoRaidPreferences.DISTANCE_CHOICES_KM;
@@ -316,8 +326,8 @@ public final class AutoRaidDialog {
                 : choices[i] + " km\nOnly raids within " + choices[i] + " km of where you press Start";
         ChoiceList.attach(d, labels, index -> { draft.maxDistanceKm = choices[index]; apply(a, draft, update); });
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }

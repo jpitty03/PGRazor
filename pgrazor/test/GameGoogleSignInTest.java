@@ -42,10 +42,53 @@ public final class GameGoogleSignInTest {
         nullActivityFails();
         noForegroundGate();
         noSensitiveEvents();
+        silentWithoutRenewalRunsOriginal();
+        silentRenewalDelivers();
+        silentRenewalFailureFails();
         System.out.println("PASS: GameGoogleSignIn (" + checks + " checks)");
     }
 
     // --- Scenarios --------------------------------------------------------------------------------
+
+    static void silentWithoutRenewalRunsOriginal() {
+        GameGoogleSignIn adapter = begin();
+        Consumer consumer = new Consumer();
+        check(!adapter.silentSignIn(consumer), "no saved sign-in: the game's own silent sign-in runs");
+        check(consumer.calls == 0 && GoogleBrowserAuth.beginCount == 0, "nothing called, no browser");
+    }
+
+    static void silentRenewalDelivers() {
+        GameGoogleSignIn adapter = begin();
+        GoogleBrowserAuth.renewal = json(SUCCESS, EMAIL, TOKEN);
+        Consumer consumer = new Consumer();
+        check(adapter.silentSignIn(consumer), "saved sign-in: handled");
+        awaitPost();
+        check(consumer.calls == 0, "consumer only called on the main thread");
+        Handler.runNext();
+        SignInResponse response = (SignInResponse) consumer.received;
+        check(consumer.calls == 1 && response.status.equals(SUCCESS), "renewal delivers Success");
+        check(response.email.equals(EMAIL) && response.idToken.equals(TOKEN), "renewal carries email and token");
+        check(GoogleBrowserAuth.beginCount == 0, "no browser for a renewal");
+    }
+
+    static void silentRenewalFailureFails() {
+        GameGoogleSignIn adapter = begin();
+        GoogleBrowserAuth.renewal = json(FAIL, null, null);
+        Consumer consumer = new Consumer();
+        check(adapter.silentSignIn(consumer), "saved sign-in: handled");
+        awaitPost();
+        Handler.runNext();
+        check(consumer.calls == 1 && ((SignInResponse) consumer.received).status.equals(FAIL), "refused renewal reports Fail");
+        check(GoogleBrowserAuth.beginCount == 0, "the game, not the renewal, opens the browser next");
+    }
+
+    static void awaitPost() {
+        long until = System.currentTimeMillis() + 5000;
+        while (Handler.size() == 0 && System.currentTimeMillis() < until) {
+            try { Thread.sleep(5); } catch (InterruptedException ignored) { }
+        }
+        check(Handler.size() == 1, "renewal result posted to the main thread");
+    }
 
     static void successDeliversFields() {
         GameGoogleSignIn adapter = begin();

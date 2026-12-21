@@ -348,8 +348,8 @@ final class NearbyFeeds {
     }
     static int letterColor(NearbyItem item) {
         switch (item.kind) {
-            case RAID: return 0xff9741cd; case ROCKET: return 0xff202020; case MAX_BATTLE: return 0xffc2185b;
-            case GYM: return 0xffdf7c23; case STOP: return 0xff1d78e6; default: return 0xff2ea064;
+            case RAID: return Theme.MARK_RAID; case ROCKET: return Theme.MARK_ROCKET; case MAX_BATTLE: return Theme.MARK_MAX;
+            case GYM: return Theme.MARK_GYM; case STOP: return Theme.MARK_STOP; default: return Theme.MARK_POKEMON;
         }
     }
 

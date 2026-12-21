@@ -40,6 +40,7 @@ public final class Control {
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static void quiesceAccounts() throws IOException {
+        TrainerTeam.reset();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
         AutoRaid.reset();
@@ -78,6 +79,8 @@ public final class Control {
     public static boolean mapPoiAllowed(){return (mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&hostLive();}
     public static void setMapPoiSnapshot(String value){if((mapPoiOpen||autoWalkPlanning||mapPoiLeased())&&value!=null&&value.length()<160000){mapPoiSnapshot=value;mapPoiAt=SystemClock.elapsedRealtime();}}
     public static String mapPoiSnapshot(){return SystemClock.elapsedRealtime()-mapPoiAt<10000?mapPoiSnapshot:"";}
+    /** When the current map snapshot arrived (elapsedRealtime), 0 for none. */
+    public static long mapPoiAt(){return mapPoiAt;}
     // Nearby Pokemon: a read-only list of the wild Pokemon the game has loaded, read natively only while the
     // Nearby view is open and the game is live. Slot 28, "Y1|<session>|<on>"; snapshots come back as
     // "nearby" events, which are not logged.
@@ -217,10 +220,14 @@ public final class Control {
     public static void setGiftStatus(String status){giftStatus=status;}
     public static String giftStatus(){return giftStatus;}
     public static boolean giftsAllowed(){return giftsReady&&quickSummaryReady()&&hostLive();}
+    static String giftsDiagnostic(){return "gifts="+giftsReady+" summary="+quickSummaryReady()+" foreground="+foreground+" backend="+backendReady+" connected="+connected()+" account="+AccountProfiles.allowed();}
     private static volatile boolean vgpEnabled,vgpReady,vgpOverlay,vgpStatusOverlay=true;
     /** Persistent safety preference; when armed a live cooldown keeps VGP off. */
     private static volatile boolean vgpStopOnCooldown;
     private static volatile boolean vgpAutoResumeCooldown, vgpResumeForeground;
+    /** Autopilot switches itself off this many minutes after it is turned on; 0 is off. */
+    private static volatile int vgpTimerMinutes;
+    public static final int[] VGP_TIMER_MINUTES={0,15,30,60,90,120,180,240};
     private static volatile int vgpOptions=3;
     /**
      * Runtime-only VGP state (guard reason, status text, on-screen target), the enable/cooldown
@@ -256,6 +263,10 @@ public final class Control {
     public static boolean vgpStopOnCooldown(){return vgpStopOnCooldown;}
     public static boolean vgpAutoResumeCooldown(){return vgpAutoResumeCooldown;}
     public static boolean vgpResumeForeground(){return vgpResumeForeground;}
+    public static int vgpTimerMinutes(){return vgpTimerMinutes;}
+    static boolean validVgpTimer(int minutes){for(int m:VGP_TIMER_MINUTES)if(m==minutes)return true;return false;}
+    /** Takes effect now: a running Autopilot counts down from this change. */
+    public static void setVgpTimerMinutes(int minutes){if(!validVgpTimer(minutes))return;vgpTimerMinutes=minutes;vgp.setTimer(minutes);saveSettings();}
     /**
      * VGP active state is runtime only (never persisted). Turning it on while the cooldown
      * guard is armed and a cooldown is live is refused with a visible reason; turning it off
@@ -278,7 +289,7 @@ public final class Control {
     public static String vgpStatus(){String held=vgpEnabled?SmartCatchSettings.vgpHeldStatus(vgpOptions):"";return held.isEmpty()?vgp.status():held;}
     /**
      * When the guard is armed, a live cooldown trips VGP off before the next request and it stays
-     * off (no auto-resume). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
+     * off (or auto-resume when enabled in settings). Driven by the vgpEnabled()/vgpAllowed() heartbeat; the Cooldown read
      * happens with no lock held and logs only on the single off transition.
      */
     private static void guardVgpCooldown(){vgp.guardCooldown();}
@@ -317,7 +328,7 @@ public final class Control {
     public static void setBuddyStatus(String status){buddyStatus=status;}
     public static String buddyStatus(){return buddyStatus;}
     public static boolean buddyAvailable(){return buddyReady&&itemAccessAllowed();}
-    public static boolean buddySamplingRequested(){return (buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||BatchPurifySettings.enabled()||BatchShowcaseSettings.enabled()||autoPurifyAllowed()||OneShotAutomation.enabled())&&hostLive();}
+    public static boolean buddySamplingRequested(){return (MultiAccount.raidPaused()||buddyBerry!=0||vgpEnabled||autoIncubate||healEnabled||ShundoSniper.active()||GymAutomationSettings.enabled()||AutoGym.running()||BatchEvolutionSettings.enabled()||BatchPurifySettings.enabled()||BatchShowcaseSettings.enabled()||autoPurifyAllowed()||OneShotAutomation.enabled())&&hostLive();}
     // Legacy wire slot remains for ABI compatibility; Buddy Emotion owns all feeding.
     public static boolean buddyAllowed(){return false;}
     private static volatile boolean encounterBerryActive,encounterBerryBusy;
@@ -328,14 +339,14 @@ public final class Control {
     // "Use Safari Balls in VGP+" flag (0/1). The flag applies only to Mighty Pokemon and is validated
     // independently by the native smart-catch owner, which falls back to the normal VGP+ ball rules
     // when a permitted Safari Ball is unavailable. Null host application => flag off. Then append the
-    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest), then the catch-only-shinies flag (0/1), then the
+    // VGP+ catch speed (0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous), then the catch-only-shinies flag (0/1), then the
     // catch-only-backgrounds flag (0/1), then independent high-IV premium catching, then legendary/mythical/Ultra Beast
     // premium catching. Version 11 is emitted.
     public static String smartCatchConfig(){
         String base=SmartCatchSettings.config();
-        if(base.startsWith("5;"))base="11;"+base.substring(2);
+        if(base.startsWith("5;"))base="12;"+base.substring(2);
         Application app=hostApplication;
-        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0);
+        return base+";"+(app!=null&&dev.pgrazor.events.EventSettings.wildVgpSafari(app)?1:0)+";"+SmartCatchSettings.speed()+";"+(SmartCatchSettings.shinyOnly()?1:0)+";"+(SmartCatchSettings.backgroundOnly()?1:0)+";"+(SmartCatchSettings.premiumIv()?1:0)+";"+(SmartCatchSettings.premiumRare()?1:0)+";"+SmartCatchSettings.maxBall();
     }
     /** Auto Gym places defenders through Gym automation, only while no cooldown is running. */
     public static String gymAutomationConfig(){boolean deploy=AutoGym.deploys(),feed=AutoGym.feeds();return (deploy||feed)&&Cooldown.remaining()<=0?GymAutomationSettings.autoGymConfig(deploy,feed):GymAutomationSettings.config();}
@@ -345,7 +356,9 @@ public final class Control {
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();if(friends!=null)return friends;
+        String team=TrainerTeam.config();
+        return team!=null&&!OneShotAutomation.enabled()?team:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String batchPurifyConfig(){return BatchPurifySettings.config();}
     public static String batchShowcaseConfig(){return BatchShowcaseSettings.config();}
@@ -613,11 +626,11 @@ public final class Control {
     public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
     /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
     public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
-    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=2047?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
+    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=8191?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
     /** Main transfer permission; manual Keep All is applied only by the encounter consumer. */
-    public static boolean autoTransferAllowed(){return autoTransferEnabled&&autoTransferReady()&&hostLive();}
+    public static boolean autoTransferAllowed(){return autoTransferEnabled&&autoTransferReady()&&hostLive()&&!PtcImport.settingUp();}  // a new account keeps its starter
     /** Canonical keep list: sorted, de-duplicated positive dex IDs (1..2000), comma-separated; empty when none. */
     public static String transferKeepSpecies(){return transferKeepSpecies;}
     public static void setTransferKeepSpecies(String value){
@@ -679,7 +692,10 @@ public final class Control {
     public static boolean transferOverlayEnabled(){return transferOverlayEnabled;}
     public static void setTransferOverlayEnabled(boolean value){
         if(value==transferOverlayEnabled)return;
-        transferOverlayEnabled=value;saveSettings();event("transfer-overlay",value?"ON":"OFF");
+        transferOverlayEnabled=value;
+        // Keep all is only shown by its button, so hiding the button turns it off too.
+        if(!value&&transferKeepAll){transferKeepAll=false;invalidateQuickBallOutcome();}
+        saveSettings();event("transfer-overlay",value?"ON":"OFF");
     }
     public static boolean transferOverlayVisible(){return transferOverlayEnabled&&autoTransferEnabled&&catchScreenVisible()&&backendReady&&connected();}
     /**
@@ -789,6 +805,12 @@ public final class Control {
     public static String concealUsernameText(){return concealUsernameText;}
     public static void setConcealUsernameText(String value){if(!validConcealUsernameText(value)||value.equals(concealUsernameText))return;concealUsernameText=value;saveSettings();event("conceal-username-text",value);}
     public static String concealUsernameConfig(){return "U2|"+(concealUsername?1:0)+"|"+concealUsernameText;}
+    // Bulk transfer any Pokemon (off by default): lets the game's storage multi-select pick shiny, lucky,
+    // legendary, mythical and Mega-levelled Pokemon. Native bulk_transfer.cpp, slot 31, "B1|enabled".
+    private static volatile boolean bulkTransferSpecials;
+    public static boolean bulkTransferSpecials(){return bulkTransferSpecials;}
+    public static void setBulkTransferSpecials(boolean on){bulkTransferSpecials=on;saveSettings();event("bulk-transfer",on?"ON":"OFF");}
+    public static String bulkTransferConfig(){return "B1|"+(bulkTransferSpecials?1:0);}
     public static boolean catchChanceShown(){return catchChanceShown;}
     public static void setCatchChanceShown(boolean shown){catchChanceShown=shown;saveSettings();event("catch-chance-overlay",shown?"ON":"OFF");}
     public static boolean autoBall(){return autoBall;}
@@ -802,8 +824,23 @@ public final class Control {
     /** Block non-shiny: a tapped map Pokémon opens only when its encounter says it is shiny (native shiny_gate.inc). */
     public static boolean blockNonShiny(){return blockNonShiny;}
     public static void setBlockNonShiny(boolean on){blockNonShiny=on;saveSettings();event("block-non-shiny",on?"ON":"OFF");}
+    /** Area catch radii in metres; 0 is off. Tapping a Pokémon also catches every Pokémon within it (needs Catch on map). */
+    public static final int[] AREA_CATCH_RADII={0,15,30,50};
+    private static volatile int areaCatch;
+    public static int areaCatch(){return areaCatch;}
+    static int validAreaCatch(int m){for(int r:AREA_CATCH_RADII)if(r==m)return m;return 0;}
+    public static void setAreaCatch(int m){areaCatch=validAreaCatch(m);saveSettings();event("area-catch",areaCatch+" m");}
+    /** Area spin: tapping a PokéStop in range spins it and every other PokéStop in range (the game's 80 m), without opening it. */
+    public static final int RADIUS_SPIN_M=80;
+    private static volatile boolean radiusSpin;
+    public static boolean radiusSpin(){return radiusSpin;}
+    public static void setRadiusSpin(boolean on){radiusSpin=on;saveSettings();event("radius-spin-setting",on?"ON":"OFF");}
+    /** Show rewards: a short pop-up of what a Area spin batch or a run of catches on the map gave (RewardToast). On by default. */
+    private static volatile boolean showRewards=true;
+    public static boolean showRewards(){return showRewards;}
+    public static void setShowRewards(boolean on){showRewards=on;saveSettings();event("show-rewards",on?"ON":"OFF");}
     /**
-     * "C6|show|autoBall|target|berry|safari|autoThrow|cooldownMs|onMap|preview|blockNonShiny". The first six fields keep their C2
+     * "C9|show|autoBall|target|berry|safari|autoThrow|cooldownMs|onMap|preview|blockNonShiny|areaM|spinM|rewards". The first six fields keep their C2
      * meaning: berry is the one PGRazor's berry picker will feed on the next throw (0 when the picker is
      * off); the game only sees it at release, so the chance needs it from here. While the overlay is
      * hidden the chance line is off; auto ball keeps running. The safari flag (0/1) is the Go Wild
@@ -813,14 +850,16 @@ public final class Control {
      * the live throw cooldown remaining in milliseconds (Math.max(0, Cooldown.remaining())). onMap applies only while Auto Throw is enabled.
      * preview (0/1) is Catch preview: the native catch observer reports caught/broke-free/fled on its own,
      * independent of Quick catch (off while the overlay is hidden). blockNonShiny (0/1) keeps a tapped
-     * non-shiny map Pokémon from opening. C6 is always emitted.
+     * non-shiny map Pokémon from opening. areaM is the Area catch radius in metres (0 off); spinM the Area spin reach in metres (0 off, 80 on); rewards is Show rewards (the game's bubbles over spun stops). C9 is always emitted.
      */
     public static String catchChanceConfig(){
         Application app=hostApplication;
         boolean safari=app!=null&&dev.pgrazor.events.EventSettings.wildAutoBallSafari(app);
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
-        return "C6|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+((autoThrow&&!StampRally.runsFromRewards())||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0);
+        // Keep global Auto Throw from taking over during a multi-account raid or manual review.
+        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID);
+        return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(manualThrow||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
     // stat-product rank is at or below that league's rank for a species in PvPoke's top PVP_META.
@@ -848,8 +887,33 @@ public final class Control {
     public static boolean friendLevelUpLuckyEgg(){return friendLevelUpLuckyEgg;}
     public static void setFriendLevelUpLuckyEgg(boolean on){friendLevelUpLuckyEgg=on;saveSettings();event("friend-level-up-lucky-egg",on?"ON":"OFF");}
     public static String cutsceneSkipStatus(){return skipCutscenes?cutsceneSkipStatus:"";}
-    /** Raw settings for slot 17; native egg presentation uses skipCutscenes OR autoIncubate. */
-    public static String cutsceneSkipConfig(){return "K3|"+(skipCutscenes||AutoRocket.running()?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);}
+    // Account switches can open a prompt before the next task starts or the map becomes usable.
+    // Keep this independent of map readiness and the user's general cutscene preference.
+    private static boolean automationPrompts(boolean battle) {
+        if (MultiAccount.raidPaused()) return false;
+        return battle || TrainerTeam.pending()!=null || MultiAccount.running() || EzDailies.running() || AutoGym.running()
+            || StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
+            || Friends.running() || Trade.running() || BatchEvolutionSettings.enabled()
+            || ShundoSniper.active() || ShinyScanner.enabled() || GymAutomationSettings.enabled()
+            || vgpEnabled || gameRoutesRunning() || engine.walking || autoWalkPlanning || gameRoutesPlanning
+            || (autoThrow && autoThrowOnMap) || areaCatch > 0 || radiusSpin || ResearchSettings.automating()
+            || autoIncubate || autoTransferEnabled || evolveTransferEnabled || itemTransferEnabled
+            || healEnabled || buddyBerry != 0 || autoLuckyEgg || autoStarPiece;
+    }
+    /**
+     * Raw settings for slot 17; native egg presentation uses skipCutscenes OR autoIncubate. Auto Rocket,
+     * Auto-Raid and Auto Max skip while they run whatever the setting: their XP and speech screens would
+     * otherwise sit over the game until tapped.
+     */
+    public static String cutsceneSkipConfig(){
+        boolean battle = AutoRocket.running() || AutoRaid.running() || AutoMax.running();
+        String base=(skipCutscenes||battle?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);
+        // K5 keeps the onboarding name in its existing slot. K6 enables automation prompt
+        // dismissals and preserves the sign-in mode and all three independent settings.
+        int signIn=PtcImport.signInMode();String setup=PtcImport.setupName();
+        if(!setup.isEmpty())return "K5|"+base+"|"+signIn+"|"+setup;
+        if(signIn>0||automationPrompts(battle))return "K6|"+base+"|"+signIn+"|1";
+        return "K3|"+base;}
     private static volatile boolean routeGiftExchange;
     public static boolean routeGiftExchange(){return routeGiftExchange;}
     public static void setRouteGiftExchange(boolean on){routeGiftExchange=on;saveSettings();event("route-gift-setting",on?"ON":"OFF");}
@@ -862,6 +926,9 @@ public final class Control {
     // the game at 20 fps, and turns off shadows, anti-aliasing and far detail, putting the game's own
     // values back when a setting is turned off.
     private static volatile boolean batteryLowRes, batteryFps20, batteryLowQuality, proximityPocketMode, pocketBlackout;
+    private static volatile boolean batteryNoWorld;
+    public static boolean batteryNoWorld(){return batteryNoWorld;}
+    public static void setBatteryNoWorld(boolean on){batteryNoWorld=on;saveSettings();event("battery","hide 3D world "+(on?"ON":"OFF"));}
     public static boolean batteryLowRes(){return batteryLowRes;}
     public static boolean batteryFps20(){return batteryFps20;}
     public static boolean batteryLowQuality(){return batteryLowQuality;}
@@ -869,11 +936,14 @@ public final class Control {
     public static boolean pocketBlackout(){return pocketBlackout;}
     public static void setBatteryLowRes(boolean on){batteryLowRes=on;saveSettings();event("battery","lower resolution "+(on?"ON":"OFF"));}
     public static void setBatteryFps20(boolean on){batteryFps20=on;saveSettings();event("battery","20 fps cap "+(on?"ON":"OFF"));}
-    public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","low graphics quality "+(on?"ON":"OFF"));}
+    public static void setBatteryLowQuality(boolean on){batteryLowQuality=on;saveSettings();event("battery","minimal graphics "+(on?"ON":"OFF"));}
     public static void setProximityPocketMode(boolean on){proximityPocketMode=on;if(!on)pocketBlackout=false;saveSettings();event("battery","proximity pocket mode "+(on?"ON":"OFF"));}
     static void setPocketBlackout(boolean on){pocketBlackout=on;}
-    /** "B2|lowRes|fps20|lowQuality|blackScreen" for the native graphics module (transport slot 20). */
-    public static String batteryConfig(){return "B2|"+(batteryLowRes?1:0)+"|"+(batteryFps20?1:0)+"|"+(batteryLowQuality?1:0)+"|"+((ShundoSniper.dark()||pocketBlackout)?1:0);}
+    /** "B3|lowRes|fps20|minimalGraphics|blackScreen|noWorld" for the native graphics module (transport slot 20). */
+    public static String batteryConfig(){
+        StringBuilder s=new StringBuilder("B3|").append(batteryLowRes?1:0).append('|').append(batteryFps20?1:0).append('|').append(batteryLowQuality?1:0).append('|').append((ShundoSniper.dark()||pocketBlackout)?1:0);
+        s.append('|').append(batteryNoWorld?1:0);
+        return s.toString();}
     // Smart healing (off by default): the native module heals with the cheapest mix of potions and
     // revives. healWhen: 0 after battles, 1 periodically, 2 both. healThreshold: heal below this percent
     // of max HP, 100 = any missing HP. healStatus is the module's last problem or this session's items.
@@ -1280,6 +1350,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        TrainerTeam.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
         requestInteractionStop();
@@ -1293,7 +1364,7 @@ public final class Control {
         EzDailies.reset();
         BatchPurifySettings.reset();autoPurifyStatus="";BatchShowcaseSettings.reset();
         foreground = false; autoWalkPlanning=false;mapPoiOpen=false;mapPoiLeaseAt=0;mapPoiSnapshot="";mapPoiAt=0; mapTapEpoch++; invalidateQuickBallOutcome(); cameraSampleRequest.set(false); invalidateCameraHeading("App backgrounded");
-        // Losing the foreground switches VGP off, clears any target, and never auto-resumes.
+        // Losing the foreground switches VGP off; it can optionally resume when the foreground returns.
         vgp.suspend();
         engine.pause(); saveState();
         // Best effort: give any queued settings a bounded window to reach disk before a possible kill.
@@ -1367,12 +1438,12 @@ public final class Control {
     public static int quickMenuHidden(){return quickMenuHidden;}
     public static boolean quickMenuVisible(int bit){return (quickMenuHidden&bit)==0;}
     public static void setQuickMenuVisible(int bit,boolean visible){
-        if(bit<=0||bit>262144||(bit&(bit-1))!=0)return;
+        if(bit<=0||bit>524288||(bit&(bit-1))!=0)return;
         quickMenuHidden=visible?quickMenuHidden&~bit:quickMenuHidden|bit;
         saveSettings();
     }
     // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
-    public static final int QUICK_MENU_ENTRIES=19;
+    public static final int QUICK_MENU_ENTRIES=20;
     private static final int QUICK_MENU_CATEGORY_COUNT=4;
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
@@ -1451,8 +1522,10 @@ public final class Control {
         AutoGym.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
+        MultiAccount.tick();
+        PtcImport.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!AutoRaid.running()&&!AutoRocket.running()&&!BatchShowcaseSettings.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!BatchShowcaseSettings.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
         engine.step(seconds);
@@ -1460,12 +1533,17 @@ public final class Control {
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
     private static final JoystickVisibilityState joystickMapState=new JoystickVisibilityState();
+    // The map's own buttons showed at least once in this process. A boot that stalls behind the loading
+    // screen never shows them, although location, items and the map camera all report ready.
+    private static volatile boolean mapShownOnce,mapShownUnknown;
+    static boolean mapShown(){return mapShownOnce||mapShownUnknown;}
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
     public static void setDarkTheme(boolean value){darkTheme=value;saveSettings();}
     public static void setJoystickVisible(boolean value){joystickVisible=value;saveSettings();}
     private static void loadSettings(Application app) {
+        TrainerTeam.reset();
         OneShotAutomation.reset();
         AutoRaid.reset();
         AutoRocket.reset();
@@ -1528,7 +1606,7 @@ public final class Control {
                 ShinyScanner.read(p);
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
-                quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
+                quickMenuHidden=boundedSetting(p,"quickMenuHidden",1048575);
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{quickMenuExpandedCategory=Integer.parseInt(p.getProperty("quickMenuExpandedCategory","-1"));}catch(NumberFormatException invalid){quickMenuExpandedCategory=-1;}
                 if(quickMenuExpandedCategory < -1 || quickMenuExpandedCategory >= QUICK_MENU_CATEGORY_COUNT)quickMenuExpandedCategory=-1;
@@ -1562,12 +1640,14 @@ public final class Control {
                 vgpStopOnCooldown=Boolean.parseBoolean(p.getProperty("vgpStopOnCooldown","false"));
                 vgpAutoResumeCooldown=Boolean.parseBoolean(p.getProperty("vgpAutoResumeCooldown","false"));
                 vgpResumeForeground=Boolean.parseBoolean(p.getProperty("vgpResumeForeground","false"));
+                try{int m=Integer.parseInt(p.getProperty("vgpTimerMinutes","0"));vgpTimerMinutes=validVgpTimer(m)?m:0;}catch(NumberFormatException ignored){vgpTimerMinutes=0;}
+                vgp.setTimer(vgpTimerMinutes);
                 try{vgpOptions=Integer.parseInt(p.getProperty("vgpOptions","3"))&15;}catch(NumberFormatException ignored){vgpOptions=3;}
                 try{buddyBerry=Integer.parseInt(p.getProperty("buddyBerry","0"));}catch(NumberFormatException ignored){buddyBerry=0;}
                 if(buddyBerry!=701&&buddyBerry!=703&&buddyBerry!=705&&buddyBerry!=706&&buddyBerry!=707)buddyBerry=0;
                 int legacyBerry;try{legacyBerry=Integer.parseInt(p.getProperty("autoBerry","0"));}catch(NumberFormatException ignored){legacyBerry=0;}
                 if(!BerryPriority.validId(legacyBerry))legacyBerry=0;
-                berryPriority=p.getProperty("berryPriority",legacyBerry==0?"":String.valueOf(legacyBerry));
+                berryPriority=BerryPriority.migrate(p.getProperty("berryPriority",legacyBerry==0?"":String.valueOf(legacyBerry)));
                 try{BerryPriority.parse(berryPriority);}catch(IllegalArgumentException invalid){berryPriority="";}
                 // Migration: installs that had an active berry keep the overlay enabled; otherwise it defaults off.
                 encounterBerryEnabled=Boolean.parseBoolean(p.getProperty("encounterBerry",String.valueOf(!berryPriority.isEmpty())));
@@ -1581,7 +1661,7 @@ public final class Control {
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
                 quickSpinEnabled=Boolean.parseBoolean(p.getProperty("quickSpin","false"));
                 autoTransferEnabled=Boolean.parseBoolean(p.getProperty("autoTransfer","false"));
-                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>2047)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
+                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>8191)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
                 // Keep shadow Pokemon (bit 256) arrived later: settings saved before it keep shadows too.
                 if(p.getProperty("transferProtectShadow")==null)transferProtect|=256;
                 // Keep Dynamax (512) and Keep Gigantamax (1024) arrived later still: older settings keep both.
@@ -1593,6 +1673,7 @@ public final class Control {
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
+                if(!transferOverlayEnabled)transferKeepAll=false; // no button, no hidden Keep all
                 boolean[] keepDamaged=new boolean[1];
                 transferKeepSpecies=normalizeKeepSpecies(p.getProperty("transferKeepSpecies",""),keepDamaged);
                 // Fail safe: a corrupt keep list must not let auto transfer drop a species the user meant
@@ -1622,17 +1703,21 @@ public final class Control {
                 autoThrow=Boolean.parseBoolean(p.getProperty("autoThrow","false"));
                 autoThrowOnMap=Boolean.parseBoolean(p.getProperty("autoThrowOnMap","false"));
                 blockNonShiny=Boolean.parseBoolean(p.getProperty("blockNonShiny","false"));
+                areaCatch=validAreaCatch(boundedSetting(p,"areaCatch",100));
+                radiusSpin=Boolean.parseBoolean(p.getProperty("radiusSpin","false"));showRewards=Boolean.parseBoolean(p.getProperty("showRewards","true"));
                 int target=boundedSetting(p,"autoBallTarget",99);autoBallTarget=target>0?target:75;
                 pvpKeepLeagues=p.getProperty("pvpKeepLeagues")==null?3:boundedSetting(p,"pvpKeepLeagues",7);
                 skipCutscenes=Boolean.parseBoolean(p.getProperty("skipCutscenes","false"));
                 friendLevelUpLuckyEgg=Boolean.parseBoolean(p.getProperty("friendLevelUpLuckyEgg","false"));
                 concealUsername=Boolean.parseBoolean(p.getProperty("concealUsername","false"));
+                bulkTransferSpecials=Boolean.parseBoolean(p.getProperty("bulkTransferSpecials","false"));
                 String savedConceal=p.getProperty("concealUsernameText",CONCEAL_USERNAME_DEFAULT);
                 concealUsernameText=validConcealUsernameText(savedConceal)?savedConceal:CONCEAL_USERNAME_DEFAULT;
                 routeGiftExchange=Boolean.parseBoolean(p.getProperty("routeGiftExchange","false"));
                 batteryLowRes=Boolean.parseBoolean(p.getProperty("batteryLowRes","false"));
                 batteryFps20=Boolean.parseBoolean(p.getProperty("batteryFps20","false"));
                 batteryLowQuality=Boolean.parseBoolean(p.getProperty("batteryLowQuality","false"));
+                batteryNoWorld=Boolean.parseBoolean(p.getProperty("batteryNoWorld","false"));
                 proximityPocketMode=Boolean.parseBoolean(p.getProperty("proximityPocketMode","false"));
                 healEnabled=Boolean.parseBoolean(p.getProperty("smartHealEnabled","false"));
                 autoPurifyEnabled=Boolean.parseBoolean(p.getProperty("autoPurifyEnabled","false"));
@@ -1748,6 +1833,7 @@ public final class Control {
         p.setProperty("vgpStopOnCooldown",String.valueOf(vgpStopOnCooldown));
         p.setProperty("vgpAutoResumeCooldown",String.valueOf(vgpAutoResumeCooldown));
         p.setProperty("vgpResumeForeground",String.valueOf(vgpResumeForeground));
+        p.setProperty("vgpTimerMinutes",String.valueOf(vgpTimerMinutes));
         p.setProperty("vgpOptions",String.valueOf(vgpOptions));
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
@@ -1763,9 +1849,9 @@ public final class Control {
         p.setProperty("transferKeepAll",String.valueOf(transferKeepAll)); p.setProperty("transferOverlay",String.valueOf(transferOverlayEnabled)); p.setProperty("transferKeepSpecies",transferKeepSpecies);
         p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
-        p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny));
-        p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
-        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
+        p.setProperty("catchChance",String.valueOf(catchChanceShown)); p.setProperty("catchPreview",String.valueOf(catchPreview)); p.setProperty("autoLuckyEgg",String.valueOf(autoLuckyEgg)); p.setProperty("autoStarPiece",String.valueOf(autoStarPiece)); p.setProperty("eggPreview",String.valueOf(eggPreview)); p.setProperty("autoBall",String.valueOf(autoBall)); p.setProperty("autoBallTarget",String.valueOf(autoBallTarget)); p.setProperty("autoThrow",String.valueOf(autoThrow)); p.setProperty("autoThrowOnMap",String.valueOf(autoThrowOnMap)); p.setProperty("blockNonShiny",String.valueOf(blockNonShiny)); p.setProperty("areaCatch",String.valueOf(areaCatch)); p.setProperty("radiusSpin",String.valueOf(radiusSpin)); p.setProperty("showRewards",String.valueOf(showRewards));
+        p.setProperty("pvpKeepLeagues",String.valueOf(pvpKeepLeagues)); p.setProperty("skipCutscenes",String.valueOf(skipCutscenes)); p.setProperty("friendLevelUpLuckyEgg",String.valueOf(friendLevelUpLuckyEgg)); p.setProperty("concealUsername",String.valueOf(concealUsername)); p.setProperty("bulkTransferSpecials",String.valueOf(bulkTransferSpecials)); p.setProperty("concealUsernameText",concealUsernameText); p.setProperty("routeGiftExchange",String.valueOf(routeGiftExchange));
+        p.setProperty("batteryLowRes",String.valueOf(batteryLowRes)); p.setProperty("batteryFps20",String.valueOf(batteryFps20)); p.setProperty("batteryLowQuality",String.valueOf(batteryLowQuality)); p.setProperty("batteryNoWorld",String.valueOf(batteryNoWorld)); p.setProperty("proximityPocketMode",String.valueOf(proximityPocketMode));
         p.setProperty("smartBattle",String.valueOf(smartBattle));
         p.setProperty("smartHealEnabled",String.valueOf(healEnabled)); p.setProperty("smartHealRevive",String.valueOf(healRevive)); p.setProperty("smartHealFull",String.valueOf(healFull));
         p.setProperty("autoPurifyEnabled",String.valueOf(autoPurifyEnabled)); p.setProperty("autoPurifySkipHighIv",String.valueOf(autoPurifySkipHighIv)); p.setProperty("autoPurifySkipPvp",String.valueOf(autoPurifySkipPvp));
@@ -1872,11 +1958,15 @@ public final class Control {
     /** The current encounter's class (lowercased), for naming a hand-thrown catch's kind on the live map. */
     static String encounterClass(){return cooldownEncounter;}
     public static void event(String kind, String detail) {
-        if("catch-record".equals(kind)){LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing
+        if("catch-record".equals(kind)){Cooldown.noteCatch(detail);LiveShare.recordCatchJson(detail);return;}  // not logged: one per catch, sent on only when sharing; Cooldown history shows the Pokémon
         if("encounter-record".equals(kind)){LiveShare.recordEncounterJson(detail);return;}  // not logged: wild/scanned encounters, sent only when sharing
         if("raid-lobby".equals(kind)){LiveShare.recordRaidLobby(detail);return;}  // not logged: Auto-Raid lobby size, sent only when sharing
         if("nearby".equals(kind)){nearby.accept(detail);return;}  // not logged: a snapshot every 1.5 s while Nearby is open
         if("shiny-marks".equals(kind)){ShinyGate.marks(detail);return;}  // not logged: mark positions several times a second
+        if("rewards".equals(kind)){RewardToast.show(detail);return;}  // not logged: the batch's own event says what happened
+        if("area-ring".equals(kind)){AreaRing.show(detail);return;}  // not logged: one ring per Area catch tap
+        if("area-sound".equals(kind)){AreaRing.scooped(detail);return;}  // not logged: the "area" catch event says it
+        if("joystick-visibility".equals(kind)&&detail!=null&&detail.startsWith("unsupported"))mapShownUnknown=true;  // can't tell: don't wait on it
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{
@@ -1885,6 +1975,7 @@ public final class Control {
                     sampled=Long.parseLong(parts[0]);clear=true;
                 }
             }catch(Exception ignored){}
+            if(clear)mapShownOnce=true;
             // Publish once, after parsing: clearing first races the UI on every heartbeat.
             joystickMapState.menu(clear,sampled,SystemClock.elapsedRealtime());
             return;
@@ -1894,13 +1985,17 @@ public final class Control {
         if("auto-max".equals(kind))AutoMax.publish(detail);
         if("auto-gym".equals(kind))AutoGym.publish(detail);
         if("trainer-level".equals(kind))try{AccountProfiles.level(Integer.parseInt(detail.trim()));}catch(RuntimeException ignored){}
+        if("trainer-team".equals(kind))TrainerTeam.publish(detail);
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
         if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);
         if("map-auto-throw".equals(kind)){
             try{org.json.JSONObject result=new org.json.JSONObject(detail);
                 long caughtAt=android.os.SystemClock.elapsedRealtime();
-                mapCatchStatus.event(result.optString("encounterId"),result.optString("phase"),result.optInt("value"),caughtAt);
+                String phase=result.optString("phase");
+                if("hold-ready".equals(phase)){Pad p=pad;if(p!=null)p.holdReady();}
+                if("not-caught".equals(phase)&&result.optString("message").contains("No supported balls"))phase="no-balls";
+                mapCatchStatus.event(result.optString("encounterId"),phase,result.optInt("value"),caughtAt);
                 if("catch-result".equals(result.optString("phase"))){
                     int status=result.optInt("value");
                     int streak=mapCatchStatus.streak(caughtAt);
@@ -1956,8 +2051,10 @@ public final class Control {
                 }}
             catch(Exception ignored){}
         }
+        if("auto-throw".equals(kind)&&detail!=null&&detail.contains("catch-result")&&detail.contains("Confirmed capture"))PtcImport.caught();
+        if("account-native-gate".equals(kind)&&detail!=null)PtcImport.signedInWithoutTrainer(detail.contains("identity-incomplete"));
         if("cutscene-skip".equals(kind)){
-            try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");if("error".equals(phase))cutsceneSkipStatus=o.optString("message","");else if("ready".equals(phase))cutsceneSkipStatus="";}
+            try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");if("login-modal".equals(phase))PtcImport.signInMessage();if("setup".equals(o.optString("kind")))PtcImport.setupEvent(detail);if("error".equals(phase))cutsceneSkipStatus=o.optString("message","");else if("ready".equals(phase))cutsceneSkipStatus="";}
             catch(Exception ignored){}
         }
         if("egg-preview".equals(kind)){

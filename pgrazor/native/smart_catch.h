@@ -112,6 +112,8 @@ enum PgrSmartStatus {
 // Parsed Smart Catcher settings (transport index 7). Format, exactly as emitted by
 // SmartCatchSettings.config():
 //   "11;enabled;ball;<berry ids>;premium;highCp;highLevel;grade;curve;autoBall;autoTarget;<candy ids>;<catch ids>;variety;mightySafari;speed;shinyOnly;backgroundOnly;premiumIv;premiumRare"
+// Version 12 adds maxBall (1..3): the best ball an ordinary catch falls back to or auto-picks; rule-chosen
+// Ultra Balls are exempt. Older versions use 3 (any ball).
 // Version 11 adds premiumRare (legendary, mythical and Ultra Beast species); version 10 omits it (off).
 // <berry ids> is an ordered, comma-separated list of up to three unique berries (empty is Off).
 // Versions 1-9 have one berry number (0 is Off) in place of the list.
@@ -140,11 +142,12 @@ struct PgrSmartSettings {
   int32_t  catch_species[PGR_SMART_MAX_SPECIES];  // ascending, de-duplicated National Dex ids (1..2000)
   int32_t  variety;        // throw variety (version 4): 0 off, 1 Excellent & Great, 2 + Nice, 3 + a plain throw
   int32_t  mighty_safari;  // version 5: prefer owned, offered Safari Balls for Mighty Pokemon only
-  int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest
+  int32_t  speed;          // version 6: catch pacing, 0 normal, 1 fast, 2 fastest, 3 slow, 4 slowest, 5 ludicrous
   int32_t  shiny_only;     // version 7: encounter as usual, but only a shiny is thrown at
   int32_t  background_only;// version 8: only a Pokemon with a background is thrown at
   int32_t  premium_iv;     // version 9: IV>=90% -> Ultra + Golden Razz, independent of shiny
   int32_t  premium_rare;   // version 11: legendary, mythical and Ultra Beast species -> Ultra + Golden Razz
+  int32_t  max_ball;       // version 12: 1..3, highest ball for an ordinary catch (default 3)
 };
 
 // Legendary, mythical and Ultra Beast National Dex numbers (regional forms share their species number, so the
@@ -165,9 +168,16 @@ static inline bool pgr_smart_rare_species(int species) {
 
 // Pacing for a catch speed (out-of-range values pace as normal). The throw wait is base plus a
 // jitter in [0, jitter); rescan is the delay before the next map scan once a catch has resolved.
-static inline uint64_t pgr_smart_throw_base_ms(int speed) { return speed == 4 ? 4200 : speed == 3 ? 2400 : speed == 2 ? 500 : speed == 1 ? 800 : 1200; }
-static inline uint64_t pgr_smart_throw_jitter_ms(int speed) { return speed == 4 ? 1601 : speed == 3 ? 1201 : speed == 2 ? 201 : speed == 1 ? 401 : 601; }
-static inline uint64_t pgr_smart_rescan_ms(int speed) { return speed == 4 ? 6000 : speed == 3 ? 4000 : speed == 2 ? 1000 : speed == 1 ? 1500 : 2500; }
+// Ludicrous (5) encounters several Pokemon side by side (pgr_smart_catch_lanes) and scans again at once;
+// each lane waits Fastest's time before its throw, and only one ball is out at a time (vgp_controller):
+// catches sent while another was unanswered fled about half the time (2026-12-14), while back-to-back
+// throws 0.2-1 s apart fled 0 of 189 in earlier logs.
+static inline uint64_t pgr_smart_throw_base_ms(int speed) { return speed == 4 ? 4200 : speed == 3 ? 2400 : speed == 2 || speed == 5 ? 500 : speed == 1 ? 800 : 1200; }
+static inline uint64_t pgr_smart_throw_jitter_ms(int speed) { return speed == 4 ? 1601 : speed == 3 ? 1201 : speed == 2 || speed == 5 ? 201 : speed == 1 ? 401 : 601; }
+static inline uint64_t pgr_smart_rescan_ms(int speed) { return speed == 5 ? 1 : speed == 4 ? 6000 : speed == 3 ? 4000 : speed == 2 ? 1000 : speed == 1 ? 1500 : 2500; }
+// Catches in flight at once: Ludicrous runs up to 8 (the map-tap burst measured 8 parallel catches
+// answered within 1.1 s at the server's normal catch rate); every other speed one at a time.
+static inline uint32_t pgr_smart_catch_lanes(int speed) { return speed == 5 ? 8 : 1; }
 
 // "Catch only shinies" / "Catch only backgrounds": with neither on everything is wanted; with one or
 // both on, a Pokemon is wanted when it matches any switched-on one.
@@ -295,6 +305,9 @@ int pgr_smart_parse_settings(const char *text, size_t len, PgrSmartSettings *out
 // Throw variety: the grade for one throw, at even odds, from Excellent & Great (variety 1); Excellent,
 // Great & Nice (2); or those and a plain throw (3). random is any uniform 32-bit value.
 int pgr_smart_variety_grade(int variety, uint32_t random);
+// Pure. The highest ball plan() may fall back to or auto-pick for this catch: max_ball, raised to the
+// planned ball (a rule's Ultra Ball, or the standard ball when not picking by catch chance).
+int pgr_smart_ball_cap(const PgrSmartSettings *s, int planned);
 
 // Pure decision precedence over the extracted encounter stats. With auto_ball the standard ball is
 // replaced by a Poke Ball, which plan() then raises to the target; the Ultra Ball rules still apply. iv_sum is attack+defense+stamina (0..45),

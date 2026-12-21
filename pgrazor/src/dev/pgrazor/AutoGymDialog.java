@@ -26,9 +26,9 @@ public final class AutoGymDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         final AutoGymPreferences draft = AutoGym.preferences();
 
@@ -38,6 +38,7 @@ public final class AutoGymDialog {
         body.addView(description);
         TextView status = new TextView(ui); body.addView(status);
 
+        button(body,"Gym list").setOnClickListener(v -> GymItineraryDialog.show(activity));
         final TextView area = button(body, "");
         final TextView travel = button(body, "");
         final TextView maxGyms = button(body, "");
@@ -49,6 +50,7 @@ public final class AutoGymDialog {
         final CheckBox feed = new CheckBox(ui);
         feed.setText("Feed berries to your defenders"); body.addView(feed);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.GYM);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -56,8 +58,9 @@ public final class AutoGymDialog {
         final View[] config = {area, travel, maxGyms, deploy, tag, fallback, feed};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoGym.running();
-            status.setText(AutoGym.status());
+            boolean running = AutoGym.running() || multi.running();
+            status.setText(multi.status(AutoGym.status()));
+            multi.refresh(running);
             area.setText("Area: " + AutoGymPreferences.radiusSummary(draft.radiusM));
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
             maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
@@ -89,11 +92,11 @@ public final class AutoGymDialog {
         fallback.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { GymAutomationSettings.setFallback(on); update.run(); } });
 
         start.setOnClickListener(v -> {
-            try { AutoGym.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoGym.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoGym.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoGym::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -105,8 +108,8 @@ public final class AutoGymDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -126,12 +129,12 @@ public final class AutoGymDialog {
     private interface Chosen { void pick(int index); }
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
@@ -140,13 +143,13 @@ public final class AutoGymDialog {
 
     private static void intInput(Activity a, AutoGymPreferences draft, Runnable update, String title, int min, int max,
                                  int current, IntSetter save) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try {
                     int n = Integer.parseInt(edit.getText().toString().trim());

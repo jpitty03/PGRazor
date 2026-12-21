@@ -39,7 +39,9 @@ enum Action { ACT_NONE = -1, ACT_CONTINUE = SC_DIALOG, ACT_ACCEPT = SC_ACCEPT, A
 constexpr int64_t kGapMs = 800;              // between any two presses
 constexpr int64_t kDwellMs[SC_COUNT] = {700, 1200, 1500, 1200};
 constexpr int kLimit[SC_COUNT] = {30, 1, 1, 1};
-constexpr int64_t kStuckMs = 10000;          // a one-time screen still open this long after its press
+// A one-time screen still open this long after its press. Sending waits on the server: a Samsung A04s
+// kept the send screen up 15.4 s before the open screen came (Discord bug report, 2026-12-11).
+constexpr int64_t kStuckMs = 30000;
 constexpr int64_t kEncounterMs = 180000;     // stop helping after this long in one encounter
 
 struct State {

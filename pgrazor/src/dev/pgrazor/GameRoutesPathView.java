@@ -28,7 +28,7 @@ final class GameRoutesPathView extends View {
         line.setStyle(Paint.Style.STROKE);
         line.setStrokeCap(Paint.Cap.ROUND);
         line.setStrokeJoin(Paint.Join.ROUND);
-        line.setStrokeWidth(MapTheme.dp(c, 2.5f));
+        line.setStrokeWidth(Theme.dp(c, 2.5f));
     }
 
     /** Both may be null; the view simply shows an empty card until there is geometry to draw. */
@@ -39,12 +39,12 @@ final class GameRoutesPathView extends View {
     @Override protected void onDraw(Canvas canvas) {
         Context c = getContext();
         int w = getWidth(), h = getHeight();
-        float radius = MapTheme.dp(c, 10);
-        fill.setColor(SettingsUi.raised());
+        float radius = Theme.dp(c, 10);
+        fill.setColor(Theme.bg());
         canvas.drawRoundRect(new RectF(0, 0, w, h), radius, radius, fill);
         if (points == null || points.length < 2) return;
 
-        float pad = MapTheme.dp(c, 16);
+        float pad = Theme.dp(c, 16);
         // Compress longitude so the preview isn't stretched away from the equator.
         double meanLat = 0; for (double[] p : points) meanLat += p[0];
         meanLat /= points.length;
@@ -67,18 +67,18 @@ final class GameRoutesPathView extends View {
             float py = (float) (offY + (-points[i][0] - minY) * scale);
             if (i == 0) path.moveTo(px, py); else path.lineTo(px, py);
         }
-        line.setColor(MapTheme.accent());
+        line.setColor(Theme.accent());
         canvas.drawPath(path, line);
 
-        drawDot(canvas, offX, offY, minX, minY, scale, kx, points[0], START, MapTheme.dp(c, 5));
-        drawDot(canvas, offX, offY, minX, minY, scale, kx, points[points.length - 1], END, MapTheme.dp(c, 5));
+        drawDot(canvas, offX, offY, minX, minY, scale, kx, points[0], START, Theme.dp(c, 5));
+        drawDot(canvas, offX, offY, minX, minY, scale, kx, points[points.length - 1], END, Theme.dp(c, 5));
         if (avatar != null) {
             float ax = (float) (offX + (avatar[1] * kx - minX) * scale);
             float ay = (float) (offY + (-avatar[0] - minY) * scale);
-            marker.setColor(MapTheme.ink());
-            canvas.drawCircle(ax, ay, MapTheme.dp(c, 7), marker);
-            marker.setColor(MapTheme.accent());
-            canvas.drawCircle(ax, ay, MapTheme.dp(c, 4.5f), marker);
+            marker.setColor(Theme.ink());
+            canvas.drawCircle(ax, ay, Theme.dp(c, 7), marker);
+            marker.setColor(Theme.accent());
+            canvas.drawCircle(ax, ay, Theme.dp(c, 4.5f), marker);
         }
     }
 

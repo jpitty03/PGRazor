@@ -1,8 +1,10 @@
 package dev.pgrazor;
 
-import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Rect;
+import android.view.Gravity;
 import android.view.MotionEvent;
+import android.widget.FrameLayout;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -24,10 +26,14 @@ public final class OverlayDrag implements View.OnTouchListener {
     private final View follower;
     private final SharedPreferences prefs;
     private final String key;
-    private final int threshold, gap;
+    private final int threshold, gap, defaultTop;
+    private final SharedPreferences.OnSharedPreferenceChangeListener restored;
     private final View.OnLayoutChangeListener parentLayout, viewLayout, followerLayout;
     private float downX, downY, originX, originY;
-    private boolean moved, dragging;
+    private boolean moved, dragging, held, detached;
+    private float requestedScale=1;
+    private int pointer;
+    Runnable placeDefault;
 
     static OverlayDrag attach(ViewGroup parent, View view, String key) { return new OverlayDrag(parent, view, null, key); }
     static OverlayDrag attach(ViewGroup parent, View view, View follower, String key) { return new OverlayDrag(parent, view, follower, key); }
@@ -37,95 +43,159 @@ public final class OverlayDrag implements View.OnTouchListener {
         prefs = AccountProfiles.preferences(view.getContext().getApplicationContext(),PREFS);
         float density = view.getResources().getDisplayMetrics().density;
         threshold = android.view.ViewConfiguration.get(view.getContext()).getScaledTouchSlop(); gap = Math.round(6 * density);
+        // A large top margin can consume the entire height while measuring a wrap-content child.
+        FrameLayout.LayoutParams layout=view.getLayoutParams() instanceof FrameLayout.LayoutParams?
+            (FrameLayout.LayoutParams)view.getLayoutParams():null;
+        defaultTop=layout!=null&&(layout.gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.TOP?layout.topMargin:0;
+        if(defaultTop!=0){layout.topMargin=0;view.setLayoutParams(layout);}
+        restored=(source,name)->{
+            if(name==null||name.equals(key+".fx")||name.equals(key+".fy"))refreshBounds();
+        };
+        prefs.registerOnSharedPreferenceChangeListener(restored);
         view.setOnTouchListener(this);
-        view.setEnabled(true);
         view.setElevation(8 * density);
-        view.post(() -> { int[] xy = new int[2]; view.getLocationOnScreen(xy); Control.event("overlay-layout", key + " x=" + xy[0] + " y=" + xy[1] + " w=" + view.getWidth() + " h=" + view.getHeight() + " enabled=" + view.isEnabled()); });
-        // Restore when the handle is (re)laid out: first show, a visibility flip, or a rotation.
-        viewLayout = (v, l, t, r, b, ol, ot, or, ob) -> applySaved();
+        viewLayout = (v,l,t,r,b,ol,ot,or,ob) -> refreshBounds();
         view.addOnLayoutChangeListener(viewLayout);
-        // A rotation or window resize relays out the parent; re-apply to the new bounds.
-        parentLayout = (v, l, t, r, b, ol, ot, or, ob) -> { if (r - l != or - ol || b - t != ob - ot) applySaved(); };
+        parentLayout = (v,l,t,r,b,ol,ot,or,ob) -> {
+            if(r-l!=or-ol||b-t!=ob-ot)refreshBounds();
+        };
         parent.addOnLayoutChangeListener(parentLayout);
-        if (follower != null) { followerLayout = (v, l, t, r, b, ol, ot, or, ob) -> positionFollower(); follower.addOnLayoutChangeListener(followerLayout); }
-        else followerLayout = null;
+        if(follower!=null){
+            followerLayout=(v,l,t,r,b,ol,ot,or,ob)->positionFollower(UiViewport.bounds(parent));
+            follower.addOnLayoutChangeListener(followerLayout);
+        }else followerLayout=null;
     }
 
-    public boolean onTouch(View v, MotionEvent e) {
-        switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                Control.event("overlay-touch", key + " down " + e.getRawX() + "," + e.getRawY());
-                downX = e.getRawX(); downY = e.getRawY(); originX = view.getX(); originY = view.getY(); moved = false; dragging = true; view.setPressed(true); return true;
-            case MotionEvent.ACTION_POINTER_DOWN:
-                moved = true; view.setPressed(false); return true;
-            case MotionEvent.ACTION_MOVE:
-                float dx = e.getRawX() - downX, dy = e.getRawY() - downY;
-                if (!moved && Math.hypot(dx, dy) > threshold) moved = true;
-                if (moved) { view.setPressed(false); view.setX(clampX(originX + dx)); view.setY(clampY(originY + dy)); positionFollower(); }
-                return true;
-            case MotionEvent.ACTION_UP:
-                Control.event("overlay-touch", key + " up moved=" + moved + " x=" + view.getX() + " y=" + view.getY());
-                dragging = false; view.setPressed(false);
-                if (moved) save(); else v.performClick(); // tap below the threshold still opens history / toggles VGP
-                return true;
-            case MotionEvent.ACTION_CANCEL:
-                dragging = false; view.setPressed(false); if (moved) save(); return true;
+    public boolean onTouch(View v,MotionEvent e){
+        if(detached||held)return false;
+        int action=e.getActionMasked();
+        if(action==MotionEvent.ACTION_DOWN){
+            downX=e.getRawX();downY=e.getRawY();pointer=e.getPointerId(0);
+            originX=view.getX();originY=view.getY();
+            moved=false;dragging=true;view.setPressed(true);
+            parent.requestDisallowInterceptTouchEvent(true);
+            return true;
+        }
+        if(!dragging)return true;
+        if(action==MotionEvent.ACTION_CANCEL||e.getPointerCount()!=1||e.getPointerId(0)!=pointer){
+            endGesture();
+            refreshBounds();
+            return true;
+        }
+        if(action!=MotionEvent.ACTION_MOVE&&action!=MotionEvent.ACTION_UP)return true;
+        float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
+        if(!moved&&Math.hypot(dx,dy)>threshold)moved=true;
+        if(moved){
+            view.setPressed(false);
+            Rect safe=UiViewport.bounds(parent);
+            place(originX+dx,originY+dy,safe);
+            positionFollower(safe);
+        }
+        if(action==MotionEvent.ACTION_UP){
+            endGesture();
+            if(moved)save();else v.performClick();
         }
         return true;
     }
 
-    /** Pull the saved fraction back onto the current bounds; a no-op until the user first drags. */
-    private void applySaved() {
-        if (dragging || !prefs.contains(key + ".fx")) return;
-        int w = visualWidth(view), h = visualHeight(view);
-        if (w == 0 || h == 0 || parent.getWidth() == 0 || parent.getHeight() == 0) return;
-        android.graphics.Rect safe=UiViewport.bounds(parent);
-        view.setX(clampX(safe.left+Math.max(0,safe.width()-w)*clampUnit(prefs.getFloat(key+".fx",0f))));
-        view.setY(clampY(safe.top+Math.max(0,safe.height()-h)*clampUnit(prefs.getFloat(key+".fy",0f))));
-        positionFollower();
+    private void endGesture(){
+        dragging=false;view.setPressed(false);
+        parent.requestDisallowInterceptTouchEvent(false);
     }
 
-    private void save() {
-        android.graphics.Rect safe=UiViewport.bounds(parent);
-        int trackW=safe.width()-visualWidth(view),trackH=safe.height()-visualHeight(view);
-        float fx=trackW>0?clampUnit((view.getX()-safe.left)/trackW):0f;
-        float fy=trackH>0?clampUnit((view.getY()-safe.top)/trackH):0f;
-        prefs.edit().putFloat(key + ".fx", fx).putFloat(key + ".fy", fy).apply();
+    private void place(float x,float y,Rect safe){
+        view.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,visualWidth(view)));
+        view.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,visualHeight(view)));
     }
 
-    /** Keep the status pill directly below the handle, clamped on-screen, flipped above when there is no room. */
-    private void positionFollower() {
-        if (follower == null) return;
-        int fw = visualWidth(follower), fh = visualHeight(follower);
-        if (fw == 0 || fh == 0) return; // hidden or not yet measured; its own layout listener will catch up
-        float x = view.getX(), y = view.getY() + visualHeight(view) + gap * view.getScaleY();
-        android.graphics.Rect safe=UiViewport.bounds(parent);
-        if(y+fh>safe.bottom)y=view.getY()-gap-fh;
-        follower.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,fw));
+    private float fraction(String suffix){
+        try{return UiViewportPolicy.fraction(prefs.getFloat(key+suffix,0f));}
+        catch(ClassCastException invalid){return 0f;}
+    }
+
+    private void save(){
+        Rect safe=UiViewport.bounds(parent);
+        if(safe.isEmpty())return;
+        float x=UiViewportPolicy.positionFraction(view.getX(),safe.left,safe.right,visualWidth(view),fraction(".fx"));
+        float y=UiViewportPolicy.positionFraction(view.getY(),safe.top,safe.bottom,visualHeight(view),fraction(".fy"));
+        prefs.edit().putFloat(key+".fx",x).putFloat(key+".fy",y).apply();
+    }
+
+    private static void scale(View target,float requested,int width,int height){
+        float fitted=UiViewportPolicy.fit(requested,target.getWidth(),target.getHeight(),width,height);
+        target.setPivotX(0);target.setPivotY(0);target.setScaleX(fitted);target.setScaleY(fitted);
+    }
+
+    private void positionFollower(Rect safe){
+        if(follower==null||follower.getWidth()==0||follower.getHeight()==0||safe.isEmpty())return;
+        int above=Math.round(view.getY())-safe.top,below=safe.height()-above-visualHeight(view);
+        int spacing=Math.round(gap*requestedScale);
+        int height=Math.max(1,Math.max(above,below)-spacing);
+        scale(follower,requestedScale,safe.width(),height);
+        int fw=visualWidth(follower),fh=visualHeight(follower);
+        float y=below>=fh+spacing?view.getY()+visualHeight(view)+spacing:view.getY()-spacing-fh;
+        follower.setX(UiViewportPolicy.clamp(view.getX(),safe.left,safe.right,fw));
         follower.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,fh));
     }
 
-    private float clampX(float x){
-        android.graphics.Rect safe=UiViewport.bounds(parent);
-        return UiViewportPolicy.clamp(x,safe.left,safe.right,visualWidth(view));
+    String key(){return key;}
+    boolean hasSaved(){return prefs.contains(key+".fx")||prefs.contains(key+".fy");}
+    Runnable reset(){
+        if(detached||!hasSaved())return null;
+        float x=fraction(".fx"),y=fraction(".fy");
+        prefs.edit().remove(key+".fx").remove(key+".fy").apply();
+        refreshBounds();
+        return ()->{
+            if(detached||hasSaved())return;
+            prefs.edit().putFloat(key+".fx",x).putFloat(key+".fy",y).apply();
+            refreshBounds();
+        };
     }
-    private float clampY(float y){
-        android.graphics.Rect safe=UiViewport.bounds(parent);
-        return UiViewportPolicy.clamp(y,safe.top,safe.bottom,visualHeight(view));
+    void hold(){held=true;if(dragging)endGesture();}
+    void cancelResize(){held=false;refreshBounds();}
+    void release(){
+        if(detached||!held)return;
+        held=false;
+        Rect safe=UiViewport.bounds(parent);
+        if(safe.isEmpty())return;
+        scale(view,requestedScale,safe.width(),safe.height());
+        place(view.getX(),view.getY(),safe);save();positionFollower(safe);
     }
-    /** A resize is in progress: keep the view where it is (saved positions are not re-applied) until release(). */
-    /** True once the user has dragged this view somewhere (a saved spot exists). */
-    boolean hasSaved(){return prefs.contains(key+".fx");}
-    void hold(){dragging=true;view.setPressed(false);}
-    /** The resize ended: remember the spot it ends at, relative to the new size. */
-    void release(){dragging=false;view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));save();positionFollower();}
+    void fitToBounds(float requested){requestedScale=requested;refreshBounds();}
     static int visualWidth(View view){return Math.round(view.getWidth()*view.getScaleX());}
     static int visualHeight(View view){return Math.round(view.getHeight()*view.getScaleY());}
-    void refreshBounds(){applySaved();view.setX(clampX(view.getX()));view.setY(clampY(view.getY()));positionFollower();}
-    private static float clampUnit(float f) { return Float.isFinite(f) ? Math.max(0f, Math.min(1f, f)) : 0f; }
+
+    void refreshBounds(){
+        if(detached||held||view.getWidth()==0||view.getHeight()==0)return;
+        Rect safe=UiViewport.bounds(parent);
+        if(safe.isEmpty())return;
+        scale(view,requestedScale,safe.width(),safe.height());
+        int width=visualWidth(view),height=visualHeight(view);
+        if(dragging)place(view.getX(),view.getY(),safe);
+        else if(hasSaved()){
+            place(UiViewportPolicy.restore(fraction(".fx"),safe.left,safe.right,width),
+                UiViewportPolicy.restore(fraction(".fy"),safe.top,safe.bottom,height),safe);
+        }else if(placeDefault!=null)placeDefault.run();
+        else{
+            float x=view.getLeft(),y=view.getTop()+defaultTop;
+            if(view.getLayoutParams() instanceof FrameLayout.LayoutParams){
+                int gravity=((FrameLayout.LayoutParams)view.getLayoutParams()).gravity;
+                if(gravity>=0){
+                    int horizontal=Gravity.getAbsoluteGravity(gravity,view.getLayoutDirection())&Gravity.HORIZONTAL_GRAVITY_MASK;
+                    if(horizontal==Gravity.RIGHT)x+=view.getWidth()-width;
+                    if(horizontal==Gravity.CENTER_HORIZONTAL)x+=(view.getWidth()-width)/2f;
+                    if((gravity&Gravity.VERTICAL_GRAVITY_MASK)==Gravity.BOTTOM)y+=view.getHeight()-height;
+                }
+            }
+            place(x,y,safe);
+        }
+        positionFollower(safe);
+    }
 
     /** Drop the hierarchy listeners when the pad is torn down so the decor view keeps no stale references. */
     void detach() {
+        detached=true;if(dragging)endGesture();
+        prefs.unregisterOnSharedPreferenceChangeListener(restored);
         parent.removeOnLayoutChangeListener(parentLayout);
         view.removeOnLayoutChangeListener(viewLayout);
         view.setOnTouchListener(null);

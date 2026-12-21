@@ -85,7 +85,9 @@ enum PgrMapPoiFlags {
   PGR_MP_FLAG_LEVEL = 4,   // level valid (raw signed enum)
   PGR_MP_FLAG_BOSS  = 8,   // boss valid (1..99999)
   PGR_MP_FLAG_EGG   = 16,  // active raid is an unhatched egg (battle_ms > wall)
-  PGR_MP_FLAG_INCIDENT = 32 // stop: active incident (incident valid; its end ms in raid_end)
+  PGR_MP_FLAG_INCIDENT = 32, // stop: active incident (incident valid; its end ms in raid_end)
+  PGR_MP_FLAG_CHARACTER = 64, // stop: the incident's raw InvasionCharacter is in `boss`
+  PGR_MP_FLAG_LURE = 128     // stop: an active lure; its raw Item id (501..) is in `level`
 };
 
 // Fixed LP64 config (328 bytes): 8-byte header + 40 pointers in the EXACT slot order below. Slots 0..30 are
@@ -163,9 +165,19 @@ struct PgrMapPoiConfig {
   void *f_incDone;        // 48 display -> bool IncidentCompleted
   void *m_incActive;      // 49 instance boxed-bool IsIncidentActive() on the stop candidate (MapPokestop):
                           //    false once the player beat it (the game's own local completion), like the map
+
+  // OPTIONAL incident character group (slots 50-52, all-or-none, needs the incident group): who is at the stop.
+  void *f_incMap;         // 50 display -> System.Object map-display oneof value (CharacterDisplayProto when a character)
+  void *class_character;  // 51 CharacterDisplayProto class (exact)
+  void *f_character;      // 52 CharacterDisplayProto -> int32 InvasionCharacter Character
+  // OPTIONAL stop lure group (slots 53-55, all-or-none): the lure module on a stop. The map fort carries
+  // only the module's item, not when it ends.
+  void *f_modifiers;      // 53 fort -> RepeatedField<Item> ActiveFortModifier
+  void *f_modArray;       // 54 that RepeatedField -> Item[] array (int32 values)
+  void *f_modCount;       // 55 that RepeatedField -> int32 count
 };
 
-static_assert(sizeof(PgrMapPoiConfig) == 408, "PgrMapPoiConfig must remain 408 bytes on LP64");
+static_assert(sizeof(PgrMapPoiConfig) == 456, "PgrMapPoiConfig must remain 456 bytes on LP64");
 
 // Fixed LP64 request (32 bytes). tid is the proven owner tid (nonzero and == the current OS tid). remaining_ms
 // is the residual lease (clamped to PGR_MP_MAX_LEASE_MS; 0 refuses). wall_ms is the host wall clock in ms
@@ -193,7 +205,7 @@ struct PgrMapPoiPoint {
   double raid_start;   // off 40 active-raid battle ms (0 when no active raid)
   int32_t team_id;     // off 48 raw team enum (FLAG_TEAM)
   int32_t slots;       // off 52 occupied gym slots 0..6 (FLAG_SLOTS)
-  int32_t level;       // off 56 raw raid level enum (FLAG_LEVEL)
+  int32_t level;       // off 56 raw raid level enum (FLAG_LEVEL); stop: lure Item id (FLAG_LURE)
   int32_t boss;        // off 60 raid boss species id 1..99999 (FLAG_BOSS)
   uint16_t id[PGR_MP_MAX_ID]; // off 64 copied UTF16 fort id
 };

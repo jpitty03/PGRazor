@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.Process;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -42,12 +43,15 @@ public final class AccountRestartActivity extends Activity {
     public static final String EXTRA_SOURCE_PID = "sourcePid";
     private static final String STATE_HANDLED = "pgrazor_restart_handled";
     private static final long LAUNCH_DELAY_MS = 400L;
+    private static final long OLD_PROCESS_WAIT_MS = 8000L;
+    private static final long OLD_PROCESS_POLL_MS = 150L;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean handled;
     private boolean launched;
     private boolean processing;
     private boolean sessionApplied;
+    private long waitStartedMs;
     private TextView status;
 
     /**
@@ -57,6 +61,9 @@ public final class AccountRestartActivity extends Activity {
      * applied before Unity starts. Returns {@code false} when no restart could be initiated, so the
      * caller can fall back to asking the user to reopen the game.
      */
+    public static boolean launch(Activity activity, boolean switchSession) {
+        return launch(activity, switchSession, null);
+    }
     public static boolean launch(Activity activity, boolean switchSession, String expectedTarget) {
         if (activity == null) return false;
         if (switchSession && (expectedTarget == null || expectedTarget.isEmpty())) return false;
@@ -133,9 +140,18 @@ public final class AccountRestartActivity extends Activity {
             int sourcePid = getIntent().getIntExtra(EXTRA_SOURCE_PID, 0);
             if (sourcePid <= 0 || sourcePid == Process.myPid()) throw new IllegalStateException("Invalid source process");
             for (ActivityManager.RunningAppProcessInfo info : running) {
-                if (info.pid == sourcePid && info.uid == Process.myUid() && getPackageName().equals(info.processName))
+                if (info.pid == sourcePid && info.uid == Process.myUid() && getPackageName().equals(info.processName)) {
+                    // Process death is asynchronous: a large game process can stay listed well past
+                    // the first check. Keep waiting before offering Retry.
+                    if (waitStartedMs == 0L) waitStartedMs = SystemClock.elapsedRealtime();
+                    if (SystemClock.elapsedRealtime() - waitStartedMs < OLD_PROCESS_WAIT_MS) {
+                        handler.postDelayed(this::launchGame, OLD_PROCESS_POLL_MS);
+                        return;
+                    }
                     throw new IllegalStateException("Old process is still running");
+                }
             }
+            waitStartedMs = 0L;
             if(getIntent().getBooleanExtra("switchSession",false)&&!sessionApplied){
                 processing=true;
                 new Thread(()->{
@@ -169,7 +185,7 @@ public final class AccountRestartActivity extends Activity {
         if (layout != null && layout.getChildCount() < 2) {
             Button open = new Button(this);
             open.setText("Retry");
-            open.setOnClickListener(v -> launchGame());
+            open.setOnClickListener(v -> { waitStartedMs = 0L; launchGame(); });
             layout.addView(open, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             if(getIntent().getBooleanExtra("switchSession",false)){

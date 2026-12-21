@@ -58,7 +58,7 @@ public final class LiveFeedDialog {
     /** Entry point wired by the coordinator from the quick menu / {@link Pad}. */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui)
@@ -135,11 +135,11 @@ public final class LiveFeedDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             render();
-            MapTheme.styleButtons(dialog);
+            Theme.chrome(dialog);
             main.removeCallbacks(tick);
             main.postDelayed(tick, 1000);
         }
@@ -158,7 +158,7 @@ public final class LiveFeedDialog {
             root.removeAllViews();
             feedStatus = null; catButtons = radiusButtons = null;
             if (showingLogin) buildLogin(); else buildFeed();
-            MapTheme.style(root);
+            Theme.style(root);
             if (!showingLogin) highlightAll();
         }
 
@@ -227,11 +227,11 @@ public final class LiveFeedDialog {
             field.setTextSize(16);
             field.setGravity(Gravity.CENTER_VERTICAL);
             field.setPadding(dp(14), dp(12), dp(14), dp(12));
-            field.setHintTextColor(MapTheme.muted());
+            field.setHintTextColor(Theme.muted());
             GradientDrawable background = new GradientDrawable();
-            background.setColor(SettingsUi.raised());
+            background.setColor(Theme.raised());
             background.setCornerRadius(dp(9));
-            background.setStroke(dp(1), SettingsUi.border());
+            background.setStroke(dp(1), Theme.muted());
             field.setBackground(background);
             field.setBackgroundTintList(null);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(56));
@@ -419,7 +419,7 @@ public final class LiveFeedDialog {
             if (buttons == null) return;
             for (int i = 0; i < buttons.length; i++) {
                 boolean on = i == selected;
-                buttons[i].setTextColor(on ? MapTheme.accent() : MapTheme.ink());
+                buttons[i].setTextColor(on ? Theme.accent() : Theme.ink());
                 buttons[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             }
         }
@@ -641,8 +641,8 @@ public final class LiveFeedDialog {
             row.addView(iconHolder, iconLp);
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
-            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
-            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
+            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(Theme.ink());
+            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(Theme.muted());
             text.addView(h.title); text.addView(h.subtitle);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             row.setTag(h);
@@ -689,7 +689,7 @@ public final class LiveFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                MapTheme.style(body); MapTheme.styleButtons(detail);
+                Theme.style(body); Theme.chrome(detail);
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
                 teleport.setOnClickListener(v -> {
@@ -844,14 +844,14 @@ public final class LiveFeedDialog {
     }
 
     private static int kindColor(LiveFeedData.Kind kind) {
-        if (kind == null) return Color.rgb(120, 120, 120);
+        if (kind == null) return Theme.MARK_OTHER;
         switch (kind) {
-            case POKEMON: return Color.rgb(46, 160, 100);
-            case STOP: return Color.rgb(30, 120, 210);
-            case GYM: return Color.rgb(223, 124, 35);
-            case RAID: return Color.rgb(151, 65, 205);
-            case STATION: return Color.rgb(0, 150, 160);
-            default: return Color.rgb(120, 120, 120);
+            case POKEMON: return Theme.MARK_POKEMON;
+            case STOP: return Theme.MARK_STOP;
+            case GYM: return Theme.MARK_GYM;
+            case RAID: return Theme.MARK_RAID;
+            case STATION: return Theme.MARK_STATION;
+            default: return Theme.MARK_OTHER;
         }
     }
 

@@ -28,7 +28,7 @@ public final class StampRallyStore {
 
     private final File file;
     private final List<StampRallyData> rallies = new ArrayList<>();
-    private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true;
+    private boolean walk, catchRewards, spinStops, stampStops = true, listOpen = true, visitOnly;
 
     private StampRallyStore(File file) { this.file = file; }
 
@@ -68,6 +68,9 @@ public final class StampRallyStore {
     /** Also spin the PokéStop at each point, waiting out the cooldown first. */
     public boolean spinStops() { synchronized (LOCK) { return spinStops; } }
     public void setSpinStops(boolean value) throws IOException { synchronized (LOCK) { spinStops = value; save(); } }
+    /** Only go to each point: no stamps, spins or reward catches, and no change to the tour's progress. */
+    public boolean visitOnly() { synchronized (LOCK) { return visitOnly; } }
+    public void setVisitOnly(boolean value) throws IOException { synchronized (LOCK) { visitOnly = value; save(); } }
 
     public StampRallyData add(String name, double[][] points) throws IOException {
         synchronized (LOCK) {
@@ -104,6 +107,7 @@ public final class StampRallyStore {
             catchRewards = root.has("catchRewards") ? root.optBoolean("catchRewards", false)
                 : walk ? root.optBoolean("catchWalk", true) : root.optBoolean("catchTeleport", false);
             spinStops = root.optBoolean("spinStops", false);
+            visitOnly = root.optBoolean("visitOnly", false);
             stampStops = root.optBoolean("stampStops", true);
             listOpen = root.optBoolean("listOpen", true);
             JSONArray list = root.optJSONArray("rallies");
@@ -130,6 +134,7 @@ public final class StampRallyStore {
             root.put("walk", walk);
             root.put("catchRewards", catchRewards);
             root.put("spinStops", spinStops);
+            root.put("visitOnly", visitOnly);
             root.put("stampStops", stampStops);
             root.put("listOpen", listOpen);
             JSONArray list = new JSONArray();

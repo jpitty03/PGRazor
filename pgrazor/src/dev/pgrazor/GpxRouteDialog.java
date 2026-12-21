@@ -83,7 +83,7 @@ public final class GpxRouteDialog {
     public static void menu(Activity activity, Source source, Selection selection) {
         if (!alive(activity)) return;
         String[] items = {"Save route", "Import GPX", "Saved routes", "Export route"};
-        AlertDialog dialog = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("GPX routes")
+        AlertDialog dialog = ChoiceList.attach(new AlertDialog.Builder(Theme.wrap(activity)).setTitle("GPX routes")
             .setNegativeButton("Close", null).create(), items, which -> {
                 switch (which) {
                     case 0: saveRoute(activity, source); break;
@@ -127,7 +127,7 @@ public final class GpxRouteDialog {
             GpxRoute r = routes.get(i);
             names[i] = String.format(Locale.US, "%s\n%d stops", title(r.name, i), r.points().length);
         }
-        AlertDialog dialog = ChoiceList.attach(new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Choose a route (" + routes.size() + ")")
+        AlertDialog dialog = ChoiceList.attach(new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Choose a route (" + routes.size() + ")")
             .setNegativeButton("Cancel", null).create(), names, which -> deliverImported(activity, routes.get(which), where, selection));
         present(activity, dialog);
     }
@@ -175,7 +175,7 @@ public final class GpxRouteDialog {
     }
 
     private static void showList(Activity activity, List<GpxStore.Entry> entries, Selection selection) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(MapTheme.wrap(activity))
+        AlertDialog.Builder builder = new AlertDialog.Builder(Theme.wrap(activity))
             .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
         if (entries.isEmpty()) { builder.setMessage("No saved routes yet. Import a GPX file, or save a route you build on the map."); present(activity, builder.create()); return; }
         String[] rows = new String[entries.size()];
@@ -187,7 +187,7 @@ public final class GpxRouteDialog {
     }
 
     private static void showEntry(Activity activity, GpxStore.Entry entry, Selection selection) {
-        AlertDialog dialog = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(entry.name)
+        AlertDialog dialog = new AlertDialog.Builder(Theme.wrap(activity)).setTitle(entry.name)
             .setMessage(String.format(Locale.US, "%d stops.\n\nUse this route loads it as a draft; Start it yourself afterwards.", entry.count))
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Use this route", null)
@@ -223,7 +223,7 @@ public final class GpxRouteDialog {
     }
 
     private static void confirmDelete(Activity activity, GpxStore.Entry entry, AlertDialog detail, Selection selection) {
-        AlertDialog confirm = new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle("Delete saved route?")
+        AlertDialog confirm = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Delete saved route?")
             .setMessage("“" + entry.name + "” will be removed. Any active walk is unaffected.")
             .setNegativeButton("Cancel", null).setPositiveButton("Delete", null).create();
         confirm.setOnShowListener(d -> confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -253,10 +253,10 @@ public final class GpxRouteDialog {
     // ---- save ----------------------------------------------------------------------------
 
     private static void promptSave(Activity activity, GpxRoute current) {
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout form = new LinearLayout(ui);
         form.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 20);
+        int pad = Theme.dp(ui, 20);
         form.setPadding(pad, 0, pad, 0);
         int count = current.points().length;
         form.addView(label(ui, count + (count == 1 ? " stop" : " stops") + " will be saved.", 14));
@@ -319,7 +319,7 @@ public final class GpxRouteDialog {
         if (!alive(activity)) return;
         DialogLifecycle.bind(activity, dialog, null); // scoped to the foreground activity like the other map dialogs
         dialog.show();
-        MapTheme.styleButtons(dialog);
+        Theme.chrome(dialog);
     }
 
     /** Resolves a readable name from the content URI (off-main); extension stripped. */

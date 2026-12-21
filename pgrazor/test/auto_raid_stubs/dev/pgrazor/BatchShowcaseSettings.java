@@ -4,4 +4,5 @@ package dev.pgrazor;
 public final class BatchShowcaseSettings {
     public static boolean active;
     public static boolean enabled() { return active; }
+    public static boolean running() { return active; }
 }

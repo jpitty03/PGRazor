@@ -161,7 +161,7 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){}}''',
+public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){} public void holdReady(){}}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
@@ -169,7 +169,10 @@ public class Pad {public final android.app.Activity activity; public Pad(android
     'dev/pgrazor/PipMode.java': 'package dev.pgrazor; final class PipMode { static boolean keeps(android.app.Activity activity){return false;} }',
     'dev/pgrazor/BatchPurifySettings.java': 'package dev.pgrazor; public final class BatchPurifySettings { public static String config(){return "P1|0|0|0|1|1|1|10|0|0|";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/BatchShowcaseSettings.java': 'package dev.pgrazor; public final class BatchShowcaseSettings { public static String config(){return "SC1|0|0|5|10|0|0|0|2000|0|20260101|";} public static boolean enabled(){return false;} public static boolean running(){return false;} public static void tick(boolean manual){} public static void reset(){} public static void read(java.util.Properties p){} public static void write(java.util.Properties p){} public static void publish(String s){} static void travel(long a,long b,double c,double d){} static void hop(long a,int b){} }',
-    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public final class Trade { public static String config(){return null;} public static boolean running(){return false;} public static void reset(){} public static void publish(String s){} }',
+    'dev/pgrazor/MultiAccount.java': 'package dev.pgrazor; public final class MultiAccount { public enum Kind { RAID } static boolean paused,busy; public static boolean running(Kind k){return paused||busy;} static boolean raidPaused(){return paused;} public static void tick(){} public static boolean running(){return busy||paused;} }',
+    'dev/pgrazor/PtcImport.java': 'package dev.pgrazor; public final class PtcImport { public static void tick(){} public static int signInMode(){return 0;} public static void signInMessage(){} public static void signedInWithoutTrainer(boolean now){} public static String setupName(){return \"\";} public static boolean settingUp(){return false;} public static void setupEvent(String d){} public static void caught(){} }',
+    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public final class Trade { public static boolean running(){return false;} public static String config(){return null;} public static void reset(){} public static void publish(String s){} }',
+    'dev/pgrazor/TrainerTeam.java': 'package dev.pgrazor; class TrainerTeam { static TrainerTeam pending(){return null;} static void reset(){} static String config(){return null;} static void publish(String s){} }',
     'dev/pgrazor/OneShotAutomation.java': '''package dev.pgrazor;
 public final class OneShotAutomation {
  public static void reset(){} public static boolean enabled(){return false;}
@@ -205,6 +208,7 @@ public final class SessionStats {
     'dev/pgrazor/ResearchSettings.java': '''package dev.pgrazor;
 public final class ResearchSettings {
  private static final ResearchPreferences prefs=new ResearchPreferences();
+ static boolean automating(){return prefs.automating();}
  public static String config(){return prefs.config();}
  public static void publish(String detail){}
  public static void read(java.util.Properties p){prefs.read(p);}
@@ -212,6 +216,8 @@ public final class ResearchSettings {
 }''',
     'dev/pgrazor/ShinyScanner.java': '''package dev.pgrazor;
 public final class ShinyScanner {
+ static boolean scanning;
+ public static boolean enabled(){return scanning;}
  public static String config(){return "N3|1|0|700|2|8000|0|1|0|";}
  static void setTarget(boolean visible,double x,double y){}
  public static void publish(String detail){}
@@ -221,6 +227,15 @@ public final class ShinyScanner {
     'dev/pgrazor/ShinyGate.java': '''package dev.pgrazor;
 public final class ShinyGate {
  static void marks(String detail){}
+}''',
+    'dev/pgrazor/RewardToast.java': '''package dev.pgrazor;
+public final class RewardToast {
+ static void show(String detail){}
+}''',
+    'dev/pgrazor/AreaRing.java': '''package dev.pgrazor;
+public final class AreaRing {
+ static void show(String detail){}
+ static void scooped(String detail){}
 }''',
     'dev/pgrazor/ShundoSniper.java': '''package dev.pgrazor;
 public final class ShundoSniper {
@@ -240,7 +255,7 @@ public final class SmartCatchSettings {
  static int speed(){return prefs.speed();}
  static boolean shinyOnly(){return prefs.shinyOnly();}
  static boolean backgroundOnly(){return prefs.backgroundOnly();}
- static boolean premiumIv(){return prefs.premiumIv();} static boolean premiumRare(){return prefs.premiumRare();}
+ static boolean premiumIv(){return prefs.premiumIv();} static boolean premiumRare(){return prefs.premiumRare();} static int maxBall(){return prefs.maxBall();}
  static boolean vgpHeld(){return false;}
  static String vgpHeldStatus(){return "";}
  static String vgpHeldStatus(int wanted){return "";}
@@ -261,6 +276,7 @@ public final class Cooldown {
  public static void flush() throws java.io.IOException {}
  public static long remaining(){return remaining;}
  public static void record(String action){recorded.add(action);}
+ static void noteCatch(String json){}
 }''',
     'dev/pgrazor/GoogleBrowserAuth.java': '''package dev.pgrazor;
 public final class GoogleBrowserAuth {
@@ -304,7 +320,7 @@ class ControlJavaTests(unittest.TestCase):
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
-                'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java'))
+                'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java', 'PokemonTypes.java'))
             sources.extend([ROOT / 'test/ControlWildEventTest.java', ROOT / 'test/ControlEggInventoryTest.java', ROOT / 'test/ControlAdventureSyncTest.java', ROOT / 'test/ControlLogRetentionTest.java', ROOT / 'test/ControlQuickSummaryTest.java',ROOT / 'test/ControlQuickBallTest.java',
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',
                             ROOT / 'test/VgpControllerTest.java',ROOT / 'test/CooldownTest.java',ROOT / 'test/ControlCooldownTest.java',
