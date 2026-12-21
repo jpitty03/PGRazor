@@ -127,6 +127,8 @@ final class Updater {
 
     /** Looks for a newer release in the background, at most every few hours. Safe to call often. */
     static void check(Context context) {
+        // A build made from source can hold work that no release has, so a release must not replace it.
+        if (!BuildVersion.RELEASE) return;
         final Context app = context.getApplicationContext();
         long now = System.currentTimeMillis();
         synchronized (LOCK) {

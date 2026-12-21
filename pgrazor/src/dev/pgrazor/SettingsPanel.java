@@ -53,6 +53,7 @@ final class SettingsPanel {
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
     private final java.util.HashSet<String> searchSeen=new java.util.HashSet<>();
+    private final java.util.Set<Integer> searchOpens=new java.util.HashSet<>();
     private LinearLayout searchBar;
     private EditText searchField;
     private View clearSearch;
@@ -344,7 +345,7 @@ final class SettingsPanel {
             pageCounts[i]=n;heroCounts.get(i).setText(n+(i==AUTOMATIONS?" tasks":" settings"));
         }
     }
-    private static final int MOVE=0,CATCH=1,KEEP=2,EXPLORE=3,BATTLE=4,SOCIAL=5,AUTOPILOT=6,AUTOMATIONS=7,APP=8;
+    static final int MOVE=0,CATCH=1,KEEP=2,EXPLORE=3,BATTLE=4,SOCIAL=5,AUTOPILOT=6,AUTOMATIONS=7,APP=8;
     /** Puts the "NEW" chip on each new row, the collapsible card holding it and its home category. */
     private void markNew(){
         for(int i=0;i<pages.size();i++)if(markNew(pages.get(i)))addOrb(homeNames.get(i));
@@ -408,7 +409,7 @@ final class SettingsPanel {
         title = text("PGRazor", (int)Theme.TYPE_TITLE, ink()); title.setTypeface(Theme.medium()); title.setPadding(dp(4), 0, 0, 0);
         title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(Gravity.CENTER_VERTICAL);
         titles.addView(title, new LinearLayout.LayoutParams(-1, -2));
-        versionLabel = text(BuildVersion.NAME, (int)Theme.TYPE_MICRO, Theme.faint());
+        versionLabel = text(BuildVersion.NAME + (BuildVersion.RELEASE ? "" : " · own build"), (int)Theme.TYPE_MICRO, Theme.faint());
         versionLabel.setTypeface(Theme.mono());
         versionLabel.setSingleLine(true); versionLabel.setGravity(Gravity.CENTER_VERTICAL);
         versionLabel.setPadding(dp(4), dp(1), dp(6), 0);
@@ -855,7 +856,7 @@ final class SettingsPanel {
         vgpTimer.setOnClickListener(v->{int[] all=Control.VGP_TIMER_MINUTES;int next=all[0];
             for(int i=0;i<all.length;i++)if(all[i]==Control.vgpTimerMinutes()){next=all[(i+1)%all.length];break;}
             Control.setVgpTimerMinutes(next);NewFeatures.setLabel(vgpTimer,timerLabel());host.refresh();});
-        vgpStatus=caption(vgpC,Control.vgpStatus());
+        vgpStatus=caption(vgpC,FriendlyStatus.of(Control.vgpStatus()));
         smartRefresh=SmartCatchSettings.populate(activity,group(page,"How it plays"));
     }
 
@@ -1204,7 +1205,9 @@ final class SettingsPanel {
     View view(){return panel;}
     boolean isVisible(){return panel.getVisibility()==View.VISIBLE;}
     /** Bring the full-screen panel up; Pad applies current insets immediately after. */
-    void show(){homeScroll=0;open(-1);panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
+    void show(){show(-1);}
+    /** Brings the panel up on one page, or on the home for -1. */
+    void show(int page){homeScroll=0;open(page);panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
     /**
      * Applies the bar glyphs now and once more after layout. Unity re-applies its own window
      * appearance while it is starting up, so a single call during show() can be undone before the
@@ -1259,7 +1262,15 @@ final class SettingsPanel {
     private void ensureSearchIndex(){
         if(searchIndex!=null)return;
         searchIndex=new SettingsSearch();searchTargets.clear();searchSeen.clear();
+        searchOpens.clear();
         for(int i=0;i<pages.size();i++)collectSearch(pages.get(i),pageTitles.get(i),"",i);
+        // Options inside a task's own dialog: a tap opens that dialog.
+        java.util.Map<String,View> tasks=new java.util.HashMap<>();
+        for(SettingsSearch.Entry e:searchIndex.find(pageTitles.get(AUTOMATIONS)))if(e.page==AUTOMATIONS)tasks.put(e.name,searchTargets.get(e.id));
+        for(java.util.Map.Entry<String,String[]> task:TaskOptions.ALL.entrySet()){
+            View row=tasks.get(SettingsSearch.cleanName(task.getKey()));
+            if(row!=null)for(String option:task.getValue()){registerSearch(option,task.getKey(),pageTitles.get(AUTOMATIONS),AUTOMATIONS,row);searchOpens.add(searchTargets.size()-1);}
+        }
     }
 
     /**
@@ -1306,7 +1317,7 @@ final class SettingsPanel {
     private void registerSearch(String raw,String group,String category,int pageIndex,View target){
         String name=SettingsSearch.cleanName(NewFeatures.plain(raw).trim());
         if(name.isEmpty())return;
-        String key=pageIndex+"|"+name.toLowerCase(Locale.ROOT);
+        String key=pageIndex+"|"+name.toLowerCase(Locale.ROOT)+(TaskOptions.ALL.containsKey(group)?"|"+group:"");
         if(!searchSeen.add(key))return;
         int id=searchIndex.add(name,group==null?"":group,category,pageIndex);
         while(searchTargets.size()<=id)searchTargets.add(null);
@@ -1347,7 +1358,7 @@ final class SettingsPanel {
             TextView where=text(meta,(int)Theme.TYPE_MICRO,Theme.hue(rowHue));where.setTag(SettingsUi.TAG_TINT,rowHue);where.setMaxLines(2);where.setLineSpacing(0,1.15f);texts.addView(where);
             row.addView(texts,new LinearLayout.LayoutParams(0,-2,1f));
             SettingsUi.Chevron chevron=new SettingsUi.Chevron(activity);row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
-            row.setOnClickListener(v->jumpTo(entry.page,target));
+            row.setOnClickListener(v->{jumpTo(entry.page,target);if(target!=null&&searchOpens.contains(entry.id))handler.postDelayed(()->{if(isVisible())target.performClick();},250);});
             LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.topMargin=i==0?dp(8):dp(6);results.addView(row,rowParams);
         }
     }
@@ -1583,7 +1594,7 @@ final class SettingsPanel {
     }
 
     private void refreshVgpStatus() {
-        vgpSwitch.setChecked(Control.vgpOverlay());status(vgpStatus,Control.vgpStatus());
+        vgpSwitch.setChecked(Control.vgpOverlay());status(vgpStatus,FriendlyStatus.of(Control.vgpStatus()));
     }
 
     private void refreshIncubation() {

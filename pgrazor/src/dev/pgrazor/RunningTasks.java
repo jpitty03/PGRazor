@@ -16,7 +16,7 @@ final class RunningTasks {
         /** Ends the task, or null when it only shows a result. */
         final Runnable stop;
         Task(String name, String icon, Hue hue, String status, Runnable stop) {
-            this.name = name; this.icon = icon; this.hue = hue; this.status = status == null ? "" : status; this.stop = stop;
+            this.name = name; this.icon = icon; this.hue = hue; this.status = FriendlyStatus.of(status); this.stop = stop;
         }
         boolean same(Task o) { return o != null && name.equals(o.name) && status.equals(o.status) && (stop == null) == (o.stop == null); }
     }

@@ -92,7 +92,7 @@ final class MultiAccountUi {
     String status(String own) {
         TrainerTeam check = TrainerTeam.pending();
         if (check != null && check.single != null && check.kind == kind) return check.message;
-        return MultiAccount.running(kind) || MultiAccount.kind() == kind && MultiAccount.overlayVisible() ? MultiAccount.status() : own;
+        return MultiAccount.running(kind) || MultiAccount.kind() == kind && MultiAccount.overlayVisible() ? MultiAccount.status() : FriendlyStatus.of(own);
     }
 
     boolean running() {

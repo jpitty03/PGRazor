@@ -26,11 +26,12 @@ final class OverlayPositions {
             case "game-routes":return "In-game Routes";
             case "gym-feed":return "Gym feeder";
             case "local-time":return "Local time";
+            case "launcher":return "R button";
             case "nearby":return "Nearby";
             case "shiny":return "Shiny Scanner";
             case "shundo":return "Shiny Sniper";
             case "transfer":return "Keep All";
-            case "vgp":return "VGP";
+            case "vgp":return "Autopilot";
             default:return key;
         }
     }
