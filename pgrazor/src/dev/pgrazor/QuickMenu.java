@@ -1,27 +1,32 @@
 package dev.pgrazor;
 
 import android.app.Activity;
-import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.TextUtils;
 import android.view.*;
+import android.view.animation.DecelerateInterpolator;
 import android.widget.*;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
 /**
- * Compact vertical icon+text quick menu toggled by the R launcher (PGSharp-style).
- * Icons are the shared {@link MenuIcon} glyphs, also used by the settings home screen. Theme and the
- * walking-speed caption follow {@link Control}; map/autowalk/location actions are delegated
- * to the host through {@link Listener} so map handling is never duplicated here.
+ * The dock: a sheet that slides up when the R launcher is held. From top to bottom it shows where you
+ * are and how you move, what runs now (with Stop), quick switches, shortcuts and the last hour's
+ * numbers. State is read from {@link Control} and {@link RunningTasks}; map, walk and location actions
+ * go to the host through {@link Listener}, so map handling is never duplicated here.
  */
 public final class QuickMenu {
     public interface Listener {
         void onMap();
-        /** Cycles the walk speed and returns the new value (km/h); the caption refreshes from it. */
+        /** Cycles the walk speed and returns the new value (km/h); the tile refreshes from it. */
         double onCycleWalkSpeed();
         void onAutoWalk();
+        void onStopWalk();
         void onGameRoutes();
         void onFeeds();
         void onFavorites();
@@ -29,189 +34,313 @@ public final class QuickMenu {
         void onTeleport();
         void onAccounts();
         void onSettings();
+        /** Opens the settings with the cursor in the search field. */
+        void onSearch();
         /** Asks to hide every PGRazor overlay (three fingers on screen show them again). */
         void onHideOverlays();
     }
 
-    static final int MAP = MenuIcon.MAP, WALK = MenuIcon.WALK, AUTOWALK = MenuIcon.AUTOWALK, FEEDS = MenuIcon.FEEDS, FAVORITES = MenuIcon.FAVORITES, TELEPORT = MenuIcon.TELEPORT,
-        ACCOUNTS = MenuIcon.ACCOUNTS, SETTINGS = MenuIcon.SETTINGS, EVENTS = MenuIcon.EVENTS, AUTOMATION = MenuIcon.AUTOMATION, HIDE = MenuIcon.HIDE, ROUTES = MenuIcon.ROUTES, RESEARCH = MenuIcon.RESEARCH;
-
-    // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
+    // Append-only order: persisted visibility bits are 1 << index.
     static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window"};
-    private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
     /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
     private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
-    private boolean dimmed;
-    private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
-    private final List<View> rows = new ArrayList<>();
-    private final List<Integer> visibilityBits = new ArrayList<>();
-    private int appliedHidden = -1;
-    private int[] appliedOrder;
+    private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / jump"};
+    private static final int SWITCHES_PER_ROW = 3, SHORTCUTS_PER_ROW = 4, MAX_WIDTH = 480, SIDE = 16, GAP = 8;
+
+    private interface Text { String get(); }
+    private interface Flag { boolean get(); }
+
+    /** One tile. Entries with a value are quick switches and keep the dock open; the others are shortcuts. */
+    private final class Entry {
+        final LinearLayout view = new LinearLayout(activity);
+        final int bit; final String label, icon; final Hue hue; final Text value; final Flag on;
+        final TextView name = new TextView(activity), state = new TextView(activity);
+        private int look = -1; private String said = "";
+
+        Entry(int bit, String label, String icon, Hue hue, Text value, Flag on, Runnable action) {
+            this.bit = bit; this.label = label; this.icon = icon; this.hue = hue; this.value = value; this.on = on;
+            view.setOrientation(LinearLayout.VERTICAL); view.setClickable(true); view.setFocusable(true);
+            name.setText(label); name.setTypeface(Theme.medium()); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
+            if (value != null) {
+                view.setPadding(dp(10), dp(10), dp(8), dp(9));
+                view.addView(new View(activity), new LinearLayout.LayoutParams(dp(28), dp(28)));
+                name.setTextSize(13); name.setMaxLines(1);
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2); nl.topMargin = dp(8); view.addView(name, nl);
+                state.setTextSize(12); state.setMaxLines(1); state.setEllipsize(TextUtils.TruncateAt.END); view.addView(state, new LinearLayout.LayoutParams(-1, -2));
+            } else {
+                view.setGravity(Gravity.CENTER_HORIZONTAL); view.setPadding(dp(2), dp(6), dp(2), dp(6));
+                view.addView(IconTile.view(activity, new IconTile(activity, icon, hue, 44)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+                name.setTextSize(12); name.setGravity(Gravity.CENTER_HORIZONTAL);
+                LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2); nl.topMargin = dp(6); view.addView(name, nl);
+                view.setContentDescription(label);
+            }
+            view.setOnClickListener(v -> {
+                if ((bit & SPOOFING_BITS) != 0 && !Control.desiredEnabled()) { Toast.makeText(activity, Control.NEEDS_SPOOFING, Toast.LENGTH_SHORT).show(); return; }
+                if (value == null) hide();
+                action.run();
+                if (value != null) update();
+            });
+        }
+
+        void refresh() {
+            boolean dim = (bit & SPOOFING_BITS) != 0 && !Control.desiredEnabled(), active = on != null && on.get();
+            int now = (dim ? 1 : 0) | (active ? 2 : 0) | (Theme.dark() ? 4 : 0);
+            if (now != look) {
+                look = now; view.setAlpha(dim ? 0.45f : 1f);
+                if (value == null) { view.setBackground(ripple(null)); name.setTextColor(Theme.ink()); }
+                else {
+                    view.setBackground(ripple(SettingsUi.shape(activity, active ? Theme.accentFill() : Theme.raised(), Theme.RADIUS_CARD, active ? 0 : Theme.border())));
+                    IconTile tile = new IconTile(activity, icon, hue, 28);
+                    view.getChildAt(0).setBackground(active ? new OnIcon(icon) : tile);
+                    name.setTextColor(active ? Theme.accentInk() : Theme.ink()); state.setTextColor(active ? Theme.accentInk() : Theme.muted());
+                }
+            }
+            if (value == null) return;
+            String text = value.get();
+            if (text.equals(said)) return;
+            said = text; state.setText(text);
+            view.setContentDescription(label + ", " + text);
+        }
+    }
+
+    /** The icon of a switch that is on: ink on the accent fill. */
+    private final class OnIcon extends Drawable {
+        private final String icon; private final android.graphics.Paint paint = RailIcon.stroke();
+        OnIcon(String icon) { this.icon = icon; }
+        @Override public void draw(android.graphics.Canvas c) {
+            Rect b = getBounds(); RailIcon.draw(c, icon, b.left + dp(10), b.exactCenterY(), dp(20), Theme.accentInk(), paint);
+        }
+        @Override public void setAlpha(int alpha) {}
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+
+    private final Entry[] entries = new Entry[CUSTOMIZABLE.length];
+    private final Entry autopilot;
     private final Activity activity;
     private final Listener listener;
-    private final View anchor;
     private final FrameLayout root;
-    private final LinearLayout card;
-    private final ScrollView viewport;
-    private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
-    private final List<TextView> rowLabels = new ArrayList<>();
-    private final List<MenuIcon> rowIcons = new ArrayList<>();
-    private final List<Boolean> rowEnabled = new ArrayList<>();
-    private static final int CARD_WIDTH = 208;
+    private final View scrim, dot, grabber;
+    private final LinearLayout sheet, content, running, switches, shortcuts, stats;
+    private final ScrollView scroll;
+    private final TextView where, coords;
+    private final List<TextView> heads = new ArrayList<>(), numbers = new ArrayList<>(), captions = new ArrayList<>();
+    private final List<View> headerButtons = new ArrayList<>();
+    private final List<LiveCard> cards = new ArrayList<>();
+    private final Button allSettings;
+    private final TextView runningHead;
+    private int appliedHidden = -1;
+    private int[] appliedOrder;
+    private long statsAt;
+    private Boolean dotOn;
 
+    /** @param anchor the launcher; kept so the host does not have to change when the dock moves */
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
-        this.activity = activity; this.anchor = anchor; this.listener = listener;
+        this.activity = activity; this.listener = listener;
         root = new FrameLayout(activity);
-        // A transparent scrim catches outside taps to dismiss without dimming the game.
-        View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> hide());
+        scrim = new View(activity); scrim.setBackgroundColor(0x99000000); scrim.setClickable(true); scrim.setOnClickListener(v -> hide());
+        scrim.setContentDescription("Close");
         root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
-        card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
-        card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
-        card.setDividerDrawable(SettingsUi.hairline(activity));
-        card.setDividerPadding(dp(12));
-        // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
-        row(MAP, "Map", true, listener::onMap, 1);
-        LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
-        row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
-        row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
-        row(FEEDS, "Feeds", true, listener::onFeeds, 16);
-        row(FAVORITES, "Favorites", true, listener::onFavorites, 32);
-        row(MAP, "Hotspots", true, listener::onHotspots, 64);
-        row(TELEPORT, "Teleport", true, listener::onTeleport, 128);
-        row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256);
-        row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
-        row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
-        row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
-        row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096);
-        LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
-            Control.setAutoThrow(!Control.autoThrow()); updateControls();
-        }, AUTO_THROW_BIT);
-        autoThrowLabel = (TextView) throwRow.getChildAt(1);
-        LinearLayout tapRow = (LinearLayout) row(MAP, "Game map tap", true, () -> {
-            Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
-        }, MAP_TAP_BIT);
-        mapTapLabel = (TextView) tapRow.getChildAt(1);
-        row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
-        // Autopilot's "Catch only shinies" option (no other catching reads it); it stays open like the other toggles.
-        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.CATCH, "Autopilot shinies only", true, () -> {
-            SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
-        }, SHINY_ONLY_BIT);
-        shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
-        // The Pokémon & Transfer "Transfer new catches" switch (not item cleanup); it stays open like the other toggles.
-        LinearLayout transferRow = (LinearLayout) row(MenuIcon.BAG, "Transfer catches", true, () -> {
-            Control.setAutoTransferEnabled(!Control.autoTransferEnabled()); updateControls();
-        }, AUTO_TRANSFER_BIT);
-        autoTransferLabel = (TextView) transferRow.getChildAt(1);
-        // The game in Android's picture-in-picture window; its expand button brings it back.
-        row(MenuIcon.PIP, "Mini window", true, () -> { hide(); PipMode.enter(activity); }, PIP_BIT);
-        row(SETTINGS, "Settings", true, listener::onSettings, 0);
-        arrange();
-        viewport=new ScrollView(activity);viewport.setFillViewport(false);
-        viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
-        root.addView(viewport,new FrameLayout.LayoutParams(dp(CARD_WIDTH),-2));
-        root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();});
-        root.setOnApplyWindowInsetsListener((v,insets)->{if(isShowing())viewport.post(this::position);return insets;});
+        sheet = new LinearLayout(activity); sheet.setOrientation(LinearLayout.VERTICAL); sheet.setClickable(true); sheet.setElevation(dp(12));
+        LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.VERTICAL);
+        header.setPadding(dp(SIDE), dp(8), dp(SIDE - 4), dp(4));
+        grabber = new View(activity); LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(36), dp(4)); gl.gravity = Gravity.CENTER_HORIZONTAL; gl.bottomMargin = dp(8);
+        header.addView(grabber, gl);
+        LinearLayout line = new LinearLayout(activity); line.setGravity(Gravity.CENTER_VERTICAL);
+        dot = new View(activity); LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(dp(10), dp(10)); dl.rightMargin = dp(10); line.addView(dot, dl);
+        LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL);
+        where = text("", Theme.TYPE_SECTION); where.setTypeface(Theme.medium()); where.setSingleLine(true); where.setEllipsize(TextUtils.TruncateAt.END);
+        coords = text("", Theme.TYPE_MICRO); coords.setTypeface(Theme.mono()); coords.setSingleLine(true);
+        words.addView(where); words.addView(coords);
+        line.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        headerButton(line, "search", "Search settings", listener::onSearch);
+        headerButton(line, "sliders", "All settings", listener::onSettings);
+        header.addView(line);
+        header.setOnTouchListener(new Swipe());
+        sheet.addView(header);
 
+        content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL); content.setPadding(dp(SIDE), dp(2), dp(SIDE), dp(12));
+        runningHead = head("Running now");
+        running = column(); content.addView(running);
+        head("Quick switches");
+        switches = column(); content.addView(switches);
+        head("Shortcuts");
+        shortcuts = column(); content.addView(shortcuts);
+        head("Last hour");
+        stats = new LinearLayout(activity); stats.setPadding(dp(4), dp(12), dp(4), dp(12)); content.addView(stats);
+        for (String caption : new String[]{"caught", "seen", "PokéStops", "walked"}) {
+            LinearLayout cell = new LinearLayout(activity); cell.setOrientation(LinearLayout.VERTICAL); cell.setGravity(Gravity.CENTER_HORIZONTAL);
+            TextView n = text("–", 17); n.setTypeface(Theme.medium()); n.setSingleLine(true); TextView c = text(caption, 11); c.setSingleLine(true);
+            n.setGravity(Gravity.CENTER); c.setGravity(Gravity.CENTER); cell.addView(n); cell.addView(c); numbers.add(n); captions.add(c);
+            stats.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
+        }
+        allSettings = new Button(activity); allSettings.setText("All settings"); allSettings.setTextSize(14); allSettings.setMinHeight(dp(48)); allSettings.setMinimumHeight(dp(48));
+        allSettings.setOnClickListener(v -> { hide(); listener.onSettings(); });
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(52)); al.topMargin = dp(12); content.addView(allSettings, al);
+        scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
+        sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+        // Entry index = its place in CUSTOMIZABLE; arrange() places them in the saved order.
+        shortcut(0, "Map", "map", Hue.MOVE, listener::onMap);
+        toggle(1, "Walk speed", "gauge", Hue.MOVE, () -> String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh), null, listener::onCycleWalkSpeed);
+        shortcut(2, "Autowalk", "walk", Hue.MOVE, listener::onAutoWalk);
+        shortcut(3, "Routes", "route", Hue.MOVE, listener::onGameRoutes);
+        shortcut(4, "Feeds", "radar", Hue.EXPLORE, listener::onFeeds);
+        shortcut(5, "Favorites", "star", Hue.MOVE, listener::onFavorites);
+        shortcut(6, "Hotspots", "fire", Hue.MOVE, listener::onHotspots);
+        shortcut(7, "Teleport", "pin", Hue.MOVE, listener::onTeleport);
+        shortcut(8, "Accounts", "users", Hue.APP, listener::onAccounts);
+        shortcut(9, "Events", "calendar", Hue.EXPLORE, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()));
+        shortcut(10, "Automations", "play", Hue.AUTO, () -> AutomationPanel.show(activity));
+        shortcut(11, "Research", "clipboard", Hue.AUTO, () -> ResearchSettings.show(activity));
+        shortcut(12, "Hide buttons", "eyeoff", Hue.APP, listener::onHideOverlays);
+        toggle(13, "Auto throw", "ball", Hue.CATCH, () -> onOff(Control.autoThrow()), Control::autoThrow, () -> Control.setAutoThrow(!Control.autoThrow()));
+        toggle(14, "Map tap", "target", Hue.MOVE, () -> MAP_TAP_LABELS[Math.max(0, Math.min(3, Control.mapTapMode()))], () -> Control.mapTapMode() != 0,
+            () -> Control.setMapTapMode((Control.mapTapMode() + 1) % MAP_TAP_LABELS.length));
+        shortcut(15, "Gifts", "gift", Hue.SOCIAL, () -> GiftBatchDialog.show(activity));
+        // Autopilot's "Catch only shinies" option; no other catching reads it.
+        toggle(16, "Shinies only", "sparkle", Hue.CATCH, () -> onOff(SmartCatchSettings.shinyOnly()), SmartCatchSettings::shinyOnly, () -> SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()));
+        // The "Transfer new catches" switch, not item cleanup.
+        toggle(17, "Transfer", "trash", Hue.KEEP, () -> onOff(Control.autoTransferEnabled()), Control::autoTransferEnabled, () -> Control.setAutoTransferEnabled(!Control.autoTransferEnabled()));
+        // The game in Android's picture-in-picture window; its expand button brings it back.
+        shortcut(18, "Mini window", "grid", Hue.APP, () -> PipMode.enter(activity));
+        autopilot = new Entry(0, "Autopilot", "spin", Hue.EXPLORE, () -> Control.vgpEnabled() ? "On" : Control.vgpStatusNeedsAttention() ? "Paused" : "Off", Control::vgpEnabled, Control::toggleAutopilot);
+
+        root.addView(sheet, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));
+        root.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> { if (isShowing() && (r - l != or - ol || b - t != ob - ot)) sheet.post(this::position); });
+        root.setOnApplyWindowInsetsListener((v, insets) -> { if (isShowing()) sheet.post(this::position); return insets; });
         parent.addView(root, new FrameLayout.LayoutParams(-1, -1));
         root.setVisibility(View.GONE);
         applyTheme();
     }
 
-    private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
-        LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(12), dp(4), dp(14), dp(4));
-        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
-        r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        TextView t = new TextView(activity); t.setText(label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
-        r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (kind == WALK) {
-            TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(Theme.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
-        }
-        if (enabled && action != null) {
-            r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
-            r.setOnClickListener(v -> {if((visibilityBit&SPOOFING_BITS)!=0&&!Control.desiredEnabled()){android.widget.Toast.makeText(activity,Control.NEEDS_SPOOFING,android.widget.Toast.LENGTH_SHORT).show();return;}if(kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT)hide();action.run();});
-        }
-        rows.add(r); visibilityBits.add(visibilityBit);
-        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
-        return r;
+    private void shortcut(int id, String label, String icon, Hue hue, Runnable action) { entries[id] = new Entry(1 << id, label, icon, hue, null, null, action); }
+    private void toggle(int id, String label, String icon, Hue hue, Text value, Flag on, Runnable action) { entries[id] = new Entry(1 << id, label, icon, hue, value, on, action); }
+    private static String onOff(boolean on) { return on ? "On" : "Off"; }
+
+    private LinearLayout column() { LinearLayout c = new LinearLayout(activity); c.setOrientation(LinearLayout.VERTICAL); return c; }
+    private TextView head(String label) {
+        TextView t = text(label, Theme.TYPE_META); t.setTypeface(Theme.medium()); t.setPadding(dp(2), dp(14), 0, dp(8));
+        heads.add(t); content.addView(t); return t;
+    }
+    private void headerButton(LinearLayout line, String icon, String label, Runnable action) {
+        FrameLayout b = new FrameLayout(activity); b.setClickable(true); b.setFocusable(true); b.setContentDescription(label);
+        b.addView(IconTile.view(activity, new IconTile(activity, icon, Hue.APP, 20).bare()), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
+        b.setOnClickListener(v -> { hide(); action.run(); });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44)); lp.leftMargin = dp(8);
+        line.addView(b, lp); headerButtons.add(b);
+    }
+    private TextView text(String s, float size) { TextView t = new TextView(activity); t.setText(s); t.setTextSize(size); return t; }
+    private Drawable ripple(Drawable fill) {
+        return new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), fill, fill == null ? SettingsUi.rounded(activity, 0xffffffff, Theme.RADIUS_CARD) : null);
     }
 
-    private void onWalk() {
-        listener.onCycleWalkSpeed();
-        updateWalk();
-        // Keep the menu open so the user can keep cycling the speed quickly.
-    }
-    private void updateWalk() {
-        if (walkLabel == null) return;
-        String text = String.format(Locale.US, "%.1f km/h", Control.engine.speedKmh);
-        if (!text.contentEquals(walkLabel.getText())) walkLabel.setText(text);
-    }
-
-    private void updateControls() {
-        boolean dim=!Control.desiredEnabled();
-        if(dim!=dimmed){dimmed=dim;for(int i=0;i<rows.size();i++)if((visibilityBits.get(i)&SPOOFING_BITS)!=0)rows.get(i).setAlpha(dim?0.45f:1f);}
-        String throwing = "Auto throw: " + (Control.autoThrow() ? "On" : "Off");
-        String tapping = "Map tap: " + MAP_TAP_LABELS[Control.mapTapMode()];
-        String shinies = "Autopilot shinies only: " + (SmartCatchSettings.shinyOnly() ? "On" : "Off");
-        String transfer = "Transfer catches: " + (Control.autoTransferEnabled() ? "On" : "Off");
-        boolean changed = !throwing.contentEquals(autoThrowLabel.getText()) || !tapping.contentEquals(mapTapLabel.getText()) || !shinies.contentEquals(shinyOnlyLabel.getText())
-            || !transfer.contentEquals(autoTransferLabel.getText());
-        if(!transfer.contentEquals(autoTransferLabel.getText()))autoTransferLabel.setText(transfer);
-        if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
-        if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
-        if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
-        if(changed && isShowing())card.post(this::position);
-    }
-
-    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
+    /** Fills the two grids with the visible entries in the saved order. Returns whether anything changed. */
     private boolean arrange() {
-        int[] order=Control.quickMenuOrder();
-        if(java.util.Arrays.equals(order,appliedOrder))return false;
-        appliedOrder=order;
-        card.removeAllViews();
-        for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
-        card.addView(rows.get(CUSTOMIZABLE.length));
+        int[] order = Control.quickMenuOrder(); int hidden = Control.quickMenuHidden();
+        if (hidden == appliedHidden && java.util.Arrays.equals(order, appliedOrder)) return false;
+        appliedOrder = order; appliedHidden = hidden;
+        List<Entry> top = new ArrayList<>(), rest = new ArrayList<>();
+        top.add(autopilot);
+        for (int id : order) if (id >= 0 && id < entries.length && (hidden & entries[id].bit) == 0) (entries[id].value != null ? top : rest).add(entries[id]);
+        grid(switches, top, SWITCHES_PER_ROW, GAP); grid(shortcuts, rest, SHORTCUTS_PER_ROW, 4);
+        heads.get(2).setVisibility(rest.isEmpty() ? View.GONE : View.VISIBLE);
         return true;
     }
-
-    private void updateVisibility() {
-        if(arrange()&&isShowing())card.post(this::position);
-        int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
-        appliedHidden=hidden;
-        for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
-        if(isShowing())card.post(this::position);
+    private void grid(LinearLayout into, List<Entry> list, int perRow, int gap) {
+        for (int i = 0; i < into.getChildCount(); i++) ((ViewGroup) into.getChildAt(i)).removeAllViews();
+        into.removeAllViews();
+        for (int i = 0; i < list.size(); i += perRow) {
+            LinearLayout row = new LinearLayout(activity); row.setBaselineAligned(false);
+            for (int j = 0; j < perRow; j++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, i + j < list.size() ? -1 : 0, 1f); if (j > 0) lp.leftMargin = dp(gap);
+                row.addView(i + j < list.size() ? list.get(i + j).view : new View(activity), lp);
+            }
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); if (i > 0) rl.topMargin = dp(gap);
+            into.addView(row, rl);
+        }
     }
-    public void onRefresh() { if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
-    public void applyScale(float scale){viewport.setPivotX(0);viewport.setPivotY(0);viewport.setScaleX(scale);viewport.setScaleY(scale);if(isShowing())card.post(this::position);}
+
+    private void update() {
+        boolean moved = arrange();
+        boolean spoofing = Control.desiredEnabled();
+        if (dotOn == null || dotOn != spoofing) { dotOn = spoofing; dot.setBackground(SettingsUi.rounded(activity, spoofing ? Theme.accent() : Theme.faint(), 5)); }
+        boolean walking = Control.engine.walking;
+        set(where, !spoofing ? "Your real location" : walking ? String.format(Locale.US, "Walking at %.1f km/h", Control.engine.speedKmh) : "Standing still");
+        set(coords, !spoofing ? "Location spoofing is off" : String.format(Locale.US, "%.5f, %.5f", Control.engine.latitude, Control.engine.longitude));
+        for (Entry e : entries) e.refresh();
+        autopilot.refresh();
+        moved |= updateRunning();
+        updateStats();
+        if (moved && isShowing()) sheet.post(this::position);
+    }
+    private boolean updateRunning() {
+        List<RunningTasks.Task> tasks = RunningTasks.all(activity);
+        if (Control.engine.activeRouteToken() != 0) {
+            MotionEngine.RouteProgress p = Control.engine.routeProgress();
+            tasks.add(new RunningTasks.Task("Walk", "walk", Hue.MOVE,
+                String.format(Locale.US, "%.1f km left", p.remainingMeters / 1000) + (p.total > 1 ? " · " + p.visited + "/" + p.total : ""), listener::onStopWalk));
+        }
+        boolean moved = running.getChildCount() != tasks.size();
+        while (cards.size() < tasks.size()) cards.add(new LiveCard(activity));
+        while (running.getChildCount() > tasks.size()) running.removeViewAt(running.getChildCount() - 1);
+        for (int i = 0; i < tasks.size(); i++) {
+            LiveCard card = cards.get(i);
+            if (i >= running.getChildCount()) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); if (i > 0) lp.topMargin = dp(GAP);
+                running.addView(card, lp);
+            }
+            card.show(tasks.get(i), 0);
+        }
+        int head = tasks.isEmpty() ? View.GONE : View.VISIBLE;
+        if (runningHead.getVisibility() != head) runningHead.setVisibility(head);
+        return moved;
+    }
+    private void updateStats() {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (statsAt != 0 && now - statsAt < 1000) return;
+        statsAt = now;
+        SessionStatsHistory.Change c = SessionStats.change(SessionStatsHistory.HOUR_MS);
+        int[] fields = {SessionStatsHistory.CAUGHT, SessionStatsHistory.SEEN, SessionStatsHistory.STOPS, SessionStatsHistory.KM};
+        for (int i = 0; i < fields.length; i++)
+            set(numbers.get(i), c == null ? "–" : i == 3 ? String.format(Locale.US, "%.1f km", c.get(fields[i])) : String.format(Locale.US, "%,d", (long) c.get(fields[i])));
+    }
+    private static void set(TextView v, String text) { if (!TextUtils.equals(v.getText(), text)) v.setText(text); }
+
+    public void onRefresh() { if (isShowing()) update(); }
+    public void applyScale(float scale) { sheet.setScaleX(scale); sheet.setScaleY(scale); if (isShowing()) sheet.post(this::position); }
     public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
     public void toggle() { if (isShowing()) hide(); else show(); }
-    public void hide() { root.setVisibility(View.GONE); }
+    public void hide() { sheet.animate().cancel(); scrim.animate().cancel(); root.setVisibility(View.GONE); }
     public void show() {
-        updateVisibility();
-        updateWalk();
-        updateControls();
-        root.setVisibility(View.VISIBLE); root.bringToFront();
-        card.post(this::position);
+        statsAt = 0; update();
+        root.setVisibility(View.VISIBLE); root.bringToFront(); scroll.scrollTo(0, 0);
+        scrim.setAlpha(0f); sheet.setAlpha(0f);
+        sheet.post(() -> {
+            if (!isShowing()) return;
+            position();
+            sheet.setAlpha(1f); sheet.setTranslationY(dp(120));
+            sheet.animate().translationY(0).setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
+            scrim.animate().alpha(1f).setDuration(160).start();
+        });
     }
     private void position() {
-        if(root.getWidth()<=0||root.getHeight()<=0)return;
-        android.graphics.Rect safe=UiViewport.bounds(root);
-        int margin=dp(8);safe.inset(Math.min(margin,safe.width()/4),Math.min(margin,safe.height()/4));
-        float scale=Math.max(.01f,viewport.getScaleX());
-        int width=UiViewportPolicy.menuExtent(dp(CARD_WIDTH),safe.width(),scale);
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int height=UiViewportPolicy.menuExtent(card.getMeasuredHeight(),safe.height(),scale);
-        ViewGroup.LayoutParams lp=viewport.getLayoutParams();
-        if(lp.width!=width||lp.height!=height){lp.width=width;lp.height=height;viewport.setLayoutParams(lp);}
-        int cw=Math.round(width*scale),ch=Math.round(height*scale),gap=dp(8);
-        float x=anchor.getX(),y=anchor.getY()+OverlayDrag.visualHeight(anchor)+gap;
-        if(y+ch>safe.bottom)y=anchor.getY()-ch-gap;
-        viewport.setX(UiViewportPolicy.clamp(x,safe.left,safe.right,cw));
-        viewport.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,ch));
+        if (root.getWidth() <= 0 || root.getHeight() <= 0) return;
+        Rect safe = UiViewport.bounds(root);
+        float scale = Math.max(.01f, sheet.getScaleX());
+        int width = Math.min(Math.round(safe.width() / scale), dp(MAX_WIDTH));
+        int below = Math.round(Math.max(0, root.getHeight() - safe.bottom) / scale);
+        if (sheet.getPaddingBottom() != below) sheet.setPadding(0, 0, 0, below);
+        sheet.getChildAt(0).measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        content.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int wanted = sheet.getChildAt(0).getMeasuredHeight() + content.getMeasuredHeight() + below;
+        // A strip of the map stays visible above the dock, so it reads as a sheet and can be tapped away.
+        int height = Math.min(wanted, Math.round((root.getHeight() - safe.top - dp(40)) / scale));
+        ViewGroup.LayoutParams lp = sheet.getLayoutParams();
+        if (lp.width != width || lp.height != height) { lp.width = width; lp.height = height; sheet.setLayoutParams(lp); }
+        sheet.setPivotX(width / 2f); sheet.setPivotY(height);
+        content.requestLayout();
     }
     public void destroy() {
         hide();
@@ -219,13 +348,34 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_CARD, Theme.border()));
-        card.setDividerDrawable(SettingsUi.hairline(activity));
-        for (int i = 0; i < rowLabels.size(); i++) {
-            rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
-            rowIcons.get(i).invalidate();
+        GradientDrawable back = SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_SHEET, Theme.border());
+        float r = dp(Theme.RADIUS_SHEET); back.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+        sheet.setBackground(back); position();
+        grabber.setBackground(SettingsUi.rounded(activity, Theme.border(), 2));
+        dotOn = null;
+        where.setTextColor(Theme.ink()); coords.setTextColor(Theme.muted());
+        for (TextView t : heads) t.setTextColor(Theme.muted());
+        for (TextView t : numbers) t.setTextColor(Theme.ink());
+        for (TextView t : captions) t.setTextColor(Theme.muted());
+        for (View b : headerButtons) b.setBackground(ripple(SettingsUi.shape(activity, Theme.raised(), Theme.RADIUS_CONTROL, Theme.border())));
+        stats.setBackground(SettingsUi.shape(activity, Theme.raised(), Theme.RADIUS_CARD, Theme.border()));
+        Theme.buttons(allSettings);
+        for (LiveCard c : cards) c.applyTheme();
+        update();
+    }
+
+    /** Pulling the header down closes the dock. */
+    private final class Swipe implements View.OnTouchListener {
+        private float down;
+        @Override public boolean onTouch(View v, MotionEvent e) {
+            float dy = Math.max(0, e.getRawY() - down);
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN: down = e.getRawY(); return true;
+                case MotionEvent.ACTION_MOVE: sheet.setTranslationY(dy); return true;
+                case MotionEvent.ACTION_UP: if (dy > dp(72)) { hide(); return true; }
+                default: sheet.animate().translationY(0).setDuration(120).start(); return true;
+            }
         }
-        if (walkLabel != null) walkLabel.setTextColor(Theme.accent());
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }

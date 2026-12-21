@@ -34,16 +34,33 @@ final class RailIcon extends View {
         }
     }
 
-    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** A stroke paint with the round ends every icon uses. */
+    static Paint stroke() {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeCap(Paint.Cap.ROUND); p.setStrokeJoin(Paint.Join.ROUND);
+        return p;
+    }
+
+    /** Draws one icon centred on (cx, cy), {@code size} pixels wide. */
+    static void draw(Canvas c, String name, float cx, float cy, float size, int color, Paint paint) {
+        float scale = size / 24f;
+        if (scale <= 0) return;
+        paint.setColor(color);
+        paint.setStrokeWidth(Theme.Rail.ICON_STROKE);
+        c.save();
+        c.translate(cx - size / 2f, cy - size / 2f);
+        c.scale(scale, scale);
+        c.drawPath(path(name), paint);
+        c.restore();
+    }
+
+    private final Paint paint = stroke();
     private String name;
     private int color;
 
     RailIcon(Context context, String name, int color) {
         super(context);
         this.name = name; this.color = color;
-        paint.setStyle(Paint.Style.STROKE);
-        paint.setStrokeCap(Paint.Cap.ROUND);
-        paint.setStrokeJoin(Paint.Join.ROUND);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
@@ -54,14 +71,6 @@ final class RailIcon extends View {
 
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
-        float scale = Math.min(getWidth(), getHeight()) / 24f;
-        if (scale <= 0) return;
-        paint.setColor(color);
-        paint.setStrokeWidth(Theme.Rail.ICON_STROKE);
-        c.save();
-        c.translate((getWidth() - 24 * scale) / 2f, (getHeight() - 24 * scale) / 2f);
-        c.scale(scale, scale);
-        c.drawPath(path(name), paint);
-        c.restore();
+        draw(c, name, getWidth() / 2f, getHeight() / 2f, Math.min(getWidth(), getHeight()), color, paint);
     }
 }

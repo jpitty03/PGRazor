@@ -33,13 +33,13 @@ final class HudRail {
 
     /** One rail button. */
     static final class Item {
-        final String label, icon;
+        final String label, icon; final Hue hue;
         final Runnable tap;
         final MenuSource menu;
         Flag on = () -> false, running = () -> false, linked = () -> false;
         Text tag = () -> "";
         Text state = () -> "";
-        Item(String label, String icon, Runnable tap, MenuSource menu) { this.label = label; this.icon = icon; this.tap = tap; this.menu = menu; }
+        Item(String label, String icon, Hue hue, Runnable tap, MenuSource menu) { this.label = label; this.icon = icon; this.hue = hue; this.tap = tap; this.menu = menu; }
         Item on(Flag f) { on = f; return this; }
         Item running(Flag f) { running = f; return this; }
         Item linked(Flag f) { linked = f; return this; }
@@ -162,7 +162,7 @@ final class HudRail {
         GradientDrawable fill = new GradientDrawable(); fill.setShape(GradientDrawable.OVAL);
         int iconColor;
         if (on) { fill.setColor(Theme.accent()); iconColor = Theme.accentInk(); }
-        else { fill.setColor(Theme.Rail.offFill()); iconColor = run ? Theme.accent() : Theme.ink(); }
+        else { fill.setColor(Theme.Rail.offFill()); iconColor = Theme.hue(item.hue); }
         if (run) fill.setStroke(dp(Theme.Rail.RUN_RING_DP), Theme.accent());
         else if (link) fill.setStroke(dp(on ? Theme.Rail.RUN_RING_DP : Theme.Rail.LINK_RING_DP), on ? Theme.Rail.linkGlow() : Theme.accent());
         else if (!on) fill.setStroke(Math.max(1, dp(1)), Theme.border());
@@ -198,10 +198,7 @@ final class HudRail {
         card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_SHEET, Theme.border()));
         LinearLayout head = new LinearLayout(activity); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(4), 0, dp(4), dp(8));
-        FrameLayout badge = new FrameLayout(activity);
-        GradientDrawable bg = new GradientDrawable(); bg.setShape(GradientDrawable.OVAL); bg.setColor(Theme.accent()); badge.setBackground(bg);
-        badge.addView(new RailIcon(activity, m.icon, Theme.accentInk()), new FrameLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_DP), dp(Theme.Rail.ROW_ICON_DP), Gravity.CENTER));
-        head.addView(badge, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        head.addView(IconTile.view(activity, new IconTile(activity, m.icon, item.hue, 36).round().solid()), new LinearLayout.LayoutParams(dp(36), dp(36)));
         LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(10), 0, 0, 0);
         TextView title = new TextView(activity); title.setText(m.title); title.setTextSize(Theme.Rail.MENU_TITLE_SP); title.setTypeface(Theme.medium()); title.setTextColor(Theme.ink());
         TextView desc = new TextView(activity); desc.setText(m.desc); desc.setTextSize(Theme.Rail.MENU_DESC_SP); desc.setTextColor(Theme.muted());
@@ -211,26 +208,24 @@ final class HudRail {
         View rule = new View(activity); rule.setBackgroundColor(Theme.border());
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))); rl.bottomMargin = dp(4);
         card.addView(rule, rl);
-        for (Row row : m.rows) card.addView(row(row));
+        for (Row row : m.rows) card.addView(row(row, item.hue));
     }
 
-    private View row(Row row) {
+    private View row(Row row, Hue hue) {
         LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
         r.setMinimumHeight(dp(Theme.Rail.MENU_ROW_DP)); r.setPadding(dp(6), dp(6), dp(6), dp(6));
         r.setClickable(true); r.setFocusable(true);
         r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, Theme.RADIUS_FIELD)));
-        FrameLayout box = new FrameLayout(activity); box.setBackground(SettingsUi.rounded(activity, Theme.raised(), Theme.RADIUS_CONTROL));
-        box.addView(new RailIcon(activity, row.icon, Theme.accent()), new FrameLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_DP), dp(Theme.Rail.ROW_ICON_DP), Gravity.CENTER));
-        r.addView(box, new LinearLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_BOX_DP), dp(Theme.Rail.ROW_ICON_BOX_DP)));
+        r.addView(IconTile.view(activity, new IconTile(activity, row.icon, hue, Theme.Rail.ROW_ICON_BOX_DP)), new LinearLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_BOX_DP), dp(Theme.Rail.ROW_ICON_BOX_DP)));
         LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(10), 0, dp(8), 0);
         TextView label = new TextView(activity); label.setText(row.label); label.setTextSize(Theme.Rail.ROW_LABEL_SP); label.setTextColor(Theme.ink()); label.setTypeface(Theme.medium());
-        TextView hint = new TextView(activity); hint.setText(row.hint); hint.setTextSize(Theme.Rail.ROW_HINT_SP); hint.setTextColor(Theme.faint());
+        TextView hint = new TextView(activity); hint.setText(row.hint); hint.setTextSize(Theme.Rail.ROW_HINT_SP); hint.setTextColor(Theme.muted());
         hint.setMaxLines(2); hint.setEllipsize(TextUtils.TruncateAt.END);
         words.addView(label); if (row.hint != null && !row.hint.isEmpty()) words.addView(hint);
         r.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
         if (row.on != null) {
             boolean on = row.on.get();
-            r.addView(new MiniSwitch(on), new LinearLayout.LayoutParams(dp(36), dp(22)));
+            r.addView(new MiniSwitch(on), new LinearLayout.LayoutParams(dp(Toggle.WIDTH_DP), dp(Toggle.HEIGHT_DP)));
             r.setContentDescription(row.label + ", " + (on ? "on" : "off") + ". " + row.hint);
             r.setOnClickListener(v -> { row.run.run(); changed.run(); fillMenu(); });
         } else {
@@ -275,13 +270,9 @@ final class HudRail {
         private final boolean on;
         MiniSwitch(boolean on) { super(activity); this.on = on; setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
         @Override protected void onDraw(Canvas c) {
-            float h = getHeight(), w = getWidth(), r = h / 2f;
+            float h = getHeight(), w = getWidth();
             track.set(0, 0, w, h);
-            paint.setColor(on ? Theme.accent() : Theme.border());
-            c.drawRoundRect(track, r, r, paint);
-            float k = r - dp(3);
-            paint.setColor(on ? Theme.accentInk() : Theme.muted());
-            c.drawCircle(on ? w - r : r, r, k, paint);
+            Toggle.draw(c, track, on, true, true, on ? w - h / 2f : h / 2f, paint);
         }
     }
 

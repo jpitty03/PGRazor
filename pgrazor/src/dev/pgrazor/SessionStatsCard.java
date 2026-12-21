@@ -31,6 +31,8 @@ final class SessionStatsCard {
     private static final int[] TILES = {SessionStatsHistory.XP, SessionStatsHistory.DUST, SessionStatsHistory.CAUGHT,
         SessionStatsHistory.SEEN, SessionStatsHistory.STOPS, SessionStatsHistory.KM, SessionStatsHistory.HATCHED};
     private static final String[] LABELS = {"XP", "stardust gained", "caught", "seen", "PokéStops", "walked", "hatched"};
+    private static final String[] ICONS = {"bolt", "sparkle", "ball", "radar", "spin", "walk", "egg"};
+    private static final Hue[] HUES = {Hue.AUTO, Hue.CATCH, Hue.CATCH, Hue.EXPLORE, Hue.EXPLORE, Hue.MOVE, Hue.KEEP};
     // Kept while the game runs, so the card opens the way it was left.
     private static boolean expanded;
     private static int page;
@@ -48,6 +50,7 @@ final class SessionStatsCard {
     private final class Page {
         final LinearLayout view;
         final TextView heading, note;
+        final View[] icons = new View[TILES.length];
         final TextView[] values = new TextView[TILES.length], labels = new TextView[TILES.length];
         Page(String name) {
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
@@ -68,7 +71,12 @@ final class SessionStatsCard {
                     values[i] = text("–", (int)Theme.TYPE_READOUT, Theme.ink()); values[i].setTypeface(Theme.medium()); values[i].setSingleLine(true);
                     labels[i] = text(LABELS[i], (int)Theme.TYPE_MICRO, Theme.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
                     tile.addView(values[i]); tile.addView(labels[i]);
-                    line.addView(tile, new LinearLayout.LayoutParams(0, -2, 1f));
+                    LinearLayout cell = new LinearLayout(activity); cell.setGravity(Gravity.CENTER_VERTICAL);
+                    icons[i] = IconTile.view(activity, new IconTile(activity, ICONS[i], HUES[i], 32));
+                    cell.addView(icons[i], new LinearLayout.LayoutParams(dp(32), dp(32)));
+                    LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(0, -2, 1f); tp.leftMargin = dp(10);
+                    cell.addView(tile, tp);
+                    line.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
                 }
                 view.addView(line, lp);
             }
@@ -85,6 +93,7 @@ final class SessionStatsCard {
         header.setPadding(dp(14), dp(12), dp(12), dp(12));
         header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
         title = text("Session stats", (int)Theme.TYPE_BODY, Theme.ink()); title.setTypeface(Theme.medium());
+        IconTile.before(title, new IconTile(activity, "gauge", Hue.APP, 34), 12); title.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(title);
         // Two lines let the XP/dust summary stay readable at large font scales instead of truncating.
         summary = text("", (int)Theme.TYPE_MICRO, Theme.muted()); summary.setMaxLines(2); summary.setGravity(Gravity.END);
@@ -235,12 +244,12 @@ final class SessionStatsCard {
     /** Re-applies the palette after the Settings tree was restyled for a theme switch. */
     void applyTheme() {
         root.setBackground(SettingsUi.cardBackground(activity));
-        title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
+        title.setTextColor(Theme.ink()); title.invalidate(); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());
             for (TextView v : p.values) v.setTextColor(Theme.ink());
+            for (View i : p.icons) i.invalidate();
             for (TextView l : p.labels) l.setTextColor(Theme.muted());
-            p.values[0].setTextColor(Theme.accent()); p.values[1].setTextColor(Theme.accent());
         }
         updateDots();
     }

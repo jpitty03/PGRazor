@@ -22,15 +22,19 @@ The redesign takes the opposite direction.
 - **Quiet surfaces.** One page color, one card color, one hairline. No gradients, glow, bevels or
   drop shadows. The map and the game stay the visually interesting layers; PGRazor is the
   instrument panel on top.
-- **One accent.** A single mint tone marks state: a switch that is on, the current value of a
-  setting, a live status dot, the primary action. Nothing else is colored.
+- **One accent for state.** The volt tone marks state: a switch that is on, the current value of a
+  setting, a live status dot, the primary action.
+- **A color for each feature family.** Moving, catching, keeping, exploring, battling, social,
+  automation and the app itself each have one hue. The same hue marks the feature's icon on the
+  rails, in the quick menu, in settings and in its dialog, so the user finds a feature by color.
 - **Telemetry, not decoration.** Numbers, coordinates, counters and status lines use the platform
   monospace face at a small size. They read like a readout, not like marketing copy.
 - **A signature detail.** The status dot — in the settings header, on the floating launcher and on
   every status row — is the one repeated flourish. It is also functional: filled means active,
   faint means idle, amber means waiting, red means a problem.
 - **Plain language.** Sentence case everywhere. No uppercase labels, no letter-spaced titles, no
-  emoji icons. Short labels, short values.
+  emoji icons: icons are line drawings from `RailIconPaths`. Short labels, short values. Each setting
+  has one line under its name that says what it does.
 
 ## 2. Principles
 
@@ -49,28 +53,42 @@ The redesign takes the opposite direction.
 
 ## 3. Color
 
-All values live in `SettingsUi` and are selected by `Control.darkTheme()`. There are no other color
+All values live in `Theme` and are selected by `Control.darkTheme()`. There are no other color
 sources; `MapTheme` and `FeedTheme` delegate to these.
 
 | Token | Dark | Light | Used for |
 | --- | --- | --- | --- |
-| `bg` | `#0D131A` | `#F3F6F9` | Page backdrop behind cards |
-| `surface` | `#121A23` | `#FFFFFF` | Cards, dialogs, menus, pills |
-| `raised` | `#19222D` | `#F7FAFC` | Fields, flat rows, second surface step |
-| `border` | `#25303C` | `#DCE4EC` | Card, field and pill hairlines |
-| `ink` | `#E9EFF5` | `#16212C` | Primary text |
-| `muted` | `#9AABBC` | `#5C6D7C` | Secondary text, captions, section labels |
-| `faint` | `#71828F` | `#7E8E9C` | Micro labels, chevrons, disabled text |
-| `accent` | `#45E1BA` | `#00745C` | On-state, current values, live dots |
-| `accentFill` | `#0B6E58` | `#00745C` | Primary button fill (white text) |
-| `accentInk` | `#06231D` | `#FFFFFF` | Text on an accent fill |
+| `bg` | `#0A0C0F` | `#F4F5F1` | Page backdrop behind cards |
+| `surface` | `#12161B` | `#FFFFFF` | Cards, dialogs, menus, pills |
+| `raised` | `#1A1F26` | `#F8F9F5` | Fields, flat rows, second surface step |
+| `border` | `#262C35` | `#DFE2DA` | Card, field and pill hairlines |
+| `ink` | `#F2F4F1` | `#15191E` | Primary text |
+| `muted` | `#A3ACB8` | `#5A636E` | Secondary text, captions, explanations |
+| `faint` | `#7D8794` | `#606A76` | Micro labels, disabled text |
+| `accent` | `#C6F24E` | `#4B6B00` | On-state, current values, live dots |
+| `accentFill` | `#C6F24E` | `#4B6B00` | Primary button fill |
+| `accentInk` | `#0A0C0F` | `#FFFFFF` | Text on an accent fill |
+| `success` | `#6FE3C1` | `#0F7B53` | Passing probe, kept transfers |
+| `warn` | `#FFB547` | `#9A5B00` | Cooldown running, waiting states |
+| `danger` | `#FF8A7E` | `#B3261E` | Errors, Stop, destructive actions |
 | `accentSoft` | accent @ 12% | accent @ 12% | Search jump flash, selected tints |
-| `success` | `#4ED8A0` | `#0F7B53` | Passing probe, kept transfers |
-| `warn` | `#F2B75E` | `#9A5B00` | Cooldown running, waiting states |
-| `danger` | `#F07A72` | `#B3261E` | Errors, destructive actions |
+
+Feature families (`Theme.hue(Hue)`; `hueSoft` is the same color at low alpha behind an icon):
+
+| Hue | Dark | Light | Features |
+| --- | --- | --- | --- |
+| `MOVE` | `#6FB4FF` | `#1F5FBF` | Location, walking, routes, favorites |
+| `CATCH` | `#FF92C8` | `#A8246B` | Throws, balls, berries, shinies |
+| `KEEP` | `#B79CFF` | `#6440C4` | Keep and transfer rules, evolve |
+| `EXPLORE` | `#6FE3C1` | `#0B6E58` | PokéStops, eggs, feeds, events |
+| `BATTLE` | `#FF8A7E` | `#B3392B` | Raids, gyms, Rocket, Max |
+| `SOCIAL` | `#FFB547` | `#8A5200` | Friends, gifts, trades, buddy |
+| `APP` | `#A3ACB8` | `#55606D` | Accounts, display, backups |
+| `AUTO` | `accent` | `accent` | Autopilot and automations |
 
 Rules:
 
+- A hue says what a feature is about. The accent says that something is on. Never use a hue for state.
 - Never place `accent` text on `accentSoft` without checking contrast; values use `accent`, fills use
   `accentFill` with white (dark theme uses a deep accent so white stays readable).
 - Status color is always paired with text (`PASS`, `Waiting`, `Mismatch`), never color alone.
@@ -100,7 +118,7 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
   not between `24` and `h`.
 - `RowButton` renders `"Label: value"` with the value in `accent` + medium, so a page reads as a
   list of current states without a second view per row.
-- Titles are sentence case, centered only in dialogs. No letter-spacing above 0.01 em anywhere.
+- Titles are sentence case. A dialog title sits left, after its feature icon. No letter-spacing above 0.01 em anywhere.
 - `faint` clears 4.5:1 on both themes (`#5f7080` light, `#8b9cab` dark), so captions and telemetry
   keys stay readable outdoors and at small sizes.
 
@@ -129,16 +147,16 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 │  │ ● Starting                    0.0 km/h │  │  telemetry card
 │  │ 37.774900, -122.419400                 │  │
 │  └────────────────────────────────────────┘  │
-│  Play                                        │  group label
+│  While you play                              │  group label
 │  ┌────────────────────────────────────────┐  │
-│  │ [icon] Location & Map            ›     │  │
-│  │        Spoofing · Joystick              │  │  group card
-│  │ [icon] Catching                  ›     │  │
-│  │        Curveball                        │  │
+│  │ [icon] Move & map                ›     │  │
+│  │        On: Spoofing, Joystick           │  │  group card
+│  │ [icon] Catch                     ›     │  │
+│  │        12 settings, all off             │  │
 │  └────────────────────────────────────────┘  │
-│  Automation                                  │
+│  Plays for you                               │
 │  ┌────────────────────────────────────────┐  │
-│  │ [icon] Automation                ›     │  │
+│  │ [icon] Automations               ›     │  │
 │  └────────────────────────────────────────┘  │
 └──────────────────────────────────────────────┘
 ```
@@ -146,8 +164,9 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 - The settings body is a single `ScrollView`. The header sits above it and never scrolls away.
   The search field is fixed above the home list; a category page trades it for a back action and
   the category name, so the header stays compact and the page gains vertical room.
-- Home groups the ten category pages into three labeled cards: **Play**, **Automation**, **App**.
-  The grouping is presentation only; page indices and the persisted contract are unchanged.
+- Home groups nine pages into three labeled cards: **While you play**, **Plays for you** and
+  **PGRazor**. Each page row says in its hue what is on. A page starts with a hero card: its icon,
+  its name and one sentence on what it is for.
 - Once the home column is at least 560 dp wide, category cards pair into two columns; pairs share
   a row height, and category pages stay single-column for reading order.
 - Category pages keep their existing sections and rows, restyled. Collapsible sections remain
@@ -167,17 +186,20 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | Component | Behavior |
 | --- | --- |
 | **Header** | PGRazor title with the encounter counter appended when enabled, theme action, close, and the version in mono on a second line. A category page adds a back arrow and replaces the title with the category name. Short landscape windows drop the version line. |
+| **Icon tile** | `IconTile`: a line icon in its hue on a soft square (rows), a soft circle (pages, dialog titles) or a solid fill (on or running). |
+| **Live card** | `LiveCard`: the running task with its icon, count, progress bar, what it does now and Stop. On the map and in the quick menu. |
+| **Task dialog** | `TaskForm`: a short description, then a card with the status and Start/Stop, then the options with icons, pills and explanations. |
 | **Search field** | 48 dp tall, raised fill, magnifier glyph, single-line input, clear button that appears only with text. Fixed at the top of the home screen; category pages show back + title instead. |
 | **Telemetry card** | Status dot, one-line state, synthetic coordinate readout in mono. Refreshed on the existing 100 ms tick with change-guarded text setters. |
 | **Group card** | `LinearLayout` with a hairline divider between flat `RowButton`s. Whole card is one surface. |
 | **Row button** | Flat inside a card, raised + bordered outside. Supports `Label: value` accent formatting, 2-line ellipsis, and a 52–56 dp minimum that grows with the font scale. |
-| **Switch row** | Label left, switch right, caption below. Switch has no text of its own; its track and thumb are tinted from `accent`. |
+| **Switch row** | Icon tile, label with its explanation, switch right. A tap anywhere on the row switches it. Switch has no text of its own; its track and thumb are tinted from `accent`. |
 | **Action row** | Same as a row button but performs navigation or an action; trailing chevron drawn at 16 dp. |
 | **Pill** | Small floating status readout (cooldown, VGP, berry, counters): surface + border + mono text, 10–12 dp radius. |
-| **Quick menu** | Vertical card of icon + label rows, 48–56 dp each, same surfaces and radius as settings. The card is 200–248 dp wide, scrolls inside a viewport capped at 82% of the safe height, and stacks the walk speed under its label at large font scales. |
+| **Quick menu** | Bottom dock: location status, search and settings; quick switches; feature shortcuts with icon tiles; the running tasks; the last hour. It scrolls when the window is short. |
 | **Launcher** | 50 dp disc with the PGRazor mark and a status dot. Tap to show or hide the map rails (the choice is saved), hold for the quick menu, drag to reposition. |
 | **Joystick** | Transparent instrument disc: a hairline rim, a faint inner travel ring, four short cardinal ticks, and a translucent accent knob with one highlight. 78% opacity idle, full opacity while held. |
-| **Dialog** | Surface card, 20 sp title, 14 sp body, secondary pill + primary accent fill actions. |
+| **Dialog** | Surface card, left title with its feature icon, 14 sp body, secondary pill + primary accent fill actions. |
 | **Empty / no-results** | Card with a short explanation and a hint about what to try; never a bare blank page. |
 | **Toast / inline error** | Plain text in `danger` under the relevant field; no colored banners. |
 
@@ -265,18 +287,24 @@ The interface is built for low-end devices and for running over a live game.
 ## 11. Architecture
 
 ```
-SettingsUi        tokens, type, shapes, RowButton, glyphs, styleTree, tags
+Theme             color tokens, feature hues, type and dialog styling
+SettingsUi        shapes, RowButton, notes, headings, styleTree, tags
+Hue, IconTile, RailIconPaths, Toggle, Hint   feature colors, icon tiles, icon data, pill, explanations
+FeatureIcons      which icon and hue stands for which feature (pure Java, host-JVM tested)
+SettingRows       gives settings rows their icon, explanation and pill
+TaskForm          the shared look of the task dialogs
+RunningTasks, TaskProgress, LiveCard   what runs now, its progress, and its card
 SettingsSearch    pure-Java catalogue, normalization, ranking (host-JVM tested)
 SettingsPanel     shell (header, search, telemetry), home groups, category pages,
                   search index/results/jump, guarded refresh
 Pad               overlays, launcher, joystick, quick menu hosting
-QuickMenu         compact floating menu, themed from SettingsUi
+QuickMenu         the bottom dock
 FeedTheme         feed/dialog palette — delegates every color and size to SettingsUi
 MapTheme          map chrome and nested dialogs — delegates to SettingsUi
 PreviewActivity   standalone preview of the control surface
 ```
 
-- `SettingsUi` is the single source of truth. A theme switch calls `styleTree` once per open dialog
+- `Theme` is the single source of truth. A theme switch calls `styleTree` once per open dialog
   and `applyTheme` on persistent components; nothing styles per frame.
 - `MapTheme` and `FeedTheme` keep their historical method names so thousands of call sites stay
   untouched, but their bodies are now thin delegations. This is how the whole app changed palette

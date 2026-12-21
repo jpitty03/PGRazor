@@ -27,11 +27,11 @@ import java.util.List;
  * The Nearby overlay: the nearest items that pass the Nearby filters, as tiles (icon over a short line) in a
  * slim box over the game. Dragging the bottom-right grip resizes the box and the grid follows live: a narrow
  * box is a column, a short one a strip, and the icons grow with the tiles. Drag anywhere else to move it; a
- * tap walks or teleports there (a long press shows the details); ⚙ opens the Nearby screen. While it shows it keeps Nearby running (the native reader and the enabled feeds); hidden,
+ * tap walks or teleports there (a long press shows the details); the corner button opens the Nearby screen. While it shows it keeps Nearby running (the native reader and the enabled feeds); hidden,
  * it stops asking, and everything lapses within a few seconds.
  */
 final class NearbyOverlay extends LinearLayout {
-    // Layout, in dp. The ⚙ sits over the top-right item (COG square), so no header or cog column takes space.
+    // Layout, in dp. The settings button sits over the top-right item (COG square), so no header or cog column takes space.
     // Tiles grow with the box up to TILE_MAX_H tall (then another row).
     private static final int PAD = 4, COG = 20, TILE_W = 40, TILE_H = 38, TILE_MAX_H = 110, GRIP = 30, MAX_CELLS = 40;
     /** The default: a slim column of eight down the left side (the layout the user settled on). */
@@ -43,7 +43,7 @@ final class NearbyOverlay extends LinearLayout {
     private final List<AlertDialog> children = new ArrayList<>();
     private final LinearLayout list;
     private final FrameLayout body;
-    private final TextView cog;
+    private final View cog;
     private final GradientDrawable cogBackground = new GradientDrawable();
     private final GradientDrawable background = new GradientDrawable();
     private final Paint gripPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -67,14 +67,14 @@ final class NearbyOverlay extends LinearLayout {
         background.setCornerRadius(dp(10));
         setBackground(background);
         gripPaint.setStyle(Paint.Style.STROKE); gripPaint.setStrokeWidth(dp(1.5f)); gripPaint.setStrokeCap(Paint.Cap.ROUND);
-        cog = new TextView(activity); cog.setText("⚙"); cog.setTextSize(11); cog.setGravity(Gravity.CENTER);
-        cog.setIncludeFontPadding(false);
+        cog = new View(activity);
         cog.setContentDescription("Configure Nearby");
         cog.setOnClickListener(v -> NearbyDialog.show(activity));
         cogBackground.setShape(GradientDrawable.OVAL);
         cog.setBackground(cogBackground);
+        cog.setForeground(new android.graphics.drawable.InsetDrawable(new IconTile(activity, "sliders", Hue.EXPLORE, COG).bare(), dp(3)));
         list = new LinearLayout(activity); list.setOrientation(VERTICAL);
-        // The items fill the box; the ⚙ is drawn over the top-right one (and takes taps there first).
+        // The items fill the box; the settings button is drawn over the top-right one (and takes taps there first).
         body = new FrameLayout(activity);
         body.addView(list, new FrameLayout.LayoutParams(-1, -1));
         body.addView(cog, new FrameLayout.LayoutParams(dp(COG), dp(COG), Gravity.TOP | Gravity.END));
@@ -143,8 +143,7 @@ final class NearbyOverlay extends LinearLayout {
         alpha = a;
         int surface = Theme.surface();
         background.setColor(Color.argb(Math.round(a * 2.55f), Color.red(surface), Color.green(surface), Color.blue(surface)));
-        // The ⚙ keeps a small disc of its own so it reads over the sprite beneath it.
-        cog.setTextColor(Theme.ink());
+        // The settings button keeps a small disc of its own so it reads over the sprite beneath it.
         cogBackground.setColor(Color.argb(Math.round(Math.max(a, 60) * 2.55f), Color.red(surface), Color.green(surface), Color.blue(surface)));
         gripPaint.setColor(Theme.ink()); gripPaint.setAlpha(150);
         renderedKeys = "";  // cells pick up the shadow on rebuild

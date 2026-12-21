@@ -10,7 +10,7 @@ import android.view.View;
 import java.lang.ref.WeakReference;
 
 /**
- * Area catch (Catch & Collect > Auto throw). The native side (area_catch.inc) catches every Pokémon around a
+ * Area catch (Catch > Auto throw). The native side (area_catch.inc) catches every Pokémon around a
  * tapped one; this class only shows the area: a ring that grows out from it and fades, drawn from the
  * "area-ring" event ("cx,cy;x,y;...", 0..1 of the screen, y down, the centre first, then the ring as the
  * map camera sees it).

@@ -181,7 +181,7 @@ final class NearbyDialog {
             feeds.setOverlay(on);
             highlight();
             if (on) android.widget.Toast.makeText(activity, "Shows the nearest items with these filters. Drag it to move it, "
-                + "drag its bottom-right corner to resize it; ⚙ opens this screen. Long-press On to reset its size.", android.widget.Toast.LENGTH_LONG).show();
+                + "drag its bottom-right corner to resize it; the round button opens this screen. Long-press On to reset its size.", android.widget.Toast.LENGTH_LONG).show();
         }
 
         private boolean resetOverlaySize() {

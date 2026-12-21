@@ -99,7 +99,7 @@ public final class ResearchSettings {
 
         CheckBox doTasks = new CheckBox(ui); doTasks.setText(NewFeatures.label("Complete tasks automatically"));
         doTasks.setChecked(preferences.tasks()); body.addView(doTasks);
-        LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
+        LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad * 3 / 2, 0, 0, 0);
         CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (buddy or wild)");
         taskSnapshot.setChecked(preferences.taskSnapshot()); kinds.addView(taskSnapshot);
         CheckBox taskThrow = new CheckBox(ui); taskThrow.setText("Throws (Autopilot rating, curveball)");
@@ -112,7 +112,7 @@ public final class ResearchSettings {
         evolveHelp.setText("For tasks that accept any Pok\u00e9mon. Uses one new catch eligible for Auto Transfer and spends up to 25 candy per evolution. Requires Auto Transfer. Keep rules still apply.");
         kinds.addView(evolveHelp);
         body.addView(kinds);
-        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); taskThrow.setEnabled(preferences.tasks()); taskBerry.setEnabled(preferences.tasks()); taskEvolve.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
+        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); taskThrow.setEnabled(preferences.tasks()); taskBerry.setEnabled(preferences.tasks()); taskEvolve.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.75f); };
         kindsState.run();
         claimSpecial.setOnCheckedChangeListener((v, on) -> { preferences.setClaimSpecial(on); Control.saveSettings(); });
         claimTimed.setOnCheckedChangeListener((v, on) -> { preferences.setClaimTimed(on); Control.saveSettings(); });
@@ -140,7 +140,7 @@ public final class ResearchSettings {
         TextView empty = new TextView(ui);
         empty.setText("No field research seen yet. Tasks appear here as the game gives them to you while PGRazor runs.");
         body.addView(empty);
-        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
+        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); list.setTag(TaskForm.OWN); body.addView(list);
         TextView status = new TextView(ui); status.setText(status()); body.addView(status);
 
         Runnable[] fill = new Runnable[1];
@@ -188,7 +188,7 @@ public final class ResearchSettings {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "Research", null); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });

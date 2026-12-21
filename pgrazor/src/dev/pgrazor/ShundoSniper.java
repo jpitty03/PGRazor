@@ -1181,13 +1181,13 @@ public final class ShundoSniper {
         CheckBox liveBox = new CheckBox(ui); liveBox.setText("LivePokeMap (sign-in)");
         CheckBox pogoBox = new CheckBox(ui); pogoBox.setText("PoGoCoordinates (slow)");
         synchronized (LOCK) { feedBox.setChecked(useFeed); liveBox.setChecked(useLive); pogoBox.setChecked(usePogo); }
-        TextView sources = new TextView(ui); sources.setText("Sources"); sources.setPadding(0, pad / 2, 0, 0);
+        TextView sources = new TextView(ui); sources.setText("Sources"); sources.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         body.addView(sources); body.addView(feedBox); body.addView(liveBox); body.addView(pogoBox);
-        android.widget.Button speciesButton = new android.widget.Button(ui); speciesButton.setAllCaps(false);
+        android.widget.Button speciesButton = new SettingsUi.RowButton(ui, null);
         speciesButton.setText(speciesLabel()); body.addView(speciesButton);
         speciesButton.setOnClickListener(v -> SmartCatchSpeciesDialog.show(activity, "Shiny Sniper species", "species", MAX_SPECIES,
             ShundoSniper::speciesList, ShundoSniper::setSpecies, () -> speciesButton.setText(speciesLabel())));
-        android.widget.Button minIvButton = new android.widget.Button(ui); minIvButton.setAllCaps(false);
+        android.widget.Button minIvButton = new SettingsUi.RowButton(ui, null);
         minIvButton.setText(minIvLabel()); body.addView(minIvButton);
         minIvButton.setOnClickListener(v -> {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Min IV")
@@ -1210,7 +1210,7 @@ public final class ShundoSniper {
         TextView walkHelp = new TextView(ui);
         walkHelp.setText("Uses your current speed and skips targets too far away to reach in time. Changes apply to the next target.");
         body.addView(walkHelp);
-        android.widget.Button gapButton = new android.widget.Button(ui); gapButton.setAllCaps(false);
+        android.widget.Button gapButton = new SettingsUi.RowButton(ui, null);
         gapButton.setText(gapLabel()); body.addView(gapButton);
         Runnable travelOptions = () -> {
             boolean walking = walkBox.isChecked();
@@ -1235,8 +1235,8 @@ public final class ShundoSniper {
             choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
-        android.widget.Button liveAreaButton = new android.widget.Button(ui); liveAreaButton.setAllCaps(false);
-        android.widget.Button maxKmButton = new android.widget.Button(ui); maxKmButton.setAllCaps(false);
+        android.widget.Button liveAreaButton = new SettingsUi.RowButton(ui, null);
+        android.widget.Button maxKmButton = new SettingsUi.RowButton(ui, null);
         maxKmButton.setText(maxKmLabel()); body.addView(maxKmButton);
         maxKmButton.setOnClickListener(v -> {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Max distance from start")
@@ -1247,7 +1247,7 @@ public final class ShundoSniper {
             choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
-        android.widget.Button extraButton = new android.widget.Button(ui); extraButton.setAllCaps(false);
+        android.widget.Button extraButton = new SettingsUi.RowButton(ui, null);
         extraButton.setText(extraLabel()); body.addView(extraButton);
         extraButton.setOnClickListener(v -> {
             String[] labels = new String[EXTRA_MINS.length];
@@ -1262,7 +1262,7 @@ public final class ShundoSniper {
             choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();
         });
-        android.widget.Button liveIntervalButton = new android.widget.Button(ui); liveIntervalButton.setAllCaps(false);
+        android.widget.Button liveIntervalButton = new SettingsUi.RowButton(ui, null);
         liveIntervalButton.setText(liveIntervalLabel()); body.addView(liveIntervalButton);
         liveIntervalButton.setOnClickListener(v -> {
             AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("LivePokeMap refresh")
@@ -1310,7 +1310,7 @@ public final class ShundoSniper {
         on.setOnClickListener(v -> {
             boolean start = !enabled;
             if (start && !useFeed && !useLive && !usePogo) { Toast.makeText(activity, "Pick a source first.", Toast.LENGTH_SHORT).show(); return; }
-            setEnabled(activity, start); on.setText(startLabel()); state.setText(statusText());
+            setEnabled(activity, start); on.setText(startLabel()); TaskForm.action(on); state.setText(statusText());
         });
         allBox.setOnCheckedChangeListener((v, checked) -> { setCatchAll(checked); state.setText(statusText()); });
         backgroundBox.setOnCheckedChangeListener((v, checked) -> { setBackgroundsOnly(checked); state.setText(statusText()); });
@@ -1324,11 +1324,11 @@ public final class ShundoSniper {
         pogoBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { usePogo = checked; nextPogo = 0; } Control.saveSettings(); });
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Sniper").setView(scroll).setPositiveButton("Done", null).create();
+        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Sniper").setView(scroll).setPositiveButton("Close", null).create();
         Runnable refresh = new Runnable() {
             public void run() {
                 if (!dialog.isShowing()) return;
-                on.setText(startLabel());
+                if (!startLabel().contentEquals(on.getText())) { on.setText(startLabel()); TaskForm.action(on); }
                 state.setText(statusText());
                 boolean signedIn = SniperAccess.signedIn(activity);
                 access.setText(signedIn ? "" : SniperAccess.status(activity));
@@ -1340,8 +1340,9 @@ public final class ShundoSniper {
         };
         DialogLifecycle.bind(activity, dialog, () -> main.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
-            warning.setTextColor(Theme.warn());
+            Theme.style(body); TaskForm.dress(body, "Shiny Sniper", state, on); Theme.chrome(dialog);
+            warning.setTextColor(Theme.warn()); warning.setPadding(pad * 3 / 4, pad / 2, pad * 3 / 4, pad / 2);
+            warning.setBackground(SettingsUi.rounded(ui, (Theme.warn() & 0x00ffffff) | 0x1f000000, 10));
             Theme.card(dialog);
             main.post(refresh);
         });
