@@ -109,6 +109,7 @@ public final class SettingsBackupRules {
         if(key.equals("buddyEmotionBerry")){require(n==0||n==701||n==703||n==705,"Invalid buddy emotion berry");return;}
         if(key.equals("buddyEmotionReserve")){require(n>=0&&n<=1000,"Invalid buddy emotion reserve");return;}
         if(key.equals("gymAutomationNanabReserve")||key.equals("gymAutomationRazzReserve")){require(n>=0&&n<=1000,"Invalid gym berry reserve");return;}
+        if(key.equals("vgpOptions")){require(n>=0&&n<=15,"Invalid Autopilot options");return;}
         if(key.equals("vgpTimerMinutes")){require(n==0||n==15||n==30||n==60||n==90||n==120||n==180||n==240,"Invalid Autopilot timer");return;}
         if(key.equals("smartCatchBall")||key.equals("smartCatchMaxBall")){require(n>=1&&n<=3,"Invalid smart catch ball");return;}
         if(key.equals("smartCatchHighCp")){require(n>=0&&n<=10000,"Invalid high CP threshold");return;}

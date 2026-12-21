@@ -7,7 +7,40 @@ import java.util.zip.*;
 import org.json.JSONObject;
 
 public final class LogExportTest {
+    // Model an Android provider which accepts every byte but returns an empty file on reopen.
+    private static void rejectEmptyFile(VerifiedExport.Body body) throws Exception {
+        ByteArrayOutputStream accepted=new ByteArrayOutputStream();
+        VerifiedExport.Destination provider=new VerifiedExport.Destination() {
+            public OutputStream openWrite(){return accepted;}
+            public InputStream openRead(){return new ByteArrayInputStream(new byte[0]);}
+            public boolean discard(){return true;}
+        };
+        try {
+            VerifiedExport.save(provider,body);
+            throw new AssertionError("Reported a zero-byte export as saved");
+        } catch(IOException expected) {
+            if(accepted.size()==0 || !expected.getMessage().contains("incomplete"))throw expected;
+        }
+    }
+
     public static void main(String[] args)throws Exception {
+        // Settings backups use a separate JSON schema from settings.json inside a diagnostic ZIP.
+        JSONObject backup=new JSONObject().put("format","PGRazor settings").put("version",1).put("speedKmh",9.3)
+            .put("settings",new JSONObject().put("vgpOptions","15")).put("preferences",new JSONObject());
+        List<String> skipped=new ArrayList<>();
+        File file=File.createTempFile("settings-export-", ".json");
+        try {
+            VerifiedExport.Body settingsBody=out->{
+                try { SettingsBackup.writeBackup(backup,out,skipped); }
+                catch(org.json.JSONException error){throw new IOException(error);}
+            };
+            rejectEmptyFile(settingsBody);
+            VerifiedExport.save(VerifiedExport.local(file),settingsBody);
+            JSONObject saved=new JSONObject(new String(java.nio.file.Files.readAllBytes(file.toPath()),StandardCharsets.UTF_8));
+            SettingsBackupRules.validate(saved);
+            if (!skipped.isEmpty() || !"15".equals(saved.getJSONObject("settings").getString("vgpOptions")))
+                throw new AssertionError("Autopilot options omitted from settings backup");
+        } finally { file.delete(); }
         Properties settings=new Properties();
         settings.setProperty("smartCatchEnabled","true");
         settings.setProperty("escaped","quotes\" and newline\nUnicode \u2603");
@@ -18,6 +51,8 @@ public final class LogExportTest {
         if(!parsed.getJSONObject("settings").getString("escaped").equals(settings.getProperty("escaped")))throw new AssertionError("JSON escaping");
         if(parsed.getDouble("speedKmh")!=9.5)throw new AssertionError("Speed");
         byte[] log=new byte[25000];new Random(42).nextBytes(log);
+        rejectEmptyFile(out->LogExport.bundle(new ByteArrayInputStream(log),"session.txt",json,out));
+        rejectEmptyFile(out->out.write(log));
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
         LogExport.bundle(new ByteArrayInputStream(log),"session.txt",json,bytes);
         try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
