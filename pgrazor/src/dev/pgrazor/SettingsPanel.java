@@ -341,7 +341,7 @@ final class SettingsPanel {
         pageCounts=new int[pages.size()];
         for(int i=0;i<pages.size();i++){
             int n=i==AUTOMATIONS?SettingRows.decorateTasks(activity,pages.get(i),pageIcons.get(i),pageHues.get(i)):SettingRows.decorate(activity,pages.get(i),pageIcons.get(i),pageHues.get(i));
-            if(i==APP)n-=quickMenuChoices.length; // Menu entries are a list to arrange, not settings.
+            if(i==APP)n-=quickMenuChoices.length+RailSettings.COUNT; // Menu entries are a list to arrange, not settings.
             pageCounts[i]=n;heroCounts.get(i).setText(n+(i==AUTOMATIONS?" tasks":" settings"));
         }
     }
@@ -1089,6 +1089,7 @@ final class SettingsPanel {
         concealUsernameValue.setEnabled(Control.concealUsername());  // dependent row: grayed out while the switch is off
         launch(privacy, "Live map sharing", () -> LiveShare.show(activity));
 
+        buildMapButtons(section(page,"grid","Map buttons",false));
         LinearLayout menu = section(page,"grid","Quick menu entries",false);
         caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
         quickMenuList=new RowList();menu.addView(quickMenuList);
@@ -1104,6 +1105,51 @@ final class SettingsPanel {
         arrangeQuickMenuList();
         for(int i=0;i<quickMenuRows.length;i++)quickMenuDrag.grip(quickMenuRows[i],quickMenuGrips.get(i));
         launch(menu,"Reset order",()->{Control.setQuickMenuOrder(null);arrangeQuickMenuList();host.refresh();});
+    }
+
+    private final CheckBox[] railChoices=new CheckBox[RailSettings.COUNT];
+    private final LinearLayout[] railRows=new LinearLayout[RailSettings.COUNT];
+    private RowList railDown,railSide;
+    private DragReorder railDownDrag,railSideDrag;
+    private Switch railNamesSwitch,railMenuSwitch;
+    private void buildMapButtons(LinearLayout owner){
+        caption(owner,"The round buttons next to R. Choose which ones show, and drag the handle to change their order.");
+        railNamesSwitch=switchRow(owner,"Show button names");railNamesSwitch.setChecked(RailSettings.labels());
+        railNamesSwitch.setOnCheckedChangeListener((v,on)->{RailSettings.setLabels(on);host.refresh();});
+        railMenuSwitch=switchRow(owner,"Hide buttons in game menus");railMenuSwitch.setChecked(RailSettings.menuHide());
+        railMenuSwitch.setOnCheckedChangeListener((v,on)->{RailSettings.setMenuHide(on);host.refresh();});
+        owner.addView(SettingsUi.subhead(activity,"Below R",Hue.APP));railDown=new RowList();owner.addView(railDown);
+        owner.addView(SettingsUi.subhead(activity,"Beside R",Hue.APP));railSide=new RowList();owner.addView(railSide);
+        railDownDrag=new DragReorder(railDown,this::saveRailOrder);railSideDrag=new DragReorder(railSide,this::saveRailOrder);
+        for(int i=0;i<RailSettings.COUNT;i++){
+            final int id=i;
+            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+            DragReorder.Grip grip=new DragReorder.Grip(activity,RailSettings.NAMES[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
+            CheckBox box=new CheckBox(activity);box.setText(RailSettings.NAMES[i]);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            box.setChecked(RailSettings.visible(id));railChoices[i]=box;railRows[i]=row;
+            box.setOnClickListener(v->{RailSettings.setVisible(id,box.isChecked());host.refresh();});
+            (id<RailSettings.DOWN?railDownDrag:railSideDrag).grip(row,grip);
+        }
+        arrangeRailLists();
+        launch(owner,"Reset map buttons",()->{RailSettings.reset();refreshMapButtons();host.refresh();});
+        launch(owner,"Show the start guide",()->WelcomeDialog.show(activity,()->{host.applyTheme();host.refresh();}));
+    }
+    private void refreshMapButtons(){
+        for(int i=0;i<railChoices.length;i++)railChoices[i].setChecked(RailSettings.visible(i));
+        railNamesSwitch.setChecked(RailSettings.labels());railMenuSwitch.setChecked(RailSettings.menuHide());
+        if(!railDownDrag.dragging()&&!railSideDrag.dragging())arrangeRailLists();
+    }
+    private void arrangeRailLists(){
+        int down=0,side=0;boolean same=true;int[] order=RailSettings.order();
+        for(int id:order)same&=(id<RailSettings.DOWN?railDown.getChildAt(down++):railSide.getChildAt(side++))==railRows[id];
+        if(same)return;
+        railDown.removeAllViews();railSide.removeAllViews();
+        for(int id:order)(id<RailSettings.DOWN?railDown:railSide).addView(railRows[id]);
+    }
+    private void saveRailOrder(){
+        int[] order=new int[RailSettings.COUNT];int n=0;java.util.List<LinearLayout> rows=java.util.Arrays.asList(railRows);
+        for(RowList list:new RowList[]{railDown,railSide})for(int i=0;i<list.getChildCount();i++)order[n++]=rows.indexOf(list.getChildAt(i));
+        RailSettings.setOrder(order);host.refresh();
     }
 
     /** Lists the quick menu entries in their saved order, unless that is already shown. */
@@ -1661,6 +1707,7 @@ final class SettingsPanel {
     private void refreshLocationOptions() {
         for(int i=0;i<quickMenuChoices.length;i++)quickMenuChoices[i].setChecked(Control.quickMenuVisible(1<<i));
         if(!quickMenuDrag.dragging())arrangeQuickMenuList();
+        refreshMapButtons();
         if(joystickRadiusSlider!=null&&!joystickRadiusDragging){
             int progress=displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN;
             if(joystickRadiusSlider.getProgress()!=progress)joystickRadiusSlider.setProgress(progress);

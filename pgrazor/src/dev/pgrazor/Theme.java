@@ -163,6 +163,8 @@ public final class Theme {
         static final int RUN_RING_DP = 3, LINK_RING_DP = 2;
         /** Speed tag under the Speed button. */
         static final float TAG_SP = 9f;
+        /** Names beside the buttons. */
+        static final float NAME_SP = 11f;
         /** Menu header title and description, row label and hint. */
         static final float MENU_TITLE_SP = 15f, MENU_DESC_SP = 11f, ROW_LABEL_SP = 13f, ROW_HINT_SP = 11f;
         /** Rail button fill when off: the surface colour at this alpha, so the map shows through a little. */
@@ -496,7 +498,9 @@ public final class Theme {
      * Makes an AlertDialog fill the screen on the page backdrop, while padding its title, content and
      * action buttons clear of the status/navigation bars, display cutout and IME so nothing is clipped.
      */
-    static void fullScreen(AlertDialog dialog) {
+    static void fullScreen(AlertDialog dialog) { fullScreen(dialog, 12); }
+    /** {@code gapDp} keeps the bottom pills off the screen edge; 0 for content that reaches it. */
+    static void fullScreen(AlertDialog dialog, int gapDp) {
         Window w = dialog.getWindow();
         if (w == null) return;
         w.setBackgroundDrawable(pageBackground(dialog.getContext()));
@@ -506,7 +510,7 @@ public final class Theme {
         stretchContent(dialog, w);
         w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         final View decor = w.getDecorView();
-        final int gap = dp(dialog.getContext(), 12);  // keeps the bottom pills off the screen edge
+        final int gap = dp(dialog.getContext(), gapDp);
         decor.setOnApplyWindowInsetsListener((v, insets) -> {
             applyInsets(v, insets);
             v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), v.getPaddingBottom() + gap);
