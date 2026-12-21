@@ -49,7 +49,7 @@ public final class EzDailiesDialog {
         CheckBox[] boxes = new CheckBox[steps.length];
         TextView[] lines = new TextView[steps.length];
         int saved = EzDailies.steps();
-        CheckBox cycle = new CheckBox(ui); Button tag = new SettingsUi.RowButton(ui, null);
+        CheckBox cycle = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new SettingsUi.RowButton(ui, null);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
@@ -66,12 +66,22 @@ public final class EzDailiesDialog {
                 tag.setOnClickListener(v -> editTag(activity, tag));
                 body.addView(tag, new LinearLayout.LayoutParams(indent));
             }
+            if (step == EzDailies.Step.INCENSE) {
+                // Off: pause for a manual catch, then resume the remaining walk.
+                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                indent.leftMargin = Theme.dp(ui, 24);
+                bird.setText("Auto-catch Galarian birds"); bird.setChecked(Control.incenseBirdAuto());
+                bird.setOnCheckedChangeListener((b, on) -> Control.setIncenseBirdAuto(on));
+                body.addView(bird, indent);
+            }
         }
 
         TextView status = new TextView(ui); status.setPadding(0, Theme.dp(ui, 8), 0, 0); body.addView(status);
         final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.DAILIES);
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
+        // Clears only PGRazor's local record of today's dailies; distinct from Stop, and never the game.
+        Button reset = new Button(ui); reset.setAllCaps(false); reset.setText("Reset today's record"); body.addView(reset);
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("EZ Button Dailies").setView(scroll)
@@ -86,7 +96,9 @@ public final class EzDailiesDialog {
                 lines[step.ordinal()].setText(result.isEmpty() ? ABOUT[step.ordinal()] : result);
             }
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
+            SettingsUi.enabled(bird, !busy);
             start.setEnabled(!busy); stop.setEnabled(busy);
+            reset.setEnabled(!busy && EzDailies.canResetProgress());
             status.setText(multi.status(EzDailies.status()));
         };
         Runnable refresh = new Runnable() {
@@ -104,6 +116,7 @@ public final class EzDailiesDialog {
             update.run();
         });
         stop.setOnClickListener(v -> { multi.stop(EzDailies::stop); update.run(); });
+        reset.setOnClickListener(v -> confirmReset(activity, update));
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); TaskForm.dress(body, "EZ Button Dailies", status, start, stop); Theme.chrome(dialog);
@@ -111,6 +124,19 @@ public final class EzDailiesDialog {
             handler.post(refresh);
         });
         dialog.show();
+    }
+
+    /** Confirms a local-only reset, making clear it does not touch the game's own daily state. */
+    private static void confirmReset(Activity activity, Runnable update) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        Context ui = Theme.wrap(activity);
+        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Reset today's record")
+            .setMessage("Clear today's progress for this account in PGRazor? You can run the tasks again. Daily limits and rewards in the game stay the same.")
+            .setPositiveButton("Reset", (x, w) -> { EzDailies.resetProgress(); update.run(); })
+            .setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(activity, d, null);
+        d.setOnShowListener(x -> { Theme.chrome(d); Theme.card(d); });
+        d.show();
     }
 
     /** Asks for the buddy tag; a refused one keeps the dialog open and says why. */

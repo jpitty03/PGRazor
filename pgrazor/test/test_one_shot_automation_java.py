@@ -30,13 +30,16 @@ STUBS = {
 // Boundary shell: only flat JSON objects containing unescaped string pairs.
 public class JSONObject {
  private final java.util.Map<String,String> values=new java.util.HashMap<>();
+ private final String raw;
  public JSONObject(String text){
   if(!text.startsWith("{")||!text.endsWith("}"))throw new IllegalArgumentException("object");
+  raw=text;
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"([^\"]*)\"\\s*:\\s*\"([^\"]*)\"").matcher(text);
   while(m.find())values.put(m.group(1),m.group(2));
  }
  public long optLong(String key,long fallback){try{return Long.parseLong(values.get(key));}catch(Exception e){return fallback;}}
  public String optString(String key){return optString(key,"");}
+ public boolean optBoolean(String key){return java.util.regex.Pattern.compile("\""+key+"\"\s*:\s*true").matcher(raw).find();}
  public String optString(String key,String fallback){return values.getOrDefault(key,fallback);}
 }''',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public class BatchEvolutionSettings {public static boolean active;public static boolean enabled(){return active;}}',
@@ -50,6 +53,10 @@ public class Control {
  public static boolean ready=true,gameRoute,planning,vgp=true;
  public static int saves,walks;
  public static boolean automationReady(){return ready;}
+ public static boolean catchScreen,mapShown=true,covered;
+ public static boolean catchScreenVisible(){return catchScreen;}
+ public static boolean vgpMapVisible(){return mapShown;}
+ public static boolean incenseMapReady(){return mapShown&&!covered;}
  public static boolean desiredEnabled(){return true;}
  public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
  public static boolean giftsAllowed(){return ready;}
@@ -64,6 +71,9 @@ public class Control {
  public static int settingsSaves;
  public static void saveSettings(){settingsSaves++;}
  public static void setVgpEnabled(boolean value){vgp=value;}
+ public static boolean vgpEnabled(){return vgp;}
+ public static boolean birdAuto;
+ public static boolean incenseBirdAuto(){return birdAuto;}
  public static android.app.Activity accountActivity(){return new android.app.Activity();}
  public static boolean overlaysHidden(){return false;}
 }''',

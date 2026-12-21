@@ -385,6 +385,8 @@ public final class MultiAccount {
                 }
                 case "active": {
                     if (automationRunning(kind)) return;
+                    // A stopped walk can still have an open bird encounter. Don't restart the game over it.
+                    if (kind == Kind.DAILIES && OneShotAutomation.birdPending()) { message = AccountSwitcher.trainer(cur) + ": Galarian bird. Catch it to continue."; return; }
                     String result = automationStatus(kind);
                     // A reset or restart loses the controller's last result. Never replay a pass or
                     // treat this as completion. Other automations retain their stop-on-reset policy.
@@ -492,7 +494,8 @@ public final class MultiAccount {
             case GYM: { AutoGymPreferences v = new AutoGymPreferences(); v.read(p); AutoGym.start(v, false); break; }
             case ROCKET: { AutoRocketPreferences v = new AutoRocketPreferences(); v.read(p); AutoRocket.start(v, false); break; }
             case MAX: { AutoMaxPreferences v = new AutoMaxPreferences(); v.read(p); AutoMax.start(v, false); break; }
-            default: EzDailies.start(Integer.parseInt(p.getProperty("steps", "0"))); break;
+            default: EzDailies.start(Integer.parseInt(p.getProperty("steps", "0")),
+                Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false"))); break;
         }
     }
 
@@ -506,8 +509,13 @@ public final class MultiAccount {
         }
     }
 
-    /** EZ Dailies' settings for a run: the ticked steps. */
-    public static Properties dailies(int mask) { Properties p = new Properties(); p.setProperty("steps", Integer.toString(mask)); return p; }
+    /** Carry the walk choice across restarts without changing another profile's preferences. */
+    public static Properties dailies(int mask) {
+        Properties p = new Properties();
+        p.setProperty("steps", Integer.toString(mask));
+        p.setProperty("incenseBirdAuto", Boolean.toString(Control.incenseBirdAuto()));
+        return p;
+    }
 
     static String write(Properties p) {
         StringWriter w = new StringWriter();

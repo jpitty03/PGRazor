@@ -361,6 +361,8 @@ int main(){
   assert(!kind.step);
   assert((std::string(kind.ns)=="Niantic.Holoholo.UI.News"&&std::string(kind.name)=="NewsStartupEntryGuiController")||
          (std::string(kind.ns).empty()&&std::string(kind.name)=="NewChallengeModal")||
+         (std::string(kind.ns)=="Items.PlayerBuffs.Incense"&&std::string(kind.name)=="DailyIncenseRecapGuiController"&&
+          std::string(kind.event)=="daily-incense-recap")||
          (std::string(kind.ns).empty()&&std::string(kind.name)=="LargePlayerWarningModal"&&
           std::string(kind.event)=="raid-courtesy"));
   wire_gym();
@@ -380,8 +382,8 @@ int main(){
   top_prompt=nullptr;prompt.state=0;tick(false);
   assert(!pending_popup_count&&prompt.taps==1);kind.klass=nullptr;cleared();
  }
- assert(prompts==3);enabled.store(true);
- std::puts("PASS automation prompts: startup news, weekly challenge and raid courtesy, late activation, one dismissal, manual screens preserved");
+ assert(prompts==4);enabled.store(true);
+ std::puts("PASS automation prompts: startup news, weekly challenge, daily incense recap and raid courtesy, late activation, one dismissal, manual screens preserved");
  // Either setting enables hatch cleanup, never a blanket inventory dismiss.
  assert(parse_policy("K1|1",4).cutscenes&&parse_policy("K1|1",4).inventory);
  assert(!parse_policy("K2|0|1",6).cutscenes&&parse_policy("K2|0|1",6).inventory);
