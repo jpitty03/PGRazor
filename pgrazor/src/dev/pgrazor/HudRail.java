@@ -1,5 +1,8 @@
 package dev.pgrazor;
 
+import android.animation.Animator;
+import android.animation.AnimatorListenerAdapter;
+import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.res.ColorStateList;
 import android.graphics.Canvas;
@@ -13,6 +16,8 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.animation.AccelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -21,10 +26,10 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * A vertical rail of round buttons on the map. Tap runs the button's main action; a long press opens a
- * small menu of related options beside it. The left rail holds one-tap shortcuts, the right rail the
- * auto modes. State is read from suppliers on every {@link #refresh(boolean)}, so the rail never keeps
- * its own copy of a setting.
+ * A rail of round buttons mounted to the R button: one goes down from it, the other goes to its side. Tap
+ * runs the button's main action; a long press opens a small menu of related options. The rail follows R
+ * when it is dragged ({@link #place}), and slides out of R or back into it. State is read from suppliers
+ * on every {@link #refresh}, so the rail never keeps its own copy of a setting.
  */
 final class HudRail {
     interface Flag { boolean get(); }
@@ -64,9 +69,9 @@ final class HudRail {
     }
 
     private final Activity activity;
-    private final boolean leftSide;
+    private final boolean vertical;
     private final Runnable changed;
-    private final LinearLayout column;
+    private final Deck deck;
     private final List<Item> items = new ArrayList<>();
     private final List<FrameLayout> buttons = new ArrayList<>();
     private final List<RailIcon> icons = new ArrayList<>();
@@ -76,27 +81,36 @@ final class HudRail {
     private final LinearLayout card;
     private final ScrollView viewport;
     private int menuFor = -1;
+    // The menu on screen: its rows are updated in place, because a rebuilt row loses the touch on it.
+    private final List<RowView> rowViews = new ArrayList<>();
+    private String menuShape = "";
+    private TextView menuTitle, menuDesc;
+    // Placement: the direction the rail grows from R, its scale, and the distance from R's centre to its edge.
+    private boolean forward = true, shown;
+    private float anchorHalf;
+    // Runs as long as the buttons move: redraws the line behind them and hides the rail after folding.
+    private ValueAnimator spine;
 
     /**
      * @param overlays the map overlay layer the rail is added to
      * @param menuParent the full-screen parent the menu is added to (above the overlays)
+     * @param vertical true for the rail under or above R, false for the one at its side
      * @param changed called after any tap that may change state, so the host can refresh
      */
-    HudRail(Activity activity, FrameLayout overlays, ViewGroup menuParent, boolean leftSide, List<Item> list, Runnable changed) {
-        this.activity = activity; this.leftSide = leftSide; this.changed = changed;
+    HudRail(Activity activity, FrameLayout overlays, ViewGroup menuParent, boolean vertical, List<Item> list, Runnable changed) {
+        this.activity = activity; this.vertical = vertical; this.changed = changed;
         items.addAll(list); looks = new int[list.size()];
         java.util.Arrays.fill(looks, -1);
-        column = new LinearLayout(activity); column.setOrientation(LinearLayout.VERTICAL);
-        column.setClipChildren(false); column.setClipToPadding(false);
-        column.setContentDescription(leftSide ? "Shortcuts" : "Auto modes");
+        deck = new Deck();
+        deck.setContentDescription(vertical ? "Shortcuts" : "Auto modes");
         int size = dp(Theme.Rail.BUTTON_DP);
         for (int i = 0; i < items.size(); i++) {
             final int index = i;
             Item item = items.get(i);
             FrameLayout b = new FrameLayout(activity);
             b.setClickable(true); b.setFocusable(true); b.setClipChildren(false);
-            b.setOnClickListener(v -> { closeMenu(); item.tap.run(); changed.run(); });
-            b.setOnLongClickListener(v -> { v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); openMenu(index); return true; });
+            b.setOnClickListener(v -> { if (!shown) return; closeMenu(); item.tap.run(); changed.run(); });
+            b.setOnLongClickListener(v -> { if (!shown) return true; v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); openMenu(index); return true; });
             RailIcon icon = new RailIcon(activity, item.icon, Theme.ink());
             int is = dp(Theme.Rail.ICON_DP);
             b.addView(icon, new FrameLayout.LayoutParams(is, is, Gravity.CENTER));
@@ -106,15 +120,13 @@ final class HudRail {
             FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             tl.bottomMargin = -dp(6);
             b.addView(tag, tl);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(size, size);
-            if (i > 0) lp.topMargin = dp(Theme.Rail.GAP_DP);
-            column.addView(b, lp);
+            deck.addView(b, new FrameLayout.LayoutParams(size, size));
             buttons.add(b); icons.add(icon); tags.add(tag);
         }
-        FrameLayout.LayoutParams cl = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | (leftSide ? Gravity.LEFT : Gravity.RIGHT));
-        cl.topMargin = dp(leftSide ? Theme.Rail.LEFT_TOP_DP : Theme.Rail.RIGHT_TOP_DP);
-        if (leftSide) cl.leftMargin = dp(Theme.Rail.EDGE_DP); else cl.rightMargin = dp(Theme.Rail.EDGE_DP);
-        overlays.addView(column, cl);
+        int length = Math.round(length());
+        overlays.addView(deck, new FrameLayout.LayoutParams(vertical ? size : length, vertical ? length : size, Gravity.TOP | Gravity.LEFT));
+        deck.setPivotX(0); deck.setPivotY(0); deck.setVisibility(View.GONE);
+        arrange();
 
         menuRoot = new FrameLayout(activity);
         View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> closeMenu());
@@ -128,21 +140,95 @@ final class HudRail {
         menuParent.addView(menuRoot, new FrameLayout.LayoutParams(-1, -1));
     }
 
-    View view() { return column; }
     boolean menuShowing() { return menuRoot.getVisibility() == View.VISIBLE; }
 
-    /** Scales the rail from its screen edge, like the other overlays follow the UI scale setting. */
-    void applyScale(float scale) {
-        column.setPivotY(0);
-        column.setPivotX(leftSide ? 0 : column.getWidth());
-        column.setScaleX(scale); column.setScaleY(scale);
-        viewport.setPivotX(0); viewport.setPivotY(0); viewport.setScaleX(scale); viewport.setScaleY(scale);
+    /** Length of the rail with its gap to R, before scaling. */
+    float length() { return RailLayout.length(items.size(), dp(Theme.Rail.BUTTON_DP), dp(Theme.Rail.GAP_DP)); }
+
+    /** The menu follows the UI scale setting; the rail gets its scale from {@link #place}. */
+    void applyScale(float scale) { viewport.setPivotX(0); viewport.setPivotY(0); viewport.setScaleX(scale); viewport.setScaleY(scale); }
+
+    /**
+     * Mounts the rail to R. Cheap when nothing changed, so the host can call it on every tick and drag step.
+     * @param x,y,extent the place and size of R on the overlay layer
+     */
+    void place(Rect safe, float x, float y, float extent, float scale) {
+        float start = vertical ? y : x;
+        boolean ahead = RailLayout.forward(start, start + extent, vertical ? safe.top : safe.left, vertical ? safe.bottom : safe.right, length() * scale);
+        float half = extent / 2 / scale;
+        if (ahead != forward || half != anchorHalf) {
+            boolean turned = ahead != forward;
+            forward = ahead; anchorHalf = half;
+            if (turned) arrange();
+        }
+        if (deck.getScaleX() != scale) { deck.setScaleX(scale); deck.setScaleY(scale); }
+        float across = (extent - dp(Theme.Rail.BUTTON_DP) * scale) / 2;
+        float along = forward ? start + extent : start - length() * scale;
+        float dx = vertical ? x + across : along, dy = vertical ? along : y + across;
+        if (deck.getTranslationX() != dx) deck.setTranslationX(dx);
+        if (deck.getTranslationY() != dy) deck.setTranslationY(dy);
     }
 
-    /** Shows or hides the rail and redraws only the buttons whose state changed. */
-    void refresh(boolean visible) {
-        int vis = visible ? View.VISIBLE : View.GONE;
-        if (column.getVisibility() != vis) column.setVisibility(vis);
+    /** Puts each button at its place; the first one is always next to R. */
+    private void arrange() {
+        for (int i = 0; i < buttons.size(); i++) {
+            FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) buttons.get(i).getLayoutParams();
+            int at = Math.round(RailLayout.offset(i, buttons.size(), dp(Theme.Rail.BUTTON_DP), dp(Theme.Rail.GAP_DP), forward));
+            if (vertical) lp.topMargin = at; else lp.leftMargin = at;
+            buttons.get(i).setLayoutParams(lp);
+        }
+        deck.invalidate();
+    }
+
+    /** How far button {@code i} moves to sit behind R. */
+    private float folded(int i) {
+        float size = dp(Theme.Rail.BUTTON_DP), gap = dp(Theme.Rail.GAP_DP);
+        float distance = gap + i * (size + gap) + size / 2 + anchorHalf;
+        return forward ? -distance : distance;
+    }
+
+    /** Opens or folds the rail. Buttons leave R one after another and go back in the reverse order. */
+    private void show(boolean visible, boolean animate) {
+        shown = visible;
+        if (spine != null) { spine.removeAllListeners(); spine.cancel(); spine = null; }
+        boolean fresh = deck.getVisibility() != View.VISIBLE;
+        if (!visible && fresh) animate = false;
+        for (int i = 0; i < buttons.size(); i++) {
+            View b = buttons.get(i);
+            b.animate().cancel();
+            if (!animate || (visible && fresh)) pose(b, i, visible && !animate);
+            if (!animate) continue;
+            float move = visible ? 0 : folded(i), scale = visible ? 1 : Theme.Rail.FOLD_SCALE;
+            b.animate().translationX(vertical ? 0 : move).translationY(vertical ? move : 0).scaleX(scale).scaleY(scale).alpha(visible ? 1 : 0)
+                .setStartDelay((long) (visible ? i : buttons.size() - 1 - i) * (visible ? Theme.Rail.OPEN_STEP_MS : Theme.Rail.FOLD_STEP_MS))
+                .setDuration(visible ? Theme.Rail.OPEN_MS : Theme.Rail.FOLD_MS)
+                .setInterpolator(visible ? new OvershootInterpolator(1.1f) : new AccelerateInterpolator(1.2f)).start();
+        }
+        if (visible) deck.setVisibility(View.VISIBLE);
+        if (!animate) { deck.invalidate(); if (!visible) deck.setVisibility(View.GONE); return; }
+        int steps = Math.max(0, buttons.size() - 1);
+        spine = ValueAnimator.ofFloat(0, 1);
+        spine.setDuration(visible ? Theme.Rail.OPEN_MS + steps * Theme.Rail.OPEN_STEP_MS : Theme.Rail.FOLD_MS + steps * Theme.Rail.FOLD_STEP_MS);
+        spine.addUpdateListener(a -> deck.invalidate());
+        spine.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator a) { spine = null; deck.invalidate(); if (!shown) deck.setVisibility(View.GONE); }
+        });
+        spine.start();
+    }
+
+    /** Puts a button in its open or folded state at once. */
+    private void pose(View b, int i, boolean out) {
+        float move = out ? 0 : folded(i), scale = out ? 1 : Theme.Rail.FOLD_SCALE;
+        b.setTranslationX(vertical ? 0 : move); b.setTranslationY(vertical ? move : 0);
+        b.setScaleX(scale); b.setScaleY(scale); b.setAlpha(out ? 1 : 0);
+    }
+
+    /**
+     * Shows or hides the rail and redraws only the buttons whose state changed.
+     * @param animate true for a tap on R; other changes (a panel opens) are instant
+     */
+    void refresh(boolean visible, boolean animate) {
+        if (visible != shown) show(visible, animate);
         if (!visible) { closeMenu(); return; }
         boolean dark = Theme.dark();
         for (int i = 0; i < items.size(); i++) {
@@ -182,58 +268,93 @@ final class HudRail {
     }
 
     private void openMenu(int index) {
-        menuFor = index;
+        menuFor = index; menuShape = "";
         fillMenu();
+        menuRoot.animate().cancel(); menuRoot.setAlpha(0);
         menuRoot.setVisibility(View.VISIBLE); menuRoot.bringToFront();
-        card.post(this::positionMenu);
+        card.post(() -> { positionMenu(); menuRoot.animate().alpha(1).setDuration(Theme.Rail.MENU_FADE_MS).start(); });
     }
 
-    void closeMenu() { menuFor = -1; if (menuRoot.getVisibility() != View.GONE) menuRoot.setVisibility(View.GONE); }
+    void closeMenu() { menuFor = -1; if (menuRoot.getVisibility() != View.GONE) { menuRoot.animate().cancel(); menuRoot.setVisibility(View.GONE); } }
 
+    /**
+     * Brings the open menu up to date. This runs on every host tick (100 ms), so the rows stay and only their
+     * text and switches change: a tap needs its row to live from finger down to finger up.
+     */
     private void fillMenu() {
         if (menuFor < 0) return;
         Item item = items.get(menuFor);
         Menu m = item.menu.get();
-        card.removeAllViews();
+        StringBuilder shape = new StringBuilder().append(menuFor).append(Theme.dark()).append(m.icon);
+        for (Row row : m.rows) shape.append('|').append(row.icon).append(row.on != null).append(row.hint == null || row.hint.isEmpty());
+        if (!shape.toString().equals(menuShape)) { menuShape = shape.toString(); buildMenu(item, m); }
+        boolean moved = set(menuTitle, m.title) | set(menuDesc, m.desc);
+        for (int i = 0; i < m.rows.size(); i++) moved |= rowViews.get(i).show(m.rows.get(i));
+        if (moved && menuShowing()) card.post(this::positionMenu);
+    }
+
+    private void buildMenu(Item item, Menu m) {
+        card.removeAllViews(); rowViews.clear();
         card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_SHEET, Theme.border()));
         LinearLayout head = new LinearLayout(activity); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
         head.setPadding(dp(4), 0, dp(4), dp(8));
         head.addView(IconTile.view(activity, new IconTile(activity, m.icon, item.hue, 36).round().solid()), new LinearLayout.LayoutParams(dp(36), dp(36)));
         LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(10), 0, 0, 0);
-        TextView title = new TextView(activity); title.setText(m.title); title.setTextSize(Theme.Rail.MENU_TITLE_SP); title.setTypeface(Theme.medium()); title.setTextColor(Theme.ink());
-        TextView desc = new TextView(activity); desc.setText(m.desc); desc.setTextSize(Theme.Rail.MENU_DESC_SP); desc.setTextColor(Theme.muted());
-        words.addView(title); words.addView(desc);
+        menuTitle = new TextView(activity); menuTitle.setTextSize(Theme.Rail.MENU_TITLE_SP); menuTitle.setTypeface(Theme.medium()); menuTitle.setTextColor(Theme.ink());
+        menuDesc = new TextView(activity); menuDesc.setTextSize(Theme.Rail.MENU_DESC_SP); menuDesc.setTextColor(Theme.muted());
+        words.addView(menuTitle); words.addView(menuDesc);
         head.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
         card.addView(head);
         View rule = new View(activity); rule.setBackgroundColor(Theme.border());
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, Math.max(1, dp(1))); rl.bottomMargin = dp(4);
         card.addView(rule, rl);
-        for (Row row : m.rows) card.addView(row(row, item.hue));
+        for (Row row : m.rows) { RowView v = new RowView(row, item.hue); rowViews.add(v); card.addView(v.view); }
     }
 
-    private View row(Row row, Hue hue) {
-        LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setMinimumHeight(dp(Theme.Rail.MENU_ROW_DP)); r.setPadding(dp(6), dp(6), dp(6), dp(6));
-        r.setClickable(true); r.setFocusable(true);
-        r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, Theme.RADIUS_FIELD)));
-        r.addView(IconTile.view(activity, new IconTile(activity, row.icon, hue, Theme.Rail.ROW_ICON_BOX_DP)), new LinearLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_BOX_DP), dp(Theme.Rail.ROW_ICON_BOX_DP)));
-        LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(10), 0, dp(8), 0);
-        TextView label = new TextView(activity); label.setText(row.label); label.setTextSize(Theme.Rail.ROW_LABEL_SP); label.setTextColor(Theme.ink()); label.setTypeface(Theme.medium());
-        TextView hint = new TextView(activity); hint.setText(row.hint); hint.setTextSize(Theme.Rail.ROW_HINT_SP); hint.setTextColor(Theme.muted());
-        hint.setMaxLines(2); hint.setEllipsize(TextUtils.TruncateAt.END);
-        words.addView(label); if (row.hint != null && !row.hint.isEmpty()) words.addView(hint);
-        r.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (row.on != null) {
-            boolean on = row.on.get();
-            r.addView(new MiniSwitch(on), new LinearLayout.LayoutParams(dp(Toggle.WIDTH_DP), dp(Toggle.HEIGHT_DP)));
-            r.setContentDescription(row.label + ", " + (on ? "on" : "off") + ". " + row.hint);
-            r.setOnClickListener(v -> { row.run.run(); changed.run(); fillMenu(); });
-        } else {
-            r.addView(new RailIcon(activity, "chev", Theme.faint()), new LinearLayout.LayoutParams(dp(16), dp(16)));
-            r.setContentDescription(row.label + ". " + row.hint);
-            r.setOnClickListener(v -> { closeMenu(); row.run.run(); changed.run(); });
+    private static boolean set(TextView v, String text) {
+        String t = text == null ? "" : text;
+        if (t.contentEquals(v.getText())) return false;
+        v.setText(t); return true;
+    }
+
+    /** One menu row on screen. It runs the newest {@link Row} it was given. */
+    private final class RowView {
+        final LinearLayout view;
+        private final TextView label, hint;
+        private final MiniSwitch toggle;
+        private Row row;
+        RowView(Row first, Hue hue) {
+            row = first;
+            view = new LinearLayout(activity); view.setOrientation(LinearLayout.HORIZONTAL); view.setGravity(Gravity.CENTER_VERTICAL);
+            view.setMinimumHeight(dp(Theme.Rail.MENU_ROW_DP)); view.setPadding(dp(6), dp(6), dp(6), dp(6));
+            view.setClickable(true); view.setFocusable(true);
+            view.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, Theme.RADIUS_FIELD)));
+            view.addView(IconTile.view(activity, new IconTile(activity, first.icon, hue, Theme.Rail.ROW_ICON_BOX_DP)), new LinearLayout.LayoutParams(dp(Theme.Rail.ROW_ICON_BOX_DP), dp(Theme.Rail.ROW_ICON_BOX_DP)));
+            LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL); words.setPadding(dp(10), 0, dp(8), 0);
+            label = new TextView(activity); label.setTextSize(Theme.Rail.ROW_LABEL_SP); label.setTextColor(Theme.ink()); label.setTypeface(Theme.medium());
+            hint = new TextView(activity); hint.setTextSize(Theme.Rail.ROW_HINT_SP); hint.setTextColor(Theme.muted());
+            hint.setMaxLines(2); hint.setEllipsize(TextUtils.TruncateAt.END);
+            words.addView(label); if (first.hint != null && !first.hint.isEmpty()) words.addView(hint);
+            view.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+            if (first.on != null) {
+                toggle = new MiniSwitch(first.on.get());
+                view.addView(toggle, new LinearLayout.LayoutParams(dp(Toggle.WIDTH_DP), dp(Toggle.HEIGHT_DP)));
+                view.setOnClickListener(v -> { row.run.run(); changed.run(); fillMenu(); });
+            } else {
+                toggle = null;
+                view.addView(new RailIcon(activity, "chev", Theme.faint()), new LinearLayout.LayoutParams(dp(16), dp(16)));
+                view.setOnClickListener(v -> { Runnable run = row.run; closeMenu(); run.run(); changed.run(); });
+            }
         }
-        return r;
+        /** Shows the newest values; true when a text changed, so the menu may need a new height. */
+        boolean show(Row now) {
+            row = now;
+            boolean moved = set(label, now.label) | set(hint, now.hint);
+            if (toggle != null) toggle.set(now.on.get());
+            String state = toggle == null ? "" : toggle.on ? ", on" : ", off", say = now.label + state + ". " + (now.hint == null ? "" : now.hint);
+            if (!say.contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription())) view.setContentDescription(say);
+            return moved;
+        }
     }
 
     private void positionMenu() {
@@ -251,24 +372,47 @@ final class HudRail {
         int[] at = new int[2], root = new int[2];
         b.getLocationOnScreen(at); menuRoot.getLocationOnScreen(root);
         float bx = at[0] - root[0], by = at[1] - root[1];
-        float bw = b.getWidth() * column.getScaleX();
-        float x = leftSide ? bx + bw + gap : bx - cw - gap;
-        float y = by - dp(8);
+        float bs = b.getWidth() * deck.getScaleX(), x, y;
+        if (vertical) { x = bx + bs + gap + cw <= safe.right ? bx + bs + gap : bx - gap - cw; y = by - dp(8); }
+        else { x = bx - dp(8); y = by + bs + gap + ch <= safe.bottom ? by + bs + gap : by - gap - ch; }
         viewport.setX(UiViewportPolicy.clamp(x, safe.left, safe.right, cw));
         viewport.setY(UiViewportPolicy.clamp(y, safe.top, safe.bottom, ch));
     }
 
     void destroy() {
         closeMenu();
+        if (spine != null) { spine.removeAllListeners(); spine.cancel(); spine = null; }
+        for (View b : buttons) b.animate().cancel();
         if (menuRoot.getParent() instanceof ViewGroup) ((ViewGroup) menuRoot.getParent()).removeView(menuRoot);
-        if (column.getParent() instanceof ViewGroup) ((ViewGroup) column.getParent()).removeView(column);
+        if (deck.getParent() instanceof ViewGroup) ((ViewGroup) deck.getParent()).removeView(deck);
+    }
+
+    /** Holds the buttons and draws the line that ties them to R. Touches between the buttons reach the map. */
+    private final class Deck extends FrameLayout {
+        private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
+        Deck() { super(activity); setClipChildren(false); setClipToPadding(false); setWillNotDraw(false); }
+        @Override protected void onDraw(Canvas c) {
+            // The line ends at the button that is farthest from R now, so it moves with the buttons.
+            float half = dp(Theme.Rail.BUTTON_DP) / 2f, reach = 0;
+            float across = (vertical ? getWidth() : getHeight()) / 2f, total = vertical ? getHeight() : getWidth();
+            for (View b : buttons) {
+                float centre = (vertical ? b.getTop() + b.getTranslationY() : b.getLeft() + b.getTranslationX()) + half;
+                reach = Math.max(reach, forward ? centre : total - centre);
+            }
+            if (reach <= 0) return;
+            float from = forward ? 0 : total, to = forward ? reach : total - reach;
+            line.setStrokeCap(Paint.Cap.ROUND);
+            line.setColor(Theme.Rail.offFill()); line.setStrokeWidth(dp(Theme.Rail.SPINE_DP));
+            if (vertical) c.drawLine(across, from, across, to, line); else c.drawLine(from, across, to, across, line);
+        }
     }
 
     private final class MiniSwitch extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF track = new RectF();
-        private final boolean on;
+        private boolean on;
         MiniSwitch(boolean on) { super(activity); this.on = on; setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); }
+        void set(boolean now) { if (on != now) { on = now; invalidate(); } }
         @Override protected void onDraw(Canvas c) {
             float h = getHeight(), w = getWidth();
             track.set(0, 0, w, h);
