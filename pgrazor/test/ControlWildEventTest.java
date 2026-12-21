@@ -37,7 +37,7 @@ public final class ControlWildEventTest {
         Control.setQuickMenuVisible(1,false);Control.setQuickMenuVisible(8192,false);Control.setQuickMenuVisible(16384,false);
         check(Control.quickMenuHidden()==24577);
         Control.setQuickMenuVisible(8192,true);check(Control.quickMenuHidden()==16385);
-        Control.setQuickMenuVisible(524288,false);check(Control.quickMenuHidden()==16385);
+        Control.setQuickMenuVisible(524288,false);check(Control.quickMenuHidden()==540673);Control.setQuickMenuVisible(524288,true);
         Control.setQuickMenuVisible(262144,false);check(Control.quickMenuHidden()==278529);Control.setQuickMenuVisible(262144,true);
         Control.setQuickMenuVisible(131072,false);check(Control.quickMenuHidden()==147457);Control.setQuickMenuVisible(131072,true);
         Control.setQuickMenuVisible(65536,false);check(Control.quickMenuHidden()==81921);Control.setQuickMenuVisible(65536,true);
@@ -50,11 +50,11 @@ public final class ControlWildEventTest {
         Control.setEvolveTransferMaxCandy(25);check(Control.evolveTransferConfig().startsWith("2|0|0|1|25|"));
         Control.setEvolveTransferMaxCandy(30);check(Control.evolveTransferMaxCandy()==25);
         Control.setEvolveTransferMaxCandy(0);
-        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
+        int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19};
         check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setQuickMenuOrder(new int[]{14,3,3,99,-1,0});
-        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13,15,16,17,18}));
-        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18}));
+        check(java.util.Arrays.equals(Control.quickMenuOrder(),new int[]{14,3,0,1,2,4,5,6,7,8,9,10,11,12,13,15,16,17,18,19}));
+        check(java.util.Arrays.equals(Control.parseQuickMenuOrder("2, x,2,1"),new int[]{2,1,0,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19}));
         Control.setQuickMenuOrder(null);check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         check(Control.quickMenuExpandedCategory()==-1);
         Control.setQuickMenuExpandedCategory(3);check(Control.quickMenuExpandedCategory()==3);
