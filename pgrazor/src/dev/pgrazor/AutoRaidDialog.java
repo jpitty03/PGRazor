@@ -48,9 +48,9 @@ public final class AutoRaidDialog {
         final TextView tiers = button(body, "");
         final TextView bosses = button(body, "");
         final TextView bossLimits = button(body, "");
-        final TextView maxRaids = button(body, "");
-        final TextView minPlayers = button(body, "");
-        final TextView waitSeconds = button(body, "");
+        final Stepper maxRaids = Stepper.add(body, "Maximum raids", AutoRaidPreferences.MAX_RAIDS_MIN, AutoRaidPreferences.MAX_RAIDS_MAX);
+        final Stepper minPlayers = Stepper.add(body, "Minimum players in lobby", AutoRaidPreferences.MIN_PLAYERS_MIN, AutoRaidPreferences.MIN_PLAYERS_MAX);
+        final Stepper waitSeconds = Stepper.add(body, "Lobby wait", AutoRaidPreferences.WAIT_MIN, AutoRaidPreferences.WAIT_MAX).step(5).format(n -> n + " s");
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
 
@@ -91,9 +91,9 @@ public final class AutoRaidDialog {
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
             bossLimits.setText("Per-boss limits: " + (limited == 0 ? "None" : limited + " set"));
             bossLimits.setVisibility(draft.bosses.isEmpty() ? View.GONE : View.VISIBLE);
-            maxRaids.setText("Maximum raids: " + draft.maxRaids);
-            minPlayers.setText("Minimum players in lobby: " + draft.minPlayers);
-            waitSeconds.setText("Lobby wait: " + draft.waitSeconds + " s");
+            maxRaids.set(draft.maxRaids);
+            minPlayers.set(draft.minPlayers);
+            waitSeconds.set(draft.waitSeconds);
             travel.setText("Travel to raids: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRaidPreferences.distanceSummary(draft.maxDistanceKm));
             stopShiny.setChecked(draft.stopOnShiny);
@@ -111,15 +111,9 @@ public final class AutoRaidDialog {
         tiers.setOnClickListener(v -> tierPicker(activity, draft, update));
         bosses.setOnClickListener(v -> bossInput(activity, draft, update));
         bossLimits.setOnClickListener(v -> bossLimitsInput(activity, draft, update, names[0]));
-        maxRaids.setOnClickListener(v -> intInput(activity, draft, update, "Maximum completed raids ("
-            + AutoRaidPreferences.MAX_RAIDS_MIN + "-" + AutoRaidPreferences.MAX_RAIDS_MAX + ")",
-            AutoRaidPreferences.MAX_RAIDS_MIN, AutoRaidPreferences.MAX_RAIDS_MAX, draft.maxRaids, n -> draft.maxRaids = n));
-        minPlayers.setOnClickListener(v -> intInput(activity, draft, update, "Minimum players in lobby ("
-            + AutoRaidPreferences.MIN_PLAYERS_MIN + "-" + AutoRaidPreferences.MIN_PLAYERS_MAX + ")",
-            AutoRaidPreferences.MIN_PLAYERS_MIN, AutoRaidPreferences.MIN_PLAYERS_MAX, draft.minPlayers, n -> draft.minPlayers = n));
-        waitSeconds.setOnClickListener(v -> intInput(activity, draft, update, "Lobby wait in seconds ("
-            + AutoRaidPreferences.WAIT_MIN + "-" + AutoRaidPreferences.WAIT_MAX + ")",
-            AutoRaidPreferences.WAIT_MIN, AutoRaidPreferences.WAIT_MAX, draft.waitSeconds, n -> draft.waitSeconds = n));
+        maxRaids.onChange(n -> { draft.maxRaids = n; apply(activity, draft, update); });
+        minPlayers.onChange(n -> { draft.minPlayers = n; apply(activity, draft, update); });
+        waitSeconds.onChange(n -> { draft.waitSeconds = n; apply(activity, draft, update); });
         travel.setOnClickListener(v -> travelPicker(activity, draft, update));
         distance.setOnClickListener(v -> distancePicker(activity, draft, update));
         stopShiny.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.stopOnShiny = on; apply(activity, draft, update); } });
@@ -176,28 +170,6 @@ public final class AutoRaidDialog {
         update.run();
     }
 
-    private interface IntSetter { void set(int value); }
-
-    private static void intInput(Activity a, AutoRaidPreferences draft, Runnable update,
-                                 String title, int min, int max, int current, IntSetter save) {
-        Context ui = Theme.wrap(a);
-        EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
-        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
-        DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                try {
-                    int n = Integer.parseInt(edit.getText().toString().trim());
-                    if (n < min || n > max) throw new NumberFormatException();
-                    save.set(n); apply(a, draft, update); d.dismiss();
-                } catch (NumberFormatException e) { edit.setError("Enter a whole number from " + min + " to " + max + "."); }
-            });
-        });
-        d.show();
-    }
-
     private static void bossInput(Activity a, AutoRaidPreferences draft, Runnable update) {
         // Auto-Raid's picker: category browsing + bulk select, saving only the canonical boss Dex IDs.
         PokemonSpeciesDialog.showRaidLineup(a, "Raid bosses", "bosses", AutoRaidPreferences.MAX_BOSSES, draft.tierMask,
@@ -215,24 +187,16 @@ public final class AutoRaidDialog {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
         TextView help = new TextView(ui);
-        help.setText("Raids per boss. Blank = no limit.");
+        help.setText("How many raids of each boss.");
         body.addView(help);
         java.util.TreeMap<Integer, Integer> limits = AutoRaidPreferences.bossLimitMap(draft.bossLimits);
         java.util.List<Integer> ids = new java.util.ArrayList<>();
-        java.util.List<EditText> edits = new java.util.ArrayList<>();
+        java.util.List<Stepper> edits = new java.util.ArrayList<>();
         for (String token : draft.bosses.split(",")) {
             int id = Integer.parseInt(token);
-            LinearLayout row = new LinearLayout(ui); row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            TextView label = new TextView(ui);
             String name = names == null ? "" : names.optString(token, "");
-            label.setText(name.isEmpty() ? "#" + id : name);
-            EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setHint("No limit");
-            edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            Integer n = limits.get(id); if (n != null) edit.setText(String.valueOf(n));
-            row.addView(label, new LinearLayout.LayoutParams(0, -2, 1f));
-            row.addView(edit, new LinearLayout.LayoutParams(Theme.dp(ui, 110), -2));
-            body.addView(row);
+            Stepper edit = Stepper.add(body, name.isEmpty() ? "#" + id : name, 0, AutoRaidPreferences.MAX_RAIDS_MAX).format(n -> n == 0 ? "No limit" : String.valueOf(n));
+            Integer n = limits.get(id); if (n != null) edit.set(n);
             ids.add(id); edits.add(edit);
         }
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -241,18 +205,11 @@ public final class AutoRaidDialog {
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
             Theme.card(d);
-            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (EditText e : edits) e.setText(""); });
+            d.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> { for (Stepper e : edits) e.set(0); });
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 StringBuilder out = new StringBuilder();
                 for (int i = 0; i < ids.size(); i++) {
-                    String text = edits.get(i).getText().toString().trim();
-                    if (text.isEmpty()) continue;
-                    int n;
-                    try { n = Integer.parseInt(text); } catch (NumberFormatException e) { n = 0; }
-                    if (n < AutoRaidPreferences.MAX_RAIDS_MIN || n > AutoRaidPreferences.MAX_RAIDS_MAX) {
-                        edits.get(i).setError(AutoRaidPreferences.MAX_RAIDS_MIN + "-" + AutoRaidPreferences.MAX_RAIDS_MAX);
-                        return;
-                    }
+                    int n = edits.get(i).value(); if (n == 0) continue;
                     if (out.length() > 0) out.append(',');
                     out.append(ids.get(i)).append(':').append(n);
                 }
@@ -293,6 +250,7 @@ public final class AutoRaidDialog {
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
+            Theme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 draft.tierMask = mask[0]; apply(a, draft, update); d.dismiss();
             });

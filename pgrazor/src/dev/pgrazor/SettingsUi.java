@@ -59,6 +59,7 @@ import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.SeekBar;
 import android.widget.Switch;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -331,6 +332,28 @@ final class SettingsUi {
         view.setTextColor(tint instanceof Hue ? Theme.hue((Hue) tint) : muted()); return true;
     }
 
+    /**
+     * A part of a card that is closed until its heading is tapped. Add the heading (in {@link #TAG_SECTION_HEAD})
+     * and then this part to the card. Search opens it by itself.
+     */
+    static LinearLayout fold(Context context, String icon, Hue hue, String label) {
+        LinearLayout head = new LinearLayout(context); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setMinimumHeight(dp(context, rowMinHeight(context))); head.setPadding(dp(context, 10), dp(context, 8), dp(context, 8), dp(context, 8));
+        head.setBackground(pressable(context));
+        LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(dp(context, 34), dp(context, 34)); tp.rightMargin = dp(context, 12);
+        head.addView(IconTile.view(context, new IconTile(context, icon, hue, 34)), tp);
+        TextView title = text(context, label, (int) TYPE_BODY, ink()); title.setTypeface(medium()); head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        Chevron chevron = new Chevron(context); head.addView(chevron, new LinearLayout.LayoutParams(dp(context, 24), dp(context, 24)));
+        LinearLayout part = new LinearLayout(context); part.setOrientation(LinearLayout.VERTICAL); part.setVisibility(View.GONE);
+        part.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE); part.setDividerDrawable(hairline(context));
+        part.setTag(TAG_SECTION_HEAD, head);
+        head.setOnClickListener(v -> {
+            boolean open = part.getVisibility() != View.VISIBLE;
+            part.setVisibility(open ? View.VISIBLE : View.GONE); chevron.open = open; chevron.invalidate();
+        });
+        return part;
+    }
+
     // ---------------------------------------------------------------- recursive theming
     /**
      * Applies the palette to an already-built tree. Called on a dark/light switch and when a dialog
@@ -405,6 +428,8 @@ final class SettingsUi {
     static final int TAG_HINT = 0x0f0f0007;
     /** Marks a text that keeps its own colour: a {@link Hue}, or any other value for a muted note. */
     static final int TAG_TINT = 0x0f0f0008;
+    /** A row with an icon of its own: Object[]{icon name, Hue}. It gets no explanation. */
+    static final int TAG_ICON = 0x0f0f0009;
 
     // ---------------------------------------------------------------- small drawn glyphs
     /** A quiet row chevron: points right, or down when {@link #open} is set. */

@@ -41,7 +41,7 @@ public final class AutoGymDialog {
         button(body,"Gym list").setOnClickListener(v -> GymItineraryDialog.show(activity));
         final TextView area = button(body, "");
         final TextView travel = button(body, "");
-        final TextView maxGyms = button(body, "");
+        final Stepper maxGyms = Stepper.add(body, "Gyms to take down", AutoGymPreferences.MAX_GYMS_MIN, AutoGymPreferences.MAX_GYMS_MAX).format(n -> n == 0 ? "No limit" : String.valueOf(n));
         final CheckBox deploy = new CheckBox(ui);
         deploy.setText("Place defenders (also fills open gyms)"); body.addView(deploy);
         final TextView tag = GymAutomationSettings.tagButton(activity, body);
@@ -63,7 +63,7 @@ public final class AutoGymDialog {
             multi.refresh(running);
             area.setText("Area: " + AutoGymPreferences.radiusSummary(draft.radiusM));
             travel.setText("Travel to gyms: " + (draft.walk ? "Walk" : "Teleport"));
-            maxGyms.setText("Gyms to take down: " + (draft.maxGyms == 0 ? "No limit" : String.valueOf(draft.maxGyms)));
+            maxGyms.set(draft.maxGyms);
             deploy.setChecked(draft.deploy);
             fallback.setChecked(GymAutomationSettings.fallback());
             feed.setChecked(draft.feed);
@@ -85,8 +85,7 @@ public final class AutoGymDialog {
             "Walk\nMove there at walking speed",
             "Teleport\nJump to the gym (waits for cooldown before battling)"
         }, i -> { draft.walk = i == 0; apply(activity, draft, update); }));
-        maxGyms.setOnClickListener(v -> intInput(activity, draft, update, "Gyms to take down (0 = no limit)",
-            AutoGymPreferences.MAX_GYMS_MIN, AutoGymPreferences.MAX_GYMS_MAX, draft.maxGyms, n -> draft.maxGyms = n));
+        maxGyms.onChange(n -> { draft.maxGyms = n; apply(activity, draft, update); });
         deploy.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.deploy = on; apply(activity, draft, update); } });
         feed.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.feed = on; apply(activity, draft, update); } });
         fallback.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { GymAutomationSettings.setFallback(on); update.run(); } });
@@ -135,28 +134,6 @@ public final class AutoGymDialog {
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);
             Theme.card(d);
-        });
-        d.show();
-    }
-
-    private interface IntSetter { void set(int value); }
-
-    private static void intInput(Activity a, AutoGymPreferences draft, Runnable update, String title, int min, int max,
-                                 int current, IntSetter save) {
-        Context ui = Theme.wrap(a);
-        EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
-        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
-        DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                try {
-                    int n = Integer.parseInt(edit.getText().toString().trim());
-                    if (n < min || n > max) throw new NumberFormatException();
-                    save.set(n); apply(a, draft, update); d.dismiss();
-                } catch (NumberFormatException e) { edit.setError("Enter a whole number from " + min + " to " + max + "."); }
-            });
         });
         d.show();
     }

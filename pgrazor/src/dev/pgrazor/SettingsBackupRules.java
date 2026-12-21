@@ -71,7 +71,7 @@ public final class SettingsBackupRules {
         if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many candy species");return;}
         if(key.equals("smartCatchCatchSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many catch-only species");return;}
         if(key.equals("quickMenuOrder")){quickMenuOrder(value);return;}
-        if(key.equals("railOrder")){require(value.isEmpty()||RailSettings.orderText(RailSettings.parseOrder(value)).equals(value),"Invalid button order");return;}
+        if(key.equals("railOrder")){require(value.isEmpty()||RailOrder.text(RailOrder.parse(value)).equals(value),"Invalid button order");return;}
         if(key.equals("ezBuddyTag")){try{require(GymAutomationPreferences.normalizedTag(value).equals(value),"Invalid buddy tag");}catch(IllegalArgumentException invalid){throw new JSONException("Invalid buddy tag");}return;}
         if(key.equals("gymAutomationTag")){try{require(GymAutomationPreferences.normalizedTag(value).equals(value),"Invalid defender tag");}catch(IllegalArgumentException invalid){throw new JSONException("Invalid defender tag");}return;}
         if(key.equals("researchSelected")){researchTemplates(value);return;}

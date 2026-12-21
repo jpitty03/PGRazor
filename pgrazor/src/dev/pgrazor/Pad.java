@@ -139,6 +139,17 @@ public final class Pad {
             c.restore();}
     }
 
+    /** The short bar on top of the joystick; drag it to move the joystick. */
+    private final class JoystickHandle extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        JoystickHandle(Context c) { super(c); }
+        @Override protected void onDraw(Canvas c) {
+            float x = getWidth() / 2f, y = getHeight() - dp(7), half = dp(14), thick = dp(2);
+            paint.setColor(0x73000000); c.drawRoundRect(x - half - dp(1), y - thick - dp(1), x + half + dp(1), y + thick + dp(1), dp(3), dp(3), paint);
+            paint.setColor(0xd9ffffff); c.drawRoundRect(x - half, y - thick, x + half, y + thick, dp(2), dp(2), paint);
+        }
+    }
+
     private long lastTick = SystemClock.elapsedRealtime(), lastLog, lastPositionCheck;
     private String lastPosition = "";
     private boolean closed, lastEnabled, launcherSpoofing;
@@ -163,7 +174,7 @@ public final class Pad {
         int stickSize = stickSize();
         joystickOverlay = new LinearLayout(host); joystickOverlay.setOrientation(LinearLayout.VERTICAL);
         joystickOverlay.setClipChildren(false); joystickOverlay.setClipToPadding(false);
-        TextView grip = text("•••", 11, Theme.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.22f); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
+        View grip = new JoystickHandle(host); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
         joystickOverlay.addView(stick, new LinearLayout.LayoutParams(stickSize, stickSize)); draggable(grip, joystickOverlay, false);
         joystickOverlay.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(closed||joystickOverlay.getVisibility()!=View.VISIBLE||parent.getWidth()==0)return;
@@ -272,7 +283,7 @@ public final class Pad {
             public void onStopWalk(){confirmStopRoute();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
-        launcher.setOnClickListener(v->{boolean open=!railsOpen();Control.setRailsCollapsed(!open);railsPeek=open&&railsCovered();railsTapped=true;((RazorIcon)launcher).press();refresh();});
+        launcher.setOnClickListener(v->{if(railsCovered())railsPeek=!railsPeek;else Control.setRailsCollapsed(railsOpen());railsTapped=true;((RazorIcon)launcher).press();refresh();});
         launcher.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);quickMenu.toggle();refreshJoystickVisibility();return true;});
         launcherDrag=OverlayDrag.attach(overlays,launcher,"launcher");launcherDrag.placeDefault=()->placeLauncher(UiViewport.bounds(parent));launcherDrag.onMove=this::placeRails;
         handles=new OverlayDrag[]{launcherDrag,automationDrag,buddyEmotionDrag,catchChanceDrag,cooldownDrag,encounterDrag,
@@ -313,7 +324,8 @@ public final class Pad {
 
     /** A game menu covered the map long enough to fold the rails; a short map gap does not count. */
     private boolean railsCovered(){return coveredSince!=0&&SystemClock.elapsedRealtime()-coveredSince>=250;}
-    private boolean railsOpen(){return !Control.railsCollapsed()&&(railsPeek||!railsCovered());}
+    /** In a game menu a tap on R only changes that menu; the choice for the map stays as it was. */
+    private boolean railsOpen(){return railsCovered()?railsPeek:!Control.railsCollapsed();}
 
     private void buildRails(){
         railsVersion=RailSettings.version();
@@ -367,9 +379,9 @@ public final class Pad {
         right.add(autoMode("Auto Rocket","flag",Hue.BATTLE,"Finds Team Rocket stops and battles them.",AutoRocket::running,AutoRocket::status,AutoRocket::stop,()->AutoRocketDialog.show(activity)));
         right.add(autoMode("Auto Max","max",Hue.BATTLE,"Clears Power Spots and Max Battles.",AutoMax::running,AutoMax::status,AutoMax::stop,()->AutoMaxDialog.show(activity)));
         right.add(autoMode("Auto Gym","shield",Hue.BATTLE,"Battles gyms until they fall, then places a defender.",AutoGym::running,AutoGym::status,AutoGym::stop,()->AutoGymDialog.show(activity)));
-        right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper","Jumps to shinies and hundos from live feeds. Tap the button to start or stop.","sparkle")
+        right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper",SniperAccess.signedIn(activity)?"Jumps to shinies and hundos from live feeds. Tap the button to start or stop.":"Locked. Sign in with Discord first; it is for members of the PGRazor Discord.","sparkle")
             .action("sliders","Shiny Sniper settings",ShundoSniper.active()?ShundoSniper.statusText():"Feeds, filters and pacing.",()->ShundoSniper.show(activity)))
-            .running(ShundoSniper::active).state(()->ShundoSniper.active()?ShundoSniper.statusText():""));
+            .locked(()->!SniperAccess.signedIn(activity)).running(ShundoSniper::active).state(()->!SniperAccess.signedIn(activity)?"locked, needs a Discord sign-in":ShundoSniper.active()?ShundoSniper.statusText():""));
         right.add(autoMode("EZ dailies","check",Hue.AUTO,"Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
 
         // The user chooses which buttons show and their order.
@@ -631,7 +643,7 @@ public final class Pad {
             if(!tasks.isEmpty())liveCard.show(tasks.get(0),tasks.size()-1);
             int seen=tasks.isEmpty()?View.GONE:View.VISIBLE;if(liveCard.getVisibility()!=seen)liveCard.setVisibility(seen);
         }
-        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpEnabled()&&Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
+        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&!(Control.vgpEnabled()&&Control.vgpStatusOverlay())&&Control.vgpStatusNeedsAttention()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+FriendlyStatus.of(Control.vgpStatus()));}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}
         if(transferToggle!=null){transferToggle.setVisibility(Control.transferOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(transferToggle,transferToggleDescription());
@@ -723,7 +735,7 @@ public final class Pad {
         EditText lon = input(Double.toString(Control.engine.longitude), "Longitude (-180 to 180)");
         EditText speed = input(Double.toString(Control.engine.speedKmh), "Speed (0.5–30 km/h)");
         for (EditText field : new EditText[]{lat, lon, speed}) form.addView(field);
-        AlertDialog dialog = new AlertDialog.Builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
+        AlertDialog dialog = new AlertDialog.Builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
         final AlertDialog[] confirmation = {null};
         DialogLifecycle.bind(activity,dialog,()->{if(confirmation[0]!=null)confirmation[0].dismiss();});
         dialog.setOnShowListener(d -> dialog.getButton(-1).setOnClickListener(v -> {

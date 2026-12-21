@@ -70,7 +70,7 @@ public final class Cooldown {
         add.setOnClickListener(v->{String[] kinds={"Catch / ball throw","Berry feeding","Pok\u00e9Stop spin","Gym placement / feeding","Gym battle","Accessory action"};
             AlertDialog pick=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Record action here").setNegativeButton("Cancel",null).create(),kinds,i->{record(kinds[i]);render.run();});
             pick.setOnShowListener(d->Theme.chrome(pick));pick.show();});render.run();
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Cooldown history").setView(root).setPositiveButton("Done",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Cooldown history").setView(root).setPositiveButton("Close",null).create();
         dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(root);Theme.chrome(dialog);});
         DialogLifecycle.bind(a,dialog,null);
         dialog.show();

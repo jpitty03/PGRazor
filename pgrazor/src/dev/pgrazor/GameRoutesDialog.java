@@ -3,11 +3,7 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
-import android.text.InputFilter;
-import android.text.InputType;
-import android.view.Gravity;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -37,61 +33,48 @@ public final class GameRoutesDialog {
         Context ctx = Theme.wrap(activity);
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = Theme.dp(ctx, 18);
-        layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
+        int pad = Theme.dp(ctx, 16);
+        layout.setPadding(pad, pad, pad, pad);
 
-        layout.addView(label(ctx, "Walk eligible in-game Routes automatically, shortest total walk first. Each Route is "
-            + "started, walked once and completed in game before the next.", 13));
-
-        LinearLayout countRow = new LinearLayout(ctx);
-        countRow.setOrientation(LinearLayout.HORIZONTAL);
-        countRow.setGravity(Gravity.CENTER_VERTICAL);
-        countRow.setPadding(0, Theme.dp(ctx, 10), 0, 0);
-        countRow.addView(label(ctx, "Max completions (1–" + MAX_COMPLETIONS + "):", 15), new LinearLayout.LayoutParams(0, -2, 1));
-        EditText countField = new EditText(ctx);
-        countField.setInputType(InputType.TYPE_CLASS_NUMBER);
-        countField.setFilters(new InputFilter[]{new InputFilter.LengthFilter(2)});
-        countField.setText(String.valueOf(DEFAULT_COMPLETIONS));
-        countField.setSingleLine(true);
-        countRow.addView(countField, new LinearLayout.LayoutParams(Theme.dp(ctx, 72), -2));
-        layout.addView(countRow);
-
-        TextView status = label(ctx, "Waiting for Route support…", 13);
-        status.setPadding(0, Theme.dp(ctx, 10), 0, 0);
-        layout.addView(status);
-        TextView nearby = label(ctx, "", 13);
-        nearby.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
-        layout.addView(nearby);
+        TextView about = new TextView(ctx);
+        about.setText("Walks the in-game Routes near you, the shortest total walk first. Each Route is started, walked once and completed in the game before the next.");
+        layout.addView(about);
+        TextView status = new TextView(ctx); status.setText("Waiting for Route support…"); layout.addView(status);
+        Stepper count = Stepper.add(layout, "Routes to walk", 1, MAX_COMPLETIONS); count.set(DEFAULT_COMPLETIONS);
+        layout.addView(SettingsUi.subhead(ctx, "Routes near you", Hue.MOVE));
+        TextView nearby = SettingsUi.note(ctx, ""); layout.addView(nearby);
+        Button start = new Button(ctx); start.setText("Start"); start.setAllCaps(false); layout.addView(start);
+        Button stop = new Button(ctx); stop.setText("Stop"); stop.setAllCaps(false); layout.addView(stop);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(ctx); scroll.addView(layout);
 
         AlertDialog dialog = new AlertDialog.Builder(ctx)
             .setTitle("Walk Routes")
-            .setView(layout)
-            .setNegativeButton("Close", null)
-            .setNeutralButton("Stop", null)
-            .setPositiveButton("Start walking routes", null)
+            .setView(scroll)
+            .setPositiveButton("Close", null)
             .create();
 
-        Controller controller = new Controller(activity, dialog, countField, status, nearby);
+        Controller controller = new Controller(activity, dialog, count, status, nearby, start, stop);
         DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
+        dialog.setOnShowListener(d -> { Theme.style(layout); TaskForm.dress(layout, "Walk Routes", status, start, stop); Theme.chrome(dialog); Theme.card(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }
 
     private static final class Controller {
         private final Activity activity; private final AlertDialog dialog;
-        private final EditText countField; private final TextView status, nearby;
+        private final Stepper count; private final TextView status, nearby; private final Button startBtn, stopBtn;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
         private boolean closed;
 
-        Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby) {
-            this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby;
+        Controller(Activity a, AlertDialog d, Stepper count, TextView status, TextView nearby, Button startBtn, Button stopBtn) {
+            this.activity = a; this.dialog = d; this.count = count; this.status = status; this.nearby = nearby;
+            this.startBtn = startBtn; this.stopBtn = stopBtn;
         }
 
         void attach() {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
+            startBtn.setOnClickListener(v -> start());
+            stopBtn.setOnClickListener(v -> stop());
             poll();
         }
 
@@ -104,20 +87,15 @@ public final class GameRoutesDialog {
             status.setText((ready ? Control.gameRoutesStatus() : "Waiting for Route support…")
                 +(reward.isEmpty()?"":"\nLast rewards received: "+reward));
             nearby.setText(describeNearby(Control.gameRoutesSnapshot()));
-            Button start = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            if (start != null) start.setEnabled(ready && !running);
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setEnabled(running);
+            startBtn.setEnabled(ready && !running);
+            stopBtn.setEnabled(running);
             main.removeCallbacks(poll);
             main.postDelayed(poll, 1000);
         }
 
         private void start() {
             if (closed) return;
-            int count;
-            try { count = Integer.parseInt(countField.getText().toString().trim()); }
-            catch (NumberFormatException e) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
-            if (count < 1 || count > MAX_COMPLETIONS) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
-            try { Control.startGameRoutes(count); }
+            try { Control.startGameRoutes(count.value()); }
             catch(IllegalArgumentException e){Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show();}
             // Dismiss only once a run truly began; otherwise keep the dialog so validation/errors stay visible.
             if (Control.gameRoutesRunning()) { dialog.dismiss(); }
@@ -159,5 +137,4 @@ public final class GameRoutesDialog {
         } catch (org.json.JSONException bad) { return "Nearby Routes are unavailable right now."; }
     }
 
-    private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
 }

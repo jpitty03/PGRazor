@@ -1100,7 +1100,8 @@ public final class ShundoSniper {
     /** Start or stop from the on-map card; starting needs at least one feed ticked. */
     static void toggle(Activity activity) {
         boolean useAny; synchronized (LOCK) { useAny = useFeed || useLive || usePogo; }
-        if (!enabled && !useAny) { show(activity); return; }
+        // Without a feed or the Discord sign-in there is nothing to start: open the screen that has both.
+        if (!enabled && (!useAny || !SniperAccess.signedIn(activity))) { show(activity); return; }
         setEnabled(activity, !enabled);
     }
     static boolean overlayShown() { return overlayShown; }
@@ -1290,7 +1291,7 @@ public final class ShundoSniper {
                 boxes[i].setChecked(ShundoPacing.liveAreaPicked(before, i)); regions.addView(boxes[i]);
             }
             AlertDialog choose = new AlertDialog.Builder(ui).setTitle("LivePokeMap area").setView(regions)
-                .setNegativeButton("Cancel", null).setPositiveButton("Done", (d, w) -> {
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
                     StringBuilder picked = new StringBuilder();
                     for (int i = 0; i < boxes.length; i++) if (boxes[i].isChecked()) picked.append(picked.length() > 0 ? "," : "").append(ShundoPacing.LIVE_AREAS[i]);
                     String chosen = ShundoPacing.liveArea(picked.toString());

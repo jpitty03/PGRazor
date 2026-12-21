@@ -47,14 +47,17 @@ final class RunningTasks {
             out.add(new Task(feed ? "Gym feeding" : "Incense walk", feed ? "berry" : "walk", feed ? Hue.BATTLE : Hue.EXPLORE, OneShotAutomation.overlayStatus(),
                 feed ? OneShotAutomation::stopRemoteFeed : OneShotAutomation.incenseRunning() ? OneShotAutomation::stopIncense : null));
         }
+        // Last, because it runs beside the others for hours.
+        if (Control.vgpEnabled() && Control.vgpStatusOverlay()) out.add(autopilot());
         return out;
     }
+    private static Task autopilot() { return new Task("Autopilot", "spin", Hue.EXPLORE, Control.vgpStatus(), () -> Control.setVgpEnabled(false)); }
 
     /** {@link #current} plus the jobs that have their own card on the map, for the dock. */
     static List<Task> all(Activity activity) {
         List<Task> out = current(activity);
         if (ShundoSniper.active()) out.add(new Task("Shiny Sniper", "sparkle", Hue.CATCH, ShundoSniper.statusText(), () -> ShundoSniper.toggle(activity)));
-        if (Control.vgpEnabled()) out.add(new Task("Autopilot", "spin", Hue.EXPLORE, Control.vgpStatus(), () -> Control.setVgpEnabled(false)));
+        if (Control.vgpEnabled() && !Control.vgpStatusOverlay()) out.add(autopilot());
         if (GiftBatchSettings.running()) out.add(new Task("Gifts", "gift", Hue.SOCIAL, GiftBatchSettings.status(), GiftBatchSettings::stop));
         if (Friends.running()) out.add(new Task("Friends", "users", Hue.SOCIAL, Friends.status(), Friends::stop));
         return out;

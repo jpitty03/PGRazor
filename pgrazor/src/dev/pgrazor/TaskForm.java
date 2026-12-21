@@ -49,6 +49,10 @@ final class TaskForm {
 
     private static void dress(Context c, View v, FeatureIcons.Mark mark, boolean hints) {
         if (v.getTag() == OWN || v instanceof EditText) return;
+        if (v instanceof Stepper) {
+            Stepper s = (Stepper) v; String name = String.valueOf(s.getTag(SettingsUi.TAG_SEARCH_ROW));
+            s.icon(FeatureIcons.row(name, mark.icon), mark.hue); if (hints) s.hint(SettingsSearch.hint(name)); return;
+        }
         if (v instanceof CheckBox || v instanceof SettingsUi.RowButton) {
             SettingRows.option(c, (TextView) v, mark.icon, mark.hue, hints);
         } else if (v instanceof Button) {

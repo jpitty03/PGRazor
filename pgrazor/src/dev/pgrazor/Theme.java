@@ -259,7 +259,13 @@ public final class Theme {
         s.setSwitchMinWidth(dp(s.getContext(), Toggle.WIDTH_DP));
     }
     /** Checkboxes and radios: accent when checked. */
-    static void styleCompound(CompoundButton b) { b.setButtonTintList(choiceTint()); }
+    static void styleCompound(CompoundButton b) {
+        b.setButtonTintList(choiceTint());
+        ViewGroup.LayoutParams lp = b.getLayoutParams();
+        // A checkbox with a row of its own shows the same pill as a switch; one inside a denser list stays a box.
+        boolean wide = lp != null && (lp.width == ViewGroup.LayoutParams.MATCH_PARENT || lp instanceof android.widget.LinearLayout.LayoutParams && ((android.widget.LinearLayout.LayoutParams) lp).weight > 0);
+        if (b instanceof android.widget.CheckBox && wide && b.getText().length() > 0) SettingRows.pill((android.widget.CheckBox) b);
+    }
     /**
      * Rounded input box with a hairline outline; numbers are centred. Disabled boxes turn grey, the
      * focused one gets an accent outline.

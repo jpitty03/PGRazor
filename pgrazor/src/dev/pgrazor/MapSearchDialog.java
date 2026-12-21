@@ -55,8 +55,6 @@ public final class MapSearchDialog {
         int pad = dp(activity, 12);
         layout.setPadding(pad, pad, pad, pad);
 
-        layout.addView(label(ui, "Search near the map area, or enter coordinates (latitude, longitude). Add a city for places farther away.", 13));
-
         EditText input = new EditText(ui);
         input.setHint("Place, address or coordinates");
         input.setSingleLine(true);
@@ -72,8 +70,7 @@ public final class MapSearchDialog {
         inputRow.addView(searchButton, new LinearLayout.LayoutParams(dp(activity, 96), dp(activity, 48)));
         layout.addView(inputRow);
 
-        TextView status = label(ui, "", 12);
-        status.setPadding(0, dp(activity, 6), 0, dp(activity, 6));
+        TextView status = SettingsUi.note(ui, "");
         layout.addView(status);
 
         ScrollView scroller = new ScrollView(ui);
@@ -82,10 +79,7 @@ public final class MapSearchDialog {
         scroller.addView(resultList);
         layout.addView(scroller, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        TextView attribution = label(ui, "Search: Photon / OpenStreetMap contributors", 11);
-        attribution.setPadding(0, dp(activity, 6), 0, 0);
-        layout.addView(attribution);
-        layout.addView(label(ui, "Results may be incomplete.", 11));
+        layout.addView(SettingsUi.note(ui, "Search: Photon / OpenStreetMap contributors. Results may be incomplete."));
 
         Controller controller = new Controller(activity, lat, lon, input, searchButton, status, resultList, callback);
 
@@ -105,7 +99,7 @@ public final class MapSearchDialog {
                 searchButton.setEnabled(false);
                 status.setText("Place search is unavailable right now.");
             } else {
-                status.setText("Type a place or coordinates and tap Search.");
+                status.setText("Finds places near the map first. Add a city for a place farther away.");
             }
             input.requestFocus();
         });
@@ -202,15 +196,16 @@ public final class MapSearchDialog {
 
         private View resultRow(Place place) {
             LinearLayout row = new LinearLayout(ui);
-            row.setOrientation(LinearLayout.VERTICAL);
-            int v = dp(activity, 10), h = dp(activity, 6);
-            row.setPadding(h, v, h, v);
-            row.setClickable(true); row.setFocusable(true);
-            row.addView(label(ui, place.name == null ? "" : place.name, 15));
-            if (place.detail != null && !place.detail.isEmpty()) {
-                TextView detail = label(ui, place.detail, 12);
-                row.addView(detail);
-            }
+            row.setGravity(Gravity.CENTER_VERTICAL); row.setMinimumHeight(dp(activity, 60));
+            row.setPadding(dp(activity, 10), dp(activity, 10), dp(activity, 12), dp(activity, 10));
+            row.setBackground(Theme.rowRipple(ui)); row.setClickable(true); row.setFocusable(true);
+            LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(dp(activity, 36), dp(activity, 36)); ip.rightMargin = dp(activity, 12);
+            row.addView(IconTile.view(ui, new IconTile(ui, "pin", Hue.MOVE, 36)), ip);
+            LinearLayout text = new LinearLayout(ui); text.setOrientation(LinearLayout.VERTICAL);
+            TextView name = SettingsUi.text(ui, place.name == null ? "" : place.name, (int) Theme.TYPE_BODY, Theme.ink()); name.setTypeface(Theme.medium());
+            text.addView(name);
+            if (place.detail != null && !place.detail.isEmpty()) text.addView(SettingsUi.text(ui, place.detail, (int) Theme.TYPE_META, Theme.muted()));
+            row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             final double lat = place.latitude, lon = place.longitude;
             row.setContentDescription("Show " + (place.name == null ? "place" : place.name) + " on the map");
             // Selecting only reports coordinates; the world-map integration decides to centre the map.
@@ -233,6 +228,5 @@ public final class MapSearchDialog {
     }
 
     private static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
-    private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); b.setPadding(0, 0, 0, 0); return b; }
 }

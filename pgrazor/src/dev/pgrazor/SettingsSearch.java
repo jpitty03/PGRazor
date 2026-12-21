@@ -139,6 +139,14 @@ final class SettingsSearch {
         put(RENAMES, "High level threshold (0–50)", "High level threshold");
         put(RENAMES, "Priority", "Incubator priority");
 
+        put(DESCRIPTIONS, "Show button names", "A name next to each map button.");
+        put(DESCRIPTIONS, "Hide buttons in game menus", "Only R stays. Tap R to show them there.");
+        put(DESCRIPTIONS, "Follow the UI scale", "The joystick grows and shrinks with the UI scale in App.");
+        put(DESCRIPTIONS, "Loop route", "Starts again at the first stop after the last one.");
+        put(DESCRIPTIONS, "Global settings", "All accounts use the main account's settings.");
+        put(DESCRIPTIONS, "Sync location", "All accounts use the main account's location.");
+        put(DESCRIPTIONS, "Reset sign-in choices", "The game asks for your date of birth again.");
+        put(DESCRIPTIONS, "Import PTC accounts (CSV)", "Adds many accounts from one file.");
         put(DESCRIPTIONS, "Location spoofing", "Uses a fake GPS position instead of your real one.");
         put(DESCRIPTIONS, "Coordinates & speed", "Type a latitude and longitude, and set your walk speed.");
         put(DESCRIPTIONS, "World map", "Pick a place or plan a walk on the map.");
@@ -189,15 +197,15 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Mass Evolve", "Evolves everything you have candy for.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Saves your Pokémon list to a file for PvPoke or a sheet.");
         put(DESCRIPTIONS, "Autopilot button", "Lets Autopilot run. Turning Autopilot on from the map turns this on too.");
-        put(DESCRIPTIONS, "Autopilot status", "Shows what Autopilot does while it runs.");
+        put(DESCRIPTIONS, "Autopilot status", "Shows Autopilot and a Stop button in the live card on the map.");
         put(DESCRIPTIONS, "Ball by catch chance", "Throws the cheapest ball that reaches your target chance.");
         put(DESCRIPTIONS, "Catch chance target", "The catch chance Autopilot tries to reach.");
         put(DESCRIPTIONS, "Standard ball", "The ball Autopilot throws first.");
         put(DESCRIPTIONS, "Highest ball", "Autopilot never throws a better ball, except for the Ultra Ball rules.");
         put(DESCRIPTIONS, "Standard berry", "Up to 3 berries in order. Uses the first one in your bag.");
-        put(DESCRIPTIONS, "Shiny", "Best ball and berry for shinies.");
-        put(DESCRIPTIONS, "IV ≥90%", "Best ball and berry for very high IV.");
-        put(DESCRIPTIONS, "Legendary & mythical", "Best ball and berry for rare Pokémon.");
+        put(DESCRIPTIONS, "Ultra Ball + Golden Razz for shinies", "Best ball and berry for shinies.");
+        put(DESCRIPTIONS, "Ultra Ball + Golden Razz for IV 90%+", "Best ball and berry for very high IV.");
+        put(DESCRIPTIONS, "Ultra Ball + Golden Razz for legendary & mythical", "Best ball and berry for rare Pokémon.");
         put(DESCRIPTIONS, "High CP threshold", "Uses an Ultra Ball above this CP. 0 turns it off.");
         put(DESCRIPTIONS, "High level threshold", "Uses an Ultra Ball above this level. 0 turns it off.");
         put(DESCRIPTIONS, "Curveball", "Autopilot curves its throws.");
@@ -256,7 +264,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show EP overlay", "Shows your buddy's mood points on the map.");
         put(DESCRIPTIONS, "Feeding priority", "Which berries your buddy gets, in order.");
         put(DESCRIPTIONS, "Reserve per berry", "Always keeps this many of each berry.");
-        put(DESCRIPTIONS, "Shiny Sniper", "Goes to spawns near and far and catches the shiny ones.");
+        put(DESCRIPTIONS, "Shiny Sniper", "Goes to spawns near and far and catches the shiny ones. Needs a Discord sign-in.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Checks Pokémon around you and tells you if one is shiny.");
         put(DESCRIPTIONS, "Research", "Claims, deletes and catches your field research.");
         put(DESCRIPTIONS, "Halloween 2026", "Options for the Halloween event.");

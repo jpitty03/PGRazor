@@ -131,13 +131,16 @@ public final class SmartCatchSettings {
         Context ui=body.getContext();
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
         options.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);options.setDividerDrawable(SettingsUi.hairline(ui));
-        options.addView(SettingsUi.subhead(ui,"Balls & berries",Hue.CATCH));
+        // The everyday choices come first; every other rule is in this part, closed until it is needed.
+        LinearLayout more=SettingsUi.fold(ui,"sliders",Hue.EXPLORE,"More catch rules");
+        more.addView(SettingsUi.subhead(ui,"Balls & berries",Hue.CATCH));
+        options.addView(SettingsUi.subhead(ui,"Throws",Hue.CATCH));
         TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
         // Issue: running out of the standard ball moved on to Ultra Balls. This caps it; Ultra rules below still apply.
-        row(activity,options,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});
-        CheckBox auto=new CheckBox(ui);auto.setText("Ball by catch chance");auto.setChecked(preferences.autoBall());options.addView(auto);
-        TextView autoTarget=button(options,"Catch chance target: "+preferences.autoBallTarget()+"%");
-        options.addView(SettingsUi.note(ui,"Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used."));
+        row(activity,more,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});
+        CheckBox auto=new CheckBox(ui);auto.setText("Ball by catch chance");auto.setChecked(preferences.autoBall());more.addView(auto);
+        TextView autoTarget=button(more,"Catch chance target: "+preferences.autoBallTarget()+"%");
+        more.addView(SettingsUi.note(ui,"Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used."));
         autoTarget.setOnClickListener(v->{
             int[] targets=Control.AUTO_BALL_TARGETS;int next=targets[0];
             for(int i=0;i<targets.length;i++)if(targets[i]==preferences.autoBallTarget()){next=targets[(i+1)%targets.length];break;}
@@ -145,38 +148,40 @@ public final class SmartCatchSettings {
         TextView berries=button(options,"Standard berry: "+BERRIES.summary());
         BerryPriorityPicker berryPicker=new BerryPriorityPicker(activity,()->berries.setText("Standard berry: "+BERRIES.summary()),BERRIES);
         berries.setOnClickListener(v->berryPicker.show());
-        CheckBox special=new CheckBox(ui);special.setText("Shiny: Ultra Ball + Golden Razz");special.setChecked(preferences.premium());options.addView(special);
+        CheckBox special=new CheckBox(ui);special.setText("Ultra Ball + Golden Razz for shinies");special.setChecked(preferences.premium());more.addView(special);
         special.setOnCheckedChangeListener((v,on)->{set("Premium",on);});
-        CheckBox highIv=new CheckBox(ui);highIv.setText("IV ≥90%: Ultra Ball + Golden Razz");highIv.setChecked(preferences.premiumIv());options.addView(highIv);
+        CheckBox highIv=new CheckBox(ui);highIv.setText("Ultra Ball + Golden Razz for IV 90%+");highIv.setChecked(preferences.premiumIv());more.addView(highIv);
         highIv.setOnCheckedChangeListener((v,on)->{set("PremiumIv",on);});
-        CheckBox rare=new CheckBox(ui);rare.setText("Legendary & mythical: Ultra Ball + Golden Razz");rare.setChecked(preferences.premiumRare());options.addView(rare);
+        CheckBox rare=new CheckBox(ui);rare.setText("Ultra Ball + Golden Razz for legendary & mythical");rare.setChecked(preferences.premiumRare());more.addView(rare);
         rare.setOnCheckedChangeListener((v,on)->{set("PremiumRare",on);});
-        input(activity,options,"High CP threshold (0–10000)",String.valueOf(preferences.highCp()),value->{int n=bounded(value,10000);set("HighCp",n);},true);
-        input(activity,options,"High level threshold (0–50)",String.valueOf(preferences.highLevel()),value->{int n=bounded(value,50);set("HighLevel",n);},true);
-        options.addView(SettingsUi.subhead(ui,"Throws & speed",Hue.BATTLE));
+        Stepper highCp=Stepper.add(more,"High CP threshold",0,10000).step(100).format(n->n==0?"Off":String.valueOf(n));highCp.set(preferences.highCp());highCp.onChange(n->set("HighCp",n));
+        Stepper highLevel=Stepper.add(more,"High level threshold",0,50).format(n->n==0?"Off":String.valueOf(n));highLevel.set(preferences.highLevel());highLevel.onChange(n->set("HighLevel",n));
+        more.addView(SettingsUi.subhead(ui,"Throws & spins",Hue.BATTLE));
         TextView rating=row(activity,options,"Throw rating",new String[]{"Default","Nice","Great","Excellent"},preferences.grade(),index->{set("Grade",index);});
         Runnable[] afterVariety={null};
-        row(activity,options,"Throw variety",Control.THROW_VARIETY_LABELS,preferences.variety(),index->{set("Variety",index);if(afterVariety[0]!=null)afterVariety[0].run();});
+        row(activity,more,"Throw variety",Control.THROW_VARIETY_LABELS,preferences.variety(),index->{set("Variety",index);if(afterVariety[0]!=null)afterVariety[0].run();});
         CheckBox curved=new CheckBox(ui);curved.setText("Curveball");curved.setChecked(preferences.curve());options.addView(curved);
         curved.setOnCheckedChangeListener((v,on)->{set("Curve",on);});
         row(activity,options,"Catch speed",SPEED_NAMES,speedIndex(preferences.speed()),index->{set("Speed",SPEED_VALUES[index]);});
         options.addView(SettingsUi.note(ui,"Ludicrous throws as soon as the server answers. Fast speeds look less like normal play. Slow speeds spread the daily catch limit over more time."));
-        CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gym discs");gymSpin.setChecked(preferences.spinGyms());options.addView(gymSpin);
+        CheckBox gymSpin=new CheckBox(ui);gymSpin.setText("Auto-spin Gym discs");gymSpin.setChecked(preferences.spinGyms());more.addView(gymSpin);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
         options.addView(SettingsUi.subhead(ui,"What to catch",Hue.KEEP));
-        TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
+        more.addView(SettingsUi.subhead(ui,"What to catch",Hue.KEEP));
+        TextView candy=button(more,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
         candy.setOnClickListener(v->SmartCatchSpeciesDialog.show(activity,()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None"))));
         CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
         options.addView(SettingsUi.note(ui,"Autopilot still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter."));
         shinyOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.shinyOnly())set("ShinyOnly",on);});
-        CheckBox backgroundOnly=new CheckBox(ui);backgroundOnly.setText("Catch only backgrounds");backgroundOnly.setChecked(preferences.backgroundOnly());options.addView(backgroundOnly);
+        CheckBox backgroundOnly=new CheckBox(ui);backgroundOnly.setText("Catch only backgrounds");backgroundOnly.setChecked(preferences.backgroundOnly());more.addView(backgroundOnly);
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         options.addView(SettingsUi.note(ui,"When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species."));
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        options.addView(SettingsUi.subhead(ui,"Limits",Hue.SOCIAL));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
-        LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
+        more.addView(SettingsUi.subhead(ui,"Limits",Hue.SOCIAL));
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());more.addView(trigger);
+        LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);more.addView(triggerOptions);
+        options.addView((android.view.View)more.getTag(SettingsUi.TAG_SECTION_HEAD));options.addView(more);
         triggerOptions.addView(SettingsUi.note(ui,"Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so Autopilot can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps."));
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
         TextView[][] offLimits=new TextView[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
@@ -223,6 +228,7 @@ public final class SmartCatchSettings {
                 offLimits[i][w].setVisibility(shown);onLimits[i][w].setVisibility(shown);
             }
             SettingsUi.enabled(options,Control.vgpOverlay());
+            SettingsUi.enabled((android.view.View)more.getTag(SettingsUi.TAG_SECTION_HEAD),true);  // the rules can be read while the button is off
             if(Control.vgpOverlay()){
                 SettingsUi.enabled(autoTarget,preferences.autoBall());SettingsUi.enabled(standard,!preferences.autoBall());SettingsUi.enabled(rating,preferences.variety()==0);
                 SettingsUi.enabled(triggerOptions,triggers.enabled());
@@ -244,7 +250,7 @@ public final class SmartCatchSettings {
         Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);Runnable refresh=populate(activity,body);SettingRows.decorate(ui,body,"spin",Hue.EXPLORE);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Autopilot").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Autopilot").setView(scroll).setPositiveButton("Close",null).create();
         DialogLifecycle.bind(activity,dialog,null);dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);refresh.run();});dialog.show();
     }
     private interface Choice {void set(int index);}
