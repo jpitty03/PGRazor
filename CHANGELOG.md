@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Autopilot** cycles through Pokémon and PokéStops, Pokémon only, and PokéStops only when you long-press its map button and keep holding, stepping every second without changing Power Spot particle collection. Tapping still starts or stops Autopilot.
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
 
 ## v0.3.28
