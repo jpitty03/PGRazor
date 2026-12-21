@@ -113,7 +113,7 @@ def main():
     # Fresh outputs prevent a failed compiler from silently reusing old classes.
     classes=BUILD/('compile-'+uuid.uuid4().hex[:12]); classes.mkdir()
     version_source = classes/'BuildVersion.java'
-    version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version + '"; }\n', encoding='utf-8')
+    version_source.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME = "' + version + '"; static final boolean RELEASE = ' + ('true' if 'PGRAZOR_VERSION' in os.environ else 'false') + '; }\n', encoding='utf-8')
     run('javac','-encoding','UTF-8','-source','8','-target','8','-classpath',ANDROID,'-d',classes,version_source,*sorted((ROOT/'src').rglob('*.java')))
     for name in ['PreviewActivity','BootstrapProvider','LogActivity','LogExport','Control','Pad','MotionEngine','RuntimeAbi','MapProjection','WorldMapDialog','SavedPlaces','LocationState','CameraSteering','CameraHeadingState']:
         if not (classes/f'dev/pgrazor/{name}.class').is_file():

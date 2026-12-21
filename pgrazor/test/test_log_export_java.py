@@ -19,7 +19,7 @@ class LogExportJavaTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix='pgrazor-log-export-') as directory:
             work = Path(directory)
             version = work / 'BuildVersion.java'
-            version.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME="test"; }')
+            version.write_text('package dev.pgrazor; final class BuildVersion { static final String NAME="test"; static final boolean RELEASE=false; }')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-source', '8', '-target', '8', '-cp', str(android), '-d', str(work), str(version), *map(str, (ROOT / 'src').rglob('*.java'))], capture_output=True, text=True, timeout=90)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             sources = []
