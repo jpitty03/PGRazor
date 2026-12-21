@@ -84,7 +84,7 @@ final class GymItineraryDialog {
             .setPositiveButton("Clear",(dialog,w)->{p.edit().clear().apply();render.run();}).create()));
         render.run();
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);Theme.style(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym list").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym list").setView(scroll).setPositiveButton("Close",null).create();
         SharedPreferences.OnSharedPreferenceChangeListener changes=(prefs,key)->{
             if("due".equals(key)||"entries".equals(key))render.run();
         };

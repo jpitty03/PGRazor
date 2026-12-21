@@ -205,6 +205,22 @@ the system monospace. No font asset is loaded, so text rendering has zero startu
 | **Empty / no-results** | Card with a short explanation and a hint about what to try; never a bare blank page. |
 | **Toast / inline error** | Plain text in `danger` under the relevant field; no colored banners. |
 
+### Patterns for dialogs and pages
+
+- **Numbers** use `Stepper` (− value +), never a dialog that only takes a number. Hold repeats, a
+  tap on the value types it. Show 0 in words ("Off", "No limit") when it has a meaning.
+- **On/off** is a full-width row with a pill. A `CheckBox` that fills its row becomes one by itself.
+- **Rare options** go in a closed section (`section` on a page, `SettingsUi.fold` in a card). Keep
+  the everyday options open. Search opens a closed section by itself.
+- **The same choice for many kinds of battle** is one table: a row for each action, a column for
+  each kind.
+- **Buttons at the end:** "Close" when each change is saved at once; "Save" and "Cancel" when not.
+- **Lists first:** a dialog that shows results starts with them. Its options are behind a
+  "Filters" button that shows how many are active.
+- **Needs sign-in:** the map button has a lock badge, and a tap opens the sign-in dialog.
+- **Row names:** search cuts a name at ": ", because the value follows it. Do not use ": " inside a
+  name.
+
 ## 8. Settings search
 
 Search is the fastest path to any setting and is the only new interaction added by the redesign.
@@ -295,6 +311,8 @@ Hue, IconTile, RailIconPaths, Toggle, Hint   feature colors, icon tiles, icon da
 FeatureIcons      which icon and hue stands for which feature (pure Java, host-JVM tested)
 SettingRows       gives settings rows their icon, explanation and pill
 TaskForm          the shared look of the task dialogs
+Stepper, Steps    number rows with - and +; Steps is the pure part (host-JVM tested)
+RailOrder         which map buttons show, and their order (pure Java, host-JVM tested)
 RunningTasks, TaskProgress, LiveCard   what runs now, its progress, and its card
 SettingsSearch    pure-Java catalogue, normalization, ranking (host-JVM tested)
 SettingsPanel     shell (header, search, telemetry), home groups, category pages,

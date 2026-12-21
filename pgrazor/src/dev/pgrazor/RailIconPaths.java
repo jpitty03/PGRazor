@@ -15,6 +15,7 @@ final class RailIconPaths {
 
     static final Map<String, String[]> PATHS = new HashMap<>();
     static {
+        PATHS.put("lock", new String[]{"M6 11h12v9H6z", "M8.5 11V8a3.5 3.5 0 0 1 7 0v3"});
         PATHS.put("ball", new String[]{circle(8), "M4 12h5", "M15 12h5", circle(3)});
         PATHS.put("pin", new String[]{"M12 21s-6-6.3-6-11a6 6 0 0 1 12 0c0 4.7-6 11-6 11z", "M12 10m-2 0a2 2 0 1 0 4 0a2 2 0 1 0-4 0"});
         PATHS.put("gauge", new String[]{"M4 17a8 8 0 1 1 16 0", "M12 17l4-5", "M7 17h.01"});

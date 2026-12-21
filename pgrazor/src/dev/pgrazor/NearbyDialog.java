@@ -59,9 +59,8 @@ final class NearbyDialog {
         private final Adapter adapter = new Adapter();
         private List<NearbyItem> items = new ArrayList<>();
         private boolean closed;
-        private TextView gameStatus, feedStatus, countLine;
-        private Button[] showButtons;
-        private Button minIvButton, overlayButton, opacityButton, tapButton;
+        private TextView gameStatus, countLine;
+        private Button filters;
 
         Screen(Activity activity, Context ui, AlertDialog dialog, LinearLayout root) {
             this.activity = activity; this.ui = ui; this.dialog = dialog; this.root = root;
@@ -73,39 +72,22 @@ final class NearbyDialog {
             build();
             Theme.style(root);
             Theme.chrome(dialog);
-            highlight();
+            filters.setBackground(Theme.secondaryPill(ui));
+            label();
             tick();
         }
 
         private void build() {
             int pad = dp(14);
             root.setPadding(pad, dp(4), pad, 0);
-            root.addView(label("Wild Pokémon, raids and places around you, from the game's own map and the iFlowGo and LivePokeMap feeds. "
-                + "Feeds send your map location, and their numbers are other players' sightings (unverified).", 12));
-
-            showButtons = toggles(SHOW_LABELS, i -> { feeds.setShow(feeds.show() ^ SHOW_BITS[i]); highlight(); render(); });
-            root.addView(row("Show", showButtons, 0, 3));
-            root.addView(row("", showButtons, 3, 6));
-
-            minIvButton = button("");
-            minIvButton.setOnClickListener(v -> pickMinIv());
-            overlayButton = button("");
-            overlayButton.setOnClickListener(v -> toggleOverlay());
-            overlayButton.setOnLongClickListener(v -> resetOverlaySize());
-            opacityButton = button("");
-            opacityButton.setOnClickListener(v -> pickOpacity());
-            tapButton = button("");
-            tapButton.setOnClickListener(v -> {  // cycles: walk <-> teleport
-                if (closed) return;
-                feeds.setOverlayTap(feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? NearbyFeeds.TAP_WALK : NearbyFeeds.TAP_TELEPORT);
-                highlight();
-            });
-            root.addView(row("Min IV", new Button[]{minIvButton}, 0, 1));
-            root.addView(row("Overlay", new Button[]{overlayButton, opacityButton, tapButton}, 0, 3));
-
-            gameStatus = label("", 12); gameStatus.setPadding(0, dp(6), 0, 0); root.addView(gameStatus);
-            feedStatus = label("", 12); root.addView(feedStatus);
-            countLine = label("", 12); countLine.setPadding(0, 0, 0, dp(4)); root.addView(countLine);
+            LinearLayout head = new LinearLayout(ui); head.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout texts = new LinearLayout(ui); texts.setOrientation(LinearLayout.VERTICAL);
+            countLine = SettingsUi.text(ui, "", (int) Theme.TYPE_BODY, Theme.ink()); countLine.setTypeface(Theme.medium()); texts.addView(countLine);
+            gameStatus = SettingsUi.text(ui, "", (int) Theme.TYPE_META, Theme.muted()); gameStatus.setTag(SettingsUi.TAG_TINT, Boolean.TRUE); texts.addView(gameStatus);
+            head.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
+            filters = new Button(ui); filters.setAllCaps(false); filters.setOnClickListener(v -> { if (!closed) showFilters(); });
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-2, dp(44)); fp.leftMargin = dp(10); head.addView(filters, fp);
+            LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.bottomMargin = dp(8); root.addView(head, hp);
 
             ListView list = new ListView(ui);
             list.setAdapter(adapter);
@@ -122,98 +104,68 @@ final class NearbyDialog {
             root.addView(listHolder, new LinearLayout.LayoutParams(-1, 0, 1));
         }
 
-        private interface Pick { void pick(int index); }
+        /** The number of changed filters is on the button, so a short list explains itself. */
+        private void label() {
+            int hidden = 0;
+            for (int bit : SHOW_BITS) if ((feeds.show() & bit) == 0) hidden++;
+            int count = hidden + (feeds.minIv() > 0 ? 1 : 0);
+            filters.setText(count == 0 ? "Filters" : "Filters · " + count);
+        }
 
-        private Button[] toggles(String[] labels, Pick pick) {
-            Button[] out = new Button[labels.length];
-            for (int i = 0; i < labels.length; i++) {
-                final int index = i;
-                out[i] = button(labels[i]);
-                out[i].setOnClickListener(v -> { if (!closed) pick.pick(index); });
+        /** What the list shows and how the on-screen overlay behaves. Each change applies at once. */
+        private void showFilters() {
+            LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL); int pad = dp(16); body.setPadding(pad, dp(4), pad, pad);
+            body.addView(SettingsUi.subhead(ui, "Show", Hue.EXPLORE));
+            for (int i = 0; i < SHOW_BITS.length; i++) {
+                final int bit = SHOW_BITS[i];
+                android.widget.CheckBox kind = new android.widget.CheckBox(ui); kind.setText(SHOW_LABELS[i]); kind.setChecked((feeds.show() & bit) != 0);
+                kind.setOnCheckedChangeListener((v, on) -> { if (closed) return; feeds.setShow(on ? feeds.show() | bit : feeds.show() & ~bit); label(); render(); });
+                body.addView(kind, new LinearLayout.LayoutParams(-1, -2));
             }
-            return out;
+            Button minIv = SettingsUi.button(ui, ""); body.addView(minIv);
+            body.addView(SettingsUi.subhead(ui, "Overlay on the map", Hue.EXPLORE));
+            android.widget.CheckBox overlay = new android.widget.CheckBox(ui); overlay.setText("Show the overlay"); body.addView(overlay, new LinearLayout.LayoutParams(-1, -2));
+            Stepper background = Stepper.add(body, "Background", 0, 100).step(5).format(n -> n + "%");
+            Button tap = SettingsUi.button(ui, ""), reset = SettingsUi.button(ui, "Reset the overlay"); body.addView(tap); body.addView(reset);
+            body.addView(SettingsUi.note(ui, "The overlay lists the nearest items with these filters. Drag it to move it, or drag its bottom-right corner to change its size. Its round button opens this list."));
+            body.addView(SettingsUi.subhead(ui, "Sources", Hue.EXPLORE));
+            TextView sources = SettingsUi.note(ui, ""); body.addView(sources);
+            body.addView(SettingsUi.note(ui, "The list joins the game's own map with the iFlowGo and LivePokeMap feeds. The feeds get your map location, and their numbers are reports from other players that nobody checked."));
+
+            Runnable update = () -> {
+                NearbyController.View view = feeds.view(); String from = feeds.gameStatus(view) + "\n" + feeds.feedStatus(view);
+                if (!from.contentEquals(sources.getText())) sources.setText(from);
+                SettingsUi.setLabel(minIv, "Min IV: " + (feeds.minIv() <= 0 ? "Any" : feeds.minIv() + "% or better"));
+                boolean on = feeds.overlay() != NearbyFeeds.OVERLAY_OFF;
+                if (overlay.isChecked() != on) overlay.setChecked(on);
+                background.set(feeds.overlayAlpha());
+                SettingsUi.setLabel(tap, "Tap on an item: " + (feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? "Teleport" : "Walk"));
+                SettingsUi.enabled(background, on); SettingsUi.enabled(tap, on); SettingsUi.enabled(reset, on);
+            };
+            minIv.setOnClickListener(v -> pickMinIv(update));
+            overlay.setOnCheckedChangeListener((v, on) -> { if (closed || on == (feeds.overlay() != NearbyFeeds.OVERLAY_OFF)) return; feeds.setOverlay(on); update.run(); });
+            background.onChange(n -> { if (!closed) feeds.setOverlayAlpha(n); });
+            tap.setOnClickListener(v -> { if (closed) return; feeds.setOverlayTap(feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? NearbyFeeds.TAP_WALK : NearbyFeeds.TAP_TELEPORT); update.run(); });
+            reset.setOnClickListener(v -> { if (closed) return; feeds.resetOverlaySize(); feeds.setOverlayAlpha(NearbyFeeds.OVERLAY_ALPHA_DEFAULT); update.run();
+                android.widget.Toast.makeText(activity, "Overlay size and background reset.", android.widget.Toast.LENGTH_SHORT).show(); });
+            update.run();
+
+            android.widget.ScrollView scroll = new android.widget.ScrollView(ui); scroll.addView(body);
+            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Filters").setView(scroll).setPositiveButton("Close", null).create();
+            Runnable again = new Runnable() { public void run() { if (closed || !d.isShowing()) return; update.run(); main.postDelayed(this, 1000); } };
+            d.setOnShowListener(x -> { Theme.style(body); SettingRows.decorate(ui, body, "radar", Hue.EXPLORE); background.icon("moon", Hue.EXPLORE); Theme.chrome(d); Theme.card(d); main.postDelayed(again, 1000); });
+            children.add(d); d.setOnDismissListener(x -> { children.remove(d); main.removeCallbacks(again); });
+            d.show();
         }
 
-        private LinearLayout row(String title, Button[] buttons, int from, int to) {
-            LinearLayout r = new LinearLayout(ui);
-            r.setOrientation(LinearLayout.HORIZONTAL); r.setGravity(Gravity.CENTER_VERTICAL);
-            r.addView(label(title, 13), new LinearLayout.LayoutParams(dp(56), -2));
-            for (int i = from; i < to; i++) r.addView(buttons[i], new LinearLayout.LayoutParams(0, dp(42), 1));
-            return r;
-        }
-
-        private void highlight() {
-            int show = feeds.show();
-            for (int i = 0; i < showButtons.length; i++) mark(showButtons[i], (show & SHOW_BITS[i]) != 0);
-            int minIv = feeds.minIv();
-            minIvButton.setText(minIv <= 0 ? "Any" : minIv + "% or better");
-            mark(minIvButton, minIv > 0);
-            boolean overlay = feeds.overlay() != NearbyFeeds.OVERLAY_OFF;
-            overlayButton.setText(overlay ? "On" : "Off");
-            mark(overlayButton, overlay);
-            opacityButton.setText("Background " + feeds.overlayAlpha() + "%");
-            mark(opacityButton, false);
-            int tap = feeds.overlayTap();
-            tapButton.setText(tap == NearbyFeeds.TAP_TELEPORT ? "Tap: Teleport" : "Tap: Walk");
-            mark(tapButton, true);
-        }
-
-        private static void mark(Button b, boolean on) {
-            Theme.selected(b, on);
-        }
-
-        private void pickMinIv() {
+        private void pickMinIv(Runnable update) {
             String[] labels = new String[NearbyFeeds.MIN_IV_CHOICES.length];
             for (int i = 0; i < labels.length; i++) {
                 int v = NearbyFeeds.MIN_IV_CHOICES[i];
                 labels[i] = v == 0 ? "Any\nPokémon with unknown IVs are listed too" : v + "% or better\nPokémon with unknown IVs are hidden";
             }
             AlertDialog d = new AlertDialog.Builder(ui).setTitle("Minimum IV").setNegativeButton("Cancel", null).create();
-            ChoiceList.attach(d, labels, i -> { if (closed) return; feeds.setMinIv(NearbyFeeds.MIN_IV_CHOICES[i]); highlight(); render(); });
-            children.add(d); d.setOnDismissListener(x -> children.remove(d));
-            d.show();
-        }
-
-        /** The overlay button switches it on and off (no picker); a long press puts back its default size. */
-        private void toggleOverlay() {
-            if (closed) return;
-            boolean on = feeds.overlay() == NearbyFeeds.OVERLAY_OFF;
-            feeds.setOverlay(on);
-            highlight();
-            if (on) android.widget.Toast.makeText(activity, "Shows the nearest items with these filters. Drag it to move it, "
-                + "drag its bottom-right corner to resize it; the round button opens this screen. Long-press On to reset its size.", android.widget.Toast.LENGTH_LONG).show();
-        }
-
-        private boolean resetOverlaySize() {
-            if (closed) return true;
-            feeds.resetOverlaySize();
-            android.widget.Toast.makeText(activity, "Overlay size reset.", android.widget.Toast.LENGTH_SHORT).show();
-            return true;
-        }
-
-        private void pickOpacity() {
-            LinearLayout body = new LinearLayout(ui);
-            body.setOrientation(LinearLayout.VERTICAL);
-            body.setPadding(dp(20), dp(8), dp(20), 0);
-            TextView value = label("", 14);
-            android.widget.SeekBar slider = new android.widget.SeekBar(ui);
-            slider.setMax(20);  // 5% steps
-            slider.setProgress(Math.round(feeds.overlayAlpha() / 5f));
-            slider.setContentDescription("Overlay background opacity");
-            value.setText(feeds.overlayAlpha() + "% opaque");
-            slider.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                public void onProgressChanged(android.widget.SeekBar bar, int progress, boolean fromUser) { value.setText(progress * 5 + "% opaque"); }
-                public void onStartTrackingTouch(android.widget.SeekBar bar) {}
-                public void onStopTrackingTouch(android.widget.SeekBar bar) {}
-            });
-            body.addView(value);
-            body.addView(slider, new LinearLayout.LayoutParams(-1, dp(48)));
-            body.addView(label("0% shows only the icons and text over the map; 100% is a solid background.", 12));
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Overlay background").setView(body)
-                .setPositiveButton("Save", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(slider.getProgress() * 5); highlight(); } })
-                .setNeutralButton("Default", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(NearbyFeeds.OVERLAY_ALPHA_DEFAULT); highlight(); } })
-                .setNegativeButton("Cancel", null).create();
-            d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d); });
+            ChoiceList.attach(d, labels, i -> { if (closed) return; feeds.setMinIv(NearbyFeeds.MIN_IV_CHOICES[i]); label(); update.run(); render(); });
             children.add(d); d.setOnDismissListener(x -> children.remove(d));
             d.show();
         }
@@ -232,12 +184,9 @@ final class NearbyDialog {
             NearbyController.View view = feeds.view();
             items = feeds.shown(view);
             adapter.notifyDataSetChanged();
-            gameStatus.setText(feeds.gameStatus(view));
-            feedStatus.setText(feeds.feedStatus(view));
-            int loaded = 0, reported = 0, places = 0;
-            for (NearbyItem i : items) { if (i.row != null) loaded++; else if (i.feed != null) reported++; else places++; }
-            countLine.setText(items.size() + " shown: " + loaded + " loaded Pokémon, " + reported + " from feeds only, " + places + " places"
-                + (view.enriched > 0 ? " · " + view.enriched + " loaded Pokémon filled from feeds" : ""));
+            countLine.setText(items.isEmpty() ? "Nothing nearby" : items.size() + " nearby");
+            // Details of a healthy list are in the filters; a problem shows here.
+            gameStatus.setText(view.state == NearbyController.NativeState.READY ? "Nearest first" : feeds.gameStatus(view));
         }
 
         // ------------------------------------------------------------------ rows
@@ -303,10 +252,5 @@ final class NearbyDialog {
 
         private int dp(float v) { return Theme.dp(ui, v); }
         private TextView label(String text, int size) { TextView v = new TextView(ui); v.setText(text); v.setTextSize(size); return v; }
-        private Button button(String text) {
-            Button b = new Button(ui); b.setText(text); b.setAllCaps(false); b.setTextSize(12.5f);
-            b.setMinWidth(0); b.setMinimumWidth(0); b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(dp(4), 0, dp(4), 0);
-            return b;
-        }
     }
 }

@@ -111,8 +111,29 @@ public final class PreviewActivity extends Activity {
         if (getIntent().getBooleanExtra("openSettings", false)) {
             handler.postDelayed(() -> Control.openSettings(), 700);
         }
+        // Opens one screen directly, for example --es screen map, so that its look can be checked without the game.
+        String screenName = getIntent().getStringExtra("screen");
+        if (screenName != null) handler.postDelayed(() -> openScreen(screenName), 900);
     }
 
+    private void openScreen(String name) {
+        switch (name) {
+            case "welcome": WelcomeDialog.show(this, () -> {}); break;
+            case "map": WorldMapDialog.show(this, 40.7580, -73.9855, (lat, lon) -> true, (lat, lon) -> true, (points, loop) -> true); break;
+            case "raid": AutoRaidDialog.show(this); break;
+            case "gym": AutoGymDialog.show(this); break;
+            case "max": AutoMaxDialog.show(this); break;
+            case "rocket": AutoRocketDialog.show(this); break;
+            case "dailies": EzDailiesDialog.show(this); break;
+            case "tour": StampRallyDialog.show(this); break;
+            case "nearby": NearbyDialog.show(this); break;
+            case "walk": AutoWalkDialog.show(this); break;
+            case "routes": GameRoutesDialog.show(this); break;
+            case "accounts": AccountsDialog.show(this); break;
+            case "teleport": QuickLocationDialogs.showTeleport(this, (lat, lon) -> true, (lat, lon) -> true); break;
+            default:
+        }
+    }
     private void applyWindowTheme() {
         getWindow().setStatusBarColor(Theme.bg());
         getWindow().setNavigationBarColor(Theme.bg());

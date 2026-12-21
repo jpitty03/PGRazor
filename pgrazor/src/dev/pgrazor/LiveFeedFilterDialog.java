@@ -89,7 +89,7 @@ public final class LiveFeedFilterDialog {
             dialog = new AlertDialog.Builder(ui)
                 .setTitle("Filters")
                 .setView(scroll)
-                .setPositiveButton("Apply", null)   // overridden so invalid input does not dismiss
+                .setPositiveButton("Save", null)   // overridden so invalid input does not dismiss
                 .setNeutralButton("Reset", null)     // overridden so Reset does not dismiss
                 .setNegativeButton("Cancel", null)   // default dismiss: no change applied
                 .create();

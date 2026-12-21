@@ -37,8 +37,8 @@ public final class AutoMaxDialog {
 
         final TextView tiers = button(body, "");
         final TextView bosses = button(body, "");
-        final TextView maxBattles = button(body, "");
-        final TextView minPlayers = button(body, "");
+        final Stepper maxBattles = Stepper.add(body, "Maximum battles", AutoMaxPreferences.MAX_BATTLES_MIN, AutoMaxPreferences.MAX_BATTLES_MAX);
+        final Stepper minPlayers = Stepper.add(body, "Minimum trainers", AutoMaxPreferences.MIN_PLAYERS_MIN, AutoMaxPreferences.MIN_PLAYERS_MAX);
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final CheckBox station = new CheckBox(ui);
@@ -59,8 +59,8 @@ public final class AutoMaxDialog {
             multi.refresh(running);
             tiers.setText("Battles: " + AutoMaxPreferences.tierSummary(draft.tierMask));
             bosses.setText("Bosses: " + bossSummary(draft.bosses, names[0]));
-            maxBattles.setText("Maximum battles: " + draft.maxBattles);
-            minPlayers.setText("Minimum trainers: " + draft.minPlayers);
+            maxBattles.set(draft.maxBattles);
+            minPlayers.set(draft.minPlayers);
             travel.setText("Travel to Power Spots: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoMaxPreferences.distanceSummary(draft.maxDistanceKm));
             station.setChecked(draft.station);
@@ -77,12 +77,8 @@ public final class AutoMaxDialog {
                 draft.bosses = AutoRaidPreferences.normalizeBosses(value);
                 apply(activity, draft, update);
             }, null, "Any boss (no selection)"));
-        maxBattles.setOnClickListener(v -> intInput(activity, draft, update, "Maximum battles ("
-            + AutoMaxPreferences.MAX_BATTLES_MIN + "-" + AutoMaxPreferences.MAX_BATTLES_MAX + ")",
-            AutoMaxPreferences.MAX_BATTLES_MIN, AutoMaxPreferences.MAX_BATTLES_MAX, draft.maxBattles, n -> draft.maxBattles = n));
-        minPlayers.setOnClickListener(v -> intInput(activity, draft, update, "Minimum trainers in the lobby, including you ("
-            + AutoMaxPreferences.MIN_PLAYERS_MIN + "-" + AutoMaxPreferences.MIN_PLAYERS_MAX + ")",
-            AutoMaxPreferences.MIN_PLAYERS_MIN, AutoMaxPreferences.MIN_PLAYERS_MAX, draft.minPlayers, n -> draft.minPlayers = n));
+        maxBattles.onChange(n -> { draft.maxBattles = n; apply(activity, draft, update); });
+        minPlayers.onChange(n -> { draft.minPlayers = n; apply(activity, draft, update); });
         travel.setOnClickListener(v -> choose(activity, "Travel to Power Spots", new String[]{
             "Walk\nMove there at walking speed",
             "Teleport\nJump straight to the Power Spot (waits for cooldown before battling)"
@@ -188,28 +184,6 @@ public final class AutoMaxDialog {
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);
             Theme.card(d);
-        });
-        d.show();
-    }
-
-    private interface IntSetter { void set(int value); }
-
-    private static void intInput(Activity a, AutoMaxPreferences draft, Runnable update, String title, int min, int max,
-                                 int current, IntSetter save) {
-        Context ui = Theme.wrap(a);
-        EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
-        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
-        DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                try {
-                    int n = Integer.parseInt(edit.getText().toString().trim());
-                    if (n < min || n > max) throw new NumberFormatException();
-                    save.set(n); apply(a, draft, update); d.dismiss();
-                } catch (NumberFormatException e) { edit.setError("Enter a whole number from " + min + " to " + max + "."); }
-            });
         });
         d.show();
     }

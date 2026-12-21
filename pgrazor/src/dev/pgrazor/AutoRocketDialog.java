@@ -42,7 +42,7 @@ public final class AutoRocketDialog {
 
         final TextView targets = button(body, "");
         final TextView grunts = button(body, "");
-        final TextView maxBattles = button(body, "");
+        final Stepper maxBattles = Stepper.add(body, "Maximum battles", AutoRocketPreferences.MAX_BATTLES_MIN, AutoRocketPreferences.MAX_BATTLES_MAX);
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final TextView catches = button(body, "");
@@ -61,7 +61,7 @@ public final class AutoRocketDialog {
             multi.refresh(running);
             targets.setText("Battle: " + AutoRocketPreferences.TARGET_LABELS[draft.targets]);
             grunts.setText("Grunts: " + AutoRocketPreferences.gruntSummary(draft.gruntTypes));
-            maxBattles.setText("Maximum battles: " + draft.maxBattles);
+            maxBattles.set(draft.maxBattles);
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
             catches.setText("Caught Pokémon: " + (draft.useTransferRules ? "Use my transfer rules" : "Keep all"));
@@ -75,9 +75,7 @@ public final class AutoRocketDialog {
             "Grunts and leaders\nAlso Arlo, Cliff and Sierra when a Rocket Radar is equipped"
         }, i -> { draft.targets = i; apply(activity, draft, update); }));
         grunts.setOnClickListener(v -> chooseGrunts(activity, draft, update));
-        maxBattles.setOnClickListener(v -> intInput(activity, draft, update, "Maximum battles ("
-            + AutoRocketPreferences.MAX_BATTLES_MIN + "-" + AutoRocketPreferences.MAX_BATTLES_MAX + ")",
-            AutoRocketPreferences.MAX_BATTLES_MIN, AutoRocketPreferences.MAX_BATTLES_MAX, draft.maxBattles));
+        maxBattles.onChange(n -> { draft.maxBattles = n; apply(activity, draft, update); });
         travel.setOnClickListener(v -> choose(activity, "Travel to stops", new String[]{
             "Walk\nMove there at walking speed",
             "Teleport\nJump straight to the stop (waits for cooldown before battling)"
@@ -228,25 +226,6 @@ public final class AutoRocketDialog {
         name.setTextColor(picked ? Theme.ink() : Theme.muted());
         name.setTypeface(null, picked ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
         tile.setSelected(picked);
-    }
-
-    private static void intInput(Activity a, AutoRocketPreferences draft, Runnable update, String title, int min, int max, int current) {
-        Context ui = Theme.wrap(a);
-        EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
-        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
-            .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
-        DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
-            d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
-                try {
-                    int n = Integer.parseInt(edit.getText().toString().trim());
-                    if (n < min || n > max) throw new NumberFormatException();
-                    draft.maxBattles = n; apply(a, draft, update); d.dismiss();
-                } catch (NumberFormatException e) { edit.setError("Enter a whole number from " + min + " to " + max + "."); }
-            });
-        });
-        d.show();
     }
 
     private static TextView button(LinearLayout body, String text) {

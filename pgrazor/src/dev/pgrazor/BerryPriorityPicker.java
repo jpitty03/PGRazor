@@ -76,7 +76,7 @@ final class BerryPriorityPicker {
             row.setOnClickListener(v->{source.select.accept(id);refresh();changed.run();});
         }
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        picker=new AlertDialog.Builder(ui).setTitle(source.title).setView(scroll).setPositiveButton("Done",null).create();
+        picker=new AlertDialog.Builder(ui).setTitle(source.title).setView(scroll).setPositiveButton("Close",null).create();
         DialogLifecycle.bind(activity,picker,()->{handler.removeCallbacks(poll);picker=null;rows=null;labels=null;ranks=null;pickerContext=null;});
         picker.show();
         int baseWidth=Math.min(dp(400),activity.getResources().getDisplayMetrics().widthPixels-dp(48));

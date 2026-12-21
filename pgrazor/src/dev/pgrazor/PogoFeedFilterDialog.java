@@ -93,7 +93,7 @@ public final class PogoFeedFilterDialog {
             dialog = new AlertDialog.Builder(ui)
                 .setTitle(myShinies ? "My Shinies filters" : "Filters")
                 .setView(scroll)
-                .setPositiveButton("Apply", null)   // overridden so invalid input does not dismiss
+                .setPositiveButton("Save", null)   // overridden so invalid input does not dismiss
                 .setNeutralButton("Reset", null)     // overridden so Reset does not dismiss
                 .setNegativeButton("Cancel", null)   // default dismiss: no change applied
                 .create();

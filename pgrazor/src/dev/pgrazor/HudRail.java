@@ -38,13 +38,17 @@ final class HudRail {
         final String label, icon; final Hue hue;
         final Runnable tap;
         final MenuSource menu;
-        Flag on = () -> false, running = () -> false, linked = () -> false;
+        /** The word beside the button; empty for none. */
+        String name = "";
+        Flag on = () -> false, running = () -> false, linked = () -> false, locked = () -> false;
         Text tag = () -> "";
         Text state = () -> "";
         Item(String label, String icon, Hue hue, Runnable tap, MenuSource menu) { this.label = label; this.icon = icon; this.hue = hue; this.tap = tap; this.menu = menu; }
         Item on(Flag f) { on = f; return this; }
         Item running(Flag f) { running = f; return this; }
         Item linked(Flag f) { linked = f; return this; }
+        /** Shows a small lock on the button while the feature cannot start yet. */
+        Item locked(Flag f) { locked = f; return this; }
         Item tag(Text t) { tag = t; return this; }
         Item state(Text t) { state = t; return this; }
     }
@@ -73,7 +77,9 @@ final class HudRail {
     private final List<Item> items = new ArrayList<>();
     private final List<FrameLayout> buttons = new ArrayList<>();
     private final List<RailIcon> icons = new ArrayList<>();
-    private final List<TextView> tags = new ArrayList<>();
+    private final List<TextView> tags = new ArrayList<>(), names = new ArrayList<>();
+    private final List<View> locks = new ArrayList<>();
+    private boolean namesRight = true;
     private final int[] looks;
     private final FrameLayout menuRoot;
     private final LinearLayout card;
@@ -116,13 +122,22 @@ final class HudRail {
             FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
             tl.bottomMargin = -dp(6);
             b.addView(tag, tl);
+            TextView name = new TextView(activity); name.setText(item.name); name.setTextSize(Theme.Rail.NAME_SP); name.setTypeface(Theme.medium());
+            name.setSingleLine(); name.setIncludeFontPadding(false); name.setGravity(Gravity.CENTER); name.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            name.setPadding(dp(vertical ? 7 : 3), dp(vertical ? 4 : 2), dp(vertical ? 7 : 3), dp(vertical ? 4 : 2));
+            name.setVisibility(item.name.isEmpty() ? View.GONE : View.VISIBLE);
+            b.addView(name); names.add(name);
+            FrameLayout lock = new FrameLayout(activity); lock.setVisibility(View.GONE); lock.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            lock.addView(new RailIcon(activity, "lock", Theme.warn()), new FrameLayout.LayoutParams(dp(12), dp(12), Gravity.CENTER));
+            FrameLayout.LayoutParams kl = new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.TOP | Gravity.RIGHT); kl.topMargin = kl.rightMargin = -dp(4);
+            b.addView(lock, kl); locks.add(lock);
             deck.addView(b, new FrameLayout.LayoutParams(size, size));
             buttons.add(b); icons.add(icon); tags.add(tag);
         }
         int length = Math.round(length());
         overlays.addView(deck, new FrameLayout.LayoutParams(vertical ? size : length, vertical ? length : size, Gravity.TOP | Gravity.LEFT));
         deck.setPivotX(0); deck.setPivotY(0); deck.setVisibility(View.GONE);
-        arrange();
+        arrange(); placeNames();
 
         menuRoot = new FrameLayout(activity);
         View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> closeMenu());
@@ -150,6 +165,8 @@ final class HudRail {
      */
     void place(Rect safe, float x, float y, float extent, float scale) {
         float start = vertical ? y : x;
+        boolean right = x + extent / 2 <= safe.exactCenterX();
+        if (vertical && right != namesRight) { namesRight = right; placeNames(); }
         boolean ahead = RailLayout.forward(start, start + extent, vertical ? safe.top : safe.left, vertical ? safe.bottom : safe.right, length() * scale);
         float half = extent / 2 / scale;
         if (ahead != forward || half != anchorHalf) {
@@ -163,6 +180,20 @@ final class HudRail {
         float dx = vertical ? x + across : along, dy = vertical ? along : y + across;
         if (deck.getTranslationX() != dx) deck.setTranslationX(dx);
         if (deck.getTranslationY() != dy) deck.setTranslationY(dy);
+    }
+
+    /** Names go next to the buttons of the rail that goes down, and under those of the side rail. */
+    private void placeNames() {
+        int size = dp(Theme.Rail.BUTTON_DP), gap = dp(5);
+        for (TextView name : names) {
+            // The button is smaller than its name, so the size is set here and not measured by the parent.
+            name.measure(0, 0);
+            int w = name.getMeasuredWidth(), h = name.getMeasuredHeight();
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, Gravity.TOP | Gravity.LEFT);
+            lp.leftMargin = !vertical ? (size - w) / 2 : namesRight ? size + gap : -gap - w;
+            lp.topMargin = vertical ? (size - h) / 2 : size + dp(2);
+            name.setLayoutParams(lp);
+        }
     }
 
     /** Puts each button at its place; the first one is always next to R. */
@@ -221,12 +252,14 @@ final class HudRail {
         boolean dark = Theme.dark();
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            boolean on = item.on.get(), run = item.running.get(), link = item.linked.get();
+            boolean on = item.on.get(), run = item.running.get(), link = item.linked.get(), lock = item.locked.get();
             String tag = item.tag.get();
-            int look = (on ? 1 : 0) | (run ? 2 : 0) | (link ? 4 : 0) | (dark ? 8 : 0) | (tag.hashCode() << 4);
+            int look = (on ? 1 : 0) | (run ? 2 : 0) | (link ? 4 : 0) | (dark ? 8 : 0) | (lock ? 16 : 0) | (tag.hashCode() << 5);
             if (look == looks[i]) continue;
             looks[i] = look;
             style(i, on, run, link, tag);
+            View mark = locks.get(i); mark.setVisibility(lock ? View.VISIBLE : View.GONE);
+            if (lock) mark.setBackground(SettingsUi.shape(activity, Theme.surface(), 10, Theme.border()));
         }
         if (menuShowing()) fillMenu();
     }
@@ -244,6 +277,9 @@ final class HudRail {
         b.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), fill, null));
         b.setElevation(dp(4));
         icons.get(i).set(item.icon, iconColor);
+        TextView n = names.get(i);
+        n.setTextColor(on ? Theme.accentInk() : Theme.ink());
+        n.setBackground(SettingsUi.rounded(activity, on ? Theme.accent() : Theme.Rail.offFill(), 8));
         TextView t = tags.get(i);
         if (tag.isEmpty()) t.setVisibility(View.GONE);
         else {

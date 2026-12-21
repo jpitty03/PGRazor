@@ -37,9 +37,4 @@ public final class EncounterCounter {
     static String label() {
         return Control.encounterCounter() ? count() + " encounters / 24 h" : "";
     }
-    /** The settings title: "PGRazor · 1,240 / 24 h". */
-    static String title() {
-        // Non-breaking spaces keep the unit together when the title wraps at large font scales.
-        return Control.encounterCounter() ? "PGRazor · " + count() + "\u00A0/\u00A024\u00A0h" : "PGRazor";
-    }
 }

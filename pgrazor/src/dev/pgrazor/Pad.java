@@ -28,11 +28,16 @@ public final class Pad {
     // The full-screen settings body (switches, captions, sections) owns its own construction/refresh.
     private final SettingsPanel settings;
     private View launcher;
-    private boolean launcherMoved;
+    private OverlayDrag launcherDrag;
     private VgpToggle vgpToggle;
     private HudRail downRail,sideRail;
     // True for the refresh after a tap on R: only that one animates the rails.
     private boolean railsTapped;
+    // R was tapped while a game menu hides the rails: show them until the map is back.
+    private boolean railsPeek;
+    private long coveredSince;
+    private int railsVersion=-1;
+    private boolean welcomeOpened;
     private int appliedUiScale,appliedJoystickRadius;
     private int appliedWindowWidth,appliedWindowHeight;
     private final Rect appliedWindowBounds=new Rect();
@@ -114,7 +119,7 @@ public final class Pad {
             // Taking the touch here turns off the system long press, so time it here.
             final Runnable hold=()->{held=true;handle.performLongClick();};
             public boolean onTouch(View v,MotionEvent e){int a=e.getActionMasked();if(a!=MotionEvent.ACTION_MOVE)v.removeCallbacks(hold);if(a==MotionEvent.ACTION_DOWN){held=false;if(clickable)v.postDelayed(hold,ViewConfiguration.getLongPressTimeout());downX=e.getRawX();downY=e.getRawY();originX=target.getX();originY=target.getY();moved=false;return true;}
-                if(a==MotionEvent.ACTION_MOVE){if(held)return true;float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(Math.hypot(dx,dy)>dp(6))moved=true;if(moved){v.removeCallbacks(hold);if(target==launcher)launcherMoved=true;Rect safe=UiViewport.bounds(parent);target.setX(UiViewportPolicy.clamp(originX+dx,safe.left,safe.right,OverlayDrag.visualWidth(target)));target.setY(UiViewportPolicy.clamp(originY+dy,safe.top,safe.bottom,OverlayDrag.visualHeight(target)));if(target==launcher)placeRails();}return true;}
+                if(a==MotionEvent.ACTION_MOVE){if(held)return true;float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(Math.hypot(dx,dy)>dp(6))moved=true;if(moved){v.removeCallbacks(hold);Rect safe=UiViewport.bounds(parent);target.setX(UiViewportPolicy.clamp(originX+dx,safe.left,safe.right,OverlayDrag.visualWidth(target)));target.setY(UiViewportPolicy.clamp(originY+dy,safe.top,safe.bottom,OverlayDrag.visualHeight(target)));if(target==launcher)placeRails();}return true;}
                 if(a==MotionEvent.ACTION_UP){if(!moved&&!held&&clickable)v.performClick();return true;}return true;}
         });
     }
@@ -132,6 +137,17 @@ public final class Pad {
             // Status dot: the launcher doubles as a quiet "spoofing on" indicator.
             paint.setColor(Control.desiredEnabled()?accent():Theme.faint());c.drawCircle(38,38,3.6f,paint);
             c.restore();}
+    }
+
+    /** The short bar on top of the joystick; drag it to move the joystick. */
+    private final class JoystickHandle extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        JoystickHandle(Context c) { super(c); }
+        @Override protected void onDraw(Canvas c) {
+            float x = getWidth() / 2f, y = getHeight() - dp(7), half = dp(14), thick = dp(2);
+            paint.setColor(0x73000000); c.drawRoundRect(x - half - dp(1), y - thick - dp(1), x + half + dp(1), y + thick + dp(1), dp(3), dp(3), paint);
+            paint.setColor(0xd9ffffff); c.drawRoundRect(x - half, y - thick, x + half, y + thick, dp(2), dp(2), paint);
+        }
     }
 
     private long lastTick = SystemClock.elapsedRealtime(), lastLog, lastPositionCheck;
@@ -158,7 +174,7 @@ public final class Pad {
         int stickSize = stickSize();
         joystickOverlay = new LinearLayout(host); joystickOverlay.setOrientation(LinearLayout.VERTICAL);
         joystickOverlay.setClipChildren(false); joystickOverlay.setClipToPadding(false);
-        TextView grip = text("•••", 11, Theme.faint()); grip.setGravity(Gravity.CENTER); grip.setLetterSpacing(0.22f); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
+        View grip = new JoystickHandle(host); grip.setContentDescription("Drag to move the joystick"); joystickOverlay.addView(grip, new LinearLayout.LayoutParams(-1, dp(28)));
         joystickOverlay.addView(stick, new LinearLayout.LayoutParams(stickSize, stickSize)); draggable(grip, joystickOverlay, false);
         joystickOverlay.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
             if(closed||joystickOverlay.getVisibility()!=View.VISIBLE||parent.getWidth()==0)return;
@@ -247,8 +263,6 @@ public final class Pad {
         FrameLayout.LayoutParams routesLayout=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.RIGHT);
         routesLayout.rightMargin=dp(14);routesLayout.topMargin=dp(196);overlays.addView(gameRoutesOverlay,routesLayout);
         gameRoutesOverlay.setVisibility(View.GONE);gameRoutesDrag=OverlayDrag.attach(overlays,gameRoutesOverlay,"game-routes");
-        handles=new OverlayDrag[]{automationDrag,buddyEmotionDrag,catchChanceDrag,cooldownDrag,encounterDrag,
-            gameRoutesDrag,gymFeedDrag,localTimeDrag,nearbyDrag,shinyDrag,shundoDrag,transferDrag,vgpDrag};
         launcher=new RazorIcon(host);FrameLayout.LayoutParams iconLayout=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.LEFT);iconLayout.leftMargin=dp(12);iconLayout.topMargin=dp(100);overlays.addView(launcher,iconLayout);
         launcher.setElevation(dp(8));
         stickBanner=text("",24,Color.WHITE);stickBanner.setTypeface(Typeface.DEFAULT_BOLD);stickBanner.setGravity(Gravity.CENTER);stickBanner.setShadowLayer(dp(6),0,dp(2),0xe6000000);stickBanner.setClickable(false);stickBanner.setFocusable(false);stickBanner.setPadding(dp(12),dp(4),dp(12),dp(4));
@@ -269,9 +283,11 @@ public final class Pad {
             public void onStopWalk(){confirmStopRoute();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
-        launcher.setOnClickListener(v->{Control.setRailsCollapsed(!Control.railsCollapsed());railsTapped=true;((RazorIcon)launcher).press();refresh();});
+        launcher.setOnClickListener(v->{if(railsCovered())railsPeek=!railsPeek;else Control.setRailsCollapsed(railsOpen());railsTapped=true;((RazorIcon)launcher).press();refresh();});
         launcher.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);quickMenu.toggle();refreshJoystickVisibility();return true;});
-        draggable(launcher,launcher,true);
+        launcherDrag=OverlayDrag.attach(overlays,launcher,"launcher");launcherDrag.placeDefault=()->placeLauncher(UiViewport.bounds(parent));launcherDrag.onMove=this::placeRails;
+        handles=new OverlayDrag[]{launcherDrag,automationDrag,buddyEmotionDrag,catchChanceDrag,cooldownDrag,encounterDrag,
+            gameRoutesDrag,gymFeedDrag,localTimeDrag,nearbyDrag,shinyDrag,shundoDrag,transferDrag,vgpDrag};
         buildRails();
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
@@ -306,14 +322,20 @@ public final class Pad {
     private static final String[] MAP_TAP_MODES={"Off","Walk","Teleport","Walk, double tap to teleport"};
     private static String speedTag(){double s=Control.engine.speedKmh;return s==Math.rint(s)?String.valueOf((int)s):String.format(java.util.Locale.US,"%.1f",s);}
 
+    /** A game menu covered the map long enough to fold the rails; a short map gap does not count. */
+    private boolean railsCovered(){return coveredSince!=0&&SystemClock.elapsedRealtime()-coveredSince>=250;}
+    /** In a game menu a tap on R only changes that menu; the choice for the map stays as it was. */
+    private boolean railsOpen(){return railsCovered()?railsPeek:!Control.railsCollapsed();}
+
     private void buildRails(){
+        railsVersion=RailSettings.version();
         java.util.List<HudRail.Item> left=new java.util.ArrayList<>();
         left.add(new HudRail.Item("Catch","ball",Hue.CATCH,()->Control.setAutoThrow(!Control.autoThrow()),()->new HudRail.Menu("Catch","Tap the button to turn auto throw on or off.","ball")
             .toggle("ball","Auto throw","Throws for you when an encounter opens.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
             .toggle("map","Catch on map","Catch from the map without the encounter screen.",Control::autoThrowOnMap,()->Control.setAutoThrowOnMap(!Control.autoThrowOnMap()))
             .toggle("sparkle","Shinies only","Autopilot runs from Pokémon that are not shiny.",SmartCatchSettings::shinyOnly,()->SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()))
             .toggle("trash","Transfer new catches","Sends away catches below your IV cutoff.",Control::autoTransferEnabled,()->Control.setAutoTransferEnabled(!Control.autoTransferEnabled()))
-            .action("sliders","Catch settings","Throws, balls, berries and filters.",this::openSettings))
+            .action("sliders","Catch settings","Throws, balls, berries and filters.",()->openSettings(SettingsPanel.CATCH)))
             .on(Control::autoThrow).linked(this::walking));
         left.add(new HudRail.Item("Teleport","pin",Hue.MOVE,spoofed(this::showTeleport),()->new HudRail.Menu("Teleport","Tap the button to type or paste coordinates.","pin")
             .action("paste","Teleport to coordinates","Type or paste a latitude and longitude.",spoofed(this::showTeleport))
@@ -340,12 +362,12 @@ public final class Pad {
                 .action("route","In-game Routes","Follow a route made in the game.",spoofed(()->GameRoutesDialog.show(activity)));
         }).on(this::walking));
         left.add(new HudRail.Item("Autopilot","spin",Hue.EXPLORE,Control::toggleAutopilot,()->new HudRail.Menu("Autopilot","Tap the button to spin stops and catch on the map as you move.","spin")
-            .toggle("spin","Autopilot",Control.vgpEnabled()?Control.vgpStatus():"Spins stops and catches on the map.",Control::vgpEnabled,Control::toggleAutopilot)
-            .action("sliders","Autopilot settings","What it spins and catches, and when it stops.",this::openSettings))
-            .on(Control::vgpEnabled).linked(this::walking).state(()->Control.vgpEnabled()?Control.vgpStatus():""));
+            .toggle("spin","Autopilot",Control.vgpEnabled()?FriendlyStatus.of(Control.vgpStatus()):"Spins stops and catches on the map.",Control::vgpEnabled,Control::toggleAutopilot)
+            .action("sliders","Autopilot settings","What it spins and catches, and when it stops.",()->openSettings(SettingsPanel.AUTOPILOT)))
+            .on(Control::vgpEnabled).linked(this::walking).state(()->Control.vgpEnabled()?FriendlyStatus.of(Control.vgpStatus()):""));
         left.add(new HudRail.Item("Auto battle","sword",Hue.BATTLE,()->Control.setSmartBattle(!Control.smartBattle()),()->new HudRail.Menu("Auto battle","Tap the button to pick counters and dodge in battles.","sword")
             .toggle("sword","Smart battle","Picks counters and dodges for you.",Control::smartBattle,()->Control.setSmartBattle(!Control.smartBattle()))
-            .action("sliders","Battle settings","Gyms, raids, Rocket, healing.",this::openSettings))
+            .action("sliders","Battle settings","Gyms, raids, Rocket, healing.",()->openSettings(SettingsPanel.BATTLE)))
             .on(Control::smartBattle).linked(this::walking).state(Control::smartBattleStatus));
         left.add(new HudRail.Item("Hide","eyeoff",Hue.APP,this::confirmHideOverlays,()->new HudRail.Menu("View","Tap the button to hide every overlay.","eyeoff")
             .action("eyeoff","Hide all overlays","Touch the screen with three fingers to show them again.",this::confirmHideOverlays)
@@ -357,13 +379,21 @@ public final class Pad {
         right.add(autoMode("Auto Rocket","flag",Hue.BATTLE,"Finds Team Rocket stops and battles them.",AutoRocket::running,AutoRocket::status,AutoRocket::stop,()->AutoRocketDialog.show(activity)));
         right.add(autoMode("Auto Max","max",Hue.BATTLE,"Clears Power Spots and Max Battles.",AutoMax::running,AutoMax::status,AutoMax::stop,()->AutoMaxDialog.show(activity)));
         right.add(autoMode("Auto Gym","shield",Hue.BATTLE,"Battles gyms until they fall, then places a defender.",AutoGym::running,AutoGym::status,AutoGym::stop,()->AutoGymDialog.show(activity)));
-        right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper","Jumps to shinies and hundos from live feeds. Tap the button to start or stop.","sparkle")
+        right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper",SniperAccess.signedIn(activity)?"Jumps to shinies and hundos from live feeds. Tap the button to start or stop.":"Locked. Sign in with Discord first; it is for members of the PGRazor Discord.","sparkle")
             .action("sliders","Shiny Sniper settings",ShundoSniper.active()?ShundoSniper.statusText():"Feeds, filters and pacing.",()->ShundoSniper.show(activity)))
-            .running(ShundoSniper::active).state(()->ShundoSniper.active()?ShundoSniper.statusText():""));
+            .locked(()->!SniperAccess.signedIn(activity)).running(ShundoSniper::active).state(()->!SniperAccess.signedIn(activity)?"locked, needs a Discord sign-in":ShundoSniper.active()?ShundoSniper.statusText():""));
         right.add(autoMode("EZ dailies","check",Hue.AUTO,"Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
 
-        downRail=new HudRail(activity,overlays,parent,true,left,this::refresh);
-        sideRail=new HudRail(activity,overlays,parent,false,right,this::refresh);
+        // The user chooses which buttons show and their order.
+        java.util.List<HudRail.Item> all=new java.util.ArrayList<>(left);all.addAll(right);
+        if(RailSettings.labels())for(int i=0;i<all.size();i++)all.get(i).name=RailSettings.SHORT[i];
+        if(downRail!=null)downRail.destroy();if(sideRail!=null)sideRail.destroy();
+        downRail=new HudRail(activity,overlays,parent,true,pick(all,true),this::refresh);
+        sideRail=new HudRail(activity,overlays,parent,false,pick(all,false),this::refresh);
+        for(HudRail rail:new HudRail[]{downRail,sideRail})rail.applyScale(Control.uiScalePercent()/100f);
+    }
+    private static java.util.List<HudRail.Item> pick(java.util.List<HudRail.Item> all,boolean down){
+        java.util.List<HudRail.Item> out=new java.util.ArrayList<>();for(int id:RailSettings.shown(down))out.add(all.get(id));return out;
     }
     /** Keeps both rails mounted to R: one goes down (or up), the other to the right (or left). */
     private void placeRails(){
@@ -485,10 +515,10 @@ public final class Pad {
         return Control.joystickScalesWithUi()?uiScale:1f;
     }
     private void placeLauncher(Rect safe){
-        if(launcherMoved||launcher==null||launcher.getWidth()==0||safe.isEmpty())return;
+        if(launcher==null||launcherDrag==null||launcherDrag.busy()||launcherDrag.hasSaved()||launcher.getWidth()==0||safe.isEmpty())return;
         int w=OverlayDrag.visualWidth(launcher),h=OverlayDrag.visualHeight(launcher),gap=dp(8);
         float x=UiViewportPolicy.clamp(launcher.getLeft(),safe.left,safe.right,w);
-        float y=UiViewportPolicy.clamp(launcher.getTop(),safe.top,safe.bottom,h);
+        float y=UiViewportPolicy.clamp(launcher.getTop()+dp(100),safe.top,safe.bottom,h);
         if(joystickOverlay.getVisibility()==View.VISIBLE){
             float left=joystickOverlay.getX(),top=joystickOverlay.getY();
             float right=left+OverlayDrag.visualWidth(joystickOverlay),bottom=top+OverlayDrag.visualHeight(joystickOverlay);
@@ -532,7 +562,7 @@ public final class Pad {
         Rect previousSafe=appliedWindowBounds.isEmpty()?safe:new Rect(appliedWindowBounds);
         appliedWindowBounds.set(safe);appliedWindowWidth=parent.getWidth();appliedWindowHeight=parent.getHeight();
         appliedUiScale=percent;float scale=percent/100f;
-        for(View view:new View[]{launcher,joystickOverlay,vgpMarker,mapCatchBadge,shinyMark}){
+        for(View view:new View[]{joystickOverlay,vgpMarker,mapCatchBadge,shinyMark}){
             if(view==null)continue;
             float x=view.getX(),y=view.getY();
             int oldWidth=OverlayDrag.visualWidth(view),oldHeight=OverlayDrag.visualHeight(view);
@@ -600,20 +630,20 @@ public final class Pad {
             if(!found.isEmpty()){setTextIfChanged(shinyBadge,found);shinyBadge.setContentDescription(found+". Tap for options.");}}
         if(shundoOverlay!=null){shundoOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
         if(nearbyOverlay!=null){nearbyOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
-        if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,GymAutomationSettings.overlayStatus());}
-        if(vgpToggle!=null){vgpToggle.setVisibility(downRail==null&&Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+Control.vgpStatus()+powerSpotsDescription());
+        if(gymAutomationStatus!=null){gymAutomationStatus.setVisibility(gymFeedOverlay.getVisibility());setTextIfChanged(gymAutomationStatus,FriendlyStatus.of(GymAutomationSettings.overlayStatus()));}
+        if(vgpToggle!=null){vgpToggle.setVisibility(downRail==null&&Control.vgpOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(vgpToggle,"Autopilot "+(Control.vgpEnabled()?"on; tap to turn off":"off; tap to turn on")+". "+FriendlyStatus.of(Control.vgpStatus())+powerSpotsDescription());
             int wanted=Control.vgpOptionsSetting()&Control.VGP_LANES,running=Control.vgpEnabled()?Control.vgpRunningLanes():0;
             int look=(Control.vgpEnabled()?1:0)|(Theme.dark()?2:0)|(wanted<<2)|(running<<6);if(look!=vgpToggleLook){vgpToggleLook=look;vgpToggle.wanted=wanted;vgpToggle.running=running;vgpToggle.invalidate();}}
 
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
-        if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
+        if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,FriendlyStatus.of(BuddyEmotionSettings.status()));}
         if(catchChance!=null){catchChance.setVisibility(CatchChance.visible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(catchChance,CatchChance.text());}
         if(liveCard!=null){
             java.util.List<RunningTasks.Task> tasks=settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?java.util.Collections.emptyList():RunningTasks.current(activity);
             if(!tasks.isEmpty())liveCard.show(tasks.get(0),tasks.size()-1);
             int seen=tasks.isEmpty()?View.GONE:View.VISIBLE;if(liveCard.getVisibility()!=seen)liveCard.setVisibility(seen);
         }
-        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpEnabled()&&Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
+        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&!(Control.vgpEnabled()&&Control.vgpStatusOverlay())&&Control.vgpStatusNeedsAttention()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+FriendlyStatus.of(Control.vgpStatus()));}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}
         if(transferToggle!=null){transferToggle.setVisibility(Control.transferOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(transferToggle,transferToggleDescription());
@@ -631,8 +661,12 @@ public final class Pad {
         if (launcher != null && launcherSpoofing != Control.desiredEnabled()) { launcherSpoofing = Control.desiredEnabled(); launcher.invalidate(); }
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
-        if(launcher!=null)setDescriptionIfChanged(launcher,(Control.railsCollapsed()?"Show":"Hide")+" PGRazor buttons. Touch and hold for the quick menu. Drag to reposition.");
-        boolean railsShown=launcher!=null&&launcher.getWidth()>0&&!overlaysHidden&&!Control.railsCollapsed()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
+        if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}
+        else if(coveredSince==0)coveredSince=SystemClock.elapsedRealtime();
+        if(railsVersion!=RailSettings.version()&&downRail!=null)buildRails();
+        if(!welcomeOpened&&!RailSettings.welcomed()&&Control.mapClear()&&!PtcImport.running()&&!overlaysHidden&&!panelOpen()){welcomeOpened=true;WelcomeDialog.show(activity,()->{applyTheme();refresh();});}
+        if(launcher!=null)setDescriptionIfChanged(launcher,(railsOpen()?"Hide":"Show")+" PGRazor buttons. Touch and hold for the quick menu. Drag to reposition.");
+        boolean railsShown=launcher!=null&&launcher.getWidth()>0&&!overlaysHidden&&railsOpen()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
         if(railsShown)placeRails();
         if(downRail!=null)downRail.refresh(railsShown,railsTapped);if(sideRail!=null)sideRail.refresh(railsShown,railsTapped);
         railsTapped=false;
@@ -701,7 +735,7 @@ public final class Pad {
         EditText lon = input(Double.toString(Control.engine.longitude), "Longitude (-180 to 180)");
         EditText speed = input(Double.toString(Control.engine.speedKmh), "Speed (0.5–30 km/h)");
         for (EditText field : new EditText[]{lat, lon, speed}) form.addView(field);
-        AlertDialog dialog = new AlertDialog.Builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
+        AlertDialog dialog = new AlertDialog.Builder(dialogContext()).setTitle("Coordinates & speed").setView(form).setNegativeButton("Cancel",null).setPositiveButton("Save",null).create();
         final AlertDialog[] confirmation = {null};
         DialogLifecycle.bind(activity,dialog,()->{if(confirmation[0]!=null)confirmation[0].dismiss();});
         dialog.setOnShowListener(d -> dialog.getButton(-1).setOnClickListener(v -> {
@@ -823,10 +857,12 @@ public final class Pad {
         });
     }
     /** Opens the existing settings panel full screen; the game runtime is left untouched. */
-    void openSettings() {
+    void openSettings() { openSettings(-1); }
+    /** Opens one settings page ({@link SettingsPanel#CATCH} and so on), or the home for -1. */
+    void openSettings(int page) {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
-        settings.show(); settings.applyInsets(parent.getRootWindowInsets());
+        settings.show(page); settings.applyInsets(parent.getRootWindowInsets());
         Control.event("settings-open", "Full-screen panel; runtime unaffected");
         refresh();
     }
@@ -874,7 +910,7 @@ public final class Pad {
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}
         if(shinyPopup!=null){shinyPopup.dismiss();shinyPopup=null;}if(shinyMark!=null){overlays.removeView(shinyMark);shinyMark=null;}if(nonShinyMarks!=null){overlays.removeView(nonShinyMarks);nonShinyMarks=null;}if(areaRing!=null){overlays.removeView(areaRing);areaRing=null;}
         if(shinyDrag!=null){shinyDrag.detach();shinyDrag=null;}if(shinyBadge!=null){overlays.removeView(shinyBadge);shinyBadge=null;}
-        if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}
+        if(shundoDrag!=null){shundoDrag.detach();shundoDrag=null;}if(launcherDrag!=null){launcherDrag.detach();launcherDrag=null;}if(shundoOverlay!=null){shundoOverlay.close();overlays.removeView(shundoOverlay);shundoOverlay=null;}
         if(nearbyDrag!=null){nearbyDrag.detach();nearbyDrag=null;}if(nearbyOverlay!=null){nearbyOverlay.close();overlays.removeView(nearbyOverlay);nearbyOverlay=null;}
         if(gymAutomationStatus!=null){overlays.removeView(gymAutomationStatus);gymAutomationStatus=null;}
         if(gymFeedOverlay!=null){gymFeedOverlay.close();overlays.removeView(gymFeedOverlay);gymFeedOverlay=null;}

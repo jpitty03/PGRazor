@@ -126,8 +126,8 @@ public final class GymAutomationSettings {
         CheckBox fallback=new CheckBox(ui);fallback.setText("No tagged Pokémon: place lowest CP");fallback.setChecked(preferences.fallback());body.addView(fallback);
         fallback.setOnCheckedChangeListener((v,on)->{set("Fallback",on);});
         LinearLayout reserves=new LinearLayout(ui);reserves.setOrientation(LinearLayout.VERTICAL);body.addView(reserves);
-        input(activity,reserves,"Nanab Berry reserve (0–1000)",String.valueOf(preferences.nanabReserve()),value->{int n=bounded(value,1000);set("NanabReserve",n);});
-        input(activity,reserves,"Razz Berry reserve (0–1000)",String.valueOf(preferences.razzReserve()),value->{int n=bounded(value,1000);set("RazzReserve",n);});
+        reserve(reserves,"Nanab Berry reserve",preferences.nanabReserve(),"NanabReserve");
+        reserve(reserves,"Razz Berry reserve",preferences.razzReserve(),"RazzReserve");
         final boolean[] refreshing={false};
         Runnable update=()->{
             refreshing[0]=true;master.setChecked(running());deploy.setChecked(preferences.deploy());
@@ -147,7 +147,7 @@ public final class GymAutomationSettings {
         body.removeView(overlay);body.addView(overlay,body.indexOfChild(remote)+1);
         update.run();
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Close",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
@@ -163,18 +163,11 @@ public final class GymAutomationSettings {
         return row;
     }
     private interface Value {void set(String value);}
-    private static int bounded(String value,int max){
-        try{int n=Integer.parseInt(value.trim());if(n>=0&&n<=max)return n;}catch(NumberFormatException ignored){}
-        throw new IllegalArgumentException("Enter a whole number from 0 to "+max+".");
+    private static void reserve(LinearLayout body,String name,int now,String key){
+        Stepper s=Stepper.add(body,name,0,1000).step(10);s.set(now);s.onChange(n->set(key,n));
     }
     private static TextView button(LinearLayout body,String text){
         android.widget.Button b=new SettingsUi.RowButton(body.getContext(),text);body.addView(b);return b;
-    }
-    private static void input(Activity a,LinearLayout body,String title,String initial,Value save){
-        TextView button=button(body,title+": "+initial);final String[] current={initial};
-        button.setOnClickListener(v->edit(a,title,current[0],InputType.TYPE_CLASS_NUMBER,value->{
-            save.set(value);current[0]=value.trim();button.setText(title+": "+current[0]);
-        }));
     }
     /** Asks for one value; a refused one keeps the dialog open and shows why. */
     private static void edit(Activity a,String title,String initial,int type,Value save){

@@ -77,11 +77,13 @@ final class SettingRows {
     static void pill(CheckBox box) {
         Context c = box.getContext();
         box.setButtonDrawable(null);
-        box.setCompoundDrawablesRelativeWithIntrinsicBounds(null, null, new Toggle(c, true, true), null);
+        // Styling again (a theme switch, a dialog that shows) keeps the row's icon.
+        box.setCompoundDrawablesRelativeWithIntrinsicBounds(box.getCompoundDrawablesRelative()[0], null, new Toggle(c, true, true), null);
         box.setCompoundDrawablePadding(Theme.dp(c, 12));
         box.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         box.setMinHeight(Theme.dp(c, SettingsUi.rowMinHeight(c)));
-        box.setPadding(Theme.dp(c, 10), Theme.dp(c, 8), Theme.dp(c, 12), Theme.dp(c, 8));
+        // A sub-option keeps its indent.
+        box.setPadding(Math.max(box.getPaddingLeft(), Theme.dp(c, 10)), Theme.dp(c, 8), Theme.dp(c, 12), Theme.dp(c, 8));
         box.setBackground(SettingsUi.pressable(c));
     }
 
@@ -90,6 +92,8 @@ final class SettingRows {
         String name = SettingsSearch.cleanName(NewFeatures.plain(label.getText().toString()));
         FeatureIcons.Mark own = ownHue ? FeatureIcons.dialog(name) : null;
         label.setTypeface(Theme.medium()); label.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        Object look = label.getTag(SettingsUi.TAG_ICON);
+        if (look instanceof Object[]) { IconTile.before(label, new IconTile(c, (String) ((Object[]) look)[0], (Hue) ((Object[]) look)[1], TILE), 12); return; }
         IconTile.before(label, own != null ? new IconTile(c, own.icon, own.hue, TILE) : new IconTile(c, FeatureIcons.row(name, fallback), hue, TILE), 12);
         String hint = explain && this.explain ? SettingsSearch.hint(name) : null;
         if (hint != null) SettingsUi.setHint(label, hint);
