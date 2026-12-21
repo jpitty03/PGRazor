@@ -12,17 +12,20 @@ import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The look of a task dialog: a card with the status and Start/Stop at the top, then options with
- * icons and pills, quiet help text and coloured headings. Call {@link #dress} once, after
+ * The look of a task dialog: a card with the status and Start/Stop that stays at the top while the rest
+ * scrolls, then options with icons and pills, quiet help text and coloured headings. Call {@link #dress} once, after
  * {@link Theme#style}, when the dialog shows.
  */
 final class TaskForm {
     private TaskForm() {}
     /** Tag for a part that a dialog fills and styles itself. */
     static final String OWN = "task-form-own";
+    /** In a shorter window the card scrolls with the rest, to leave room for the options. */
+    private static final int PIN_MIN_HEIGHT_DP = 420;
 
     /** {@code title} is the dialog's title: it gives the icon and colour. {@code status} may be null. */
     static void dress(LinearLayout body, String title, TextView status, Button... actions) {
@@ -62,7 +65,7 @@ final class TaskForm {
         }
     }
 
-    /** Moves the status and the actions into one card under the description, in reach without a scroll. */
+    /** Moves the status and the actions into one card. It stays above the scrolling part, always in reach. */
     private static void card(Context c, LinearLayout body, FeatureIcons.Mark mark, TextView status, Button[] actions) {
         int at = 0;
         while (at < body.getChildCount() && intro(body.getChildAt(at), status)) at++;
@@ -92,7 +95,27 @@ final class TaskForm {
         }
         LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
         cp.topMargin = Theme.dp(c, 6); cp.bottomMargin = Theme.dp(c, 10);
-        body.addView(card, Math.min(at, body.getChildCount()), cp);
+        if (!pin(c, body, card)) body.addView(card, Math.min(at, body.getChildCount()), cp);
+    }
+    /** Puts the card above the scroll view of {@code body}. False when there is none, or when the window is too short. */
+    private static boolean pin(Context c, LinearLayout body, View card) {
+        if (!(body.getParent() instanceof ScrollView) || !(body.getParent().getParent() instanceof ViewGroup)) return false;
+        if (c.getResources().getConfiguration().screenHeightDp < PIN_MIN_HEIGHT_DP) return false;
+        ScrollView scroll = (ScrollView) body.getParent();
+        ViewGroup holder = (ViewGroup) scroll.getParent();
+        int at = holder.indexOfChild(scroll);
+        ViewGroup.LayoutParams place = scroll.getLayoutParams();
+        holder.removeView(scroll);
+        LinearLayout column = new LinearLayout(c); column.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.setMargins(body.getPaddingLeft(), Theme.dp(c, 6), body.getPaddingRight(), Theme.dp(c, 6));
+        column.addView(card, cp);
+        // The scroll view gives up height first, so the card is never cut.
+        column.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1f));
+        body.setPadding(body.getPaddingLeft(), Theme.dp(c, 6), body.getPaddingRight(), body.getPaddingBottom());
+        scroll.setVerticalFadingEdgeEnabled(true); scroll.setFadingEdgeLength(Theme.dp(c, 18));
+        holder.addView(column, at, place);
+        return true;
     }
     private static boolean intro(View v, TextView status) {
         if (v == status || v instanceof EditText || v instanceof Button) return false;

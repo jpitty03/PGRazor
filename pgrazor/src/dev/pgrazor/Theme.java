@@ -150,8 +150,6 @@ public final class Theme {
         static final int BUTTON_DP = 44;
         /** Space between rail buttons. */
         static final int GAP_DP = 8;
-        /** The line that ties the buttons to the R button. */
-        static final int SPINE_DP = 6;
         /** Fold animation: time of one button, delay between buttons, and the size of a folded button. */
         static final int OPEN_MS = 300, OPEN_STEP_MS = 32, FOLD_MS = 210, FOLD_STEP_MS = 20, MENU_FADE_MS = 120;
         static final float FOLD_SCALE = .35f;
