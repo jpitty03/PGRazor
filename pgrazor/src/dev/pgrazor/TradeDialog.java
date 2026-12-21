@@ -30,7 +30,7 @@ public final class TradeDialog {
         List<AccountProfileStore.Profile> partners = Trade.partners();
         String[] chosen = {Trade.lastPartner()};
         if (partners.stream().noneMatch(p -> p.id.equals(chosen[0]))) chosen[0] = partners.isEmpty() ? "" : partners.get(0).id;
-        Button partner = new Button(ui); partner.setAllCaps(false); body.addView(partner);
+        Button partner = new SettingsUi.RowButton(ui, null); body.addView(partner);
         EditText tag = new EditText(ui); tag.setHint("Tag"); tag.setSingleLine(true);
         tag.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         tag.setText("#" + Trade.tag()); body.addView(tag);
@@ -51,7 +51,7 @@ public final class TradeDialog {
             start.setEnabled(!busy && !chosen[0].isEmpty());
             stop.setEnabled(busy && !Trade.stopPending());
             String s = Trade.status();
-            status.setText(s.isEmpty() ? "" : s);
+            status.setText(s.isEmpty() ? "Not running" : s);
         };
         partner.setOnClickListener(v -> {
             String[] labels = new String[partners.size()];
@@ -75,7 +75,7 @@ public final class TradeDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "Trade", status, start, stop); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });

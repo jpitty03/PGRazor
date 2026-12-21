@@ -52,9 +52,9 @@ public final class FriendsDialog {
         heading(ui, body, "Friend requests");
         CheckBox accept = new CheckBox(ui); accept.setText("Auto-accept requests"); body.addView(accept);
 
-        heading(ui, body, "Prune");
-        Button inactive = button(ui, body, "");
-        Button level = button(ui, body, "");
+        heading(ui, body, "Remove old friends");
+        Button inactive = new SettingsUi.RowButton(ui, null); body.addView(inactive);
+        Button level = new SettingsUi.RowButton(ui, null); body.addView(level);
         text(ui, body, "Keeps Lucky and nicknamed friends.");
         Button scan = button(ui, body, "Scan friends");
         Button review = button(ui, body, "");
@@ -120,7 +120,7 @@ public final class FriendsDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "Friends", null); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });

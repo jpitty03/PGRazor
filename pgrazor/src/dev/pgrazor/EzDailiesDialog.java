@@ -42,27 +42,27 @@ public final class EzDailiesDialog {
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
-        description.setText("Runs the checked dailies one after another. Ones already done today are skipped, unless only those are checked.");
+        description.setText("Runs the dailies that are on, one after another. It skips the ones you already did today, unless only those are on.");
         body.addView(description);
 
         EzDailies.Step[] steps = EzDailies.Step.values();
         CheckBox[] boxes = new CheckBox[steps.length];
         TextView[] lines = new TextView[steps.length];
         int saved = EzDailies.steps();
-        CheckBox cycle = new CheckBox(ui); Button tag = new Button(ui);
+        CheckBox cycle = new CheckBox(ui); Button tag = new SettingsUi.RowButton(ui, null);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
-            TextView line = new TextView(ui); line.setTextSize(12); line.setPadding(Theme.dp(ui, 32), 0, 0, Theme.dp(ui, 4));
+            TextView line = new TextView(ui); line.setTextSize(12); line.setPadding(Theme.dp(ui, 56), 0, Theme.dp(ui, 60), Theme.dp(ui, 8));
             body.addView(line); lines[step.ordinal()] = line;
             if (step == EzDailies.Step.BUDDY) {
                 // Buddy hearts for each tagged Pokémon in turn, swapped in without the swap screen.
-                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                indent.leftMargin = Theme.dp(ui, 32);
+                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                indent.leftMargin = Theme.dp(ui, 24);
                 cycle.setText("Cycle tagged buddies (max 20 swaps)"); cycle.setChecked(EzDailies.buddyCycle());
                 cycle.setOnCheckedChangeListener((b, on) -> EzDailies.setBuddyCycle(on));
                 body.addView(cycle, indent);
-                tag.setAllCaps(false); tag.setText("Buddy tag: #" + EzDailies.buddyTag());
+                tag.setText("Buddy tag: #" + EzDailies.buddyTag());
                 tag.setOnClickListener(v -> editTag(activity, tag));
                 body.addView(tag, new LinearLayout.LayoutParams(indent));
             }
@@ -106,7 +106,7 @@ public final class EzDailiesDialog {
         stop.setOnClickListener(v -> { multi.stop(EzDailies::stop); update.run(); });
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "EZ Button Dailies", status, start, stop); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });

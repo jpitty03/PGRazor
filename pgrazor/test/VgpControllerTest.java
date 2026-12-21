@@ -26,6 +26,13 @@ public final class VgpControllerTest {
         foreground(true);
         Control.setVgpEnabled(true);
         check(!Control.vgpEnabled(),"Enable refused while overlay off");
+        // A tap on an Autopilot button works with the default settings.
+        Control.toggleAutopilot();
+        check(Control.vgpEnabled() && Control.vgpOverlay(),"Button tap turns Autopilot and its setting on");
+        Control.toggleAutopilot();
+        check(!Control.vgpEnabled() && Control.vgpOverlay(),"Second tap turns only Autopilot off");
+        Control.setVgpOverlay(false);
+        android.util.Log.lines.clear();
 
         // Overlay on, no cooldown armed: an enable request turns the runtime flag on.
         Control.setVgpOverlay(true);

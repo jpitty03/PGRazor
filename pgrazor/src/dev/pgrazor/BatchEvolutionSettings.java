@@ -135,7 +135,7 @@ public final class BatchEvolutionSettings {
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView explanation=new TextView(ui);
-        explanation.setText("Choose a tag to preview eligible Pokemon. Each is evolved once, without the animation. Favorites, your buddy, deployed Pokemon, eggs, Shadow and purified Pokemon, and evolutions needing a branch choice or special condition are skipped. Candy and items are checked before each evolution. Start your Lucky Egg yourself if wanted.");
+        explanation.setText("Choose a tag to preview the Pokémon it can evolve. Each is evolved once, without the animation. Favorites, your buddy, deployed Pokémon, eggs, Shadow and purified Pokémon, and evolutions needing a branch choice or special condition are skipped. Candy and items are checked before each evolution. Start your Lucky Egg yourself if wanted.");
         body.addView(explanation);
         EditText tagInput=new EditText(ui);tagInput.setSingleLine(true);tagInput.setHint("Tag name (for example, Evolve)");
         synchronized(LOCK) {tagInput.setText(tag);}
@@ -145,9 +145,9 @@ public final class BatchEvolutionSettings {
         synchronized(LOCK) {remove.setChecked(removeTag);}
         body.addView(remove);
         TextView status=new TextView(ui);body.addView(status);
-        Button preview=new Button(ui);preview.setAllCaps(false);preview.setText("Preview batch");body.addView(preview);
+        Button preview=new Button(ui);preview.setAllCaps(false);preview.setText("Preview");body.addView(preview);
         Button start=new Button(ui);start.setAllCaps(false);start.setText("Start batch");body.addView(start);
-        Button stop=new Button(ui);stop.setAllCaps(false);stop.setText("Stop (current evolution may finish)");body.addView(stop);
+        Button stop=new Button(ui);stop.setAllCaps(false);stop.setText("Stop");body.addView(stop);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Batch evolution").setView(scroll)
             .setPositiveButton("Close",null).create();
@@ -226,7 +226,7 @@ public final class BatchEvolutionSettings {
             refreshControls(status,tagInput,remove,preview,start,stop);
         });
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);
+        dialog.setOnShowListener(d->{Theme.style(body); TaskForm.dress(body, "Mass Evolve", status, preview, start, stop); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });

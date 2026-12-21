@@ -1,0 +1,124 @@
+package dev.pgrazor;
+
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.CompoundButton;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The look of a task dialog: a card with the status and Start/Stop at the top, then options with
+ * icons and pills, quiet help text and coloured headings. Call {@link #dress} once, after
+ * {@link Theme#style}, when the dialog shows.
+ */
+final class TaskForm {
+    private TaskForm() {}
+    /** Tag for a part that a dialog fills and styles itself. */
+    static final String OWN = "task-form-own";
+
+    /** {@code title} is the dialog's title: it gives the icon and colour. {@code status} may be null. */
+    static void dress(LinearLayout body, String title, TextView status, Button... actions) {
+        Context c = body.getContext();
+        FeatureIcons.Mark known = FeatureIcons.dialog(title);
+        FeatureIcons.Mark mark = known == null ? new FeatureIcons.Mark("play", Hue.AUTO) : known;
+        if (status != null || actions.length > 0) card(c, body, mark, status, actions);
+        children(c, body, mark);
+    }
+
+    private static void children(Context c, ViewGroup g, FeatureIcons.Mark mark) {
+        for (int i = 0; i < g.getChildCount(); i++) {
+            View v = g.getChildAt(i), next = i + 1 < g.getChildCount() ? g.getChildAt(i + 1) : null;
+            boolean explained = v instanceof CheckBox && next != null && next.getClass() == TextView.class && !bold((TextView) next);
+            dress(c, v, mark, !explained);
+            // Help text after a switch sits under that switch's name.
+            if (explained && next.getTag() != OWN) next.setPadding(Theme.dp(c, 56), 0, Theme.dp(c, 60), Theme.dp(c, 10));
+        }
+    }
+    private static boolean bold(TextView t) { return t.getTypeface() != null && t.getTypeface().isBold(); }
+
+    private static void dress(Context c, View v, FeatureIcons.Mark mark, boolean hints) {
+        if (v.getTag() == OWN || v instanceof EditText) return;
+        if (v instanceof CheckBox || v instanceof SettingsUi.RowButton) {
+            SettingRows.option(c, (TextView) v, mark.icon, mark.hue, hints);
+        } else if (v instanceof Button) {
+            if (!(v instanceof CompoundButton)) action((Button) v);
+        } else if (v instanceof TextView) {
+            TextView t = (TextView) v;
+            if (t.getTag(SettingsUi.TAG_TINT) != null) return;
+            if (bold(t)) SettingsUi.asSubhead(t, mark.hue);
+            else SettingsUi.asNote(t);
+        } else if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i) instanceof android.widget.Switch) { SettingRows.decorate(c, g, mark.icon, mark.hue); return; }
+            children(c, g, mark);
+        }
+    }
+
+    /** Moves the status and the actions into one card under the description, in reach without a scroll. */
+    private static void card(Context c, LinearLayout body, FeatureIcons.Mark mark, TextView status, Button[] actions) {
+        int at = 0;
+        while (at < body.getChildCount() && intro(body.getChildAt(at), status)) at++;
+        LinearLayout card = new LinearLayout(c); card.setOrientation(LinearLayout.VERTICAL); card.setTag(OWN);
+        int pad = Theme.dp(c, 12); card.setPadding(pad, pad, pad, pad);
+        card.setBackground(SettingsUi.cardBackground(c));
+        if (status != null) {
+            body.removeView(status);
+            status.setTextColor(Theme.ink()); status.setTextSize(Theme.TYPE_BODY); status.setPadding(0, 0, 0, 0);
+            status.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+            IconTile.before(status, new IconTile(c, mark.icon, mark.hue, 34), 12);
+            card.addView(status, new LinearLayout.LayoutParams(-1, -2));
+        }
+        LinearLayout row = null;
+        for (Button b : actions) {
+            body.removeView(b); paint(b);
+            // Two short actions share a line; a longer one gets its own.
+            boolean shared = b.getText().length() <= 14;
+            if (row == null || !shared) {
+                row = new LinearLayout(c); card.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Theme.dp(c, 46), 1f);
+            lp.topMargin = card.getChildCount() == 1 ? 0 : Theme.dp(c, 10);  // on the button, so a hidden one takes no room
+            if (row.getChildCount() > 0) lp.leftMargin = Theme.dp(c, 8);
+            row.addView(b, lp);
+            if (!shared) row = null;
+        }
+        LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(-1, -2);
+        cp.topMargin = Theme.dp(c, 6); cp.bottomMargin = Theme.dp(c, 10);
+        body.addView(card, Math.min(at, body.getChildCount()), cp);
+    }
+    private static boolean intro(View v, TextView status) {
+        if (v == status || v instanceof EditText || v instanceof Button) return false;
+        return v instanceof TextView || v.getTag() == null && v instanceof LinearLayout && ((LinearLayout) v).getOrientation() == LinearLayout.HORIZONTAL;
+    }
+
+    /** Start in the accent fill, Stop in the warning colour, by the button's own word. */
+    static void action(Button b) {
+        String text = b.getText().toString();
+        if (text.startsWith("Stop") || text.startsWith("Start")) paint(b);
+    }
+    private static void paint(Button b) {
+        String text = b.getText().toString();
+        boolean stop = text.startsWith("Stop"), start = text.startsWith("Start");
+        if (!stop && !start) {
+            GradientDrawable plain = new GradientDrawable(); plain.setCornerRadius(Theme.dp(b.getContext(), Theme.RADIUS_CONTROL)); plain.setColor(Theme.raised());
+            b.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), plain, null)); return;
+        }
+        Context c = b.getContext();
+        int on = start ? Theme.accentFill() : (Theme.danger() & 0x00ffffff) | 0x26000000;
+        GradientDrawable fill = new GradientDrawable(); fill.setCornerRadius(Theme.dp(c, Theme.RADIUS_CONTROL));
+        fill.setColor(states(Theme.raised(), on));
+        b.setBackground(new RippleDrawable(ColorStateList.valueOf(start ? Theme.inkRipple() : Theme.rippleColor()), fill, null));
+        b.setTextColor(states(Theme.faint(), start ? Theme.accentInk() : Theme.danger()));
+    }
+    private static ColorStateList states(int disabled, int enabled) {
+        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{}}, new int[]{disabled, enabled});
+    }
+}

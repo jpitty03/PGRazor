@@ -35,7 +35,12 @@ final class NewFeatures {
         for (String label : LABELS) if (s.equals(label) || s.startsWith(label + ":") || s.startsWith(label + " · ")) return true;
         return false;
     }
-    static String plain(String text) { return text == null ? "" : text.replace(MARK, ""); }
+    /** The label alone: without the chip and without the explanation under it. */
+    static String plain(String text) {
+        if (text == null) return "";
+        int hint = text.indexOf(Hint.MARK);
+        return (hint < 0 ? text : text.substring(0, hint)).replace(MARK, "");
+    }
     static boolean marked(CharSequence text) { return text != null && text.toString().contains(MARK); }
 
     /** Dialog rows outside the settings panel and controls that refresh their own text. */
@@ -43,7 +48,9 @@ final class NewFeatures {
         return matches(text) ? withChip(text) : text;
     }
     static void setLabel(TextView view, String text) {
-        if (!text.equals(plain(view.getText().toString()))) view.setText(label(text));
+        if (text.equals(plain(view.getText().toString()))) return;
+        if (view.getTag(SettingsUi.TAG_HINT) != null) SettingsUi.setLabel(view, text);
+        else view.setText(label(text));
     }
 
     /** The text with the chip after it. */

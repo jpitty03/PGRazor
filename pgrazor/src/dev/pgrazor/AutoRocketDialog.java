@@ -106,14 +106,14 @@ public final class AutoRocketDialog {
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Auto Rocket").setView(scroll)
-            .setPositiveButton("Done", null).create();
+            .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update.run(); handler.postDelayed(this, 1000); } }
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "Auto Rocket", status, start, stop); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });
@@ -250,7 +250,7 @@ public final class AutoRocketDialog {
     }
 
     private static TextView button(LinearLayout body, String text) {
-        Button b = new Button(body.getContext()); b.setText(text); b.setAllCaps(false); body.addView(b); return b;
+        Button b = new SettingsUi.RowButton(body.getContext(), text); body.addView(b); return b;
     }
 
     private static void toast(Activity activity, String message) {

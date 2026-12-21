@@ -24,6 +24,8 @@ public final class PreviewActivity extends Activity {
         super.onCreate(saved);
         Control.begin(getApplication());
         if (getIntent().hasExtra("dark")) Control.setDarkTheme(getIntent().getBooleanExtra("dark", true));
+        // Shows the groups that wait for the game to report support.
+        if (getIntent().getBooleanExtra("allGroups", false)) { Control.configureQuickSummary(true); Control.configureQuickBall(true); }
         applyWindowTheme();
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true); scroll.setBackgroundColor(Theme.bg()); scroll.setVerticalScrollBarEnabled(false);

@@ -71,6 +71,28 @@ public final class Theme {
     /** Touch ripple. */
     static int rippleColor() { return (accent() & 0x00ffffff) | 0x33000000; }
 
+    /**
+     * Feature family colours. A hue says what a feature is about (icons, badges, group heads); the
+     * accent says that something is on. Never use a hue for on/off state.
+     */
+    static int hue(Hue h) {
+        boolean d = dark();
+        switch (h) {
+            case MOVE:    return d ? 0xff6fb4ff : 0xff1f5fbf;
+            case CATCH:   return d ? 0xffff92c8 : 0xffa8246b;
+            case KEEP:    return d ? 0xffb79cff : 0xff6440c4;
+            case EXPLORE: return d ? 0xff6fe3c1 : 0xff0b6e58;
+            case BATTLE:  return d ? 0xffff8a7e : 0xffb3392b;
+            case SOCIAL:  return d ? 0xffffb547 : 0xff8a5200;
+            case APP:     return d ? 0xffa3acb8 : 0xff55606d;
+            default:      return accent();
+        }
+    }
+    /** A hue at low alpha: the fill behind an icon in that hue. */
+    static int hueSoft(Hue h) { return (hue(h) & 0x00ffffff) | (dark() ? 0x26000000 : 0x1c000000); }
+    /** Icons and text on a solid hue fill. */
+    static int hueInk() { return dark() ? 0xff0a0c0f : 0xffffffff; }
+
     /** Map marker colours, one hue per kind (Live map, Nearby, Hot raids), the same in both themes. */
     /** Lure module colours by item: 501 normal, 502 glacial, 503 mossy, 504 magnetic, 505 rainy, 506 golden. */
     static final int[] LURE = {0xffff5fa8, 0xff5cc8f2, 0xff6cc24a, 0xff8f9bb0, 0xff3f7fe0, 0xfff2b830};
@@ -80,14 +102,6 @@ public final class Theme {
         MARK_STATION = 0xff0096a0, MARK_ROCKET = 0xff202020, MARK_ROCKET_FEED = 0xffc8323c, MARK_WEATHER = 0xff5aa0dc, MARK_MAX = 0xffc2185b, MARK_OTHER = 0xff787878;
 
     static ColorStateList textColors() { return states(faint(), ink()); }
-    static ColorStateList switchThumb() {
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), dark() ? 0xff4a5a6a : 0xffb4c2ce});
-    }
-    static ColorStateList switchTrack() {
-        return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, dark() ? 0xff2c3742 : 0xffd7e0e7});
-    }
     static ColorStateList choiceTint() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
             new int[]{faint(), accent(), muted()});
@@ -235,9 +249,13 @@ public final class Theme {
             b.setTextColor(accentInk()); b.setAllCaps(false); b.setTypeface(medium()); b.setStateListAnimator(null); b.setElevation(0);
         } else styleButton(b);
     }
-    /** The settings toggle: stock switch, accent thumb and track when on. */
+    /** The settings toggle: the same pill and knob as {@link Toggle} draws in list rows. */
     static void styleSwitch(Switch s) {
-        s.setThumbTintList(switchThumb()); s.setTrackTintList(switchTrack());
+        if (s.getTrackDrawable() instanceof Toggle) { s.invalidate(); return; }
+        s.setThumbTintList(null); s.setTrackTintList(null);
+        s.setTrackDrawable(new Toggle(s.getContext(), true, false));
+        s.setThumbDrawable(new Toggle(s.getContext(), false, true));
+        s.setSwitchMinWidth(dp(s.getContext(), Toggle.WIDTH_DP));
     }
     /** Checkboxes and radios: accent when checked. */
     static void styleCompound(CompoundButton b) { b.setButtonTintList(choiceTint()); }
@@ -301,7 +319,7 @@ public final class Theme {
         if (view instanceof SettingsUi.RowButton) ((SettingsUi.RowButton) view).applyTheme();
         else if (view instanceof TextView) {
             TextView t = (TextView) view;
-            t.setTextColor(textColors());
+            if (!SettingsUi.tint(t)) t.setTextColor(textColors());
             t.setLinkTextColor(accent()); // keep the OpenStreetMap attribution link legible and tappable
         }
         if (view instanceof android.widget.EditText) styleField((android.widget.EditText) view);
@@ -345,8 +363,8 @@ public final class Theme {
     }
 
     /**
-     * Dialog chrome, the same for every dialog: rounded card (unless full screen), centred title with a
-     * short rule, content directly on the card, rounded input boxes, and pill action buttons (solid
+     * Dialog chrome, the same for every dialog: rounded card (unless full screen), title with its
+     * feature icon, content directly on the card, rounded input boxes, and pill action buttons (solid
      * primary, outlined secondary), stacked when they do not fit side by side.
      */
     static void chrome(AlertDialog dialog) {
@@ -382,16 +400,16 @@ public final class Theme {
         if (title instanceof TextView) {
             TextView t = (TextView)title;
             t.setAllCaps(false); t.setLetterSpacing(0.01f); t.setTypeface(medium()); t.setTextSize(Size.DIALOG_TITLE_SP);
-            t.setTextColor(ink()); t.setGravity(Gravity.CENTER); t.setTextAlignment(View.TEXT_ALIGNMENT_CENTER);
+            t.setTextColor(ink()); t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             t.setSingleLine(false); t.setMaxLines(2); t.setEllipsize(null);
             ViewGroup.LayoutParams lp = t.getLayoutParams(); if (lp != null) { lp.width = ViewGroup.LayoutParams.MATCH_PARENT; t.setLayoutParams(lp); }
-            // Short centred rule under the title.
-            android.graphics.drawable.LayerDrawable rule = new android.graphics.drawable.LayerDrawable(new Drawable[]{shape(c, border(), 0, 1)});
-            rule.setLayerGravity(0, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL); rule.setLayerSize(0, dp(c, Size.TITLE_RULE_DP), dp(c, 2));
-            t.setBackground(rule); t.setPadding(dp(c, 8), dp(c, 6), dp(c, 8), dp(c, 14));
+            // The feature's own icon and colour, so a dialog looks like the button that opened it.
+            FeatureIcons.Mark mark = FeatureIcons.dialog(t.getText());
+            if (mark != null) IconTile.before(t, new IconTile(c, mark.icon, mark.hue, 36).round(), 12);
+            t.setPadding(0, dp(c, 4), 0, dp(c, 12));
         }
         View message = decor.findViewById(android.R.id.message);
-        if (message instanceof TextView) { TextView m = (TextView)message; m.setTextColor(ink()); m.setGravity(Gravity.CENTER_HORIZONTAL); m.setLineSpacing(dp(c, 2), 1f); }
+        if (message instanceof TextView) { TextView m = (TextView)message; m.setTextColor(ink()); m.setGravity(Gravity.START); m.setLineSpacing(dp(c, 2), 1f); }
         // Content sits directly on the card, inset from its rounded edges.
         if (!full) for (String name : new String[]{"contentPanel", "customPanel"}) {
             int id = c.getResources().getIdentifier(name, "id", "android");
