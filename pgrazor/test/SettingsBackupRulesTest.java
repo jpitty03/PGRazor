@@ -274,6 +274,16 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("researchCatalog","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower\ta\tb","A\ta","A\ta\tb\nA\tc\td","A\ta\tb\tc\td","A\t"+"x".repeat(161)+"\tb"}){v=valid();v.getJSONObject("settings").put("researchCatalog",bad);rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchCatalogFormat","1");rejects(v);
+        // Nearby Power Spots uses bit 8. Export must retain every combination of the four choices.
+        for(int mask=0;mask<16;mask++){
+            v=valid();String options=Integer.toString(mask);
+            v.getJSONObject("settings").put("vgpOptions",options);
+            if(!SettingsBackupRules.removeInvalid(v).isEmpty())throw new AssertionError("Dropped Autopilot options "+mask);
+            JSONObject imported=new JSONObject(v.toString());
+            SettingsBackupRules.validate(imported);
+            if(!options.equals(imported.getJSONObject("settings").getString("vgpOptions")))throw new AssertionError("Changed Autopilot options "+mask);
+        }
+        for(String bad:new String[]{"-1","16","x"}){v=valid();v.getJSONObject("settings").put("vgpOptions",bad);rejects(v);}
         // Autopilot's Highest ball and auto-off timer.
         for(String ok:new String[]{"1","2","3"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"0","4","x"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",bad);rejects(v);}
