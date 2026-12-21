@@ -62,9 +62,11 @@ TOOLS = SDK / 'build-tools' / os.environ.get('PGRAZOR_BUILD_TOOLS', '36.1.0')
 ANDROID = SDK / 'platforms' / os.environ.get('PGRAZOR_ANDROID_PLATFORM', 'android-36.1') / 'android.jar'
 BUILD = ROOT / 'build'
 
-def tool(name, windows_suffix):
+WINDOWS_SUFFIX = {'d8': '.bat', 'apksigner': '.bat', 'aapt': '.exe', 'aapt2': '.exe', 'zipalign': '.exe'}
+
+def tool(name):
     # SDK build tools are .bat/.exe on Windows and plain executables on macOS and Linux.
-    return TOOLS / (name + windows_suffix if os.name == 'nt' else name)
+    return TOOLS / (name + WINDOWS_SUFFIX[name] if os.name == 'nt' else name)
 
 def run(*args):
     subprocess.run([str(a) for a in args], cwd=ROOT, check=True)
@@ -123,17 +125,17 @@ def main():
     jar = BUILD/'controls.jar'
     with zipfile.ZipFile(jar,'w',zipfile.ZIP_DEFLATED) as out:
         for path in classes.rglob('*.class'): out.write(path,path.relative_to(classes).as_posix())
-    run(tool('d8','.bat'),'--min-api','28','--lib',ANDROID,'--output',BUILD/'dex',jar)
+    run(tool('d8'),'--min-api','28','--lib',ANDROID,'--output',BUILD/'dex',jar)
     unsigned=BUILD/'preview-unsigned.apk'
-    run(tool('aapt','.exe'),'package','-f','-M',ROOT/'AndroidManifest.xml','-I',ANDROID,'-F',unsigned)
+    run(tool('aapt'),'package','-f','-M',ROOT/'AndroidManifest.xml','-I',ANDROID,'-F',unsigned)
     with zipfile.ZipFile(unsigned,'a',zipfile.ZIP_DEFLATED) as out:
         out.write(BUILD/'dex/classes.dex','classes.dex')
         for name,path in map_icon_assets().items(): out.write(path,'assets/pgrazor/map-icons/'+name)
         for name,path in feed_icon_assets().items(): out.write(path,'assets/pgrazor/feed-icons/pokemon/'+name)
-    run(tool('zipalign','.exe'),'-f','4',unsigned,BUILD/'preview-aligned.apk')
+    run(tool('zipalign'),'-f','4',unsigned,BUILD/'preview-aligned.apk')
     apk=BUILD/'pgrazor-preview.apk'
-    run(tool('apksigner','.bat'),'sign',*signing_args(),'--out',apk,BUILD/'preview-aligned.apk')
-    run(tool('apksigner','.bat'),'verify',apk)
+    run(tool('apksigner'),'sign',*signing_args(),'--out',apk,BUILD/'preview-aligned.apk')
+    run(tool('apksigner'),'verify',apk)
     shutil.copyfile(BUILD/'dex/classes.dex',BUILD/'pgrazor.dex')
     fingerprints=source_fingerprints(ROOT)
     (BUILD/'build-state.json').write_text(json.dumps({'version':version,'sources':fingerprints,'dex_sha256':hashlib.sha256((BUILD/'pgrazor.dex').read_bytes()).hexdigest()},indent=2),encoding='utf-8')

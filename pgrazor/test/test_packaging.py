@@ -68,7 +68,7 @@ class PackageTests(unittest.TestCase):
             info={'package':'com.nianticlabs.pokemongo','split':None,
                   'providers':[{'name':axml.PROVIDER,'exported':False}]}
             def sdk_fixture(*args,**kwargs):
-                if str(args[0]).endswith('zipalign.exe') and args[1]=='-f':
+                if Path(args[0]).stem=='zipalign' and args[1]=='-f':
                     shutil.copyfile(args[-2],args[-1])
                 elif args[1]=='sign':
                     shutil.copyfile(args[-1],args[args.index('--out')+1])
@@ -219,7 +219,7 @@ class CleanupIntegrationTests(unittest.TestCase):
     def test_cleanup_uses_native_powershell_apply_without_shell_interpolation(self):
         for available in (None, r'C:\Program Files\PowerShell\7\pwsh.exe'):
             with self.subTest(available=available), patch.object(nonroot.shutil,'which',return_value=available), \
-                 patch.object(nonroot.subprocess,'run') as run:
+                 patch.object(nonroot.os,'name','nt'), patch.object(nonroot.subprocess,'run') as run:
                 nonroot.cleanup_generated_builds()
             run.assert_called_once_with([available or 'powershell.exe','-NoProfile','-ExecutionPolicy','Bypass',
                 '-File',str(ROOT/'cleanup.ps1'),'-Apply'],check=True,timeout=300)
@@ -229,10 +229,19 @@ class CleanupIntegrationTests(unittest.TestCase):
                   nonroot.subprocess.TimeoutExpired(['cleanup'],300)]
         for failure in failures:
             output=io.StringIO()
-            with patch.object(nonroot.subprocess,'run',side_effect=failure), contextlib.redirect_stderr(output):
+            with patch.object(nonroot.subprocess,'run',side_effect=failure), patch.object(nonroot.os,'name','nt'), \
+                 contextlib.redirect_stderr(output):
                 nonroot.cleanup_generated_builds()
             self.assertIn('packaging succeeded',output.getvalue())
             self.assertIn('cleanup did not finish',output.getvalue())
+
+    def test_cleanup_is_skipped_without_powershell_off_windows(self):
+        output=io.StringIO()
+        with patch.object(nonroot.shutil,'which',return_value=None), patch.object(nonroot.os,'name','posix'), \
+             patch.object(nonroot.subprocess,'run') as run, contextlib.redirect_stdout(output):
+            nonroot.cleanup_generated_builds()
+        run.assert_not_called()
+        self.assertIn('Skipped APK cleanup',output.getvalue())
 
     def test_cleanup_occurs_after_successful_package_before_probe_capture(self):
         android=Mock(); android.shell.return_value='arm64-v8a\n'

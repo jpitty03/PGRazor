@@ -45,7 +45,11 @@ def cleanup_generated_builds():
             completed=sorted(p.parent for p in (ROOT/'build/nonroot').glob('*/report.json') if re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',p.parent.name))
             if completed: config['pinnedRuns']=[{'run':completed[-1].name,'reason':'Initial local candidate; not device-tested. Add deployed and tested rollback pins before replacing.'}]
             retention.write_text(json.dumps(config,indent=2)+'\n',encoding='utf8')
-        subprocess.run([shutil.which('pwsh') or 'powershell.exe','-NoProfile','-ExecutionPolicy','Bypass',
+        shell=shutil.which('pwsh') or ('powershell.exe' if os.name=='nt' else None)
+        if not shell:
+            print('Skipped APK cleanup: cleanup.ps1 needs PowerShell (pwsh).',flush=True)
+            return
+        subprocess.run([shell,'-NoProfile','-ExecutionPolicy','Bypass',
             '-File',str(ROOT/'cleanup.ps1'),'-Apply'],check=True,timeout=300)
     except (OSError,subprocess.SubprocessError) as error:
         print('WARNING: APK packaging succeeded, but automatic cleanup did not finish: '+str(error),file=sys.stderr,flush=True)
@@ -299,7 +303,7 @@ def package(source, *,research_runtime=False,panel_only=False,download=False,pre
     for icon_name,icon_path in build.feed_icon_assets().items(): assets['assets/pgrazor/feed-icons/pokemon/'+icon_name]=icon_path
     certificates=[]
     for path,_ in rows:
-        verified=command(build.TOOLS/'apksigner.bat','verify','--print-certs',path,capture=True)
+        verified=command(build.tool('apksigner'),'verify','--print-certs',path,capture=True)
         digests=re.findall(r'Signer #\d+ certificate SHA-256 digest: ([0-9a-fA-F]+)',verified.stdout)
         if not digests: raise RuntimeError('Could not verify input signing certificate: '+str(path))
         certificates.append(sorted(d.lower() for d in digests))
@@ -374,11 +378,11 @@ def package(source, *,research_runtime=False,panel_only=False,download=False,pre
         stem='base' if path==base else f'split-{index}'
         unsigned=folder/(stem+'-unsigned.apk'); aligned=folder/(stem+'-aligned.apk'); signed=folder/(stem+'.apk')
         rewrite_apk(path,unsigned,base=path==base,dex=dex,assets=assets,preview=preview,google_browser_login=google_browser_login,dex_replacements=dex_replacements)
-        command(build.TOOLS/'zipalign.exe','-f','-P','16','4',unsigned,aligned)
-        command(build.TOOLS/'apksigner.bat','sign',*build.signing_args(),'--out',signed,aligned)
-        verified=command(build.TOOLS/'apksigner.bat','verify','--print-certs',signed,capture=True)
+        command(build.tool('zipalign'),'-f','-P','16','4',unsigned,aligned)
+        command(build.tool('apksigner'),'sign',*build.signing_args(),'--out',signed,aligned)
+        verified=command(build.tool('apksigner'),'verify','--print-certs',signed,capture=True)
         (folder/(stem+'-certificate.txt')).write_text(verified.stdout,encoding='utf-8')
-        command(build.TOOLS/'zipalign.exe','-c','-P','16','4',signed)
+        command(build.tool('zipalign'),'-c','-P','16','4',signed)
         with zipfile.ZipFile(signed) as archive:
             if compiled_gameplay: assert_no_research_payload(archive.namelist())
             parsed=axml.inspect_manifest(archive.read('AndroidManifest.xml'))
