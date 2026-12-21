@@ -121,6 +121,11 @@ def main(argv=None):
                 policy = root / 'native/gym_automation.cpp'
                 extra_flags = [policy, '-fexceptions', '-rdynamic', '-llog']
                 entry['owner_sha256'] = native_build.sha256(policy)
+            if source.stem == 'auto_gym_runtime_test':
+                policy = root / 'native/gym_automation.cpp'
+                extra_flags = [policy, '-fexceptions', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections']
+                entry['included_source_sha256'] = native_build.sha256(root/'native/auto_gym.cpp')
+                entry['owner_sha256'] = native_build.sha256(policy)
             if source.stem in ('max_orbs_test', 'catch_chance_runtime_test'):
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/('catch_chance.cpp' if source.stem=='catch_chance_runtime_test' else 'max_orbs.cpp'))
