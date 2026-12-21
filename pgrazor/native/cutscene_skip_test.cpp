@@ -574,15 +574,27 @@ int main(){
   pending_taps[0].next=clock_ms()-1;
   advance_taps();
   assert(pending_tap_count==0&&convo.taps==1);
-  // Closed PokemonInfoGuiController releases its handle and no longer exempts dialogue.
+  // A tick releases a closed PokemonInfoGuiController before another dialogue opens.
   pk_gui.state=0;
+  policy_text="K2|1|0";transport_mock.sample=policy_sample;transport_mock.get_string=policy_string;
+  tried=true;faulted.store(false);pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
   hook_gui_open(&convo,nullptr);
   assert(pending_pokemon_info==0&&pending_tap_count==1);
   pgr_cutscene_skip_stop(gettid());cleared();
-  // Cleanup on stop releases an active PokemonInfoGuiController handle cleanly.
+  // Stop frees an active Pokemon screen handle and prevents creating another one.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
   pk_gui.state=2;pk_gui.appraising=true;
   hook_gui_open(&pk_gui,nullptr);
   assert(pending_pokemon_info!=0);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  hook_gui_open(&pk_gui,nullptr);
+  assert(pending_pokemon_info==0);
+  // Turning the setting off on a tick releases an already-open Pokemon screen.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  hook_gui_open(&pk_gui,nullptr);assert(pending_pokemon_info!=0);
+  policy_text="K2|0|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
   pgr_cutscene_skip_stop(gettid());cleared();
   pokemon_info_class=appraisal_active_getter=nullptr;tap_kinds[1].klass=tap_kinds[1].method=nullptr;
   gui_open_original.store(nullptr,std::memory_order_release);

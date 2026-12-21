@@ -642,7 +642,7 @@ void hook_gui_open(void *self,const void *m){
   }}catch(...){}
  }
  if(login_active()&&self&&modal_class){try{if(klass(self)==modal_class)event("{\"phase\":\"login-modal\"}");}catch(...){}}
- if(self&&pokemon_info_class&&appraisal_active_getter){
+ if(active()&&self&&pokemon_info_class&&appraisal_active_getter){
   try{if(klass(self)==pokemon_info_class){release_pokemon_info();pending_pokemon_info=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);}}catch(...){}
  }
  if((active()||login_active())&&self&&gui_state&&pending_tap_count<kPendingTaps){
@@ -1590,6 +1590,8 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  enabled.store(on,std::memory_order_release);egg_inventory_enabled.store(policy.inventory,std::memory_order_release);
  friend_egg_enabled.store(policy.friend_egg,std::memory_order_release);
  login_mode.store(policy.login,std::memory_order_release);
+ if(!on)release_pokemon_info();
+ else if(pending_pokemon_info)appraisal_active();
  if(pending_dialog)finish_dialog();
  if(pending_egg)advance_egg();
  if(pending_dismiss)finish_dismiss();
