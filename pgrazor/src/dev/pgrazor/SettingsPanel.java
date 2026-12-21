@@ -33,6 +33,7 @@ final class SettingsPanel {
         void openMap();
         /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
         void editLocation();
+        void overlayPositions();
     }
 
     private final Activity activity;
@@ -355,6 +356,7 @@ final class SettingsPanel {
         for(int i=0;i<pages.size();i++)if(markNew(pages.get(i)))addOrb(homeNames.get(i));
     }
     private boolean markNew(View view){
+        if(view==quickMenuList)return false; // Reordering shortcuts is separate from the features they open.
         if(view instanceof ViewGroup){
             boolean any=false;ViewGroup g=(ViewGroup)view;
             for(int i=0;i<g.getChildCount();i++)any|=markNew(g.getChildAt(i));
@@ -862,7 +864,7 @@ final class SettingsPanel {
         ivCatchMode.setOnClickListener(v -> { Control.setIvCatchMode(Control.nextIvMode(Control.ivCatchMode())); host.refresh(); });
         ivOwnedMode = button(""); iv.addView(ivOwnedMode);
         ivOwnedMode.setOnClickListener(v -> { Control.setIvOwnedMode(Control.nextIvMode(Control.ivOwnedMode())); host.refresh(); });
-        storageIv = button(""); iv.addView(storageIv);
+        storageIv = button(storageIvLabel()); iv.addView(storageIv);
         storageIv.setOnClickListener(v -> { Control.setStorageIvMode(Control.nextIvMode(Control.storageIvMode())); host.refresh(); });
         ivStatus = caption(iv, "");
 
@@ -893,7 +895,7 @@ final class SettingsPanel {
         vgpTimer=new android.widget.Button(activity);vgpTimer.setText(timerLabel());((android.widget.Button)vgpTimer).setAllCaps(false);vgpC.addView(vgpTimer);
         vgpTimer.setOnClickListener(v->{int[] all=Control.VGP_TIMER_MINUTES;int next=all[0];
             for(int i=0;i<all.length;i++)if(all[i]==Control.vgpTimerMinutes()){next=all[(i+1)%all.length];break;}
-            Control.setVgpTimerMinutes(next);vgpTimer.setText(timerLabel());host.refresh();});
+            Control.setVgpTimerMinutes(next);NewFeatures.setLabel(vgpTimer,timerLabel());host.refresh();});
         vgpStatus=caption(vgpC,Control.vgpStatus());
         smartRefresh=SmartCatchSettings.populate(activity,vgpC);
         spinCooldownBtn=button("PokéStop Spin Manager: OFF");vgpC.addView(spinCooldownBtn);
@@ -1102,6 +1104,8 @@ final class SettingsPanel {
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+        Button positions=button("Overlay positions");look.addView(positions);
+        positions.setOnClickListener(v->host.overlayPositions());
         Button sizes=button("Overlay size · global and individual");look.addView(sizes);
         sizes.setOnClickListener(v->OverlayOptions.show(activity,host::refresh));
         caption(look,"Sizes multiply UI scale. Tap an individual label to inherit the global size.");
@@ -1157,7 +1161,7 @@ final class SettingsPanel {
         batteryFpsSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryFps20())Control.setBatteryFps20(checked); });
         batteryQualitySwitch = switchRow(battery, "Minimal graphics"); batteryQualitySwitch.setChecked(Control.batteryLowQuality());
         batteryQualitySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryLowQuality())Control.setBatteryLowQuality(checked); });
-        caption(battery, "No shadows, fog, buildings, roads, sky or effects, and a short view distance. Lure effects stay.");
+        caption(battery, "Hides shadows, fog, buildings, roads, water, sky and most effects. Keeps lure effects and normal view distance.");
         batteryWorldSwitch = switchRow(battery, "Hide the 3D world"); batteryWorldSwitch.setChecked(Control.batteryNoWorld());
         batteryWorldSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryNoWorld())Control.setBatteryNoWorld(checked); });
         caption(battery, "Menus only. For unattended runs.");
@@ -1686,7 +1690,7 @@ final class SettingsPanel {
         for(int i=0;i<vgpChoices.length;i++)vgpChoices[i].setChecked((Control.vgpOptionsSetting()&(1<<i))!=0);
         vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
-        if(vgpTimer!=null)vgpTimer.setText(timerLabel());
+        if(vgpTimer!=null)NewFeatures.setLabel(vgpTimer,timerLabel());
     }
 
     private void refreshBuddy() {buddyRefresh.run();status(buddyStatus,BuddyEmotionSettings.status());}
@@ -1757,6 +1761,7 @@ final class SettingsPanel {
     }
 
     // Indexed by IV mode: 0 off, 1 level and attack/defense/stamina, 2 level and percent, 3 all three.
+    private static String storageIvLabel(){return "Pokémon storage list: "+IV_MODES[Control.storageIvMode()];}
     private static final String[] IV_MODES={"Off","Lv · 15/14/12","Lv · IV","Lv · IV · 15/14/12","Lv · IV · 15/14/12 · PvP"};
 
     private void refreshThrows() {
@@ -1776,7 +1781,7 @@ final class SettingsPanel {
         set(areaCatch,areaCatchLabel());areaCatch.setEnabled(Control.actionOwnsAreaCatch()||(Control.autoThrow()&&Control.autoThrowOnMap()));
         set(ivCatchMode,"Encounter: "+IV_MODES[Control.ivCatchMode()]);ivCatchMode.setEnabled(Control.quickBallConfigured());
         set(ivOwnedMode,"Pokémon stats screen: "+IV_MODES[Control.ivOwnedMode()]);ivOwnedMode.setEnabled(Control.quickBallConfigured());
-        set(storageIv,"Pokémon storage list: "+IV_MODES[Control.storageIvMode()]);
+        set(storageIv,storageIvLabel());
         String ivText=Control.ivDisplayStatus(), storageText=Control.storageIvStatus();
         status(ivStatus,ivText.isEmpty()?storageText:storageText.isEmpty()?ivText:ivText+"\n"+storageText);
     }

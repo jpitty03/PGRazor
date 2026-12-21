@@ -259,7 +259,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Replacement name", "Custom 1 to 24 letter or digit name shown when Conceal username is on.");
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
-        put(DESCRIPTIONS, "Minimal graphics", "No shadows, fog, buildings, roads, sky or effects, and a short view.");
+        put(DESCRIPTIONS, "Minimal graphics", "Hides scenery and sky while keeping normal view distance.");
         put(DESCRIPTIONS, "Matte black screen (AMOLED)", "Turn on the optional pure-black AMOLED overlay showing time, day, live session stats and a Return to game button while reducing heat.");
         put(DESCRIPTIONS, "Show matte black icon on screen", "Show a draggable matte black icon button on the game screen.");
         put(DESCRIPTIONS, "Turn screen matte black now", "Turn the screen matte black now with an Always-On clock, live session stats and Return to game button.");

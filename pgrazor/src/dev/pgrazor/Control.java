@@ -40,6 +40,7 @@ public final class Control {
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
     static void quiesceAccounts() throws IOException {
+        TrainerTeam.reset();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
         AutoRaid.reset();
@@ -509,7 +510,9 @@ public final class Control {
     public static boolean travelReady(){return desiredEnabled&&automationReady();}
     public static final String NEEDS_SPOOFING="Turn on Location spoofing to use this.";
     public static boolean automationPlanning(){return autoWalkPlanning||gameRoutesPlanning;}
-    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();return friends!=null?friends:OneShotAutomation.config();}
+    public static String oneShotAutomationConfig(){String raid=AutoRaid.config();if(raid!=null)return raid;String rocket=AutoRocket.config();if(rocket!=null)return rocket;String max=AutoMax.config();if(max!=null)return max;String gym=AutoGym.config();if(gym!=null)return gym;String stamp=StampRally.config();if(stamp!=null)return stamp;String dailies=EzDailies.config();if(dailies!=null)return dailies;String gift=GiftBatchSettings.config();if(gift!=null)return gift;String trade=Trade.config();if(trade!=null)return trade;String friends=Friends.config();if(friends!=null)return friends;
+        String team=TrainerTeam.config();
+        return team!=null&&!OneShotAutomation.enabled()?team:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
     public static String researchConfig(){return ResearchSettings.config();}
@@ -1045,17 +1048,33 @@ public final class Control {
     public static boolean friendLevelUpLuckyEgg(){return friendLevelUpLuckyEgg;}
     public static void setFriendLevelUpLuckyEgg(boolean on){friendLevelUpLuckyEgg=on;saveSettings();event("friend-level-up-lucky-egg",on?"ON":"OFF");}
     public static String cutsceneSkipStatus(){return skipCutscenes?cutsceneSkipStatus:"";}
+    // Account switches can open a prompt before the next task starts or the map becomes usable.
+    // Keep this independent of map readiness and the user's general cutscene preference.
+    private static boolean automationPrompts(boolean battle) {
+        if (MultiAccount.raidPaused()) return false;
+        return battle || TrainerTeam.pending()!=null || MultiAccount.running() || EzDailies.running() || AutoGym.running()
+            || StampRally.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
+            || Friends.running() || Trade.running() || BatchEvolutionSettings.enabled()
+            || ShundoSniper.active() || ShinyScanner.enabled() || GymAutomationSettings.enabled()
+            || vgpEnabled || gameRoutesRunning() || engine.walking || autoWalkPlanning || gameRoutesPlanning
+            || (autoThrow && autoThrowOnMap) || areaCatch > 0 || radiusSpin || ResearchSettings.automating()
+            || autoIncubate || autoTransferEnabled || evolveTransferEnabled || itemTransferEnabled
+            || healEnabled || buddyBerry != 0 || autoLuckyEgg || autoStarPiece;
+    }
     /**
      * Raw settings for slot 17; native egg presentation uses skipCutscenes OR autoIncubate. Auto Rocket,
      * Auto-Raid and Auto Max skip while they run whatever the setting: their XP and speech screens would
      * otherwise sit over the game until tapped.
      */
-    public static String cutsceneSkipConfig(){String base=(skipCutscenes||AutoRocket.running()||AutoRaid.running()||AutoMax.running()?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);
-        // K4 adds "tap the sign-in screens through to PTC" for an imported account that is not signed in yet.
+    public static String cutsceneSkipConfig(){
+        boolean battle = AutoRocket.running() || AutoRaid.running() || AutoMax.running();
+        String base=(skipCutscenes||battle?1:0)+"|"+(autoIncubate?1:0)+"|"+(friendLevelUpLuckyEgg?1:0);
+        // K5 keeps the onboarding name in its existing slot. K6 enables automation prompt
+        // dismissals and preserves the sign-in mode and all three independent settings.
         int signIn=PtcImport.signInMode();String setup=PtcImport.setupName();
-        // K5 adds the trainer name while a new imported account is being set up (see onboarding.cpp).
         if(!setup.isEmpty())return "K5|"+base+"|"+signIn+"|"+setup;
-        return signIn>0?"K4|"+base+"|"+signIn:"K3|"+base;}
+        if(signIn>0||automationPrompts(battle))return "K6|"+base+"|"+signIn+"|1";
+        return "K3|"+base;}
     private static volatile boolean routeGiftExchange;
     public static boolean routeGiftExchange(){return routeGiftExchange;}
     public static void setRouteGiftExchange(boolean on){routeGiftExchange=on;saveSettings();event("route-gift-setting",on?"ON":"OFF");}
@@ -1518,6 +1537,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        TrainerTeam.reset();
         battleFeed.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
@@ -1685,6 +1705,7 @@ public final class Control {
     public static void setDarkTheme(boolean value){darkTheme=value;saveSettings();}
     public static void setJoystickVisible(boolean value){joystickVisible=value;saveSettings();}
     private static void loadSettings(Application app) {
+        TrainerTeam.reset();
         OneShotAutomation.reset();
         AutoRaid.reset();
         AutoRocket.reset();
@@ -2126,6 +2147,7 @@ public final class Control {
         if("auto-max".equals(kind))AutoMax.publish(detail);
         if("auto-gym".equals(kind))AutoGym.publish(detail);
         if("trainer-level".equals(kind))try{AccountProfiles.level(Integer.parseInt(detail.trim()));}catch(RuntimeException ignored){}
+        if("trainer-team".equals(kind))TrainerTeam.publish(detail);
         if("ez-dailies".equals(kind))EzDailies.publish(detail);
         if("route-gift".equals(kind))gameRoutes.acceptRouteGiftEvent(detail);
         if("stamp-rally".equals(kind))StampRally.publish(detail);

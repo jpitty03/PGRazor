@@ -117,13 +117,17 @@ public final class AutoGym {
         start(saved,false,id);
     }
     private static void start(AutoGymPreferences value,boolean save,String id){start(value,save,id,-1);}
-    private static void start(AutoGymPreferences value,boolean save,String id,int count){
+    static void validateStart(AutoGymPreferences value){validateStart(value,"",-1);}
+    private static void validateStart(AutoGymPreferences value,String id,int count){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
         if(MultiAccount.blocks(MultiAccount.Kind.GYM)||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
             throw new IllegalStateException("Stop the current automation before starting Auto Gym.");
         if((count<0&&id.isEmpty()&&Control.engine.walking)||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
-        AutoGymPreferences copy=value.copy();copy.validate();
+        value.validate();
+    }
+    private static void start(AutoGymPreferences value,boolean save,String id,int count){
+        AutoGymPreferences copy=value.copy();validateStart(copy,id,count);
         if(save)configure(copy);
         copy.maxGyms=Math.min(AutoGymPreferences.MAX_GYMS_MAX,DailyLimits.capped(3,copy.maxGyms));
         synchronized(LOCK){
