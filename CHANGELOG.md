@@ -4,6 +4,7 @@
 
 ### Improvements & fixes
 
+- **Light Acrylic UI:** Menus, dialogs, cards and controls now use transparent backgrounds with a subtle grey outline, matching the supplied reference.
 - **Acrylic UI:** Optional translucent surfaces and background blur now follow the selected theme across dialogs, feeds, overlays, and the quick menu. The quick menu also supports a compact icon-only layout.
 
 ### New features

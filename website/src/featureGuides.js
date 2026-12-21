@@ -730,7 +730,7 @@ export const featureGuides = [
     steps: [
       "Unreleased: Use Overlay positions in Settings to move a panel back on screen or reset its placement.",
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
-      'In Interface, turn Acrylic UI on for translucent surfaces and background blur across the PGRazor interface. Turn it off to use solid surfaces.',
+      'In Interface, turn Acrylic UI on for background blur across the PGRazor interface. Light Acrylic uses transparent surfaces with subtle grey outlines; dark Acrylic uses translucent dark surfaces. Turn it off to use solid surfaces.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
       'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',
       'Auto throw in the quick menu switches encounter throws on or off. Map tap cycles Off, Walk, Teleport, and Walk / double tap teleport. Both show the current setting and keep the menu open.',

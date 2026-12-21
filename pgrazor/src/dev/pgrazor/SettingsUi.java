@@ -175,7 +175,7 @@ final class SettingsUi {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(context, radius)); return d;
     }
     static GradientDrawable shape(Context context, int color, int radius, int stroke) {
-        GradientDrawable d = rounded(context, color, radius); d.setStroke(Math.max(1, dp(context, 1)), stroke); return d;
+        GradientDrawable d = rounded(context, color, radius); d.setStroke(Math.max(1, dp(context, Theme.lightAcrylic() ? 2 : 1)), stroke); return d;
     }
     static Drawable cardBackground(Context context) { return shape(context, surface(), RADIUS_CARD, border()); }
     static Drawable fieldBackground(Context context) { return shape(context, raised(), RADIUS_FIELD, border()); }

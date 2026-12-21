@@ -42,14 +42,15 @@ public final class Theme {
     // ---------------------------------------------------------------------------------------
     static boolean dark() { return Control.darkTheme(); }
     static boolean acrylic() { return Control.acrylicUi(); }
+    static boolean lightAcrylic() { return acrylic() && !dark(); }
     /** Page backdrop behind cards (settings page, full-screen dialogs, feeds). */
-    static int bg()      { return acrylic() && dark() ? 0x66191919 : dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0x66191919 : dark() ? 0xff0d131a : 0xfff3f6f9; }
     /** Cards, floating dialogs, menus, floating pills. */
-    static int surface() { return acrylic() && dark() ? 0xb5222222 : dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0xb5222222 : dark() ? 0xff121a23 : 0xffffffff; }
     /** Fields, buttons and the second surface step. */
-    static int raised()  { return acrylic() && dark() ? 0x88383838 : dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return lightAcrylic() ? Color.TRANSPARENT : acrylic() && dark() ? 0x88383838 : dark() ? 0xff19222d : 0xfff7fafc; }
     /** Hairline borders on cards, fields and pills, dividers and the title rule. */
-    static int border()  { return acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
+    static int border()  { return lightAcrylic() ? 0x335e5e5e : acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
     /** Primary text. */
     static int ink()     { return acrylic() ? (dark() ? 0xfff7f7f7 : 0xff20252a) : dark() ? 0xffe9eff5 : 0xff16212c; }
     /** Secondary text and captions. */
@@ -182,10 +183,10 @@ public final class Theme {
     // ---------------------------------------------------------------------------------------
     // Drawables.
     // ---------------------------------------------------------------------------------------
-    /** Rounded fill with an optional 1dp outline (pass 0 for none). */
+    /** Rounded fill with an optional outline (2dp in light Acrylic, 1dp otherwise). */
     static GradientDrawable shape(Context c, int fill, int stroke, float radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(c, radius));
-        if (stroke != 0) d.setStroke(Math.max(1, dp(c, 1)), stroke);
+        if (stroke != 0) d.setStroke(Math.max(1, dp(c, lightAcrylic() ? 2 : 1)), stroke);
         return d;
     }
     /** The page backdrop. */
