@@ -127,6 +127,36 @@ public final class Theme {
         static final int TITLE_RULE_DP = 110;
     }
 
+    /** The map HUD rails: one-tap shortcuts on the left, auto modes on the right (dp unless noted). */
+    static final class Rail {
+        private Rail() {}
+        /** Diameter of a rail button. */
+        static final int BUTTON_DP = 44;
+        /** Space between rail buttons. */
+        static final int GAP_DP = 8;
+        /** Distance from the screen edge. */
+        static final int EDGE_DP = 12;
+        /** Top of the left rail (under the R launcher) and of the right rail (under the cooldown pill). */
+        static final int LEFT_TOP_DP = 160, RIGHT_TOP_DP = 232;
+        /** Size of the icon inside a rail button and inside a menu row. */
+        static final int ICON_DP = 20, ROW_ICON_DP = 16, ROW_ICON_BOX_DP = 30;
+        /** Icon stroke in 24-unit icon space. */
+        static final float ICON_STROKE = 1.9f;
+        /** Hold menu width, row height and gap to the rail. */
+        static final int MENU_WIDTH_DP = 264, MENU_ROW_DP = 48, MENU_GAP_DP = 10;
+        /** Ring around a running auto mode, and the glow ring around a button linked to Auto walk. */
+        static final int RUN_RING_DP = 3, LINK_RING_DP = 2;
+        /** Speed tag under the Speed button. */
+        static final float TAG_SP = 9f;
+        /** Menu header title and description, row label and hint. */
+        static final float MENU_TITLE_SP = 15f, MENU_DESC_SP = 11f, ROW_LABEL_SP = 13f, ROW_HINT_SP = 11f;
+        /** Rail button fill when off: the surface colour at this alpha, so the map shows through a little. */
+        static final int OFF_ALPHA = 0xf0;
+        static int offFill() { return (surface() & 0x00ffffff) | (OFF_ALPHA << 24); }
+        /** Linked-to-walk outline glow. */
+        static int linkGlow() { return (accent() & 0x00ffffff) | 0x55000000; }
+    }
+
     static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
 
     // ---------------------------------------------------------------------------------------
