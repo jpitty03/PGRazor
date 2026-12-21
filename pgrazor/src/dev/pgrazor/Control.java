@@ -269,6 +269,11 @@ public final class Control {
      */
     public static void setVgpEnabled(boolean value){vgp.setEnabled(value);}
     /**
+     * The player's tap on an Autopilot button. Autopilot cannot run while its "Autopilot button" setting
+     * is off, and that is the default, so turning it on here also turns that setting on.
+     */
+    public static void toggleAutopilot(){boolean on=!vgpEnabled();if(on&&!vgpOverlay)setVgpOverlay(true);setVgpEnabled(on);}
+    /**
      * Arms or disarms the optional cooldown safety. Arming it while VGP is already active and a
      * cooldown is live switches VGP off immediately; disarming clears any lingering guard reason.
      */

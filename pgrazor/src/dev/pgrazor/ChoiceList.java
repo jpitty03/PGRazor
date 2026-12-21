@@ -28,6 +28,7 @@ public final class ChoiceList {
         Context c = dialog.getContext();
         LinearLayout list = new LinearLayout(c); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(c, 20), dp(c, 8), dp(c, 20), dp(c, 4));
+        FeatureIcons.Mark[] marks = FeatureIcons.choices(labels);
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             TextView option = new TextView(c);
@@ -35,6 +36,10 @@ public final class ChoiceList {
             option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
             option.setMinHeight(dp(c, 52));
             option.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
+            if (marks != null) {
+                option.setPadding(dp(c, 12), dp(c, 10), dp(c, 14), dp(c, 10));
+                IconTile.before(option, new IconTile(c, marks[i].icon, marks[i].hue, 36), 12);
+            }
             GradientDrawable card = new GradientDrawable();
             card.setColor(Theme.raised()); card.setCornerRadius(dp(c, 10));
             card.setStroke(dp(c, 1), Theme.border());

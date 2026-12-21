@@ -17,8 +17,6 @@ import static dev.pgrazor.Theme.warn;
 import static dev.pgrazor.Theme.danger;
 import static dev.pgrazor.Theme.rippleColor;
 import static dev.pgrazor.Theme.textColors;
-import static dev.pgrazor.Theme.switchThumb;
-import static dev.pgrazor.Theme.switchTrack;
 import static dev.pgrazor.Theme.choiceTint;
 import static dev.pgrazor.Theme.medium;
 import static dev.pgrazor.Theme.mono;
@@ -203,7 +201,7 @@ final class SettingsUi {
     // ---------------------------------------------------------------- text colours / controls
 
     static void enabled(View view, boolean enabled) {
-        float alpha = enabled ? 1f : 0.45f;
+        float alpha = enabled ? 1f : 0.6f;
         if (view.getAlpha() != alpha) view.setAlpha(alpha);
         enableChildren(view, enabled);
     }
@@ -240,7 +238,7 @@ final class SettingsUi {
             setPadding(dp(context, 14), dp(context, 8), dp(context, 14), dp(context, 8));
             setTextColor(textColors());
             setBackground(rowBackground(context));
-            setMaxLines(2);
+            setMaxLines(4);
             setEllipsize(TextUtils.TruncateAt.END);
             if (label != null && !label.isEmpty()) setText(label);
             applyTheme();
@@ -256,7 +254,13 @@ final class SettingsUi {
             CharSequence text = getText();
             if (text != null && text.length() > 0) super.setText(format(text.toString()), BufferType.NORMAL);
         }
-        private SpannableStringBuilder format(CharSequence source) {
+        /** A plain explanation on its own line, kept when the text changes. */
+        private String hint;
+        void setHint(String value) { hint = value; setText(getText()); }
+        private CharSequence format(CharSequence source) {
+            return Hint.append(getContext(), formatLabel(source), hint);
+        }
+        private SpannableStringBuilder formatLabel(CharSequence source) {
             String text = NewFeatures.plain(source == null ? "" : source.toString());
             SpannableStringBuilder out = new SpannableStringBuilder(text);
             int split = text.indexOf(": ");
@@ -266,6 +270,65 @@ final class SettingsUi {
             out.setSpan(new TypefaceSpan(medium()), valueStart, out.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
             return fresh ? NewFeatures.withChip(out) : out;
         }
+    }
+
+    /**
+     * Sets a row's label. Keeps the "NEW" chip when the row has it and the explanation saved in
+     * {@link #TAG_HINT}; a {@link RowButton} does both itself.
+     */
+    static void setLabel(TextView view, String label) {
+        Object hint = view.getTag(TAG_HINT);
+        if (view instanceof RowButton || !(hint instanceof String)) { view.setText(label); return; }
+        CharSequence head = NewFeatures.marked(view.getText()) ? NewFeatures.withChip(label) : label;
+        view.setText(Hint.append(view.getContext(), head, (String) hint));
+    }
+    /** Adds (or replaces) the explanation under a row's label. */
+    static void setHint(TextView view, String hint) {
+        if (view instanceof RowButton) { ((RowButton) view).setHint(hint); return; }
+        String label = NewFeatures.plain(view.getText().toString());
+        view.setTag(TAG_HINT, hint); view.setMaxLines(5);
+        setLabel(view, label);
+    }
+
+    /** A quiet note between rows. A long one shows its first sentence and opens on a tap. */
+    static TextView note(Context context, String text) {
+        TextView v = text(context, "", (int) TYPE_META, muted());
+        v.setTag(TAG_TINT, Boolean.TRUE);
+        v.setPadding(dp(context, 12), dp(context, 6), dp(context, 12), dp(context, 10));
+        fold(v, text); return v;
+    }
+    private static void fold(TextView v, String text) {
+        int end = text.indexOf(". ");
+        if (text.length() <= 120 || end < 0) { v.setText(text); return; }
+        SpannableStringBuilder brief = new SpannableStringBuilder(text.substring(0, end + 1)).append("  More");
+        brief.setSpan(new TypefaceSpan(medium()), brief.length() - 4, brief.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+        brief.setSpan(new android.text.style.UnderlineSpan(), brief.length() - 4, brief.length(), SpannableStringBuilder.SPAN_EXCLUSIVE_EXCLUSIVE);
+        v.setText(brief);
+        v.setBackground(pressable(v.getContext()));
+        v.setOnClickListener(w -> v.setText(v.getText().length() == text.length() ? brief : text));
+    }
+    /** Turns a dialog's plain help text into a {@link #note}. A text the dialog changes later is safe. */
+    static void asNote(TextView v) {
+        v.setTag(TAG_TINT, Boolean.TRUE); v.setTextColor(muted()); v.setTextSize(TYPE_META);
+        // An indented line belongs to the row above it.
+        if (v.getPaddingLeft() < dp(v.getContext(), 24)) v.setPadding(dp(v.getContext(), 12), dp(v.getContext(), 6), dp(v.getContext(), 12), dp(v.getContext(), 10));
+        if (!v.hasOnClickListeners()) fold(v, v.getText().toString());
+    }
+    /** Turns a dialog's bold heading into a {@link #subhead}. */
+    static void asSubhead(TextView v, Hue hue) {
+        v.setTag(TAG_TINT, hue); v.setTextColor(Theme.hue(hue)); v.setTextSize(TYPE_META); v.setTypeface(medium());
+        v.setPadding(dp(v.getContext(), 12), dp(v.getContext(), 18), dp(v.getContext(), 12), dp(v.getContext(), 6));
+    }
+    /** A small heading inside a card, in its feature colour. */
+    static TextView subhead(Context context, String label, Hue hue) {
+        TextView v = text(context, label, (int) TYPE_META, Theme.hue(hue)); v.setTypeface(medium()); v.setTag(TAG_TINT, hue);
+        v.setPadding(dp(context, 12), dp(context, 18), dp(context, 12), dp(context, 6)); return v;
+    }
+    /** Repaints a text that has a colour of its own ({@link #TAG_TINT}); false when it has none. */
+    static boolean tint(TextView view) {
+        Object tint = view.getTag(TAG_TINT);
+        if (tint == null) return false;
+        view.setTextColor(tint instanceof Hue ? Theme.hue((Hue) tint) : muted()); return true;
     }
 
     // ---------------------------------------------------------------- recursive theming
@@ -287,7 +350,7 @@ final class SettingsUi {
             field.setPadding(pad, dp(context, 8), pad, dp(context, 8));
         } else if (view instanceof RowButton) {
             ((RowButton) view).applyTheme();
-        } else if (view instanceof TextView) {
+        } else if (view instanceof TextView && !tint((TextView) view)) {
             ((TextView) view).setTextColor(textColors());
         }
         if (view instanceof Button && !(view instanceof CompoundButton) && !(view instanceof RowButton)) {
@@ -317,7 +380,7 @@ final class SettingsUi {
             Switch s = (Switch) view;
             s.setText(""); s.setMinHeight(0);
             s.setPadding(dp(context, 8), 0, 0, 0);
-            s.setThumbTintList(switchThumb()); s.setTrackTintList(switchTrack());
+            Theme.styleSwitch(s);
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
@@ -337,6 +400,11 @@ final class SettingsUi {
     static final int TAG_CARD_ROW = 0x0f0f0005;
     /** Marks a row that is not a switch, checkbox or button (a slider row) with its search name. */
     static final int TAG_SEARCH_ROW = 0x0f0f0006;
+
+    /** The explanation shown under a row's label, so a changed label can be shown with it again. */
+    static final int TAG_HINT = 0x0f0f0007;
+    /** Marks a text that keeps its own colour: a {@link Hue}, or any other value for a muted note. */
+    static final int TAG_TINT = 0x0f0f0008;
 
     // ---------------------------------------------------------------- small drawn glyphs
     /** A quiet row chevron: points right, or down when {@link #open} is set. */

@@ -40,22 +40,21 @@ public final class BuddyEmotionSettings {
     /** Builds the same account-aware form used inline and in the modal. */
     public static Runnable populate(Activity activity,LinearLayout body){
         Context ui=body.getContext();
-        TextView description=new TextView(ui);
-        description.setText("Builds buddy mood with snapshots and petting while the game is in the foreground, including menus when buddy services are available. EP comes from the game; maintenance is an estimate. Walking and battles remain manual.");body.addView(description);
+        body.addView(SettingsUi.note(ui,"Builds buddy mood with snapshots and petting while the game is in the foreground, including menus when buddy services are available. EP comes from the game; maintenance is an estimate. Walking and battles remain manual."));
         CheckBox master=new CheckBox(ui);master.setText("Run the Buddy Emotion Engine");body.addView(master);
-        TextView progress=new TextView(ui);body.addView(progress);
+        TextView progress=SettingsUi.note(ui,"");body.addView(progress);
         TextView priority=button(body,"");
         TextView reserve=button(body,"");
         CheckBox gifts=new CheckBox(ui);gifts.setText("Open gifts your buddy brings back");body.addView(gifts);
         CheckBox overlay=new CheckBox(ui);overlay.setText("Show EP overlay");body.addView(overlay);
-        TextView explanation=new TextView(ui);explanation.setText("Feeds the first selected berry with stock above its reserve. The reserve applies separately to every berry. Golden Razz and Silver Pinap are optional premium choices; none are selected by default. Clear the list to disable feeding.");body.addView(explanation);
+        TextView explanation=SettingsUi.note(ui,"Feeds the first selected berry with stock above its reserve. The reserve applies separately to every berry. Golden Razz and Silver Pinap are optional premium choices; none are selected by default. Clear the list to disable feeding.");body.addView(explanation);
         final boolean[] refreshing={false};
         Runnable refresh=()->{
             refreshing[0]=true;
             boolean on=preferences.enabled();master.setChecked(on);gifts.setChecked(preferences.gifts());
             overlay.setChecked(preferences.overlay());
-            progress.setText(status());priority.setText("Feeding priority: "+priorityLabel(preferences.berries()));
-            reserve.setText("Reserve per berry: "+preferences.reserve());
+            progress.setText(status());NewFeatures.setLabel(priority,"Feeding priority: "+priorityLabel(preferences.berries()));
+            NewFeatures.setLabel(reserve,"Reserve per berry: "+preferences.reserve());
             for(android.view.View v:new android.view.View[]{priority,reserve,gifts,overlay,explanation}){v.setEnabled(on);v.setAlpha(on?1f:0.45f);}
             refreshing[0]=false;
         };
@@ -70,7 +69,7 @@ public final class BuddyEmotionSettings {
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
         Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
-        Runnable update=populate(activity,body);ScrollView scroll=new ScrollView(ui);scroll.addView(body);
+        Runnable update=populate(activity,body);SettingRows.decorate(ui,body,"heart",Hue.SOCIAL);ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
@@ -78,7 +77,7 @@ public final class BuddyEmotionSettings {
         dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     private static TextView button(LinearLayout body,String text){
-        android.widget.Button b=new android.widget.Button(body.getContext());b.setText(text);b.setAllCaps(false);body.addView(b);return b;
+        android.widget.Button b=SettingsUi.button(body.getContext(),text);body.addView(b);return b;
     }
     private static String priorityLabel(String value){
         if(value.isEmpty())return "No feeding";

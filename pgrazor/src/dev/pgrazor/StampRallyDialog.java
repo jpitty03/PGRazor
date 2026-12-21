@@ -47,12 +47,12 @@ public final class StampRallyDialog {
         CheckBox spinStops = new CheckBox(ui); spinStops.setText("Spin PokéStops (waits for cooldown)"); body.addView(spinStops);
         final boolean[] refreshing = {false};
         // The rallies sit under a header that folds them away; open or closed is remembered.
-        TextView header = new TextView(ui); header.setTextSize(16); header.setPadding(0, pad / 2, 0, pad / 2);
+        TextView header = new TextView(ui); header.setTextSize(16); header.setTypeface(Theme.medium()); header.setTag(TaskForm.OWN); header.setPadding(0, pad / 2, 0, pad / 2);
         header.setClickable(true); body.addView(header);
-        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); body.addView(list);
+        LinearLayout list = new LinearLayout(ui); list.setOrientation(LinearLayout.VERTICAL); list.setTag(TaskForm.OWN); body.addView(list);
         TextView empty = new TextView(ui); empty.setText("No tours yet."); empty.setGravity(Gravity.CENTER);
         Button importButton = button(body, "Import GPX");
-        Button stop = button(body, "Stop");
+        Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final String[] shown = {null};
         final Runnable[] update = {null};
@@ -128,14 +128,14 @@ public final class StampRallyDialog {
         update[0].run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("PokéStop Tour").setView(scroll)
-            .setPositiveButton("Done", null).create();
+            .setPositiveButton("Close", null).create();
         self[0] = dialog;
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { update[0].run(); MAIN.postDelayed(this, 1000); } }
         };
         DialogLifecycle.bind(activity, dialog, () -> MAIN.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "PokéStop Tour", status, stop); Theme.chrome(dialog);
             Theme.card(dialog);
             MAIN.post(refresh);
         });
@@ -258,7 +258,7 @@ public final class StampRallyDialog {
     }
 
     private static Button button(LinearLayout parent, String text) {
-        Button b = new Button(parent.getContext()); b.setText(text); b.setAllCaps(false); parent.addView(b); return b;
+        Button b = new SettingsUi.RowButton(parent.getContext(), text); parent.addView(b); return b;
     }
 
     private static boolean alive(Activity a) { return a != null && !a.isFinishing() && !a.isDestroyed(); }

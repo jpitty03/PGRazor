@@ -151,7 +151,7 @@ public final class GymAutomationSettings {
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
+        dialog.setOnShowListener(d->{Theme.style(body); TaskForm.dress(body, "Auto Gym", progress); Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     /** The row that shows and changes the defender tag; Auto Gym's dialog has it too. */
     static TextView tagButton(Activity activity,LinearLayout body){
@@ -168,7 +168,7 @@ public final class GymAutomationSettings {
         throw new IllegalArgumentException("Enter a whole number from 0 to "+max+".");
     }
     private static TextView button(LinearLayout body,String text){
-        android.widget.Button b=new android.widget.Button(body.getContext());b.setText(text);b.setAllCaps(false);body.addView(b);return b;
+        android.widget.Button b=new SettingsUi.RowButton(body.getContext(),text);body.addView(b);return b;
     }
     private static void input(Activity a,LinearLayout body,String title,String initial,Value save){
         TextView button=button(body,title+": "+initial);final String[] current={initial};

@@ -52,7 +52,7 @@ public final class Pad {
     private FrameLayout blackScreen;private TextView blackHint;private boolean blackShown;
     private final ProximityPocketMode proximityPocketMode;
     private TextView gymAutomationStatus;
-    private TextView automationStatus;
+    private LiveCard liveCard;
     private OverlayDrag automationDrag;
     private OverlayDrag[] handles;
     private OverlayDrag gymFeedDrag, shundoDrag, nearbyDrag;
@@ -98,9 +98,10 @@ public final class Pad {
         if(cooldownTimer!=null)cooldownTimer.setBackground(SettingsUi.pillBackground(activity));
         if(localTime!=null)localTime.applyTheme();
         // Status pill colours depend only on the theme; refresh() must not reallocate them every tick.
-        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,automationStatus,catchChance,vgpActivity,encounterBadge,shinyBadge,rewardsPill}){
+        for(TextView pill:new TextView[]{gymAutomationStatus,buddyEmotionStatus,catchChance,vgpActivity,encounterBadge,shinyBadge,rewardsPill}){
             if(pill!=null){pill.setBackground(SettingsUi.pillBackground(activity));pill.setTextColor(ink());}
         }
+        if(liveCard!=null)liveCard.applyTheme();
         if(transferToggle!=null)transferToggle.invalidate();
         if(gameRoutesOverlay!=null)gameRoutesOverlay.invalidate();
         if(quickMenu!=null)quickMenu.applyTheme();
@@ -177,7 +178,7 @@ public final class Pad {
         encounterBerry=new BerryOverlay(activity,this::refresh);
         FrameLayout.LayoutParams berryLayout=new FrameLayout.LayoutParams(dp(90),dp(50),Gravity.RIGHT|Gravity.CENTER_VERTICAL);berryLayout.rightMargin=dp(10);overlays.addView(encounterBerry,berryLayout);encounterBerry.setVisibility(View.GONE);
 
-        cooldownTimer=button("History  --:--");cooldownTimer.setTextSize(13);cooldownTimer.setTypeface(Theme.mono());cooldownTimer.setTextColor(accent());FrameLayout.LayoutParams timerLayout=new FrameLayout.LayoutParams(dp(168),dp(44),Gravity.TOP|Gravity.RIGHT);timerLayout.topMargin=dp(44);timerLayout.rightMargin=dp(12);overlays.addView(cooldownTimer,timerLayout);cooldownTimer.setOnClickListener(v->Cooldown.show(activity));cooldownDrag=OverlayDrag.attach(overlays,cooldownTimer,"cooldown");
+        cooldownTimer=button("--:--");IconTile.before(cooldownTimer,new IconTile(host,"clock",Hue.MOVE,18).bare(),8);cooldownTimer.setTextSize(13);cooldownTimer.setTypeface(Theme.mono());cooldownTimer.setTextColor(accent());FrameLayout.LayoutParams timerLayout=new FrameLayout.LayoutParams(dp(168),dp(44),Gravity.TOP|Gravity.RIGHT);timerLayout.topMargin=dp(44);timerLayout.rightMargin=dp(12);overlays.addView(cooldownTimer,timerLayout);cooldownTimer.setOnClickListener(v->Cooldown.show(activity));cooldownDrag=OverlayDrag.attach(overlays,cooldownTimer,"cooldown");
 
         // Small local-time overlay: the wall-clock time at the spoofed coordinates, formatted offline by the view.
         localTime=new LocalTimeOverlay(host);FrameLayout.LayoutParams localTimeLayout=new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,dp(32),Gravity.TOP|Gravity.RIGHT);localTimeLayout.rightMargin=dp(12);localTimeLayout.topMargin=dp(94);overlays.addView(localTime,localTimeLayout);localTime.setVisibility(View.GONE);localTimeDrag=OverlayDrag.attach(overlays,localTime,"local-time");
@@ -188,22 +189,23 @@ public final class Pad {
         panelView.requestApplyInsets();
 
         vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{Control.setVgpEnabled(!Control.vgpEnabled());refresh();});
-        vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        vgpActivity=text("Autopilot",12,ink());IconTile.before(vgpActivity,new IconTile(host,"spin",Hue.EXPLORE,15).bare(),6);vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
         FrameLayout.LayoutParams vgpLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);overlays.addView(vgpActivity,vgpLayout);vgpActivity.setVisibility(View.GONE);
-        buddyEmotionStatus=text("EP: waiting",12,ink());buddyEmotionStatus.setPadding(dp(10),dp(6),dp(10),dp(6));buddyEmotionStatus.setMaxLines(3);
+        buddyEmotionStatus=text("EP: waiting",12,ink());IconTile.before(buddyEmotionStatus,new IconTile(host,"heart",Hue.SOCIAL,15).bare(),6);buddyEmotionStatus.setPadding(dp(10),dp(6),dp(10),dp(6));buddyEmotionStatus.setMaxLines(3);
         FrameLayout.LayoutParams buddyEpLayout=new FrameLayout.LayoutParams(dp(240),-2,Gravity.TOP|Gravity.LEFT);buddyEpLayout.leftMargin=dp(12);buddyEpLayout.topMargin=dp(265);overlays.addView(buddyEmotionStatus,buddyEpLayout);buddyEmotionStatus.setVisibility(View.GONE);
         buddyEmotionStatus.setOnClickListener(v->BuddyEmotionSettings.show(activity));buddyEmotionDrag=OverlayDrag.attach(overlays,buddyEmotionStatus,"buddy-emotion");
         gymFeedOverlay=new GymFeedOverlay(activity);FrameLayout.LayoutParams gymFeedLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);gymFeedLayout.leftMargin=dp(12);gymFeedLayout.topMargin=dp(375);overlays.addView(gymFeedOverlay,gymFeedLayout);
-        gymAutomationStatus=text("Off",11,ink());gymAutomationStatus.setPadding(dp(6),dp(3),dp(6),dp(3));gymAutomationStatus.setMaxLines(1);gymAutomationStatus.setMaxWidth(dp(165));gymAutomationStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        gymAutomationStatus=text("Off",11,ink());IconTile.before(gymAutomationStatus,new IconTile(host,"shield",Hue.BATTLE,15).bare(),6);gymAutomationStatus.setPadding(dp(6),dp(3),dp(6),dp(3));gymAutomationStatus.setMaxLines(1);gymAutomationStatus.setMaxWidth(dp(165));gymAutomationStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
         overlays.addView(gymAutomationStatus,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         gymFeedDrag=OverlayDrag.attach(overlays,gymFeedOverlay,gymAutomationStatus,"gym-feed");
-        automationStatus=text("",11,ink());automationStatus.setPadding(dp(8),dp(5),dp(8),dp(5));automationStatus.setMaxLines(3);
-        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
-        overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
-        automationStatus.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
+        // The live card: what runs now, between the two rails. Tap for the task list, drag to move, Stop to end it.
+        liveCard=new LiveCard(activity);
+        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(256),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(68);automationLayout.topMargin=dp(216);
+        overlays.addView(liveCard,automationLayout);liveCard.setVisibility(View.GONE);
+        liveCard.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,liveCard,"automation");
         // Catch chance for the open encounter, above the game's nameplate (the native IV card with the candy
         // row hangs under the nameplate, where this pill used to sit); drag to move it.
-        catchChance=text("",12,ink());catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
+        catchChance=text("",12,ink());IconTile.before(catchChance,new IconTile(host,"ball",Hue.CATCH,15).bare(),6);catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
         FrameLayout.LayoutParams catchLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);catchLayout.topMargin=Math.round(activity.getResources().getDisplayMetrics().heightPixels*0.17f);
         overlays.addView(catchChance,catchLayout);catchChance.setVisibility(View.GONE);catchChanceDrag=OverlayDrag.attach(overlays,catchChance,"catch-chance");
         // The toggle is the drag handle; the status pill follows it as one coherent unit. Tap still flips VGP.
@@ -214,11 +216,11 @@ public final class Pad {
         // Shiny Sniper card: status, counts and Start/Stop; drag to move it.
         shundoOverlay=new ShundoOverlay(activity);FrameLayout.LayoutParams shundoLayout=new FrameLayout.LayoutParams(dp(290),-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);shundoLayout.topMargin=dp(96);
         overlays.addView(shundoOverlay,shundoLayout);shundoOverlay.setVisibility(View.GONE);shundoDrag=OverlayDrag.attach(overlays,shundoOverlay,"shundo");
-        // Nearby overlay (Feeds > Nearby > Overlay): the nearest few filtered items; drag to move, ⚙ opens Nearby.
+        // Nearby overlay (Feeds > Nearby > Overlay): the nearest few filtered items; drag to move, its corner button opens Nearby.
         nearbyOverlay=new NearbyOverlay(activity);FrameLayout.LayoutParams nearbyLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.START);
         overlays.addView(nearbyOverlay,nearbyLayout);nearbyOverlay.setVisibility(View.GONE);nearbyDrag=OverlayDrag.attach(overlays,nearbyOverlay,"nearby");
         nearbyDrag.placeDefault=nearbyOverlay::placeDefault;
-        EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
+        EncounterCounter.prepare(activity);SessionStats.prepare(activity);encounterBadge=text("",12,ink());IconTile.before(encounterBadge,new IconTile(host,"gauge",Hue.APP,15).bare(),6);encounterBadge.setPadding(dp(10),dp(6),dp(10),dp(6));encounterBadge.setSingleLine(true);encounterBadge.setBackground(rounded(surface(),10));
         FrameLayout.LayoutParams encounterLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.RIGHT);encounterLayout.rightMargin=dp(12);encounterLayout.topMargin=dp(186);
         overlays.addView(encounterBadge,encounterLayout);encounterBadge.setVisibility(View.GONE);encounterDrag=OverlayDrag.attach(overlays,encounterBadge,"encounters");
         nonShinyMarks=new ShinyGate.Layer(activity);overlays.addView(nonShinyMarks,new FrameLayout.LayoutParams(-1,-1));
@@ -257,6 +259,8 @@ public final class Pad {
             public void onHotspots(){stick.release(true);HotspotsDialog.showQuick(activity,Pad.this::quickTeleport,Pad.this::quickWalk);}
             public void onAccounts(){stick.release(true);AccountsDialog.show(activity);}
             public void onSettings(){openSettings();}
+            public void onSearch(){openSettings();settings.focusSearch();}
+            public void onStopWalk(){confirmStopRoute();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
         launcher.setOnClickListener(v->{Control.setRailsCollapsed(!Control.railsCollapsed());refresh();});
@@ -265,7 +269,7 @@ public final class Pad {
         buildRails();
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
-        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,automationStatus,catchChance,encounterBadge}){
+        for(TextView pill:new TextView[]{vgpActivity,buddyEmotionStatus,gymAutomationStatus,catchChance,encounterBadge}){
             if(pill==null)continue;
             pill.setTextSize(11);pill.setTypeface(Theme.mono());
         }
@@ -288,67 +292,67 @@ public final class Pad {
 
     private void buildRails(){
         java.util.List<HudRail.Item> left=new java.util.ArrayList<>();
-        left.add(new HudRail.Item("Catch","ball",()->Control.setAutoThrow(!Control.autoThrow()),()->new HudRail.Menu("Catch","Tap the button to turn auto throw on or off.","ball")
+        left.add(new HudRail.Item("Catch","ball",Hue.CATCH,()->Control.setAutoThrow(!Control.autoThrow()),()->new HudRail.Menu("Catch","Tap the button to turn auto throw on or off.","ball")
             .toggle("ball","Auto throw","Throws for you when an encounter opens.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
             .toggle("map","Catch on map","Catch from the map without the encounter screen.",Control::autoThrowOnMap,()->Control.setAutoThrowOnMap(!Control.autoThrowOnMap()))
             .toggle("sparkle","Shinies only","Autopilot runs from Pokémon that are not shiny.",SmartCatchSettings::shinyOnly,()->SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()))
             .toggle("trash","Transfer new catches","Sends away catches below your IV cutoff.",Control::autoTransferEnabled,()->Control.setAutoTransferEnabled(!Control.autoTransferEnabled()))
             .action("sliders","Catch settings","Throws, balls, berries and filters.",this::openSettings))
             .on(Control::autoThrow).linked(this::walking));
-        left.add(new HudRail.Item("Teleport","pin",spoofed(this::showTeleport),()->new HudRail.Menu("Teleport","Tap the button to type or paste coordinates.","pin")
+        left.add(new HudRail.Item("Teleport","pin",Hue.MOVE,spoofed(this::showTeleport),()->new HudRail.Menu("Teleport","Tap the button to type or paste coordinates.","pin")
             .action("paste","Teleport to coordinates","Type or paste a latitude and longitude.",spoofed(this::showTeleport))
             .action("star","Favorites","Your saved places.",spoofed(this::showFavorites))
             .action("fire","Hotspots","Busy areas with many spawns.",spoofed(this::showHotspots))
             .action("map","World map","Find a place on the map.",this::openWorldMap)
             .action("map","Map tap: "+MAP_TAP_MODES[Math.max(0,Math.min(MAP_TAP_MODES.length-1,Control.mapTapMode()))],"Tap to change what a game map tap does.",()->Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_MODES.length))));
-        left.add(new HudRail.Item("Speed","gauge",()->Control.cycleWalkSpeed(),()->new HudRail.Menu("Speed","Tap the button to step through walk speeds. Above 10 km/h, eggs stop counting.","gauge")
+        left.add(new HudRail.Item("Speed","gauge",Hue.MOVE,()->Control.cycleWalkSpeed(),()->new HudRail.Menu("Speed","Tap the button to step through walk speeds. Above 10 km/h, eggs stop counting.","gauge")
             .toggle("clock","Idle steps","Small random steps when you stand still.",Control::idleWalking,()->Control.setIdleWalking(!Control.idleWalking()))
             .action("walk","Autowalk","Plan a walk between places.",spoofed(()->AutoWalkDialog.show(activity)))
             .action("route","In-game Routes","Follow a route made in the game.",spoofed(()->GameRoutesDialog.show(activity))))
             .tag(Pad::speedTag).state(()->speedTag()+" km/h"));
-        left.add(new HudRail.Item("Favorites","star",spoofed(this::showFavorites),()->new HudRail.Menu("Favorites","Tap the button to open your saved places.","star")
+        left.add(new HudRail.Item("Favorites","star",Hue.MOVE,spoofed(this::showFavorites),()->new HudRail.Menu("Favorites","Tap the button to open your saved places.","star")
             .action("star","Favorites","Teleport or walk to a saved place.",spoofed(this::showFavorites))
             .action("fire","Hotspots","Busy areas with many spawns.",spoofed(this::showHotspots))
             .action("radar","Feeds","Rare Pokémon and raids from live feeds.",()->{stick.release(true);FeedChooser.show(activity);})));
-        left.add(new HudRail.Item("Auto walk","walk",()->{if(walking())confirmStopRoute();else spoofed(()->AutoWalkDialog.show(activity)).run();},()->{
+        left.add(new HudRail.Item("Auto walk","walk",Hue.MOVE,()->{if(walking())confirmStopRoute();else spoofed(()->AutoWalkDialog.show(activity)).run();},()->{
             HudRail.Menu m=new HudRail.Menu("Auto walk","Tap the button to start or stop. Outlined buttons run while you walk.","walk");
             if(walking())m.action("stop","Stop walking","Ends the route or Autowalk.",this::confirmStopRoute);
             else m.action("walk","Plan a walk","Pick stops and walk them at your speed.",spoofed(()->AutoWalkDialog.show(activity)));
             return m.toggle("ball","Catch on the way","Same switch as the Catch button.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
-                .toggle("spin","Autopilot on the way","Same switch as the Autopilot button.",Control::vgpEnabled,()->Control.setVgpEnabled(!Control.vgpEnabled()))
+                .toggle("spin","Autopilot on the way","Same switch as the Autopilot button.",Control::vgpEnabled,Control::toggleAutopilot)
                 .toggle("sword","Battle on the way","Same switch as the Auto battle button.",Control::smartBattle,()->Control.setSmartBattle(!Control.smartBattle()))
                 .action("route","In-game Routes","Follow a route made in the game.",spoofed(()->GameRoutesDialog.show(activity)));
         }).on(this::walking));
-        left.add(new HudRail.Item("Autopilot","spin",()->Control.setVgpEnabled(!Control.vgpEnabled()),()->new HudRail.Menu("Autopilot","Tap the button to spin stops and catch on the map as you move.","spin")
-            .toggle("spin","Autopilot",Control.vgpEnabled()?Control.vgpStatus():"Spins stops and catches on the map.",Control::vgpEnabled,()->Control.setVgpEnabled(!Control.vgpEnabled()))
+        left.add(new HudRail.Item("Autopilot","spin",Hue.EXPLORE,Control::toggleAutopilot,()->new HudRail.Menu("Autopilot","Tap the button to spin stops and catch on the map as you move.","spin")
+            .toggle("spin","Autopilot",Control.vgpEnabled()?Control.vgpStatus():"Spins stops and catches on the map.",Control::vgpEnabled,Control::toggleAutopilot)
             .action("sliders","Autopilot settings","What it spins and catches, and when it stops.",this::openSettings))
             .on(Control::vgpEnabled).linked(this::walking).state(()->Control.vgpEnabled()?Control.vgpStatus():""));
-        left.add(new HudRail.Item("Auto battle","sword",()->Control.setSmartBattle(!Control.smartBattle()),()->new HudRail.Menu("Auto battle","Tap the button to pick counters and dodge in battles.","sword")
+        left.add(new HudRail.Item("Auto battle","sword",Hue.BATTLE,()->Control.setSmartBattle(!Control.smartBattle()),()->new HudRail.Menu("Auto battle","Tap the button to pick counters and dodge in battles.","sword")
             .toggle("sword","Smart battle","Picks counters and dodges for you.",Control::smartBattle,()->Control.setSmartBattle(!Control.smartBattle()))
             .action("sliders","Battle settings","Gyms, raids, Rocket, healing.",this::openSettings))
             .on(Control::smartBattle).linked(this::walking).state(Control::smartBattleStatus));
-        left.add(new HudRail.Item("Hide","eyeoff",this::confirmHideOverlays,()->new HudRail.Menu("View","Tap the button to hide every overlay.","eyeoff")
+        left.add(new HudRail.Item("Hide","eyeoff",Hue.APP,this::confirmHideOverlays,()->new HudRail.Menu("View","Tap the button to hide every overlay.","eyeoff")
             .action("eyeoff","Hide all overlays","Touch the screen with three fingers to show them again.",this::confirmHideOverlays)
             .action("grid","Mini window","Shrinks the game into a small window.",()->PipMode.enter(activity))
             .action("sliders","Settings","Every PGRazor setting.",this::openSettings)));
 
         java.util.List<HudRail.Item> right=new java.util.ArrayList<>();
-        right.add(autoMode("Auto-Raid","raid","Joins and battles raids one after another.",AutoRaid::running,AutoRaid::status,AutoRaid::stop,()->AutoRaidDialog.show(activity)));
-        right.add(autoMode("Auto Rocket","flag","Finds Team Rocket stops and battles them.",AutoRocket::running,AutoRocket::status,AutoRocket::stop,()->AutoRocketDialog.show(activity)));
-        right.add(autoMode("Auto Max","max","Clears Power Spots and Max Battles.",AutoMax::running,AutoMax::status,AutoMax::stop,()->AutoMaxDialog.show(activity)));
-        right.add(autoMode("Auto Gym","shield","Battles gyms until they fall, then places a defender.",AutoGym::running,AutoGym::status,AutoGym::stop,()->AutoGymDialog.show(activity)));
-        right.add(new HudRail.Item("Shiny Sniper","sparkle",()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper","Jumps to shinies and hundos from live feeds. Tap the button to start or stop.","sparkle")
+        right.add(autoMode("Auto-Raid","raid",Hue.BATTLE,"Joins and battles raids one after another.",AutoRaid::running,AutoRaid::status,AutoRaid::stop,()->AutoRaidDialog.show(activity)));
+        right.add(autoMode("Auto Rocket","flag",Hue.BATTLE,"Finds Team Rocket stops and battles them.",AutoRocket::running,AutoRocket::status,AutoRocket::stop,()->AutoRocketDialog.show(activity)));
+        right.add(autoMode("Auto Max","max",Hue.BATTLE,"Clears Power Spots and Max Battles.",AutoMax::running,AutoMax::status,AutoMax::stop,()->AutoMaxDialog.show(activity)));
+        right.add(autoMode("Auto Gym","shield",Hue.BATTLE,"Battles gyms until they fall, then places a defender.",AutoGym::running,AutoGym::status,AutoGym::stop,()->AutoGymDialog.show(activity)));
+        right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper","Jumps to shinies and hundos from live feeds. Tap the button to start or stop.","sparkle")
             .action("sliders","Shiny Sniper settings",ShundoSniper.active()?ShundoSniper.statusText():"Feeds, filters and pacing.",()->ShundoSniper.show(activity)))
             .running(ShundoSniper::active).state(()->ShundoSniper.active()?ShundoSniper.statusText():""));
-        right.add(autoMode("EZ dailies","check","Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
+        right.add(autoMode("EZ dailies","check",Hue.AUTO,"Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
 
         leftRail=new HudRail(activity,overlays,parent,true,left,this::refresh);
         rightRail=new HudRail(activity,overlays,parent,false,right,this::refresh);
     }
 
     /** An auto mode: tap stops it when it runs, or opens its setup (which starts it) when it does not. */
-    private HudRail.Item autoMode(String label,String icon,String desc,HudRail.Flag running,HudRail.Text status,Runnable stop,Runnable setup){
-        return new HudRail.Item(label,icon,()->{if(running.get())stop.run();else setup.run();},()->{
+    private HudRail.Item autoMode(String label,String icon,Hue hue,String desc,HudRail.Flag running,HudRail.Text status,Runnable stop,Runnable setup){
+        return new HudRail.Item(label,icon,hue,()->{if(running.get())stop.run();else setup.run();},()->{
             HudRail.Menu m=new HudRail.Menu(label,desc,icon);
             if(running.get())m.action("stop","Stop",status.get(),stop);
             return m.action("sliders",running.get()?"Settings":"Set up and start","Choose what it does.",setup);
@@ -574,8 +578,12 @@ public final class Pad {
         // Pair the status line with the toggle so the cooldown shutoff reason is visible even when VGP is off.
         if(buddyEmotionStatus!=null){buddyEmotionStatus.setVisibility(BuddyEmotionSettings.overlayEnabled()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(buddyEmotionStatus,BuddyEmotionSettings.status());}
         if(catchChance!=null){catchChance.setVisibility(CatchChance.visible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(catchChance,CatchChance.text());}
-        if(automationStatus!=null){automationStatus.setVisibility((MultiAccount.overlayVisible()||Trade.overlayVisible()||OneShotAutomation.overlayVisible()||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||AutoGym.running()||StampRally.running())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setTextIfChanged(automationStatus,MultiAccount.overlayVisible()?MultiAccount.overlayStatus():Trade.overlayVisible()?"Trade | "+Trade.overlayStatus():EzDailies.running()?"Dailies | "+EzDailies.status():AutoRaid.running()?"Auto-Raid | "+AutoRaid.status():AutoRocket.running()?"Auto Rocket | "+AutoRocket.status():AutoMax.running()?"Auto Max | "+AutoMax.status():AutoGym.running()?"Auto Gym | "+AutoGym.status():StampRally.running()?"PokéStop Tour | "+StampRally.status():OneShotAutomation.overlayStatus());}
-        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
+        if(liveCard!=null){
+            java.util.List<RunningTasks.Task> tasks=settings.isVisible()||(quickMenu!=null&&quickMenu.isShowing())?java.util.Collections.emptyList():RunningTasks.current(activity);
+            if(!tasks.isEmpty())liveCard.show(tasks.get(0),tasks.size()-1);
+            int seen=tasks.isEmpty()?View.GONE:View.VISIBLE;if(liveCard.getVisibility()!=seen)liveCard.setVisibility(seen);
+        }
+        if(vgpActivity!=null){boolean showStatus=Control.vgpOverlayVisible()&&(Control.vgpEnabled()&&Control.vgpStatusOverlay()||Control.vgpStatusNeedsAttention())&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());if(vgpActivity.getVisibility()!=(showStatus?View.VISIBLE:View.GONE))vgpActivity.setVisibility(showStatus?View.VISIBLE:View.GONE);if(showStatus)setTextIfChanged(vgpActivity,"Autopilot  |  "+Control.vgpStatus());}
         if(mapCatchBadge!=null)mapCatchBadge.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())&&!Control.catchScreenVisible());
         if(vgpMarker!=null){boolean show=Control.vgpTargetVisible()&&!settings.isVisible();vgpMarker.setVisibility(show?View.VISIBLE:View.GONE);if(show){vgpMarker.setX(Control.vgpTargetX()*parent.getWidth()-dp(19)*vgpMarker.getScaleX());vgpMarker.setY(Control.vgpTargetY()*parent.getHeight()-dp(36)-dp(46)*vgpMarker.getScaleY());vgpMarker.invalidate();}}
         if(transferToggle!=null){transferToggle.setVisibility(Control.transferOverlayVisible()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing())?View.VISIBLE:View.GONE);setDescriptionIfChanged(transferToggle,transferToggleDescription());
@@ -584,7 +592,7 @@ public final class Pad {
         String routeReward=Control.takeGameRoutesRewardNotice();
         if(!routeReward.isEmpty()&&!overlaysHidden)Toast.makeText(activity,routeReward,Toast.LENGTH_LONG).show();
         if(gameRoutesOverlay!=null)gameRoutesOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
-        if(cooldownTimer!=null){cooldownTimer.setVisibility(Control.cooldownOverlay()?View.VISIBLE:View.GONE);setTextIfChanged(cooldownTimer,"☰  "+Cooldown.label());int cooldownColor=Cooldown.remaining()>0?Theme.warn():accent();if(cooldownTimer.getCurrentTextColor()!=cooldownColor)cooldownTimer.setTextColor(cooldownColor);}
+        if(cooldownTimer!=null){cooldownTimer.setVisibility(Control.cooldownOverlay()?View.VISIBLE:View.GONE);setTextIfChanged(cooldownTimer,Cooldown.label());int cooldownColor=Cooldown.remaining()>0?Theme.warn():accent();if(cooldownTimer.getCurrentTextColor()!=cooldownColor)cooldownTimer.setTextColor(cooldownColor);}
         // The view combines this Pad-side gate with Control.localTimeOverlay()/desiredEnabled() and its own throttle;
         // a false gate (settings open, quick menu up, or overlays hidden) stops its clock work entirely.
         if(localTime!=null){localTime.refresh(!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
@@ -826,7 +834,7 @@ public final class Pad {
         if(buddyEmotionDrag!=null){buddyEmotionDrag.detach();buddyEmotionDrag=null;}
         if(buddyEmotionStatus!=null)overlays.removeView(buddyEmotionStatus);
         if(automationDrag!=null){automationDrag.detach();automationDrag=null;}
-        if(automationStatus!=null){handles=null;overlays.removeView(automationStatus);automationStatus=null;}
+        if(liveCard!=null){handles=null;overlays.removeView(liveCard);liveCard=null;}
         if(catchChanceDrag!=null){catchChanceDrag.detach();catchChanceDrag=null;}if(catchChance!=null){overlays.removeView(catchChance);catchChance=null;}
         if(gymFeedDrag!=null){gymFeedDrag.detach();gymFeedDrag=null;}
         SessionStats.flush();if(encounterDrag!=null){encounterDrag.detach();encounterDrag=null;}if(encounterBadge!=null){overlays.removeView(encounterBadge);encounterBadge=null;}

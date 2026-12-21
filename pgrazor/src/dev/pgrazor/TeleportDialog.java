@@ -53,7 +53,7 @@ public final class TeleportDialog {
                 // Only a teleport that went ahead turns the confirmation off; Cancel leaves it as it was.
                 if(dontShow.isChecked()){
                     Control.setSkipTeleportConfirm(true);
-                    Toast.makeText(activity,"Teleport confirmation off. Turn it back on in Settings, Location & Map.",Toast.LENGTH_LONG).show();
+                    Toast.makeText(activity,"Teleport confirmation off. Turn it back on in Settings, Move & map.",Toast.LENGTH_LONG).show();
                 }
                 dialog.dismiss();
             });

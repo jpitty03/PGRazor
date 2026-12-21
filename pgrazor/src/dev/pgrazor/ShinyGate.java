@@ -8,7 +8,7 @@ import android.os.SystemClock;
 import android.view.View;
 
 /**
- * Block non-shiny (Catch & Collect > Throws). The native map tap hook (shiny_gate.inc) checks a tapped Pokémon
+ * Block non-shiny (Catch > Throws). The native map tap hook (shiny_gate.inc) checks a tapped Pokémon
  * and keeps a non-shiny one closed; this class only shows where those are: a crossed-out sparkle above
  * each one's head, from the "shiny-marks" events ("x,y;x,y", 0..1 of the screen, y down).
  */

@@ -317,14 +317,14 @@ public final class ShinyScanner {
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Scanner").setView(scroll)
-            .setPositiveButton("Done", null).create();
+            .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { status.setText(status()); handler.postDelayed(this, 1000); } }
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(dialog);
+            Theme.style(body); TaskForm.dress(body, "Shiny Scanner", status); Theme.chrome(dialog);
             Theme.card(dialog);
             handler.post(refresh);
         });
@@ -354,6 +354,6 @@ public final class ShinyScanner {
         return out.toString();
     }
     private static Button button(LinearLayout body) {
-        Button b = new Button(body.getContext()); b.setAllCaps(false); body.addView(b); return b;
+        Button b = new SettingsUi.RowButton(body.getContext(), null); body.addView(b); return b;
     }
 }

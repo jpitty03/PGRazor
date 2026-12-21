@@ -78,7 +78,7 @@ public final class GiftBatchDialog {
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             // The quick menu's panel look (Feeds, Autowalk): centred title with a short rule, rounded card, pill buttons.
-            Theme.style(body); Theme.buttons(body); Theme.chrome(dialog);
+            Theme.style(body); Theme.buttons(body); TaskForm.dress(body, "Send & Open Gifts", status, start, stop); Theme.chrome(dialog);
             handler.post(refresh);
         });
         dialog.show();
