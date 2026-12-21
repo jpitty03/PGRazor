@@ -6,7 +6,7 @@ For the separate Zygisk module and root installer APK, see [PGRazor Root](ROOTED
 
 ## Requirements
 
-The APK packaging toolchain currently supports Windows. Install Python 3.12+, Node.js 22+, JDK 17+, and the Android SDK. The Python build scripts use the standard library; native compilation also requires Git, CMake 4.4.4 and Ninja 1.13.2.
+The APK packaging toolchain supports Windows, macOS and Linux. Install Python 3.12+, Node.js 22+, JDK 17+, and the Android SDK. The Python build scripts use the standard library; native compilation also requires Git, CMake 4.4.4 and Ninja 1.13.2.
 
 Default SDK packages are `platforms;android-36.1` and `build-tools;36.1.0`. CI uses API 36 / Build Tools 36.0.0. The gameplay core requires NDK `27.3.13750724`; the ART bridge requires NDK `29.0.14206865`. Install both: they serve different compiler requirements.
 
@@ -26,6 +26,17 @@ $env:PGRAZOR_ART_NDK = Join-Path $env:ANDROID_SDK_ROOT 'ndk/29.0.14206865'
 $env:PGRAZOR_NATIVE_DEPS = Join-Path (Get-Location) 'pgrazor/build/native/deps'
 python -B tools/prepare_native.py --download
 ```
+
+On macOS or Linux, set the same variables with `export` and use the SDK's `sdkmanager`; for example, with Homebrew's Android command-line tools:
+
+```bash
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ANDROID_SDK_ROOT=$ANDROID_HOME
+export PGRAZOR_ANDROID_PLATFORM=android-36 PGRAZOR_BUILD_TOOLS=36.0.0
+export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724 PGRAZOR_ART_NDK=$ANDROID_HOME/ndk/29.0.14206865
+export PGRAZOR_NATIVE_DEPS=$PWD/pgrazor/build/native/deps
+```
+
+`cleanup.ps1` runs after packaging only when PowerShell (`pwsh`) is installed; otherwise it is skipped with a message.
 
 Run each command successfully before continuing. On Windows with several Python versions, use `py -3.12` in place of `python` consistently. The explicit `--download` permits fetching the pinned LSPlant, DexBuilder, parallel_hashmap, xz-embedded and SHA-verified Dobby sources. Only the required Git submodules are initialized. Existing modified or incorrectly pinned dependency trees are rejected; setup never resets them.
 
