@@ -132,8 +132,8 @@ public final class NativeRuntimeTransportTest {
         at += 4 + "H2|1|2|75|1|0".length(); // Smart healing slot 18.
         require(readString(snap, at).equals("S1|7|123456789|0|1"));
         at += 4 + "S1|7|123456789|0|1".length(); // Shundo Sniper slot 19.
-        require(readString(snap, at).equals("B2|1|0|1|0"));
-        at += 4 + "B2|1|0|1|0".length(); // Battery usage slot 20.
+        require(readString(snap, at).equals("B3|1|0|1|0|1"));
+        at += 4 + "B3|1|0|1|0|1".length(); // Battery usage slot 20.
         require(readString(snap, at).equals("F1|1"));
         at += 4 + "F1|1".length(); // Smart battling slot 21.
         require(readString(snap, at).equals("1|1|1|2|10,13"));

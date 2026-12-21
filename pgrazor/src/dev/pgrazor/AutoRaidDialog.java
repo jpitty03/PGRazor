@@ -75,6 +75,8 @@ public final class AutoRaidDialog {
 
         final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.RAID);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
+        final Button proceed = new Button(ui); proceed.setAllCaps(false);
+        proceed.setText("Finished manually · Continue run"); body.addView(proceed);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
@@ -101,6 +103,7 @@ public final class AutoRaidDialog {
             goldenRazzBerry.setChecked(draft.goldenRazzBerry);
             for (View v : config) SettingsUi.enabled(v, !running);
             start.setEnabled(!running);
+            proceed.setVisibility(MultiAccount.raidPaused() ? View.VISIBLE : View.GONE);
             stop.setEnabled(running);
             refreshing[0] = false;
         };
@@ -128,6 +131,11 @@ public final class AutoRaidDialog {
         start.setOnClickListener(v -> {
             try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRaid.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
+            update.run();
+        });
+        proceed.setOnClickListener(v -> {
+            try { MultiAccount.continueAfterRaid(); }
+            catch (IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
         stop.setOnClickListener(v -> { multi.stop(AutoRaid::stop); update.run(); });

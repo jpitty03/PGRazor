@@ -1,4 +1,5 @@
 #include "transfer_facts.h"
+#include "transfer_forms.h"
 
 #include <atomic>
 #include <cstddef>
@@ -355,10 +356,12 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     }
 
     bool event = count > 0 || limited_event;
-    bool costumed = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none;
-    // An event form the game counts as a costume (its Costume value is none), asked after every display read.
-    // A failed ask leaves it uncounted, as before this check existed.
-    if (!costumed && form > 0 && form_field && pgr_form_is_costume(gc_get(gm_root), species, form) == 1) costumed = true;
+    using pgr_transfer_forms::Classification;
+    const auto outfit = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none
+        ? Classification::Costume
+        : pgr_transfer_forms::classify(species, form, form_field != nullptr, [&] {
+            return pgr_form_is_costume(gc_get(gm_root), species, form);
+          });
     bool has_background =
         background != nullptr || art != g_cfg.art_none || art_asset != g_cfg.asset_none;
 
@@ -375,7 +378,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (rare) flags |= PGR_TF_FLAG_RARE;
     if (shiny) flags |= PGR_TF_FLAG_SHINY;
     if (event) flags |= PGR_TF_FLAG_EVENT;
-    if (costumed) flags |= PGR_TF_FLAG_COSTUME;
+    if (outfit == Classification::Costume) flags |= PGR_TF_FLAG_COSTUME;
+    if (outfit == Classification::Unknown) flags |= PGR_TF_FLAG_FORM_UNKNOWN;
     if (has_background) flags |= PGR_TF_FLAG_BACKGROUND;
     if (xxs) flags |= PGR_TF_FLAG_XXS;
     if (xxl) flags |= PGR_TF_FLAG_XXL;

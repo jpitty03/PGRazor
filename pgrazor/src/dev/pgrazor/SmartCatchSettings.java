@@ -16,7 +16,7 @@ public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
     private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
-    /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
+    /** Auto on/off state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
     private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
@@ -42,6 +42,7 @@ public final class SmartCatchSettings {
     static boolean backgroundOnly(){return preferences.backgroundOnly();}
     static boolean premiumIv(){return preferences.premiumIv();}
     static boolean premiumRare(){return preferences.premiumRare();}
+    static int maxBall(){return preferences.maxBall();}
     static String candySpecies(){return preferences.candySpecies();}
     static void setCandySpecies(String value){set("CandySpecies",value);}
     static String catchSpecies(){return preferences.catchSpecies();}
@@ -131,6 +132,9 @@ public final class SmartCatchSettings {
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
         TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. High CP/level targets use Ultra Balls; 0 turns a threshold off.");options.addView(description);
         TextView standard=row(activity,options,"Standard ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.ball()-1,index->{set("Ball",index+1);});
+        // Issue: running out of the standard ball moved on to Ultra Balls. This caps it; Ultra rules below still apply.
+        row(activity,options,"Highest ball",new String[]{"Poké Ball","Great Ball","Ultra Ball"},preferences.maxBall()-1,index->{set("MaxBall",index+1);});
+        TextView maxHelp=new TextView(ui);maxHelp.setText("Never uses a better ball, except for the Ultra Ball rules below.");options.addView(maxHelp);
         CheckBox auto=new CheckBox(ui);auto.setText("Ball by catch chance");auto.setChecked(preferences.autoBall());options.addView(auto);
         TextView autoTarget=button(options,"Catch chance target: "+preferences.autoBallTarget()+"%");
         TextView autoHelp=new TextView(ui);autoHelp.setText("Replaces the standard ball: throws the cheapest ball whose catch chance reaches the target, from the server's catch rate with your berry, throw rating and curveball. The Ultra Ball rules below still apply, and a Master Ball is never used.");options.addView(autoHelp);
@@ -172,7 +176,7 @@ public final class SmartCatchSettings {
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
         only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
         TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so Autopilot can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
@@ -256,7 +260,7 @@ public final class SmartCatchSettings {
     private static TextView row(Activity a,LinearLayout body,String title,String[] names,int selected,Choice save){
         TextView button=button(body,title+": "+names[selected]);final int[] current={selected};
         button.setOnClickListener(v->{
-            AlertDialog d=new AlertDialog.Builder(Theme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;button.setText(title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
+            AlertDialog d=new AlertDialog.Builder(Theme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;NewFeatures.setLabel(button,title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->Theme.chrome(d));d.show();
         });
         return button;

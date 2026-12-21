@@ -17,7 +17,7 @@ import android.widget.TextView;
  * been started; the close button stops the sniper and hides it.
  */
 public final class ShundoOverlay extends LinearLayout {
-    private static final String[] LABELS = {"Jumps", "Checked", "Shiny", "Caught", "Missed"};
+    private static final String[] LABELS = {"Visits", "Checked", "Shiny", "Caught", "Missed"};
     private static final int GREEN = Color.rgb(56, 181, 112), GOLD = Color.rgb(240, 190, 60);
 
     private final Activity activity;

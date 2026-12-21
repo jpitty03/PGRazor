@@ -215,7 +215,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoWalk",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoWalk","1");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
+        for(String ok:new String[]{"world","na","oc","na,eu","na,sa,eu,af,as"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"","EU","moon","0","na,","na,moon","world,eu","na,sa,eu,af,as,oc"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","1,4,2001");rejects(v);   // out of range (>2000)
@@ -258,8 +262,23 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchClaimSpecial","true").put("researchClaimTimed","false").put("researchTasks","true").put("researchTaskSnapshot","true");
+        SettingsBackupRules.validate(v);
+        for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
+        // The seen-task list travels too, so imported picks still show up (issue #117).
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","2")
+            .put("researchCatalog","BONUS_BERRY_EASY\tUse 5 berries\t3 Great Balls\ti\nCHALLENGE_BASE_HATCH_EASY_JUNE23\tHatch an Egg\tEncounter");
+        SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchCatalog","");SettingsBackupRules.validate(v);
+        for(String bad:new String[]{"lower\ta\tb","A\ta","A\ta\tb\nA\tc\td","A\ta\tb\tc\td","A\t"+"x".repeat(161)+"\tb"}){v=valid();v.getJSONObject("settings").put("researchCatalog",bad);rejects(v);}
+        v=valid();v.getJSONObject("settings").put("researchCatalogFormat","1");rejects(v);
+        // Autopilot's Highest ball and auto-off timer.
+        for(String ok:new String[]{"1","2","3"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"0","4","x"}){v=valid();v.getJSONObject("settings").put("smartCatchMaxBall",bad);rejects(v);}
+        for(String ok:new String[]{"0","15","30","60","90","120","180","240"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"1","45","300","-15"}){v=valid();v.getJSONObject("settings").put("vgpTimerMinutes",bad);rejects(v);}
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","1");rejects(v);
         // Fast ball follows Quick Catch (autoDismiss) on load, so it is not a backup setting of its own.
         v=valid();v.getJSONObject("settings").put("fastBall","true");rejects(v);

@@ -1,4 +1,5 @@
 #include "transfer_policy.h"
+#include "transfer_facts.h"
 namespace {
 // 0 authorizes the existing transfer orchestration. Every other result keeps it.
 int decide(const PgrTransferInput *v) {
@@ -24,7 +25,10 @@ int decide(const PgrTransferInput *v) {
     if((v->attack+v->defense+v->stamina)*100>=keep_iv*45)return 9;
     for(uint32_t bit=0;bit<6;++bit)if(v->protect&v->flags&(1u<<bit))return 10+bit;
     // Protect bit 7 (128): keep a costumed Pokemon (facts flag bit 8).
-    if((v->protect&128)&&(v->flags&256))return 20;
+    if(v->protect&128){
+        if(v->flags&PGR_TF_FLAG_COSTUME)return 20;
+        if(v->flags&PGR_TF_FLAG_FORM_UNKNOWN)return 26;
+    }
     // Protect bit 8 (256): keep a shadow Pokemon (facts flag bit 9); unknown when bit 10 is missing.
     if((v->protect&256)&&!(v->flags&1024))return 6;
     if((v->protect&256)&&(v->flags&512))return 21;

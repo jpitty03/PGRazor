@@ -45,7 +45,7 @@ public final class LogActivity extends Activity {
         TextView heading = new TextView(this); heading.setText("PGRazor · current run"); heading.setTextSize(22); layout.addView(heading);
         ScrollView scroll = new ScrollView(this); text = new TextView(this); text.setTextIsSelectable(true); scroll.addView(text); layout.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
         Button refresh = new Button(this); refresh.setText("Refresh log"); refresh.setOnClickListener(v -> refresh()); layout.addView(refresh);
-        TextView detail=new TextView(this);detail.setText("ZIP includes the log and a single-line settings.json snapshot of feature preferences. Login tokens, account data and saved locations are excluded.");layout.addView(detail);
+        TextView detail=new TextView(this);detail.setText("ZIP includes this log, feature settings and the latest multi-account raid history by account number. The settings exclude login tokens, account data and saved locations.");layout.addView(detail);
         Button bundle=new Button(this);bundle.setText("Save log + settings (.zip)");layout.addView(bundle);
         bundle.setOnClickListener(v -> {
             File file=Control.currentLog();if(file==null)return;
@@ -69,7 +69,7 @@ public final class LogActivity extends Activity {
         try (RandomAccessFile input = new RandomAccessFile(file,"r")) {
             long start = Math.max(0,input.length()-65536); input.seek(start);
             byte[] bytes = new byte[(int)(input.length()-start)]; input.readFully(bytes);
-            text.setText((start>0 ? "Showing latest 64 KiB. Export saves the current log segment, including retained startup diagnostics.\n" : "") + new String(bytes,StandardCharsets.UTF_8));
+            text.setText((start>0 ? "Showing latest 64 KiB. Export saves this run's whole log.\n" : "") + new String(bytes,StandardCharsets.UTF_8));
         } catch(IOException error) { text.setText("Cannot read log: "+error.getMessage()); }
     }
     protected void onActivityResult(int request,int result,Intent data) {

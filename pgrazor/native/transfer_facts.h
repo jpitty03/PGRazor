@@ -70,7 +70,8 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_RAID       = 1u << 14,  // caught in a raid (origin detail RaidDetail)
   PGR_TF_FLAG_RAID_KNOWN = 1u << 15,  // set whenever the raid fact was read
   PGR_TF_FLAG_RESEARCH   = 1u << 16,  // caught in a research encounter (origin detail QuestDetail)
-  PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17  // set whenever the research fact was read
+  PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17, // set whenever the research fact was read
+  PGR_TF_FLAG_FORM_UNKNOWN = 1u << 18  // unreadable or unresolved form, distinct from an Unset form
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or
@@ -202,9 +203,8 @@ extern "C" void pgr_transfer_facts_set_max(void *bread_field, int32_t dynamax, i
 extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field, int32_t raid_value);
 // Optional research fact: the same origin and case fields, compared with the QuestDetail value.
 extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_field, int32_t research_value);
-// Keep costume also covers costume forms (event forms with no Costume value, e.g. anniversary or balloon
-// Pikachu): the display's Form field, answered by pgr_form_is_costume (Game Master FormProto.IsCostume).
-// Unset: only the Costume fields count.
+// Keep costume checks both costume fields, the bundled form table and then the Game Master.
+// An unreadable field is unknown, while a read of Unset (0) needs only the costume fields.
 extern "C" void pgr_transfer_facts_set_form_costume(void *form_field);
 // form_costume.cpp: 1 costume form, 0 not, -1 unknown. Game thread, live GameMasterData.
 extern "C" int pgr_form_is_costume(void *gm, int32_t species, int32_t form);
