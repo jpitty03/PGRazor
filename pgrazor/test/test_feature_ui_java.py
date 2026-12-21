@@ -17,7 +17,7 @@ class FeatureUiTests(unittest.TestCase):
             out = Path(work) / 'classes'
             subprocess.run([javac, '-encoding', 'UTF-8', '-d', str(out),
                             *(str(ROOT / f'src/dev/pgrazor/{name}.java') for name in
-                              ('RailIconPaths', 'FeatureIcons', 'Hue', 'SettingsSearch', 'TaskProgress')),
+                              ('RailIconPaths', 'FeatureIcons', 'Hue', 'SettingsSearch', 'TaskProgress', 'RailLayout')),
                             str(ROOT / 'test/FeatureUiTest.java')], check=True, timeout=60)
             result = subprocess.run([java, '-cp', str(out), 'dev.pgrazor.FeatureUiTest'], capture_output=True, text=True, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
