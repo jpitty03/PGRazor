@@ -189,7 +189,8 @@ TapKind tap_kinds[]={{"Niantic.Holoholo.Incident","IncidentInvasionDialogGui","C
  {"Niantic.Holoholo.Login","AccountChoiceGuiController","ClickNewPlayer","login-new",2,nullptr,nullptr},
  {"Niantic.Holoholo.Login","LoginChoiceGuiController","ClickPtcOAuth","login-ptc",3,nullptr,nullptr}};
 // The game's plain message box; one opening while an imported account signs in is reported (a refused sign-in).
-void *modal_class=nullptr;
+void *modal_class=nullptr,*pokemon_info_class=nullptr,*appraisal_active_getter=nullptr;
+uintptr_t pending_pokemon_info=0;
 constexpr int kTapKinds=int(sizeof(tap_kinds)/sizeof(tap_kinds[0]));
 struct PendingTap{uintptr_t handle;int kind;uint64_t since,next;int taps;};
 constexpr int kPendingTaps=4;constexpr uint64_t kTapStepMs=400,kTapWatchMs=60000;constexpr int kMaxTaps=120;
@@ -597,6 +598,21 @@ void advance_rewards(){
 // Diagnostic: names each NUI screen as it opens (GuiController.Open, which their Initialize calls)
 // while the setting is on, so screens that still show can be identified from the log. It never
 // changes what opens.
+// Appraisal uses ConversationLayoutGui; keep it manual while PokemonInfoGuiController is appraising.
+void release_pokemon_info(){
+ if(pending_pokemon_info){fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_pokemon_info);pending_pokemon_info=0;}
+}
+bool appraisal_active(){
+ if(!pending_pokemon_info||!appraisal_active_getter)return false;
+ try{
+  void *gui=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_pokemon_info);
+  if(!gui){release_pokemon_info();return false;}
+  if(unity_alive){void *args[]={gui};void *alive=invoke(unity_alive,nullptr,args);if(!alive||!*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(alive))){release_pokemon_info();return false;}}
+  if(gui_state){const int32_t s=int_field(gui,gui_state);if(s==0||s==3){release_pokemon_info();return false;}}
+  void *boxed=invoke(appraisal_active_getter,gui);
+  return boxed&&*static_cast<bool*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(boxed));
+ }catch(...){return false;}
+}
 std::atomic<void*> gui_open_original{nullptr};
 void *class_name_fn=nullptr,*class_namespace_fn=nullptr;
 using GuiOpen=void(*)(void*,const void*);
@@ -626,11 +642,15 @@ void hook_gui_open(void *self,const void *m){
   }}catch(...){}
  }
  if(login_active()&&self&&modal_class){try{if(klass(self)==modal_class)event("{\"phase\":\"login-modal\"}");}catch(...){}}
+ if(self&&pokemon_info_class&&appraisal_active_getter){
+  try{if(klass(self)==pokemon_info_class){release_pokemon_info();pending_pokemon_info=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);}}catch(...){}
+ }
  if((active()||login_active())&&self&&gui_state&&pending_tap_count<kPendingTaps){
   try{
    void *k=klass(self);
    for(int i=0;i<kTapKinds;++i){
     if(!tap_kinds[i].klass||!tap_kinds[i].method||k!=tap_kinds[i].klass||!wanted(tap_kinds[i]))continue;
+    if(!std::strcmp(tap_kinds[i].event,"dialogue")&&appraisal_active())continue;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
     if(h){const uint64_t now=clock_ms();pending_taps[pending_tap_count++]={h,i,now,now+kTapStepMs,0};}
     break;
@@ -806,6 +826,7 @@ bool advance_tap(PendingTap &p){
   if(now-p.since>kTapWatchMs||p.taps>=kMaxTaps){status("warning",std::string(k.event)+" left for taps after "+std::to_string(p.taps)+" taps");return true;}
   if(state!=2||now<p.next)return false;  // still opening, or between taps
   if(!wanted(k))return true;  // no longer wanted (signed in, or the setting went off)
+  if(!k.login&&!std::strcmp(k.event,"dialogue")&&appraisal_active())return true;
   invoke(k.method,gui);++p.taps;p.next=now+kTapStepMs;
   if(!k.login&&!std::strcmp(k.event,"dialogue"))++dialogue_taps;
   if(k.login){event(std::string("{\"phase\":\"tapped\",\"kind\":\"")+k.event+"\"}");return true;}
@@ -1374,6 +1395,12 @@ void install(){
 
  // Dialogue screens tapped through with their own tap handler. Each class is optional.
  try{modal_class=class_of(api,"Niantic.Holoholo.UI","ModalDialog");}catch(...){modal_class=nullptr;}
+ try{
+  void *info_gui=class_of(api,"Niantic.Holoholo.UI.Pokemon","PokemonInfoGuiController");
+  void *getter=method(info_gui,"get_IsAppraisalActive",0);
+  require(typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(getter))=="System.Boolean","IsAppraisalActive return type");
+  pokemon_info_class=info_gui;appraisal_active_getter=getter;
+ }catch(...){pokemon_info_class=appraisal_active_getter=nullptr;}
  for(auto &k:tap_kinds){
   try{k.klass=class_of(api,k.ns,k.name);k.method=method(k.klass,k.tap,0);}
   catch(const Failure &f){k.klass=k.method=nullptr;missing+=std::string(missing.empty()?"":", ")+k.event+" ("+f.where+")";}
@@ -1594,6 +1621,7 @@ void pgr_cutscene_skip_stop(uint64_t tid){
   if(pending_radar)finish_radar();
   if(pending_popup_count)release_popups();
   if(pending_tap_count)release_taps();
+  release_pokemon_info();
   if(pending_friend)release_friend();
   if(pending_xp_award)release_xp_award();
   if(pending_inventory)release_inventory();
