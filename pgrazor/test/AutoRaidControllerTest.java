@@ -477,6 +477,9 @@ public final class AutoRaidControllerTest {
         for(String outcome:new String[]{"unresolved","unknown","reset","watchdog","caught","fled","lost","none","open"}) {
             setup();
             AccountSwitcher.switches=0;
+            // Logs are matched by start time in ms. Two test runs can start in the same ms, so remove the old logs.
+            for(int slot=1;slot<=2;slot++)
+                java.nio.file.Files.deleteIfExists(new java.io.File(Control.currentLog().getParentFile(),"multi-raid-"+slot+".log").toPath());
             MultiAccount.start(raid,p);
             pollRun();
             require(!AutoRaid.running()&&TrainerTeam.config().endsWith("|READ"),"no raid before checking team");
