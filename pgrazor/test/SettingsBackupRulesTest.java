@@ -14,6 +14,14 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(String acrylic:new String[]{"true","false"})for(String iconsOnly:new String[]{"true","false"}){
+            JSONObject backup=valid();JSONObject settings=backup.getJSONObject("settings");
+            settings.put("acrylicUi",acrylic).put("quickMenuIconsOnly",iconsOnly);
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Export dropped Acrylic or quick menu setting");
+            SettingsBackupRules.validate(new JSONObject(backup.toString()));
+            if(!acrylic.equals(settings.getString("acrylicUi"))||!iconsOnly.equals(settings.getString("quickMenuIconsOnly")))
+                throw new AssertionError("Acrylic or quick menu setting changed during backup");
+        }
         JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
         itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
         gyms.put("due",1);rejects(itinerary);gyms.remove("due");
@@ -215,7 +223,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoWalk",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoWalk","1");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
+        for(String ok:new String[]{"world","na","oc","na,eu","na,sa,eu,af,as"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"","EU","moon","0","na,","na,moon","world,eu","na,sa,eu,af,as,oc"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","1,4,2001");rejects(v);   // out of range (>2000)
@@ -258,6 +270,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchClaimSpecial","true").put("researchClaimTimed","false").put("researchTasks","true").put("researchTaskSnapshot","true");
+        SettingsBackupRules.validate(v);
+        for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
         // The seen-task list travels too, so imported picks still show up (issue #117).

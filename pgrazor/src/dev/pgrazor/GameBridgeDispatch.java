@@ -123,6 +123,21 @@ public final class GameBridgeDispatch {
             return helper!=null&&helper.silentSignIn(consumer);
         }catch(Throwable failure){once(16,"Silent sign-in helper unavailable");return false;}
     }
+    /** The game's web sign-in (PTC). Set by PtcWebAuth; kept as an interface so this class compiles alone. */
+    public interface WebAuthHandler{boolean start(Object runner,int callbackId,String url,String redirectScheme,Activity activity);}
+    private static volatile WebAuthHandler webAuth;
+    public static void configureWebAuth(WebAuthHandler handler){webAuth=handler;}
+    /**
+     * WebAuthRunner.startFlow: true when PGRazor shows the sign-in page itself (it has this account's PTC
+     * login) and will report the result to the runner; false runs the game's own browser tab.
+     */
+    public static boolean webAuthStartFlow(Object runner,int callbackId,String url,String redirectScheme,Activity activity){
+        try{
+            WebAuthHandler handler=webAuth;
+            synchronized(LOCK){if(closed)return false;}
+            return handler!=null&&runner!=null&&activity!=null&&handler.start(runner,callbackId,url,redirectScheme,activity);
+        }catch(Throwable failure){once(17,"Web sign-in helper unavailable");return false;}
+    }
     public static boolean locationPermission(String permission){
         try{GameLocationPermissions helper=permissions();
             boolean override=helper!=null&&helper.locationPermission(permission);

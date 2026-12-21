@@ -118,6 +118,9 @@ public final class LogExport {
         bundle(out->{byte[] buffer=new byte[8192];int n;while((n=log.read(buffer))!=-1)out.write(buffer,0,n);},logName,settings,destination);
     }
     static void bundle(Body log,String logName,byte[] settings,OutputStream destination) throws IOException {
+        bundle(log,logName,settings,destination,null);
+    }
+    static void bundle(Body log,String logName,byte[] settings,OutputStream destination,RaidRunLog raids) throws IOException {
         // The caller owns the provider stream; close the compressor without closing that stream.
         try(ZipOutputStream zip=new ZipOutputStream(new FilterOutputStream(destination) {
             @Override public void close()throws IOException{flush();}
@@ -125,7 +128,9 @@ public final class LogExport {
             zip.putNextEntry(new ZipEntry(logName));
             log.write(zip);
             zip.closeEntry();zip.putNextEntry(new ZipEntry("settings.json"));
-            zip.write(settings);zip.closeEntry();zip.finish();zip.flush();
+            zip.write(settings);zip.closeEntry();
+            if(raids!=null)raids.addTo(zip);
+            zip.finish();zip.flush();
         }
     }
     public static void save(Context context,Uri uri,File file,boolean includeSettings) throws IOException {
@@ -141,7 +146,7 @@ public final class LogExport {
                 if(out==null) throw new IOException("Document provider returned no output stream");
                 // Digest the actual archive bytes, including the ZIP directory, before read-back verification.
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted);
+                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted,MultiAccount.lastRaidLog());
                 else writeRun(run,counted);
                 count=counted.count;
                 out.flush();
@@ -184,7 +189,7 @@ public final class LogExport {
             List<File> run=runSegments(file);
             try(OutputStream out=new FileOutputStream(temp)) {
                 CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted);
+                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted,MultiAccount.lastRaidLog());
                 else writeRun(run,counted);
                 count=counted.count;
                 out.flush();

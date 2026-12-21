@@ -240,7 +240,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show EP overlay", "Show the buddy excitement status overlay.");
         put(DESCRIPTIONS, "Feeding priority", "Choose the berry order used by the buddy engine.");
         put(DESCRIPTIONS, "Reserve per berry", "Keep this many of each berry before feeding.");
-        put(DESCRIPTIONS, "Shiny Sniper (Experimental)", "Teleport to spawns and catch the shiny ones.");
+        put(DESCRIPTIONS, "Shiny Sniper", "Walk or teleport to spawns and catch the shiny ones.");
         put(DESCRIPTIONS, "Shiny Scanner (Experimental)", "Check nearby wild Pokémon for shinies without catching.");
         put(DESCRIPTIONS, "Research", "Auto-claim, delete and catch field research.");
         put(DESCRIPTIONS, "Halloween 2026", "Event preferences for Halloween 2026.");
@@ -254,7 +254,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Replacement name", "Custom 1 to 24 letter or digit name shown when Conceal username is on.");
         put(DESCRIPTIONS, "Lower resolution", "Draw the map and Pokémon at half resolution.");
         put(DESCRIPTIONS, "Limit to 20 FPS", "Cap the game at 20 frames per second.");
-        put(DESCRIPTIONS, "Low graphics quality", "Turn off shadows, fog, reflections and other heavy effects.");
+        put(DESCRIPTIONS, "Minimal graphics", "Hides scenery and sky while keeping normal view distance.");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Back up or restore every saved setting.");
         put(DESCRIPTIONS, "Run log / export", "Open the run log and export it as text.");
@@ -317,12 +317,13 @@ final class SettingsSearch {
         put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");
-        put(SYNONYMS, "Low graphics quality", "graphics quality battery performance shadows");
+        put(SYNONYMS, "Minimal graphics", "low graphics quality battery performance shadows buildings roads sky effects lag low end");
+        put(SYNONYMS, "Hide the 3D world", "map battery performance lag low end black unattended");
         put(SYNONYMS, "Proximity pocket mode", "pocket proximity sensor screen off blackout battery");
         put(SYNONYMS, "Export / import settings", "backup restore settings");
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper (Experimental)", "shiny sniper shundo teleport non-shiny zorua species background");
+        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species background");
     }
 }

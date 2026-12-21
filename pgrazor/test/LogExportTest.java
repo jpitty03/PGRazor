@@ -57,6 +57,27 @@ public final class LogExportTest {
         if(LogExport.runSegments(last).size()!=1)throw new AssertionError("Gap ends the run");
         if(LogExport.runSegments(new File(logs,files[1][0])).size()!=1)throw new AssertionError("Unsegmented run");
         if(LogExport.segment("20261218-032443-230-12.txt")!=12||LogExport.segment("notes.txt")!=-1)throw new AssertionError("Segment numbers");
+        RaidRunLog old=new RaidRunLog(logs,1,3);
+        old.append(2,"previous run");
+        RaidRunLog first=new RaidRunLog(logs,2,3);
+        first.event(0,new JSONObject("{\"phase\":\"catch-result\",\"status\":2,\"bonusBallsRemaining\":7,\"token\":\"private\",\"latitude\":42}"));
+        RaidRunLog second=new RaidRunLog(logs,2,3);
+        for(int i=0;i<2600;i++)second.append(1,"waiting for encounter "+i);
+        second.append(1,"manual review");
+        bytes.reset();
+        LogExport.bundle(out->out.write(log),"session.txt",json,bytes,second);
+        try(ZipInputStream zip=new ZipInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+            zip.getNextEntry();zip.getNextEntry();
+            for(int i=1;i<=2;i++){
+                if(!zip.getNextEntry().getName().equals("multi-raid/account-"+i+".txt"))throw new AssertionError("Account slot");
+                byte[] data=zip.readAllBytes();
+                String events=new String(data,StandardCharsets.UTF_8);
+                if(events.contains("private")||events.contains("latitude")||events.contains("previous run"))throw new AssertionError("Unrelated data");
+                if(i==1 && !events.contains("status=2 bonusBallsRemaining=7"))throw new AssertionError("Lost first account");
+                if(i==2 && (data.length>65536 || !events.contains("manual review") || !events.contains("trimmed")))throw new AssertionError("Missing bounded tail");
+            }
+            if(zip.getNextEntry()!=null)throw new AssertionError("Included older account");
+        }
         for(File f:logs.listFiles())f.delete();logs.delete();
         System.out.println("PASS compact JSON escaping, ZIP log/settings byte-exact round trip, picked log kept across a restart and whole-run export");
     }

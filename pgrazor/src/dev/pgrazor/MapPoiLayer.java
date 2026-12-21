@@ -143,6 +143,7 @@ final class MapPoiLayer {
         } else if (stop) {
             Bitmap stopIcon = loadIcon("stop.png");
             boolean rocket = rocketName(point, now) != null;
+            drawLure(canvas, point, x, y, radius);
             if (stopIcon != null && stopIcon.getWidth() > 0 && stopIcon.getHeight() > 0) {
                 // PokeMiners pokestop_near art, aspect-fit within the marker diameter and centred; no white backing or halo.
                 float scale = Math.min(2 * radius / stopIcon.getWidth(), 2 * radius / stopIcon.getHeight());
@@ -177,6 +178,26 @@ final class MapPoiLayer {
             drawIconOrFallback(canvas, loadIcon("gym.png"), x, y, radius * 0.92f, "G", Theme.MARK_GYM);
         }
         if (!stop) drawDefenderLabel(canvas, point, x, y, radius); // gyms and gym-hosted raids; never stops
+    }
+
+    /** A lured stop: a soft halo and ring in the lure's colour behind the stop, with petals round it. */
+    private void drawLure(Canvas canvas, JSONObject point, float x, float y, float radius) {
+        int lure = Theme.lureIndex(point.optInt("lure", 0));
+        if (lure < 0) return;
+        int color = Theme.LURE[lure];
+        float ring = radius * 1.28f;
+        paint.setStyle(Paint.Style.FILL); paint.setColor((color & 0xffffff) | 0x55000000); canvas.drawCircle(x, y, ring, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(Math.max(dp(2), radius / 4f) + dp(1.5f)); paint.setColor(Color.WHITE); canvas.drawCircle(x, y, ring, paint);
+        paint.setStrokeWidth(Math.max(dp(2), radius / 4f)); paint.setColor(color); canvas.drawCircle(x, y, ring, paint);
+        paint.setStyle(Paint.Style.FILL);
+        float orbit = ring + radius * .34f, petal = Math.max(dp(1.5f), radius * .17f);
+        for (int i = 0; i < 6; i++) {
+            double a = Math.toRadians(i * 60 - 90);
+            float px = x + (float) Math.cos(a) * orbit, py = y + (float) Math.sin(a) * orbit;
+            paint.setColor(Color.WHITE); canvas.drawCircle(px, py, petal + dp(1), paint);
+            paint.setColor(color); canvas.drawCircle(px, py, petal, paint);
+        }
     }
 
     /** "(6-slots)/6" defenders just below a gym/raid marker; invalid or missing slots show "--/6". */
@@ -319,6 +340,8 @@ final class MapPoiLayer {
         boolean stop = "stop".equals(p.optString("kind"));
         if (stop) {
             sb.append("PokéStop loaded nearby by the game.\n");
+            int lure = Theme.lureIndex(p.optInt("lure", 0));
+            if (lure >= 0) sb.append('\n').append(Theme.LURE_NAMES[lure]).append(" active\n");
             String rocket = rocketName(p, now);
             if (rocket != null) sb.append("\nTeam GO Rocket ").append(rocket).append(" — ends in ").append(countdown(p.optLong("incidentEnd") - now)).append('\n');
         }

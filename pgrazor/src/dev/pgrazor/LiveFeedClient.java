@@ -121,6 +121,26 @@ public final class LiveFeedClient {
         return LiveFeedData.parse(response, System.currentTimeMillis());
     }
 
+    /**
+     * Fetches the Pokémon at or above {@code minIv} inside {@code box} ({min lat, max lat, min lon, max lon}),
+     * with the IV floor applied by the service and again here. Call off the UI thread.
+     */
+    public LiveFeedData.Snapshot fetchBox(double[] box, int minIv) throws Exception {
+        long requestEpoch; synchronized(requestLock) { requestEpoch = epoch; }
+        String token = requireToken();
+        if (box == null || box.length != 4 || !(box[0] < box[1]) || !(box[2] < box[3]))
+            throw new FeedException("That location is outside the valid range.");
+        requireLocation(box[0], box[2]); requireLocation(box[1], box[3]);
+        int iv = (int) clamp(minIv, 0, 100);
+        JSONObject body = new JSONObject();
+        body.put("min_lat", box[0]); body.put("max_lat", box[1]);
+        body.put("min_lon", box[2]); body.put("max_lon", box[3]);
+        body.put("zoom", MAP_ZOOM);
+        body.put("display_filters", displayFilters(iv));
+        JSONObject response = send("/api/map/viewport", body, token, requestEpoch);
+        return filterByIv(LiveFeedData.parse(response, System.currentTimeMillis()), iv);
+    }
+
     private String requireToken() throws FeedException {
         String token = session.token();
         if (token == null) throw new FeedException("Please sign in to load the live map.", 401, 0);
