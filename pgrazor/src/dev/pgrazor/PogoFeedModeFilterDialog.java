@@ -62,7 +62,7 @@ final class PogoFeedModeFilterDialog {
         AlertDialog dialog = new AlertDialog.Builder(ui)
             .setTitle(mode.filtersTitle)
             .setView(scroll)
-            .setPositiveButton("Apply", (d, w) -> onApply.apply(working))
+            .setPositiveButton("Save", (d, w) -> onApply.apply(working))
             .setNegativeButton("Cancel", null)
             .create();
         if (sink != null) sink.track(dialog);

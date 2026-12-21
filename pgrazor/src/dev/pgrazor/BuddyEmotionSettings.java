@@ -44,7 +44,7 @@ public final class BuddyEmotionSettings {
         CheckBox master=new CheckBox(ui);master.setText("Run the Buddy Emotion Engine");body.addView(master);
         TextView progress=SettingsUi.note(ui,"");body.addView(progress);
         TextView priority=button(body,"");
-        TextView reserve=button(body,"");
+        Stepper reserve=Stepper.add(body,"Reserve per berry",0,1000).step(10);
         CheckBox gifts=new CheckBox(ui);gifts.setText("Open gifts your buddy brings back");body.addView(gifts);
         CheckBox overlay=new CheckBox(ui);overlay.setText("Show EP overlay");body.addView(overlay);
         TextView explanation=SettingsUi.note(ui,"Feeds the first selected berry with stock above its reserve. The reserve applies separately to every berry. Golden Razz and Silver Pinap are optional premium choices; none are selected by default. Clear the list to disable feeding.");body.addView(explanation);
@@ -54,15 +54,15 @@ public final class BuddyEmotionSettings {
             boolean on=preferences.enabled();master.setChecked(on);gifts.setChecked(preferences.gifts());
             overlay.setChecked(preferences.overlay());
             progress.setText(status());NewFeatures.setLabel(priority,"Feeding priority: "+priorityLabel(preferences.berries()));
-            NewFeatures.setLabel(reserve,"Reserve per berry: "+preferences.reserve());
-            for(android.view.View v:new android.view.View[]{priority,reserve,gifts,overlay,explanation}){v.setEnabled(on);v.setAlpha(on?1f:0.45f);}
+            reserve.set(preferences.reserve());
+            for(android.view.View v:new android.view.View[]{priority,reserve,gifts,overlay,explanation})SettingsUi.enabled(v,on);
             refreshing[0]=false;
         };
         master.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("Enabled",on);refresh.run();}});
         gifts.setOnCheckedChangeListener((v,on)->{if(!refreshing[0])set("Gifts",on);});
         overlay.setOnCheckedChangeListener((v,on)->{if(!refreshing[0])set("Overlay",on);});
         priority.setOnClickListener(v->priorityPicker(activity,refresh));
-        reserve.setOnClickListener(v->reservePicker(activity,refresh));
+        reserve.onChange(n->set("Reserve",n));
         refresh.run();return refresh;
     }
     public static void show(Activity activity){
@@ -70,7 +70,7 @@ public final class BuddyEmotionSettings {
         Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         Runnable update=populate(activity,body);SettingRows.decorate(ui,body,"heart",Hue.SOCIAL);ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Close",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
@@ -114,16 +114,6 @@ public final class BuddyEmotionSettings {
         AlertDialog d=new AlertDialog.Builder(ui).setTitle("Feeding priority").setView(scroll).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
         DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(body);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             if(sameAccount(account)&&preferences.enabled())set("Berries",android.text.TextUtils.join(",",order));refresh.run();d.dismiss();
-        });});d.show();
-    }
-    private static void reservePicker(Activity activity,Runnable refresh){
-        Context ui=Theme.wrap(activity);String account=AccountProfiles.currentId();EditText edit=new EditText(ui);
-        edit.setSingleLine(true);edit.setText(String.valueOf(preferences.reserve()));edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d=new AlertDialog.Builder(ui).setTitle("Reserve per berry (0-1000)").setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-        DialogLifecycle.bind(activity,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
-            if(!sameAccount(account)||!preferences.enabled()){refresh.run();d.dismiss();return;}
-            try{int n=Integer.parseInt(edit.getText().toString().trim());if(n<0||n>1000)throw new NumberFormatException();set("Reserve",n);refresh.run();d.dismiss();}
-            catch(NumberFormatException invalid){edit.setError("Enter a whole number from 0 to 1000.");}
         });});d.show();
     }
 }

@@ -73,17 +73,17 @@ final class FeatureIcons {
         rows("bolt", "Skip teleport confirmation", "Quick catch", "Faster catch summary", "Skip cutscenes", "Catch speed", "Auto quick attack", "High level threshold");
         rows("gauge", "Count encounters", "Heal threshold", "Limit to 20 FPS", "High CP threshold", "Auto on/off triggers");
         rows("hash", "Show the count on the map", "Show catch chance", "Encounter IV display", "Pokémon stats IV display", "Storage list IV display", "Keep level at or above", "Keep 0% IV (0/0/0)");
-        rows("star", "Throw rating", "Keep legendary / mythical / Ultra Beasts", "Legendary & mythical", "IV ≥90%");
-        rows("spin", "Throw variety", "Quick spin", "Auto-spin Gym discs", "Nearby PokéStops", "Reset order", "Max candy per evolution");
+        rows("star", "Throw rating", "Keep legendary / mythical / Ultra Beasts", "Ultra Ball + Golden Razz for legendary & mythical", "Ultra Ball + Golden Razz for IV 90%+");
+        rows("spin", "Throw variety", "Quick spin", "Auto-spin Gym discs", "Nearby PokéStops", "Reset order", "Reset map buttons", "Max candy per evolution");
         rows("curve", "Always curveball", "Curveball");
         rows("grid", "AR+ throw bonus", "Autopilot button", "Keep-all overlay button");
-        rows("sparkle", "Block non-shiny", "Catch only shinies", "Shiny", "Keep shiny Pokemon", "Shiny Sniper", "Show rewards");
+        rows("sparkle", "Block non-shiny", "Catch only shinies", "Ultra Ball + Golden Razz for shinies", "Keep shiny Pokemon", "Shiny Sniper", "Show rewards");
         rows("check", "Catch preview", "EZ Button Dailies");
         rows("ball", "Auto ball", "Auto throw", "Ball by catch chance", "Standard ball", "Highest ball", "Nearby Pokémon", "Catch only");
         rows("berry", "Catch berries & overlay", "Berry priority", "Standard berry", "Candy species (Pinap)", "Feeding priority", "Remote Gym Feeding");
         rows("trash", "Transfer new catches", "Auto-transfer items");
         rows("sliders", "Keep IV at or above");
-        rows("clipboard", "Custom keep list", "Evolve species", "Research", "Keep research Pokemon", "Run log / export", "Evolve applies to");
+        rows("clipboard", "Show button names", "Show the start guide", "Custom keep list", "Evolve species", "Research", "Keep research Pokemon", "Run log / export", "Evolve applies to");
         rows("shield", "Keep Great League PvP IVs", "Keep Ultra League PvP IVs", "Keep Master League PvP IVs", "Auto shield", "Auto Gym", "Gym Slotter & Berry Feeder", "Keep Dynamax Pokemon");
         rows("evolve", "Evolve before transferring", "Evolve stages", "Mass Evolve");
         rows("box", "Bulk transfer any Pokémon", "Reserve per berry", "Healing items");
@@ -107,7 +107,7 @@ final class FeatureIcons {
         rows("gift", "Exchange gifts with Mateo", "Auto open gifts", "Auto send gifts", "Send & Open Gifts", "Open gifts your buddy brings back");
         rows("pin", "Pin postcards for Vivillon medal");
         rows("users", "Friends", "Trade", "Accounts");
-        rows("eyeoff", "Conceal username", "Minimal graphics");
+        rows("eyeoff", "Hide buttons in game menus", "Conceal username", "Minimal graphics");
         rows("battery", "Lower resolution");
         rows("cloud", "Live map sharing");
         // Options in the task dialogs.
@@ -140,6 +140,12 @@ final class FeatureIcons {
         rows("trash", "Auto-delete selected tasks", "Remove this tag after each confirmed evolution");
         rows("play", "Complete tasks automatically");
         rows("bolt", "LivePokeMap refresh");
+        rows("route", "Route", "Routes to walk"); rows("pin", "Stops"); rows("spin", "Loop route"); rows("save", "Save this route");
+        rows("raid", "Raids"); rows("flag", "Rocket"); rows("max", "Max Battles"); rows("shield", "Gyms"); rows("map", "Show the overlay");
+        rows("moon", "Background"); rows("target", "Tap on an item"); rows("back", "Reset the overlay");
+        rows("sliders", "Global settings"); rows("pin", "Sync location", "PokéStops"); rows("user", "Add account", "Reset sign-in choices"); rows("box", "Import PTC accounts (CSV)");
+        rows("bolt", "Quick attack"); rows("fire", "Charged attack"); rows("walk", "Dodge"); rows("shield", "Shield"); rows("max", "Max attack");
+        rows("size", "Follow the UI scale"); rows("users", "Join our Discord");
         rows("bug", "Diagnostics", "Sample camera (10s)", "Capture catch/spin (60s)");
 
         dialogs("pin", Hue.MOVE, "Coordinates", "Go to", "Travel", "Teleport", "Edit location", "Find a place", "Nearby here");

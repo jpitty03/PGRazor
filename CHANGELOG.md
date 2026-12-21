@@ -5,9 +5,22 @@
 ### New features
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
+- **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. They hide while a game menu is open; tap **R** to show them there.
+- **World map** fills the screen, with search, layers and one card for the chosen place.
+- A short **start guide** shows the main buttons the first time.
+- **Settings** use one colour for each section, and icons and short explanations on the setting rows. Battle options are one table, and less common options are in closed sections.
+- **Search** also finds the options inside automation tasks.
 
 ### Improvements & fixes
 
+- **Start** and **Stop** stay at the top of automation dialogs while you scroll.
+- The Android **Back** key closes the open PGRazor panel before it reaches the game.
+- Numbers have **−** and **+** buttons. Hold to go faster, or tap the number to type it.
+- **Nearby** shows the list first. Its options are behind **Filters**.
+- The live card also shows Autopilot, and task status uses plain words.
+- **R** stays where you put it after a restart.
+- **Shiny Sniper** shows a lock on its map button until you sign in.
 - When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
 - Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
 

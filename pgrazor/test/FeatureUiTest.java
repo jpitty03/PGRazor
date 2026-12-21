@@ -37,6 +37,29 @@ public final class FeatureUiTest {
         check(RailLayout.forward(176, 224, 4, 396, length) && fit < 1 && 224 + length * fit <= 396.01f, "R in the middle: the rail shrinks to fit");
         check(RailLayout.offset(0, 6, 44, 8, true) == 8 && RailLayout.offset(5, 6, 44, 8, true) == 268, "buttons go away from R");
         check(RailLayout.offset(0, 6, 44, 8, false) == 260 && RailLayout.offset(5, 6, 44, 8, false) == 0, "the first button stays next to R when the rail turns around");
+        for (String task : TaskOptions.ALL.keySet()) {
+            check(TaskOptions.ALL.get(task).length > 0, task + " has options");
+            for (String option : TaskOptions.ALL.get(task)) check(!FeatureIcons.row(option, "").isEmpty(), task + " option without an icon: " + option);
+        }
+
+        check(FriendlyStatus.of(null).isEmpty() && FriendlyStatus.of("").isEmpty(), "no status");
+        check(FriendlyStatus.of("Walking to a raid").equals("Walking to a raid"), "a plain status stays as it is");
+        check(FriendlyStatus.of("Walking to a raid").equals(FriendlyStatus.of(FriendlyStatus.of("Walking to a raid"))), "twice is the same as once");
+        check(!FriendlyStatus.of("waiting vgp.lane.catch.idle").contains("vgp.lane"), "internal keys do not reach the user");
+
+        // Order of the map buttons: old, broken or partial values still give every button once.
+        for (String saved : new String[]{null, "", "3,1", "3,3,3", "99,-1,x,,2", "13,12,11,10,9,8,7,6,5,4,3,2,1,0"}) {
+            int[] order = RailOrder.parse(saved); boolean[] seen = new boolean[RailOrder.COUNT];
+            check(order.length == RailOrder.COUNT, "order length for " + saved);
+            for (int id : order) { check(!seen[id], "button twice in " + saved); seen[id] = true; }
+            check(java.util.Arrays.equals(order, RailOrder.parse(RailOrder.text(order))), "order survives a save: " + saved);
+        }
+        check(RailOrder.parse("3,1")[0] == 3 && RailOrder.parse("3,1")[1] == 1, "the saved order comes first");
+
+        check(Steps.next(32, 5, true, 0, 100) == 35 && Steps.next(32, 5, false, 0, 100) == 30, "a step goes to its grid");
+        check(Steps.next(30, 5, true, 0, 100) == 35 && Steps.next(30, 5, false, 0, 100) == 25, "a full step from the grid");
+        check(Steps.next(98, 5, true, 0, 99) == 99 && Steps.next(3, 5, false, 1, 99) == 1, "the limits hold");
+        check(Steps.held(1, 1) == 1 && Steps.held(1, 12) == 5 && Steps.held(1, 40) == 10, "a held button goes faster");
         System.out.println("FeatureUi: " + FeatureIcons.ROWS.size() + " rows, " + FeatureIcons.DIALOGS.size() + " dialogs");
     }
 }
