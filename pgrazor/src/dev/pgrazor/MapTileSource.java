@@ -64,6 +64,10 @@ final class MapTileSource {
     private volatile int generation;
     private Future<?> pending;
 
+    private static final String FAILED = "Parts of the map did not load. Check your internet and tap here to try again.";
+    /** The line shows only while it has something to say. */
+    private void say(String text) { status.setText(text); status.setVisibility(text.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE); }
+
     MapTileSource(Host host, TextView status, File cacheDirectory) {
         this.host = host; this.status = status; this.cache = new MapTileCache(cacheDirectory);
     }
@@ -99,7 +103,7 @@ final class MapTileSource {
             if (failedAt != null && now - failedAt < 60000) { blocked++; continue; }
             wanted.add(tile);
         }
-        status.setText(wanted.isEmpty() ? (blocked > 0 ? "Map unavailable in some areas. Check internet, then Retry." : "Zoom " + host.zoom() + " · Tap map to select") : "Loading map…");
+        say(wanted.isEmpty() ? (blocked > 0 ? FAILED : "") : "Loading map…");
         if (wanted.isEmpty()) return;
         // Middle of the screen first: tiles nearest the centre of the placed ones load before the edges.
         float cx = 0, cy = 0; for (Tile tile : visible) { cx += tile.left; cy += tile.top; }
@@ -142,9 +146,9 @@ final class MapTileSource {
                 if (closed || Thread.currentThread().isInterrupted()) return;
                 cache.trim();
                 final int finalErrors = errors.get() + blockedTiles;
-                main.post(() -> { if (!closed && revision == generation) status.setText(finalErrors == 0 ? "Zoom " + host.zoom() + " · Tap map to select" : "Map unavailable in some areas. Check internet, then Retry."); });
+                main.post(() -> { if (!closed && revision == generation) say(finalErrors == 0 ? "" : FAILED); });
             } catch (IOException | RuntimeException e) {
-                main.post(() -> { if (!closed && revision == generation) status.setText("Map cache unavailable. Close map and retry."); });
+                main.post(() -> { if (!closed && revision == generation) say("The map cannot save its pictures. Close the map and open it again."); });
             } finally { main.post(() -> { if (!closed) { pending = null; if (revision != generation) loadVisible(); } }); }
         });
     }

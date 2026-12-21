@@ -33,6 +33,11 @@ public final class Pad {
     private HudRail downRail,sideRail;
     // True for the refresh after a tap on R: only that one animates the rails.
     private boolean railsTapped;
+    // R was tapped while a game menu hides the rails: show them until the map is back.
+    private boolean railsPeek;
+    private long coveredSince;
+    private int railsVersion=-1;
+    private boolean welcomeOpened;
     private int appliedUiScale,appliedJoystickRadius;
     private int appliedWindowWidth,appliedWindowHeight;
     private final Rect appliedWindowBounds=new Rect();
@@ -267,7 +272,7 @@ public final class Pad {
             public void onStopWalk(){confirmStopRoute();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
-        launcher.setOnClickListener(v->{Control.setRailsCollapsed(!Control.railsCollapsed());railsTapped=true;((RazorIcon)launcher).press();refresh();});
+        launcher.setOnClickListener(v->{boolean open=!railsOpen();Control.setRailsCollapsed(!open);railsPeek=open&&railsCovered();railsTapped=true;((RazorIcon)launcher).press();refresh();});
         launcher.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);quickMenu.toggle();refreshJoystickVisibility();return true;});
         launcherDrag=OverlayDrag.attach(overlays,launcher,"launcher");launcherDrag.placeDefault=()->placeLauncher(UiViewport.bounds(parent));launcherDrag.onMove=this::placeRails;
         handles=new OverlayDrag[]{launcherDrag,automationDrag,buddyEmotionDrag,catchChanceDrag,cooldownDrag,encounterDrag,
@@ -306,7 +311,12 @@ public final class Pad {
     private static final String[] MAP_TAP_MODES={"Off","Walk","Teleport","Walk, double tap to teleport"};
     private static String speedTag(){double s=Control.engine.speedKmh;return s==Math.rint(s)?String.valueOf((int)s):String.format(java.util.Locale.US,"%.1f",s);}
 
+    /** A game menu covered the map long enough to fold the rails; a short map gap does not count. */
+    private boolean railsCovered(){return coveredSince!=0&&SystemClock.elapsedRealtime()-coveredSince>=250;}
+    private boolean railsOpen(){return !Control.railsCollapsed()&&(railsPeek||!railsCovered());}
+
     private void buildRails(){
+        railsVersion=RailSettings.version();
         java.util.List<HudRail.Item> left=new java.util.ArrayList<>();
         left.add(new HudRail.Item("Catch","ball",Hue.CATCH,()->Control.setAutoThrow(!Control.autoThrow()),()->new HudRail.Menu("Catch","Tap the button to turn auto throw on or off.","ball")
             .toggle("ball","Auto throw","Throws for you when an encounter opens.",Control::autoThrow,()->Control.setAutoThrow(!Control.autoThrow()))
@@ -362,8 +372,16 @@ public final class Pad {
             .running(ShundoSniper::active).state(()->ShundoSniper.active()?ShundoSniper.statusText():""));
         right.add(autoMode("EZ dailies","check",Hue.AUTO,"Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
 
-        downRail=new HudRail(activity,overlays,parent,true,left,this::refresh);
-        sideRail=new HudRail(activity,overlays,parent,false,right,this::refresh);
+        // The user chooses which buttons show and their order.
+        java.util.List<HudRail.Item> all=new java.util.ArrayList<>(left);all.addAll(right);
+        if(RailSettings.labels())for(int i=0;i<all.size();i++)all.get(i).name=RailSettings.SHORT[i];
+        if(downRail!=null)downRail.destroy();if(sideRail!=null)sideRail.destroy();
+        downRail=new HudRail(activity,overlays,parent,true,pick(all,true),this::refresh);
+        sideRail=new HudRail(activity,overlays,parent,false,pick(all,false),this::refresh);
+        for(HudRail rail:new HudRail[]{downRail,sideRail})rail.applyScale(Control.uiScalePercent()/100f);
+    }
+    private static java.util.List<HudRail.Item> pick(java.util.List<HudRail.Item> all,boolean down){
+        java.util.List<HudRail.Item> out=new java.util.ArrayList<>();for(int id:RailSettings.shown(down))out.add(all.get(id));return out;
     }
     /** Keeps both rails mounted to R: one goes down (or up), the other to the right (or left). */
     private void placeRails(){
@@ -631,8 +649,12 @@ public final class Pad {
         if (launcher != null && launcherSpoofing != Control.desiredEnabled()) { launcherSpoofing = Control.desiredEnabled(); launcher.invalidate(); }
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
-        if(launcher!=null)setDescriptionIfChanged(launcher,(Control.railsCollapsed()?"Show":"Hide")+" PGRazor buttons. Touch and hold for the quick menu. Drag to reposition.");
-        boolean railsShown=launcher!=null&&launcher.getWidth()>0&&!overlaysHidden&&!Control.railsCollapsed()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
+        if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}
+        else if(coveredSince==0)coveredSince=SystemClock.elapsedRealtime();
+        if(railsVersion!=RailSettings.version()&&downRail!=null)buildRails();
+        if(!welcomeOpened&&!RailSettings.welcomed()&&Control.mapClear()&&!PtcImport.running()&&!overlaysHidden&&!panelOpen()){welcomeOpened=true;WelcomeDialog.show(activity,()->{applyTheme();refresh();});}
+        if(launcher!=null)setDescriptionIfChanged(launcher,(railsOpen()?"Hide":"Show")+" PGRazor buttons. Touch and hold for the quick menu. Drag to reposition.");
+        boolean railsShown=launcher!=null&&launcher.getWidth()>0&&!overlaysHidden&&railsOpen()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
         if(railsShown)placeRails();
         if(downRail!=null)downRail.refresh(railsShown,railsTapped);if(sideRail!=null)sideRail.refresh(railsShown,railsTapped);
         railsTapped=false;
