@@ -106,10 +106,12 @@ public final class Pad {
         if(quickMenu!=null)quickMenu.applyTheme();
     }
     private void draggable(View handle,View target,boolean clickable){
-        handle.setOnTouchListener(new View.OnTouchListener(){float downX,downY,originX,originY;boolean moved;
-            public boolean onTouch(View v,MotionEvent e){int a=e.getActionMasked();if(a==MotionEvent.ACTION_DOWN){downX=e.getRawX();downY=e.getRawY();originX=target.getX();originY=target.getY();moved=false;return true;}
-                if(a==MotionEvent.ACTION_MOVE){float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(Math.hypot(dx,dy)>dp(6))moved=true;if(moved){if(target==launcher)launcherMoved=true;Rect safe=UiViewport.bounds(parent);target.setX(UiViewportPolicy.clamp(originX+dx,safe.left,safe.right,OverlayDrag.visualWidth(target)));target.setY(UiViewportPolicy.clamp(originY+dy,safe.top,safe.bottom,OverlayDrag.visualHeight(target)));}return true;}
-                if(a==MotionEvent.ACTION_UP){if(!moved&&clickable)v.performClick();return true;}return true;}
+        handle.setOnTouchListener(new View.OnTouchListener(){float downX,downY,originX,originY;boolean moved,held;
+            // Taking the touch here turns off the system long press, so time it here.
+            final Runnable hold=()->{held=true;handle.performLongClick();};
+            public boolean onTouch(View v,MotionEvent e){int a=e.getActionMasked();if(a!=MotionEvent.ACTION_MOVE)v.removeCallbacks(hold);if(a==MotionEvent.ACTION_DOWN){held=false;if(clickable)v.postDelayed(hold,ViewConfiguration.getLongPressTimeout());downX=e.getRawX();downY=e.getRawY();originX=target.getX();originY=target.getY();moved=false;return true;}
+                if(a==MotionEvent.ACTION_MOVE){if(held)return true;float dx=e.getRawX()-downX,dy=e.getRawY()-downY;if(Math.hypot(dx,dy)>dp(6))moved=true;if(moved){v.removeCallbacks(hold);if(target==launcher)launcherMoved=true;Rect safe=UiViewport.bounds(parent);target.setX(UiViewportPolicy.clamp(originX+dx,safe.left,safe.right,OverlayDrag.visualWidth(target)));target.setY(UiViewportPolicy.clamp(originY+dy,safe.top,safe.bottom,OverlayDrag.visualHeight(target)));}return true;}
+                if(a==MotionEvent.ACTION_UP){if(!moved&&!held&&clickable)v.performClick();return true;}return true;}
         });
     }
     private final class RazorIcon extends View {
@@ -241,10 +243,9 @@ public final class Pad {
             gameRoutesDrag,gymFeedDrag,localTimeDrag,nearbyDrag,shinyDrag,shundoDrag,transferDrag,vgpDrag};
         launcher=new RazorIcon(host);FrameLayout.LayoutParams iconLayout=new FrameLayout.LayoutParams(dp(48),dp(48),Gravity.TOP|Gravity.LEFT);iconLayout.leftMargin=dp(12);iconLayout.topMargin=dp(100);overlays.addView(launcher,iconLayout);
         launcher.setElevation(dp(8));
-        launcher.setContentDescription("Open PGRazor quick menu. Drag to reposition.");
         stickBanner=text("",24,Color.WHITE);stickBanner.setTypeface(Typeface.DEFAULT_BOLD);stickBanner.setGravity(Gravity.CENTER);stickBanner.setShadowLayer(dp(6),0,dp(2),0xe6000000);stickBanner.setClickable(false);stickBanner.setFocusable(false);stickBanner.setPadding(dp(12),dp(4),dp(12),dp(4));
         FrameLayout.LayoutParams stickBannerLayout=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);stickBannerLayout.topMargin=dp(64);overlays.addView(stickBanner,stickBannerLayout);stickBanner.setVisibility(View.GONE);
-        // The R launcher now toggles the compact quick menu; Settings there opens this panel full screen.
+        // Tap R to show or hide the rails; hold it for the quick menu. Settings there opens this panel full screen.
         quickMenu=new QuickMenu(host,parent,launcher,new QuickMenu.Listener(){
             public void onMap(){openWorldMap();}
             public double onCycleWalkSpeed(){double s=Control.cycleWalkSpeed();refresh();return s;}
@@ -258,7 +259,9 @@ public final class Pad {
             public void onSettings(){openSettings();}
             public void onHideOverlays(){confirmHideOverlays();}
         });
-        launcher.setOnClickListener(v->{if(quickMenu!=null)quickMenu.toggle();refreshJoystickVisibility();});draggable(launcher,launcher,true);
+        launcher.setOnClickListener(v->{Control.setRailsCollapsed(!Control.railsCollapsed());refresh();});
+        launcher.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);quickMenu.toggle();refreshJoystickVisibility();return true;});
+        draggable(launcher,launcher,true);
         buildRails();
 
         // Overlay status reads as telemetry: one monospace size, no per-tick font work.
@@ -590,7 +593,8 @@ public final class Pad {
         if (launcher != null && launcherSpoofing != Control.desiredEnabled()) { launcherSpoofing = Control.desiredEnabled(); launcher.invalidate(); }
         if(encounterBerry!=null)encounterBerry.refresh();
         if(quickMenu!=null)quickMenu.onRefresh();
-        boolean railsShown=!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
+        if(launcher!=null)setDescriptionIfChanged(launcher,(Control.railsCollapsed()?"Show":"Hide")+" PGRazor buttons. Touch and hold for the quick menu. Drag to reposition.");
+        boolean railsShown=!overlaysHidden&&!Control.railsCollapsed()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing());
         if(leftRail!=null)leftRail.refresh(railsShown);if(rightRail!=null)rightRail.refresh(railsShown);
         // The hidden panel is GONE; openSettings() refreshes it immediately after show().
         if(settings.isVisible())settings.refresh();
