@@ -116,6 +116,8 @@ public final class Control {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
         gameRoutes.start(count); saveState();
     }
+    /** The start of the Route being walked to when it is more than {@code meters} away, else null. */
+    static double[] gameRouteStartAhead(double meters) { return gameRoutes.startAhead(meters); }
     public static void stopGameRoutes() { gameRoutes.stop("Stopped"); saveState(); }
     public static void tickGameRoutes() {
         gameRoutes.tick(hostLive()&&canEnable());

@@ -162,12 +162,14 @@ public final class GameRoutesTest {
             "{\"id\":\"N\",\"reversible\":false,\"distanceMeters\":5000,\"cooldownFinishMs\":0,\"points\":[[0.001,0.0],[0.02,0.0]]}],\"current\":null}");
         c.start(1);
         check(c.running() && c.status().startsWith("Walking 0.1 km to the start of"), "Near Route picked once listed: " + c.status());
+        check(c.startAhead(200) == null && Math.abs(c.startAhead(100)[0] - 0.001) < 1e-9, "Start ahead only when far");
         // The screen text counts down while the logged step stays the same.
         String step = c.status(), first = c.liveStatus();
         check(first.startsWith("111 m (about 1 min) to the start of"), "Live distance: " + first);
         engine.step(1);engine.step(1);
         check(c.status().equals(step) && !c.liveStatus().equals(first) && c.liveStatus().contains(" to the start of"), "Live distance counts down: " + c.liveStatus());
         c.stop("Stopped"); check(c.liveStatus().equals("Stopped"), "A stopped run shows its reason: " + c.liveStatus());
+        check(c.startAhead(0) == null, "No start ahead once stopped");
     }
 
     /** Manual joystick input replaces the engine route; automation must cancel, not forge progress. */

@@ -34,7 +34,8 @@ public final class EzDailies {
     private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16;
     public static final String DEFAULT_BUDDY_TAG = "buddy";
     private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L, PARTICLES_LIMIT_MS = 30 * 60000L,
-        PASS_WALK_LIMIT_MS = 15 * 60000L, PASS_SETTLE_MS = 5000;
+        PASS_WALK_LIMIT_MS = 15 * 60000L, PASS_SETTLE_MS = 5000, ROUTE_SETTLE_MS = 10000;
+    private static final double ROUTE_JUMP_M = 150;
     /** The free Raid Pass step walks to a raid that is out of reach, up to this far. */
     private static final double PASS_WALK_KM = 1, PASS_NEAR_KM = 0.04;
 
@@ -49,6 +50,7 @@ public final class EzDailies {
     private static int queue, current = -1;
     private static boolean started;  // the current step's work was handed out
     private static boolean walkingRoute;
+    private static long routeJumped;  // when this run teleported to the start of a Route; 0 before
     /** Incense step: when the incense ends (elapsedRealtime; 0 until the native side has it going), its
      *  length in seconds when reported, and whether the walk was started. */
     private static long incenseUntil;
@@ -449,11 +451,12 @@ public final class EzDailies {
         long now = SystemClock.elapsedRealtime();
         if (begin) {
             Control.setGameRoutesPlanning(true);  // asks the game for the nearby Routes
-            synchronized (LOCK) { if (current(Step.ROUTE)) { started = true; walkingRoute = false; since = routeBegan = now; message = Step.ROUTE.label + ": looking for a Route"; } }
+            synchronized (LOCK) { if (current(Step.ROUTE)) { started = true; walkingRoute = false; routeJumped = 0; since = routeBegan = now; message = Step.ROUTE.label + ": looking for a Route"; } }
             return;
         }
         boolean walking = Control.gameRoutesRunning();
         String routeStatus = Control.gameRoutesStatus();
+        double[] far = walking ? Control.gameRouteStartAhead(ROUTE_JUMP_M) : null, jump = null;
         boolean mapShown = Control.vgpMapVisible();
         boolean release = false, tryStart = false, stopRoute = false;
         synchronized (LOCK) {
@@ -467,7 +470,12 @@ public final class EzDailies {
                 return;
             }
             if (!walkingRoute) {
-                if (walking) { walkingRoute = true; since = now; release = true; message = Step.ROUTE.label + ": " + routeStatus; }
+                if (far != null && routeJumped == 0) {
+                    // A Route start can be 3 km away. The Route is chosen again there, with a fresh list.
+                    jump = far; routeJumped = since = now; message = Step.ROUTE.label + ": teleporting to the start";
+                } else if (routeJumped != 0 && !walking && now - routeJumped < ROUTE_SETTLE_MS) {
+                    message = Step.ROUTE.label + ": at the start, waiting for the game";
+                } else if (walking) { walkingRoute = true; since = now; release = true; message = Step.ROUTE.label + ": " + routeStatus; }
                 else if (age > ROUTE_LIST_MS) {
                     finishStep(Step.ROUTE, "Skipped: " + (routeStatus == null || routeStatus.isEmpty() ? "no Route nearby" : routeStatus), false);
                     release = true;
@@ -480,6 +488,7 @@ public final class EzDailies {
                 release = true; stopRoute = true;
             } else message = Step.ROUTE.label + ": " + routeStatus;
         }
+        if (jump != null) { Control.teleport(jump[0], jump[1]); Control.event("ez-dailies-step", "Daily Route: teleported to the start"); return; }
         if (release) Control.setGameRoutesPlanning(false);
         if (stopRoute) Control.stopGameRoutes();
         if (tryStart) { try { Control.startGameRoutes(1); } catch (IllegalArgumentException notReady) { } }

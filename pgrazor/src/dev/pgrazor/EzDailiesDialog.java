@@ -30,7 +30,7 @@ public final class EzDailiesDialog {
         "Mega Evolves every rested Mega that's free right now, except those already at Max Level. The last one stays active.",
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym. Walks up to 1 km to get in reach.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
-        "Walks the nearest Route once. Takes a while.",
+        "Teleports to the start of a Route nearby and walks it once. Takes a while.",
         "Battles a Team Leader once for the daily training reward.",
         "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
         "Visits Power Spots within 2 km and collects Max Particles up to today's limit. No battles. Travels as set in Auto Max.",

@@ -119,6 +119,13 @@ final class GameRoutesController {
     boolean running() { synchronized (lock) { return running; } }
     /** The step alone, for the log; it does not change while a walk goes on. */
     String status() { synchronized (lock) { return status; } }
+    /** The Route start being walked to while it is further than {@code beyond} meters away, else null. */
+    double[] startAhead(double beyond) {
+        synchronized (lock) {
+            if (!running || phase != Phase.WALK_TO_START || selectedPoints == null || distance(selectedPoints[0]) <= beyond) return null;
+            return selectedPoints[0].clone();
+        }
+    }
     /** For the screen: during a walk also the distance and time that are left. */
     String liveStatus() {
         synchronized (lock) {
