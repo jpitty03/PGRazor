@@ -261,6 +261,8 @@ public final class EzDailies {
                     return;
                 }
                 if ("far".equals(phase)) {
+                    // Today's pass is collected already: the game would refuse another one at the raid.
+                    if (progress.isDone(AccountProfiles.currentId(), today(), s.bit())) { finishStep(s, "Already collected today", true); return; }
                     double lat = event.optDouble("latitude", Double.NaN), lon = event.optDouble("longitude", Double.NaN);
                     if (passWalked || !Control.desiredEnabled() || !CooldownState.valid(lat, lon)
                         || CooldownState.distance(Control.currentLatitude(), Control.currentLongitude(), lat, lon) > PASS_WALK_KM) {
@@ -362,7 +364,8 @@ public final class EzDailies {
             if (!current(Step.RAID) || passTarget != target) return;
             if (late) { passTarget = null; passRoute = 0; finishStep(Step.RAID, "Skipped: the walk to the nearest raid took too long", false); }
             else if (walking) message = Step.RAID.label + ": walking to the nearest raid (" + Math.round(km * 1000) + " m)";
-            else if (km > PASS_NEAR_KM) { passTarget = null; passRoute = 0; finishStep(Step.RAID, "Skipped: the walk to the nearest raid was stopped", false); }
+            // The reported place moves a little, so only a walk that ended before the raid counts as stopped.
+            else if (arrived == 0 && km > PASS_NEAR_KM) { passTarget = null; passRoute = 0; finishStep(Step.RAID, "Skipped: the walk to the nearest raid was stopped", false); }
             else if (arrived == 0) { passArrived = now; message = Step.RAID.label + ": at the raid"; }  // the game needs a moment to see the new place
             else if (now - arrived >= PASS_SETTLE_MS) { passTarget = null; passRoute = 0; since = now; }  // the native step runs again
         }

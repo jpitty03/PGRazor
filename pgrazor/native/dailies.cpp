@@ -620,7 +620,7 @@ void mega_result(int state,Root &value){
 void raid_step(){
  Root bag=resolve("Niantic.Holoholo","IItemBag");require(bool(bag),"Item bag unavailable");
  int pass=literal(cls("Holoholo.Rpc","Item"),"FreeRaidTicket");void *pa[]={&pass};
- if(unbox<int32_t>(call(bag.get(),"GetItemCount",1,pa))>0){finish("done","You already have a free Raid Pass");return;}
+ if(unbox<int32_t>(call(bag.get(),"GetItemCount",1,pa))>0){finish("skipped","You already have a free Raid Pass");return;}  // today's may still be open once this one is used
  void *gym_class=cls("Niantic.Holoholo.Gym","MapGym");
  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
  Root type=type_object(gym_class);void *fa[]={type.get()};Root gyms(invoke(find,nullptr,fa));
