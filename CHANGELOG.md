@@ -31,6 +31,7 @@
 
 - **EZ Button Dailies** keeps your choice of dailies as soon as you change it. Before, it was kept only when you pressed **Start**.
 - **Send & Open Gifts** says at the end how many friends got no gift and why: no gifts left in your bag, or your last gift is still unopened. **EZ Button Dailies** tries again on the next run when the bag had no gifts left. The next pass starts with the friends who got no gift, so everyone gets a turn.
+- **Auto Max** answers the question whether to skip placing a Pokémon at the Power Spot. Before, it stayed open and each battle took 20 seconds longer.
 - **Auto Rocket**, **Auto Max** and **Auto Gym** count down the distance while they walk.
 - **Free Raid Pass** in **EZ Button Dailies** walks to the nearest raid (up to 1 km) when it is out of reach, then collects the pass. **Max Particles** is skipped once it is done for the day.
 - **In-game Routes** and the **Daily Route** show the distance and time that are left. The **Daily Route** teleports to the start of the Route instead of walking there. A Route no longer ends with "route-not-discovered" after a long walk to its start.

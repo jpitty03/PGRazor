@@ -729,6 +729,12 @@ void step_resolve(const Permission &p,int64_t now){
   return;
  }
  if(!session.won){session.won=true;session.losses_in_row=0;status("won","Won the "+target_text());}
+ // Skipping asks "Do you want to skip placing a Pokémon at this Power Spot?" first. Only that question, right
+ // after our own skip, gets an OK; unanswered it holds up the catch and stays over the map afterwards.
+ if(session.station_step==3&&now-session.station_answer_ms<kAfterStationMs){
+  std::string title;
+  if(Root m=open_modal(&title))if(press_modal_ok(m.get())){session.station_step=4;session.last_tap=session.station_answer_ms=now;diag("station","skip confirmed");return;}
+ }
  // 1. The Power Spot asks for a Pokémon to station there.
  static void *pickers_f=nullptr,*parent_f=nullptr,*summary_f=nullptr,*challenge_f=nullptr,*clicked_f=nullptr;
  if(!pickers_f){
