@@ -98,7 +98,7 @@ def main():
     run('java','-cp',BUILD/'tests','CameraSteeringTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/CameraSteering.java',ROOT/'src/dev/pgrazor/CameraHeadingState.java',ROOT/'test/CameraHeadingStateTest.java')
     run('java','-cp',BUILD/'tests','CameraHeadingStateTest')
-    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/MotionEngine.java',ROOT/'src/dev/pgrazor/ShundoWalk.java',ROOT/'src/dev/pgrazor/ShundoPacing.java',ROOT/'test/ShundoPacingTest.java')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/MotionEngine.java',ROOT/'src/dev/pgrazor/ShundoWalk.java',ROOT/'src/dev/pgrazor/ShundoPacing.java',ROOT/'src/dev/pgrazor/SniperSharing.java',ROOT/'test/ShundoPacingTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.ShundoPacingTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/VerifiedExport.java',ROOT/'test/VerifiedExportTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.VerifiedExportTest')
