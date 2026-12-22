@@ -5,7 +5,13 @@ import java.util.TreeSet;
 
 /** Temporary picker state. The activity, windows and callbacks stay with the original panel. */
 final class SpeciesPickerDraft {
-    enum Setting { CATCH_ONLY, CANDY, KEEP, EVOLVE, SNIPER, SCANNER }
+    enum Setting {
+        CATCH_ONLY(true), CANDY(false), KEEP(false), EVOLVE(false), SNIPER(true), SCANNER(true);
+
+        /** The setting is a filter: saving no species means every species. */
+        final boolean emptyMeansAll;
+        Setting(boolean emptyMeansAll) { this.emptyMeansAll = emptyMeansAll; }
+    }
 
     final Setting setting;
     private final Set<Integer> selected;

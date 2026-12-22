@@ -241,7 +241,7 @@ void spinTraceEvent(uint64_t now) {
 
 std::string smartConfig(){
   const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
-  char text[4096];uint32_t size=0;
+  char text[PGR_SMART_CONFIG_MAX+1];uint32_t size=0;
   if(!t||t->get_string(7,text,sizeof(text),&size)!=0||size>=sizeof(text))return {};
   return std::string(text,size);
 }

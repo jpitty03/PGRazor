@@ -104,7 +104,7 @@ void pure_tests(){
  assert(pgr_smart_parse_settings(nullptr,0,nullptr)==PGR_SMART_ERR_NULL_ARG);
  auto s=parse("1;0;1;0;1;1500;30;3;1;");assert(!s.enabled&&s.ball==1);
  for(const std::string &bad:{"","2;1;1;0;1;1500;30;3;1;","1;1;4;0;1;1500;30;3;1;","1;1;1;707;1;1500;30;3;1;","1;1;1;0;2;1500;30;3;1;","1;1;1;0;1;10001;30;3;1;","1;1;1;0;1;1500;51;3;1;","1;1;1;0;1;1500;30;4;1;","1;1;1;0;1;1500;30;3;2;","1;1;1;0;1;1500;30;3;1;0","1;1;1;0;1;1500;30;3;1;2001","1;1;1;0;1;1500;30;3;1;1,","1;1;1;0;1;1500;30;3;1;1;;"})assert(!parse(bad).enabled);
- assert(!parse(std::string(4097,'x')).enabled);
+ assert(!parse(std::string(PGR_SMART_CONFIG_MAX+1,'x')).enabled);
  std::string ids;for(int i=1;i<=200;i++){if(i>1)ids+=',';ids+=std::to_string(i);}assert(parse("1;1;1;0;1;1500;30;3;1;"+ids).species_count==200);assert(!parse("1;1;1;0;1;1500;30;3;1;"+ids+",201").enabled);
  s=parse("1;1;2;701;1;1500;30;2;0;25,1,25");assert(s.species_count==2&&s.species[0]==1&&s.species[1]==25);
  PgrSmartDecision d{};
@@ -185,7 +185,14 @@ void pure_tests(){
  s=parse("3;1;2;0;1;1500;30;3;1;0;75;;");assert(s.enabled&&s.catch_count==0&&pgr_smart_catch_wanted(&s,25));
  assert(parse("3;1;2;0;1;1500;30;3;1;0;75;"+ids+";"+ids).catch_count==200);
  for(const std::string &bad:{"3;1;2;0;1;1500;30;3;1;0;75;;0","3;1;2;0;1;1500;30;3;1;0;75;;2001","3;1;2;0;1;1500;30;3;1;0;75;;1,","3;1;2;0;1;1500;30;3;1;0;75;;;","2;1;2;0;1;1500;30;3;1;0;75;;415"})assert(!parse(bad).enabled);
- assert(!parse("3;1;2;0;1;1500;30;3;1;0;75;;"+ids+",201").enabled);
+ // The catch-only list holds every dex id (an inverted selection is "all but a few"); candy stays at 200.
+ {std::string all;for(int i=1;i<=2000;i++){if(i>1)all+=',';all+=std::to_string(i);}
+  s=parse("12;1;3;708,701,706;1;10000;50;3;1;1;99;"+ids+";"+all+";3;1;5;1;1;1;1;3");
+  assert(s.enabled&&s.species_count==200&&s.catch_count==2000&&pgr_smart_catch_wanted(&s,2000)&&s.max_ball==3);
+  assert(!parse("3;1;2;0;1;1500;30;3;1;0;75;;"+all+",1").enabled);
+  std::string but;for(int i=1;i<=1025;i++)if(i!=16&&i!=19){if(!but.empty())but+=',';but+=std::to_string(i);}
+  s=parse("3;1;2;0;1;1500;30;3;1;0;75;;"+but);
+  assert(s.enabled&&s.catch_count==1023&&!pgr_smart_catch_wanted(&s,16)&&!pgr_smart_catch_wanted(&s,19)&&pgr_smart_catch_wanted(&s,1025));}
  // Version 4: throw variety appended; version 3 means variety off.
  assert(parse("3;1;2;0;1;1500;30;3;1;0;75;;").variety==0);
  s=parse("4;1;2;0;1;1500;30;3;1;0;75;25;415;2");assert(s.enabled&&s.variety==2&&s.catch_count==1&&s.species_count==1);
