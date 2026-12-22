@@ -1099,6 +1099,8 @@ final class SettingsPanel {
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
         gameDim=Stepper.add(look,"Dim game menus",0,GameDim.MAX).step(GameDim.STEP).format(GameDim::label);gameDim.set(GameDim.percent());
         gameDim.onChange(v->{GameDim.setPercent(v);gameDim.set(GameDim.percent());host.refresh();});
+        gameDarkSwitch=switchRow(look,"Dark game menus");gameDarkSwitch.setChecked(GameDim.dark());
+        gameDarkSwitch.setOnCheckedChangeListener((v,checked)->{if(checked==GameDim.dark())return;GameDim.setDark(checked);host.refresh();});
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
@@ -1152,6 +1154,7 @@ final class SettingsPanel {
     private RowList railDown,railSide;
     private DragReorder railDownDrag,railSideDrag;
     private Stepper gameDim;
+    private Switch gameDarkSwitch;
     private Switch taskAlerts;
     private Switch railNamesSwitch,railMenuSwitch,statusPillSwitch;
     private void buildMapButtons(LinearLayout owner){
@@ -1634,6 +1637,7 @@ final class SettingsPanel {
 
     private void refreshLocationStatus() {
         if(gameDim!=null)gameDim.set(GameDim.percent());
+        if(gameDarkSwitch!=null&&gameDarkSwitch.isChecked()!=GameDim.dark())gameDarkSwitch.setChecked(GameDim.dark());
         if(taskAlerts!=null&&taskAlerts.isChecked()!=TaskAlerts.on())taskAlerts.setChecked(TaskAlerts.on());
         if(uiScale!=null)set(uiScale,"UI scale: "+Control.uiScalePercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));

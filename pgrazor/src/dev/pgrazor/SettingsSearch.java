@@ -283,6 +283,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Daily plan", "Runs dailies, gifts, raids and other tasks one after another, now or every day at a set time.");
         put(DESCRIPTIONS, "Task history", "Your last 50 task runs: time, result, XP, catches and stops.");
         put(DESCRIPTIONS, "Alert when a task ends", "A phone notification when a task ends, or waits because the bag or storage is full.");
+        put(DESCRIPTIONS, "Dark game menus", "Turns light game screens dark and their text light. New; some pictures can look different.");
         put(DESCRIPTIONS, "Dim game menus", "Darkens the bag, storage and other bright game screens.");
         put(DESCRIPTIONS, "UI scale", "Makes the map buttons bigger or smaller.");
         put(DESCRIPTIONS, "Overlay positions", "Move the map buttons, or put them all back.");
@@ -365,6 +366,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Daily plan", "planner schedule queue routine timer order sequence every day automatic start");
         put(SYNONYMS, "Task history", "report log runs results statistics stats");
         put(SYNONYMS, "Alert when a task ends", "notification notify sound finished done stopped full bag storage push");
+        put(SYNONYMS, "Dark game menus", "dark mode night theme invert inventory bag storage profile shop game screens");
         put(SYNONYMS, "Dim game menus", "dark mode night brightness inventory profile game screens");
         put(SYNONYMS, "UI scale", "size resize scale overlays");
         put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");

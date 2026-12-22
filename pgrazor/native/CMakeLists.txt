@@ -189,6 +189,7 @@ add_library(pgrazor_core SHARED
   pokemon_dump.cpp
   rename_pokemon.cpp
   trainer_progress.cpp
+  dark_menu.cpp
   gym_runtime.cpp
   gym_repeat.cpp
   jni_core.cpp)

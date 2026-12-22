@@ -142,6 +142,24 @@ public final class PreviewActivity extends Activity {
             case "history": TaskHistoryDialog.show(this); break;
             case "profiles": ProfilesDialog.show(this); break;
             case "accounts": AccountsDialog.show(this); break;
+            case "friends": FriendsDialog.show(this); break;
+            case "gifts": GiftBatchDialog.show(this); break;
+            case "trade": TradeDialog.show(this); break;
+            case "evolve": BatchEvolutionSettings.show(this); break;
+            case "gymplan": GymAutomationSettings.show(this); break;
+            case "incense": AutomationPanel.showIncense(this); break;
+            case "feeding": AutomationPanel.showRemoteFeed(this); break;
+            case "tasks": AutomationPanel.show(this); break;
+            case "running": AutomationPanel.showRunning(this); break;
+            case "research": ResearchSettings.show(this); break;
+            case "buddy": BuddyEmotionSettings.show(this); break;
+            case "catch": SmartCatchSettings.show(this); break;
+            case "sniper": ShundoSniper.show(this); break;
+            case "scanner": ShinyScanner.show(this); break;
+            case "feeds": FeedChooser.show(this); break;
+            case "hotspots": HotspotsDialog.showQuick(this, (lat, lon) -> true, (lat, lon) -> true); break;
+            case "events": dev.pgrazor.events.EventPanel.showSelector(this, Control.darkTheme()); break;
+            case "cooldown": Cooldown.show(this); break;
             case "teleport": QuickLocationDialogs.showTeleport(this, (lat, lon) -> true, (lat, lon) -> true); break;
             default:
         }

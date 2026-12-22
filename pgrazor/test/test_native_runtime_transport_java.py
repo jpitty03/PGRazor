@@ -74,7 +74,7 @@ def control_shell():
         elif name == 'shundoConfig':
             body = 'reads++;return "S1|7|123456789|0|1";'
         elif name == 'batteryConfig':
-            body = 'reads++;return "B3|1|0|1|0|1";'
+            body = 'reads++;return "B4|1|0|1|0|1|0";'
         elif name == 'shinyScanConfig':
             body = 'reads++;return "N3|5|1|700|2|8000|1|1|0|25,129";'
         elif name == 'transferKeepIvConfig':

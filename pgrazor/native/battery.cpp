@@ -1,4 +1,5 @@
 #include "battery.h"
+#include "dark_menu.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "runtime_bootstrap.h"
@@ -51,14 +52,14 @@ void event(const std::string &message){
  PgrRuntimeTransportString s[]={{"battery",7},{message.c_str(),uint32_t(message.size())}};tr->emit(19,nullptr,0,s,2);
 }
 
-struct Config {bool res=false,fps=false,quality=false,dark=false,world=false;};
-// "B3|r|f|q|d|w"; anything malformed or stale means everything off (the game's values come back).
+struct Config {bool res=false,fps=false,quality=false,dark=false,world=false,menu=false;};
+// "B4|r|f|q|d|w|m"; anything malformed or stale means everything off (the game's values come back).
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[32]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=12)return c;
- if(std::memcmp(s,"B3|",3))return c;
- for(int i=3;i<12;i+=2)if((s[i]!='0'&&s[i]!='1')||(i<11&&s[i+1]!='|'))return c;
- c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';c.world=s[11]=='1';return c;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=14)return c;
+ if(std::memcmp(s,"B4|",3))return c;
+ for(int i=3;i<14;i+=2)if((s[i]!='0'&&s[i]!='1')||(i<13&&s[i+1]!='|'))return c;
+ c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';c.world=s[11]=='1';c.menu=s[13]=='1';return c;
 }
 
 // ---- The game's own render steps, skipped while low quality is on ----------------------------------
@@ -322,9 +323,12 @@ void apply(const Config &c){
 void pgr_battery_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
+ const Config c=configured();
+ // Follows the game's screens, so it does not wait for the slow settings below.
+ pgr_dark_menu_set(c.menu);
+ if(const char *why=pgr_dark_menu_problem())event(std::string("Dark game menus unavailable: ")+why);
  const uint64_t now=clock_ms();
  if(now<next_apply)return;next_apply=now+kApplyEveryMs;
- const Config c=configured();
  if(!(c.res||c.fps||c.quality||c.dark||c.world)&&!held()&&!map_held()&&hidden.empty()&&!encounter)return;
  try{
   ensure_bound();
@@ -334,6 +338,7 @@ void pgr_battery_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  catch(...){faulted=true;skip.store(false);event("Battery usage stopped after an unexpected error");}
 }
 void pgr_battery_stop(uint64_t tid){
+ pgr_dark_menu_set(false);
  skip.store(false);
  if(!initialized||faulted||tid!=owner||tid!=uint64_t(gettid()))return;
  try{apply(Config{});}catch(...){}

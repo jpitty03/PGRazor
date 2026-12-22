@@ -627,6 +627,7 @@ public final class Pad {
         refreshJoystickVisibility();
         if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}
         else if(coveredSince==0)coveredSince=SystemClock.elapsedRealtime();
+        GameDim.see(Control.mapCovered(),Control.catchScreenVisible());
         float dim=GameDim.alpha(Control.mapCovered(),Control.catchScreenVisible(),SystemClock.elapsedRealtime());
         if(gameDim!=null&&dim!=gameDimShown){
             gameDimShown=dim;gameDim.setVisibility(View.VISIBLE);

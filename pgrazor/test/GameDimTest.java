@@ -21,6 +21,12 @@ public final class GameDimTest {
         check(GameDim.alpha(true, false, 3000) == 0.4f && GameDim.alpha(false, false, 3010) == 0, "the map is bright at once");
         GameDim.read(saved("0")); GameDim.alpha(true, false, 4000);
         check(GameDim.alpha(true, false, 9000) == 0, "off stays off");
+
+        GameDim.read(saved(null)); GameDim.see(true, false); check(!GameDim.dark() && !GameDim.darkNow(), "dark menus are off at first");
+        GameDim.setDark(true); GameDim.see(true, false); check(GameDim.darkNow(), "dark in a menu");
+        GameDim.see(true, true); check(!GameDim.darkNow(), "not on the catch screen");
+        GameDim.see(false, false); check(!GameDim.darkNow(), "not on the map");
+        out = new Properties(); GameDim.write(out); GameDim.setDark(false); GameDim.read(out); check(GameDim.dark(), "dark is saved");
         System.out.println("GameDim: values, steps, settle wait, catch screen and map pass");
     }
 }

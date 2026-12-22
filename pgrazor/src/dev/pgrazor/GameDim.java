@@ -3,8 +3,9 @@ package dev.pgrazor;
 import java.util.Properties;
 
 /**
- * "Dim game menus": a dark layer over the game's bright screens (bag, storage, profile, shop), under all
- * PGRazor buttons. The map and the catch screen stay as they are. Pure rules; {@link Pad} owns the view.
+ * The game's bright screens (bag, storage, profile, shop) at night. "Dim game menus" is a dark layer over them,
+ * under all PGRazor buttons; {@link Pad} owns the view. "Dark game menus" redraws their light backgrounds dark
+ * (native/dark_menu.h). The map and the catch screen stay as they are. Pure rules.
  */
 final class GameDim {
     private GameDim() {}
@@ -13,6 +14,13 @@ final class GameDim {
     static final long SETTLE_MS = 200;
     private static volatile int percent;
     private static long since;
+    private static volatile boolean dark, darkNow;
+
+    static boolean dark() { return dark; }
+    static void setDark(boolean on) { if (dark == on) return; dark = on; Control.saveSettings(); }
+    /** Tells the game's drawing step on each refresh whether a game menu is open. */
+    static void see(boolean covered, boolean catching) { darkNow = dark && covered && !catching; }
+    static boolean darkNow() { return darkNow; }
 
     /** How dark, 0 for off. */
     static int percent() { return percent; }
@@ -30,6 +38,7 @@ final class GameDim {
     static void read(Properties p) {
         int value; try { value = Integer.parseInt(p.getProperty("gameDim", "0")); } catch (NumberFormatException bad) { value = 0; }
         percent = clamp(value);
+        dark = Boolean.parseBoolean(p.getProperty("gameDark", "false"));
     }
-    static void write(Properties p) { p.setProperty("gameDim", String.valueOf(percent)); }
+    static void write(Properties p) { p.setProperty("gameDim", String.valueOf(percent)); p.setProperty("gameDark", String.valueOf(dark)); }
 }
