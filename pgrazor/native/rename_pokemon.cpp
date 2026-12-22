@@ -15,7 +15,8 @@
 #include <unistd.h>
 // Java (RenamePokemon) decides the names and the pace. This side does one command at a time: it checks that
 // the Pokemon still has the old name, asks the game's own bag to rename it, and reports the result only after
-// the bag shows the new name. It never retries.
+// the bag shows the new name. It never retries. Storage clean-up (CleanupPokemon) uses the same slot to put a tag
+// on Pokemon or to take it off.
 namespace {
 using namespace pgr_shared_meta;
 using pgr_rename::Command;
@@ -72,7 +73,7 @@ Root bag(){Root b=resolve("Niantic.Holoholo","IPokemonBag");require(bool(b),"Pok
 Root find(Root &storage,uint64_t id){void *a[]={&id};Root p(call(storage.get(),"GetPokemon",1,a));if(p)require(klass(p.get())==cls("Holoholo.Rpc","PokemonProto"),"Pokemon identity");return p;}
 std::string nickname(Root &p){return string(field<void*>(p.get(),"nickname_","System.String"));}
 
-struct Work {Command cmd;Root promise;uint64_t since=0;size_t next=0;std::string rows;bool confirming=false,busy=false;} work;
+struct Work {Command cmd;Root promise;uint64_t since=0;size_t next=0;std::string rows;bool confirming=false,busy=false;Root tag;uint64_t tag_id=0;std::vector<uint64_t> changed;int step=0;} work;
 uint64_t last_token=0,last_number=0;
 
 void emit(const std::string &json){
@@ -137,6 +138,98 @@ void ranks(){
  }
  const std::string json=head()+",\"result\":\"ranks\",\"ranks\":{"+work.rows+"}}";work=Work{};emit(json);
 }
+// ---- tags: the game's own tag service, one request for up to kMaxRanks Pokemon
+constexpr const char *kChanges="System.Collections.Generic.List<Niantic.Holoholo.Tagging.PokemonTagChanges>",*kTags="System.Collections.Generic.List<Holoholo.Rpc.PokemonTagProto>";
+Root tag_service(){Root s=resolve("Niantic.Holoholo.Tagging","ITaggingRpcService");require(bool(s),"The game's tags are not ready. Open Pokemon storage once");return s;}
+template<class T>T unbox(void *o){require(o,"empty tag answer");return *static_cast<T*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(o));}
+bool finished(Root &promise,const char *failed,const char *late){
+ require(!field<bool>(promise.get(),"errorCalled","System.Boolean"),failed);
+ if(field<bool>(promise.get(),"completeCalled","System.Boolean"))return true;
+ require(clock_ms()<work.since+kAnswerMs,late);return false;
+}
+Root find_tag(Root &service,const std::string &name){
+ const int n=unbox<int>(call(service.get(),"get_NumberOfTags"));require(n>=0&&n<=1000,"tag count");
+ for(int i=0;i<n;i++){
+  void *a[]={&i};Root row(call(service.get(),"GetCachedTagToPokemonBindingForIndex",1,a));if(!row)continue;
+  Root tag(field<void*>(row.get(),"TagProto","Holoholo.Rpc.PokemonTagProto"));
+  if(tag&&string(field<void*>(tag.get(),"Name","System.String"))==name)return tag;
+ }
+ return {};
+}
+bool has_tag(Root &p,uint64_t tag){
+ Root list(field<void*>(p.get(),"pokemonTagIds_","Niantic.Protobuf.Collections.RepeatedField<System.UInt64>"));if(!list)return false;
+ const int n=field<int>(list.get(),"count","System.Int32");require(n>=0&&n<=256,"tags of a Pokemon");if(!n)return false;
+ void *slots=field<void*>(list.get(),"array","System.UInt64[]");require(slots&&fn<size_t(*)(void*)>(exp("array_length"))(slots)>=size_t(n),"tag list of a Pokemon");
+ for(int i=0;i<n;i++){uint64_t v;memcpy(&v,static_cast<char*>(slots)+0x20+size_t(i)*8,8);if(v==tag)return true;}
+ return false;
+}
+Root instance(void *k){Root v(fn<void*(*)(void*)>(boot.runtime.object_new)(k));require(bool(v),"tag request");call(v.get(),".ctor");return v;}
+Root list_of(void *type,const char *name){require(typename_of(type)==name,"tag list type");return instance(fn<void*(*)(void*)>(boot.meta.class_from_type)(type));}
+void put_reference(void *o,const char *name,const char *type,void *value){
+ void *f=field_of(o,name);require(typename_of(type_of(f))==type,name);fn<void(*)(void*,void*,void*)>(exp("field_set_value_object"))(o,f,value);
+}
+int tag_color(const char *want){
+ void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(cls("Holoholo.Rpc","PokemonTagColor"),want);require(f,"tag color");
+ int v=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&v);return v;
+}
+void done_tagging(){
+ const std::string json=head()+",\"result\":\"done\",\"changed\":"+std::to_string(work.changed.size())+"}";work=Work{};emit(json);
+}
+void send_tags(Root &service){
+ Root storage=bag();void *set=method(klass(service.get()),"SetPokemonTags",1);
+ require(typename_of(fn<void*(*)(void*)>(boot.meta.method_get_return_type)(set))=="Niantic.Promises.IPromise<System.Boolean>","tag answer type");
+ Root changes=list_of(fn<void*(*)(void*,unsigned)>(boot.meta.method_get_param)(set,0),kChanges);
+ for(uint64_t id:work.cmd.ids){
+  Root p=find(storage,id);
+  if(!p||field<bool>(p.get(),"isEgg_","System.Boolean")||has_tag(p,work.tag_id)==work.cmd.add)continue;
+  // The player may have made it a favorite since the list was made.
+  if(work.cmd.add&&field<bool>(p.get(),"favorite_","System.Boolean"))continue;
+  Root change=instance(cls("Niantic.Holoholo.Tagging","PokemonTagChanges"));put_reference(change.get(),"PokemonProto","Holoholo.Rpc.PokemonProto",p.get());
+  for(bool add:{true,false}){
+   const char *name=add?"TagsToAdd":"TagsToRemove";Root list=list_of(type_of(field_of(change.get(),name)),kTags);
+   if(add==work.cmd.add){void *a[]={work.tag.get()};call(list.get(),"Add",1,a);}
+   put_reference(change.get(),name,kTags,list.get());
+  }
+  void *a[]={change.get()};call(changes.get(),"Add",1,a);work.changed.push_back(id);
+ }
+ if(work.changed.empty()){done_tagging();return;}
+ void *args[]={changes.get()};work.promise=Root(invoke(set,service.get(),args));work.since=clock_ms();work.step=3;
+ require(bool(work.promise),"The tags were sent without an answer. Look at the tag in storage");
+}
+void tags(){
+ Root service=tag_service();
+ switch(work.step){
+  case 0:{
+   require(unbox<bool>(call(service.get(),"get_TagFeatureIsAvailable")),"Tags are not available on this account yet");
+   Root ready(call(service.get(),"WaitForTagCacheInitialized"));
+   require(ready&&field<bool>(ready.get(),"completeCalled","System.Boolean")&&!field<bool>(ready.get(),"errorCalled","System.Boolean"),"The game's tags are not ready. Open Pokemon storage once");
+   work.tag=find_tag(service,work.cmd.to);
+   if(!work.tag){
+    if(!work.cmd.add){done_tagging();return;}
+    require(unbox<int>(call(service.get(),"get_NumberOfTags"))<unbox<int>(call(service.get(),"get_MaximumNumberOfTags")),"You have no free tag. Delete one in storage first");
+    Root name(new_string(work.cmd.to));int color=tag_color("Orange");void *a[]={name.get(),&color};
+    work.promise=Root(call(service.get(),"AddTag",2,a));require(bool(work.promise),"The game did not make the tag");work.since=clock_ms();work.step=1;return;
+   }
+   work.step=2;return;
+  }
+  case 1:  // the new tag
+   if(work.promise){if(!finished(work.promise,"The game refused the new tag","No answer to the new tag"))return;work.promise.reset();work.since=clock_ms();}
+   work.tag=find_tag(service,work.cmd.to);
+   if(work.tag)work.step=2;else require(clock_ms()<work.since+kConfirmMs,"The new tag does not show in the game");
+   return;
+  case 2:
+   work.tag_id=field<uint64_t>(work.tag.get(),"Id","System.UInt64");require(work.tag_id,"tag id");send_tags(service);return;
+  case 3:
+   if(!finished(work.promise,"The game could not change the tags","No answer to the tags. Look at the tag in storage"))return;
+   require(field<bool>(work.promise.get(),"completedValue","System.Boolean"),"The game refused the tags");
+   work.promise.reset();work.since=clock_ms();work.step=4;return;
+  default:{
+   Root storage=bag();bool all=true;
+   for(uint64_t id:work.changed){Root p=find(storage,id);if(p&&has_tag(p,work.tag_id)!=work.cmd.add){all=false;break;}}
+   if(all)done_tagging();else require(clock_ms()<work.since+kConfirmMs,"Storage does not show the tags. Look at the tag in storage");
+  }
+ }
+}
 bool command(Command &cmd){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return false;
  PgrRuntimeTransportSample a{};char text[1200]{};uint32_t len=0;int live=0,ready=0;
@@ -158,6 +251,6 @@ void pgr_rename_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    if(cmd.kind=='N')start();
    return;
   }
-  if(work.cmd.kind=='N')poll();else ranks();
+  if(work.cmd.kind=='N')poll();else if(work.cmd.kind=='T')tags();else ranks();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Rename stopped after an unexpected error");}
 }

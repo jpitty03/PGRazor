@@ -35,7 +35,10 @@ public final class RenamePokemon {
         long since(long now) { return this == DAY ? now - 86400000L : this == WEEK ? now - 7 * 86400000L : 0; }
     }
 
-    private static long nextToken = System.currentTimeMillis();
+    private static final java.util.concurrent.atomic.AtomicLong NEXT_TOKEN = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+    /** A new number for a command on slot 32, also for {@link CleanupPokemon}. */
+    static long token() { return NEXT_TOKEN.incrementAndGet(); }
+    private static final String OTHER_BUSY = "Storage clean-up is working. Wait for it, or stop it first.";
     private static Phase phase = Phase.IDLE;
     private static String status = "";
     private static String template = RenamePlan.TEMPLATES[0], tagName = "";
@@ -50,8 +53,12 @@ public final class RenamePokemon {
     private static File file;
     private static RenameLog log;
 
-    /** Polled by the transport daemon (slot 32): one rename or rank command, else empty. */
+    /** Polled by the transport daemon (slot 32): one rename, rank or clean-up tag command, else empty. */
     public static String renameConfig() {
+        String own = command();
+        return own.isEmpty() ? CleanupPokemon.config() : own;
+    }
+    private static String command() {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             if (phase == Phase.RANKING) {
@@ -69,10 +76,12 @@ public final class RenamePokemon {
 
     /** Account change or restart: nothing of the old account may be renamed. */
     public static void reset() {
+        CleanupPokemon.reset();
         synchronized (LOCK) { idle(""); run = null; file = null; log = null; ranks.clear(); tagName = ""; }
     }
 
     public static void publish(String detail) {
+        CleanupPokemon.publish(detail);
         try {
             JSONObject event = new JSONObject(detail);
             long token = event.getLong("token"); int number = event.getInt("number"); String result = event.getString("result");
@@ -107,9 +116,10 @@ public final class RenamePokemon {
 
     static void preview(Context context) {
         String wrong = RenamePlan.problem(template());
-        final String tag; final Scope where; final boolean keep;
+        final String tag; final Scope where; final boolean keep; boolean other = CleanupPokemon.busy();
         synchronized (LOCK) {
             if (busy()) return;
+            if (other) { idle(OTHER_BUSY); return; }
             if (wrong == null && scope == Scope.TAG && tagName.isEmpty()) wrong = "Enter a tag name, or choose other Pokémon.";
             if (wrong != null) { idle(wrong); return; }
             log(context); tag = tagName; where = scope; keep = keepOwn;
@@ -136,7 +146,7 @@ public final class RenamePokemon {
             chosen = RenamePlan.scope(bag, id, where.since(System.currentTimeMillis()), keep, log.names());
             ranks.clear();
             if (RenamePlan.needsRanks(template) && !chosen.isEmpty()) {
-                phase = Phase.RANKING; ranksToken = ++nextToken; ranksPart = 0; ranksAt = System.currentTimeMillis();
+                phase = Phase.RANKING; ranksToken = token(); ranksPart = 0; ranksAt = System.currentTimeMillis();
                 status = "Reading PvP ranks: 0 of " + chosen.size();
             } else ready();
         }
@@ -170,14 +180,16 @@ public final class RenamePokemon {
     }
 
     static void start(Context context) {
+        if (CleanupPokemon.busy()) return;
         synchronized (LOCK) { if (phase == Phase.READY) begin(context, plan, false); }
     }
     static void undo(Context context) {
+        if (CleanupPokemon.busy()) { synchronized (LOCK) { status = OTHER_BUSY; } return; }
         synchronized (LOCK) { if (!busy() && log(context).size() > 0) begin(context, log.undo(), true); }
     }
     private static void begin(Context context, List<RenamePlan.Item> items, boolean back) {
         log(context);
-        run = new RenameRun(++nextToken, items, item -> { log.add(item); save(); });
+        run = new RenameRun(token(), items, item -> { log.add(item); save(); });
         undoing = back; phase = Phase.RUNNING; plan = Collections.emptyList();
     }
     static void stop() {

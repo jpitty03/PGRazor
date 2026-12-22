@@ -199,6 +199,10 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Mass Evolve", "Evolves everything you have candy for.");
         put(DESCRIPTIONS, "Rename Pokémon", "Puts IVs, level or PvP ranks in Pokémon names, with a preview and undo.");
         put(DESCRIPTIONS, "Keep names I gave", "Skips Pokémon with a nickname that is not from here.");
+        put(DESCRIPTIONS, "Storage clean-up", "Finds spare Pokémon with weak IVs and tags them, so you can check and transfer them.");
+        put(DESCRIPTIONS, "Keep the best", "The best IVs of each species and form stay.");
+        put(DESCRIPTIONS, "IV at most", "Pokémon with better IVs stay.");
+        put(DESCRIPTIONS, "Keep PvP ranks", "The best Great or Ultra League IV rank, evolutions included.");
         put(DESCRIPTIONS, "Export owned Pokemon", "Saves your Pokémon list to a file for PvPoke or a sheet.");
         put(DESCRIPTIONS, "Autopilot button", "Lets Autopilot run. Turning Autopilot on from the map turns this on too.");
         put(DESCRIPTIONS, "Autopilot status", "Shows Autopilot and a Stop button in the live card on the map.");
@@ -366,6 +370,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Export / import settings", "backup restore settings");
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Rename Pokémon", "nickname name iv tag label rank template");
+        put(SYNONYMS, "Storage clean-up", "cleanup duplicates spare transfer weak iv full storage box tag review delete");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
         put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species background");

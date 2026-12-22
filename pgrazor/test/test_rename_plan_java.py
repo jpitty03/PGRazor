@@ -1,4 +1,4 @@
-"""Run the rename plan, run and undo list against Android's org.json implementation, offline.
+"""Run the rename and storage clean-up plans, runs and undo list against Android's org.json implementation, offline.
 
 Uses the installed SDK sources; only Android annotation imports/annotations are
 removed in a temporary copy so the same JSON implementation runs on the JVM.
@@ -32,14 +32,15 @@ class RenamePlanJavaTests(unittest.TestCase):
                 target = work / original.name
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
-            sources += [*(ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ('PokemonDump', 'RenamePlan', 'RenameRun', 'RenameLog')), ROOT / 'test/RenamePlanTest.java']
+            sources += [*(ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ('PokemonDump', 'RenamePlan', 'RenameRun', 'RenameLog', 'CleanupPlan', 'CleanupRun', 'PokemonCategories')), ROOT / 'test/RenamePlanTest.java', ROOT / 'test/CleanupPlanTest.java']
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.RenamePlanTest'],
-                                    capture_output=True, text=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            self.assertIn('RenamePlan tests passed', result.stdout)
+            for name in ('RenamePlan', 'CleanupPlan'):
+                result = subprocess.run([str(runtime), '-cp', str(work), f'dev.pgrazor.{name}Test'],
+                                        capture_output=True, text=True, timeout=30)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(name + ' tests passed', result.stdout)
 
 
 if __name__ == '__main__':

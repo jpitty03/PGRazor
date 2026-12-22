@@ -90,6 +90,12 @@ final class FeatureIcons {
         rows("clock", "Put old names back");
         rows("shield", "Keep names I gave");
         rows("ball", "Pokémon", "Tagged Pokémon");
+        rows("box", "Storage clean-up");
+        rows("shield", "Keep PvP ranks");
+        rows("sparkle", "Keep the best");
+        rows("sliders", "IV at most");
+        rows("clock", "Take the tag off");
+        rows("clipboard", "Copy search text");
         rows("box", "Bulk transfer any Pokémon", "Reserve per berry", "Healing items");
         rows("save", "Export owned Pokemon", "Export / import settings");
         rows("calendar", "Keep event Pokemon", "Halloween 2026", "Go Wild November 2026");
@@ -171,6 +177,7 @@ final class FeatureIcons {
         dialogs("shield", Hue.KEEP, "Custom keep list", "Keep");
         dialogs("evolve", Hue.KEEP, "Batch evolution", "Mass Evolve", "Selected species");
         dialogs("clipboard", Hue.KEEP, "Rename Pokémon", "Name", "Your own template", "Pokémon to rename", "Put back");
+        dialogs("box", Hue.KEEP, "Storage clean-up", "Keep the best", "IV at most", "Keep PvP ranks", "Tag", "Take the tag off?");
         dialogs("raid", Hue.BATTLE, "Auto-Raid", "Travel to raids");
         dialogs("flag", Hue.BATTLE, "Auto Rocket");
         dialogs("max", Hue.BATTLE, "Auto Max", "Max Battles");

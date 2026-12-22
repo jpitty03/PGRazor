@@ -819,6 +819,7 @@ final class SettingsPanel {
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         launch(tools, "Rename Pokémon", () -> RenameDialog.show(activity));
+        launch(tools, "Storage clean-up", () -> CleanupDialog.show(activity));
         launch(tools, "Export owned Pokémon", () -> PokemonDumpSettings.request(activity));
         bulkTransferSwitch = switchRow(tools, "Bulk transfer any Pokémon"); bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         bulkTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.bulkTransferSpecials())return; Control.setBulkTransferSpecials(checked); host.refresh(); });
@@ -1057,6 +1058,7 @@ final class SettingsPanel {
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         launch(tasks, "Rename Pokémon", () -> RenameDialog.show(activity));
+        launch(tasks, "Storage clean-up", () -> CleanupDialog.show(activity));
         LinearLayout reports = group(page, "Reports");
         launch(reports, "Task history", () -> TaskHistoryDialog.show(activity));
         taskAlerts = switchRow(reports, "Alert when a task ends"); taskAlerts.setChecked(TaskAlerts.on());

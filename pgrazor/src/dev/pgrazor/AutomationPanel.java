@@ -77,6 +77,8 @@ public final class AutomationPanel {
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
         task(ui, group, holder, recolor, "auto-rename.png", false, "Rename Pokémon", "Puts IVs or PvP ranks in Pokémon names",
             RenamePokemon.running(), () -> RenameDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-cleanup.png", false, "Storage clean-up", "Tags spare Pokémon with weak IVs, so you can transfer them",
+            CleanupPokemon.running(), () -> CleanupDialog.show(activity));
         flush(ui, body, group);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)

@@ -6,13 +6,15 @@
 // The rename commands of transport string slot 32 (RenamePokemon.java):
 //   "N|token|number|id|old|new"  rename one Pokemon; old and new are hex UTF-8, empty = no nickname
 //   "R|token|number|id,id,..."   PvP ranks of up to kMaxRanks Pokemon
+//   "T|token|number|id,id,...|tag|1"  put the tag (hex UTF-8 name) on up to kMaxRanks Pokemon; 0 takes it off
 namespace pgr_rename {
 constexpr size_t kMaxRanks = 40, kMaxNameBytes = 128;
 struct Command {
   char kind = 0;
   uint64_t token = 0, number = 0;
   std::vector<uint64_t> ids;
-  std::string from, to;
+  std::string from, to;  // T: to is the tag name
+  bool add = false;
 };
 
 inline bool digits(const std::string &s, uint64_t &out) {
@@ -47,13 +49,17 @@ inline bool parse(const char *text, size_t length, Command &out) {
   const auto part = split(std::string(text, length), '|');
   if (part.size() < 4 || part[0].size() != 1 || !digits(part[1], out.token) || !out.token || !digits(part[2], out.number)) return false;
   const char kind = part[0][0];
-  if (!(kind == 'N' && part.size() == 6) && !(kind == 'R' && part.size() == 4)) return false;
+  if (!(kind == 'N' && part.size() == 6) && !(kind == 'R' && part.size() == 4) && !(kind == 'T' && part.size() == 6)) return false;
   for (const auto &one : split(part[3], ',')) {
     uint64_t id = 0;
     if (!digits(one, id) || !id || out.ids.size() >= kMaxRanks) return false;
     out.ids.push_back(id);
   }
   if (kind == 'N' && (out.ids.size() != 1 || !unhex(part[4], out.from) || !unhex(part[5], out.to) || out.from == out.to)) return false;
+  if (kind == 'T') {
+    if (!unhex(part[4], out.to) || out.to.empty() || (part[5] != "0" && part[5] != "1")) return false;
+    out.add = part[5] == "1";
+  }
   out.kind = kind;
   return true;
 }

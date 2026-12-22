@@ -128,7 +128,7 @@ final class RenamePlan {
         Object id = detail(e, "id");
         return id instanceof String && ((String) id).matches("[1-9][0-9]{0,19}") ? (String) id : null;
     }
-    private static Object detail(PokemonDump.Entry e, String key) { return e.details[PokemonDump.DETAIL_FIELDS.indexOf(key)]; }
+    static Object detail(PokemonDump.Entry e, String key) { return e.details[PokemonDump.DETAIL_FIELDS.indexOf(key)]; }
 
     static String hex(String text) {
         StringBuilder out = new StringBuilder();

@@ -78,6 +78,7 @@ final class PreviewGame implements Runnable {
                 RenamePokemon.publish(out.put("result", "ranks").put("ranks", ranks).toString());
                 return;
             }
+            if ("T".equals(c[0])) { tag(c, out); return; }
             JSONObject pokemon = null; JSONArray rows = storage.getJSONArray("pokemon");
             for (int i = 0; i < rows.length(); i++) if (c[3].equals(rows.getJSONObject(i).optString("id"))) pokemon = rows.getJSONObject(i);
             String from = text(c[4]), to = text(c[5]), result = "done", message = "";
@@ -87,6 +88,26 @@ final class PreviewGame implements Runnable {
             else { pokemon.put("nickname", to); save(); }
             RenamePokemon.publish(out.put("result", result).put("message", message).toString());
         } catch (JSONException | IOException e) { throw new IllegalStateException(e); }
+    }
+    /** Same answers as the native side: the tag is made when it is missing, and "changed" counts the Pokémon that changed. */
+    private void tag(String[] c, JSONObject out) throws JSONException, IOException {
+        String name = text(c[4]), id = null; JSONArray tags = storage.optJSONArray("tags"), rows = storage.getJSONArray("pokemon");
+        if (storage.has("refuseTag")) { RenamePokemon.publish(out.put("result", "error").put("message", storage.getString("refuseTag")).toString()); return; }
+        if (tags == null) storage.put("tags", tags = new JSONArray());
+        for (int i = 0; i < tags.length(); i++) if (name.equals(tags.getJSONObject(i).getString("name"))) id = tags.getJSONObject(i).getString("id");
+        if (id == null) { id = "900"; tags.put(new JSONObject().put("id", id).put("name", name)); }
+        java.util.List<String> wanted = java.util.Arrays.asList(c[3].split(",")); int changed = 0;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject p = rows.getJSONObject(i);
+            if (!wanted.contains(p.optString("id"))) continue;
+            JSONArray old = p.getJSONArray("tags"), now = new JSONArray(); boolean had = false;
+            for (int k = 0; k < old.length(); k++) if (id.equals(old.getString(k))) had = true; else now.put(old.getString(k));
+            if (had == "1".equals(c[5])) continue;
+            if (!had) now.put(id);
+            p.put("tags", now); changed++;
+        }
+        save();
+        RenamePokemon.publish(out.put("result", "done").put("changed", changed).toString());
     }
     private void save() throws IOException {
         AtomicFile atomic = new AtomicFile(file); FileOutputStream out = atomic.startWrite();
