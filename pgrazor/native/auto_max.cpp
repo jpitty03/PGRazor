@@ -230,6 +230,7 @@ struct Session {
  int station_attempts=0;std::vector<uint64_t> station_tried;  // Pokémon ids already offered this battle
  bool collecting=false;  // the target is a Power Spot visited only to collect its Max Particles
  bool mp_done=false;     // the daily Max Particle limit or the MP capacity was reached this session
+ int mp_visits=0;int64_t mp_idle_ms=0;  // a collect-only session: Power Spots visited, and since when none is left
  std::string last_mp_seen;
  bool resolve_described=false;
  int64_t station_answer_ms=0;
@@ -404,6 +405,20 @@ int lobby_players(void *lobby_gui,int64_t *join_end){
  return read<int32_t>(players,field_info(klass(players),"count"));
 }
 
+bool vgp_mp_totals(MpTotals *out);
+// A collect-only session ends here: today's limit or the capacity is reached, or no Power Spot is left.
+// "stopped" when it could not collect anything, so the caller does not count it as done.
+bool collect_only_over(bool idle,int64_t now){
+ MpTotals t;const bool known=vgp_mp_totals(&t);
+ if(known&&!t.room()){finish("done",(t.daily_done()?"Today's limit reached (":"Max Particles full (")+std::to_string(t.total)+" of "+std::to_string(t.capacity)+")");return true;}
+ if(session.mp_done){finish("done","No room for more Max Particles");return true;}
+ if(!idle){session.mp_idle_ms=0;return false;}
+ if(!session.mp_idle_ms){session.mp_idle_ms=now;status("waiting","Looking for Power Spots with Max Particles");return false;}
+ if(now-session.mp_idle_ms<kCollectIdleMs)return false;
+ if(session.mp_visits)finish("done","Visited "+std::to_string(session.mp_visits)+(session.mp_visits==1?" Power Spot":" Power Spots")+(known?"; have "+std::to_string(t.total)+", today "+std::to_string(t.today)+" of "+std::to_string(t.limit):""));
+ else finish("stopped","No Power Spots with Max Particles nearby");
+ return true;
+}
 // --- Stages ---------------------------------------------------------------------------------
 std::string travel_extra(double lat,double lon){
  char buf[96];std::snprintf(buf,sizeof(buf),",\"travel\":%llu,\"latitude\":%.7f,\"longitude\":%.7f",(unsigned long long)session.travel_seq,lat,lon);return buf;
@@ -426,6 +441,7 @@ void step_scan(const Permission &p,int64_t now){
   const std::string seen=std::to_string(spots)+" Power Spots, "+std::to_string(mp.size())+" with Max Particles"+(mp_pick<0&&!mp.empty()?" (all visited recently or out of range)":"");
   if(seen!=session.last_mp_seen){session.last_mp_seen=seen;diag("scan",seen);}
  }
+ if(session.command.collect_only()&&collect_only_over(mp_pick<0,now))return;
  if(mp_pick>=0){
   const MpSpot &m=mp[size_t(mp_pick)];const double dm=distance_m(p.lat,p.lon,m.lat,m.lon);
   if(pick<0||dm<distance_m(p.lat,p.lon,found[size_t(pick)].lat,found[size_t(pick)].lon)){
@@ -438,6 +454,7 @@ void step_scan(const Permission &p,int64_t now){
    enter(Stage::Travel,now);return;
   }
  }
+ if(session.command.collect_only())return;
  if(pick<0){
   if(session.command.radius_m>0&&session.has_anchor&&!session.returned_to_anchor&&
      distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
@@ -544,12 +561,12 @@ void step_station(const Permission &p,int64_t now){
  if(session.collecting){
   // The Max Particles land as the screen opens; give them a moment, note the totals, close.
   if(now-session.stage_ms<kCollectSettleMs)return;
-  mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;
+  mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;++session.mp_visits;
   try{
    const MpTotals t=mp_totals(gui.get());
    diag("max-particles","collected; "+t.text());
    if(t.daily_done()||t.full()){
-    session.mp_done=true;status("collecting",t.daily_done()?"Daily Max Particle limit reached; battling only":"Max Particles full; battling only");
+    session.mp_done=true;status("collecting",t.daily_done()?"Daily Max Particle limit reached":"Max Particles full");
    }
   }catch(const Failure &f){diag("max-particles",std::string("totals unavailable: ")+f.where);}
   call(gui.get(),"ReturnToMap");begin_leave(now,"Collected Max Particles",false);return;
@@ -1027,7 +1044,7 @@ bool pgr_auto_max_tick(uint64_t tid,const PgrSharedMetadataOutput*){
   if(vgp_mp.stage==VgpMpStage::Request)return false;  // a VGP+ Power Spot request is answered first
   session=Session{};session.active=true;session.command=p.command;enter(Stage::Scan,now);
   session.has_anchor=true;session.anchor_lat=p.lat;session.anchor_lon=p.lon;
-  status("scanning","Looking for Max Battles");
+  status("scanning",session.command.collect_only()?"Looking for Power Spots":"Looking for Max Battles");
  }
  if(p.empty||!p.valid||p.command.token!=session.command.token){finish("stopped","Stopped");return false;}
  if(!p.foreground){finish("stopped","Stopped: the game left the foreground");return false;}

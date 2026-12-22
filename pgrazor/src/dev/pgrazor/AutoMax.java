@@ -25,6 +25,7 @@ public final class AutoMax {
     private static boolean running,stopping;
     private static String message="Not running";
     private static int completed;
+    private static boolean finished;  // the last session ended with "done"
     public static AutoMaxPreferences preferences(){synchronized(LOCK){return preferences.copy();}}
     public static void configure(AutoMaxPreferences value){
         AutoMaxPreferences copy=value.copy();copy.validate();
@@ -36,18 +37,28 @@ public final class AutoMax {
     public static boolean running(){synchronized(LOCK){return running||stopping;}}
     /** VGP+ stays off for a teleporting session; a walking one lets the native controller run it between Power Spots. */
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
-    public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxBattles+" battles");}}
+    public static String status(){synchronized(LOCK){return message+(session==null||session.tierMask==0?"":" · "+completed+"/"+session.maxBattles+" battles");}}
     public static void start(AutoMaxPreferences value){start(value,true);}
     /** save=false: a multi-account run uses its own settings without writing them into this account's. */
-    static void start(AutoMaxPreferences value,boolean save){
+    static void start(AutoMaxPreferences value,boolean save){start(value,save,false);}
+    /** The "Max Particles" daily: visits nearby Power Spots to collect, and never battles. Travels like Auto Max. */
+    static void startCollecting(){
+        AutoMaxPreferences p=preferences();
+        p.tierMask=0;p.bosses="";p.maxBattles=1;p.minPlayers=1;p.station=false;p.collect=true;
+        if(p.maxDistanceKm==0||p.maxDistanceKm>2)p.maxDistanceKm=2;
+        start(p,false,true);
+    }
+    /** True when the last session reached its goal, not when it was stopped or failed. */
+    static boolean finished(){synchronized(LOCK){return finished;}}
+    private static void start(AutoMaxPreferences value,boolean save,boolean forDailies){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
-        if(MultiAccount.blocks(MultiAccount.Kind.MAX)||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
+        if(MultiAccount.blocks(forDailies?MultiAccount.Kind.DAILIES:MultiAccount.Kind.MAX)||(!forDailies&&EzDailies.running())||AutoRaid.running()||AutoRocket.running()||AutoGym.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active()||GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting Auto Max.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
-        AutoMaxPreferences copy=value.copy();copy.validate();
+        AutoMaxPreferences copy=value.copy();if(!forDailies)copy.validate();
         if(save)configure(copy);
-        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Max Battles";}
+        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=finished=false;message=forDailies?"Looking for Power Spots":"Looking for Max Battles";}
         Control.event("auto-max-session","Started; "+AutoMaxPreferences.tierSummary(value.tierMask)+(value.bosses.isEmpty()?"":"; bosses "+value.bosses)
             +"; min trainers "+value.minPlayers+(value.station?"; stationing":"")+(value.collect?"; collecting Max Particles":""));
     }
@@ -89,7 +100,7 @@ public final class AutoMax {
                 }
                 message=event.optString("message",message);
                 completed=Math.min(session.maxBattles,Math.max(completed,event.optInt("completed",completed)));
-                if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){stopMovement();running=stopping=false;return;}
+                if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){finished="done".equals(phase);stopMovement();running=stopping=false;return;}
                 // Never keep walking once a Power Spot is opened, whatever the travel state.
                 if("opening".equals(phase)||"joining".equals(phase)||"lobby".equals(phase)||"battle".equals(phase)||"catching".equals(phase)){
                     // Our own stop changes the route generation; record it so tick() doesn't read it as manual movement.

@@ -22,18 +22,18 @@ public final class EzDailies {
     public enum Step {
         BOX("Free Shop box", 1), GIFTS("Send & open gifts", 0), BUDDY("Buddy hearts", 2), MEGA("Free Mega Evolution", 3),
         RAID("Free Raid Pass", 4), STAMP("Research stamp", 5), ROUTE("Daily Route", 0), LEADER("Team Leader training", 6),
-        INCENSE("Daily Incense walk", 7);
+        INCENSE("Daily Incense walk", 7), PARTICLES("Max Particles", 0);
         public final String label; final int nativeStep;
         Step(String label, int nativeStep) { this.label = label; this.nativeStep = nativeStep; }
         int bit() { return 1 << ordinal(); }
     }
     public static final int ALL = (1 << Step.values().length) - 1;
     /** The order the steps run and are listed in (bits stay by declaration, so saved choices keep their meaning). */
-    public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.STAMP, Step.LEADER, Step.ROUTE, Step.INCENSE};
+    public static final Step[] ORDER = {Step.BOX, Step.GIFTS, Step.BUDDY, Step.MEGA, Step.RAID, Step.PARTICLES, Step.STAMP, Step.LEADER, Step.ROUTE, Step.INCENSE};
     /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb; 16 cycles through the tagged buddies. */
     private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16;
     public static final String DEFAULT_BUDDY_TAG = "buddy";
-    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
+    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L, PARTICLES_LIMIT_MS = 30 * 60000L;
 
     private static final Object LOCK = new Object();
     private static int steps = ALL;
@@ -185,6 +185,7 @@ public final class EzDailies {
         // Outside LOCK: these take their own locks.
         if (step == Step.GIFTS) GiftBatchSettings.stop();
         if (step == Step.INCENSE && OneShotAutomation.incenseRunning()) OneShotAutomation.stopIncense();
+        if (step == Step.PARTICLES) AutoMax.stop();
         if (step == Step.ROUTE) { Control.setGameRoutesPlanning(false); if (Control.gameRoutesRunning()) Control.stopGameRoutes(); }
     }
 
@@ -310,6 +311,28 @@ public final class EzDailies {
         if (step == Step.GIFTS) tickGifts(begin);
         else if (step == Step.ROUTE) tickRoute(begin);
         else if (step == Step.INCENSE) tickIncense(begin);
+        else if (step == Step.PARTICLES) tickParticles(begin);
+    }
+
+    /** Auto Max without battles: it visits the nearby Power Spots until today's limit or none is left. */
+    private static void tickParticles(boolean begin) {
+        if (begin) {
+            try { AutoMax.startCollecting(); }
+            catch (IllegalStateException | IllegalArgumentException refused) {
+                synchronized (LOCK) { if (current(Step.PARTICLES)) finishStep(Step.PARTICLES, "Skipped: " + refused.getMessage(), false); }
+                return;
+            }
+            synchronized (LOCK) { if (current(Step.PARTICLES)) { started = true; since = SystemClock.elapsedRealtime(); } }
+            return;
+        }
+        boolean collecting = AutoMax.running(), done = AutoMax.finished(), late = false;
+        String status = AutoMax.status();
+        synchronized (LOCK) {
+            if (!current(Step.PARTICLES)) return;
+            if (!collecting) finishStep(Step.PARTICLES, done || status.startsWith("Stopp") ? status : (status.startsWith("No ") ? "Skipped: " : "Error: ") + status, done);
+            else { message = Step.PARTICLES.label + ": " + status; late = SystemClock.elapsedRealtime() - since > PARTICLES_LIMIT_MS; }
+        }
+        if (late) AutoMax.stop();
     }
 
     /** The walk after the native side started the incense: the 10.5 km/h straight line, as long as the incense. */

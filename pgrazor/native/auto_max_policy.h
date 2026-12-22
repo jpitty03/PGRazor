@@ -24,6 +24,7 @@ constexpr int kTierMaskAll = (1 << TIER_COUNT) - 1;
 // "X2|token|running|tierMask|maxBattles|minPlayers|walk|station|collect|cooldownMs|radiusM|bosses"
 //  station: 1 offers a Pokémon to the Power Spot after a win when the game asks, 0 skips that.
 //  collect: 1 also visits nearby Power Spots that show Max Particles, to collect them.
+//  tierMask: 0 fights nothing and only collects Max Particles; needs collect 1.
 //  bosses: comma-separated National Dex numbers, empty for any boss.
 struct Command {
     uint64_t token = 0;
@@ -37,6 +38,7 @@ struct Command {
     int64_t cooldown_ms = 0;
     int64_t radius_m = 0;
     std::set<int> bosses;
+    bool collect_only() const { return tier_mask == 0; }
 };
 
 inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
@@ -78,7 +80,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
         ++field;
         start = i + 1;
     }
-    if (field != 10 || v[0] == 0 || v[2] == 0 || v[3] == 0 || v[4] == 0) return false;
+    if (field != 10 || v[0] == 0 || (v[2] == 0 && v[7] == 0) || v[3] == 0 || v[4] == 0) return false;
     Command c;
     if (!parse_bosses(data + start, size - start, c.bosses)) return false;
     c.token = v[0];
@@ -243,5 +245,7 @@ inline int64_t vgp_mp_scan_interval_ms(double moved_m) {
 }
 
 constexpr int kMaxLossesInRow = 2;
+// A collect-only session ends after this long on the map without a Power Spot to visit.
+constexpr int64_t kCollectIdleMs = 30000;
 
 }  // namespace pgr_auto_max

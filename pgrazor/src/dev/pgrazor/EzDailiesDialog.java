@@ -33,6 +33,7 @@ public final class EzDailiesDialog {
         "Walks the nearest Route once. Takes a while.",
         "Battles a Team Leader once for the daily training reward.",
         "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
+        "Visits Power Spots within 2 km and collects Max Particles up to today's limit. No battles. Travels as set in Auto Max.",
     };
 
     public static void show(Activity activity) {

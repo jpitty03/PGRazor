@@ -41,7 +41,7 @@ final class RunningTasks {
             else if (EzDailies.running()) out.add(new Task("EZ dailies", "check", Hue.AUTO, EzDailies.status(), EzDailies::stop));
             if (AutoRaid.running()) out.add(new Task("Auto-Raid", "raid", Hue.BATTLE, AutoRaid.status(), AutoRaid::stop));
             if (AutoRocket.running()) out.add(new Task("Auto Rocket", "flag", Hue.BATTLE, AutoRocket.status(), AutoRocket::stop));
-            if (AutoMax.running()) out.add(new Task("Auto Max", "max", Hue.BATTLE, AutoMax.status(), AutoMax::stop));
+            if (AutoMax.running() && !EzDailies.running()) out.add(new Task("Auto Max", "max", Hue.BATTLE, AutoMax.status(), AutoMax::stop));
             if (AutoGym.running()) out.add(new Task("Auto Gym", "shield", Hue.BATTLE, AutoGym.status(), AutoGym::stop));
         }
         if (StampRally.running()) out.add(new Task("PokéStop Tour", "route", Hue.EXPLORE, StampRally.status(), StampRally::stop));

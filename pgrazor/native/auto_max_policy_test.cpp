@@ -16,7 +16,7 @@ int main() {
            c.bosses.size() == 3 && c.bosses.count(6) && c.bosses.count(849));
     // Other slot-12 commands and malformed frames are never taken for Auto Max.
     const char* bad[] = {"T1|42|1|1|20|1|0|0|2000", "R3|1|1|1|1|1|1|1|1|1|1|1|1|1|1", "X3|42|1|7|20|1|1|0|1|0|0|",
-                         "X2|0|1|7|20|1|1|0|1|0|0|", "X2|42|1|0|20|1|1|0|1|0|0|", "X2|42|1|128|20|1|1|0|1|0|0|",
+                         "X2|0|1|7|20|1|1|0|1|0|0|", "X2|42|1|0|20|1|1|0|0|0|0|", "X2|42|1|128|20|1|1|0|1|0|0|",
                          "X2|42|1|7|0|1|1|0|1|0|0|", "X2|42|1|7|1000|1|1|0|1|0|0|", "X2|42|1|7|20|0|1|0|1|0|0|",
                          "X2|42|1|7|20|41|1|0|1|0|0|", "X2|42|1|7|20|1|2|0|1|0|0|", "X2|42|1|7|20|1|1|0|1|7200001|0|",
                          "X2|42|1|7|20|1|1|0|1|0|50001|", "X2|42|1|7|20|1|1|0|1|0|0", "X2|42|1|7|20|1|1|0|1|0|0|0,1",
@@ -69,6 +69,10 @@ int main() {
     // The collect flag: 0 and 1 only.
     assert(parse("X2|5|1|7|10|1|1|0|0|0|0|", c) && !c.collect);
     assert(!parse("X2|5|1|7|10|1|1|0|2|0|0|", c));
+    // No battle level: only valid to collect Max Particles, and never picks a battle.
+    assert(parse("X2|5|1|0|1|1|1|0|1|0|2000|", c) && c.collect_only());
+    assert(!parse("X2|5|1|0|1|1|1|0|0|0|2000|", c));
+    assert(select_target(v, 1.0, 1.0, c, {}, 1000, 0, false, 0, 0) == -1);
     // Max Particles: nearest spot not quarantined and within the radius.
     {
         Command cmd;

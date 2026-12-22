@@ -137,7 +137,7 @@ final class FeatureIcons {
         rows("shield", "Place defenders (also fills open gyms)", "Auto-deploy to open Gym slots", "Run Gym Slotter & Berry Feeder");
         rows("clipboard", "Gym list", "Defender tag", "Buddy tag", "Auto-claim Special research", "Auto-claim Timed research", "Auto-claim weekly, pass and other tasks");
         rows("gauge", "No tagged Pokémon: place lowest CP", "No tagged Pokémon", "Level");
-        rows("max", "Collect Max Particles");
+        rows("max", "Collect Max Particles", "Max Particles");
         rows("box", "Add a Pokémon to the Power Spot", "Free Shop box", "Open even when item bag is full");
         rows("heart", "Buddy hearts");
         rows("spin", "Cycle tagged buddies (max 20 swaps)", "Spin PokéStops (waits for cooldown)");

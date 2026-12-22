@@ -65,6 +65,11 @@ class DailiesTests(DialogCase):
         self.app.tap('Save'); self.app.wait(before + 'x')
         time.sleep(1); self.app.launch('dailies'); self.assertTrue(self.app.scroll_to(before + 'x'))
 
+    def test_max_particles_choice_is_kept(self):
+        self.app.launch('dailies'); row = self.app.scroll_to('Max Particles'); before = row.checked
+        self.app.find(re.compile('^Visits Power Spots within 2 km')); self.app.tap(row); time.sleep(1.2)
+        self.app.launch('dailies'); self.assertNotEqual(self.app.scroll_to('Max Particles').checked, before)
+
     def test_reset_asks_first(self):
         self.app.launch('dailies'); self.app.tap(self.app.scroll_to("Reset today's record"))
         self.app.wait(re.compile("^Clear today's progress")); self.app.tap('Cancel'); self.app.wait_gone(re.compile("^Clear today's progress"))
