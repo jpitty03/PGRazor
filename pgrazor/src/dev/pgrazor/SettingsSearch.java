@@ -274,6 +274,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Halloween 2026", "Options for the Halloween event.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Options for GO Wild Area.");
         put(DESCRIPTIONS, "Dark theme", "Dark or light colours for all of PGRazor.");
+        put(DESCRIPTIONS, "Dim game menus", "Darkens the bag, storage and other bright game screens.");
         put(DESCRIPTIONS, "UI scale", "Makes the map buttons bigger or smaller.");
         put(DESCRIPTIONS, "Overlay positions", "Move the map buttons, or put them all back.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Doubles the XP when a friendship levels up.");
@@ -348,6 +349,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Bulk transfer any Pokémon", "mass transfer multi select multiselect batch release shiny lucky legendary mythical ultra beast mega special");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
+        put(SYNONYMS, "Dim game menus", "dark mode night brightness inventory profile game screens");
         put(SYNONYMS, "UI scale", "size resize scale overlays");
         put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");

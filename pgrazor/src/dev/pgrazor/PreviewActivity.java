@@ -114,6 +114,8 @@ public final class PreviewActivity extends Activity {
         if (getIntent().getBooleanExtra("openSettings", false)) {
             handler.postDelayed(() -> Control.openSettings(), 700);
         }
+        // Acts as if a game menu covers the map.
+        Control.previewCovered = getIntent().getBooleanExtra("covered", false);
         // Opens one screen directly, for example --es screen map, so that its look can be checked without the game.
         String screenName = getIntent().getStringExtra("screen");
         if (screenName != null) handler.postDelayed(() -> openScreen(screenName), 900);

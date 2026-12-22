@@ -1485,7 +1485,9 @@ public final class Control {
     /** The game map is on screen with nothing over it. */
     static boolean mapClear(){return !preview&&hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime());}
     /** A game menu, popup or encounter covers the map. False when the game build cannot tell. */
-    static boolean mapCovered(){return !preview&&mapShownOnce&&!mapShownUnknown&&hostLive()&&!joystickMapState.visible(SystemClock.elapsedRealtime());}
+    static boolean mapCovered(){return preview?previewCovered:mapShownOnce&&!mapShownUnknown&&hostLive()&&!joystickMapState.visible(SystemClock.elapsedRealtime());}
+    /** The preview has no game menus; its tests can act as if one is open. */
+    static volatile boolean previewCovered;
     public static void setDarkTheme(boolean value){darkTheme=value;saveSettings();}
     public static void setJoystickVisible(boolean value){joystickVisible=value;saveSettings();}
     /** The map rails are folded away; only the R button stays. */
@@ -1519,7 +1521,7 @@ public final class Control {
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
-            RailSettings.read(new Properties());
+            RailSettings.read(new Properties());GameDim.read(new Properties());
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
@@ -1535,7 +1537,7 @@ public final class Control {
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
-                RailSettings.read(p);
+                RailSettings.read(p);GameDim.read(p);
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
@@ -1746,7 +1748,7 @@ public final class Control {
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("railsCollapsed",String.valueOf(railsCollapsed));
-        RailSettings.write(p);
+        RailSettings.write(p);GameDim.write(p);
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));

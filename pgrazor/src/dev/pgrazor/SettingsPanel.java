@@ -1088,6 +1088,8 @@ final class SettingsPanel {
         LinearLayout look = group(page, "Look");
         darkSwitch = switchRow(look, "Dark theme"); darkSwitch.setChecked(Control.darkTheme());
         darkSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.darkTheme())return; Control.setDarkTheme(checked); host.applyTheme(); });
+        gameDim=Stepper.add(look,"Dim game menus",0,GameDim.MAX).step(GameDim.STEP).format(GameDim::label);gameDim.set(GameDim.percent());
+        gameDim.onChange(v->{GameDim.setPercent(v);gameDim.set(GameDim.percent());host.refresh();});
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
@@ -1140,6 +1142,7 @@ final class SettingsPanel {
     private final LinearLayout[] railRows=new LinearLayout[RailSettings.COUNT];
     private RowList railDown,railSide;
     private DragReorder railDownDrag,railSideDrag;
+    private Stepper gameDim;
     private Switch railNamesSwitch,railMenuSwitch,statusPillSwitch;
     private void buildMapButtons(LinearLayout owner){
         caption(owner,"The round buttons next to R. Choose which ones show, and drag the handle to change their order.");
@@ -1619,6 +1622,7 @@ final class SettingsPanel {
     }
 
     private void refreshLocationStatus() {
+        if(gameDim!=null)gameDim.set(GameDim.percent());
         if(uiScale!=null)set(uiScale,"UI scale: "+Control.uiScalePercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));
         set(speedReadout,String.format(Locale.US,"%.1f km/h",Control.engine.speedKmh));

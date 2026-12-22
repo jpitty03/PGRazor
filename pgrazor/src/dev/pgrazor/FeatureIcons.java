@@ -96,7 +96,7 @@ final class FeatureIcons {
         rows("map", "Keep background Pokemon", "Catch only backgrounds");
         rows("size", "Joystick radius", "UI scale", "Keep XXS", "Keep XXL");
         rows("user", "Keep costume Pokemon", "Replacement name");
-        rows("moon", "Keep shadow Pokemon", "Dark theme", "Proximity pocket mode");
+        rows("moon", "Keep shadow Pokemon", "Dark theme", "Dim game menus", "Proximity pocket mode");
         rows("max", "Keep Gigantamax Pokemon", "Auto Max", "Auto Max attack", "Nearby Power Spots (Max Particles)");
         rows("bell", "Autopilot status", "Push notifications");
         rows("egg", "Auto Lucky Egg", "Lucky Egg on Ultra and Best Friends", "Auto incubate", "Egg Preview");

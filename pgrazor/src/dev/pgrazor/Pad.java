@@ -36,6 +36,7 @@ public final class Pad {
     // R was tapped while a game menu hides the rails: show them until the map is back.
     private boolean railsPeek;
     private long coveredSince;
+    private View gameDim;private float gameDimShown;
     private int railsVersion=-1;
     private boolean welcomeOpened;
     private int appliedUiScale,appliedJoystickRadius;
@@ -196,6 +197,9 @@ public final class Pad {
         });
 
         // The settings panel is a full-screen modal; it consumes taps so the game behind it stays inert.
+        // Under everything of PGRazor, and never touchable: only the game gets darker.
+        gameDim=new View(host);gameDim.setBackgroundColor(Color.BLACK);gameDim.setAlpha(0);gameDim.setVisibility(View.GONE);gameDim.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        parent.addView(gameDim,new FrameLayout.LayoutParams(-1,-1));
         parent.addView(settings.view(), new FrameLayout.LayoutParams(-1, -1));
         overlays=new FrameLayout(host);overlays.setClipChildren(false);parent.addView(overlays,new FrameLayout.LayoutParams(-1,-1));
         blackScreen=new FrameLayout(host);blackScreen.setBackgroundColor(Color.BLACK);blackScreen.setVisibility(View.GONE);
@@ -618,6 +622,11 @@ public final class Pad {
         refreshJoystickVisibility();
         if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}
         else if(coveredSince==0)coveredSince=SystemClock.elapsedRealtime();
+        float dim=GameDim.alpha(Control.mapCovered(),Control.catchScreenVisible(),SystemClock.elapsedRealtime());
+        if(gameDim!=null&&dim!=gameDimShown){
+            gameDimShown=dim;gameDim.setVisibility(View.VISIBLE);
+            gameDim.animate().alpha(dim).setDuration(150).withEndAction(()->{if(gameDim!=null&&gameDimShown==0)gameDim.setVisibility(View.GONE);}).start();
+        }
         // In a game menu the map overlays go away and R waits small in the corner. An encounter keeps R in its place:
         // the game has its own button in that corner there.
         boolean covered=railsCovered();
@@ -938,6 +947,7 @@ public final class Pad {
         if(gymFeedOverlay!=null){gymFeedOverlay.close();overlays.removeView(gymFeedOverlay);gymFeedOverlay=null;}
         settings.close();if(hideOverlaysDialog!=null)hideOverlaysDialog.dismiss();
         handler.removeCallbacks(hideStickBanner);if(stickBanner!=null){overlays.removeView(stickBanner);stickBanner=null;}
+        if(gameDim!=null){gameDim.animate().cancel();parent.removeView(gameDim);gameDim=null;}
         parent.removeView(settings.view());handler.removeCallbacks(hideTapHint);overlays.removeView(statusPill);overlays.removeView(tapHint);overlays.removeView(launcher);overlays.removeView(joystickOverlay);if(encounterBerry!=null){encounterBerry.close();overlays.removeView(encounterBerry);}if(cooldownTimer!=null)overlays.removeView(cooldownTimer);if(vgpToggle!=null)overlays.removeView(vgpToggle);if(vgpActivity!=null)overlays.removeView(vgpActivity);if(vgpMarker!=null)overlays.removeView(vgpMarker);if(mapCatchBadge!=null){overlays.removeView(mapCatchBadge);mapCatchBadge=null;}if(transferToggle!=null)overlays.removeView(transferToggle);if(gameRoutesOverlay!=null){gameRoutesOverlay.close();overlays.removeView(gameRoutesOverlay);}
         parent.removeView(overlays);if(unhideWatcher!=null)parent.removeView(unhideWatcher);
         if(blackScreen!=null){blackScreen.setOnClickListener(null);parent.removeView(blackScreen);blackScreen=null;blackHint=null;}

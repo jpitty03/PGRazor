@@ -8,6 +8,7 @@
 - **PokéStop Tour stop list:** open a tour and choose **Show stops** to see all stops, or only missed, pending, stamped or spun ones. Each stop has Walk, Teleport and **Try this stop**, and you can mark it missed or pending.
 - **Rename Pokémon** puts IVs, level or a PvP rank in Pokémon names, for example `Charizard⑮⑮⑮`. Choose a tag, new catches or all Pokémon, look at the preview, then start. **Put old names back** undoes it. Find it in **Automation** and under **Pokémon & Transfer → Tools**.
 - **City and country** of your location in the dock and in **Move & map**. The name comes from Android's geocoder, which needs a network connection. It is not looked up while Location spoofing is off.
+- **Dim game menus** in **App → Look** puts a dark layer over the bag, storage and other bright game screens. The map, the catch screen and PGRazor's own buttons stay as they are.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
 - **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
 - **Walking status** at the top of the map: walking or standing, speed, cooldown and running tasks. Tap it for the task list. Turn it off in **App → Map buttons**.

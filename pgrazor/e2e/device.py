@@ -20,7 +20,8 @@ def adb_path():
 
 class Node:
     def __init__(self, item):
-        self.text, self.desc, self.kind = item.get('text', ''), item.get('desc', ''), item['kind']
+        # A row's "new" dot is a space and an object character at the end of its name.
+        self.text, self.desc, self.kind = item.get('text', '').replace('\xa0\ufffc', ''), item.get('desc', ''), item['kind']
         self.checked, self.enabled, self.scrollable, self.field = (item.get(k, False) for k in ('checked', 'enabled', 'scrollable', 'field'))
         self.box = tuple(item['box'])
 
@@ -147,6 +148,9 @@ class Device:
             nodes = self.nodes()
             hit = next((n for n in nodes if n.has(wanted) and n.box[3] - n.box[1] > 8), None)
             if hit:
+                # A tap on a list that still glides only stops it.
+                while (now := next((n for n in self.nodes() if n.has(wanted)), hit)).box != hit.box:
+                    hit = now
                 return hit
             seen = [(n.text, n.box) for n in nodes]
             if seen == last:
@@ -158,3 +162,13 @@ class Device:
     def screenshot(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(self.adb('exec-out', 'screencap', '-p'))
+
+    def pixels(self):
+        """A picture of the screen now, as a function (x, y) -> (red, green, blue)."""
+        raw = self.adb('exec-out', 'screencap')
+        width, height = int.from_bytes(raw[:4], 'little'), int.from_bytes(raw[4:8], 'little')
+        start = len(raw) - width * height * 4
+        return lambda x, y: tuple(raw[start + (y * width + x) * 4 + i] for i in range(3))
+
+    def pixel(self, x, y):
+        return self.pixels()(x, y)
