@@ -214,6 +214,9 @@ public final class Control {
     private static volatile boolean giftsReady;
     private static volatile String giftStatus="Waiting for gift support";
     public static int giftOptions(){return giftOptions;}
+    // The same preference applies to the friend screen, Send & Open Gifts and EZ Dailies.
+    public static boolean giftStickers(){return (giftOptions&4)!=0;}
+    public static void setGiftStickers(boolean enabled){setGiftOptions(enabled?giftOptions|4:giftOptions&~4);}
     public static void setGiftOptions(int value){if(value<0||value>7)return;giftOptions=value;saveSettings();}
     public static void setGiftsReady(boolean ready,String status){giftsReady=ready;giftStatus=status;}
     public static void setGiftStatus(String status){giftStatus=status;}

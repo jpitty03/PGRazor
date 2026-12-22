@@ -365,6 +365,7 @@ export const featureGuides = [
     summary: 'Send available gifts to eligible friends, then open received gifts in one manually started pass.',
     where: 'Settings > Automation > One-shot tasks > Send & Open Gifts, Settings > Buddy, Eggs & Friends > Friend gifts > Send & Open Gifts, or Quick Menu > Automation.',
     steps: [
+      'Turn on Add an owned sticker to attach one to each gift while supplies last. Friend gifts and EZ Dailies share this setting. The batch shows how many gifts were sent with stickers.',
       'Choose whether to open even when your item bag is full. This option is on by default, uses the game’s full-bag reward preference, and may provide fewer rewards.',
       'Press Start. The pass sends your available gifts to eligible friends, then opens the gifts you have received, handling each friend once. Watch the confirmed Sent and Opened counts, skipped actions, and current status.',
       'Press Stop to cancel remaining work. An already submitted request may finish once.',
@@ -489,7 +490,7 @@ export const featureGuides = [
     steps: [
       'Open Settings > Buddy, Eggs & Friends and find the Friend gifts group.',
       'Turn on Auto open gifts and/or Auto send gifts.',
-      'Optionally turn on “Add an owned sticker” to include a sticker you already have.',
+      'Turn on “Add an owned sticker” to use a sticker when available. This choice also applies to Send & Open Gifts and EZ Dailies.',
     ],
     notes: [
       'Each toggle is independent and off by default.',

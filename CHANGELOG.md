@@ -8,6 +8,7 @@
 
 ### Improvements & fixes
 
+- **Send & Open Gifts** and **EZ Dailies** now use **Add an owned sticker** from Friend gifts. The batch shows how many gifts went out with stickers and keeps sending if you run out.
 - **Shiny Sniper** shows each source's search area. With **Min IV** below 100%, LivePokeMap searches up to 5 km around you even when travel is set to **No limit**.
 - When **LivePokeMap** limits local results, the feed and Shiny Sniper try a smaller radius on the next refresh, first 4.9 km and then 3 km if needed. Both show the radius in use.
 - **PTC account import** shows a three-second countdown between accounts.

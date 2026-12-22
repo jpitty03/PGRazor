@@ -10,7 +10,12 @@ public final class ControlSettingsTest {
         load.setAccessible(true); load.invoke(null,app);
         Control.configureQuickBall(true); Control.configureQuickSummary(true); Control.configureCameraSteering(true);
         if(args[0].equals("save")) {
-            Control.setGiftOptions(7);
+            Control.setGiftOptions(3);
+            Control.setGiftStickers(true);
+            if(!Control.giftStickers()||Control.giftOptions()!=7)throw new AssertionError("Shared gift sticker preference");
+            Control.setGiftStickers(false);
+            if(Control.giftOptions()!=3)throw new AssertionError("Sticker change altered open or send");
+            Control.setGiftStickers(true);
             Control.setSpawnBooster(true);Control.setIdleWalking(true);
             Control.setAutoBerry(705); Control.setEncounterBerryEnabled(true); Control.setBuddyBerry(703);
             Control.setBattleOptions(111); Control.setBattleOptions(981); // Rapid change: the newest value must win after coalescing.
