@@ -58,10 +58,19 @@ def numbers_test(screen):
 def start_test(screen):
     def test(self):
         self.open(screen)
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))
         self.app.tap('Start'); time.sleep(1)
         self.app.wait('Not running')
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))
+    return test
+
+
+def header_test(screen):
+    """Start sits to the right of the title, and stays there while the options scroll."""
+    def test(self):
+        self.open(screen); title, start = self.app.find(TASKS[screen]), self.app.find('Start')
+        self.assertGreater(start.centre[0], title.centre[0]); self.assertLess(abs(start.centre[1] - title.centre[1]), 60)
+        self.app.swipe(); self.assertEqual(self.app.find('Start').centre, start.centre)
     return test
 
 
@@ -78,6 +87,7 @@ for _screen in TASKS:
     if _screen != 'rocket':                      # it has no boxes
         setattr(TaskDialogTests, f'test_{_screen}_options_are_saved', checks_test(_screen))
     setattr(TaskDialogTests, f'test_{_screen}_does_not_start_without_the_game', start_test(_screen))
+    setattr(TaskDialogTests, f'test_{_screen}_start_is_in_the_header', header_test(_screen))
     setattr(TaskDialogTests, f'test_{_screen}_accounts_wait_for_the_switch', accounts_test(_screen))
 for _screen in CHOICES:
     setattr(TaskDialogTests, f'test_{_screen}_choices_are_saved', choices_test(_screen))

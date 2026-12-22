@@ -6,13 +6,13 @@ from case import DialogCase
 
 class SingleTaskTests(DialogCase):
     def test_incense_needs_the_game(self):
-        self.app.launch('incense'); self.app.tap('Start session'); time.sleep(1)
-        self.assertFalse(self.app.find('Stop session').enabled)
+        self.app.launch('incense'); self.app.tap('Start'); time.sleep(1)
+        self.assertIsNone(self.app.find('Stop'))
 
     def test_incense_refuses_a_wrong_heading(self):
-        self.app.launch('incense'); self.app.wait('Start session'); self.app.type('999')
-        self.app.shell('input keyevent KEYCODE_ESCAPE'); self.app.tap('Start session'); time.sleep(.6)
-        self.assertFalse(self.app.scroll_to('Stop session').enabled); self.assertTrue(self.app.find('0999'))
+        self.app.launch('incense'); self.app.wait('Start'); self.app.type('999')
+        self.app.shell('input keyevent KEYCODE_ESCAPE'); self.app.tap('Start'); time.sleep(.6)
+        self.assertIsNone(self.app.find('Stop')); self.assertTrue(self.app.find('0999'))
 
     def test_pinap_reserve_follows_its_box(self):
         self.app.launch('feeding'); box = 'Also feed surplus Pinap berries'
@@ -35,7 +35,7 @@ class SingleTaskTests(DialogCase):
     def test_training_battles(self):
         name = 'Number of battles'
         self.app.launch('training'); self.app.tap('More: ' + name); self.app.wait('6'); time.sleep(1.2)
-        self.app.tap('Start'); time.sleep(1); self.assertFalse(self.app.find('Stop').enabled)    # needs the game
+        self.app.tap('Start'); time.sleep(1); self.assertIsNone(self.app.find('Stop'))    # needs the game
         self.app.launch('training'); self.app.wait('6')
 
     def test_catch_options_wait_for_autopilot(self):

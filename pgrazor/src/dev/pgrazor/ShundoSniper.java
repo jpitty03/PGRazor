@@ -400,7 +400,7 @@ public final class ShundoSniper {
         String name = names == null ? "" : names.optString(Integer.toString(dex), "");
         return name.isEmpty() ? "#" + dex : name;
     }
-    private static String startLabel() { return enabled ? "Stop Shiny Sniper" : "Start Shiny Sniper"; }
+    private static String startLabel() { return enabled ? "Stop" : "Start"; }
     private static String speciesLabel() {
         synchronized (LOCK) { return "Species: " + (species.isEmpty() ? "All" : species.size() + " selected"); }
     }

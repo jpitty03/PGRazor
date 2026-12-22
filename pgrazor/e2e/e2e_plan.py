@@ -20,7 +20,7 @@ class PlanTests(PreviewCase):
         self.open()
         for text in ('1. EZ dailies\nAt most 1 h', '2. Gifts\nAt most 20 min', '3. Auto-Raid\nAt most 1 h', 'Start every day: Off'):
             self.step(re.escape(text))
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))
 
     def test_run_goes_on_after_a_refusal(self):
         self.open()

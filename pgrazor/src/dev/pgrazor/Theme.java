@@ -418,7 +418,11 @@ public final class Theme {
             t.setAllCaps(false); t.setLetterSpacing(0.01f); t.setTypeface(medium()); t.setTextSize(Size.DIALOG_TITLE_SP);
             t.setTextColor(ink()); t.setGravity(Gravity.START | Gravity.CENTER_VERTICAL); t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
             t.setSingleLine(false); t.setMaxLines(2); t.setEllipsize(null);
-            ViewGroup.LayoutParams lp = t.getLayoutParams(); if (lp != null) { lp.width = ViewGroup.LayoutParams.MATCH_PARENT; t.setLayoutParams(lp); }
+            ViewGroup.LayoutParams lp = t.getLayoutParams(); if (lp != null) {
+                // A weight means that TaskForm put a button beside the title.
+                boolean shared = lp instanceof LinearLayout.LayoutParams && ((LinearLayout.LayoutParams) lp).weight > 0;
+                lp.width = shared ? 0 : ViewGroup.LayoutParams.MATCH_PARENT; t.setLayoutParams(lp);
+            }
             // The feature's own icon and colour, so a dialog looks like the button that opened it.
             FeatureIcons.Mark mark = FeatureIcons.dialog(t.getText());
             if (mark != null) IconTile.before(t, new IconTile(c, mark.icon, mark.hue, 36).round(), 12);

@@ -81,4 +81,4 @@ class HunterTests(Progress):
         """The preview has no spoofing and no sign-in, so a tap on Start must not begin a hunt."""
         self.open(); self.app.wait('147 of 1025 species caught')
         self.app.tap('Start'); self.app.wait('147 of 1025 species caught')
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))

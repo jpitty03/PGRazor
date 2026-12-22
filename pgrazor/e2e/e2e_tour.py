@@ -28,7 +28,7 @@ class TourTests(PreviewCase):
     def test_empty_list(self):
         self.app.launch('tour')
         self.app.wait('No tours yet.')
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))
 
     def test_list_shows_progress(self):
         self.open()

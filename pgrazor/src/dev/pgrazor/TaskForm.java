@@ -16,8 +16,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
- * The look of a task dialog: a card with the status and Start/Stop that stays at the top while the rest
- * scrolls, then options with icons and pills, quiet help text and coloured headings. Call {@link #dress} once, after
+ * The look of a task dialog: Start or Stop at the right of the title, a card with the status that stays at the
+ * top while the rest scrolls, then options with icons and pills, quiet help text and coloured headings. Call {@link #dress} once, after
  * {@link Theme#style}, when the dialog shows.
  */
 final class TaskForm {
@@ -32,6 +32,7 @@ final class TaskForm {
         Context c = body.getContext();
         FeatureIcons.Mark known = FeatureIcons.dialog(title);
         FeatureIcons.Mark mark = known == null ? new FeatureIcons.Mark("play", Hue.AUTO) : known;
+        actions = header(c, body, actions);
         if (status != null || actions.length > 0) card(c, body, mark, status, actions);
         children(c, body, mark);
     }
@@ -67,6 +68,52 @@ final class TaskForm {
             for (int i = 0; i < g.getChildCount(); i++) if (g.getChildAt(i) instanceof android.widget.Switch) { SettingRows.decorate(c, g, mark.icon, mark.hue); return; }
             children(c, g, mark);
         }
+    }
+
+    /**
+     * Moves Start and Stop to the right of the dialog's title and shows the one that can be used now.
+     * Returns the buttons that stay in the card: all of them when the dialog has no platform title.
+     */
+    private static Button[] header(Context c, LinearLayout body, Button[] actions) {
+        int id = c.getResources().getIdentifier("alertTitle", "id", "android");
+        View title = id == 0 ? null : body.getRootView().findViewById(id);
+        if (title == null || !(title.getParent() instanceof LinearLayout) || !(title.getLayoutParams() instanceof LinearLayout.LayoutParams)) return actions;
+        LinearLayout bar = (LinearLayout) title.getParent();
+        if (bar.getOrientation() != LinearLayout.HORIZONTAL) return actions;
+        java.util.List<Button> rest = new java.util.ArrayList<>();
+        Button start = null, stop = null;
+        for (Button b : actions) {
+            String text = b.getText().toString();
+            if (start == null && text.startsWith("Start")) start = b;
+            else if (stop == null && text.startsWith("Stop")) stop = b;
+            else rest.add(b);
+        }
+        if (start == null && stop == null) return actions;
+        LinearLayout.LayoutParams tp = (LinearLayout.LayoutParams) title.getLayoutParams();
+        tp.width = 0; tp.weight = 1f; title.setLayoutParams(tp);
+        bar.setBaselineAligned(false); bar.setClipToPadding(false);
+        for (Button b : new Button[]{start, stop}) {
+            if (b == null) continue;
+            ((ViewGroup) b.getParent()).removeView(b); paint(b);
+            b.setSingleLine(true); b.setMinWidth(Theme.dp(c, 84)); b.setMinimumWidth(Theme.dp(c, 84));
+            b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(Theme.dp(c, 16), 0, Theme.dp(c, 16), 0);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Theme.dp(c, 40));
+            lp.gravity = Gravity.CENTER_VERTICAL; lp.leftMargin = Theme.dp(c, 10);
+            bar.addView(b, lp);
+        }
+        if (stop != null) {
+            // The dialogs only enable and disable their buttons; what shows follows from that.
+            final Button go = start, halt = stop;
+            Runnable sync = () -> {
+                boolean busy = halt.isEnabled();
+                int on = busy ? View.VISIBLE : View.GONE, off = busy ? View.GONE : View.VISIBLE;
+                if (halt.getVisibility() != on) halt.setVisibility(on);
+                if (go != null && go.getVisibility() != off) go.setVisibility(off);
+            };
+            sync.run();
+            bar.getViewTreeObserver().addOnPreDrawListener(() -> { sync.run(); return true; });
+        }
+        return rest.toArray(new Button[0]);
     }
 
     /** Moves the status and the actions into one card. It stays above the scrolling part, always in reach. */

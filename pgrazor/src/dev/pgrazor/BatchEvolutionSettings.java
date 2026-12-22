@@ -146,7 +146,7 @@ public final class BatchEvolutionSettings {
         body.addView(remove);
         TextView status=new TextView(ui);body.addView(status);
         Button preview=new Button(ui);preview.setAllCaps(false);preview.setText("Preview");body.addView(preview);
-        Button start=new Button(ui);start.setAllCaps(false);start.setText("Start batch");body.addView(start);
+        Button start=new Button(ui);start.setAllCaps(false);start.setText("Start");body.addView(start);
         Button stop=new Button(ui);stop.setAllCaps(false);stop.setText("Stop");body.addView(stop);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Batch evolution").setView(scroll)

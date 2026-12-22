@@ -231,8 +231,8 @@ public final class AutomationPanel {
         headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
         body.addView(headingInput);
         TextView status = new TextView(ui); status.setText(incenseStatus()); body.addView(status);
-        Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
-        Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
+        Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
+        Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Daily Incense Session").setView(scroll)
             .setPositiveButton("Close", null).create();
@@ -281,8 +281,8 @@ public final class AutomationPanel {
         EditText pinapReserve = numberField(ui, "50");
         TextView pinapLabel = new TextView(ui); pinapLabel.setText("Pinap Berry reserve (0–1000)"); body.addView(pinapLabel); body.addView(pinapReserve);
         TextView status = new TextView(ui); status.setText(OneShotAutomation.remoteFeedStatus()); body.addView(status);
-        Button start = new Button(ui); start.setAllCaps(false); start.setText("Start feed"); body.addView(start);
-        Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop feed"); body.addView(stop);
+        Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
+        Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
             .setPositiveButton("Close", null).create();

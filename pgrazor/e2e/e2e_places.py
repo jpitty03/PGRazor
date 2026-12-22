@@ -76,7 +76,7 @@ class PlacesTests(PreviewCase):
     # ---- walks
     def test_auto_walk_waits_for_the_game(self):
         self.app.launch('walk'); self.app.wait('Auto-walk')
-        self.assertFalse(self.app.find('Start').enabled); self.assertFalse(self.app.find('Stop').enabled)
+        self.assertFalse(self.app.find('Start').enabled); self.assertIsNone(self.app.find('Stop'))
         self.app.tap('Route: Nearby stops'); self.app.wait(re.compile('^Saved routes')); self.app.wait(re.compile('^Import GPX'))
 
     def test_routes_wait_for_the_game(self):

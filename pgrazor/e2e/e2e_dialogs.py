@@ -30,13 +30,13 @@ class SavedBoxesTests(DialogCase):
     def test_evolve(self):
         self.app.launch('evolve'); box = 'Remove this tag after each confirmed evolution'
         self.assertFalse(self.app.wait(box).checked); self.app.tap(box); time.sleep(.3); self.assertTrue(self.app.find(box).checked)
-        self.assertFalse(self.app.find('Start batch').enabled)    # needs a preview of the batch first
+        self.assertFalse(self.app.find('Start').enabled)    # needs a preview of the batch first
 
 
 class FriendsTests(DialogCase):
     def test_gifts_wait_for_the_game(self):
         self.app.launch('gifts'); self.app.tap('Start'); time.sleep(1)
-        self.assertFalse(self.app.find('Stop').enabled)
+        self.assertIsNone(self.app.find('Stop'))
 
     def test_old_friend_rules_are_saved(self):
         self.app.launch('friends')
@@ -57,7 +57,7 @@ class FriendsTests(DialogCase):
 
     def test_trade_needs_a_second_account(self):
         self.app.launch('trade'); self.app.wait('No other account')
-        self.assertFalse(self.app.find('Start').enabled); self.assertFalse(self.app.find('Stop').enabled)
+        self.assertFalse(self.app.find('Start').enabled); self.assertIsNone(self.app.find('Stop'))
 
 
 class PlacesListTests(DialogCase):
@@ -99,8 +99,8 @@ class ChoiceTests(DialogCase):
         self.choose('scanner', {'Speed': 'Fast', 'Encounter limit': 'No limit'})
 
     def test_sniper_does_not_start_without_a_sign_in(self):
-        self.app.launch('sniper'); self.app.wait('Sign in'); self.app.tap('Start Shiny Sniper'); time.sleep(1)
-        self.assertTrue(self.app.find('Start Shiny Sniper'))
+        self.app.launch('sniper'); self.app.wait('Sign in'); self.app.tap('Start'); time.sleep(1)
+        self.assertTrue(self.app.find('Start'))
 
 
 class EventTests(DialogCase):
