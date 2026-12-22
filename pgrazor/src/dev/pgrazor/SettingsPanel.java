@@ -54,6 +54,8 @@ final class SettingsPanel {
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
     private final java.util.HashSet<String> searchSeen=new java.util.HashSet<>();
     private final java.util.Set<Integer> searchOpens=new java.util.HashSet<>();
+    /** Search results that are not a settings row: a tap runs this. */
+    private final java.util.Map<Integer,Runnable> searchActions=new java.util.HashMap<>();
     private LinearLayout searchBar;
     private EditText searchField;
     private View clearSearch;
@@ -1357,7 +1359,7 @@ final class SettingsPanel {
     private void ensureSearchIndex(){
         if(searchIndex!=null)return;
         searchIndex=new SettingsSearch();searchTargets.clear();searchSeen.clear();
-        searchOpens.clear();
+        searchOpens.clear();searchActions.clear();
         for(int i=0;i<pages.size();i++)collectSearch(pages.get(i),pageTitles.get(i),"",i);
         // Options inside a task's own dialog: a tap opens that dialog.
         java.util.Map<String,View> tasks=new java.util.HashMap<>();
@@ -1365,6 +1367,12 @@ final class SettingsPanel {
         for(java.util.Map.Entry<String,String[]> task:TaskOptions.ALL.entrySet()){
             View row=tasks.get(SettingsSearch.cleanName(task.getKey()));
             if(row!=null)for(String option:task.getValue()){registerSearch(option,task.getKey(),pageTitles.get(AUTOMATIONS),AUTOMATIONS,row);searchOpens.add(searchTargets.size()-1);}
+        }
+        // The feeds are in the quick menu only, but people look for them here.
+        for(int i=0;i<FeedChooser.NAMES.length;i++){
+            final int which=i,before=searchIndex.size();
+            registerSearch(FeedChooser.NAMES[i],"Feeds","Quick menu",MOVE,null);
+            if(searchIndex.size()>before)searchActions.put(before,()->FeedChooser.open(activity,which));
         }
     }
 
@@ -1453,7 +1461,8 @@ final class SettingsPanel {
             TextView where=text(meta,(int)Theme.TYPE_MICRO,Theme.hue(rowHue));where.setTag(SettingsUi.TAG_TINT,rowHue);where.setMaxLines(2);where.setLineSpacing(0,1.15f);texts.addView(where);
             row.addView(texts,new LinearLayout.LayoutParams(0,-2,1f));
             SettingsUi.Chevron chevron=new SettingsUi.Chevron(activity);row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
-            row.setOnClickListener(v->{jumpTo(entry.page,target);if(target!=null&&searchOpens.contains(entry.id))handler.postDelayed(()->{if(isVisible())target.performClick();},250);});
+            final Runnable action=searchActions.get(entry.id);
+            row.setOnClickListener(v->{if(action!=null){action.run();return;}jumpTo(entry.page,target);if(target!=null&&searchOpens.contains(entry.id))handler.postDelayed(()->{if(isVisible())target.performClick();},250);});
             LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.topMargin=i==0?dp(8):dp(6);results.addView(row,rowParams);
         }
     }

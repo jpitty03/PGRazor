@@ -25,7 +25,7 @@
 - **World map** fills the screen, with search, layers and one card for the chosen place.
 - A short **start guide** shows the main buttons the first time.
 - **Settings** use one colour for each section, and icons and short explanations on the setting rows. Battle options are one table, and less common options are in closed sections.
-- **Search** also finds the options inside automation tasks.
+- **Search** also finds the options inside automation tasks, and opens the feeds: Nearby, LivePokeMap, PoGoCoordinates and Hot raids.
 
 ### Improvements & fixes
 

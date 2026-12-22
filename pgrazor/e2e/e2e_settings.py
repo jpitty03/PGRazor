@@ -91,6 +91,12 @@ class SettingsTests(PreviewCase):
         self.search('nickname')
         self.app.wait('Rename Pokémon')
 
+    def test_search_opens_a_feed(self):
+        self.open()
+        self.search('nearby')
+        self.app.tap('Nearby')
+        self.app.wait(re.compile('^Filters'))
+
     # ---- saved values
     def test_theme_is_saved(self):
         self.open()

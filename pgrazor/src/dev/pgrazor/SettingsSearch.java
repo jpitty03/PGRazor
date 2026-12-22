@@ -224,6 +224,10 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Catch only backgrounds", "Throws only at Pokémon with a special background.");
         put(DESCRIPTIONS, "Catch only", "Catches only the species you pick.");
         put(DESCRIPTIONS, "Auto on/off triggers", "Pauses Autopilot at your catch or spin limits, then goes on later.");
+        put(DESCRIPTIONS, "Nearby", "Pokémon, raids and places around you, from the game and every feed.");
+        put(DESCRIPTIONS, "LivePokeMap", "Nearby Pokémon, stops, gyms, raids and Power Spots.");
+        put(DESCRIPTIONS, "PoGoCoordinates", "Finds Pokémon by IV, PvP rank and more.");
+        put(DESCRIPTIONS, "Hot raids", "Busy raids in the whole world.");
         put(DESCRIPTIONS, "Nearby Pokémon", "Autopilot catches Pokémon around you.");
         put(DESCRIPTIONS, "Nearby PokéStops", "Autopilot spins PokéStops around you.");
         put(DESCRIPTIONS, "Push notifications", "Sends a notification when Autopilot does something.");

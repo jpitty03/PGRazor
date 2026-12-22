@@ -144,7 +144,8 @@ final class FeatureIcons {
         rows("evolve", "Free Mega Evolution", "Evolve a new catch, then transfer");
         rows("route", "Daily Route");
         rows("map", "LivePokeMap (sign-in)", "LivePokeMap area", "Backgrounds only", "Snapshots (buddy or wild)", "Import GPX");
-        rows("search", "PoGoCoordinates (slow)");
+        rows("search", "PoGoCoordinates (slow)", "PoGoCoordinates");
+        rows("radar", "Nearby"); rows("map", "LivePokeMap"); rows("fire", "Hot raids");
         rows("bell", "Phone notification", "Show gym automation overlay");
         rows("pause", "Stop walking when found", "Hold it (pause checks until caught or dismissed)");
         rows("trash", "Auto-delete selected tasks", "Remove this tag after each confirmed evolution");
