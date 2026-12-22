@@ -31,6 +31,15 @@ final class PreviewGame implements Runnable {
         File jobs = new File(context.getFilesDir(), "preview-plan.json");
         if (jobs.exists()) DayPlanner.preview = plan(jobs);
         if (task.exists()) handler.post(new Runnable() { public void run() { task(task); handler.postDelayed(this, 200); } });
+        File progress = new File(context.getFilesDir(), "preview-progress.json");
+        if (progress.exists()) handler.post(new Runnable() {
+            private String last = "";
+            public void run() {
+                String ask = TrainerProgress.config();
+                if (!ask.isEmpty() && !ask.equals(last)) { last = ask; progress(progress, ask.split("\\|")[1]); }
+                handler.postDelayed(this, 50);
+            }
+        });
         File file = new File(context.getFilesDir(), FILE);
         if (!file.exists()) return;
         PreviewGame game = new PreviewGame(handler, file);
@@ -46,6 +55,12 @@ final class PreviewGame implements Runnable {
             if (!rename.isEmpty() && !rename.equals(lastRename)) { lastRename = rename; handler.postDelayed(() -> rename(rename.split("\\|", -1)), storage.optLong("slow", 50)); }
         } catch (JSONException e) { throw new IllegalStateException(e); }
         handler.postDelayed(this, 50);
+    }
+
+    /** Answers the Medal planner and the Pokédex Hunter with files/preview-progress.json: {"stats":{…},"medals":[…],"dex":"hex"} or {"error":"why"}. */
+    private static void progress(File file, String token) {
+        try { TrainerProgress.publish(new JSONObject(new String(new AtomicFile(file).readFully(), StandardCharsets.UTF_8)).put("token", Long.parseLong(token)).toString()); }
+        catch (IOException | JSONException e) { throw new IllegalStateException(file.getName() + " is not valid", e); }
     }
 
     private static volatile String result = "";

@@ -32,11 +32,11 @@ class RenamePlanJavaTests(unittest.TestCase):
                 target = work / original.name
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
-            sources += [*(ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ('PokemonDump', 'RenamePlan', 'RenameRun', 'RenameLog', 'CleanupPlan', 'CleanupRun', 'PokemonCategories', 'DayPlan')), ROOT / 'test/RenamePlanTest.java', ROOT / 'test/CleanupPlanTest.java', ROOT / 'test/DayPlanTest.java']
+            sources += [*(ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ('PokemonDump', 'RenamePlan', 'RenameRun', 'RenameLog', 'CleanupPlan', 'CleanupRun', 'PokemonCategories', 'DayPlan', 'MedalPlan')), ROOT / 'test/RenamePlanTest.java', ROOT / 'test/CleanupPlanTest.java', ROOT / 'test/DayPlanTest.java', ROOT / 'test/MedalPlanTest.java']
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)],
                                     capture_output=True, text=True, timeout=60)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for name in ('RenamePlan', 'CleanupPlan', 'DayPlan'):
+            for name in ('RenamePlan', 'CleanupPlan', 'DayPlan', 'MedalPlan'):
                 result = subprocess.run([str(runtime), '-cp', str(work), f'dev.pgrazor.{name}Test'],
                                         capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
