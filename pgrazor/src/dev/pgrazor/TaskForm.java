@@ -98,7 +98,7 @@ final class TaskForm {
             b.setSingleLine(true); b.setMinWidth(Theme.dp(c, 84)); b.setMinimumWidth(Theme.dp(c, 84));
             b.setMinHeight(0); b.setMinimumHeight(0); b.setPadding(Theme.dp(c, 16), 0, Theme.dp(c, 16), 0);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, Theme.dp(c, 40));
-            lp.gravity = Gravity.CENTER_VERTICAL; lp.leftMargin = Theme.dp(c, 10);
+            lp.gravity = Gravity.CENTER_VERTICAL; lp.leftMargin = Theme.dp(c, 10); lp.bottomMargin = Theme.dp(c, 4);
             bar.addView(b, lp);
         }
         if (stop != null) {
