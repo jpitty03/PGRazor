@@ -18,14 +18,14 @@ public final class Pad {
     // the three-finger watcher brings them back.
     private final FrameLayout overlays;
     private View unhideWatcher;
-    private boolean overlaysHidden;
-    /** The game is in the picture-in-picture window: every overlay is hidden until it is full screen again. */
-    private boolean pip;
+    // "Hide overlay" and the picture-in-picture window each hide the whole layer.
+    private final OverlayLayerState layer=new OverlayLayerState();
     private AlertDialog hideOverlaysDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
     // The full-screen settings body (switches, captions, sections) owns its own construction/refresh.
     private final SettingsPanel settings;
+    private final WorldMapDialog.Session worldMap=new WorldMapDialog.Session();
     private View launcher;
     private boolean launcherMoved;
     private VgpToggle vgpToggle;
@@ -161,7 +161,7 @@ public final class Pad {
 
         // The settings panel is a full-screen modal; it consumes taps so the game behind it stays inert.
         parent.addView(settings.view(), new FrameLayout.LayoutParams(-1, -1));
-        overlays=new FrameLayout(host);overlays.setClipChildren(false);parent.addView(overlays,new FrameLayout.LayoutParams(-1,-1));
+        overlays=new FrameLayout(host);overlays.setClipChildren(false);applyLayerVisibility();parent.addView(overlays,new FrameLayout.LayoutParams(-1,-1));
         blackScreen=new FrameLayout(host);blackScreen.setBackgroundColor(Color.BLACK);blackScreen.setVisibility(View.GONE);
         blackHint=text("Black screen saves battery while Shiny Sniper runs.\nTap anywhere to show the game.",13,Color.rgb(140,140,140));blackHint.setGravity(Gravity.CENTER);
         blackScreen.addView(blackHint,new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER));
@@ -434,7 +434,7 @@ public final class Pad {
         if(quickMenu!=null)quickMenu.applyScale(scale);
     }
     private boolean joystickAllowed(){
-        return !closed&&!overlaysHidden&&!settings.isVisible()
+        return !closed&&!layer.hidden()&&!settings.isVisible()
             &&!(quickMenu!=null&&quickMenu.isShowing())&&Control.joystickOnMap();
     }
     private void refreshJoystickVisibility(){
@@ -495,12 +495,12 @@ public final class Pad {
             int look=(Control.transferKeepAll()?1:0)|(Control.autoTransferEnabled()?2:0)|(Theme.dark()?4:0);if(look!=transferToggleLook){transferToggleLook=look;transferToggle.invalidate();}}
 
         String routeReward=Control.takeGameRoutesRewardNotice();
-        if(!routeReward.isEmpty()&&!overlaysHidden)Toast.makeText(activity,routeReward,Toast.LENGTH_LONG).show();
+        if(!routeReward.isEmpty()&&!layer.hidden())Toast.makeText(activity,routeReward,Toast.LENGTH_LONG).show();
         if(gameRoutesOverlay!=null)gameRoutesOverlay.refresh(!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));
         if(cooldownTimer!=null){cooldownTimer.setVisibility(Control.cooldownOverlay()?View.VISIBLE:View.GONE);setTextIfChanged(cooldownTimer,"☰  "+Cooldown.label());int cooldownColor=Cooldown.remaining()>0?Theme.warn():accent();if(cooldownTimer.getCurrentTextColor()!=cooldownColor)cooldownTimer.setTextColor(cooldownColor);}
         // The view combines this Pad-side gate with Control.localTimeOverlay()/desiredEnabled() and its own throttle;
         // a false gate (settings open, quick menu up, or overlays hidden) stops its clock work entirely.
-        if(localTime!=null){localTime.refresh(!overlaysHidden&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
+        if(localTime!=null){localTime.refresh(!layer.hidden()&&!settings.isVisible()&&!(quickMenu!=null&&quickMenu.isShowing()));}
         if (lastEnabled != Control.engine.enabled) { lastEnabled = Control.engine.enabled; stick.invalidate(); }
         // The launcher's status dot shows whether spoofing is on; redraw it only when that changes.
         if (launcher != null && launcherSpoofing != Control.desiredEnabled()) { launcherSpoofing = Control.desiredEnabled(); launcher.invalidate(); }
@@ -523,10 +523,10 @@ public final class Pad {
             if (closed) return;
             Control.checkLease();
             boolean small = PipMode.active(activity);
-            if (small != pip) {
-                pip = small;
+            if (small != layer.pip()) {
+                layer.setPip(small);
                 if (small) { stick.release(true); if (quickMenu != null && quickMenu.isShowing()) quickMenu.hide(); }
-                overlays.setVisibility(small || overlaysHidden ? View.GONE : View.VISIBLE);
+                applyLayerVisibility();
                 Control.event("pip", small ? "small" : "full");
                 if (small) PipMode.watch(activity, true);
             } else if (small) PipMode.watch(activity, false);
@@ -588,7 +588,7 @@ public final class Pad {
     }
     /** "Hide overlay": confirm first, naming the three-finger tap that shows the overlays again. */
     void confirmHideOverlays() {
-        if(closed||overlaysHidden||activity.isFinishing()||activity.isDestroyed()||hideOverlaysDialog!=null)return;
+        if(closed||layer.hidden()||activity.isFinishing()||activity.isDestroyed()||hideOverlaysDialog!=null)return;
         AlertDialog dialog=new AlertDialog.Builder(dialogContext())
             .setTitle("Hide overlay?")
             .setMessage("All PGRazor buttons, status bars, messages and in-game IV text will be hidden so the game looks stock. To show them again, tap the screen with three fingers at once.")
@@ -599,11 +599,12 @@ public final class Pad {
         dialog.setOnShowListener(d->Theme.chrome(dialog));
         dialog.show();
     }
+    private void applyLayerVisibility(){overlays.setVisibility(layer.shown()?View.VISIBLE:View.GONE);}
     private void setOverlaysHidden(boolean hidden){
-        if(closed||overlaysHidden==hidden)return;
-        overlaysHidden=hidden;Control.setOverlaysHidden(hidden);
+        if(closed||layer.hidden()==hidden)return;
+        Control.setOverlaysHidden(hidden);
         if(hidden){stick.release(true);if(quickMenu!=null&&quickMenu.isShowing())quickMenu.hide();}
-        overlays.setVisibility(hidden||pip?View.GONE:View.VISIBLE);
+        applyLayerVisibility();
         Control.event("overlays",hidden?"hidden":"shown");
         if(!hidden){Toast.makeText(activity,"PGRazor overlay shown",Toast.LENGTH_SHORT).show();refresh();}
     }
@@ -622,7 +623,7 @@ public final class Pad {
             int action=e.getActionMasked();
             // Map catch's tap and hold measures from here: this view sees each touch before the game does.
             if(action==MotionEvent.ACTION_DOWN)NativeCore.noteTouchDown(e.getEventTime());
-            if(!overlaysHidden||(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_POINTER_DOWN))return false;
+            if(!layer.hidden()||(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_POINTER_DOWN))return false;
             if(e.getPointerCount()>=3){unhide();return false;}
             int index=e.getActionIndex();
             times[next]=e.getEventTime();xs[next]=e.getX(index);ys[next]=e.getY(index);next=(next+1)%3;
@@ -661,12 +662,40 @@ public final class Pad {
         dialog.show();
     }
 
+    /** A paused screen must never hold an Activity, dialog, listener or View. */
+    static final class Screen {
+        final String profile=AccountProfiles.currentId();
+        final boolean menu;
+        final SettingsPanel.Page page;
+        final WorldMapDialog.State map;
+        Screen(boolean menu,SettingsPanel.Page page,WorldMapDialog.State map){
+            this.menu=menu;this.page=page;this.map=map;
+        }
+    }
+    Screen saveScreen(){
+        if(closed || layer.hidden() || activity.isFinishing() || activity.isDestroyed())return null;
+        boolean menu=quickMenu.isShowing();
+        SettingsPanel.Page page=settings.savePage();
+        WorldMapDialog.State map=worldMap.save();
+        return menu || page!=null || map!=null ? new Screen(menu,page,map) : null;
+    }
+    void restoreScreen(Screen screen){
+        if(closed || layer.hidden() || activity.isFinishing() || activity.isDestroyed()
+                || !screen.profile.equals(AccountProfiles.currentId()))return;
+        if(screen.page!=null){
+            settings.show(screen.page);
+            settings.applyInsets(parent.getRootWindowInsets());
+        }else if(screen.menu && screen.map==null)quickMenu.show();
+        if(screen.map!=null)openWorldMap(screen.map);
+        refreshJoystickVisibility();
+    }
     /** Shared World map handler for both the settings list and the quick menu Map row. */
-    private void openWorldMap() {
+    private void openWorldMap() { openWorldMap(null); }
+    private void openWorldMap(WorldMapDialog.State previous) {
         if(quickMenu!=null)quickMenu.hide();
         stick.release(true);
         Control.event("map-open", "Browsing does not apply a destination; current walk=" + Control.engine.walking);
-        WorldMapDialog.show(activity, Control.engine.latitude, Control.engine.longitude, (lat, lon) -> {
+        WorldMapDialog.show(worldMap,previous,activity, Control.engine.latitude, Control.engine.longitude, (lat, lon) -> {
             if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
             try {
                 stick.release(); Control.teleport(lat, lon);

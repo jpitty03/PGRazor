@@ -1256,14 +1256,32 @@ public final class Control {
         loadSettings(app);
         Cooldown.init(app);
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            public void onActivityResumed(Activity activity) { GoogleBrowserAuth.onHostResumed(activity); attach(activity); }
+            // Keep only navigation data, scoped to the same live activity. The old views and
+            // their background workers still shut down on pause.
+            private final java.util.WeakHashMap<Activity,Pad.Screen> screens=new java.util.WeakHashMap<>();
+            public void onActivityResumed(Activity activity) {
+                GoogleBrowserAuth.onHostResumed(activity);
+                attach(activity);
+                Pad.Screen screen=screens.remove(activity);
+                if(screen!=null && pad!=null && pad.activity==activity) {
+                    try { pad.restoreScreen(screen); }
+                    catch(RuntimeException e) { event("screen-restore-error",e.getClass().getSimpleName()); }
+                }
+            }
             public void onActivityPaused(Activity activity) {
                 GoogleBrowserAuth.onHostPaused(activity);
                 // The mini window pauses the game's activity but keeps it on screen and running: PGRazor stays on.
                 if (PipMode.keeps(activity)) return;
-                if (pad != null && pad.activity == activity) { pad.close(); pad = null; }
+                if (pad != null && pad.activity == activity) {
+                    try {
+                        Pad.Screen screen=pad.saveScreen();
+                        if(screen!=null) screens.put(activity,screen);
+                    } catch(RuntimeException e) { event("screen-save-error",e.getClass().getSimpleName()); }
+                    pad.close(); pad = null;
+                }
             }
             public void onActivityDestroyed(Activity activity) {
+                screens.remove(activity);
                 if (pad != null && pad.activity == activity) { pad.close(); pad = null; }
             }
             public void onActivityCreated(Activity a, Bundle b) {}
