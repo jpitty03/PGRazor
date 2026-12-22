@@ -55,7 +55,9 @@ public final class SettingsBackupRules {
             if(out.length()>=GpxStore.MAX_FILES||points.length()>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
             chars+=points.length();out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
         }
-        root.put(ROUTES,out);return skipped;
+        // No section when nothing was saved: importing an empty list would delete the routes on the other device.
+        if(out.length()>0)root.put(ROUTES,out);
+        return skipped;
     }
     /** The checked saved routes of a backup, or null for one made before backups had them. */
     public static List<GpxRoute> routes(JSONObject root)throws JSONException{

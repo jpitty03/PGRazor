@@ -27,6 +27,8 @@ public class SettingsBackupRulesTest {
         List<GpxRoute> routes=SettingsBackupRules.routes(read);
         if(routes.size()!=2||!routes.get(0).name.equals("Park \"loop\" é")||routes.get(1).points()[0][1]!=2)throw new AssertionError("Routes changed");
         for(int i=0;i<path.length;i++)for(int j=0;j<2;j++)if(routes.get(0).points()[i][j]!=path[i][j])throw new AssertionError("Point changed");
+        backup=valid();SettingsBackupRules.putRoutes(backup,new ArrayList<>());
+        if(backup.has("gpxRoutes")||SettingsBackupRules.routes(backup)!=null)throw new AssertionError("A backup without saved routes must leave existing routes alone");
         // Limits: 100 routes, 5,000 points each, and a total size that leaves routes out instead of failing the export.
         double[][] full=new double[5000][];Arrays.fill(full,new double[]{-12.345678901234567,-123.45678901234567});
         List<GpxRoute> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(new GpxRoute("R"+i,new double[][]{{0,0}}));
