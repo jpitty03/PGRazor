@@ -25,6 +25,7 @@ final class TaskOptions {
             "No tagged Pokémon: place lowest CP", "Feed berries to your defenders", "Multi-account"});
         ALL.put("PokéStop Tour", new String[]{"Stamp PokéStops", "Max distance from start", "Time between teleports"});
         ALL.put("Rename Pokémon", new String[]{"Name", "Tagged Pokémon", "Keep names I gave", "Put old names back"});
+        ALL.put("Daily plan", new String[]{"Start every day", "Time limit", "Add a step"});
         ALL.put("Storage clean-up", new String[]{"Keep the best", "IV at most", "Keep PvP ranks", "Take the tag off"});
     }
 }

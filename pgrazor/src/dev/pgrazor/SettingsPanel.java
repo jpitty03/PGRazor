@@ -1047,6 +1047,7 @@ final class SettingsPanel {
         launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
         travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
+        launch(tasks, "Daily plan", () -> DayPlanDialog.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));

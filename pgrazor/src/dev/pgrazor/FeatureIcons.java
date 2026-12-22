@@ -98,7 +98,7 @@ final class FeatureIcons {
         rows("clipboard", "Copy search text");
         rows("box", "Bulk transfer any Pokémon", "Reserve per berry", "Healing items");
         rows("save", "Export owned Pokemon", "Export / import settings");
-        rows("calendar", "Keep event Pokemon", "Halloween 2026", "Go Wild November 2026");
+        rows("calendar", "Daily plan", "Start every day", "Time limit", "Add a step", "Keep event Pokemon", "Halloween 2026", "Go Wild November 2026");
         rows("map", "Keep background Pokemon", "Catch only backgrounds");
         rows("size", "Joystick radius", "UI scale", "Keep XXS", "Keep XXL");
         rows("user", "Keep costume Pokemon", "Replacement name");
@@ -189,6 +189,7 @@ final class FeatureIcons {
         dialogs("play", Hue.AUTO, "Automation");
         dialogs("check", Hue.AUTO, "EZ Button Dailies", "Daily");
         dialogs("clipboard", Hue.AUTO, "Research");
+        dialogs("calendar", Hue.AUTO, "Daily plan", "Steps", "Add a step", "Time limit", "Choose a tour");
         dialogs("calendar", Hue.EXPLORE, "Events", "Halloween", "Go Wild");
         dialogs("user", Hue.APP, "Accounts", "Add account", "Import PTC", "Conceal username", "Set up");
         dialogs("eyeoff", Hue.APP, "Hide overlay");

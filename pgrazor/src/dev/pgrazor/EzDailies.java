@@ -63,6 +63,8 @@ public final class EzDailies {
     private static final String[] results = new String[Step.values().length];
 
     public static int steps() { synchronized (LOCK) { return steps; } }
+    /** The chosen steps that are not done yet today. */
+    static int leftToday() { synchronized (LOCK) { return steps & ~progress.mask(AccountProfiles.currentId(), today()); } }
     /** Buddy hearts also swaps through each Pokémon with {@link #buddyTag()}, up to 20 swaps. */
     public static boolean buddyCycle() { synchronized (LOCK) { return buddyCycle; } }
     public static String buddyTag() { synchronized (LOCK) { return buddyTag; } }

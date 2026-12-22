@@ -621,6 +621,7 @@ public final class Pad {
     private long touchedAt;
     private void refresh() {
         if(!closed)GymItineraryDialog.checkReminder(activity);
+        DayPlanner.tick(activity);
         TaskHistory.tick(activity,touchedAt);
         refreshJoystickVisibility();
         if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}

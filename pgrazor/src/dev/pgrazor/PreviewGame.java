@@ -28,6 +28,8 @@ final class PreviewGame implements Runnable {
     static void start(android.content.Context context, Handler handler) {
         File task = new File(context.getFilesDir(), "preview-task.json");
         if (task.exists()) TaskWatch.minMs = 4000;  // shorter tests
+        File jobs = new File(context.getFilesDir(), "preview-plan.json");
+        if (jobs.exists()) DayPlanner.preview = plan(jobs);
         if (task.exists()) handler.post(new Runnable() { public void run() { task(task); handler.postDelayed(this, 200); } });
         File file = new File(context.getFilesDir(), FILE);
         if (!file.exists()) return;
@@ -60,6 +62,27 @@ final class PreviewGame implements Runnable {
             result = o.optString("result"); RunningTasks.preview = tasks;
             if (o.has("stats")) SessionStats.publish(o.getJSONObject("stats").toString());
         } catch (IOException | JSONException half) { /* adb is still writing the file */ }
+    }
+
+    /** Plays the daily plan's tasks from files/preview-plan.json: {task name:{"seconds":n,"result":"last word","refuse":"why","nothing":"why"}}. */
+    private static DayPlan.Game plan(File file) {
+        DayPlan.Run.startMs = 4000; DayPlan.Run.graceMs = 500; DayPlan.Run.pauseMs = 500;
+        final JSONObject jobs;
+        try { jobs = new JSONObject(new String(new AtomicFile(file).readFully(), StandardCharsets.UTF_8)); }
+        catch (IOException | JSONException e) { throw new IllegalStateException(file.getName() + " is not valid", e); }
+        return new DayPlan.Game() {
+            private DayPlan.Step now; private long until;
+            private JSONObject job(DayPlan.Step s) { JSONObject o = jobs.optJSONObject(s.job.label); return o == null ? new JSONObject() : o; }
+            public String start(DayPlan.Step s) {
+                JSONObject o = job(s);
+                if (o.has("refuse")) throw new IllegalStateException(o.optString("refuse"));
+                if (o.has("nothing")) return o.optString("nothing");
+                now = s; until = android.os.SystemClock.elapsedRealtime() + 1000L * o.optInt("seconds", 3); return null;
+            }
+            public boolean running(DayPlan.Step s) { return now == s && android.os.SystemClock.elapsedRealtime() < until; }
+            public void stop(DayPlan.Step s) { until = 0; }
+            public String result(DayPlan.Step s) { return job(s).optString("result"); }
+        };
     }
 
     private void export(String token) throws JSONException {

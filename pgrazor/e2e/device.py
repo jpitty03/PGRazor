@@ -20,8 +20,8 @@ def adb_path():
 
 class Node:
     def __init__(self, item):
-        # A row's "new" dot is a space and an object character at the end of its name.
-        self.text, self.desc, self.kind = item.get('text', '').replace('\xa0\ufffc', ''), item.get('desc', ''), item['kind']
+        # A row's "new" dot is a space and an object character at the end of its name; a hint starts with an invisible mark.
+        self.text, self.desc, self.kind = item.get('text', '').replace('\xa0\ufffc', '').replace('\u2063', ''), item.get('desc', ''), item['kind']
         self.checked, self.enabled, self.scrollable, self.field = (item.get(k, False) for k in ('checked', 'enabled', 'scrollable', 'field'))
         self.box = tuple(item['box'])
 
@@ -122,6 +122,10 @@ class Device:
 
     def tap(self, wanted, timeout=12):
         n = wanted if isinstance(wanted, Node) else self.wait(wanted, timeout)
+        # A dialog that still opens, or a list that springs back at its end, swallows a tap.
+        time.sleep(.3)
+        if not isinstance(wanted, Node):
+            n = self.wait(wanted, timeout)
         self.press(*n.centre)
         return n
 

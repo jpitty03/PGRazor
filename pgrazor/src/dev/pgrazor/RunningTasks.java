@@ -23,8 +23,9 @@ final class RunningTasks {
 
     /** Running tasks, most specific first. Results that stay on screen for a moment are included. */
     static List<Task> current(Activity activity) {
-        if (preview != null) return new ArrayList<>(preview);
         List<Task> out = new ArrayList<>();
+        if (preview != null) out.addAll(preview);
+        if (preview != null) { plan(out); return out; }
         boolean shared = MultiAccount.overlayVisible();
         if (shared) {
             MultiAccount.Kind kind = MultiAccount.kind();
@@ -48,9 +49,14 @@ final class RunningTasks {
             out.add(new Task(feed ? "Gym feeding" : "Incense walk", feed ? "berry" : "walk", feed ? Hue.BATTLE : Hue.EXPLORE, OneShotAutomation.overlayStatus(),
                 feed ? OneShotAutomation::stopRemoteFeed : OneShotAutomation.incenseRunning() ? OneShotAutomation::stopIncense : null));
         }
+        plan(out);
         // Last, because it runs beside the others for hours.
         if (Control.vgpEnabled() && Control.vgpStatusOverlay()) out.add(autopilot());
         return out;
+    }
+    /** The plan stands behind the task it runs, so the live card shows the task. */
+    private static void plan(List<Task> out) {
+        if (DayPlanner.running()) out.add(new Task("Daily plan", "calendar", Hue.AUTO, DayPlanner.status(), DayPlanner::stop));
     }
     private static Task autopilot() { return new Task("Autopilot", "spin", Hue.EXPLORE, Control.vgpStatus(), () -> Control.setVgpEnabled(false)); }
 
@@ -65,6 +71,7 @@ final class RunningTasks {
     }
     /** What a task says after it ended, by its name here; empty when it says nothing then. */
     static String result(String name) {
+        if (name.equals("Daily plan")) return DayPlanner.status();
         if (preview != null) return PreviewGame.result();
         String last;
         switch (name) {
@@ -97,6 +104,7 @@ final class RunningTasks {
             case "Autopilot": return "spin";
             case "Shiny Sniper": return "sparkle";
             case "Gifts": return "gift";
+            case "Daily plan": return "calendar";
             default: return "users";
         }
     }

@@ -45,6 +45,8 @@ public final class AutomationPanel {
         final java.util.List<Runnable> recolor = new java.util.ArrayList<>();
         final java.util.List<View> group = new java.util.ArrayList<>();
         category(ui, body, group, "Daily", Hue.AUTO, recolor);
+        task(ui, group, holder, recolor, "auto-plan.png", false, "Daily plan", "Runs dailies, gifts, raids and other tasks one after another",
+            DayPlanner.running(), () -> DayPlanDialog.show(activity));
         task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
             EzDailies.running(), () -> EzDailiesDialog.show(activity));
         category(ui, body, group, "Catching", Hue.CATCH, recolor);
