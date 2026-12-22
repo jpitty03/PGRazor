@@ -70,10 +70,15 @@ float pale(float lod) {
 void main() {
   vec3 c = shown(texelFetch(frame, ivec2(gl_FragCoord.xy), 0).rgb);
   float high = max(c.r, max(c.g, c.b)), low = min(c.r, min(c.g, c.b));
-  float wide = pale(5.);
-  float amount = strength * (high + low > 1. ? max(pale(3.), wide) : max(pale(4.), wide));
+  float colour = high - low, light = (high + low) * .5, bright = step(.5, light);
+  float page = max(pale(3.), pale(5.));
+  // Skin and other red-leaning light colours stay; a clear light colour is only dimmed.
+  float skin = smoothstep(.02, .08, c.r - c.g) * step(.45, light);
+  float amount = strength * mix(pale(4.), page, bright) * (1. - bright * smoothstep(.16, .36, colour)) * (1. - skin);
+  float dim = strength * page * bright * smoothstep(.16, .30, colour) * (1. - smoothstep(.45, .60, colour))
+      * smoothstep(.55, .85, light) * (1. - skin);
   c += amount * (1. - high - low);
-  c = mix(c, c * .88 + .09, amount);
+  c = mix(c, c * .88 + .09, amount) * (1. - .55 * dim);
   color = vec4(linear_light == 1 ? pow(max(c, 0.), vec3(2.2)) : c, 1.);
 })";
 
