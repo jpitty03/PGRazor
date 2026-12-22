@@ -29,6 +29,7 @@ public final class PreviewActivity extends Activity {
         if (getIntent().getBooleanExtra("allGroups", false)) { Control.configureQuickSummary(true); Control.configureQuickBall(true); }
         applyWindowTheme();
         reader = PreviewScreen.register(this);
+        PreviewGame.start(this, handler);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true); scroll.setBackgroundColor(Theme.bg()); scroll.setVerticalScrollBarEnabled(false);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
@@ -131,6 +132,7 @@ public final class PreviewActivity extends Activity {
             case "nearby": NearbyDialog.show(this); break;
             case "walk": AutoWalkDialog.show(this); break;
             case "routes": GameRoutesDialog.show(this); break;
+            case "rename": RenameDialog.show(this); break;
             case "accounts": AccountsDialog.show(this); break;
             case "teleport": QuickLocationDialogs.showTeleport(this, (lat, lon) -> true, (lat, lon) -> true); break;
             default:
@@ -158,7 +160,7 @@ public final class PreviewActivity extends Activity {
         }
     };
     protected void onResume() { super.onResume(); handler.post(sample); }
-    protected void onDestroy() { if (reader != null) unregisterReceiver(reader); super.onDestroy(); }
+    protected void onDestroy() { handler.removeCallbacksAndMessages(null); if (reader != null) unregisterReceiver(reader); super.onDestroy(); }
     protected void onPause() { handler.removeCallbacks(sample); super.onPause(); }
     protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);

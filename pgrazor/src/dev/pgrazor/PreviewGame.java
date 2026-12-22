@@ -1,0 +1,81 @@
+package dev.pgrazor;
+
+import android.os.Handler;
+import android.util.AtomicFile;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * Plays the game's part in the preview app, for end-to-end tests: a small Pokémon storage from
+ * files/preview-storage.json that answers the same commands as the native side. Without that file it does
+ * nothing, and the real game never starts it.
+ * The file: {"pokemon":[export rows],"tags":[{"id","name"}],"ranks":{id:[great,ultra]},"refuse":"name the game refuses","slow":ms}
+ */
+final class PreviewGame implements Runnable {
+    private static final String FILE = "preview-storage.json";
+    private final Handler handler;
+    private final File file;
+    private JSONObject storage;
+    private String lastExport = "", lastRename = "";
+
+    private PreviewGame(Handler handler, File file) { this.handler = handler; this.file = file; }
+
+    static void start(android.content.Context context, Handler handler) {
+        File file = new File(context.getFilesDir(), FILE);
+        if (!file.exists()) return;
+        PreviewGame game = new PreviewGame(handler, file);
+        try { game.storage = new JSONObject(new String(new AtomicFile(file).readFully(), StandardCharsets.UTF_8)); }
+        catch (IOException | JSONException e) { throw new IllegalStateException(FILE + " is not valid", e); }
+        handler.post(game);
+    }
+
+    public void run() {
+        try {
+            String export = PokemonDumpSettings.config(), rename = RenamePokemon.renameConfig();
+            if (!export.isEmpty() && !export.equals(lastExport)) { lastExport = export; export(export.split("\\|")[1]); }
+            if (!rename.isEmpty() && !rename.equals(lastRename)) { lastRename = rename; handler.postDelayed(() -> rename(rename.split("\\|", -1)), storage.optLong("slow", 50)); }
+        } catch (JSONException e) { throw new IllegalStateException(e); }
+        handler.postDelayed(this, 50);
+    }
+
+    private void export(String token) throws JSONException {
+        JSONObject out = new JSONObject().put("token", Long.parseLong(token)).put("phase", "done").put("index", 0).put("count", 1).put("named", true)
+            .put("pokemon", storage.getJSONArray("pokemon"));
+        if (storage.has("tags")) out.put("tags", storage.getJSONArray("tags")); else out.put("tagsError", "tag cache not ready");
+        PokemonDumpSettings.publish(out.toString());
+    }
+
+    private void rename(String[] c) {
+        try {
+            JSONObject out = new JSONObject().put("token", Long.parseLong(c[1])).put("number", Integer.parseInt(c[2]));
+            if ("R".equals(c[0])) {
+                JSONObject all = storage.optJSONObject("ranks"), ranks = new JSONObject();
+                for (String id : c[3].split(",")) ranks.put(id, all != null && all.has(id) ? all.getJSONArray(id) : new JSONArray("[0,0]"));
+                RenamePokemon.publish(out.put("result", "ranks").put("ranks", ranks).toString());
+                return;
+            }
+            JSONObject pokemon = null; JSONArray rows = storage.getJSONArray("pokemon");
+            for (int i = 0; i < rows.length(); i++) if (c[3].equals(rows.getJSONObject(i).optString("id"))) pokemon = rows.getJSONObject(i);
+            String from = text(c[4]), to = text(c[5]), result = "done", message = "";
+            if (pokemon == null) { result = "skipped"; message = "No longer in storage"; }
+            else if (!from.equals(pokemon.optString("nickname"))) { result = "skipped"; message = "The name changed since the preview"; }
+            else if (to.equals(storage.optString("refuse", null))) { result = "error"; message = "The game refused the name (ErrorInvalidNickname)"; }
+            else { pokemon.put("nickname", to); save(); }
+            RenamePokemon.publish(out.put("result", result).put("message", message).toString());
+        } catch (JSONException | IOException e) { throw new IllegalStateException(e); }
+    }
+    private void save() throws IOException {
+        AtomicFile atomic = new AtomicFile(file); FileOutputStream out = atomic.startWrite();
+        out.write(storage.toString().getBytes(StandardCharsets.UTF_8)); atomic.finishWrite(out);
+    }
+    private static String text(String hex) {
+        byte[] out = new byte[hex.length() / 2];
+        for (int i = 0; i < out.length; i++) out[i] = (byte) Integer.parseInt(hex.substring(i * 2, i * 2 + 2), 16);
+        return new String(out, StandardCharsets.UTF_8);
+    }
+}

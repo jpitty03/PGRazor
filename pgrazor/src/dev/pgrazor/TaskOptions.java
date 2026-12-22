@@ -24,5 +24,6 @@ final class TaskOptions {
         ALL.put("Auto Gym", new String[]{"Gym list", "Area", "Travel to gyms", "Gyms to take down", "Place defenders (also fills open gyms)", "Defender tag",
             "No tagged Pokémon: place lowest CP", "Feed berries to your defenders", "Multi-account"});
         ALL.put("PokéStop Tour", new String[]{"Stamp PokéStops", "Max distance from start", "Time between teleports"});
+        ALL.put("Rename Pokémon", new String[]{"Name", "Tagged Pokémon", "Keep names I gave", "Put old names back"});
     }
 }

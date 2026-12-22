@@ -86,6 +86,10 @@ final class FeatureIcons {
         rows("clipboard", "Show button names", "Show the start guide", "Custom keep list", "Evolve species", "Research", "Keep research Pokemon", "Run log / export", "Evolve applies to");
         rows("shield", "Keep Great League PvP IVs", "Keep Ultra League PvP IVs", "Keep Master League PvP IVs", "Auto shield", "Auto Gym", "Gym Slotter & Berry Feeder", "Keep Dynamax Pokemon");
         rows("evolve", "Evolve before transferring", "Evolve stages", "Mass Evolve");
+        rows("clipboard", "Rename Pokémon", "Name");
+        rows("clock", "Put old names back");
+        rows("shield", "Keep names I gave");
+        rows("ball", "Pokémon", "Tagged Pokémon");
         rows("box", "Bulk transfer any Pokémon", "Reserve per berry", "Healing items");
         rows("save", "Export owned Pokemon", "Export / import settings");
         rows("calendar", "Keep event Pokemon", "Halloween 2026", "Go Wild November 2026");
@@ -164,6 +168,7 @@ final class FeatureIcons {
         dialogs("trash", Hue.KEEP, "Auto-transfer", "Delete", "Remove");
         dialogs("shield", Hue.KEEP, "Custom keep list", "Keep");
         dialogs("evolve", Hue.KEEP, "Batch evolution", "Mass Evolve", "Selected species");
+        dialogs("clipboard", Hue.KEEP, "Rename Pokémon", "Name", "Your own template", "Pokémon to rename", "Put back");
         dialogs("raid", Hue.BATTLE, "Auto-Raid", "Travel to raids");
         dialogs("flag", Hue.BATTLE, "Auto Rocket");
         dialogs("max", Hue.BATTLE, "Auto Max", "Max Battles");

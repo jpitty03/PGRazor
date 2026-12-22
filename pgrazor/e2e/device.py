@@ -88,9 +88,10 @@ class Device:
 
     def type(self, text):
         """Puts text at the end of the first field on screen."""
-        field = next((n for n in self.nodes() if n.field), None)
-        if not field:
-            raise AssertionError('No text field on the screen')
+        end = time.monotonic() + 5
+        while not (field := next((n for n in self.nodes() if n.field), None)):
+            if time.monotonic() > end:
+                raise AssertionError('No text field on the screen')
         self.press(*field.centre)
         self.shell('input keyevent KEYCODE_MOVE_END; input text ' + text.replace(' ', '%s'))
 

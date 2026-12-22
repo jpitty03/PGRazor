@@ -31,6 +31,11 @@ enum PgrPvpScreen { PGR_PVP_STORAGE = 0, PGR_PVP_ENCOUNTER = 1, PGR_PVP_DETAILS 
 extern "C" bool pgr_pvp_best(void *pokemon, int screen, int attack, int defense, int stamina, uint64_t owner,
                              PgrPvpBest *out) __attribute__((weak));
 
+// The same ranks for a Pokemon name ({gl} and {ul}), whatever the display format and for every species.
+// rank[2] stays 0. Not cached: call it for one Pokemon per tick.
+extern "C" bool pgr_pvp_iv_ranks(void *pokemon, int attack, int defense, int stamina, uint64_t owner,
+                                 PgrPvpBest *out) __attribute__((weak));
+
 // The Great (0), Ultra (1) or Master (2) League crest as a managed Sprite (iv_panel.cpp), or null.
 // Unity owner only.
 extern "C" void *pgr_pvp_crest(int league) __attribute__((weak));

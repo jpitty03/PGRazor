@@ -283,3 +283,17 @@ extern "C" bool pgr_pvp_best(void *pokemon, int screen, int attack, int defense,
   }
   return any;
 }
+
+extern "C" bool pgr_pvp_iv_ranks(void *pokemon, int attack, int defense, int stamina, uint64_t owner, PgrPvpBest *out) {
+  if (!out) return false;
+  *out = PgrPvpBest{};
+  std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
+  Facts facts{};
+  if (!lock.owns_lock() || lookup(pokemon, owner, &facts) != LOOKUP_OK) return false;
+  if (attack < 0 || attack > 15 || defense < 0 || defense > 15 || stamina < 0 || stamina > 15) return false;
+  pgr_pvp::Keep leagues[pgr_pvp::kLeagues];
+  pgr_pvp::best(facts.entry, facts.shadow, attack, defense, stamina, facts.multiplier, 2000, leagues, 3);
+  for (int i = 0; i < 2; ++i)
+    if (leagues[i].league >= 0) out->rank[i] = leagues[i].rank;
+  return out->rank[0] || out->rank[1];
+}

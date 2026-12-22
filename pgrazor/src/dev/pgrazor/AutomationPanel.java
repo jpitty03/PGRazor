@@ -75,6 +75,8 @@ public final class AutomationPanel {
             Trade.running(), () -> TradeDialog.show(activity));
         task(ui, group, holder, recolor, "auto-evolve.png", false, "Mass Evolve", "Evolves a tagged group of Pokémon",
             BatchEvolutionSettings.enabled(), () -> BatchEvolutionSettings.show(activity));
+        task(ui, group, holder, recolor, "auto-rename.png", false, "Rename Pokémon", "Puts IVs or PvP ranks in Pokémon names",
+            RenamePokemon.running(), () -> RenameDialog.show(activity));
         flush(ui, body, group);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(scroll)

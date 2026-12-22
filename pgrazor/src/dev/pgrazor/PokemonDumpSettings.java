@@ -21,7 +21,7 @@ import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-/** One-shot owned-Pokemon export. The native tick reads the bag once per armed token and sends the rows back. */
+/** One-shot read of the owned Pokemon, for the export files or for a {@link Reader}. The native tick reads the bag once per armed token and sends the rows back. */
 public final class PokemonDumpSettings {
     private PokemonDumpSettings() {}
 
@@ -33,18 +33,44 @@ public final class PokemonDumpSettings {
     private static boolean allNamed = true;
     private static final List<PokemonDump.Entry> accumulated = new ArrayList<>();
     private static Context context;
+    private static Reader reader;
+
+    /** Gets the storage instead of the files. tags is null when the game sent no tag list. */
+    interface Reader {
+        void read(List<PokemonDump.Entry> pokemon, JSONArray tags);
+        void failed(String why);
+    }
 
     /** Polled by the transport daemon: "D|token" while an export is armed, else empty. */
     public static String config() {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
-            if (token != 0 && now - startedAt >= TIMEOUT_MS) clearLocked();
+            if (token != 0 && now - startedAt >= TIMEOUT_MS) {
+                if (reader != null) fail(reader, null, "The game did not answer. Keep it open on the map and try again.");
+                clearLocked();
+            }
             return token == 0 ? "" : "D|" + token;
         }
     }
 
     public static void reset() {
         synchronized (LOCK) { clearLocked(); }
+    }
+
+    /** Reads the storage for another feature. Null when it started, else why not. */
+    static String read(Context app, Reader to) {
+        synchronized (LOCK) {
+            if (token != 0 && System.currentTimeMillis() - startedAt < TIMEOUT_MS) return "Your storage is being read already. Try again in a moment.";
+            clearLocked();
+            context = app.getApplicationContext(); reader = to;
+            token = ++nextToken; startedAt = System.currentTimeMillis();
+            return null;
+        }
+    }
+    /** The reader's own thread: it may take its own lock while this class holds LOCK. */
+    private static void fail(Reader to, Context app, String why) {
+        if (to != null) new Handler(Looper.getMainLooper()).post(() -> to.failed(why));
+        else if (app != null) toast(app, "Export failed: " + why);
     }
 
     public static void request(Context app) {
@@ -65,6 +91,7 @@ public final class PokemonDumpSettings {
     /** Reassembles and writes the files for the armed export. Any other token is ignored. */
     public static void publish(String detail) {
         Context app = null;
+        Reader to = null;
         long eventToken = 0;
         try {
             JSONObject event = new JSONObject(detail);
@@ -72,15 +99,15 @@ public final class PokemonDumpSettings {
             String phase = event.optString("phase");
             synchronized (LOCK) {
                 if (token == 0 || eventToken != token) return;
-                app = context;
+                app = context; to = reader;
                 if ("error".equals(phase)) {
                     clearLocked();
-                    if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
+                    fail(to, app, event.optString("message", "unknown error"));
                     return;
                 }
                 if (!"part".equals(phase) && !"done".equals(phase)) {
                     clearLocked();
-                    if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
+                    fail(to, app, event.optString("message", "unknown error"));
                     return;
                 }
             }
@@ -95,7 +122,7 @@ public final class PokemonDumpSettings {
                 if (token == 0 || eventToken != token) return;
                 if (count < 1 || index != expectedIndex || index >= count || ("done".equals(phase) && index + 1 != count)) {
                     clearLocked();
-                    toast(app, "Export failed: incomplete export data.");
+                    fail(to, app, "incomplete export data.");
                     return;
                 }
                 accumulated.addAll(part);
@@ -109,6 +136,7 @@ public final class PokemonDumpSettings {
                 }
             }
             if (finished == null) return;
+            if (to != null) { to.read(finished, tags); return; }
             String location = save(app, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
             save(app, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
             if (tags != null) save(app, "pokemon-tags.json", "application/json", PokemonDump.tagsJson(tags));
@@ -118,14 +146,14 @@ public final class PokemonDumpSettings {
                 PokemonDump.missingCounts(finished), tagsProblem));
         } catch (Exception e) {
             synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
-            if (app != null) toast(app, "Export failed: " + e.getMessage());
+            fail(to, app, e.getMessage());
         }
     }
 
     private static void clearLocked() {
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
         accumulated.clear();
-        context = null;
+        context = null; reader = null;
     }
 
     /** Android 10+ writes to Downloads/PGRazor through MediaStore, which needs no storage permission for our own rows. */

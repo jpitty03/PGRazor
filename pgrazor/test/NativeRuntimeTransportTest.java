@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class NativeRuntimeTransportTest {
     // Wire constants mirror runtime_transport.h / NativeRuntimeTransport.
-    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 29;
+    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 30;
     private static final int OFF_BOOLS = 32, OFF_INTS = 80, OFF_DOUBLES = 120, OFF_PULSES = 136, OFF_STRINGS = 160;
     private static final int EVENT_HEADER = 32;
 
@@ -156,6 +156,8 @@ public final class NativeRuntimeTransportTest {
         at += 4 + "U2|1|Player42".length(); // Conceal username slot 30.
         require(readString(snap, at).equals("B1|1"));
         at += 4 + "B1|1".length(); // Bulk transfer slot 31.
+        require(readString(snap, at).equals("N|9|0|1||41"));
+        at += 4 + "N|9|0|1||41".length(); // Pokemon rename slot 32.
         require(at == fake.lastSnapshot.length);
 
         // The new setting must reach native as true, then clear on the following snapshot.

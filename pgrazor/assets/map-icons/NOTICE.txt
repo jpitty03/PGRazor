@@ -5,3 +5,5 @@ The type-1.png ... type-18.png type icons (Images/Types) come from the same comm
 pokemon-names.json contains base-species names extracted from upstream Texts/Latest APK/English.txt at the same pinned commit. Text remains game content, not PGRazor MIT-licensed code.
 
 gym-automation.png is the user-supplied transparent reference icon (2026-10-30), copied unchanged; not sourced from the PokeMiners commit above and not covered by the project MIT license.
+
+auto-rename.png was drawn for PGRazor and is MIT-licensed like the code.

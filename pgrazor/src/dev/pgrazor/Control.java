@@ -359,6 +359,7 @@ public final class Control {
         return team!=null&&!OneShotAutomation.enabled()?team:OneShotAutomation.config();}
     public static String batchEvolutionConfig(){return BatchEvolutionSettings.config();}
     public static String pokemonDumpConfig(){return PokemonDumpSettings.config();}
+    public static String renamePokemonConfig(){return RenamePokemon.renameConfig();}
     public static String researchConfig(){return ResearchSettings.config();}
     public static String shundoConfig(){return ShundoSniper.config();}
     public static String shinyScanConfig(){return ShinyScanner.config();}
@@ -1530,7 +1531,7 @@ public final class Control {
             ResearchSettings.read(new Properties());
             ShundoSniper.read(new Properties());
             ShinyScanner.read(new Properties());
-            PokemonDumpSettings.reset();
+            PokemonDumpSettings.reset();RenamePokemon.reset();
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
@@ -1979,6 +1980,7 @@ public final class Control {
             catch(Exception ignored){}
         }
         if("pokemon-dump".equals(kind))PokemonDumpSettings.publish(detail);
+        if("pokemon-rename".equals(kind))RenamePokemon.publish(detail);
         if("storage-iv".equals(kind)){
             try{org.json.JSONObject o=new org.json.JSONObject(detail);storageIvStatus="error".equals(o.optString("phase"))?o.optString("message",""):"";}
             catch(Exception ignored){}
