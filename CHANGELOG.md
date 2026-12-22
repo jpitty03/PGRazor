@@ -4,7 +4,6 @@
 
 ### New features
 
-- **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
 - **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
 - **Walking status** at the top of the map: walking or standing, speed, cooldown and running tasks. Tap it for the task list. Turn it off in **App → Map buttons**.
@@ -12,7 +11,6 @@
 - A short **start guide** shows the main buttons the first time.
 - **Settings** use one colour for each section, and icons and short explanations on the setting rows. Battle options are one table, and less common options are in closed sections.
 - **Search** also finds the options inside automation tasks.
-- **Auto-catch Galarian birds** is on by default for Daily Incense walks and EZ Button Dailies. Auto Throw works independently of Autopilot and uses the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
 
 ### Improvements & fixes
 
@@ -25,12 +23,28 @@
 - The live card also shows Autopilot, and task status uses plain words.
 - **R** stays where you put it after a restart.
 - **Shiny Sniper** shows a lock on its map button until you sign in.
+
+## v0.3.29
+
+[Full release notes](docs/releases/v0.3.29.md)
+
+### New features
+
+- **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **Auto-catch Galarian birds** is off by default for Daily Incense walks and EZ Button Dailies. Turn it on to use Auto Throw without Autopilot, with the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
+
+### Improvements & fixes
+
+- **PokéStop Tour** runs more smoothly during spins and stamp rallies.
+- **Coordinates & speed** accepts custom speeds up to 100 km/h.
+- **Shiny Sniper** now requires Live map sharing to be on.
 - When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
 - EZ Button Dailies tracks each account’s progress by the local date at your in-game location. **Reset today's record** clears only that account’s checklist in PGRazor. In-game rewards and limits stay the same.
 - Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
-- Turn off **Auto-catch Galarian birds** to throw manually. Walking and account switching pause during the encounter, and the walk resumes if there’s time left.
+- For manual Galarian bird encounters, walking and account switching pause until you return to the map. The walk resumes if there’s time left.
 - If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
-- Automations dismiss the Daily Incense summary so it doesn’t block encounters on the map.
+- Automations dismiss the Daily Incense summary and the Weekly Challenge progress card so they don’t block encounters on the map.
+- **Skip cutscenes** leaves Pokémon Appraisal open until you dismiss it. Thanks to [@7sarus](https://github.com/7sarus) for [#129](https://github.com/jpitty03/PGRazor/pull/129).
 
 ## v0.3.28
 

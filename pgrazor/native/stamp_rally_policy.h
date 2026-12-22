@@ -24,6 +24,37 @@ struct Command {
     bool stamp = true;
 };
 
+// A tour poll spans multiple Unity frames. Never let another screen refresh
+// overtake an unfinished poll, even when the device is running slowly.
+enum class Probe { Screens, Encounter, Action };
+struct Poll {
+    Probe next = Probe::Screens;
+    int64_t due = 0, encounter_due = 0;
+    bool ready(int64_t now) const { return now >= due; }
+    void screens_ready(int64_t now, bool reward) {
+        next = reward || now >= encounter_due ? Probe::Encounter : Probe::Action;
+    }
+    void encounter_ready(int64_t now) {
+        encounter_due = now + 500;
+        next = Probe::Action;
+    }
+    void complete(int64_t now, bool stamp) {
+        next = Probe::Screens;
+        due = now + (stamp ? 200 : 100);
+    }
+};
+
+// A result counter can change for an unrelated stop. Only the selected
+// stop's own cooldown confirms success. Give a slow reply time to propagate.
+enum class SpinDecision { Wait, Success, Retry, Failed };
+inline SpinDecision spin_decision(bool cooling, int64_t sent_age, bool answered,
+                                  int64_t answer_age, int tries) {
+    if (cooling && (answered || sent_age >= 4000)) return SpinDecision::Success;
+    if (answered) return answer_age < 1500 ? SpinDecision::Wait : SpinDecision::Failed;
+    if (sent_age <= 10000) return SpinDecision::Wait;
+    return tries < 2 ? SpinDecision::Retry : SpinDecision::Failed;
+}
+
 inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
     if (n == 0 || n > 19) return false;
     uint64_t v = 0;

@@ -58,7 +58,8 @@ final class LiveShare {
     private static volatile int intervalS = 15;
     private static volatile boolean stoppedByServer;
     private static volatile long lastSentAt, nextSendAt, backoffUntil, backoffMs;
-    private static volatile long lastRegisterAttempt;
+    private static volatile long registerRetryAt;
+    private static final java.util.concurrent.atomic.AtomicBoolean reportRequested = new java.util.concurrent.atomic.AtomicBoolean();
     private static boolean sharing;                       // loop thread only
     private static double lastLat = Double.NaN, lastLon = Double.NaN;
     private static long lastPosAt;
@@ -76,7 +77,8 @@ final class LiveShare {
 
     // The sniper token last linked to this Live identity in this run ("" = none yet), and when to retry a failed link.
     private static volatile String discordLinked = "";
-    private static long discordRetryAt;
+    private static volatile long discordRetryAt, discordThrottleUntil;
+    private static volatile String discordAttempted = "";
 
     private static SharedPreferences prefs() {
         Context app = Control.application();
@@ -125,6 +127,36 @@ final class LiveShare {
     }
 
     static boolean enabled() { return enabled; }
+    static boolean ready() { return SniperSharing.ready(enabled, noticed, stoppedByServer); }
+    static String unavailable() {
+        if (!stoppedByServer) return "Turn on Live map sharing.";
+        return serverMessage == null || serverMessage.isEmpty() ? "Live map sharing is paused by the server." : serverMessage;
+    }
+    static long retryAt() { return Math.max(registerRetryAt, Math.max(backoffUntil, discordRetryAt)); }
+
+    // Only the Live worker may sample a location. A request survives an empty queue or a backgrounded map.
+    static void requestReport() { if (ready()) reportRequested.set(true); }
+
+    static void offerSharing(Activity activity, Runnable start) {
+        if (activity.isFinishing() || activity.isDestroyed() || stoppedByServer) return;
+        AlertDialog consent = new AlertDialog.Builder(Theme.wrap(activity))
+            .setTitle("Shiny Sniper needs Live map sharing")
+            .setPositiveButton("Share & Start", (d, w) -> {
+                if (stoppedByServer || activity.isFinishing() || activity.isDestroyed()) return;
+                answerNotice(true);
+                start.run();
+            }).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(activity, consent, null);
+        consent.setOnShowListener(d -> {
+            Theme.chrome(consent);
+            Theme.card(consent);
+            // Put Cancel last in the button row while keeping Share & Start styled as primary.
+            consent.getButton(AlertDialog.BUTTON_NEGATIVE).bringToFront();
+        });
+        consent.show();
+    }
+
+    static boolean serverPaused() { return stoppedByServer; }
 
     // --- Catch records ------------------------------------------------------------------------------
 
@@ -362,7 +394,7 @@ final class LiveShare {
 
     private static void step() throws Exception {
         long now = SystemClock.elapsedRealtime();
-        boolean on = enabled && noticed && !stoppedByServer;
+        boolean on = ready();
         boolean spoof = on && spoofing();
         if (sharing && !spoof) {                        // sharing or spoofing stopped: remove the marker now
             sharing = false;
@@ -375,6 +407,11 @@ final class LiveShare {
             double lat = Control.engine.latitude, lon = Control.engine.longitude;
             if (Double.isFinite(lat) && Double.isFinite(lon) && !(lat == 0 && lon == 0)) {
                 double moved = Double.isNaN(lastLat) ? Double.MAX_VALUE : meters(lastLat, lastLon, lat, lon);
+                if (reportRequested.getAndSet(false) || (discordRetryAt > 0 && now >= discordRetryAt)) {
+                    lastPosAt = 0;
+                    nextSendAt = 0;
+                    if (now >= discordRetryAt) discordRetryAt = 0;
+                }
                 if (lastPosAt == 0 || (moved >= MOVED_M && now - lastPosAt >= intervalS * 1000L) || now - lastPosAt >= IDLE_POS_MS) {
                     JSONObject e = event("pos").put("lat", round6(lat)).put("lon", round6(lon))
                         .put("activity", activity(moved >= TELEPORT_M && moved != Double.MAX_VALUE));
@@ -421,14 +458,19 @@ final class LiveShare {
 
     private static boolean register() throws Exception {
         long now = SystemClock.elapsedRealtime();
-        if (lastRegisterAttempt != 0 && now - lastRegisterAttempt < 10 * 60_000L) return false;
-        lastRegisterAttempt = now;
+        if (now < registerRetryAt) return false;
+        registerRetryAt = now + 10 * 60_000L;
         JSONObject body = new JSONObject().put("app_version", appVersion()).put("build", PgAssets.rooted() ? "root" : "nonroot");
         Response r = request("POST", "/v1/register", null, body);
-        if (r.code != 201 && r.code != 200) { status = "Could not register (HTTP " + r.code + ")"; return false; }
+        if (r.code != 201 && r.code != 200) {
+            registerRetryAt = Math.max(registerRetryAt, SystemClock.elapsedRealtime() + r.retryMs);
+            status = "Could not register (HTTP " + r.code + ")";
+            return false;
+        }
         JSONObject o = new JSONObject(r.body);
         String id = o.optString("id", ""), secret = o.optString("secret", "");
         if (id.isEmpty() || secret.isEmpty()) { status = "Could not register (bad reply)"; return false; }
+        registerRetryAt = 0;
         displayName = o.optString("display_name", "");
         clampInterval(o.optInt("interval_s", intervalS));
         SharedPreferences p = prefs();
@@ -464,7 +506,8 @@ final class LiveShare {
         }
         if (r.code == 429 || r.code >= 500 || r.code < 0) {
             backoffMs = backoffMs == 0 ? 30_000 : Math.min(600_000, backoffMs * 2);
-            backoffUntil = now + backoffMs;
+            backoffMs = Math.max(backoffMs, r.retryMs);
+            backoffUntil = SystemClock.elapsedRealtime() + backoffMs;
             status = (r.code == 429 ? "Rate limited" : r.code < 0 ? "No connection" : "Server error " + r.code) + "; retrying in " + backoffMs / 1000 + " s";
             return;
         }
@@ -473,8 +516,9 @@ final class LiveShare {
         if (r.code != 202 && r.code != 200) { status = "Server refused the update (HTTP " + r.code + ")"; nextSendAt = now + intervalS * 1000L; return; }
         JSONObject o = new JSONObject(r.body);
         if (!o.optBoolean("accept", true)) {
-            stoppedByServer = true;
             serverMessage = o.isNull("message") ? null : o.optString("message", null);
+            stoppedByServer = true;
+            ShundoSniper.stopForSharing(unavailable());
             Control.event("live-map", "server stopped sharing: " + serverMessage);
             synchronized (LOCK) { queue.clear(); }
             return;
@@ -483,7 +527,7 @@ final class LiveShare {
         serverTakesRaids = o.optBoolean("raids", false);
         lastSentAt = System.currentTimeMillis();
         nextSendAt = now + intervalS * 1000L;
-        linkDiscord(auth[1], now);
+        if (ready() && sharing) linkDiscord(auth[1], now);
         int rejected = o.optInt("rejected", 0);
         if (rejected > 0) Control.event("live-map", "batch of " + events.length() + ": accepted " + o.optInt("accepted", 0) + ", rejected " + rejected);
         if (enabled) status = sharing ? "Sharing" + (rejected > 0 ? " (" + rejected + " not accepted)" : "") : "Paused: the location override is off";
@@ -492,17 +536,27 @@ final class LiveShare {
     /** Signed in to Shiny Sniper: the server shows this trainer under the Discord name (once per run and token). */
     private static void linkDiscord(String secret, long now) {
         String t = SniperAccess.feedToken(Control.application());
-        if (t.isEmpty() || t.equals(discordLinked) || now < discordRetryAt) return;
+        // A new sign-in can fix a stale token right away, but the server's throttle covers the install.
+        if (t.isEmpty() || t.equals(discordLinked) || now < discordThrottleUntil
+                || (t.equals(discordAttempted) && now < discordRetryAt)) return;
+        discordAttempted = t;
         try {
             Response r = request("POST", "/v1/me/discord", secret, new JSONObject().put("sniper_token", t));
             if (r.code == 200) {
                 discordLinked = t;
+                discordRetryAt = discordThrottleUntil = 0;
+                // Reassigning a previously linked install requires a report under the new account.
+                requestReport();
                 displayName = new JSONObject(r.body).optString("display_name", displayName);
                 SharedPreferences p = prefs();
                 if (p != null) p.edit().putString("displayName", displayName).apply();
                 Control.event("live-map", "shown as " + displayName);
-            } else if (r.code == 404) discordLinked = t;          // the server no longer knows that sign-in
-            else discordRetryAt = now + 10 * 60_000L;
+            } else {
+                // A 404 is an unknown token, never a successful link. Bound retries per Live identity.
+                long repliedAt = SystemClock.elapsedRealtime();
+                discordThrottleUntil = repliedAt + Math.max(r.retryMs, r.code == 429 ? 10 * 60_000L : 0);
+                discordRetryAt = Math.max(discordThrottleUntil, repliedAt + 10 * 60_000L);
+            }
         } catch (Exception e) { discordRetryAt = now + 10 * 60_000L; }
     }
 
@@ -518,7 +572,7 @@ final class LiveShare {
         } else throw new java.io.IOException("HTTP " + r.code);
     }
 
-    private static final class Response { int code; String body = ""; }
+    private static final class Response { int code; long retryMs; String body = ""; }
 
     private static Response request(String method, String path, String secret, JSONObject body) {
         Response out = new Response();
@@ -538,6 +592,7 @@ final class LiveShare {
                 try (OutputStream os = http.getOutputStream()) { os.write(bytes); }
             }
             out.code = http.getResponseCode();
+            out.retryMs = SniperSharing.retryAfter(http.getHeaderField("Retry-After"));
             InputStream in = out.code >= 400 ? http.getErrorStream() : http.getInputStream();
             if (in != null) try (InputStream stream = in) {
                 ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -582,15 +637,19 @@ final class LiveShare {
         SharedPreferences p = prefs();
         if (p != null) p.edit().remove("id").remove("secret").remove("displayName").apply();
         displayName = "";
-        discordLinked = ""; discordRetryAt = 0;
-        lastRegisterAttempt = 0;
+        discordLinked = discordAttempted = ""; discordRetryAt = discordThrottleUntil = 0;
+        registerRetryAt = 0;
     }
 
     private static void setEnabled(boolean on) {
         SharedPreferences p = prefs();
         if (p != null) p.edit().putBoolean("enabled", on).apply();
         enabled = on;
-        if (on) { stoppedByServer = false; serverMessage = null; backoffUntil = 0; backoffMs = 0; nextSendAt = 0; lastRegisterAttempt = 0; }
+        if (on) requestReport();
+        else {
+            reportRequested.set(false);
+            ShundoSniper.stopForSharing(unavailable());
+        }
     }
 
     private static String statusLine() {
@@ -622,7 +681,7 @@ final class LiveShare {
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView about = new TextView(ui);
-        about.setText("Shows your spoofed position and catches on the PGRazor live map.");
+        about.setText("Shows your spoofed position and catches on the PGRazor live map. Needed for Shiny Sniper.");
         body.addView(about);
         CheckBox share = new CheckBox(ui); share.setText("Share on the live map"); share.setChecked(enabled); body.addView(share);
         TextView state = new TextView(ui); state.setText(statusLine()); body.addView(state);
@@ -645,10 +704,25 @@ final class LiveShare {
             state.postDelayed(refresh[0], 1000);
         };
         share.setOnClickListener(v -> {
-            if (!share.isChecked()) { setEnabled(false); state.setText(statusLine()); return; }
+            if (!share.isChecked()) {
+                if (!ShundoSniper.runningOrPending()) { setEnabled(false); state.setText(statusLine()); return; }
+                share.setChecked(true);
+                AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Turn off Live map sharing?")
+                    .setMessage("This stops Shiny Sniper.")
+                    .setPositiveButton("Turn off", (d, w) -> { setEnabled(false); share.setChecked(false); state.setText(statusLine()); })
+                    .setNegativeButton("Cancel", null).create();
+                DialogLifecycle.bind(activity, confirm, null);
+                confirm.setOnShowListener(d -> { Theme.chrome(confirm); Theme.card(confirm); });
+                confirm.show();
+                return;
+            }
             share.setChecked(false);  // only the consent screen turns it on
             AlertDialog consent = new AlertDialog.Builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
-                .setPositiveButton("Share", (d, w) -> { answerNotice(true); share.setChecked(true); state.setText(statusLine()); })
+                .setPositiveButton("Share", (d, w) -> {
+                    // Only an explicit re-enable in Live settings retries a server pause.
+                    stoppedByServer = false; serverMessage = null;
+                    answerNotice(true); share.setChecked(true); state.setText(statusLine());
+                })
                 .setNegativeButton("Cancel", null).create();
             DialogLifecycle.bind(activity, consent, null);
             consent.setOnShowListener(d -> { Theme.chrome(consent); Theme.card(consent); });
@@ -668,7 +742,7 @@ final class LiveShare {
         });
         delete.setOnClickListener(v -> {
             AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Delete my live map data?")
-                .setMessage("Turns sharing off and deletes your data from the server.")
+                .setMessage("Stops Shiny Sniper, turns sharing off and deletes your data from the server.")
                 .setPositiveButton("Delete", (d, w) -> {
                     setEnabled(false); share.setChecked(false);
                     new Thread(() -> {
