@@ -295,5 +295,5 @@ extern "C" bool pgr_pvp_iv_ranks(void *pokemon, int attack, int defense, int sta
   pgr_pvp::best(facts.entry, facts.shadow, attack, defense, stamina, facts.multiplier, 2000, leagues, 3);
   for (int i = 0; i < 2; ++i)
     if (leagues[i].league >= 0) out->rank[i] = leagues[i].rank;
-  return out->rank[0] || out->rank[1];
+  return true;
 }

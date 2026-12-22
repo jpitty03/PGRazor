@@ -68,7 +68,7 @@ public final class RenamePokemon {
             }
             if (phase != Phase.RUNNING) return "";
             String command = run.command(now);
-            if (!run.active()) idle(run.summary());
+            if (!run.active()) ended();
             return command;
         }
     }
@@ -93,7 +93,7 @@ public final class RenamePokemon {
                 RenamePlan.Item gone = undoing && "skipped".equals(result) && token == run.token && number < run.items.size() ? run.items.get(number) : null;
                 run.answer(token, number, result, event.optString("message"), System.currentTimeMillis());
                 if (gone != null) { log.forget(gone.id); save(); }
-                if (!run.active()) idle(run.summary());
+                if (!run.active()) ended();
             }
         } catch (JSONException ignored) { }
     }
@@ -199,6 +199,11 @@ public final class RenamePokemon {
             run.stop();
             if (!run.active()) idle(run.summary());
         }
+    }
+    private static void ended() {
+        RenamePlan.Item unsure = run.unsure();
+        if (unsure != null && !undoing) { log.maybe(unsure); save(); }
+        idle(run.summary());
     }
     private static void idle(String text) {
         phase = Phase.IDLE; status = text; chosen = Collections.emptyList(); plan = Collections.emptyList();

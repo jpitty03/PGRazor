@@ -34,6 +34,8 @@ final class RenameRun {
     String message() { return message; }
     int done() { return done; }
     int skipped() { return skipped; }
+    /** After an error: the rename that was sent last. The game may have done it. */
+    RenamePlan.Item unsure() { return state == State.ERROR && index < items.size() ? items.get(index) : null; }
 
     /** The command for the native side: "N|token|number|id|old name|new name", names in hex; "" when there is none. */
     String command(long now) {

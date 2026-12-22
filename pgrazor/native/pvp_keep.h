@@ -32,7 +32,8 @@ extern "C" bool pgr_pvp_best(void *pokemon, int screen, int attack, int defense,
                              PgrPvpBest *out) __attribute__((weak));
 
 // The same ranks for a Pokemon name ({gl} and {ul}), whatever the display format and for every species.
-// rank[2] stays 0. Not cached: call it for one Pokemon per tick.
+// rank[2] stays 0. Not cached: call it for one Pokemon per tick. False = could not be checked now, which is not
+// the same as "no rank".
 extern "C" bool pgr_pvp_iv_ranks(void *pokemon, int attack, int defense, int stamina, uint64_t owner,
                                  PgrPvpBest *out) __attribute__((weak));
 

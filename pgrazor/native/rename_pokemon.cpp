@@ -24,7 +24,7 @@ struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 PgrBootBinding boot{};const PgrSharedMetadataOutput *md=nullptr;
 bool initialized=false;uint64_t owner=0;
-constexpr int kSlot=32;
+constexpr int kSlot=32,kRankTries=5;
 constexpr uint64_t kAnswerMs=20000,kConfirmMs=10000;
 uint64_t clock_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
@@ -73,7 +73,7 @@ Root bag(){Root b=resolve("Niantic.Holoholo","IPokemonBag");require(bool(b),"Pok
 Root find(Root &storage,uint64_t id){void *a[]={&id};Root p(call(storage.get(),"GetPokemon",1,a));if(p)require(klass(p.get())==cls("Holoholo.Rpc","PokemonProto"),"Pokemon identity");return p;}
 std::string nickname(Root &p){return string(field<void*>(p.get(),"nickname_","System.String"));}
 
-struct Work {Command cmd;Root promise;uint64_t since=0;size_t next=0;std::string rows;bool confirming=false,busy=false;Root tag;uint64_t tag_id=0;std::vector<uint64_t> changed;int step=0;} work;
+struct Work {Command cmd;Root promise;uint64_t since=0;size_t next=0;int tries=0;std::string rows;bool confirming=false,busy=false;Root tag;uint64_t tag_id=0;std::vector<uint64_t> changed;int step=0;} work;
 uint64_t last_token=0,last_number=0;
 
 void emit(const std::string &json){
@@ -132,7 +132,10 @@ void poll(){
 void ranks(){
  if(work.next<work.cmd.ids.size()){
   const uint64_t id=work.cmd.ids[work.next++];Root storage=bag();Root p=find(storage,id);PgrPvpBest best{};
-  if(p&&pgr_pvp_iv_ranks)pgr_pvp_iv_ranks(p.get(),field<int>(p.get(),"individualAttack_","System.Int32"),field<int>(p.get(),"individualDefense_","System.Int32"),field<int>(p.get(),"individualStamina_","System.Int32"),owner,&best);
+  // Left out when it cannot be checked, so that Storage clean-up keeps it.
+  const bool known=p&&pgr_pvp_iv_ranks&&pgr_pvp_iv_ranks(p.get(),field<int>(p.get(),"individualAttack_","System.Int32"),field<int>(p.get(),"individualDefense_","System.Int32"),field<int>(p.get(),"individualStamina_","System.Int32"),owner,&best);
+  if(!known){if(p&&pgr_pvp_iv_ranks&&++work.tries<kRankTries)work.next--;else work.tries=0;return;}
+  work.tries=0;
   work.rows+=(work.rows.empty()?"\"":",\"")+std::to_string(id)+"\":["+std::to_string(best.rank[0])+","+std::to_string(best.rank[1])+"]";
   return;
  }

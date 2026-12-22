@@ -38,6 +38,8 @@ final class RenameLog {
         rows.put(item.id, new String[]{first, item.to, item.species});
         if (rows.size() > MAX) rows.remove(rows.keySet().iterator().next());
     }
+    /** A rename without a clear answer. Undo leaves it alone if the Pokémon does not have the new name. */
+    void maybe(RenamePlan.Item item) { if (!rows.containsKey(item.id)) add(item); }
     int size() { return rows.size(); }
     /** Pokémon id to the name we gave. */
     Map<String, String> names() {

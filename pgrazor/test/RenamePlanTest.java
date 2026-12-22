@@ -81,7 +81,7 @@ public final class RenamePlanTest {
         r.answer(9, 2, "done", "", 5100); same(RenameRun.State.DONE, r.state());
         same("Done: 2 of 3 renamed, 1 skipped. Last skip: Name changed", r.summary()); same("", r.command(9999));
 
-        r = new RenameRun(1, three(), i -> {}); r.command(0); r.answer(1, 0, "error", "Refused", 1);
+        r = new RenameRun(1, three(), i -> {}); r.command(0); same(null, r.unsure()); r.answer(1, 0, "error", "Refused", 1); same("1", r.unsure().id);
         same(RenameRun.State.ERROR, r.state()); same("", r.command(99999));
         r = new RenameRun(1, three(), i -> {}); r.command(0); same("", r.command(RenameRun.ANSWER_MS)); same(RenameRun.State.ERROR, r.state());
         r = new RenameRun(1, three(), i -> {}); r.stop(); same(RenameRun.State.STOPPED, r.state());
@@ -98,6 +98,8 @@ public final class RenamePlanTest {
         same("B", back.get(0).from); same("", back.get(0).to); same("x\"", back.get(1).to); same("B  →  Mew", back.get(0).line());
         log.add(back.get(0)); same(1, log.size());
         log.add(new RenamePlan.Item("2", "by hand", "C", "Abra")); same("by hand", log.undo().get(0).to);
+        log.maybe(new RenamePlan.Item("2", "C", "D", "Abra")); same("C", log.names().get("2"));
+        log.maybe(new RenamePlan.Item("3", "", "E", "Onix")); same("E", log.names().get("3")); log.forget("3");
         log.forget("2"); same(0, log.size());
     }
 }
