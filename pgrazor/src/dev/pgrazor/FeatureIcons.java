@@ -90,7 +90,7 @@ final class FeatureIcons {
         rows("clock", "Put old names back");
         rows("shield", "Keep names I gave");
         rows("ball", "Pokémon", "Tagged Pokémon");
-        rows("box", "Storage clean-up");
+        rows("box", "Storage clean-up"); rows("star", "Medal planner"); rows("ball", "Pokédex Hunter", "Hunt these"); rows("pin", "Pokédex by region");
         rows("shield", "Keep PvP ranks");
         rows("sparkle", "Keep the best");
         rows("sliders", "IV at most");
@@ -189,6 +189,7 @@ final class FeatureIcons {
         dialogs("play", Hue.AUTO, "Automation");
         dialogs("check", Hue.AUTO, "EZ Button Dailies", "Daily");
         dialogs("clipboard", Hue.AUTO, "Research");
+        dialogs("star", Hue.KEEP, "Medal planner"); dialogs("ball", Hue.CATCH, "Pokédex Hunter");
         dialogs("calendar", Hue.AUTO, "Daily plan", "Steps", "Add a step", "Time limit", "Choose a tour");
         dialogs("calendar", Hue.EXPLORE, "Events", "Halloween", "Go Wild");
         dialogs("user", Hue.APP, "Accounts", "Add account", "Import PTC", "Conceal username", "Set up");

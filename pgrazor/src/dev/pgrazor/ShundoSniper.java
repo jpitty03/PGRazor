@@ -92,6 +92,12 @@ public final class ShundoSniper {
     private static boolean useFeed = true, useLive = true, usePogo = true;
     // The species to search for (dex numbers); empty means every species.
     private static final java.util.TreeSet<Integer> species = new java.util.TreeSet<>();
+    /** Pokédex Hunter: the missing species to catch, any IV, shiny or not. It stands in for the player's own choices, which stay saved. Null for the normal search. */
+    private static java.util.TreeSet<Integer> hunt;
+    // Under LOCK: the choices in force.
+    private static java.util.TreeSet<Integer> sought() { return hunt != null ? hunt : species; }
+    private static boolean takesAll() { return hunt != null || catchAll; }
+    private static int floorIv() { return hunt != null ? 0 : minIv; }
     private static int gapSeconds = DEFAULT_GAP;
     private static boolean walkToTargets;
     private static int maxKm;
@@ -222,7 +228,7 @@ public final class ShundoSniper {
     // Under LOCK: the IV words of the idle line ("100% IV ", "90%+ IV ", or nothing for any IV).
     private static String ivWords() { return minIv >= 100 ? "100% IV " : minIv > 0 ? minIv + "%+ IV " : ""; }
     // Under LOCK: whether a feed row's IV passes the floor (unknown IV passes only "Any IV").
-    private static boolean ivOk(boolean known, double iv) { return minIv <= 0 || (known && iv >= minIv); }
+    private static boolean ivOk(boolean known, double iv) { return floorIv() <= 0 || (known && iv >= floorIv()); }
     private static String maxKmLabel() {
         synchronized (LOCK) {
             for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return "Max distance from start: " + MAX_KM_LABELS[i];
@@ -282,7 +288,7 @@ public final class ShundoSniper {
         int count;
         synchronized (LOCK) {
             species.clear(); species.addAll(parseSpecies(value)); count = species.size();
-            if (count > 0) candidates.values().removeIf(t -> !species.contains(t.dex));
+            if (count > 0 && hunt == null) candidates.values().removeIf(t -> !species.contains(t.dex));
             lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
@@ -363,6 +369,7 @@ public final class ShundoSniper {
      */
     static List<Integer> pogoSpecies() {
         synchronized (LOCK) {
+            java.util.TreeSet<Integer> species = sought();
             if (species.isEmpty()) return new ArrayList<>();
             List<Integer> ids = new ArrayList<>();
             for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
@@ -375,9 +382,10 @@ public final class ShundoSniper {
     /** A wild Zorua copies the buddy's look, shiny flag included, so its own shininess can't be checked: it is only taken with catchAll. */
     static final int ZORUA = 570;
     // Under LOCK: whether a spawn of this species is wanted (an unknown species is not, once a list is set).
-    private static boolean wanted(int dex) { return (catchAll || dex != ZORUA) && (species.isEmpty() || species.contains(dex)); }
+    private static boolean wanted(int dex) { return (takesAll() || dex != ZORUA) && (sought().isEmpty() || sought().contains(dex)); }
     // Under LOCK: the idle line, naming the species filter when one is set.
     private static String looking() {
+        if (hunt != null) return "Pokédex Hunter: " + hunt.size() + " species to find" + (maxKm > 0 ? " within " + maxKm + " km" : "");
         if (!catchAll && species.size() == 1 && species.first() == ZORUA) return "Zorua needs \"Catch non-shiny too\"";
         String within = maxKm > 0 ? " within " + maxKm + " km" : "";
         String iv = ivWords();
@@ -415,13 +423,20 @@ public final class ShundoSniper {
     public static String config() {
         synchronized (LOCK) {
             if (!enabled || target == null) return "S1|0|0|0|" + (enabled ? 1 : 0) + "|-1|0";
-            int keep = catchAll ? minIv : -1, bg = backgroundsOnly ? 1 : 0;
+            int keep = takesAll() ? floorIv() : -1, bg = backgroundsOnly && hunt == null ? 1 : 0;
             if (target.spot) return String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d", request, target.dex, target.lat, target.lon, go ? 1 : 0, keep, bg);
             return "S1|" + request + "|" + target.encounter + "|" + (go ? 1 : 0) + "|1|" + keep + "|" + bg;
         }
     }
 
     static void setEnabled(Context context, boolean on) {
+        // The player's own Start is a normal search; Stop ends a hunt too.
+        synchronized (LOCK) { if (on != enabled) hunt = null; }
+        change(context, on);
+    }
+    /** Start, with the hunt that is set, if any. */
+    private static void start(Context context) { change(context, true); }
+    private static void change(Context context, boolean on) {
         if(on&&!Control.desiredEnabled()){Toast.makeText(context,Control.NEEDS_SPOOFING,Toast.LENGTH_SHORT).show();return;}
         if(on&&!SniperAccess.signedIn(context)){Toast.makeText(context,SniperAccess.NEEDS_SIGN_IN,Toast.LENGTH_LONG).show();return;}
         if(on&&AutoRaid.running()){Toast.makeText(context,"Stop Auto-Raid first.",Toast.LENGTH_SHORT).show();return;}
@@ -480,7 +495,7 @@ public final class ShundoSniper {
             }
             if (context == null) return;
             Control.event("shundo-sniper", "RESUME after stuck map");
-            setEnabled(context, true);
+            start(context);
         }, delay);
     }
 
@@ -516,10 +531,10 @@ public final class ShundoSniper {
                     case "keep":
                         checked++; mapWorks();
                         // The box was just unticked, or a Zorua turned up where another species was listed.
-                        if (!catchAll || (o.optBoolean("zorua") && !wanted(ZORUA))) { pass(); done(name + " " + ivs(o) + " · not shiny"); return; }
+                        if (!takesAll() || (o.optBoolean("zorua") && !wanted(ZORUA))) { pass(); done(name + " " + ivs(o) + " · not shiny"); return; }
                         heldShiny = false; holding = true; heldBackground = o.optBoolean("background"); go = false; targetSince = System.currentTimeMillis(); status = held() + " Waiting for cooldown"; return;
                     case "checked": checked++; mapWorks(); pass(); done(name + " " + ivs(o) + " · " + checkedNote(message)); return;
-                    case "caught": caught++; done(name + (heldShiny ? " · shiny, caught (" : " · caught (") + message + ")"); return;
+                    case "caught": caught++; int dex = target.dex; done(name + (heldShiny ? " · shiny, caught (" : " · caught (") + message + ")"); found(dex); return;
                     case "fled": done(name + (heldShiny ? " · shiny, " : " · ") + message.toLowerCase(Locale.US)); return;
                     case "missing": {
                         Set<String> seen = new HashSet<>();
@@ -553,6 +568,22 @@ public final class ShundoSniper {
             }
         } catch (Exception ignored) {}
     }
+    // Under LOCK: a caught species leaves the hunt; the hunt ends with the last one.
+    private static void found(int dex) {
+        if (hunt == null || !hunt.remove(dex)) return;
+        candidates.values().removeIf(t -> t.dex == dex);
+        if (!hunt.isEmpty()) return;
+        enabled = false; resetRunLocked(); stopWorker(); hunt = null;
+        status = "Pokédex Hunter: every species on the list is caught.";
+        Control.event("shundo-sniper", "OFF: hunt finished");
+    }
+    /** Starts the search for these species in place of the player's own choices. */
+    static void hunt(Context context, java.util.Collection<Integer> missing) {
+        synchronized (LOCK) { if (enabled || missing.isEmpty()) return; resumeAt = 0; hunt = new java.util.TreeSet<>(missing); }
+        start(context);
+        synchronized (LOCK) { if (!enabled) hunt = null; }
+    }
+    static boolean hunting() { synchronized (LOCK) { return enabled && hunt != null; } }
     // Under LOCK: an encounter opened here, so the map is following teleports.
     private static void mapWorks() { lastMissingSeen = new HashSet<>(); lastMissingLat = lastMissingLon = Double.NaN; emptyStops.reset(); }
     // Under LOCK: remembers the spawn being left as not shiny.
@@ -688,7 +719,7 @@ public final class ShundoSniper {
                     // 5 km around the player, with the floor and the chosen species.
                     int floor; List<Integer> wantedIds; double[] box; String area;
                     synchronized (LOCK) {
-                        floor = minIv; wantedIds = new ArrayList<>(species);
+                        floor = floorIv(); wantedIds = new ArrayList<>(sought());
                         box = ShundoPacing.liveBox(liveArea, maxKm, startLat, startLon);
                         area = maxKm > 0 ? ShundoPacing.LIVE_WORLD : liveArea;  // a max distance replaces the regions
                     }
@@ -763,7 +794,7 @@ public final class ShundoSniper {
                 if (ids == null) { pogoNote = "PoGoCoordinates: chosen species not searchable"; return; }
                 double centerLat = lat, centerLon = lon; int limitKm, floor;
                 synchronized (LOCK) {
-                    limitKm = maxKm; floor = minIv;
+                    limitKm = maxKm; floor = floorIv();
                     if (limitKm > 0 && CooldownState.valid(startLat, startLon)) { centerLat = startLat; centerLon = startLon; }
                 }
                 PogoFeedData.Snapshot s;
@@ -805,7 +836,7 @@ public final class ShundoSniper {
     /** Reads the wild encounters Live map sharers reported and adds those that pass the floor; returns how many were taken. Worker only. */
     private static int readShared(long now) throws Exception {
         JSONObject ask = new JSONObject(); int floor; List<Integer> ids = new ArrayList<>();
-        synchronized (LOCK) { floor = minIv; for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex); }
+        synchronized (LOCK) { floor = floorIv(); for (int dex : sought()) if (dex >= 1 && dex <= 1025) ids.add(dex); }
         ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
         JSONObject root = new JSONObject(SniperAccess.readEncounters(app, ask.toString()));
         if (root.optInt("v") != 1) throw new java.io.IOException("unknown list version");

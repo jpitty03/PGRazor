@@ -56,6 +56,7 @@ static std::unordered_map<int, int> g_grunt_types;
 #include "trainer_level.h"
 #include "pokemon_dump.h"
 #include "rename_pokemon.h"
+#include "trainer_progress.h"
 #include "shundo.h"
 #include "shiny_scan.h"
 #include "nearby_snapshot.h"
@@ -2914,6 +2915,8 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"pokemon_dump");
   pgr_rename_tick(os_tid, &g_md);
   PGR_LAP(lap,"rename");
+  pgr_trainer_progress_tick(os_tid, &g_md);
+  PGR_LAP(lap,"trainer_progress");
   pgr_cutscene_skip_tick(os_tid, &g_md);
   PGR_LAP(lap,"cutscene_skip");
   pgr_onboarding_tick(os_tid);

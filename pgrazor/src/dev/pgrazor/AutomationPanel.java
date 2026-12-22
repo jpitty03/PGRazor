@@ -49,11 +49,15 @@ public final class AutomationPanel {
             DayPlanner.running(), () -> DayPlanDialog.show(activity));
         task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
             EzDailies.running(), () -> EzDailiesDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-medals.png", false, "Medal planner", "Shows what is left for each medal and what helps",
+            false, () -> MedalsDialog.show(activity));
         category(ui, body, group, "Catching", Hue.CATCH, recolor);
         task(ui, group, holder, recolor, "auto-shundo.png", true, "Shiny Sniper*", "Walks or teleports to spawns and catches the shiny ones",
             ShundoSniper.active(), () -> ShundoSniper.show(activity));
         task(ui, group, holder, recolor, "auto-shiny-scan.png", true, "Shiny Scanner", "Looks for shinies within 80 m (experimental)",
             ShinyScanner.enabled(), () -> ShinyScanner.show(activity));
+        task(ui, group, holder, recolor, "auto-hunter.png", false, "Pokédex Hunter", "Finds and catches species that you do not have yet",
+            ShundoSniper.hunting(), () -> HunterDialog.show(activity));
         category(ui, body, group, "Battles", Hue.BATTLE, recolor);
         task(ui, group, holder, recolor, "auto-raid.png", false, "Auto-Raid*", "Joins nearby raids of the tiers and bosses you pick",
             AutoRaid.running(), () -> AutoRaidDialog.show(activity));

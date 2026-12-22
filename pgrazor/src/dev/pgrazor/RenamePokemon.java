@@ -36,7 +36,7 @@ public final class RenamePokemon {
     }
 
     private static final java.util.concurrent.atomic.AtomicLong NEXT_TOKEN = new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
-    /** A new number for a command on slot 32, also for {@link CleanupPokemon}. */
+    /** A new number for a command on slot 32, also for {@link CleanupPokemon} and {@link TrainerProgress}. */
     static long token() { return NEXT_TOKEN.incrementAndGet(); }
     private static final String OTHER_BUSY = "Storage clean-up is working. Wait for it, or stop it first.";
     private static Phase phase = Phase.IDLE;
@@ -56,7 +56,8 @@ public final class RenamePokemon {
     /** Polled by the transport daemon (slot 32): one rename, rank or clean-up tag command, else empty. */
     public static String renameConfig() {
         String own = command();
-        return own.isEmpty() ? CleanupPokemon.config() : own;
+        if (own.isEmpty()) own = CleanupPokemon.config();
+        return own.isEmpty() ? TrainerProgress.config() : own;
     }
     private static String command() {
         long now = System.currentTimeMillis();

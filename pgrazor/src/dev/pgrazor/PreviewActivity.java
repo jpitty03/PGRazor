@@ -136,6 +136,8 @@ public final class PreviewActivity extends Activity {
             case "routes": GameRoutesDialog.show(this); break;
             case "rename": RenameDialog.show(this); break;
             case "cleanup": CleanupDialog.show(this); break;
+            case "medals": MedalsDialog.show(this); break;
+            case "hunter": HunterDialog.show(this); break;
             case "plan": DayPlanDialog.show(this); break;
             case "history": TaskHistoryDialog.show(this); break;
             case "profiles": ProfilesDialog.show(this); break;

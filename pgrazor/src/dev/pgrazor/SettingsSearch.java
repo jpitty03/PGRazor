@@ -278,6 +278,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Halloween 2026", "Options for the Halloween event.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Options for GO Wild Area.");
         put(DESCRIPTIONS, "Dark theme", "Dark or light colours for all of PGRazor.");
+        put(DESCRIPTIONS, "Medal planner", "Every medal with what is left to the next step, and the task that helps.");
+        put(DESCRIPTIONS, "Pokédex Hunter", "Shows the species you miss, and finds and catches them. Needs a Discord sign-in.");
         put(DESCRIPTIONS, "Daily plan", "Runs dailies, gifts, raids and other tasks one after another, now or every day at a set time.");
         put(DESCRIPTIONS, "Task history", "Your last 50 task runs: time, result, XP, catches and stops.");
         put(DESCRIPTIONS, "Alert when a task ends", "A phone notification when a task ends, or waits because the bag or storage is full.");
@@ -358,6 +360,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
         put(SYNONYMS, "Profiles", "preset community day raid hour overnight mode save load switch configuration");
+        put(SYNONYMS, "Medal planner", "medals badges platinum gold silver bronze progress goals achievements");
+        put(SYNONYMS, "Pokédex Hunter", "pokedex missing species dex complete uncaught collection region kanto johto");
         put(SYNONYMS, "Daily plan", "planner schedule queue routine timer order sequence every day automatic start");
         put(SYNONYMS, "Task history", "report log runs results statistics stats");
         put(SYNONYMS, "Alert when a task ends", "notification notify sound finished done stopped full bag storage push");
