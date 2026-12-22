@@ -314,6 +314,7 @@ final class MapPoiLayer {
         refresh[0] = () -> {
             if (closed || !dialog.isShowing()) return;
             JSONObject live = id.isEmpty() ? null : findPoi(id);
+            if (rocketName(live != null ? live : initial, System.currentTimeMillis()) != null) RocketLineups.SHARED.refresh(context.getCacheDir());
             dialog.setTitle(poiTitle(live != null ? live : initial));
             body.setText(poiDetailsText(live != null ? live : initial, live == null));
             main.postDelayed(refresh[0], 1000);
@@ -342,7 +343,8 @@ final class MapPoiLayer {
             int lure = Theme.lureIndex(p.optInt("lure", 0));
             if (lure >= 0) sb.append('\n').append(Theme.LURE_NAMES[lure]).append(" active\n");
             String rocket = rocketName(p, now);
-            if (rocket != null) sb.append("\nTeam GO Rocket ").append(rocket).append(" — ends in ").append(countdown(p.optLong("incidentEnd") - now)).append('\n');
+            if (rocket != null) sb.append("\nTeam GO Rocket ").append(rocket).append(" — ends in ").append(countdown(p.optLong("incidentEnd") - now)).append('\n')
+                .append(RocketCatches.text(RocketLineups.SHARED, p.optString("rocketKey", ""), now)).append('\n');
         }
         else {
             String team = p.optString("team", "");

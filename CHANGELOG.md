@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Rocket catches** (Map, Nearby): The details of a Team GO Rocket stop list the shadow Pokémon you can catch from that grunt or leader and mark the ones that can be shiny. The list comes from LeekDuck through ScrapedDuck and shows when it was last checked. Lineups rotate, so it can be out of date.
+
 ### Improvements & fixes
 
 - **Smart battling** now chooses a team for the possible lineups of Team GO Rocket grunts, leaders and Giovanni. It weighs weaknesses and resistances when choosing the team and switching Pokémon.

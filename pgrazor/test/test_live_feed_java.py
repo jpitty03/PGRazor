@@ -38,16 +38,22 @@ class LiveFeedJavaTests(unittest.TestCase):
             sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
                         ROOT / 'src/dev/pgrazor/PogoFeedData.java', ROOT / 'src/dev/pgrazor/PogoFeedFilters.java', ROOT / 'test/PogoFeedDataTest.java', ROOT / 'test/PogoFeedFiltersTest.java',
                         ROOT / 'src/dev/pgrazor/RaidLineup.java', ROOT / 'test/RaidLineupTest.java',
-                        ROOT / 'src/dev/pgrazor/RocketLineups.java', ROOT / 'test/RocketLineupsTest.java']
+                        ROOT / 'src/dev/pgrazor/RocketLineups.java', ROOT / 'test/RocketLineupsTest.java',
+                        ROOT / 'src/dev/pgrazor/RocketCatches.java', ROOT / 'test/RocketCatchesTest.java']
             control = work / 'Control.java'  # RocketLineups only logs through it
             control.write_text('package dev.pgrazor;final class Control{static void event(String kind,String detail){}}', encoding='utf-8')
             sources.append(control)
             if (ROOT / 'test/LiveFeedFiltersTest.java').exists(): sources.append(ROOT / 'test/LiveFeedFiltersTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for main in ['LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
+            for main in ['LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
                 result = subprocess.run([str(runtime), '-cp', str(work), main], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_one_rocket_lineup_download(self):
+        """Smart battling and the stop details must not disagree after a rotation."""
+        users = [p.name for p in (ROOT / 'src').rglob('*.java') if 'rocketLineups' in p.read_text(encoding='utf-8')]
+        self.assertEqual(users, ['RocketLineups.java'])
 
     def test_backup_knows_every_quick_menu_entry(self):
         """A new menu entry must not make every settings export fail (v0.3.19)."""

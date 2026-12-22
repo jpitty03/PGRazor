@@ -77,6 +77,9 @@ final class RocketLineups {
     /** The last confirmed list however old it is, or null. Check {@link Snapshot#current} before relying on it. */
     Snapshot snapshot() { return snapshot; }
 
+    /** True from a failed refresh until one works again: {@link #snapshot} is then the last list known, not today's. */
+    synchronized boolean failing() { return failures > 0; }
+
     /**
      * The list for native Smart battling (rocket_lineup.h): {@code key:slot/slot/slot;key:...}, where a slot is
      * {@code dex.type[.type],...}. Empty without a current list, and native then goes by the grunt's type or
@@ -191,7 +194,7 @@ final class RocketLineups {
     }
 
     /** rocket_lineup.h's name for an opponent; "" when it is not one it knows. */
-    private static String key(String name) {
+    static String key(String name) {
         String n = name.toLowerCase(Locale.US);
         if (n.equals("giovanni") || n.equals("cliff") || n.equals("arlo") || n.equals("sierra")) return n;
         Matcher m = GRUNT.matcher(n);

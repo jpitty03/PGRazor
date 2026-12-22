@@ -46,6 +46,7 @@ export const featureGuides = [
       'A live blue current-location dot is shown separately from the red destination pin.',
       'Layers show locations the game currently has loaded near you, not a remote search. Gym rings use team colors; raids show distinct categories and egg badges; small x/6 labels show gym defenders.',
       'PokéStops invaded by Team GO Rocket show darkened with a red R, like the in-game map. Tapping one shows whether it is a grunt, leader, or Giovanni and when the invasion ends; beaten invasions disappear.',
+      'Unreleased: Team GO Rocket stop details, here and in Nearby, list the shadow Pokémon you can catch from that grunt or leader and mark possible shinies. You get one of them. The list comes from LeekDuck through ScrapedDuck; lineups rotate, so it can be out of date.',
       'Layer choices persist. Map tiles follow the OpenStreetMap tile policy with local caching of visible tiles; artwork is bundled game imagery and tiles keep their original colors.',
     ],
   },

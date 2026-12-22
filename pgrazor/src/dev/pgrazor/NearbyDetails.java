@@ -62,6 +62,17 @@ final class NearbyDetails {
             });
         });
         detail.show();
+        if (item.kind == NearbyItem.Kind.ROCKET) {
+            text.post(new Runnable() {  // every second, so a new lineup list or its loss shows while this is open
+                @Override public void run() {
+                    long at = System.currentTimeMillis();
+                    if (!detail.isShowing() || activity.isDestroyed() || item.fort.rocket(at) == null) return;
+                    RocketLineups.SHARED.refresh(activity.getCacheDir());
+                    text.setText(text(feeds, item, at));
+                    text.postDelayed(this, 1000);
+                }
+            });
+        }
     }
 
     private static void track(List<AlertDialog> children, AlertDialog d) {
@@ -134,7 +145,8 @@ final class NearbyDetails {
                     sb.append("Ends in ").append(NearbyFeeds.countdown(f.raidEnd - now)).append('\n');
                     break;
                 }
-                case ROCKET: sb.append("Team GO Rocket ").append(f.rocket(now)).append(" · ends in ").append(NearbyFeeds.countdown(f.incidentEnd - now)).append('\n'); break;
+                case ROCKET: sb.append("Team GO Rocket ").append(f.rocket(now)).append(" · ends in ").append(NearbyFeeds.countdown(f.incidentEnd - now)).append('\n')
+                    .append(RocketCatches.text(RocketLineups.SHARED, f.rocketKey, now)).append('\n'); break;
                 case MAX_BATTLE:
                     if (f.battleLevel > 0) sb.append(f.battleLevel).append("★ Max Battle\n");
                     if (f.stationBoss > 0) sb.append("Boss: ").append(feeds.speciesName(f.stationBoss)).append('\n');
