@@ -30,7 +30,8 @@
 - Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
 - Turn off **Auto-catch Galarian birds** to throw manually. Walking and account switching pause during the encounter, and the walk resumes if there’s time left.
 - If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
-- Automations dismiss the Daily Incense summary so it doesn’t block encounters on the map.
+- Automations dismiss the Daily Incense summary and the Weekly Challenge progress card so they don’t block encounters on the map.
+- **Skip cutscenes** leaves Pokémon Appraisal open until you dismiss it. Thanks to [@7sarus](https://github.com/7sarus) for [#129](https://github.com/jpitty03/PGRazor/pull/129).
 
 ## v0.3.28
 
