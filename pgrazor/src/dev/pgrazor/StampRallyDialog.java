@@ -160,12 +160,13 @@ public final class StampRallyDialog {
             if (!key.equals(keys.get(r.id))) {
                 keys.put(r.id, key);
                 double[][] points = r.points();
+                boolean retry = r.complete();  // only the missed stops are left
                 double startLat = known ? Control.currentLatitude() : lat, startLon = known ? Control.currentLongitude() : lon;
                 new Thread(() -> {
                     TourEta.Plan plan = TourEta.plan(startLat, startLon, points, states, visit);
                     long wait = known && spin && plan.order.length > 0 ? Cooldown.remainingAt(points[plan.order[0]][0], points[plan.order[0]][1]) : 0;
                     String label = TourEta.label(TourEta.remaining(plan, 0, mps, spin, stop, wait));
-                    labels.put(r.id, label.isEmpty() ? "" : " · " + label);
+                    labels.put(r.id, label.isEmpty() ? "" : (retry ? " · retry " : " · ") + label);
                 }, "pgrazor-tour-eta").start();
             }
             String label = labels.get(r.id);
