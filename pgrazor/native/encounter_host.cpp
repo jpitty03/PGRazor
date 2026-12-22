@@ -203,9 +203,27 @@ static int g_marker_log_phase = -1;
 static uint64_t g_marker_log_ms = 0;
 static char g_last_berry_prio_str[128] = {};
 // Raid premium catch: while the user's setting is on and the live encounter is a legendary,
-// mythical or Ultra Beast raid boss, the berry list is forced to Golden Razz (706) regardless
-// of the user's berry settings (raid_premium_flag.h).
-static const int32_t k_premium_berry_ids[1] = {706};
+// mythical or Ultra Beast raid boss, Golden Razz (706) leads the berry list and the player's
+// own priority picks follow as fallbacks (dev request, PR #121): an exhausted 706 falls
+// through to the configured berries instead of throwing without feeding.
+static thread_local int32_t g_premium_berry_list[3];
+
+static uint32_t build_premium_berry_list(const int32_t *user_ids, uint32_t user_cnt) {
+  uint32_t cnt = 0;
+  g_premium_berry_list[cnt++] = 706;
+  // The berry host accepts at most 3 ids (kMaxPri) and disarms on a longer list, so a full
+  // 3-pick player list contributes only 2 fallbacks here; 706 itself is never duplicated.
+  for (uint32_t i = 0; i < user_cnt && cnt < 3; ++i) {
+    const int32_t id = user_ids[i];
+    if (id <= 0 || id == 706) continue;
+    bool dup = false;
+    for (uint32_t k = 1; k < cnt; ++k) {
+      if (g_premium_berry_list[k] == id) { dup = true; break; }
+    }
+    if (!dup) g_premium_berry_list[cnt++] = id;
+  }
+  return cnt;
+}
 static inline bool raid_premium_berry_active() {
   return pgr_raid_premium_setting_on() && pgr_raid_premium_boss_live();
 }
@@ -1724,12 +1742,12 @@ static void sync_from_transport(uint64_t tid) {
   if (g_berries && (g_active_caps & PGR_EH_CAP_BERRIES)) {
     const uint32_t user_cnt = g_opts.berries_allowed ? g_opts.berry_priority_count : 0u;
     const uint64_t user_lease = (g_opts.berries_allowed && user_cnt > 0) ? g_opts.lease_remaining_ms : 0ULL;
-    // Raid premium catch: swap the berry selection to Golden Razz only while the user's own
-    // permission gate already arms berries. A cancelled or expired gate stays cancelled —
-    // the override never re-arms berries or invents a lease.
+    // Raid premium catch: Golden Razz leads the berry list, with the player's own picks as
+    // fallbacks, only while the user's own permission gate already arms berries. A cancelled
+    // or expired gate stays cancelled — the override never re-arms berries or invents a lease.
     const bool use_premium = raid_premium_berry_active() && user_cnt > 0 && user_lease > 0;
-    const uint32_t cnt = use_premium ? 1u : user_cnt;
-    const int32_t *ids = use_premium ? k_premium_berry_ids : (cnt ? g_opts.berry_priority_ids : nullptr);
+    const uint32_t cnt = use_premium ? build_premium_berry_list(g_opts.berry_priority_ids, user_cnt) : user_cnt;
+    const int32_t *ids = use_premium ? g_premium_berry_list : (cnt ? g_opts.berry_priority_ids : nullptr);
     g_berries->update(ids, cnt, user_lease, tid);
   }
 
@@ -2764,12 +2782,12 @@ static int api_update_options(const PgrEncounterHostOptions *options, uint64_t p
     const uint32_t user_cnt = (options->berries_allowed && options->berry_priority_count <= 3)
                                   ? options->berry_priority_count : 0u;
     const uint64_t user_lease = options->berries_allowed ? lease : 0ULL;
-    // Raid premium catch: swap the berry selection to Golden Razz only while the user's own
-    // permission gate already arms berries. A cancelled or expired gate stays cancelled —
-    // the override never re-arms berries or invents a lease.
+    // Raid premium catch: Golden Razz leads the berry list, with the player's own picks as
+    // fallbacks, only while the user's own permission gate already arms berries. A cancelled
+    // or expired gate stays cancelled — the override never re-arms berries or invents a lease.
     const bool use_premium = raid_premium_berry_active() && user_cnt > 0 && user_lease > 0;
-    const uint32_t cnt = use_premium ? 1u : user_cnt;
-    const int32_t *ids = use_premium ? k_premium_berry_ids : (cnt ? options->berry_priority_ids : nullptr);
+    const uint32_t cnt = use_premium ? build_premium_berry_list(options->berry_priority_ids, user_cnt) : user_cnt;
+    const int32_t *ids = use_premium ? g_premium_berry_list : (cnt ? options->berry_priority_ids : nullptr);
     g_berries->update(ids, cnt, user_lease, tid);
   }
 
