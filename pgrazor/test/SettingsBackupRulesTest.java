@@ -1,6 +1,8 @@
 import dev.pgrazor.SettingsBackupRules;
 import dev.pgrazor.BerryPriority;
 import dev.pgrazor.MapTapSequence;
+import dev.pgrazor.GpxRoute;
+import java.util.*;
 import org.json.*;
 
 public class SettingsBackupRulesTest {
@@ -12,8 +14,43 @@ public class SettingsBackupRulesTest {
     private static void rejects(JSONObject value)throws Exception{
         try{SettingsBackupRules.validate(value);}catch(JSONException expected){return;}throw new AssertionError("Accepted invalid backup");
     }
+    private static JSONObject withRoutes(Object routes)throws Exception{return valid().put("gpxRoutes",routes);}
+    private static JSONObject route(Object name,Object points)throws Exception{return new JSONObject().put("name",name).put("points",points);}
+    private static void savedRoutes()throws Exception{
+        if(SettingsBackupRules.routes(valid())!=null)throw new AssertionError("A backup without routes must keep the saved ones");
+        // Export, through the file text, and back.
+        double[][] path={{52.123456789012,-0.5},{-90,180},{1e-7,-0.0}};
+        JSONObject backup=valid();
+        List<String> skipped=SettingsBackupRules.putRoutes(backup,Arrays.asList(new GpxRoute("Park \"loop\" é",path),new GpxRoute("Beach",new double[][]{{1,2}}),new GpxRoute("BEACH",new double[][]{{3,4}})));
+        if(!skipped.equals(Arrays.asList("BEACH")))throw new AssertionError("Duplicate name is left out and named: "+skipped);
+        JSONObject read=new JSONObject(backup.toString(2));SettingsBackupRules.validate(read);
+        List<GpxRoute> routes=SettingsBackupRules.routes(read);
+        if(routes.size()!=2||!routes.get(0).name.equals("Park \"loop\" é")||routes.get(1).points()[0][1]!=2)throw new AssertionError("Routes changed");
+        for(int i=0;i<path.length;i++)for(int j=0;j<2;j++)if(routes.get(0).points()[i][j]!=path[i][j])throw new AssertionError("Point changed");
+        // Limits: 100 routes, 5,000 points each, and a total size that leaves routes out instead of failing the export.
+        double[][] full=new double[5000][];Arrays.fill(full,new double[]{-12.345678901234567,-123.45678901234567});
+        List<GpxRoute> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(new GpxRoute("R"+i,new double[][]{{0,0}}));
+        backup=valid();if(!SettingsBackupRules.putRoutes(backup,many).equals(Arrays.asList("R100")))throw new AssertionError("Route count limit");
+        SettingsBackupRules.validate(backup);backup.getJSONArray("gpxRoutes").put(route("Extra","0,0"));rejects(backup);
+        many.clear();for(int i=0;i<100;i++)many.add(new GpxRoute("R"+i,full));
+        backup=valid();skipped=SettingsBackupRules.putRoutes(backup,many);int kept=backup.getJSONArray("gpxRoutes").length();
+        if(skipped.isEmpty()||kept==0||kept+skipped.size()!=100)throw new AssertionError("Size limit");
+        SettingsBackupRules.validate(backup);
+        if(backup.toString(2).length()>512*1024+8*1024*1024)throw new AssertionError("Full export exceeds the import limit");
+        String points=backup.getJSONArray("gpxRoutes").getJSONObject(0).getString("points");
+        backup.getJSONArray("gpxRoutes").put(route("Extra",points));rejects(backup);
+        rejects(withRoutes(new JSONArray().put(route("Long",points+" 0,0"))));
+        // Anything but a list of name and point text is refused.
+        for(Object bad:new Object[]{"text",1,JSONObject.NULL,new JSONObject(),new JSONArray().put("x"),new JSONArray().put(new JSONObject().put("name","A"))})rejects(withRoutes(bad));
+        for(Object bad:new Object[]{""," 0,0","0,0 ","0,0  1,1","0","0,0,0","91,0","0,-180.1","NaN,0","1e1,0","0x1,0","1d,0","+1,0",".5,0","0;0",7,new JSONArray()})rejects(withRoutes(new JSONArray().put(route("A",bad))));
+        for(Object bad:new Object[]{""," ","A ","A\nB","x".repeat(81),5})rejects(withRoutes(new JSONArray().put(route(bad,"0,0"))));
+        rejects(withRoutes(new JSONArray().put(route("A","0,0")).put(route("a","1,1"))));
+        // Active route state is never part of a saved route.
+        for(String key:new String[]{"active","index","loop"})rejects(withRoutes(new JSONArray().put(route("A","0,0").put(key,1))));
+    }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        savedRoutes();
         for(int mask=0;mask<=15;mask++){
             JSONObject backup=valid();
             backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));

@@ -743,6 +743,7 @@ export const featureGuides = [
       'Under Display & Performance > Interface, Conceal username replaces your trainer name in game UI with the default or a custom alphanumeric name up to 24 characters.',
       'When a parent control is off, its dependent settings are grayed out but keep their saved choices (for example Autopilot status under the Autopilot button, and the lowest-CP fallback under Auto-deploy).',
       'The backup includes feature preferences, speed, favorites, map layers, Feed filters/presets, and overlay positions.',
+      'Unreleased: The backup also includes saved GPX routes, and import replaces the saved ones. A backup without routes keeps them. Very large route collections may not fit; the export names any route it leaves out.',
       'Login tokens, current location, cooldown history, and active routes are excluded, and import leaves Autopilot off.',
       'Account sessions are encrypted on-device and are never part of settings exports or Android backups.',
     ],

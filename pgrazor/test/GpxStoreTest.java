@@ -77,6 +77,31 @@ public final class GpxStoreTest {
         catch (IOException expected) { }
         check(store.list().size() == GpxStore.MAX_FILES, "A rejected overflow leaves the store at the limit");
 
+        // Replacing the list (settings import): old and new coexist until commit; rollback keeps the old.
+        File replaceRoot = new File(args[0], "replace"); check(replaceRoot.mkdirs(), "Replace folder made");
+        GpxStore target = new GpxStore(new Context(replaceRoot));
+        String oldId = target.save(new GpxRoute("Old", new double[][]{{1, 1}})).id;
+        target.save(new GpxRoute("Same", new double[][]{{2, 2}}));
+        File folder = new File(replaceRoot, "pgrazor-gpx-routes-v1");
+        File damaged = new File(folder, "00000000-0000-0000-0000-000000000000.gpx");
+        try (java.io.FileWriter out = new java.io.FileWriter(damaged)) { out.write("not gpx"); }
+        List<GpxRoute> incoming = java.util.Arrays.asList(new GpxRoute("same", new double[][]{{7, 7}, {8, 8}}), new GpxRoute("New & <b>", new double[][]{{-90, 180}}));
+        GpxStore.Replacement undone = target.replaceAll(incoming);
+        check(target.list().size() == 4 && target.load(oldId).name.equals("Old"), "Old routes stay until commit");
+        undone.rollback();
+        check(target.list().size() == 2 && target.load(oldId).name.equals("Old"), "Rollback keeps exactly the old routes");
+        // XML cannot carry U+FFFF: the unreadable result is noticed before anything changes.
+        try { target.replaceAll(java.util.Arrays.asList(incoming.get(0), new GpxRoute("Bad\uFFFF", new double[][]{{0, 0}}))); throw new AssertionError("Unreadable route accepted"); }
+        catch (IOException expected) { }
+        check(target.list().size() == 2 && folder.list().length == 3, "A failed replacement leaves no files behind");
+        target.replaceAll(incoming).commit();
+        List<String> unreadable = new java.util.ArrayList<>();
+        List<GpxRoute> all = target.all(unreadable);
+        check(all.size() == 2 && all.get(0).name.equals("New & <b>") && all.get(1).points()[1][0] == 8, "Commit leaves exactly the new routes");
+        check(unreadable.size() == 1 && damaged.exists() && folder.list().length == 3, "A damaged file is reported and kept");
+        target.replaceAll(java.util.Collections.emptyList()).commit();
+        check(target.list().isEmpty(), "An empty list clears the saved routes");
+
         System.out.println("PASS: GpxStore save/list/load/delete, collisions, traversal and bounded count");
     }
 }

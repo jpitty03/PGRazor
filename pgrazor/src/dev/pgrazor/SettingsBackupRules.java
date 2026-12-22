@@ -36,6 +36,52 @@ public final class SettingsBackupRules {
             require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1").contains(scope),"Unknown settings group");
             for(String key:keys(group))preference(scope,key,group.get(key));
         }
+        routes(root);
+    }
+    /** Saved GPX routes sit beside the settings groups, where versions that do not know them ignore them. */
+    static final String ROUTES="gpxRoutes";
+    /** Most point text one backup carries for all its routes together. */
+    static final int ROUTE_CHARS=8*1024*1024;
+    private static final java.util.regex.Pattern COORDINATE=java.util.regex.Pattern.compile("-?[0-9]{1,3}(\\.[0-9]+)?");
+    /**
+     * Adds the saved routes to a new backup as {"name":..., "points":"lat,lon lat,lon ..."} and returns
+     * the names of those left out, because an import would refuse them or they no longer fit.
+     */
+    public static List<String> putRoutes(JSONObject root,List<GpxRoute> routes)throws JSONException{
+        List<String> skipped=new ArrayList<>();Set<String> names=new HashSet<>();JSONArray out=new JSONArray();int chars=0;
+        for(GpxRoute route:routes){
+            StringBuilder points=new StringBuilder();
+            for(double[] p:route.points()){if(points.length()>0)points.append(' ');points.append(GpxCodec.coord(p[0])).append(',').append(GpxCodec.coord(p[1]));}
+            if(out.length()>=GpxStore.MAX_FILES||points.length()>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
+            chars+=points.length();out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
+        }
+        root.put(ROUTES,out);return skipped;
+    }
+    /** The checked saved routes of a backup, or null for one made before backups had them. */
+    public static List<GpxRoute> routes(JSONObject root)throws JSONException{
+        if(!root.has(ROUTES))return null;
+        require(root.get(ROUTES) instanceof JSONArray,"Invalid GPX routes");
+        JSONArray list=root.getJSONArray(ROUTES);require(list.length()<=GpxStore.MAX_FILES,"Too many GPX routes");
+        List<GpxRoute> out=new ArrayList<>();Set<String> names=new HashSet<>();int chars=0;
+        for(int i=0;i<list.length();i++){
+            require(list.get(i) instanceof JSONObject,"Invalid GPX route");JSONObject route=list.getJSONObject(i);
+            // Only a name and its points: nothing about a walk in progress is accepted.
+            require(route.length()==2&&route.opt("name") instanceof String&&route.opt("points") instanceof String,"Invalid GPX route");
+            String name=route.getString("name"),text=route.getString("points");
+            require(text.length()<=ROUTE_CHARS-chars,"GPX routes are too large");chars+=text.length();
+            String[] parts=text.split(" ",GpxCodec.MAX_POINTS+1);require(parts.length<=GpxCodec.MAX_POINTS,"Too many points in a GPX route");
+            double[][] points=new double[parts.length][];
+            for(int j=0;j<parts.length;j++){
+                String[] pair=parts[j].split(",",3);
+                require(pair.length==2&&COORDINATE.matcher(pair[0]).matches()&&COORDINATE.matcher(pair[1]).matches(),"Invalid GPX route point");
+                points[j]=new double[]{Double.parseDouble(pair[0]),Double.parseDouble(pair[1])};
+            }
+            GpxRoute checked;
+            try{checked=new GpxRoute(name,points);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid GPX route: "+invalid.getMessage());}
+            require(checked.name.equals(name)&&names.add(name.toLowerCase(Locale.ROOT)),"Invalid GPX route name");
+            out.add(checked);
+        }
+        return out;
     }
     /**
      * Takes every value an import would refuse out of a new backup and returns their names, so that one bad

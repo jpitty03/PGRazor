@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Settings backup** now includes saved GPX routes. Importing replaces your saved routes; older backups without routes leave them alone.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
