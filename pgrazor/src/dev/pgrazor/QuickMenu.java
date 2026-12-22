@@ -120,7 +120,7 @@ public final class QuickMenu {
     private final Activity activity;
     private final Listener listener;
     private final FrameLayout root;
-    private final View scrim, dot, grabber;
+    private final View outside, dot, grabber;
     private final LinearLayout sheet, content, running, switches, shortcuts, stats;
     private final ScrollView scroll;
     private final TextView where, place, coords;
@@ -138,9 +138,9 @@ public final class QuickMenu {
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.listener = listener;
         root = new FrameLayout(activity);
-        scrim = new View(activity); scrim.setBackgroundColor(0x99000000); scrim.setClickable(true); scrim.setOnClickListener(v -> hide());
-        scrim.setContentDescription("Close");
-        root.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        outside = new View(activity); outside.setClickable(true); outside.setOnClickListener(v -> hide());
+        outside.setContentDescription("Close");
+        root.addView(outside, new FrameLayout.LayoutParams(-1, -1));
 
         sheet = new LinearLayout(activity); sheet.setOrientation(LinearLayout.VERTICAL); sheet.setClickable(true); sheet.setElevation(dp(12));
         LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.VERTICAL);
@@ -319,17 +319,16 @@ public final class QuickMenu {
     public void applyScale(float scale) { sheet.setScaleX(scale); sheet.setScaleY(scale); if (isShowing()) sheet.post(this::position); }
     public boolean isShowing() { return root.getVisibility() == View.VISIBLE; }
     public void toggle() { if (isShowing()) hide(); else show(); }
-    public void hide() { sheet.animate().cancel(); scrim.animate().cancel(); root.setVisibility(View.GONE); }
+    public void hide() { sheet.animate().cancel(); root.setVisibility(View.GONE); }
     public void show() {
         statsAt = 0; update();
         root.setVisibility(View.VISIBLE); root.bringToFront(); scroll.scrollTo(0, 0);
-        scrim.setAlpha(0f); sheet.setAlpha(0f);
+        sheet.setAlpha(0f);
         sheet.post(() -> {
             if (!isShowing()) return;
             position();
             sheet.setAlpha(1f); sheet.setTranslationY(dp(120));
             sheet.animate().translationY(0).setDuration(160).setInterpolator(new DecelerateInterpolator()).start();
-            scrim.animate().alpha(1f).setDuration(160).start();
         });
     }
     private void position() {

@@ -47,6 +47,12 @@ class QuickMenuTests(DialogCase):
     def test_all_settings(self):
         self.open(); self.app.tap(self.app.scroll_to('All settings')); self.app.wait(re.compile('^Search'))
 
+    def test_map_stays_bright_and_a_tap_outside_closes(self):
+        self.app.launch(); r = self.app.wait(R); before = self.app.pixel(880, 90)
+        self.app.press(*r.centre, ms=1000); self.app.wait('Quick switches'); time.sleep(.5)
+        self.assertEqual(self.app.pixel(880, 90), before)
+        self.app.press(880, 90); self.app.wait_gone('Quick switches')
+
     def test_back_closes_it(self):
         self.open(); self.app.shell('input keyevent KEYCODE_BACK'); self.app.wait_gone('Quick switches'); self.app.wait(R)
 

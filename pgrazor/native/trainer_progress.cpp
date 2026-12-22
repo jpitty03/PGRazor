@@ -175,9 +175,9 @@ void species(){
 }
 uint64_t command(){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return 0;
- PgrRuntimeTransportSample a{};char text[1200]{};uint32_t len=0;int live=0,ready=0;
+ PgrRuntimeTransportSample a{};char text[1200]{};uint32_t len=0;int ready=0;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(kSlot,text,sizeof(text),&len))return 0;
- tr->get_bool(9,&live);tr->get_bool(16,&ready);return live&&ready?pgr_progress::parse(text,len):0;
+ tr->get_bool(16,&ready);return ready?pgr_progress::parse(text,len):0;
 }
 } // namespace
 

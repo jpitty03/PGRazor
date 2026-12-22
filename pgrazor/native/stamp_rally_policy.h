@@ -11,7 +11,8 @@
 // Pokémon encounter (the game makes the reward be claimed before the stamp screen closes): 1 leaves it
 // to Auto throw, 0 runs from it without throwing. spin: 1 also spins the PokéStop nearest the point (Java
 // has already waited out the cooldown), 0 never spins. stamp: 1 stamps the stop when it has a stamp, 0
-// leaves the stamp alone (a spin-only PokéStop Tour; Java never sends spin 0 with stamp 0).
+// leaves the stamp alone (a spin-only PokéStop Tour; Java never sends spin 0 with stamp 0), 2 stamps and
+// first wants the list of stamps the player's collections hold (sent once per session, before any job).
 namespace pgr_stamp_rally {
 
 struct Command {
@@ -22,6 +23,7 @@ struct Command {
     bool catch_reward = false;
     bool spin = false;
     bool stamp = true;
+    bool list = false;
 };
 
 // A tour poll spans multiple Unity frames. Never let another screen refresh
@@ -70,7 +72,7 @@ inline bool parse_u64(const char* s, size_t n, uint64_t limit, uint64_t& out) {
 inline bool parse_command(const char* data, size_t size, Command& out) {
     if (!data || size < 13 || size > 200 || data[0] != 'S' || data[1] != '1' || data[2] != '|') return false;
     constexpr uint64_t kMicro = 1000000;  // microdegrees per degree
-    static const uint64_t limits[8] = {static_cast<uint64_t>(INT64_MAX), 1, static_cast<uint64_t>(INT64_MAX), 180 * kMicro, 360 * kMicro, 1, 1, 1};
+    static const uint64_t limits[8] = {static_cast<uint64_t>(INT64_MAX), 1, static_cast<uint64_t>(INT64_MAX), 180 * kMicro, 360 * kMicro, 1, 1, 2};
     uint64_t v[8]{};
     size_t field = 0, start = 3;
     for (size_t i = 3; i <= size && field < 8; ++i) {
@@ -88,9 +90,20 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
     c.lon = static_cast<double>(v[4]) / 1e6 - 180.0;
     c.catch_reward = v[5] == 1;
     c.spin = v[6] == 1;
-    c.stamp = v[7] == 1;
+    c.stamp = v[7] != 0;
+    c.list = v[7] == 2;
     out = c;
     return true;
+}
+
+// What the tour does with one stamp of a collection: a collected one counts, an open one counts against
+// the stop only while its collection can still be stamped, and one without a place says nothing.
+enum class StampEntry { Skip, Open, Done };
+inline StampEntry stamp_entry(bool collected, bool expired, double lat, double lon) {
+    if (!std::isfinite(lat) || !std::isfinite(lon) || (lat == 0 && lon == 0)) return StampEntry::Skip;
+    if (std::fabs(lat) > 90 || std::fabs(lon) > 180) return StampEntry::Skip;
+    if (collected) return StampEntry::Done;
+    return expired ? StampEntry::Skip : StampEntry::Open;
 }
 
 inline double distance_m(double lat1, double lon1, double lat2, double lon2) {

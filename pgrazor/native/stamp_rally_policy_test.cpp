@@ -41,8 +41,14 @@ int main() {
     check(c.token == 42 && c.running && c.job == 7 && c.catch_reward && !c.spin, "fields");
     check(parse("S1|42|1|7|132635755|321610090|0|1|1", c) && c.spin && !c.catch_reward && c.stamp, "spin");
     check(parse("S1|42|1|7|132635755|321610090|0|1|0", c) && c.spin && !c.stamp, "spin only");
-    check(!parse("S1|1|1|1|1|1|0|0|2", c), "stamp not 0/1");
     check(near(c.lat, 42.635755) && near(c.lon, 141.61009), "coordinates");
+    check(!parse("S1|1|1|1|1|1|0|0|3", c), "stamp not 0..2");
+    check(parse("S1|1|1|0|0|0|0|0|2", c) && c.stamp && c.list, "stamp and list");
+    check(parse("S1|1|1|0|0|0|0|0|1", c) && c.stamp && !c.list, "stamp without the list");
+    check(stamp_entry(true, true, 35.6, 139.7) == StampEntry::Done, "a stamp from an old collection counts");
+    check(stamp_entry(false, false, 35.6, 139.7) == StampEntry::Open, "open stamp");
+    check(stamp_entry(false, true, 35.6, 139.7) == StampEntry::Skip, "open stamp of an ended collection");
+    check(stamp_entry(true, false, 0, 0) == StampEntry::Skip, "stamp without a place");
     check(parse("S1|42|0|0|0|0|0|0|1", c) && !c.running && !c.catch_reward && c.job == 0 && near(c.lat, -90) && near(c.lon, -180), "idle stop");
     check(parse("S1|5|1|1|52300000|57600000|0|0|1", c) && near(c.lat, -37.7) && near(c.lon, -122.4), "southern/western");
     check(!parse("S1|0|1|1|1|1|0|0|1", c), "zero token");

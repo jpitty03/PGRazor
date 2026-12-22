@@ -55,10 +55,11 @@ public final class StampRallyDialog {
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final String[] shown = {null};
+        final Times times = new Times(store);
         final Runnable[] update = {null};
         update[0] = () -> {
             boolean running = StampRally.running();
-            status.setText(running ? StampRally.status() : "Not running");
+            status.setText(running ? StampRally.status() : StampRally.checkResult());
             travel.setText("Travel: " + (store.walk() ? "Walk" : "Teleport"));
             SettingsUi.enabled(travel, !running);
             refreshing[0] = true;
@@ -80,13 +81,13 @@ public final class StampRallyDialog {
             list.setVisibility(open ? View.VISIBLE : View.GONE);
             String runningId = StampRally.runningId();
             StringBuilder signature = new StringBuilder(String.valueOf(runningId));
-            for (StampRallyData r : rallies) signature.append('|').append(r.id).append(r.name()).append(r.summary());
+            for (StampRallyData r : rallies) signature.append('|').append(r.id).append(r.name()).append(r.summary()).append(times.of(r));
             if (signature.toString().equals(shown[0])) return;
             shown[0] = signature.toString();
             list.removeAllViews();
             if (rallies.isEmpty()) list.addView(empty);
             for (StampRallyData r : rallies) {
-                Button row = button(list, r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary());
+                Button row = button(list, r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary() + times.of(r));
                 row.setOnClickListener(v -> options(activity, store, r, update[0]));
             }
             Theme.style(list);
@@ -142,6 +143,36 @@ public final class StampRallyDialog {
         dialog.show();
     }
 
+    /** " · about 12 min" for the tours in the list. Each is planned once in the background, until it changes. */
+    private static final class Times {
+        private final StampRallyStore store;
+        private final java.util.Map<String, String> keys = new java.util.HashMap<>();
+        private final java.util.concurrent.ConcurrentHashMap<String, String> labels = new java.util.concurrent.ConcurrentHashMap<>();
+        Times(StampRallyStore store) { this.store = store; }
+        String of(StampRallyData r) {
+            if (r.id.equals(StampRally.runningId())) return "";  // the status shows the live time
+            boolean known = Control.locationKnown(), visit = store.visitOnly(), walk = store.walk(), spin = !visit && store.spinStops();
+            // Two decimals are about 1 km: idle steps need no new plan.
+            double lat = known ? Math.round(Control.currentLatitude() * 100) / 100.0 : Double.NaN, lon = known ? Math.round(Control.currentLongitude() * 100) / 100.0 : Double.NaN;
+            double mps = walk ? Control.engine.speedKmh / 3.6 : -1;
+            long stop = TourEta.stopMs(walk, visit, store.stampStops(), spin);
+            String states = r.statesText(), key = states + visit + walk + spin + stop + mps + lat + lon;
+            if (!key.equals(keys.get(r.id))) {
+                keys.put(r.id, key);
+                double[][] points = r.points();
+                double startLat = known ? Control.currentLatitude() : lat, startLon = known ? Control.currentLongitude() : lon;
+                new Thread(() -> {
+                    TourEta.Plan plan = TourEta.plan(startLat, startLon, points, states, visit);
+                    long wait = known && spin && plan.order.length > 0 ? Cooldown.remainingAt(points[plan.order[0]][0], points[plan.order[0]][1]) : 0;
+                    String label = TourEta.label(TourEta.remaining(plan, 0, mps, spin, stop, wait));
+                    labels.put(r.id, label.isEmpty() ? "" : " · " + label);
+                }, "pgrazor-tour-eta").start();
+            }
+            String label = labels.get(r.id);
+            return label == null ? "" : label;
+        }
+    }
+
     private static void options(Activity activity, StampRallyStore store, StampRallyData rally, Runnable update) {
         if (rally.id.equals(StampRally.runningId())) {
             choose(activity, rally.name(), new String[]{"Stop", "Show stops"}, i -> {
@@ -151,19 +182,23 @@ public final class StampRallyDialog {
             return;
         }
         boolean retry = rally.complete() && rally.count(StampRallyData.MISSED) > 0;
-        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Show stops", "Rename", "Reset progress", "Delete"}, i -> {
+        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Show stops", "Check stamps\nMarks the stops that have their stamp in the game", "Rename", "Reset progress", "Delete"}, i -> {
             switch (i) {
                 case 0:
                     try { StampRally.start(activity, rally.id, store.walk()); }
                     catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
                     break;
                 case 1: StampRallyStopsDialog.show(activity, store, rally, update); return;
-                case 2: rename(activity, store, rally, update); return;
-                case 3: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
+                case 2:
+                    try { StampRally.checkStamps(activity, rally.id); }
+                    catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
+                    break;
+                case 3: rename(activity, store, rally, update); return;
+                case 4: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
                     try { store.reset(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;
-                case 4: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {
+                case 5: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {
                     try { store.delete(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;

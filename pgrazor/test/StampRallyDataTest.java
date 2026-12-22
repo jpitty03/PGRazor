@@ -7,6 +7,37 @@ public final class StampRallyDataTest {
     private static int failures;
     private static void check(boolean ok, String what) { if (!ok) { System.out.println("FAIL " + what); failures++; } }
 
+    private static void eta(double[][] pts) {
+        TourEta.Plan p = TourEta.plan(42.64, 141.6, pts, "000", false);
+        check(java.util.Arrays.equals(p.order, new int[]{0, 2, 1}), "plan goes nearest first");
+        check(Math.abs(p.metres[1] - StampRallyData.distanceM(pts[0][0], pts[0][1], pts[2][0], pts[2][1])) < 1, "plan leg length");
+        check(java.util.Arrays.equals(TourEta.plan(42.64, 141.6, pts, "310", false).order, new int[]{2, 0}), "missed stops go last");
+        check(TourEta.plan(42.64, 141.6, pts, "310", true).order.length == 3, "visit only takes every stop");
+        TourEta.Plan far = TourEta.plan(Double.NaN, Double.NaN, pts, "000", false);
+        check(far.order[0] == 0 && far.metres[0] == 0, "no location: from the first stop");
+        check(TourEta.plan(0, 0, pts, "124", false).order.length == 0, "nothing left");
+        // A real tour takes the same way as its plan.
+        java.util.Random random = new java.util.Random(7); double[][] many = new double[60][];
+        for (int i = 0; i < many.length; i++) many[i] = new double[]{35.6 + random.nextDouble() / 10, 139.7 + random.nextDouble() / 10};
+        StampRallyData tour = new StampRallyData("m", "x", many, "", 0);
+        TourEta.Plan plan = TourEta.plan(35.65, 139.75, many, tour.statesText(), false);
+        double lat = 35.65, lon = 139.75; Set<Integer> seen = new HashSet<>();
+        for (int i = 0; i < many.length; i++) {
+            int next = tour.nearest(lat, lon, false, seen);
+            check(next == plan.order[i] && plan.indexOf(next) == i, "plan step " + i);
+            seen.add(next); lat = many[next][0]; lon = many[next][1];
+        }
+        TourEta.Plan two = new TourEta.Plan(new int[]{0, 1}, new double[]{1000, 2000});
+        check(TourEta.remaining(two, 0, -1, false, 10000, 0) == 20000, "teleport: only the stops");
+        check(TourEta.remaining(two, 0, 2, false, 10000, 0) == 1520000, "walk: 3 km at 2 m/s");
+        check(TourEta.remaining(two, 1, 2, false, 10000, 0) == 1010000, "from the second stop");
+        check(TourEta.remaining(two, 0, -1, true, 10000, 30000) == 110000, "spin: the wait now, then 1 min for 2 km");
+        check(TourEta.remaining(two, 1, 2, true, 10000, 0) == 1010000, "walking uses up the cooldown");
+        check(TourEta.remaining(two, 0, 0, false, 1, 0) == -1 && TourEta.remaining(two, 2, 0, false, 1, 0) == 0, "no speed, no time");
+        String[] labels = {TourEta.label(0), TourEta.label(-1), TourEta.label(20000), TourEta.label(720000), TourEta.label(3600000), TourEta.label(7800000), TourEta.label(4L * 3600000 + 240000), TourEta.label(3L * 86400000)};
+        check(String.join("|", labels).equals("||under 1 min|about 12 min|about 1 h|about 2 h 10 min|about 4 h|about 3 days"), "labels " + String.join("|", labels));
+    }
+
     public static void main(String[] args) {
         double[][] pts = {{42.635755, 141.61009}, {44.06884, 144.99062}, {42.966156, 141.166959}};
         StampRallyData r = new StampRallyData("a", "  Part 1  ", pts, "", 0);
@@ -49,6 +80,15 @@ public final class StampRallyDataTest {
         }
         check(StampRallyData.stateLabel(StampRallyData.MISSED).equals("Missed"), "state label");
         check(StampRallyData.distanceLabel(999).equals("999 m") && StampRallyData.distanceLabel(1500).equals("1.5 km") && StampRallyData.distanceLabel(4130049).equals("4,130 km"), "distance label");
+        StampRallyData own = new StampRallyData("s", "x", pts, "003", 0);
+        double[][] stamps = {{42.635765, 141.61009, 1}, {44.06884, 144.99062, 0}, {42.966156, 141.166959, 1}};
+        check(own.markStamped(stamps, 9) == 2 && own.statesText().equals("202"), "stamps the game has: " + own.statesText());
+        check(own.markStamped(stamps, 9) == 0, "marked once");
+        own.reset();
+        check(own.markStamped(new double[][]{{42.635765, 141.61009, 1}, {42.635765, 141.61009, 0}}, 9) == 0, "a stop still open in another collection is visited");
+        check(own.markStamped(new double[][]{{42.635765, 141.61009, 0}, {42.635955, 141.61009, 1}}, 9) == 0, "the nearest stamp decides, not a neighbour");
+        check(own.markStamped(new double[][]{{42.636255, 141.61009, 1}}, 9) == 0 && own.markStamped(new double[0][], 9) == 0, "a stamp 55 m away is another stop");
+        eta(pts);
         r.reset();
         check(r.statesText().equals("000"), "reset");
         r.rename("Renamed");

@@ -149,9 +149,8 @@ final class HudRail {
         arrange(); placeNames();
 
         menuRoot = new FrameLayout(activity);
-        View scrim = new View(activity); scrim.setClickable(true); scrim.setOnClickListener(v -> closeMenu());
-        scrim.setBackgroundColor(0x66000000);
-        menuRoot.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
+        View outside = new View(activity); outside.setClickable(true); outside.setOnClickListener(v -> closeMenu());
+        menuRoot.addView(outside, new FrameLayout.LayoutParams(-1, -1));
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(8), dp(12), dp(8), dp(8)); card.setElevation(dp(12));
         viewport = new ScrollView(activity); viewport.addView(card, new ScrollView.LayoutParams(-1, -2));

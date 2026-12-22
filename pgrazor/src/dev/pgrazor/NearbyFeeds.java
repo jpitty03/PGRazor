@@ -33,8 +33,8 @@ final class NearbyFeeds {
     static final String PREFS = "pgrazor-livefeed";
     static final String KEY_SHOW = "nearbyShow", KEY_MIN_IV = "nearbyMinIv", KEY_OVERLAY = "nearbyOverlay",
         KEY_OVERLAY_ALPHA = "nearbyOverlayAlpha", KEY_OVERLAY_TAP = "nearbyOverlayTap";
-    /** What one tap on an overlay item does: walk (default) or teleport. A long press shows the details.
-     *  (0, a retired "details" choice, reads as walk.) */
+    /** What one tap on an item in the list or on the overlay does: teleport (default) or walk. A long press
+     *  shows the details. (0, a retired "details" choice, reads as teleport.) */
     static final int TAP_WALK = 1, TAP_TELEPORT = 2;
     /** The overlay's size in dp: nearbyOverlayW2/H2 (absent = default). W1/H1 belonged to the retired vertical layout. */
     static final String KEY_OVERLAY_W = "nearbyOverlayW", KEY_OVERLAY_H = "nearbyOverlayH";
@@ -110,8 +110,8 @@ final class NearbyFeeds {
 
     void setShow(int value) { prefs().edit().putInt(KEY_SHOW, value & NearbyItem.SHOW_ALL).apply(); viewAt = 0; }
     void setMinIv(int value) { prefs().edit().putInt(KEY_MIN_IV, Math.max(0, Math.min(100, value))).apply(); viewAt = 0; }
-    int overlayTap() { return readInt(KEY_OVERLAY_TAP, TAP_WALK) == TAP_TELEPORT ? TAP_TELEPORT : TAP_WALK; }
-    void setOverlayTap(int value) { prefs().edit().putInt(KEY_OVERLAY_TAP, value == TAP_TELEPORT ? TAP_TELEPORT : TAP_WALK).apply(); }
+    int overlayTap() { return readInt(KEY_OVERLAY_TAP, TAP_TELEPORT) == TAP_WALK ? TAP_WALK : TAP_TELEPORT; }
+    void setOverlayTap(int value) { prefs().edit().putInt(KEY_OVERLAY_TAP, value == TAP_WALK ? TAP_WALK : TAP_TELEPORT).apply(); }
     /** Overlay background opacity, 0..100 percent. */
     int overlayAlpha() { return Math.max(0, Math.min(100, readInt(KEY_OVERLAY_ALPHA, OVERLAY_ALPHA_DEFAULT))); }
     void setOverlayAlpha(int value) { prefs().edit().putInt(KEY_OVERLAY_ALPHA, Math.max(0, Math.min(100, value))).apply(); }

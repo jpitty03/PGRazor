@@ -5,6 +5,8 @@
 ### New features
 
 - **PokéStop Tour stop list:** open a tour and choose **Show stops** to see all stops, or only missed, pending, stamped or spun ones. Each stop has Walk, Teleport and **Try this stop**, and you can mark it missed or pending.
+- **Time left** in PokéStop Tour: each tour shows about how long it takes, and a running tour shows the time left. It counts the distance, your way to travel, the cooldown waits and how long your last stops took.
+- **Stamps you already have:** a stamp tour reads your stamps from the game first and skips those stops, also when you got the stamp before you installed PGRazor. **Check stamps** in the tour's menu only marks them. A tour that also spins still visits them.
 - **Rename Pokémon** puts IVs, level or a PvP rank in Pokémon names, for example `Charizard⑮⑮⑮`. Choose a tag, new catches or all Pokémon, look at the preview, then start. **Put old names back** undoes it. Find it in **Automation** and under **Pokémon & Transfer → Tools**.
 - **City and country** of your location in the dock and in **Move & map**. The name comes from Android's geocoder, which needs a network connection. It is not looked up while Location spoofing is off.
 - **Dim game menus** in **App → Look** puts a dark layer over the bag, storage and other bright game screens. The map, the catch screen and PGRazor's own buttons stay as they are.
@@ -33,7 +35,10 @@
 - The Android **Back** key closes the open PGRazor panel before it reaches the game.
 - Numbers have **−** and **+** buttons. Hold to go faster, or tap the number to type it.
 - **Nearby** shows the list first. Its options are behind **Filters**.
+- **Nearby: tap to teleport.** One tap on a Pokémon, raid or other item teleports you there, in the list and on the overlay, and shows the cooldown. Hold an item for its details. Choose Walk instead in **Filters → Tap on an item**.
+- **Shibuya** in Tokyo is a new hotspot.
 - Buttons are smaller on the map, in settings and in dialogs. All map overlays have new starting places that do not cover each other or the game's buttons. **App → Overlay positions → Reset all** moves yours there.
+- The map stays bright behind the quick menu and the button menus: the black layer is gone. Tap outside to close them, as before.
 - A running auto mode shows its progress as a ring around its map button.
 - The live card also shows Autopilot, and task status uses plain words.
 - **R** stays where you put it after a restart.

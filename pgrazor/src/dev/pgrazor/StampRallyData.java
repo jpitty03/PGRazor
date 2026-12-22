@@ -70,6 +70,32 @@ public final class StampRallyData {
 
     public synchronized void reset() { java.util.Arrays.fill(states, PENDING); completedAt = 0; }
 
+    /** The points as {latitude, longitude}, for reading only. */
+    double[][] points() { return points; }
+
+    /**
+     * Marks the pending and missed points whose stamp the game already has, and returns how many. {@code stamps}
+     * holds {latitude, longitude, 1 when done} for every stamp in the player's collections. A point belongs to
+     * the nearest stamp within {@link #STAMP_M}; when that stop is in several collections, all must have it.
+     */
+    public synchronized int markStamped(double[][] stamps, long now) {
+        int found = 0;
+        for (int i = 0; i < states.length; i++) {
+            if (states[i] != PENDING && states[i] != MISSED) continue;
+            double nearest = Double.MAX_VALUE; boolean done = false;
+            for (int round = 0; round < 2; round++) for (double[] s : stamps) {
+                if (Math.abs(s[0] - points[i][0]) > 0.001) continue;  // about 110 m; skips the exact distance
+                double d = distanceM(points[i][0], points[i][1], s[0], s[1]);
+                if (round == 0) { nearest = Math.min(nearest, d); done = nearest <= STAMP_M; }
+                else if (d <= nearest + SAME_STOP_M && s[2] != 1) done = false;
+            }
+            if (done) { setState(i, ALREADY, now); found++; }
+        }
+        return found;
+    }
+    /** How far a GPX point may be from its stamp stop, and what counts as the same stop in two collections. */
+    static final double STAMP_M = 40, SAME_STOP_M = 0.5;
+
     public synchronized int count(char state) {
         int n = 0;
         for (char c : states) if (c == state) n++;

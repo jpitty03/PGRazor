@@ -13,7 +13,7 @@ import java.util.Locale;
 
 /**
  * Details for one Nearby item, with the only actions that move the player: Map, Walk here and Teleport.
- * Opened from the list and from the overlay; tapping an item never moves anything by itself.
+ * Opened by a long press in the list and on the overlay; a tap there goes to the item at once ({@link #act}).
  */
 final class NearbyDetails {
     private NearbyDetails() {}
@@ -80,14 +80,16 @@ final class NearbyDetails {
         return true;
     }
 
-    /** The overlay's one-tap Walk or Teleport (chosen in Nearby): the same checks as the details' buttons, no window. */
-    static void act(Activity activity, NearbyItem item, boolean teleport) {
-        if (activity == null || activity.isFinishing() || activity.isDestroyed() || item == null) return;
-        if (!current(activity, Control.nearby.session(), item, null)) return;
-        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return; }
+    /** One tap: Walk or Teleport (chosen in Nearby) with the same checks as the details' buttons, no window. False when it did not go. */
+    static boolean act(Activity activity, NearbyItem item, boolean teleport) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed() || item == null) return false;
+        if (!current(activity, Control.nearby.session(), item, null)) return false;
+        if (!Control.canEnable()) { toast(activity, "Location adapter is not ready."); return false; }
         String name = NearbyFeeds.get(activity).title(item, System.currentTimeMillis()), where = NearbyFeeds.distanceTo(item);
+        long cooldown = teleport ? Cooldown.remainingAt(item.lat, item.lon) : 0;
         if (teleport) Control.teleport(item.lat, item.lon); else Control.walkTo(item.lat, item.lon);
-        toast(activity, (teleport ? "Teleported to " : "Walking to ") + name + (where.isEmpty() ? "" : " (" + where + ")"));
+        toast(activity, (teleport ? "Teleported to " : "Walking to ") + name + (where.isEmpty() ? "" : " (" + where + ")") + (cooldown > 0 ? "\nCooldown: " + TeleportDialog.duration(cooldown) : ""));
+        return true;
     }
 
     private static void move(Activity activity, NearbyItem item, boolean teleport, long session, AlertDialog detail, Runnable afterMove) {

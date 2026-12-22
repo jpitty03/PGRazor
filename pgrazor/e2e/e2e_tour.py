@@ -34,6 +34,21 @@ class TourTests(PreviewCase):
         self.open()
         self.app.wait(re.compile(r'4 / 5 visited · 2 stamped · 1 spun · 1 missed'))
 
+    def test_list_shows_the_time(self):
+        self.open('000')
+        self.app.wait(re.compile(r'0 / 3 visited · (under 1 min|about \d+ min)$'))
+        self.app.tap(re.compile('^Travel: ')); self.app.tap('Walk')
+        self.app.wait(re.compile(r'0 / 3 visited · about \d+ (min|h|days)'))
+
+    def test_finished_tour_shows_no_time(self):
+        self.open('124')
+        self.app.wait(re.compile(r'3 / 3 visited .*Complete$'))
+
+    def test_check_stamps_needs_the_game(self):
+        self.open('000')
+        self.app.tap('Sample tour'); self.app.tap('Check stamps')
+        self.app.wait(re.compile('0 / 3 visited')); self.assertEqual(self.saved()['rallies'][0]['states'], '000')
+
     def test_options_are_saved(self):
         self.open()
         self.app.tap('Spin PokéStops (waits for cooldown)')

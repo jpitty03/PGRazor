@@ -99,7 +99,11 @@ final class NearbyDialog {
             listHolder.addView(empty, new FrameLayout.LayoutParams(-1, -2));
             list.setEmptyView(empty);
             list.setOnItemClickListener((parent, view, position, id) -> {
+                if (position >= 0 && position < items.size() && NearbyDetails.act(activity, items.get(position), feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT)) dialog.dismiss();
+            });
+            list.setOnItemLongClickListener((parent, view, position, id) -> {
                 if (position >= 0 && position < items.size()) NearbyDetails.show(activity, items.get(position), children, dialog::dismiss);
+                return true;
             });
             root.addView(listHolder, new LinearLayout.LayoutParams(-1, 0, 1));
         }
@@ -123,10 +127,11 @@ final class NearbyDialog {
                 body.addView(kind, new LinearLayout.LayoutParams(-1, -2));
             }
             Button minIv = SettingsUi.button(ui, ""); body.addView(minIv);
+            Button tap = SettingsUi.button(ui, ""); body.addView(tap);
             body.addView(SettingsUi.subhead(ui, "Overlay on the map", Hue.EXPLORE));
             android.widget.CheckBox overlay = new android.widget.CheckBox(ui); overlay.setText("Show the overlay"); body.addView(overlay, new LinearLayout.LayoutParams(-1, -2));
             Stepper background = Stepper.add(body, "Background", 0, 100).step(5).format(n -> n + "%");
-            Button tap = SettingsUi.button(ui, ""), reset = SettingsUi.button(ui, "Reset the overlay"); body.addView(tap); body.addView(reset);
+            Button reset = SettingsUi.button(ui, "Reset the overlay"); body.addView(reset);
             body.addView(SettingsUi.note(ui, "The overlay lists the nearest items with these filters. Drag it to move it, or drag its bottom-right corner to change its size. Its round button opens this list."));
             body.addView(SettingsUi.subhead(ui, "Sources", Hue.EXPLORE));
             TextView sources = SettingsUi.note(ui, ""); body.addView(sources);
@@ -139,8 +144,8 @@ final class NearbyDialog {
                 boolean on = feeds.overlay() != NearbyFeeds.OVERLAY_OFF;
                 if (overlay.isChecked() != on) overlay.setChecked(on);
                 background.set(feeds.overlayAlpha());
-                SettingsUi.setLabel(tap, "Tap on an item: " + (feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? "Teleport" : "Walk"));
-                SettingsUi.enabled(background, on); SettingsUi.enabled(tap, on); SettingsUi.enabled(reset, on);
+                SettingsUi.setLabel(tap, "Tap on an item: " + (feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? "Teleport" : "Walk") + "\nIn the list and on the overlay. Hold an item for its details.");
+                SettingsUi.enabled(background, on); SettingsUi.enabled(reset, on);
             };
             minIv.setOnClickListener(v -> pickMinIv(update));
             overlay.setOnCheckedChangeListener((v, on) -> { if (closed || on == (feeds.overlay() != NearbyFeeds.OVERLAY_OFF)) return; feeds.setOverlay(on); update.run(); });
@@ -186,7 +191,7 @@ final class NearbyDialog {
             adapter.notifyDataSetChanged();
             countLine.setText(items.isEmpty() ? "Nothing nearby" : items.size() + " nearby");
             // Details of a healthy list are in the filters; a problem shows here.
-            gameStatus.setText(view.state == NearbyController.NativeState.READY ? "Nearest first" : feeds.gameStatus(view));
+            gameStatus.setText(view.state == NearbyController.NativeState.READY ? "Nearest first · tap to " + (feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT ? "teleport" : "walk") + ", hold for details" : feeds.gameStatus(view));
         }
 
         // ------------------------------------------------------------------ rows

@@ -83,6 +83,13 @@ class PlacesTests(PreviewCase):
         self.app.launch('routes'); self.app.wait(re.compile('^No Routes loaded yet'))
         self.assertFalse(self.app.find('Start').enabled)
 
+    def test_nearby_tap_teleports_until_changed(self):
+        self.app.launch('nearby'); self.app.tap(re.compile('^Filters'))
+        self.app.scroll_to(re.compile('^Tap on an item: Teleport')); self.app.tap(re.compile('^Tap on an item: Teleport'))
+        self.app.wait(re.compile('^Tap on an item: Walk'))
+        self.app.launch('nearby'); self.app.tap(re.compile('^Filters'))
+        self.app.scroll_to(re.compile('^Tap on an item: Walk'))
+
     def test_nearby_without_the_game(self):
         self.app.launch('nearby'); self.app.wait('Nothing to list yet.')
         self.app.tap(re.compile('^Filters')); self.app.wait(re.compile('^Pokémon'))

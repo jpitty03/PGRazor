@@ -32,6 +32,8 @@
 // screen closes, the way Quick spin does it: PoiItemSpinner.Spin(360) and its spin request. Quick spin's
 // count of spin results says when the game has answered; MapPokestop.get_IsCoolingDown (the purple
 // disc) says whether it took, and skips a stop spun recently.
+// Before the first job Java may ask for the player's stamps (IStampCollectionCacheService.GetStampCollections,
+// the list behind the game's own stamp pages): each collected or open stamp goes back with its place.
 // Everything is resolved by name with reflection. The current job owns the handles for its
 // stop and screen probes. Every reuse checks liveness and the stop's identity.
 // Quick spin counts every spin result; it is not linked into the native test executables.
@@ -294,6 +296,12 @@ struct Session {
 };
 Session session;
 uint64_t finished_token=0;
+// The player's stamps, read once per session when asked: request, answer, then one collection per step.
+struct StampList {
+ enum State {Off,Ask,Wait,Read} state=Off;
+ int64_t since=0,due=0;int next=0,stamps=0;Root promise,collections;
+};
+StampList stamp_list;
 
 void emit(const std::string &json){
  auto tr=transport();if(!tr||!tr->emit)return;
@@ -323,7 +331,7 @@ void close_then(const std::string &result,const std::string &message,int64_t now
 }
 void finish(const char *phase,const std::string &message){
  if(session.command.token){finished_token=std::max(finished_token,session.command.token);status(phase,message);}
- session=Session{};reset_scene();
+ session=Session{};stamp_list=StampList{};reset_scene();
 }
 Root open_encounter();
 // Best effort: leaves no stamp or PokéStop screen open behind a stopped session, and runs from a reward
@@ -333,6 +341,69 @@ void close_screens(){
  if(!session.command.catch_reward){try{if(Root e=open_encounter())call(e.get(),"ClickRunAway");}catch(const Failure&){}}
  try{int32_t s=0;if(Root g=screen(game_class(),&s))if(s==2)call(g.get(),"OnExit");}catch(const Failure&){}
  try{int32_t s=0;if(Root sp=screen(spinner_class(),&s))if(s==2)call(sp.get(),"ClickExit");}catch(const Failure&){}
+}
+
+// --- The stamps the player already has ----------------------------------------------------------
+void *member(void *k,const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);require(f,name);return f;}
+template<class T>T value(void *o,const char *name){return read<T>(o,field_info(klass(o),name));}
+int list_count(void *list){return unbox<int32_t>(call(list,"get_Count"));}
+Root list_item(void *list,int i){void *args[]={&i};return Root(call(list,"get_Item",1,args));}
+void send_stamps(const std::string &list,bool end,const std::string &problem=""){
+ emit("{\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":\"stamps\",\"list\":["+list+"],\"end\":"+(end?"true":"false")+
+      (problem.empty()?"":",\"problem\":"+quote(problem))+"}");
+ if(end)stamp_list=StampList{};
+}
+void read_collection(void *collection){
+ // Enum literals are read once; the class comes from the field, as its name exists twice in the game.
+ static int stamped=0,gifted=0;static bool known=false;
+ const int64_t ends=value<int64_t>(collection,"ExpirationTimestampMs");timespec t{};clock_gettime(CLOCK_REALTIME,&t);
+ const bool expired=ends>0&&ends<int64_t(t.tv_sec)*1000;
+ Root rows(value<void*>(collection,"Stamps"));const int n=rows?list_count(rows.get()):0;require(n>=0&&n<=5000,"stamp count");
+ std::string out;int done=0,open=0,skipped=0;
+ for(int i=0;i<n;++i){
+  Root stamp=list_item(rows.get(),i);if(!stamp)continue;
+  Root place(value<void*>(stamp.get(),"StampMetadata"));if(!place){++skipped;continue;}
+  void *state=field_info(klass(stamp.get()),"State");
+  if(!known){
+   void *k=fn<void*(*)(void*)>(boot.meta.class_from_type)(fn<void*(*)(void*)>(boot.meta.field_get_type)(state));require(k,"stamp state");
+   stamped=enum_literal(k,"Stamped");gifted=enum_literal(k,"Gifted");known=true;
+  }
+  const int s=read<int32_t>(stamp.get(),state);
+  const double lat=value<double>(place.get(),"Latitude"),lon=value<double>(place.get(),"Longitude");
+  const StampEntry e=stamp_entry(s==stamped||s==gifted,expired,lat,lon);
+  if(e==StampEntry::Skip){++skipped;continue;}
+  char row[80];std::snprintf(row,sizeof(row),"%s%.6f,%.6f,%d",out.empty()?"":",",lat,lon,e==StampEntry::Done?1:0);out+=row;
+  if(e==StampEntry::Done)++done;else ++open;
+ }
+ stamp_list.stamps+=done+open;
+ diag("stamps",text(value<void*>(collection,"CollectionId"))+": "+std::to_string(done)+" stamped, "+std::to_string(open)+" open, "+std::to_string(skipped)+" left out"+(expired?"; ended":""));
+ if(!out.empty())send_stamps(out,false);
+}
+void step_list(int64_t now){
+ StampList &l=stamp_list;
+ if(now<l.due)return;
+ l.due=now+100;
+ try{
+  if(l.state==StampList::Ask){
+   Root stamps=service(cls("Niantic.Holoholo.Collections","IStampCollectionCacheService"));
+   if(!stamps){if(now-l.since>8000)send_stamps("",true,"stamp service unavailable");else l.due=now+500;return;}
+   bool force=false;void *args[]={&force};
+   l.promise=Root(call(stamps.get(),"GetStampCollections",1,args));require(bool(l.promise),"stamp request");
+   l.state=StampList::Wait;l.since=now;return;
+  }
+  if(l.state==StampList::Wait){
+   void *p=l.promise.get(),*k=klass(p);
+   const bool failed=read<bool>(p,member(k,"errorCalled")),done=read<bool>(p,member(k,"completeCalled"));
+   if(failed||(!done&&now-l.since>15000)){send_stamps("",true,failed?"the game refused":"the game did not answer");return;}
+   if(!done)return;
+   Root answer(read<void*>(p,member(k,"completedValue")));require(bool(answer),"empty stamp answer");
+   l.collections=Root(value<void*>(answer.get(),"Collections"));require(bool(l.collections),"stamp collections");
+   l.promise=Root();l.next=0;l.state=StampList::Read;return;
+  }
+  const int n=list_count(l.collections.get());require(n>=0&&n<=500,"collection count");
+  if(l.next>=n){diag("stamps",std::to_string(n)+" collections, "+std::to_string(l.stamps)+" stamps");send_stamps("",true);return;}
+  Root c=list_item(l.collections.get(),l.next++);if(c)read_collection(c.get());
+ }catch(const Failure &f){diag("diagnostic","stamps: "+f.where);send_stamps("",true,f.where);}
 }
 
 void step_arrive(const Permission &p,int64_t now){
@@ -630,6 +701,7 @@ bool pgr_stamp_rally_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!p.valid||!p.command.running||p.command.token<=finished_token||!p.foreground)return false;
   session=Session{};session.active=true;session.command=p.command;
   status("ready","PokéStop Tour ready");
+  stamp_list=StampList{};if(p.command.list){stamp_list.state=StampList::Ask;stamp_list.since=now;}
  }
  try{
   if(p.empty||!p.valid||p.command.token!=session.command.token||!p.command.running){
@@ -646,6 +718,7 @@ bool pgr_stamp_rally_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    session.spin_result.clear();session.spin_sent=session.spin_answered=0;session.spin_before=0;
    enter(Stage::Arrive,now);status("arriving","Arriving at the location");
   }
+  if(session.stage==Stage::Idle&&stamp_list.state!=StampList::Off)step_list(now);
   step(p,now);
  }catch(const Failure &f){
   diag("diagnostic",std::string(stage_name(session.stage))+": "+f.where);

@@ -88,6 +88,11 @@ public final class StampRallyStore {
         synchronized (LOCK) { StampRallyData r = find(id); if (r == null) return; r.setState(point, state, System.currentTimeMillis()); save(); }
     }
 
+    /** {@link StampRallyData#markStamped} on a saved tour, written once. */
+    public int markStamped(String id, double[][] stamps) throws IOException {
+        synchronized (LOCK) { int found = need(id).markStamped(stamps, System.currentTimeMillis()); if (found > 0) save(); return found; }
+    }
+
     private StampRallyData need(String id) throws IOException {
         StampRallyData r = find(id);
         if (r == null) throw new IOException("That tour no longer exists.");

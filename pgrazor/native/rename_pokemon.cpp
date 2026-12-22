@@ -235,9 +235,9 @@ void tags(){
 }
 bool command(Command &cmd){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return false;
- PgrRuntimeTransportSample a{};char text[1200]{};uint32_t len=0;int live=0,ready=0;
+ PgrRuntimeTransportSample a{};char text[1200]{};uint32_t len=0;int ready=0;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(kSlot,text,sizeof(text),&len)||!len||!pgr_rename::parse(text,len,cmd))return false;
- tr->get_bool(9,&live);tr->get_bool(16,&ready);return live&&ready;
+ tr->get_bool(16,&ready);return ready;  // itemAccessAllowed: the game is open and the storage is loaded
 }
 } // namespace
 

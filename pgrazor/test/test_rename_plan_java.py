@@ -42,6 +42,14 @@ class RenamePlanJavaTests(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(name + ' tests passed', result.stdout)
 
+    def test_slot_32_does_not_wait_for_another_feature(self):
+        """Bool 9 (buddySamplingRequested) is on only while buddy berries, auto heal or the like run."""
+        names = re.search(r'BOOL_READERS\s*=\s*\{(.*?)\};', (ROOT / 'src/dev/pgrazor/NativeRuntimeTransport.java').read_text(encoding='utf-8'), re.S).group(1)
+        self.assertEqual(re.findall(r'"(\w+)"', names)[16], 'itemAccessAllowed')
+        for name in ('rename_pokemon', 'trainer_progress'):
+            text = (ROOT / f'native/{name}.cpp').read_text(encoding='utf-8')
+            self.assertEqual(re.findall(r'get_bool\((\d+),', text), ['16'], name)
+
 
 if __name__ == '__main__':
     unittest.main()
