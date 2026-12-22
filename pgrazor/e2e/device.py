@@ -159,6 +159,11 @@ class Device:
             self.swipe()
         raise AssertionError(f'{wanted!r} was not found by scrolling')
 
+    def switch(self, name):
+        """The switch of a settings row; its label is a view of its own."""
+        self.scroll_to(name)
+        return next(n for n in self.nodes() if n.kind == 'Switch' and n.desc == name)
+
     def screenshot(self, path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(self.adb('exec-out', 'screencap', '-p'))

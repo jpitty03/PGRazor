@@ -105,10 +105,10 @@ public class SettingsBackupRulesTest {
         JSONObject areaSetting=valid();areaSetting.getJSONObject("settings").put("areaCatch","30");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","false");SettingsBackupRules.validate(areaSetting);
-        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
-        quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
-        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
-        for(String order:new String[]{"0,0","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","1048575");SettingsBackupRules.validate(quickMenu);
+        quickMenu.getJSONObject("settings").put("quickMenuHidden","1048576");rejects(quickMenu);
+        for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
+        for(String order:new String[]{"0,0","20","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         // One bad value is left out of an export; everything else stays, and the result can be imported.
         JSONObject partly=valid();partly.getJSONObject("settings").put("quickMenuOrder","0,99").put("grade","x").put("curve","true");
         partly.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("vgp.fy",7);rejects(partly);

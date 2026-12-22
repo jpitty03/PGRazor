@@ -41,7 +41,7 @@ public final class QuickMenu {
     }
 
     // Append-only order: persisted visibility bits are 1 << index.
-    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window"};
+    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window", "Profiles"};
     /** Entries that walk or teleport: dimmed, with a hint instead of their action, while Location spoofing is off. */
     private static final int SPOOFING_BITS = 2 | 4 | 8 | 32 | 64 | 128 | 16384;
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / jump"};
@@ -206,6 +206,7 @@ public final class QuickMenu {
         toggle(17, "Transfer", "trash", Hue.KEEP, () -> onOff(Control.autoTransferEnabled()), Control::autoTransferEnabled, () -> Control.setAutoTransferEnabled(!Control.autoTransferEnabled()));
         // The game in Android's picture-in-picture window; its expand button brings it back.
         shortcut(18, "Mini window", "grid", Hue.APP, () -> PipMode.enter(activity));
+        shortcut(19, "Profiles", "sliders", Hue.APP, () -> ProfilesDialog.show(activity));
         autopilot = new Entry(0, "Autopilot", "spin", Hue.EXPLORE, () -> Control.vgpEnabled() ? "On" : Control.vgpStatusNeedsAttention() ? "Paused" : "Off", Control::vgpEnabled, Control::toggleAutopilot);
 
         root.addView(sheet, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL));

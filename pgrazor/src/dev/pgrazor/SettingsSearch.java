@@ -290,6 +290,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Hide the 3D world", "Shows menus only. Good when tasks play for you.");
         put(DESCRIPTIONS, "Proximity pocket mode", "Screen off after 5 s in your pocket. PGRazor goes on.");
         put(DESCRIPTIONS, "Live map sharing", "Shows your position and catches on the PGRazor live map.");
+        put(DESCRIPTIONS, "Profiles", "Save your play settings under a name and use them again with two taps.");
         put(DESCRIPTIONS, "Accounts", "Switch, add or manage your game accounts.");
         put(DESCRIPTIONS, "Export / import settings", "Save all your settings to a file, or load them.");
         put(DESCRIPTIONS, "Run log / export", "What PGRazor did, to read or to send.");
@@ -351,6 +352,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Bulk transfer any Pokémon", "mass transfer multi select multiselect batch release shiny lucky legendary mythical ultra beast mega special");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
+        put(SYNONYMS, "Profiles", "preset community day raid hour overnight mode save load switch configuration");
         put(SYNONYMS, "Task history", "report log runs results statistics stats");
         put(SYNONYMS, "Alert when a task ends", "notification notify sound finished done stopped full bag storage push");
         put(SYNONYMS, "Dim game menus", "dark mode night brightness inventory profile game screens");

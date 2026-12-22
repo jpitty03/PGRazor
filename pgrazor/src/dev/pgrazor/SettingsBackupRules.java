@@ -14,7 +14,7 @@ public final class SettingsBackupRules {
     private static void integer(Object o,int max,String label)throws JSONException{double n=number(o,0,max,label);require(n==Math.rint(n),"Invalid "+label);}
     private static void bool(Object o,String label)throws JSONException{require(o instanceof Boolean,"Invalid "+label);}
     /** Quick menu entries that can be hidden and reordered; equals Control.QUICK_MENU_ENTRIES (checked by the tests). */
-    static final int QUICK_MENU_ENTRIES=19;
+    static final int QUICK_MENU_ENTRIES=20;
     // Comma-separated quick menu entry IDs, each at most once. Missing IDs are filled in on load.
     private static void quickMenuOrder(String value)throws JSONException{
         if(value.isEmpty())return;
@@ -25,6 +25,11 @@ public final class SettingsBackupRules {
             require(id>=0&&id<QUICK_MENU_ENTRIES&&!seen[id],"Invalid quick menu order");seen[id]=true;
         }
     }
+    /** The settings of one saved profile ({@link SettingsProfiles}). */
+    static void validateSettings(JSONObject settings,double speed)throws JSONException{
+        number(speed,0,30,"speed");require(speed==0||speed>=0.5,"Invalid speed");
+        for(String key:keys(settings))setting(key,settings.get(key));
+    }
     public static void validate(JSONObject root)throws JSONException{
         require("PGRazor settings".equals(root.optString("format")),"Unsupported settings backup");
         require(number(root.get("version"),1,1,"backup version")==1,"Unsupported settings backup");
@@ -33,7 +38,7 @@ public final class SettingsBackupRules {
         for(String key:keys(settings))setting(key,settings.get(key));
         JSONObject preferences=root.getJSONObject("preferences");
         for(String scope:keys(preferences)){JSONObject group=preferences.getJSONObject(scope);
-            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1").contains(scope),"Unknown settings group");
+            require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1",SettingsProfiles.SCOPE).contains(scope),"Unknown settings group");
             for(String key:keys(group))preference(scope,key,group.get(key));
         }
     }
@@ -141,6 +146,7 @@ public final class SettingsBackupRules {
             require(key.equals("entries")&&value instanceof String,"Invalid gym list");
             try{GymItinerary.saved((String)value);}catch(IllegalArgumentException e){throw new JSONException("Invalid gym list");}
         }
+        else if(scope.equals(SettingsProfiles.SCOPE)){require(key.equals(SettingsProfiles.KEY)&&value instanceof String,"Invalid profiles");SettingsProfiles.read((String)value);}
         else if(scope.equals("pgrazor-map")){require(Arrays.asList("Stops","Gyms","Raids").contains(key),"Unknown map setting");bool(value,key);}
         else if(scope.equals("pgrazor-overlays")){require(Arrays.asList("cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy","launcher.fx","launcher.fy","status.fx","status.fy").contains(key),"Unknown overlay setting");number(value,0,1,key);}
         else if(scope.equals("pgrazor-saved-places-v1")){require(key.equals("places")&&value instanceof String,"Invalid favorites");places((String)value);}

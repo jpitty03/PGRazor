@@ -10,6 +10,7 @@
 - **City and country** of your location in the dock and in **Move & map**. The name comes from Android's geocoder, which needs a network connection. It is not looked up while Location spoofing is off.
 - **Dim game menus** in **App → Look** puts a dark layer over the bag, storage and other bright game screens. The map, the catch screen and PGRazor's own buttons stay as they are.
 - **Task history** in **Automations → Reports** keeps your last 50 task runs with time, result, XP, stardust, catches and stops. **Alert when a task ends** sends a phone notification when a task ends, or waits because the bag or storage is full, while you do not use the phone.
+- **Profiles** in the quick menu and in **App → Account & data** save your play settings under a name, for example Community Day or Overnight. Tap a profile to see what changes, then **Use**. The look of the app, your places and your location stay as they are. A settings backup includes your profiles.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
 - **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
 - **Walking status** at the top of the map: walking or standing, speed, cooldown and running tasks. Tap it for the task list. Turn it off in **App → Map buttons**.

@@ -82,7 +82,7 @@ final class FeatureIcons {
         rows("ball", "Auto-catch Galarian birds", "Auto ball", "Auto throw", "Ball by catch chance", "Standard ball", "Highest ball", "Nearby Pokémon", "Catch only");
         rows("berry", "Catch berries & overlay", "Berry priority", "Standard berry", "Candy species (Pinap)", "Feeding priority", "Remote Gym Feeding");
         rows("trash", "Transfer new catches", "Auto-transfer items");
-        rows("sliders", "Keep IV at or above");
+        rows("sliders", "Profiles", "Keep IV at or above");
         rows("clipboard", "Show button names", "Show the start guide", "Custom keep list", "Evolve species", "Research", "Keep research Pokemon", "Run log / export", "Evolve applies to");
         rows("shield", "Keep Great League PvP IVs", "Keep Ultra League PvP IVs", "Keep Master League PvP IVs", "Auto shield", "Auto Gym", "Gym Slotter & Berry Feeder", "Keep Dynamax Pokemon");
         rows("evolve", "Evolve before transferring", "Evolve stages", "Mass Evolve");
@@ -157,6 +157,7 @@ final class FeatureIcons {
         dialogs("fire", Hue.MOVE, "Hotspots", "Browse by category");
         dialogs("map", Hue.MOVE, "World map");
         dialogs("clock", Hue.AUTO, "Task history");
+        dialogs("sliders", Hue.APP, "Profiles", "Save profile", "Rename profile");
         dialogs("clock", Hue.MOVE, "Teleport cooldown", "Cooldown", "Record action", "Extra wait", "Time between");
         dialogs("walk", Hue.MOVE, "Auto-walk", "Autowalk", "Route run", "Walk speed", "Start “");
         dialogs("route", Hue.MOVE, "Walk Routes", "In-game Routes", "GPX routes", "Choose a route", "Saved routes", "Save route", "Stop route", "PokéStop Tour");
