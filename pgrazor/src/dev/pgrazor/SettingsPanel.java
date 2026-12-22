@@ -1053,6 +1053,7 @@ final class SettingsPanel {
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
+        launch(tasks, "Training battles", () -> TrainingDialog.show(activity));
         travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));

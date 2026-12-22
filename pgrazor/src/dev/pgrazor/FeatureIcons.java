@@ -128,7 +128,7 @@ final class FeatureIcons {
         rows("clock", "Lobby wait", "Time between teleports", "Extra wait after cooldown", "Inactive");
         rows("walk", "Travel", "Travel to raids", "Travel to stops", "Travel to gyms", "Travel to Power Spots", "Walk to each Pokémon", "Daily Incense walk", "Visit only");
         rows("radar", "Stay within", "Area", "Max distance from start", "Scan for shinies", "PGRazor feed", "Speed");
-        rows("sword", "Battle", "Team Leader training");
+        rows("sword", "Battle", "Team Leader training", "Training battles", "Number of battles");
         rows("user", "Grunts", "Trade with");
         rows("ball", "Caught Pokémon", "Species", "Catch non-shiny too (needed for Zorua)", "Catch reward Pokémon", "Auto-catch research encounters", "Throws (Autopilot rating, curveball)");
         rows("sparkle", "Stop after catching a shiny (it still counts toward the maximum)");
@@ -189,6 +189,7 @@ final class FeatureIcons {
         dialogs("play", Hue.AUTO, "Automation");
         dialogs("check", Hue.AUTO, "EZ Button Dailies", "Daily");
         dialogs("clipboard", Hue.AUTO, "Research");
+        dialogs("sword", Hue.BATTLE, "Training battles");
         dialogs("star", Hue.KEEP, "Medal planner"); dialogs("ball", Hue.CATCH, "Pokédex Hunter");
         dialogs("calendar", Hue.AUTO, "Daily plan", "Steps", "Add a step", "Time limit", "Choose a tour");
         dialogs("calendar", Hue.EXPLORE, "Events", "Halloween", "Go Wild");

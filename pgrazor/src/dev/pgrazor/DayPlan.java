@@ -7,6 +7,7 @@ import java.util.List;
 final class DayPlan {
     enum Job {
         DAILIES("EZ dailies"), GIFTS("Gifts"), RAID("Auto-Raid"), ROCKET("Auto Rocket"), MAX("Auto Max"), GYM("Auto Gym"),
+        TRAINING("Training battles"),
         TOUR("PokéStop Tour"), AUTOPILOT("Autopilot");
         /** The same names as in {@link RunningTasks}. */
         final String label;

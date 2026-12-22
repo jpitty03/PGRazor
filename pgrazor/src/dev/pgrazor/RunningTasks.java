@@ -37,7 +37,8 @@ final class RunningTasks {
         if (Trade.overlayVisible()) out.add(new Task("Trade", "users", Hue.SOCIAL, Trade.overlayStatus(), Trade.running() ? Trade::stop : null));
         // An all-accounts run already reports the task it drives.
         if (!shared) {
-            if (EzDailies.running()) out.add(new Task("EZ dailies", "check", Hue.AUTO, EzDailies.status(), EzDailies::stop));
+            if (EzDailies.training()) out.add(new Task("Training battles", "sword", Hue.BATTLE, EzDailies.status(), EzDailies::stop));
+            else if (EzDailies.running()) out.add(new Task("EZ dailies", "check", Hue.AUTO, EzDailies.status(), EzDailies::stop));
             if (AutoRaid.running()) out.add(new Task("Auto-Raid", "raid", Hue.BATTLE, AutoRaid.status(), AutoRaid::stop));
             if (AutoRocket.running()) out.add(new Task("Auto Rocket", "flag", Hue.BATTLE, AutoRocket.status(), AutoRocket::stop));
             if (AutoMax.running()) out.add(new Task("Auto Max", "max", Hue.BATTLE, AutoMax.status(), AutoMax::stop));
@@ -75,7 +76,7 @@ final class RunningTasks {
         if (preview != null) return PreviewGame.result();
         String last;
         switch (name) {
-            case "EZ dailies": last = EzDailies.status(); break;
+            case "Training battles": case "EZ dailies": last = EzDailies.status(); break;
             case "Auto-Raid": last = AutoRaid.status(); break;
             case "Auto Rocket": last = AutoRocket.status(); break;
             case "Auto Max": last = AutoMax.status(); break;
@@ -94,6 +95,7 @@ final class RunningTasks {
     static String icon(String name) {
         switch (name) {
             case "EZ dailies": return "check";
+            case "Training battles": return "sword";
             case "Auto-Raid": return "raid";
             case "Auto Rocket": return "flag";
             case "Auto Max": return "max";

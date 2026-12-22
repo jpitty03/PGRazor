@@ -128,6 +128,7 @@ public final class PreviewActivity extends Activity {
             case "raid": AutoRaidDialog.show(this); break;
             case "gym": AutoGymDialog.show(this); break;
             case "max": AutoMaxDialog.show(this); break;
+            case "training": TrainingDialog.show(this); break;
             case "rocket": AutoRocketDialog.show(this); break;
             case "dailies": EzDailiesDialog.show(this); break;
             case "tour": StampRallyDialog.show(this); break;

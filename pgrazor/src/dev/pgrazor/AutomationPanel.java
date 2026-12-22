@@ -48,7 +48,7 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "auto-plan.png", false, "Daily plan", "Runs dailies, gifts, raids and other tasks one after another",
             DayPlanner.running(), () -> DayPlanDialog.show(activity));
         task(ui, group, holder, recolor, "auto-dailies.png", false, "EZ Button Dailies", "Runs your daily tasks in one go",
-            EzDailies.running(), () -> EzDailiesDialog.show(activity));
+            EzDailies.running() && !EzDailies.training(), () -> EzDailiesDialog.show(activity));
         task(ui, group, holder, recolor, "auto-medals.png", false, "Medal planner", "Shows what is left for each medal and what helps",
             false, () -> MedalsDialog.show(activity));
         category(ui, body, group, "Catching", Hue.CATCH, recolor);
@@ -67,6 +67,8 @@ public final class AutomationPanel {
             AutoMax.running(), () -> AutoMaxDialog.show(activity));
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
+        task(ui, group, holder, recolor, "auto-training.png", false, "Training battles", "Fights the Team Leaders again and again",
+            EzDailies.training(), () -> TrainingDialog.show(activity));
         category(ui, body, group, "Exploring", Hue.MOVE, recolor);
         task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
             StampRally.running(), () -> StampRallyDialog.show(activity));
@@ -198,6 +200,7 @@ public final class AutomationPanel {
         else if (multi == MultiAccount.Kind.MAX) AutoMaxDialog.show(activity);
         else if (multi == MultiAccount.Kind.DAILIES) EzDailiesDialog.show(activity);
         else if (Trade.overlayVisible()) TradeDialog.show(activity);
+        else if (EzDailies.training()) TrainingDialog.show(activity);
         else if (EzDailies.running()) EzDailiesDialog.show(activity);
         else if (AutoRaid.running()) AutoRaidDialog.show(activity);
         else if (AutoRocket.running()) AutoRocketDialog.show(activity);

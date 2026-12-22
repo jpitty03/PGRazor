@@ -15,7 +15,7 @@ final class MedalPlan {
     /** What helps with a medal. OTHER has no task: other people, battles by hand, or time. */
     enum Help {
         AUTOPILOT("Autopilot"), WALK("Auto-walk"), RAID("Auto-Raid"), GYM("Auto Gym"), ROCKET("Auto Rocket"), MAX("Auto Max"), GIFTS("Send & Open Gifts"),
-        FEED("Remote Gym Feeding"), EVOLVE("Mass Evolve"), TRADE("Trade"), DAILIES("EZ Button Dailies"), HUNTER("Pokédex Hunter"), OTHER("");
+        FEED("Remote Gym Feeding"), EVOLVE("Mass Evolve"), TRADE("Trade"), DAILIES("EZ Button Dailies"), TRAINING("Training battles"), HUNTER("Pokédex Hunter"), OTHER("");
         final String label;
         Help(String label) { this.label = label; }
     }
@@ -43,7 +43,7 @@ final class MedalPlan {
         kind("BigMagikarp", "Fisher", "big Magikarp", "BigMagikarpCaught", Help.AUTOPILOT);
         kind("SmallRattata", "Youngster", "tiny Rattata", "SmallRattataCaught", Help.AUTOPILOT);
         kind("BattleAttackWon", "Battle Girl", "gym battles won", "NumBattleAttackWon", Help.GYM);
-        kind("BattleTrainingWon", "Ace Trainer", "training battles", "NumBattleTrainingWon", Help.OTHER);
+        kind("BattleTrainingWon", "Ace Trainer", "training battles", "NumBattleTrainingWon", Help.TRAINING);
         for (int i = 0; i < TYPES.length; i++) kind("Type" + TYPES[i], TYPES[i] + " type", TYPES[i] + " Pokémon caught", "type" + i, Help.AUTOPILOT);
         kind("RaidBattleWon", "Champion", "raids won", "NumRaidBattleWon", Help.RAID);
         kind("LegendaryBattleWon", "Battle Legend", "legendary raids won", "NumLegendaryBattleWon", Help.RAID);

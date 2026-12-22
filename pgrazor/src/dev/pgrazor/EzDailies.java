@@ -59,6 +59,9 @@ public final class EzDailies {
     private static boolean again;  // this run repeats steps already done today  // the Route step found a Route and is walking it
     private static String message = "Not running";
     private static boolean buddyCycle;
+    /** Training battles: how many one start fights, and in a run its goal (0 in a run of the dailies) and the finished ones. */
+    static final int BATTLES_MIN = 1, BATTLES_MAX = 50, BATTLES_DEFAULT = 5;
+    private static int battles = BATTLES_DEFAULT, battleGoal, battlesDone;
     private static String buddyTag = DEFAULT_BUDDY_TAG;
     private static final String[] results = new String[Step.values().length];
 
@@ -83,6 +86,16 @@ public final class EzDailies {
     public static boolean running() { synchronized (LOCK) { return running; } }
     /** True while the Team Leader training step runs. */
     public static boolean trainingRunning() { synchronized (LOCK) { return running && current == Step.LEADER.ordinal(); } }
+    static int battles() { synchronized (LOCK) { return battles; } }
+    static void setBattles(int n) {
+        synchronized (LOCK) { if (battles == n || n < BATTLES_MIN || n > BATTLES_MAX) return; battles = n; }
+        Control.saveSettings();
+    }
+    /** True while "Training battles" runs: the Team Leader step alone, again and again. */
+    static boolean training() { synchronized (LOCK) { return running && battleGoal > 0; } }
+    /** The status of the last training run; a run of the dailies does not show here. */
+    static String trainingStatus() { synchronized (LOCK) { return battleGoal > 0 ? status() : "Not running"; } }
+    static void startTraining() { start(Step.LEADER.bit(), Double.NaN, false, false, battles()); }
     /** True while the Daily Route step runs. */
     public static boolean routeRunning() { synchronized (LOCK) { return running && current == Step.ROUTE.ordinal(); } }
     public static String status() {
@@ -113,6 +126,8 @@ public final class EzDailies {
             catch (NumberFormatException invalid) { steps = ALL; }
             // A location fix may arrive after load. Keep other days and profiles until then.
             progress.read(p.getProperty("ezDailiesDoneBy", ""), ALL);
+            try { int n = Integer.parseInt(p.getProperty("trainingBattles", String.valueOf(BATTLES_DEFAULT))); battles = n >= BATTLES_MIN && n <= BATTLES_MAX ? n : BATTLES_DEFAULT; }
+            catch (NumberFormatException invalid) { battles = BATTLES_DEFAULT; }
             buddyCycle = Boolean.parseBoolean(p.getProperty("ezBuddyCycle", "false"));
             try { buddyTag = GymAutomationPreferences.normalizedTag(p.getProperty("ezBuddyTag", DEFAULT_BUDDY_TAG)); }
             catch (IllegalArgumentException invalid) { buddyTag = DEFAULT_BUDDY_TAG; }
@@ -121,6 +136,7 @@ public final class EzDailies {
     public static void write(Properties p) {
         synchronized (LOCK) {
             p.setProperty("ezDailiesSteps", String.valueOf(steps));
+            p.setProperty("trainingBattles", String.valueOf(battles));
             p.setProperty("ezDailiesDoneBy", progress.serialize());
             p.setProperty("ezBuddyCycle", String.valueOf(buddyCycle));
             p.setProperty("ezBuddyTag", buddyTag);
@@ -133,10 +149,10 @@ public final class EzDailies {
     }
 
     public static void start(int mask) { start(mask, Control.incenseBirdAuto()); }
-    static void start(int mask, boolean birds) { start(mask, Double.NaN, true, birds); }
+    static void start(int mask, boolean birds) { start(mask, Double.NaN, true, birds, 0); }
     /** The Daily Incense Session: only the incense step, walking {@code heading}; the EZ Dailies choice is kept. */
-    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false, Control.incenseBirdAuto()); }
-    private static void start(int mask, double heading, boolean remember, boolean birds) {
+    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false, Control.incenseBirdAuto(), 0); }
+    private static void start(int mask, double heading, boolean remember, boolean birds, int goal) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
@@ -145,7 +161,7 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (running) return;
             if (remember) steps = mask & ALL;
-            autoBird = birds;
+            autoBird = birds; battleGoal = goal; battlesDone = 0;
             queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false; incenseHeading = heading;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             int done = progress.mask(AccountProfiles.currentId(), today());
@@ -164,7 +180,7 @@ public final class EzDailies {
             step = current >= 0 ? Step.values()[current] : null;
             statusDay = today();
             if (step != null) record(step, "Stopped", statusDay);
-            running = false; current = -1; token++; message = "Stopped";
+            running = false; current = -1; token++; message = battleGoal > 0 ? "Stopped after " + battlesDone + " of " + battleGoal + " battles" : "Stopped";
         }
         // Outside LOCK: these take their own locks.
         if (step == Step.GIFTS) GiftBatchSettings.stop();
@@ -218,7 +234,7 @@ public final class EzDailies {
                 Step s = Step.values()[current];
                 if (event.optInt("step") != s.nativeStep) return;
                 String text = event.optString("message", "");
-                if ("running".equals(phase)) { message = s.label + ": " + text; since = SystemClock.elapsedRealtime(); return; }
+                if ("running".equals(phase)) { message = (battleGoal > 0 ? battleAt() : s.label) + ": " + text; since = SystemClock.elapsedRealtime(); return; }
                 if ("done".equals(phase) && s == Step.INCENSE) {
                     // The incense is going; the walk follows ("... · 490 s" left, or "... · 15 min" from older
                     // native code). Its end is fixed now, so a slow start of the walk doesn't move it.
@@ -244,9 +260,14 @@ public final class EzDailies {
         String day = today();
         record(s, text.isEmpty() ? (done ? "Done" : "Skipped") : text, day);
         if (done) progress.mark(AccountProfiles.currentId(), day, s.bit());
+        // The next battle is a new command, so the native side starts clean. An error ends the run.
+        if (battleGoal > 0 && done && ++battlesDone < battleGoal) { queue |= s.bit(); again = true; }
         current = -1; started = false; token++; incenseUntil = 0; incenseWalkStarted = false;
         Control.event("ez-dailies-step", s.label + ": " + results[s.ordinal()]);
     }
+
+    // Holds LOCK.
+    private static String battleAt() { return "Battle " + (battlesDone + 1) + " of " + battleGoal; }
 
     /** Called by the main movement loop: hands out the next step and watches the Java-side ones. */
     public static void tick(boolean manual) {
@@ -264,11 +285,13 @@ public final class EzDailies {
                             bad.append(bad.length() == 0 ? "" : ", ").append(s.label);
                     }
                     running = false; statusDay = today(); message = bad.length() == 0 ? "Done" : "Done; didn't finish: " + bad;
+                    if (battleGoal > 0) message = bad.length() == 0 ? "Done: " + battlesDone + (battlesDone == 1 ? " battle" : " battles")
+                        : "Stopped after " + battlesDone + " of " + battleGoal + " battles. " + results[Step.LEADER.ordinal()];
                     Control.saveSettings(); Control.event("ez-dailies-session", message); return;
                 }
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
-                message = s.label + ": starting";
+                message = (battleGoal > 0 ? battleAt() : s.label) + ": starting";
                 String day = today();
                 // A buddy cycle spends the game's daily buddy swaps, so a second run waits for tomorrow too.
                 if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && progress.isDone(AccountProfiles.currentId(), day, s.bit())) { record(s, "Done earlier today", day); current = -1; return; }

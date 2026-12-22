@@ -87,6 +87,7 @@ final class DayPlanner {
                 case ROCKET: AutoRocket.start(AutoRocket.preferences()); return null;
                 case MAX: AutoMax.start(AutoMax.preferences()); return null;
                 case GYM: AutoGym.start(AutoGym.preferences()); return null;
+                case TRAINING: EzDailies.startTraining(); return null;
                 case TOUR: {
                     if (step.tour.isEmpty()) throw new IllegalStateException("Choose a tour for this step.");
                     StampRally.start(app, step.tour, StampRallyStore.get(app).walk()); return null;
@@ -106,6 +107,7 @@ final class DayPlanner {
                 case ROCKET: return AutoRocket.running();
                 case MAX: return AutoMax.running();
                 case GYM: return AutoGym.running();
+                case TRAINING: return EzDailies.training();
                 case TOUR: return StampRally.running();
                 default: return Control.vgpEnabled();
             }
@@ -118,6 +120,7 @@ final class DayPlanner {
                 case ROCKET: AutoRocket.stop(); break;
                 case MAX: AutoMax.stop(); break;
                 case GYM: AutoGym.stop(); break;
+                case TRAINING: EzDailies.stop(); break;
                 case TOUR: StampRally.stop(); break;
                 default: Control.setVgpEnabled(false);
             }

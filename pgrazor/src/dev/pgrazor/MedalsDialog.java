@@ -97,6 +97,7 @@ public final class MedalsDialog {
             case EVOLVE: return () -> BatchEvolutionSettings.show(a);
             case TRADE: return () -> TradeDialog.show(a);
             case DAILIES: return () -> EzDailiesDialog.show(a);
+            case TRAINING: return () -> TrainingDialog.show(a);
             case HUNTER: return () -> HunterDialog.show(a);
             default: return null;
         }

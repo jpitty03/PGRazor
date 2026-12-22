@@ -32,6 +32,12 @@ class SingleTaskTests(DialogCase):
         self.assertNotEqual(before, ['50']); show()
         self.assertEqual([n.text for n in self.app.nodes() if n.text.isdigit()], before)
 
+    def test_training_battles(self):
+        name = 'Number of battles'
+        self.app.launch('training'); self.app.tap('More: ' + name); self.app.wait('6'); time.sleep(1.2)
+        self.app.tap('Start'); time.sleep(1); self.assertFalse(self.app.find('Stop').enabled)    # needs the game
+        self.app.launch('training'); self.app.wait('6')
+
     def test_catch_options_wait_for_autopilot(self):
         self.app.launch('catch')
         self.assertFalse(self.app.wait(re.compile('^Standard ball')).enabled)
@@ -78,7 +84,7 @@ class TaskListTests(DialogCase):
 class ShapeTests(DialogCase):
     """Every dialog in landscape and with large text: its close button stays reachable."""
     SCREENS = ('raid', 'gym', 'max', 'rocket', 'dailies', 'tour', 'walk', 'rename', 'cleanup', 'medals', 'hunter', 'plan', 'history',
-               'profiles', 'friends', 'gifts', 'gymplan', 'sniper', 'scanner', 'research', 'buddy', 'catch', 'events', 'cooldown', 'tasks')
+               'profiles', 'friends', 'gifts', 'training', 'gymplan', 'sniper', 'scanner', 'research', 'buddy', 'catch', 'events', 'cooldown', 'tasks')
 
     def inside(self):
         for screen in self.SCREENS:

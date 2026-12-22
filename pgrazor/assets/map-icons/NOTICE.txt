@@ -6,4 +6,4 @@ pokemon-names.json contains base-species names extracted from upstream Texts/Lat
 
 gym-automation.png is the user-supplied transparent reference icon (2026-10-30), copied unchanged; not sourced from the PokeMiners commit above and not covered by the project MIT license.
 
-auto-rename.png, auto-cleanup.png, auto-plan.png, auto-medals.png and auto-hunter.png were drawn for PGRazor and are MIT-licensed like the code.
+auto-rename.png, auto-cleanup.png, auto-plan.png, auto-medals.png, auto-hunter.png and auto-training.png were drawn for PGRazor and are MIT-licensed like the code.

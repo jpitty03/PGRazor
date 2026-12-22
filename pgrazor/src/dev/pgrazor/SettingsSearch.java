@@ -278,6 +278,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Halloween 2026", "Options for the Halloween event.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Options for GO Wild Area.");
         put(DESCRIPTIONS, "Dark theme", "Dark or light colours for all of PGRazor.");
+        put(DESCRIPTIONS, "Training battles", "Fights the Team Leaders again and again, for the Ace Trainer medal.");
         put(DESCRIPTIONS, "Medal planner", "Every medal with what is left to the next step, and the task that helps.");
         put(DESCRIPTIONS, "Pokédex Hunter", "Shows the species you miss, and finds and catches them. Needs a Discord sign-in.");
         put(DESCRIPTIONS, "Daily plan", "Runs dailies, gifts, raids and other tasks one after another, now or every day at a set time.");
@@ -361,6 +362,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
         put(SYNONYMS, "Profiles", "preset community day raid hour overnight mode save load switch configuration");
+        put(SYNONYMS, "Training battles", "pvp trainer battle team leader blanche candela spark ace trainer medal practice combat");
         put(SYNONYMS, "Medal planner", "medals badges platinum gold silver bronze progress goals achievements");
         put(SYNONYMS, "Pokédex Hunter", "pokedex missing species dex complete uncaught collection region kanto johto");
         put(SYNONYMS, "Daily plan", "planner schedule queue routine timer order sequence every day automatic start");

@@ -15,6 +15,7 @@
 - **Storage clean-up** finds spare Pokémon with weak IVs and puts the tag `PGRcleanup` on them. It keeps the best of each kind, good PvP ranks, and all shiny, lucky, shadow, event, favorite and tagged Pokémon. Nothing is transferred: search `#PGRcleanup` in storage and decide yourself. **Take the tag off** undoes it. Find it in **Automation** and under **Pokémon & Transfer → Tools**.
 - **Medal planner** in **Automations** shows every medal, the nearest goal first, what is left, and the task that helps.
 - **Pokédex Hunter** in **Automations** shows the species you miss in each region, then finds and catches them with the feeds of Shiny Sniper. It needs the same Discord sign-in.
+- **Training battles** in **Automations** fights the Team Leaders again and again, for the Ace Trainer medal. No other player takes part. Choose how many, or add it to the daily plan.
 - **Daily plan** in **Automations** runs your tasks one after another: dailies, gifts, raids, Rocket, Max, gyms, a tour and Autopilot. Set the order and a time limit for each step, then tap **Start**, or choose a time to start every day while the game is open.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
 - **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
