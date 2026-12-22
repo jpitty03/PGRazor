@@ -8,6 +8,8 @@ with any Mega override belongs to Mega-capable, even if its Mega is unreleased.
 Primal overrides are kept separate. All forms collapse to their National Dex ID.
 Evolution stages count from the first species, including babies; Mega/Primal
 forms are not an extra stage. Stage 2 means evolved once, Stage 3 means twice.
+Evolution families come from each species' familyId (babies included, all forms
+collapsed); only families with more than one species are written.
 """
 import argparse
 import hashlib
@@ -66,6 +68,23 @@ def evolution_stages(rows):
     return {dex: stage(name) for name, dex in symbols.items()}
 
 
+def families(rows):
+    """Dex IDs grouped by familyId; each species must belong to exactly one family."""
+    family_of, members = {}, {}
+    for row in rows:
+        pokemon = row.get('data', {}).get('pokemonSettings')
+        if not pokemon:
+            continue
+        dex = int(row['templateId'][1:5])
+        family = pokemon.get('familyId')
+        if not family:
+            raise ValueError('Species without a family: ' + str(dex))
+        if family_of.setdefault(dex, family) != family:
+            raise ValueError('Species in multiple families: ' + str(dex))
+        members.setdefault(family, set()).add(dex)
+    return sorted((sorted(ids) for ids in members.values() if len(ids) > 1), key=lambda ids: ids[0])
+
+
 def categories(rows):
     groups = {key: set() for key in GROUPS}
     for row in rows:
@@ -100,13 +119,15 @@ def categories(rows):
     return groups
 
 
-def render(groups, commit, digest):
+def render(groups, family_list, commit, digest):
     arrays = []
     for group in GROUPS:
         ids = sorted(groups[group])
         lines = [', '.join(map(str, ids[i:i+16])) for i in range(0, len(ids), 16)]
         arrays.append('    private static final int[] ' + group + '_IDS = {\n        '
                       + ',\n        '.join(lines) + '\n    };')
+    arrays.append('    private static final int[][] FAMILIES = {\n        '
+                  + ',\n        '.join('{' + ', '.join(map(str, ids)) + '}' for ids in family_list) + '\n    };')
     return '''package dev.pgrazor;
 
 /**
@@ -116,6 +137,7 @@ def render(groups, commit, digest):
  * Species categories include configured forms, not current raid or release availability.
  * Mega and Primal are independent; a species can also be Legendary or Mythical.
  * Evolution stages include babies and exclude temporary Mega/Primal forms.
+ * Families follow the Game Master familyId (babies included); single-species families are omitted.
  * Mighty is not in the Game Master: it is the GO Wild Area 2026: Global event lineup.
  */
 final class PokemonCategories {
@@ -143,6 +165,12 @@ ARRAYS
         }
     }
 
+    /** The dex ids of the species' evolution family, sorted; a species without relatives is its own family. */
+    static int[] family(int dexId) {
+        for (int[] members : FAMILIES) if (contains(members, dexId)) return members.clone();
+        return dexId < 1 || dexId > 2000 ? new int[0] : new int[]{dexId};
+    }
+
     private static boolean contains(int[] ids, int id) {
         return java.util.Arrays.binarySearch(ids, id) >= 0;
     }
@@ -158,12 +186,13 @@ def main():
     if not re.fullmatch('[a-f0-9]{40}', args.commit):
         parser.error('--commit must be a full Git commit SHA')
     raw = args.source.read_bytes()
-    groups = categories(json.loads(raw))
-    if any(not ids for ids in groups.values()):
+    rows = json.loads(raw)
+    groups, family_list = categories(rows), families(rows)
+    if any(not ids for ids in groups.values()) or not family_list:
         raise ValueError('Incomplete Game Master: one or more category groups are empty')
     target = ROOT/'src/dev/pgrazor/PokemonCategories.java'
-    target.write_text(render(groups, args.commit, hashlib.sha256(raw).hexdigest()), encoding='utf-8')
-    print({key: len(ids) for key, ids in groups.items()})
+    target.write_text(render(groups, family_list, args.commit, hashlib.sha256(raw).hexdigest()), encoding='utf-8')
+    print({key: len(ids) for key, ids in groups.items()}, 'families:', len(family_list))
 
 
 if __name__ == '__main__':

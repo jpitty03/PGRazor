@@ -107,6 +107,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
+| Shiny Sniper species filter and family exclusion | `build.py --test-only` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |

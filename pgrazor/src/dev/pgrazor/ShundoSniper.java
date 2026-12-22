@@ -91,7 +91,12 @@ public final class ShundoSniper {
     private static IPlateauData plateauSnapshot;
     private static long plateauGeneration;
     // The species to search for (dex numbers); empty means every species.
-    private static final java.util.TreeSet<Integer> species = new java.util.TreeSet<>();
+    private static final ShundoSpeciesFilter filter = new ShundoSpeciesFilter(MAX_SPECIES);
+    private static final java.util.TreeSet<Integer> species = filter.chosen;
+    // Never searched for, whatever the species list says.
+    private static final java.util.TreeSet<Integer> excluded = filter.excluded;
+    // Exclude a Pokémon's whole evolution family once the sniper has caught it.
+    private static boolean excludeCaught;
     private static int gapSeconds = DEFAULT_GAP;
     private static boolean walkToTargets;
     private static int maxKm;
@@ -172,6 +177,8 @@ public final class ShundoSniper {
             usePogo = !"false".equals(p.getProperty("shundoPogo"));
             usePlateau = "true".equals(p.getProperty("shundoIPlateau"));
             species.clear(); species.addAll(parseSpecies(p.getProperty("shundoSpecies", "")));
+            excluded.clear(); excluded.addAll(parseSpecies(p.getProperty("shundoExcludeSpecies", "")));
+            excludeCaught = "true".equals(p.getProperty("shundoExcludeCaught"));
             gapSeconds = gap(p.getProperty("shundoGap", String.valueOf(DEFAULT_GAP)));
             walkToTargets = "true".equals(p.getProperty("shundoWalk"));
             maxKm = maxKm(p.getProperty("shundoMaxKm", "0"));
@@ -190,6 +197,8 @@ public final class ShundoSniper {
             p.setProperty("shundoPogo", String.valueOf(usePogo));
             p.setProperty("shundoIPlateau", String.valueOf(usePlateau));
             p.setProperty("shundoSpecies", speciesList());
+            p.setProperty("shundoExcludeSpecies", excludedList());
+            p.setProperty("shundoExcludeCaught", String.valueOf(excludeCaught));
             p.setProperty("shundoGap", String.valueOf(gapSeconds));
             p.setProperty("shundoWalk", String.valueOf(walkToTargets));
             p.setProperty("shundoMaxKm", String.valueOf(maxKm));
@@ -268,11 +277,10 @@ public final class ShundoSniper {
         return ids;
     }
     static String speciesList() {
-        synchronized (LOCK) {
-            StringBuilder b = new StringBuilder();
-            for (int id : species) { if (b.length() > 0) b.append(','); b.append(id); }
-            return b.toString();
-        }
+        synchronized (LOCK) { return ShundoSpeciesFilter.list(species); }
+    }
+    static String excludedList() {
+        synchronized (LOCK) { return ShundoSpeciesFilter.list(excluded); }
     }
     // The species picker's save: drops queued spawns of species no longer wanted and re-reads the feeds
     // now, so spawns of newly added species come in without waiting for the next poll.
@@ -287,6 +295,33 @@ public final class ShundoSniper {
         }
         Control.saveSettings();
         Control.event("shundo-sniper", "species " + (count == 0 ? "all" : count + " selected"));
+    }
+    // The exclude picker's save: like setSpecies, and gives up a walk to a species just excluded.
+    static void setExcluded(String value) {
+        int count;
+        synchronized (LOCK) {
+            excluded.clear(); excluded.addAll(parseSpecies(value)); count = excluded.size();
+            candidates.values().removeIf(t -> excluded.contains(t.dex));
+            if (walk != null && destination != null && excluded.contains(destination.dex)) {
+                walk.cancel(Control.engine); walk = null; destination = null;
+            }
+            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+            if (enabled && target == null && destination == null) status = looking();
+        }
+        Control.saveSettings();
+        Control.event("shundo-sniper", "excluded species " + count);
+    }
+    // Under LOCK, after a confirmed catch: excludes the family; returns what to add to the result line.
+    private static String excludeCaughtFamily(int dex) {
+        if (!excludeCaught) return "";
+        if (!filter.excludeFamily(dex)) {
+            Control.event("shundo-sniper", "exclude list full, family of #" + dex + " not added");
+            return " · not excluded, the list is full";
+        }
+        candidates.values().removeIf(t -> excluded.contains(t.dex));
+        main.post(Control::saveSettings);  // it takes Control's lock, which must not be taken under LOCK
+        Control.event("shundo-sniper", "excluded the family of #" + dex);
+        return " · family excluded";
     }
     // The Min IV picker's save: queued spawns below a raised floor were listed by the feeds without their IV
     // kept, so the queue is dropped and the feeds read again now with the new floor.
@@ -364,10 +399,8 @@ public final class ShundoSniper {
      */
     static List<Integer> pogoSpecies() {
         synchronized (LOCK) {
-            if (species.isEmpty()) return new ArrayList<>();
-            List<Integer> ids = new ArrayList<>();
-            for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
-            if (ids.isEmpty()) return null;
+            List<Integer> ids = filter.searchIds();
+            if (ids == null || ids.isEmpty()) return ids;
             int chunk = ids.size() <= 6 ? 1 : 100, chunks = (ids.size() + chunk - 1) / chunk;
             int i = Math.floorMod(pogoTurn++, chunks);
             return new ArrayList<>(ids.subList(i * chunk, Math.min(ids.size(), (i + 1) * chunk)));
@@ -375,16 +408,18 @@ public final class ShundoSniper {
     }
     /** A wild Zorua copies the buddy's look, shiny flag included, so its own shininess can't be checked: it is only taken with catchAll. */
     static final int ZORUA = 570;
-    // Under LOCK: whether a spawn of this species is wanted (an unknown species is not, once a list is set).
-    private static boolean wanted(int dex) { return (catchAll || dex != ZORUA) && (species.isEmpty() || species.contains(dex)); }
+    // Under LOCK: whether a spawn of this species is wanted.
+    private static boolean wanted(int dex) { return (catchAll || dex != ZORUA) && filter.wants(dex); }
     // Under LOCK: the idle line, naming the species filter when one is set.
     private static String looking() {
-        if (!catchAll && species.size() == 1 && species.first() == ZORUA) return "Zorua needs \"Catch non-shiny too\"";
+        if (filter.nothingLeft()) return "Every chosen species is excluded";
+        java.util.TreeSet<Integer> left = filter.remaining();
+        if (!catchAll && left.size() == 1 && left.first() == ZORUA) return "Zorua needs \"Catch non-shiny too\"";
         String within = maxKm > 0 ? " within " + maxKm + " km" : "";
         String iv = ivWords();
         return species.isEmpty() ? "Looking for " + iv + "Pokémon" + within
-            : species.size() == 1 ? "Looking for " + iv + cachedName(species.first()) + within
-            : "Looking for " + iv + "Pokémon (" + species.size() + " species)" + within;
+            : left.size() == 1 ? "Looking for " + iv + cachedName(left.first()) + within
+            : "Looking for " + iv + "Pokémon (" + left.size() + " species)" + within;
     }
     // A species name only if the table is already loaded (this runs on the main thread too).
     private static String cachedName(int dex) {
@@ -395,6 +430,9 @@ public final class ShundoSniper {
     private static String startLabel() { return enabled ? "Stop Shiny Sniper" : "Start Shiny Sniper"; }
     private static String speciesLabel() {
         synchronized (LOCK) { return "Species: " + (species.isEmpty() ? "All" : species.size() + " selected"); }
+    }
+    private static String excludedLabel() {
+        synchronized (LOCK) { return "Exclude species: " + (excluded.isEmpty() ? "None" : excluded.size() + " selected"); }
     }
     public static boolean active() { return enabled; }
     /** The card's black screen: it covers the game (PGRazor's overlays stay on top) while the sniper runs. */
@@ -554,7 +592,9 @@ public final class ShundoSniper {
                         if (!catchAll || (o.optBoolean("zorua") && !wanted(ZORUA))) { pass(); done(name + " " + ivs(o) + " · not shiny"); return; }
                         heldShiny = false; holding = true; heldBackground = o.optBoolean("background"); go = false; targetSince = System.currentTimeMillis(); status = held() + " Waiting for cooldown"; return;
                     case "checked": checked++; mapWorks(); pass(); done(name + " " + ivs(o) + " · " + checkedNote(message)); return;
-                    case "caught": caught++; done(name + (heldShiny ? " · shiny, caught (" : " · caught (") + message + ")"); return;
+                    case "caught": caught++; done(name + (heldShiny ? " · shiny, caught (" : " · caught (") + message + ")"
+                        // A Zorua can be listed as another species, or look like one when it was listed as Zorua.
+                        + excludeCaughtFamily(o.optInt("species") == ZORUA ? ZORUA : target.dex)); return;
                     case "fled": done(name + (heldShiny ? " · shiny, " : " · ") + message.toLowerCase(Locale.US)); return;
                     case "missing": {
                         Set<String> seen = new HashSet<>();
@@ -814,7 +854,7 @@ public final class ShundoSniper {
         long liveDue, gen; boolean localSearch;
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return;
-            liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed;
+            liveClient = live; pogoClient = pogo; wantLive = useLive && !filter.nothingLeft(); wantPogo = usePogo; wantFeed = useFeed;
             liveDue = nextLive; gen = liveGen; localSearch = minIv < 100;
             // Membership and sharing apply even with the PGRazor source unchecked.
             checkFeed = !run.allowed() || now - lastFeed >= ShundoPacing.feedDelay(
@@ -867,9 +907,9 @@ public final class ShundoSniper {
                 } else {
                     // 100% IV: the whole map (LivePokeMap then sends only 100% IV Pokémon). A lower floor: the
                     // local viewport around the player, with the floor and the chosen species.
-                    int floor; List<Integer> wantedIds; double[] box; String area;
+                    int floor; List<Integer> listed; double[] box; String area;
                     synchronized (LOCK) {
-                        floor = minIv; wantedIds = new ArrayList<>(species);
+                        floor = minIv; listed = filter.searchIds();
                         box = ShundoPacing.liveBox(liveArea, maxKm, startLat, startLon);
                         area = maxKm > 0 ? ShundoPacing.LIVE_WORLD : liveArea;  // a max distance replaces the regions
                     }
@@ -878,11 +918,9 @@ public final class ShundoSniper {
                     else {
                         JSONObject f = new LiveFeedFilters().toViewportJson();
                         f.put("show_all", true); f.put("min_iv", floor);
-                        if (!wantedIds.isEmpty()) {
-                            List<Integer> listed = new ArrayList<>();
-                            for (int dex : wantedIds) if (dex >= 1 && dex <= 1025) listed.add(dex);
+                        if (listed == null || !listed.isEmpty()) {
                             f.put("species_filter_mode", LiveFeedFilters.MODE_ALLOWLIST);
-                            f.put("species_filter_list", new JSONArray(listed));
+                            f.put("species_filter_list", listed == null ? new JSONArray() : new JSONArray(listed));
                         }
                         s = liveClient.fetch(lat, lon, ShundoPacing.LIVE_LOCAL_KM, LiveFeedFilters.fromJson(f));
                     }
@@ -1003,8 +1041,9 @@ public final class ShundoSniper {
     }
     /** Reads the wild encounters Live map sharers reported and adds those that pass the floor; returns how many were taken. Worker only. */
     private static int readShared(SniperSharing run, long now) throws Exception {
-        JSONObject ask = new JSONObject(); int floor; List<Integer> ids = new ArrayList<>();
-        synchronized (LOCK) { floor = minIv; for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex); }
+        JSONObject ask = new JSONObject(); int floor; List<Integer> ids;
+        synchronized (LOCK) { floor = minIv; ids = filter.searchIds(); }
+        if (ids == null) ids = new ArrayList<>();  // still ask: this read is also a sharing check; add() drops the rows
         ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
         JSONObject root = new JSONObject(SniperAccess.readEncounters(app, ask.toString()));
         if (root.optInt("v") != 1) throw new java.io.IOException("unknown list version");
@@ -1475,6 +1514,20 @@ public final class ShundoSniper {
             ShundoSniper::speciesList, ShundoSniper::setSpecies, () -> {
                 speciesButton.setText(speciesLabel()); updateCoverage.run();
             }, "All species (no selection)");
+        android.widget.Button excludeButton = new android.widget.Button(ui); excludeButton.setAllCaps(false);
+        excludeButton.setText(excludedLabel()); body.addView(excludeButton);
+        excludeButton.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Species to exclude", "species", MAX_SPECIES,
+            ShundoSniper::excludedList, ShundoSniper::setExcluded, () -> excludeButton.setText(excludedLabel()), "None excluded", null));
+        CheckBox excludeCaughtBox = new CheckBox(ui); excludeCaughtBox.setText("Exclude a species after catching it");
+        synchronized (LOCK) { excludeCaughtBox.setChecked(excludeCaught); }
+        body.addView(excludeCaughtBox);
+        TextView excludeHelp = new TextView(ui); excludeHelp.setText("Also excludes its whole evolution family.");
+        body.addView(excludeHelp);
+        excludeCaughtBox.setOnCheckedChangeListener((v, checked) -> {
+            synchronized (LOCK) { excludeCaught = checked; }
+            Control.saveSettings();
+            Control.event("shundo-sniper", "exclude caught " + (checked ? "ON" : "OFF"));
+        });
         android.widget.Button minIvButton = new android.widget.Button(ui); minIvButton.setAllCaps(false);
         minIvButton.setText(minIvLabel()); body.addView(minIvButton);
         minIvButton.setOnClickListener(v -> {
@@ -1615,6 +1668,7 @@ public final class ShundoSniper {
                 on.setText(startLabel());
                 state.setText(statusText());
                 updatePlateau.run();
+                excludeButton.setText(excludedLabel());  // a catch can add to it while this is open
                 boolean signedIn = SniperAccess.signedIn(activity);
                 access.setText(signedIn ? "" : SniperAccess.status(activity));
                 accessButton.setText(signedIn ? "Sign out" : SniperAccess.linking() ? "Waiting…" : "Sign in");
