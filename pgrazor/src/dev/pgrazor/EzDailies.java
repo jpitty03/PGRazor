@@ -33,7 +33,10 @@ public final class EzDailies {
     /** Buddy: treat, play, snapshot and the snapshot's Smeargle photobomb; 16 cycles through the tagged buddies. */
     private static final int BUDDY_OPTIONS = 1 | 2 | 4 | 8, BUDDY_CYCLE = 16;
     public static final String DEFAULT_BUDDY_TAG = "buddy";
-    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L, PARTICLES_LIMIT_MS = 30 * 60000L;
+    private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L, PARTICLES_LIMIT_MS = 30 * 60000L,
+        PASS_WALK_LIMIT_MS = 15 * 60000L, PASS_SETTLE_MS = 5000;
+    /** The free Raid Pass step walks to a raid that is out of reach, up to this far. */
+    private static final double PASS_WALK_KM = 1, PASS_NEAR_KM = 0.04;
 
     private static final Object LOCK = new Object();
     private static int steps = ALL;
@@ -52,6 +55,10 @@ public final class EzDailies {
     private static int incenseSeconds;
     private static boolean incenseWalkStarted;
     private static boolean autoBird;
+    /** Raid Pass step: the raid to walk to (null when not walking), the walk, and whether this run walked already. */
+    private static double[] passTarget;
+    private static long passRoute, passArrived;
+    private static boolean passWalked;
     /** The walk's heading, from the Daily Incense Session; NaN walks the way the player faces. */
     private static double incenseHeading = Double.NaN;
     private static long routeBegan;
@@ -163,6 +170,7 @@ public final class EzDailies {
             if (remember) steps = mask & ALL;
             autoBird = birds; battleGoal = goal; battlesDone = 0;
             queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false; incenseHeading = heading;
+            passTarget = null; passRoute = 0; passWalked = false;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
             int done = progress.mask(AccountProfiles.currentId(), today());
             again = (queue & done) == queue;
@@ -175,14 +183,17 @@ public final class EzDailies {
 
     public static void stop() {
         Step step;
+        long pass;
         synchronized (LOCK) {
             if (!running) return;
             step = current >= 0 ? Step.values()[current] : null;
             statusDay = today();
             if (step != null) record(step, "Stopped", statusDay);
+            pass = passRoute; passTarget = null; passRoute = 0;
             running = false; current = -1; token++; message = battleGoal > 0 ? "Stopped after " + battlesDone + " of " + battleGoal + " battles" : "Stopped";
         }
         // Outside LOCK: these take their own locks.
+        if (pass != 0) Control.engine.stopRoute(pass);
         if (step == Step.GIFTS) GiftBatchSettings.stop();
         if (step == Step.INCENSE && OneShotAutomation.incenseRunning()) OneShotAutomation.stopIncense();
         if (step == Step.PARTICLES) AutoMax.stop();
@@ -247,6 +258,18 @@ public final class EzDailies {
                     message = s.label + ": incense on, walking " + clock(seconds);
                     return;
                 }
+                if ("far".equals(phase)) {
+                    double lat = event.optDouble("latitude", Double.NaN), lon = event.optDouble("longitude", Double.NaN);
+                    if (passWalked || !Control.desiredEnabled() || !CooldownState.valid(lat, lon)
+                        || CooldownState.distance(Control.currentLatitude(), Control.currentLongitude(), lat, lon) > PASS_WALK_KM) {
+                        finishStep(s, "Skipped: " + text, false);
+                        return;
+                    }
+                    // started=false takes the native command away; the walk is started by the next tick.
+                    passTarget = new double[]{lat, lon}; passRoute = passArrived = 0; passWalked = true;
+                    started = false; token++; since = SystemClock.elapsedRealtime(); message = s.label + ": walking to the nearest raid";
+                    return;
+                }
                 if ("done".equals(phase)) finishStep(s, text, true);
                 else if ("skipped".equals(phase)) finishStep(s, "Skipped: " + text, false);
                 else finishStep(s, ("stopped".equals(phase) ? "Stopped: " : "Error: ") + text, false);
@@ -301,6 +324,7 @@ public final class EzDailies {
             }
             step = Step.values()[current]; begin = !started;
             if (step == Step.INCENSE && incenseUntil > 0) begin = !incenseWalkStarted;
+            else if (step == Step.RAID && passTarget != null) { }
             else if (step.nativeStep != 0) {
                 started = true;
                 if (SystemClock.elapsedRealtime() - since > (step == Step.LEADER ? LEADER_LIMIT_MS : NATIVE_LIMIT_MS)) finishStep(step, "Error: no answer from the game", false);
@@ -308,10 +332,38 @@ public final class EzDailies {
             }
         }
         // Java-side steps run outside LOCK: they call into other automations' locks.
-        if (step == Step.GIFTS) tickGifts(begin);
+        if (step == Step.RAID) tickPassWalk();
+        else if (step == Step.GIFTS) tickGifts(begin);
         else if (step == Step.ROUTE) tickRoute(begin);
         else if (step == Step.INCENSE) tickIncense(begin);
         else if (step == Step.PARTICLES) tickParticles(begin);
+    }
+
+    /** The walk to a raid that was out of reach; then the native step asks for the pass once more. */
+    private static void tickPassWalk() {
+        double[] target; long route, arrived; boolean late;
+        long now = SystemClock.elapsedRealtime();
+        synchronized (LOCK) {
+            if (!current(Step.RAID) || passTarget == null) return;
+            target = passTarget; route = passRoute; arrived = passArrived; late = now - since > PASS_WALK_LIMIT_MS;
+        }
+        double km = CooldownState.distance(Control.currentLatitude(), Control.currentLongitude(), target[0], target[1]);
+        if (route == 0) {
+            Control.walkRoute(new double[][]{target});
+            route = Control.engine.activeRouteToken();
+            synchronized (LOCK) { if (current(Step.RAID) && passTarget == target) { passRoute = route; if (route != 0) return; } }
+        }
+        boolean walking = route != 0 && Control.engine.activeRouteToken() == route;
+        if (walking && km <= PASS_NEAR_KM) { Control.engine.stopRoute(route); walking = false; }
+        if (walking && late) Control.engine.stopRoute(route);
+        synchronized (LOCK) {
+            if (!current(Step.RAID) || passTarget != target) return;
+            if (late) { passTarget = null; passRoute = 0; finishStep(Step.RAID, "Skipped: the walk to the nearest raid took too long", false); }
+            else if (walking) message = Step.RAID.label + ": walking to the nearest raid (" + Math.round(km * 1000) + " m)";
+            else if (km > PASS_NEAR_KM) { passTarget = null; passRoute = 0; finishStep(Step.RAID, "Skipped: the walk to the nearest raid was stopped", false); }
+            else if (arrived == 0) { passArrived = now; message = Step.RAID.label + ": at the raid"; }  // the game needs a moment to see the new place
+            else if (now - arrived >= PASS_SETTLE_MS) { passTarget = null; passRoute = 0; since = now; }  // the native step runs again
+        }
     }
 
     /** Auto Max without battles: it visits the nearby Power Spots until today's limit or none is left. */

@@ -167,6 +167,8 @@ struct Session {
  uint64_t original=0,swap_target=0,swap_since=0;std::string original_name,swap_name,round_name;int swaps=0,swap_failures=0,visited=0;
  std::vector<std::string> open_after,cycle_notes;
  uint64_t tidy_until=0,closed_ms=0;void *closed_gui=nullptr;  // tidy: level-up screens closed after the last swap
+ // RAID: the gym that was asked, so Java can walk there when it is out of range
+ double raid_latitude=0,raid_longitude=0;
  // MEGA
  std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
  // STAMP
@@ -622,7 +624,7 @@ void raid_step(){
  void *gym_class=cls("Niantic.Holoholo.Gym","MapGym");
  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
  Root type=type_object(gym_class);void *fa[]={type.get()};Root gyms(invoke(find,nullptr,fa));
- const int64_t now=server_now();std::string best;double best_m=1e18;
+ const int64_t now=server_now();std::string best;double best_m=1e18,best_lat=0,best_lon=0;
  const size_t n=array_length(gyms.get());
  for(size_t i=0;i<n&&i<400;++i){
   void *g=element(gyms.get(),i);if(!g)continue;
@@ -630,8 +632,9 @@ void raid_step(){
    Root fort(call(g,"get_FortData"));if(!fort)continue;
    Root raid(field<void*>(fort.get(),"RaidInfo"));if(!raid)continue;
    if(field<int64_t>(raid.get(),"RaidEndMs")<=now+60000)continue;
-   const double m=distance_m(session.command.latitude,session.command.longitude,field<double>(fort.get(),"Latitude"),field<double>(fort.get(),"Longitude"));
-   if(m<best_m){best_m=m;best=text(field<void*>(fort.get(),"FortId"));}
+   const double lat=field<double>(fort.get(),"Latitude"),lon=field<double>(fort.get(),"Longitude");
+   const double m=distance_m(session.command.latitude,session.command.longitude,lat,lon);
+   if(m<best_m){best_m=m;best_lat=lat;best_lon=lon;best=text(field<void*>(fort.get(),"FortId"));}
   }catch(const Failure&){continue;}
  }
  if(best.empty()){finish("skipped","No raid nearby; try again near a raid");return;}
@@ -639,13 +642,18 @@ void raid_step(){
  diag("free raid pass from gym "+best+" at "+std::to_string(int(best_m))+" m");
  check_permission();Root id=managed_string(best);void *args[]={id.get()};
  submit(RAID_PASS,Root(call(rpc.get(),"AwardFreeRaidTicket",1,args)));status("running","Collecting the free Raid Pass ("+std::to_string(int(best_m))+" m away)");
- session.notes.push_back(std::to_string(int(best_m)));
+ session.notes.push_back(std::to_string(int(best_m)));session.raid_latitude=best_lat;session.raid_longitude=best_lon;
 }
 void raid_result(int state,Root &value){
  require(state==2&&value,"The game did not answer");
  std::string label;enum_field(value.get(),"Result",&label);
  if(label=="Success")finish("done","Collected today's free Raid Pass");
  else if(label=="ErrorDailyTicketAlreadyAwarded")finish("done","Already collected today");
+ else if(label=="ErrorPlayerOutOfRange"&&session.raid_latitude!=0){
+  // Java walks there and asks again; it ends the step itself when that is not possible.
+  emit(head("far")+",\"message\":"+quote("The nearest raid is too far ("+session.notes.back()+" m); go closer and try again")+",\"latitude\":"+std::to_string(session.raid_latitude)+",\"longitude\":"+std::to_string(session.raid_longitude)+"}");
+  finished_token=session.command.token;session=Session{};
+ }
  else if(label=="ErrorPlayerOutOfRange")finish("skipped","The nearest raid is too far ("+(session.notes.empty()?std::string("?"):session.notes.back())+" m); go closer and try again");
  else finish("error","Raid Pass refused: "+label);
 }
