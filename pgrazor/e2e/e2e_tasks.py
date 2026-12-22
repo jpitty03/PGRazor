@@ -1,7 +1,7 @@
 """The automation dialogs: every option is saved, choices and number limits work, and nothing starts without the game."""
 import re
 import time
-from case import PreviewCase
+from case import DialogCase
 
 TASKS = {'raid': 'Auto-Raid', 'gym': 'Auto Gym', 'max': 'Auto Max', 'rocket': 'Auto Rocket', 'dailies': 'EZ Button Dailies'}
 # screen: {row: (choice, what the row shows then)}
@@ -21,50 +21,14 @@ NUMBERS = {
 }
 
 
-class TaskDialogTests(PreviewCase):
+class TaskDialogTests(DialogCase):
     def open(self, screen):
         self.app.launch(screen); self.app.wait(TASKS[screen])
-
-    def rows(self, kind):
-        """All rows of one kind in the open dialog, from top to bottom: {name: node}."""
-        found, last = {}, None
-        for _ in range(10):
-            nodes = self.app.nodes()
-            for n in nodes:
-                if n.kind == kind and n.enabled:
-                    found[(n.text or n.desc).split('\n')[0]] = n
-            seen = [(n.text, n.box) for n in nodes]
-            if seen == last:
-                break
-            last = seen
-            self.app.swipe()
-        return found
-
-    def row(self, name):
-        return self.app.scroll_to(re.compile('^' + re.escape(name) + ': '))
 
 
 def checks_test(screen):
     def test(self):
-        self.open(screen)
-        before = {name: n.checked for name, n in self.rows('CheckBox').items()}
-        self.assertTrue(before)
-        self.open(screen)
-        wanted = {}
-        for name in before:
-            box = self.app.scroll_to(name)
-            if not box.enabled:                  # an option that a changed one turned off
-                continue
-            time.sleep(.3)
-            self.app.tap(self.app.find(name)); time.sleep(.2)
-            wanted[name] = self.app.find(name).checked
-            if name == PASS:                     # one kind of pass must stay on
-                self.assertTrue(wanted[name])
-            else:
-                self.assertNotEqual(wanted[name], before[name], name)
-        time.sleep(1); self.open(screen)
-        after = {name: n.checked for name, n in self.rows('CheckBox').items()}
-        self.assertEqual({n: after[n] for n in wanted if n in after}, {n: v for n, v in wanted.items() if n in after})
+        self.boxes_are_saved(lambda: self.open(screen), keep=(PASS,))
     return test
 
 

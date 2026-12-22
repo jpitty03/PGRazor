@@ -8,7 +8,7 @@ python -B pgrazor/e2e/run.py --serial 127.0.0.1:16448 --install
 python -B pgrazor/e2e/run.py --serial 127.0.0.1:16448 tour filters   # only matching tests
 ```
 
-- Each test clears the data of `dev.pgrazor.preview`. The game app is not touched.
+- Each test clears the data of `dev.pgrazor.preview`. The run first sends the open app to the background, so no tap lands in a running game.
 - `device.py` holds the adb commands, `case.py` the test base class, `e2e_*.py` the tests.
 - The app describes its front window itself (`PreviewScreen.java`), because `uiautomator` waits for a screen that does not change. Only the preview answers, and only to adb.
 - A failed test saves a screenshot in `pgrazor/build/e2e`.
