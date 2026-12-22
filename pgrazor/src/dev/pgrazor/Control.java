@@ -950,9 +950,16 @@ public final class Control {
     public static boolean smartBattle(){return smartBattle;}
     public static void setSmartBattle(boolean on){smartBattle=on;if(!on)smartBattleStatus="";saveSettings();event("smart-battle",on?"ON":"OFF");}
     public static String smartBattleStatus(){return smartBattle?smartBattleStatus:"";}
-    /** "F1|mode" for native Smart battling (transport slot 21): 0 off, 1 on, 2 Smart battling off
-     *  but Auto Rocket running, so only a short Rocket party is filled to three. */
-    public static String smartBattleConfig(){return "F1|"+(smartBattle?1:AutoRocket.running()?2:0);}
+    /** "F2|mode|lineups" for native Smart battling (transport slot 21): 0 off, 1 on, 2 Smart battling off
+     *  but Auto Rocket running, so only a short Rocket party is filled to three. lineups: RocketLineups.
+     *  Polled while the game runs, so it is also what keeps the line-ups up to date. */
+    public static String smartBattleConfig(){
+        int mode=smartBattle?1:AutoRocket.running()?2:0;
+        if(mode==0)return "F2|0|";
+        Application app=hostApplication;
+        if(app!=null)RocketLineups.refresh(app.getCacheDir());
+        return "F2|"+mode+"|"+RocketLineups.config();
+    }
     /** "H2|enabled|when|threshold|revive|full" for the native healer (transport slot 18). */
     public static String healConfig(){return "H2|"+(healEnabled?1:0)+"|"+healWhen+"|"+healThreshold+"|"+(healRevive?1:0)+"|"+(healFull?1:0);}
     public static void configureQuickBall(boolean configured) {
@@ -1984,8 +1991,9 @@ public final class Control {
         if("catch-chance".equals(kind))CatchChance.publish(detail);
         if("smart-battle".equals(kind)&&detail.startsWith("{")){
             try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");
-                if("error".equals(phase))smartBattleStatus=o.optString("message","");
+                if("error".equals(phase)||"no-lineup".equals(phase))smartBattleStatus=o.optString("message","");
                 else if("ready".equals(phase))smartBattleStatus="";
+                else if("team".equals(phase)&&o.optBoolean("rocket"))smartBattleStatus="Team set to counter this Rocket line-up";
                 else if("team".equals(phase))smartBattleStatus="Team set to counter "+o.optInt("foes")+(o.optInt("foes")==1?" opponent":" opponents");
                 else if("filled".equals(phase))smartBattleStatus="Filled the empty party slots";
                 else if("swapped".equals(phase))smartBattleStatus="Swapped to your best counter";

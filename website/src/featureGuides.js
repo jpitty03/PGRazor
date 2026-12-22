@@ -582,6 +582,7 @@ export const featureGuides = [
       'It stays with the current Pokémon unless another team member is at least 30% better for that opponent, so it does not swap for tiny gains.',
       'Eggs, fainted Pokémon, and gym or Power Spot defenders are never picked. In gyms and raids only the recommended team changes, so a saved team you pick yourself stays as it is.',
       'Grunts without a type and Team GO Rocket leaders keep your usual team before battle, because their line-up is not known yet. Swaps during the battle still apply.',
+      'Unreleased: Every Team GO Rocket opponent, leaders and Giovanni included, gets a counter team for all the Pokémon their current line-up may bring. If no line-up is available, it uses the grunt’s type or your saved team.',
       'Raids get the counter team before the battle only, because the boss never changes.',
     ],
   },

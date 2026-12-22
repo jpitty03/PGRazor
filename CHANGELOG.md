@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- **Smart battling** now chooses a team for the possible lineups of Team GO Rocket grunts, leaders and Giovanni. It weighs weaknesses and resistances when choosing the team and switching Pokémon.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
