@@ -9,7 +9,7 @@
 
 ### Improvements & fixes
 
-- **PokéStop Tour** runs more smoothly during spins and stamp rallies. With stamping off, the Tour skips the wait for the stamp screen and moves on once the spin is confirmed and the map is ready.
+- **PokéStop Tour** runs more smoothly during spins and stamp rallies.
 - **Coordinates & speed** accepts custom speeds up to 100 km/h.
 - **Shiny Sniper** now requires Live map sharing to be on.
 - When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
