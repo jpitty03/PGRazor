@@ -4,7 +4,7 @@
 
 PGRazor adds an in-game menu, an independent joystick, encounter controls, and optional automation to Pokémon GO. Settings persist across restarts, with light and dark themes.
 
-The settings panel is grouped into Play, Automation and App cards, with an instant search field at the top. Search matches names, descriptions, categories and common synonyms (for example "fake gps" or "light mode"), and tapping a result opens the page, expands any collapsed section, and scrolls straight to that row.
+The settings panel has groups of cards, with an instant search field at the top. Search matches names, descriptions, categories and common synonyms (for example "fake gps" or "light mode"), and tapping a result opens the page, expands any collapsed section, and scrolls straight to that row.
 
 <p align="center"><img src="website/public/images/main-menu.png" width="320" alt="PGRazor dark-theme main settings menu with feature sections and Discord footer"></p>
 
@@ -17,6 +17,16 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
+
+**Unreleased:** New in **Settings → Automations** (each one has a guide on the website):
+
+- **Daily plan** runs your tasks one after another. **EZ Button Dailies** also collects Max Particles.
+- **PokéStop Tour** has a stop list, the time left and a check of the stamps you already have.
+- **Medal planner**, **Pokédex Hunter** and **Training battles** help with goals.
+- **Rename Pokémon** puts IVs or PvP ranks in names. **Storage clean-up** tags spare Pokémon and never transfers them.
+- **Task history** keeps your last 50 runs.
+
+**Unreleased:** In **Settings → App**, save your play settings as **Profiles**, and use **Dim game menus** or **Dark game menus** for the bright game screens.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 

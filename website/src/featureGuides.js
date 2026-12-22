@@ -65,6 +65,7 @@ export const featureGuides = [
     ],
     notes: [
       '14 curated hotspots are available from both the World Map and the Quick Menu.',
+      'Unreleased: Shibuya in Tokyo is a new hotspot.',
       'Every user teleport — coordinates, Favorites, World Map pins, feeds, hotspots, and in-game map-tap teleport — shows the cooldown warning first.',
       'The cooldown figure is a local estimate, not a server countdown.',
     ],
@@ -109,6 +110,7 @@ export const featureGuides = [
       'This is separate from GPX routes and PokéStop Autowalk.',
       'Adventure Sync prompts are declined automatically while spoofing is on without Android location permission; separate medal popups may still need dismissal.',
       'Exchange gifts with Mateo has its own guide.',
+      'Unreleased: The status shows the distance and time that are left.',
     ],
   },
   {
@@ -302,6 +304,139 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'daily-plan',
+    title: 'Daily plan',
+    category: 'Automation',
+    summary:
+      'Unreleased: Run your tasks one after another, now or at a set time each day.',
+    where: 'Hold R > Automations > Daily plan, or Settings > Automations > Daily plan.',
+    steps: [
+      'Open Daily plan. The first plan has EZ dailies, Gifts and Auto-Raid.',
+      'Tap a step to move it, change its time limit or remove it. Tap Add a step for Rocket, Max, gyms, a tour, Autopilot and other tasks.',
+      'Press Start to run the plan now, or tap Start every day and choose a time.',
+      'Press Stop to end the current step and the plan.',
+    ],
+    notes: [
+      'Each step uses the settings of its own task. Set those up first.',
+      'The next step starts when a task ends, cannot start, or reaches its time limit.',
+      'The daily start needs the game open on the map and no other running task. It can start up to 2 hours late.',
+    ],
+  },
+  {
+    id: 'ez-dailies',
+    title: 'EZ Button Dailies',
+    category: 'Automation',
+    summary:
+      'One button for the free daily rewards, for one account or all of them.',
+    where: 'The check mark button on the map, or Settings > Automations > EZ Button Dailies.',
+    steps: [
+      'Turn on the dailies you want. Your choice is saved at once.',
+      'Press Start. PGRazor runs them one after another and skips those that you already did today.',
+      'Watch the status line. Press Stop to end the run.',
+    ],
+    notes: [
+      'Free Shop box never buys anything that costs coins or money.',
+      'Unreleased: Free Raid Pass walks up to 1 km to the nearest raid when it is out of reach. It skips the walk when you already have the pass.',
+      'Unreleased: Daily Route teleports to the start of a Route nearby and walks it once.',
+      'Unreleased: Max Particles visits Power Spots within 2 km, up to the daily limit, without battles. It travels as set in Auto Max. If you chose your dailies in an older version, turn it on once.',
+      'Unreleased: Send & open gifts tries again on the next run when your bag had no gifts left.',
+      'It never starts by itself. Unreleased: a Daily plan with a start time can start it.',
+    ],
+  },
+  {
+    id: 'pokestop-tour',
+    title: 'PokéStop Tour',
+    category: 'Automation',
+    summary:
+      'Visit a list of PokéStops to stamp or spin them.',
+    where: 'Settings > Automations > PokéStop Tour.',
+    steps: [
+      'Tap Import GPX and choose a file with the locations of the stops.',
+      'Choose how to travel, and what to do at each stop: stamp, spin, catch reward Pokémon, or visit only.',
+      'Tap the tour and choose Start.',
+      'Unreleased: Tap the tour and choose Show stops to see all stops, or only missed, pending, stamped or spun ones.',
+      'Unreleased: Tap a stop in that list for Walk, Teleport or Try this stop, or to mark it as missed or pending.',
+    ],
+    notes: [
+      'Unreleased: A stamp tour first reads your stamps from the game and skips those stops, also when you got the stamp before you installed PGRazor. A tour that also spins still visits them.',
+      'Unreleased: Check stamps only marks the stops that you already have.',
+      'Spinning waits for the cooldown between stops, so it takes longer.',
+      'Unreleased: The list shows about how long a tour takes, and a running tour shows the time left. It is an estimate from the distance, your way to travel, the cooldown and your last stops.',
+    ],
+  },
+  {
+    id: 'medal-planner',
+    title: 'Medal planner',
+    category: 'Automation',
+    summary:
+      'Unreleased: See every medal, what is left for the next rank, and the task that helps.',
+    where: 'Settings > Automations > Medal planner.',
+    steps: [
+      'Open Medal planner with the game on the map. The nearest goal is at the top.',
+      'Tap a medal to see all its goals.',
+      'If a PGRazor task helps with it, tap its Open button to go to that task.',
+    ],
+    notes: [
+      'The numbers come from the game. Tap Read again to refresh them.',
+      'It only reads your progress. It does not start a task by itself.',
+    ],
+  },
+  {
+    id: 'training-battles',
+    title: 'Training battles',
+    category: 'Automation',
+    summary:
+      'Unreleased: Fight the Team Leaders again and again for the Ace Trainer medal.',
+    where: 'Settings > Automations > Training battles, or as a step of a Daily plan.',
+    steps: [
+      'Use a team in the game once. PGRazor fights with the last team you used.',
+      'Set the number of battles, from 1 to 50.',
+      'Press Start. Press Stop to end the run.',
+    ],
+    notes: [
+      'No other player takes part, and your Pokémon keep their HP.',
+      'The game gives a reward only for the first win of each day.',
+    ],
+  },
+  {
+    id: 'pokedex-hunter',
+    title: 'Pokédex Hunter (experimental)',
+    category: 'Automation',
+    summary:
+      'Unreleased: See the species you miss in each region, then find and catch them.',
+    where: 'Settings > Automations > Pokédex Hunter.',
+    steps: [
+      'Open Pokédex Hunter to see how many species you have. Tap a region to see the missing ones.',
+      'Choose the groups to hunt: Wild, Evolved, or Legendary, Mythical and Ultra Beasts.',
+      'Set the feeds, the distance and the pace in Shiny Sniper, and sign in there.',
+      'Press Start. A species leaves the list after its catch.',
+    ],
+    notes: [
+      'Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.',
+      'It needs the same Discord sign-in and Live map sharing as Shiny Sniper, and the two cannot run at the same time.',
+      'It catches missing species with any IV, shiny or not. The list can include species that are not in the game yet.',
+      'The list was checked in the game. A full hunt was not.',
+    ],
+  },
+  {
+    id: 'task-history',
+    title: 'Task history & alerts',
+    category: 'Automation',
+    summary:
+      'Unreleased: Look back at your last task runs, and get a notification when a task ends.',
+    where: 'Settings > Automations > Reports > Task history.',
+    steps: [
+      'Open Task history to see your last 50 runs with time, result, XP, Stardust and catches.',
+      'Tap a run for its details, or to copy them.',
+      'Turn on Alert when a task ends for a phone notification when a task ends, or waits because the bag or storage is full.',
+    ],
+    notes: [
+      'A task shows here after it has run for 20 seconds.',
+      'The numbers are for the whole account, so tasks that run at the same time count the same catches.',
+      'Alerts come only while you do not use the phone.',
+    ],
+  },
+  {
     id: 'daily-incense-session',
     title: 'Daily Incense Session',
     category: 'Automation',
@@ -375,6 +510,7 @@ export const featureGuides = [
       'A request with an unknown outcome stops the batch rather than being retried automatically.',
       'Android testing confirmed sending, opening, and a clean Stop (9 sent and 8 opened across two runs). Full-bag opening uses the game’s reward setting and has not been live-verified.',
       'Finish or stop other Automation tasks before starting. Losing game/account readiness ends the batch.',
+      'Unreleased: At the end the status says how many friends got no gift and why. The next pass starts with those friends.',
     ],
   },
   {
@@ -460,6 +596,43 @@ export const featureGuides = [
       'It opens every visible box and dismisses the Pokémon encounter screens; it does not catch those encounters.',
       'It cannot filter for candy-only boxes — it opens all visible boxes.',
       'Experimental and off by default. It does nothing once the Halloween 2026 boxes are no longer on the map.',
+    ],
+  },
+  {
+    id: 'rename-pokemon',
+    title: 'Rename Pokémon',
+    category: 'Inventory',
+    summary:
+      'Unreleased: Put IVs, level or a PvP rank in Pokémon names, with a preview and undo.',
+    where: 'Settings > Automations > Rename Pokémon, or Settings > Keep & transfer > Tools > Rename Pokémon.',
+    steps: [
+      'Tap Name and choose what the name shows, or write your own template, for example {name}{iv}.',
+      'Tap Pokémon and choose a tag, new catches or all Pokémon.',
+      'Tap Preview and check the new names.',
+      'Press Start and confirm. Put old names back undoes it.',
+    ],
+    notes: [
+      'Keep names I gave skips Pokémon with a nickname that is not from PGRazor.',
+      'Names have at most 12 characters, so a long species name loses its last letters.',
+      'One Pokémon is renamed about every 3 seconds. You can close the window, but the game must stay open.',
+    ],
+  },
+  {
+    id: 'storage-clean-up',
+    title: 'Storage clean-up',
+    category: 'Inventory',
+    summary:
+      'Unreleased: Find spare Pokémon with weak IVs and tag them, so you can decide what to transfer.',
+    where: 'Settings > Automations > Storage clean-up, or Settings > Keep & transfer > Tools > Storage clean-up.',
+    steps: [
+      'Set how many of each kind to keep, the highest IV to look for, and the PvP ranks to keep.',
+      'Tap Find. Turn off the kinds that you want to leave alone.',
+      'Tap Add tag and confirm. The Pokémon get the tag PGRcleanup.',
+      'In the game, search #PGRcleanup in your storage and transfer what you do not need.',
+    ],
+    notes: [
+      'This never transfers a Pokémon. Take the tag off undoes the tags.',
+      'These always stay: favorites, shiny, lucky, shadow, purified, event, Dynamax, Legendary, Mythical, XXS, XXL, tagged, renamed and powered-up Pokémon, and the one with the highest CP of each kind.',
     ],
   },
   {
@@ -665,6 +838,62 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'map-buttons',
+    title: 'Map buttons & dock',
+    category: 'Interface',
+    summary:
+      'Unreleased: Fold the buttons out of R, hold one for its options, or hold R for the dock.',
+    where: 'The R button on the map, and Settings > App > Map buttons.',
+    steps: [
+      'Tap R to fold the buttons out or in.',
+      'Hold a button for its quick options.',
+      'Hold R for the dock with quick switches, shortcuts and running tasks.',
+      'In Settings > App > Map buttons, hide buttons, change their order or show their names.',
+    ],
+    notes: [
+      'The walking status at the top of the map shows your movement, speed, cooldown and running tasks. Tap it for the task list.',
+      'In game menus the map overlays hide and a small R stays in the corner. Tap it to show the buttons there.',
+      'The Android Back key closes an open PGRazor panel first.',
+      'Automation windows have Start and Stop at the top.',
+    ],
+  },
+  {
+    id: 'dark-game-menus',
+    title: 'Dim & dark game menus',
+    category: 'Interface',
+    summary:
+      'Unreleased: Make the bright screens of the game easier on your eyes.',
+    where: 'Settings > App > Look.',
+    steps: [
+      'Use + and − on Dim game menus to set how dark the layer over the bag, storage and other bright screens is.',
+      'Or turn on Dark game menus to make light backgrounds dark and dark text light.',
+      'Open a game menu to check the result.',
+    ],
+    notes: [
+      'The map, the catch screen and the PGRazor buttons do not get the dim layer.',
+      'Dark game menus works on the finished picture, so some drawings can look different. It is off at first and needs OpenGL ES 3.',
+    ],
+  },
+  {
+    id: 'settings-profiles',
+    title: 'Profiles for your settings',
+    category: 'Interface',
+    summary:
+      'Unreleased: Save your play settings by name and change them with two taps.',
+    where: 'Hold R > Profiles, or Settings > App > Account & data > Profiles.',
+    steps: [
+      'Set up PGRazor for one kind of play, for example Community Day.',
+      'Open Profiles, tap Save current settings as a profile and give it a name.',
+      'Later, tap the profile. PGRazor shows what changes. Tap Use.',
+      'Tap Edit to replace, rename or delete a profile.',
+    ],
+    notes: [
+      'A profile holds catching, transfer, task, battery and speed settings. The look of the app, your places and your location stay as they are.',
+      'When you use a profile, walking stops and Autopilot turns off.',
+      'A settings backup includes your profiles. These are not the same as account profiles.',
+    ],
+  },
+  {
     id: 'hide-overlay',
     title: 'Hide overlay',
     category: 'Interface',
@@ -695,6 +924,7 @@ export const featureGuides = [
       'LivePokeMap: subscribe separately, sign in with your own account, and browse remote Pokémon, stops, gyms, raids, and stations around you. Open Filters to set species, IV/level ranges, size, always-show exceptions, PvP ranks, and shiny/background controls; presets are saved locally. PvP only lists just Pokémon within your max rank in the leagues you tick, ignoring the IV, level, and size filters.',
       'PoGoCoordinates: sign in with Discord for higher result limits, or continue as a guest, then search Pokémon, raids, quests, weather, Rocket, and power spots by IV, level, PvP rank, and more.',
       'Select a result for Map, Walk, or Teleport.',
+      'Unreleased: In Nearby, tap a Pokémon, raid or other item to teleport to it. Hold it for details. To walk instead, use Filters > Tap on an item.',
     ],
     notes: [
       'LivePokeMap needs a separate, active, paid subscription; it is not included. Its My Shinies tab was removed because LivePokeMap no longer offers it.',
@@ -717,6 +947,8 @@ export const featureGuides = [
     ],
     notes: [
       'Clear the field to return to the list of pages.',
+      'Unreleased: Search also finds options inside automation tasks, and opens Nearby, LivePokeMap, PoGoCoordinates and Hot raids.',
+      'Unreleased: The pages have new names. Location & Map is Move & map. Catch & Collect is Catch and Explore & items. Pokémon & Transfer is Keep & transfer. Battles is Battle. Automation is Automations. Display & Performance and Accounts & Backup are in App.',
       'The home screen groups its pages under Play (Location & Map, Catch & Collect, Pokémon & Transfer, Autopilot, Battles, and Buddy, Eggs & Friends), Automation (Automation and Events), and App (Display & Performance, and Accounts & Backup).',
     ],
   },
