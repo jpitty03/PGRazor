@@ -1790,6 +1790,8 @@ public final class Control {
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectSplit"))merged.remove("transferProtectSplit");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectShadow"))merged.remove("transferProtectShadow");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMax"))merged.remove("transferProtectMax");
+            // A backup from before the shiny minimum IV kept every shiny; a current minimum must not weaken it.
+            if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferShinyMinIv"))merged.remove("transferShinyMinIv");
             VgpTriggerPreferences.prepareImport(incoming,merged);
             FileOutputStream out=null;
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
