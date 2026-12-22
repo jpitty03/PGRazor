@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <deque>
 #include <dlfcn.h>
 #include <string>
 #include <time.h>
@@ -24,7 +25,8 @@
 // shows a Pokemon (cells are reused while scrolling). After the game's own Initialize, a copy of the
 // cell's CP label, on a soft off-white panel named PGRazorIv, is placed just under it and shows the
 // Pokemon's level and IVs, and the CP header is drawn in front of the Pokemon image. Turning the setting off
-// hides the panel; the game's own label text is never changed. The hook is installed once the runtime
+// hides the panel; the game's own label text is never changed. Cells already on screen are drawn again when
+// the mode changes (the setting, or "Hide overlay"), because the game does not initialize them again. The hook is installed once the runtime
 // is ready, whether or not the setting is on, and stays for the process, like every other code hook:
 // it also drives storage_background.cpp (location backgrounds behind the Pokemon), which has no setting
 // of its own. Its entry points are weak so fixtures that do not link it still build.
@@ -66,11 +68,12 @@ void status(const char *phase,const std::string &message){event(std::string("{\"
 
 // The storage mode of "S2|<storage>|<encounter>|<details>" from the current snapshot (0 off,
 // 1 level and attack/defense/stamina, 2 level and percent, 3 all three, 4 all three and a second row
-// with the PvP crest and rank); anything else means off.
+// with the PvP crest and rank); kModeUnknown without a fresh, valid snapshot.
+constexpr int kModeUnknown=-1;
 int configured_mode(){
  auto tr=transport();char s[16];uint32_t n=0;PgrRuntimeTransportSample a{};
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault)return 0;
- if(tr->get_string(14,s,sizeof(s),&n)||n!=8||std::memcmp(s,"S2|",3)!=0||s[3]<'0'||s[3]>'4')return 0;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault)return kModeUnknown;
+ if(tr->get_string(14,s,sizeof(s),&n)||n!=8||std::memcmp(s,"S2|",3)!=0||s[3]<'0'||s[3]>'4')return kModeUnknown;
  return s[3]-'0';
 }
 
@@ -450,7 +453,9 @@ void *sparkle_art(){
  sparkle_sprite=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(sprite,0);require(sparkle_sprite,"sparkle handle");
  return sprite;
 }
-void sparkles(void *cell,void *pokemon,bool on){
+// stock_hidden: whether PGRazor turned off the game's own small shiny icon on this cell. It is turned on again
+// from that alone, because the Pokemon may be gone by then.
+void sparkles(void *cell,void *pokemon,bool on,bool &stock_hidden){
  void *root=call(cell,"get_transform");
  void *find_mine[]={managed_string(kSparkle)};void *mine=invoke(find_child,root,find_mine);
  bool shiny=false;
@@ -458,7 +463,15 @@ void sparkles(void *cell,void *pokemon,bool on){
   void *display=field<void*>(pokemon,"pokemonDisplay_","Holoholo.Rpc.PokemonDisplayProto");
   shiny=display&&field<uint8_t>(display,"Shiny","System.Boolean")!=0;
  }
- if(!shiny){if(mine){bool off=false;void *a[]={&off};call(call(mine,"get_gameObject"),"SetActive",1,a);}return;}
+ auto stock_icon=[&]()->void*{
+  void *find_stock[]={managed_string("ModifiersBelow/SpecialIcons/ShinyIcon")};
+  void *stock=invoke(find_child,root,find_stock);return stock?call(stock,"get_gameObject"):nullptr;
+ };
+ if(!shiny){
+  if(mine){bool off=false;void *a[]={&off};call(call(mine,"get_gameObject"),"SetActive",1,a);}
+  if(stock_hidden){if(void *stock=stock_icon()){bool show=true;void *a[]={&show};call(stock,"SetActive",1,a);}stock_hidden=false;}
+  return;
+ }
  void *find_icon[]={managed_string("PokemonIcon")};void *icon=invoke(find_child,root,find_icon);
  if(!icon)return;
  void *image_type[]={class_type("UnityEngine.UI","Image")};
@@ -486,13 +499,56 @@ void sparkles(void *cell,void *pokemon,bool on){
  set_vector(mine,"set_sizeDelta",size.x,size.y);set_vector(mine,"set_anchoredPosition",pos.x,pos.y);
  float scale[3]={1.05f,1.05f,1};void *scale_args[]={scale};call(mine,"set_localScale",1,scale_args);
  bool show=true;void *active[]={&show};call(call(mine,"get_gameObject"),"SetActive",1,active);
- // The game's own small shiny mark is not needed next to these; it sets it again for the cell's next Pokemon.
- void *find_stock[]={managed_string("ModifiersBelow/SpecialIcons/ShinyIcon")};
- if(void *stock=invoke(find_child,root,find_stock)){bool off=false;void *a[]={&off};call(call(stock,"get_gameObject"),"SetActive",1,a);}
+ // The game's own icon is not needed next to these; the game sets it again for the cell's next Pokemon.
+ if(void *stock=stock_icon())if(unbox<bool>(call(stock,"get_activeSelf"))){bool off=false;void *a[]={&off};call(stock,"SetActive",1,a);stock_hidden=true;}
  // Just before the Pokemon image (after the location background, which is first).
  const int at=unbox<int>(call(icon,"GetSiblingIndex")),now=unbox<int>(call(mine,"GetSiblingIndex"));
  int to=now<at?at-1:at;
  if(now!=to){void *a[]={&to};call(mine,"SetSiblingIndex",1,a);}
+}
+// Once they stopped, cells that still have them are only cleaned up.
+void draw_sparkles(void *cell,void *pokemon,int m,bool &stock_hidden){
+ std::string why;
+ try{sparkles(cell,pokemon,m!=0&&!sparkle_failed,stock_hidden);return;}
+ catch(const Failure &f){why=f.where;}
+ catch(...){why="native failure";}
+ if(!sparkle_failed){sparkle_failed=true;status("warning","Shiny sparkles stopped: "+why);}
+}
+// The cells the game has filled, with the Pokemon each one shows and the mode it was drawn for. Weak
+// handles: a closed list's cells are dropped, never kept alive.
+struct Cell {uintptr_t view=0,pokemon=0;int drawn=0;bool stock_hidden=false;};
+std::deque<Cell> cells;
+constexpr size_t kCells=160;
+uintptr_t weak(void *o){return o?fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new_weakref)(o,0):0;}
+void *target(uintptr_t h){return h?fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(h):nullptr;}
+void free_handle(uintptr_t &h){if(h)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(h);h=0;}
+void forget(Cell &c){free_handle(c.view);free_handle(c.pokemon);}
+// After the game's Initialize, which has just set the cell's own shiny icon for this Pokemon.
+Cell &remember(void *view,void *pokemon,int m){
+ auto it=std::find_if(cells.begin(),cells.end(),[&](const Cell &c){return target(c.view)==view;});
+ if(it==cells.end()){
+  if(cells.size()>=kCells){forget(cells.front());cells.pop_front();}
+  cells.push_back(Cell{});it=cells.end()-1;it->view=weak(view);
+ }
+ free_handle(it->pokemon);it->pokemon=weak(pokemon);it->drawn=m;it->stock_hidden=false;return *it;
+}
+// Draws the cells again that were drawn for another mode. A cell that is gone is forgotten; one that
+// cannot be drawn is reported and tried again at the next change, and the others go on.
+void redraw(int m){
+ for(size_t i=0;i<cells.size();){
+  Cell &c=cells[i];if(c.drawn==m){i++;continue;}
+  Root view(target(c.view)),pokemon(target(c.pokemon));bool keep=false;
+  if(view.get()){
+   bool alive=false;try{call(view.get(),"get_transform");alive=true;}catch(const Failure&){}  // destroyed with its list
+   if(alive){
+    keep=true;c.drawn=m;
+    draw_sparkles(view.get(),pokemon.get(),m,c.stock_hidden);
+    try{render(view.get(),pokemon.get());}
+    catch(const Failure &f){status("warning",std::string("Storage IV cell not redrawn: ")+f.where);}
+   }
+  }
+  if(keep)i++;else{forget(c);cells.erase(cells.begin()+long(i));}
+ }
 }
 void hook_initialize(void *self,void *initializer,const void *info){
  original.load(std::memory_order_acquire)(self,initializer,info);
@@ -502,12 +558,8 @@ void hook_initialize(void *self,void *initializer,const void *info){
  catch(...){if(!faulted.exchange(true))status("error","Storage IVs stopped: PokemonProto");return;}
  if(pgr_storage_background_cell)pgr_storage_background_cell(self,pokemon);  // never throws
  if(faulted.load(std::memory_order_acquire))return;
- if(!sparkle_failed){
-  try{sparkles(self,pokemon,mode.load(std::memory_order_acquire)!=0);}
-  catch(const Failure &f){sparkle_failed=true;status("warning",std::string("Shiny sparkles stopped: ")+f.where);}
-  catch(...){sparkle_failed=true;status("warning","Shiny sparkles stopped: native failure");}
- }
- try{render(self,pokemon);}
+ const int m=mode.load(std::memory_order_acquire);
+ try{draw_sparkles(self,pokemon,m,remember(self,pokemon,m).stock_hidden);render(self,pokemon);}
  catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs stopped: ")+f.where);}
  catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs stopped: native failure");}
 }
@@ -548,9 +600,17 @@ void install(){
 void pgr_storage_iv_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;owner=tid;md=metadata;
- const int m=configured_mode();mode.store(m,std::memory_order_release);
+ const int configured=configured_mode(),m=configured==kModeUnknown?0:configured;mode.store(m,std::memory_order_release);
  if(installed.load(std::memory_order_acquire)){
-  if(m&&!faulted.load(std::memory_order_acquire))tick_levels();
+  if(!faulted.load(std::memory_order_acquire)){
+   if(m)tick_levels();
+   // Not while the mode is unknown (the game was in the background): cells on screen keep what they show.
+   if(configured!=kModeUnknown){
+    try{redraw(m);}
+    catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs stopped: ")+f.where);}
+    catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs stopped: native failure");}
+   }
+  }
   if(pgr_storage_background_tick)pgr_storage_background_tick(tid,metadata);
   return;
  }

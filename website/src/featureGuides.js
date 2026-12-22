@@ -680,6 +680,7 @@ export const featureGuides = [
     notes: [
       'Hiding asks for confirmation first, so a stray tap does not hide everything.',
       'Unreleased: The overlay stays hidden after you lock the phone or switch apps. It returns when you tap with three fingers or restart the game.',
+      'Unreleased: Hiding or showing the overlay updates the IVs in an open Pokémon storage list right away.',
     ],
   },
   {

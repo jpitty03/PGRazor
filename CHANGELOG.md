@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- Hiding or showing the overlay, or changing the storage IV format, updates the IVs in an open Pokémon storage list right away.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
