@@ -31,6 +31,12 @@ public final class PokemonCategoriesTest {
         expect(!in(99, 150), "Unknown category does not broaden results");
         expect(in(PokemonCategories.LEGENDARY, 150) && SmartCatchPreferences.matchesSpecies(150, "Mewtwo", "mEw"), "Name filter intersects category");
         expect(!in(PokemonCategories.MYTHICAL, 150) && SmartCatchPreferences.matchesSpecies(150, "Mewtwo", "#150"), "Dex search cannot bypass category");
+        expect(java.util.Arrays.equals(PokemonCategories.family(447), new int[]{447, 448}) && java.util.Arrays.equals(PokemonCategories.family(448), new int[]{447, 448}), "Riolu and Lucario are one family from either side");
+        expect(java.util.Arrays.equals(PokemonCategories.family(25), new int[]{25, 26, 172}), "Babies belong to the family");
+        expect(java.util.Arrays.equals(PokemonCategories.family(863), new int[]{52, 53, 863}), "Regional evolutions belong to the family");
+        expect(PokemonCategories.family(133).length == 9, "Eevee's family has every evolution");
+        expect(java.util.Arrays.equals(PokemonCategories.family(150), new int[]{150}), "A species without relatives is its own family");
+        expect(PokemonCategories.family(0).length == 0 && PokemonCategories.family(2001).length == 0, "Invalid IDs have no family");
         System.out.println("PASS: species category overlap, Mega/Primal distinction, unknown IDs, search intersection");
     }
 }

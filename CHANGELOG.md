@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Shiny Sniper** can skip species you don't want. Pick them under **Exclude species**, with all species or your own selection. Turn on **Exclude a species after catching it** to add each catch and its whole evolution family to that list.
+
 ## v0.3.31
 
 [Full release notes](docs/releases/v0.3.31.md)
