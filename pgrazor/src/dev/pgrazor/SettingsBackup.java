@@ -35,6 +35,8 @@ final class SettingsBackup {
         back=new Button(activity);back.setText("Back to game");back.setOnClickListener(v->{if(dialog!=null)dialog.dismiss();else activity.finish();});root.addView(back);
         export.setOnClickListener(v->pick(EXPORT));restore.setOnClickListener(v->pick(IMPORT));
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);Theme.style(scroll);
+        // The standalone activity can have a light window behind the dark PGRazor theme.
+        scroll.setBackgroundColor(Theme.surface());
         if(PgAssets.rooted()){
             detail.append("\n\nRoot uses a fixed file in the game's external files folder. Copy it elsewhere before uninstalling the game; to import, place your backup at this path:\n"+rootedFile());
             dialog=Theme.builder(Theme.wrap(activity)).setView(scroll).create();
@@ -56,28 +58,39 @@ final class SettingsBackup {
                 .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))));
             return;
         }
-        Intent i=new Intent(code==EXPORT?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
-        if(code==EXPORT)i.putExtra(Intent.EXTRA_TITLE,"PGRazor-settings.json");
-        try{activity.startActivityForResult(i,code);}catch(android.content.ActivityNotFoundException e){status.setText("No file picker is available.");}
+        if(code==EXPORT){
+            DocumentExport.choose(activity, EXPORT, "PGRazor-settings.json", "application/json", ()->run(EXPORT,null));
+            return;
+        }
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+        DocumentExport.startInDownloads(i);
+        try{activity.startActivityForResult(i,code);}catch(android.content.ActivityNotFoundException | SecurityException e){status.setText("Cannot open the file picker.");}
     }
     void result(int request,int result,Intent data){
         if((request!=EXPORT&&request!=IMPORT)||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;
+        run(request,data.getData());
+    }
+    private void run(int request, Uri uri){
         if(busy)return;busy=true;
-        Uri uri=data.getData();export.setEnabled(false);restore.setEnabled(false);back.setEnabled(false);status.setText(request==EXPORT?"Saving backup...":"Restoring backup...");
+        export.setEnabled(false);restore.setEnabled(false);back.setEnabled(false);status.setText(request==EXPORT?"Saving backup...":"Restoring backup...");
         new Thread(()->{
             String message;
             try{
                 if(request==EXPORT){
-                    boolean written=false;
-                    try{
-                        JSONObject backup=snapshot(activity);List<String> skipped=SettingsBackupRules.removeInvalid(backup);SettingsBackupRules.validate(backup);
-                        byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
-                        if(bytes.length>LIMIT)throw new IOException("Backup is too large");
-                        try(OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IOException("Cannot open destination");out.write(bytes);}
-                        written=true;
-                        message=skipped.isEmpty()?"Settings exported.":"Settings exported, except: "+String.join(", ",skipped);
-                        if(!skipped.isEmpty())Control.event("settings-backup","skipped "+String.join(",",skipped));
-                    }finally{if(!written)discard(uri);}
+                    String name="PGRazor-settings-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".json";
+                    VerifiedExport.Destination dest;
+                    if(PgAssets.rooted()) dest=VerifiedExport.local(new File(uri.getPath()));
+                    else if(uri==null) dest=DocumentExport.downloads(activity,name,"application/json");
+                    else dest=DocumentExport.picked(activity,uri);
+                    List<String> skipped=new ArrayList<>();
+                    long bytes=VerifiedExport.save(dest, out->{
+                        try { writeBackup(snapshot(activity),out,skipped); }
+                        catch(IOException e){throw e;}
+                        catch(Exception e){throw new IOException("Could not prepare settings.",e);}
+                    });
+                    message=uri==null?"Saved to Downloads/PGRazor/"+name:"Settings exported and verified.";
+                    if(!skipped.isEmpty())message+="\nSkipped settings: "+String.join(", ",skipped);
+                    Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped));
                 }else{
                     JSONObject document;
                     try(InputStream in=activity.getContentResolver().openInputStream(uri)){
@@ -88,14 +101,21 @@ final class SettingsBackup {
                     }
                     restore(activity,document);message="Settings restored. Return to the game to use them. Autopilot is off.";
                 }
-            }catch(Exception e){Control.event("settings-backup","failed: "+e);message="Backup failed: "+(e.getMessage()==null?"Invalid file or storage unavailable":e.getMessage());}
+            }catch(Exception e){
+                Control.event("settings-backup","failed: "+e+" cause="+e.getCause());
+                message=request==EXPORT && e instanceof IOException
+                    ? DocumentExport.failure((IOException)e, uri!=null&&!PgAssets.rooted())
+                    : "Backup failed: "+(e.getMessage()==null?"Invalid file or storage unavailable":e.getMessage());
+            }
             final String text=message;activity.runOnUiThread(()->{busy=false;if(activity.isFinishing()||activity.isDestroyed())return;status.setText(text);export.setEnabled(true);restore.setEnabled(true);back.setEnabled(true);});
         },"pgrazor-settings-backup").start();
     }
-    /** The picker has already created the file: a failed export must not leave an empty one that looks like a backup. */
-    private void discard(Uri uri){
-        if(!"content".equals(uri.getScheme()))return;
-        try{android.provider.DocumentsContract.deleteDocument(activity.getContentResolver(),uri);}catch(Exception kept){}
+    static void writeBackup(JSONObject backup,OutputStream out,List<String> skipped)throws IOException,JSONException {
+        skipped.addAll(SettingsBackupRules.removeInvalid(backup));
+        SettingsBackupRules.validate(backup);
+        byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>LIMIT)throw new IOException("Backup is too large.");
+        out.write(bytes);
     }
     boolean isBusy(){return busy;}
     /** The current settings as they are, unchecked: an import also uses this to undo itself. */

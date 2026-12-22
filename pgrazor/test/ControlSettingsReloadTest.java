@@ -12,9 +12,13 @@ public final class ControlSettingsReloadTest {
         };
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
+        if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
         if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
         load.setAccessible(true); load.invoke(null,app);
+        Control.setIncenseBirdAuto(true);
+        load.invoke(null,app);
+        if(!Control.incenseBirdAuto())throw new AssertionError("Saved bird auto-catch opt-in lost on reload");
         Control.setGymRepeatEnabled(true);
         Control.setLocalTimeOverlay(true);
         if(!"true".equals(Control.exportSettings().getProperty("localTimeOverlay")))
@@ -30,6 +34,14 @@ public final class ControlSettingsReloadTest {
         incoming.setProperty("vgpStatusOverlay","false");
         incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701"); incoming.setProperty("gymRepeatEnabled","false");
         Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
+        if(!Control.incenseBirdAuto())throw new AssertionError("Partial import overwrote an existing opt-in");
+        // Reload a complete profile saved before the bird option was introduced.
+        java.util.Properties legacy=Control.exportSettings();
+        legacy.remove("incenseBirdAuto");
+        Field writer=Control.class.getDeclaredField("settingsWriter"); writer.setAccessible(true);
+        ((SettingsWriter)writer.get(null)).submit(legacy);
+        load.invoke(null,app);
+        if(Control.incenseBirdAuto())throw new AssertionError("Profile without bird preference should use manual throws");
         if(Control.idleWalking())throw new AssertionError("Idle walking import did not apply false");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat import did not apply false");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
@@ -98,8 +110,12 @@ public final class ControlSettingsReloadTest {
             if(Control.joystickRadius()!=0||!Control.joystickScalesWithUi()||Control.effectiveJoystickRadius()!=56)
                 throw new AssertionError("Bad joystick radius did not fall back to default: "+badRadius);
         }
+        Control.importSettings(app,new java.util.Properties(),100);
+        if(Control.engine.speedKmh!=100)throw new AssertionError("Custom speed lost on import");
+        for(double preset:new double[]{0,9.3,16,30,0}){
+            if(Control.cycleWalkSpeed()!=preset)throw new AssertionError("Unexpected quick speed, expected "+preset);
+        }
         Control.setDarkTheme(false); Control.flushSettings(5000);
-        Field writer=Control.class.getDeclaredField("settingsWriter"); writer.setAccessible(true);
         Object original=writer.get(null);
         writer.set(null,new SettingsWriter(Runnable::run,p->{throw new IOException("disk unavailable");},e->{}));
         try {

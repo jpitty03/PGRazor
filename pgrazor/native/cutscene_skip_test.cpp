@@ -12,10 +12,10 @@ struct Obj {
  void *method=nullptr,*cls=nullptr;
  Obj *confirm=nullptr,*rowroot=nullptr,*button=nullptr,*summary=nullptr,*rewards=nullptr,*visibility=nullptr;
  Obj *egg=nullptr,*tabs=nullptr,*content=nullptr,*page_transform=nullptr,*selected=nullptr,*completion=nullptr;
- int context=0,index=2,children=3;bool dragging=false,top=true,visible=true;float distance=0;
+ int context=0,index=2,children=3;bool dragging=false,top=true,visible=true,appraising=false;float distance=0;
 };
 int egg_ids[17];
-enum{E_PAGE,E_TABS,E_CONTEXT,E_CLOSE,E_TRANSFORM,E_CONTENT,E_INDEX,E_DRAG,E_DISTANCE,E_COUNT,E_CHILD,E_IS_CHILD,E_TOP,E_VISIBLE,E_SERVICE,E_CURRENT,E_COMPLETE};
+enum{E_PAGE,E_TABS,E_CONTEXT,E_CLOSE,E_TRANSFORM,E_CONTENT,E_INDEX,E_DRAG,E_DISTANCE,E_COUNT,E_CHILD,E_IS_CHILD,E_TOP,E_VISIBLE,E_SERVICE,E_CURRENT,E_COMPLETE,E_APPRAISAL};
 Obj gui,canvas,base,anim,action,confirm,rowroot,button;
 int ids[40];
 enum{ALIVE,ROOT,ALPHA,RAY_GET,RAY_SET,SPEED_GET,SPEED_SET,TAP,LEADER,METHOD,TARGET,INVOKE,
@@ -107,6 +107,7 @@ void *call(void *m,void *o,void **args,void **ex){
  if(m==&egg_ids[E_CHILD]){assert(*static_cast<int*>(args[0])>=0);return x->selected;}
  if(m==&egg_ids[E_IS_CHILD]){boxed=x->base==args[0];return &boxed;}
  if(m==&egg_ids[E_SERVICE]||m==&egg_ids[E_CURRENT])return x->target;
+ if(m==&egg_ids[E_APPRAISAL]){boxed=x->appraising;return &boxed;}
  assert(false);return nullptr;
 }
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString *s,uint32_t n){
@@ -361,6 +362,10 @@ int main(){
   assert(!kind.step);
   assert((std::string(kind.ns)=="Niantic.Holoholo.UI.News"&&std::string(kind.name)=="NewsStartupEntryGuiController")||
          (std::string(kind.ns).empty()&&std::string(kind.name)=="NewChallengeModal")||
+         (std::string(kind.ns)=="Niantic.Holoholo.Parties"&&std::string(kind.name)=="ChallengeMilestoneGuiController"&&
+          std::string(kind.event)=="weekly-challenge-progress")||
+         (std::string(kind.ns)=="Items.PlayerBuffs.Incense"&&std::string(kind.name)=="DailyIncenseRecapGuiController"&&
+          std::string(kind.event)=="daily-incense-recap")||
          (std::string(kind.ns).empty()&&std::string(kind.name)=="LargePlayerWarningModal"&&
           std::string(kind.event)=="raid-courtesy"));
   wire_gym();
@@ -380,8 +385,8 @@ int main(){
   top_prompt=nullptr;prompt.state=0;tick(false);
   assert(!pending_popup_count&&prompt.taps==1);kind.klass=nullptr;cleared();
  }
- assert(prompts==3);enabled.store(true);
- std::puts("PASS automation prompts: startup news, weekly challenge and raid courtesy, late activation, one dismissal, manual screens preserved");
+ assert(prompts==5);enabled.store(true);
+ std::puts("PASS automation prompts: startup news, weekly challenge invitation and progress, daily incense recap and raid courtesy, late activation, one dismissal, manual screens preserved");
  // Either setting enables hatch cleanup, never a blanket inventory dismiss.
  assert(parse_policy("K1|1",4).cutscenes&&parse_policy("K1|1",4).inventory);
  assert(!parse_policy("K2|0|1",6).cutscenes&&parse_policy("K2|0|1",6).inventory);
@@ -547,5 +552,57 @@ int main(){
  wire_inventory();pgr_cutscene_skip_stop(gettid());cleared();assert(inv.taps==0);
  inventory_class=nullptr;egg_inventory_enabled.store(false);
  std::puts("PASS post-hatch Eggs: manual access preserved, exact new-controller provenance, no-open/error/off/stale/thread branches, delayed open, expiry, user control, normal close and root cleanup");
+ {
+  setup();release_raid();cleared();
+  enabled.store(true);
+  gui_open_original.store(reinterpret_cast<void*>(fixture_gui_open),std::memory_order_release);
+  boot.runtime.object_get_class=reinterpret_cast<void*>(fixture_class);
+  Obj pk_cls,convo_cls,pk_gui,convo;
+  pk_gui.cls=&pk_cls;pk_gui.state=2;convo.cls=&convo_cls;convo.state=2;
+  pokemon_info_class=&pk_cls;appraisal_active_getter=&egg_ids[E_APPRAISAL];
+  tap_kinds[1].klass=&convo_cls;tap_kinds[1].method=&ids[TAP];
+  // Active appraisal blocks ConversationLayoutGui queueing and tapping.
+  pk_gui.appraising=true;
+  hook_gui_open(&pk_gui,nullptr);
+  hook_gui_open(&convo,nullptr);
+  assert(pending_tap_count==0&&convo.taps==0);
+  // Inactive appraisal lets normal dialogue run.
+  pk_gui.appraising=false;
+  hook_gui_open(&convo,nullptr);
+  assert(pending_tap_count==1);
+  pending_taps[0].next=clock_ms()-1;
+  advance_taps();
+  assert(convo.taps==1);
+  // Appraisal becoming active before the next tap cancels tapping immediately.
+  pk_gui.appraising=true;
+  pending_taps[0].next=clock_ms()-1;
+  advance_taps();
+  assert(pending_tap_count==0&&convo.taps==1);
+  // A tick releases a closed PokemonInfoGuiController before another dialogue opens.
+  pk_gui.state=0;
+  policy_text="K2|1|0";transport_mock.sample=policy_sample;transport_mock.get_string=policy_string;
+  tried=true;faulted.store(false);pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
+  hook_gui_open(&convo,nullptr);
+  assert(pending_pokemon_info==0&&pending_tap_count==1);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  // Stop frees an active Pokemon screen handle and prevents creating another one.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  pk_gui.state=2;pk_gui.appraising=true;
+  hook_gui_open(&pk_gui,nullptr);
+  assert(pending_pokemon_info!=0);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  hook_gui_open(&pk_gui,nullptr);
+  assert(pending_pokemon_info==0);
+  // Turning the setting off on a tick releases an already-open Pokemon screen.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  hook_gui_open(&pk_gui,nullptr);assert(pending_pokemon_info!=0);
+  policy_text="K2|0|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  pokemon_info_class=appraisal_active_getter=nullptr;tap_kinds[1].klass=tap_kinds[1].method=nullptr;
+  gui_open_original.store(nullptr,std::memory_order_release);
+ }
+ std::puts("PASS appraisal exemption: active blocks open/tap, inactive/closed allows dialogue, stop frees root");
  std::puts("PASS raid lifecycle: normal actions, dialogue/settle gates, real dismissal/destruction, failures, recovery, foreground stop, loss, timeout, shared canvases, repeated raids");
 }

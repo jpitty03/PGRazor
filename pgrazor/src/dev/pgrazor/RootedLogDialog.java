@@ -96,7 +96,7 @@ final class RootedLogDialog {
                         if (dialog.isShowing()) {save.setEnabled(true);bundle.setEnabled(true);}
                         Toast.makeText(app, "Saved to " + saved.getAbsolutePath(), Toast.LENGTH_LONG).show();
                     });
-                } catch (IOException error) {
+                } catch (IOException | SecurityException error) {
                     handler.post(() -> {
                         if (dialog.isShowing()) {save.setEnabled(true);bundle.setEnabled(true);}
                         Toast.makeText(app, "Save failed: " + error.getMessage(), Toast.LENGTH_LONG).show();

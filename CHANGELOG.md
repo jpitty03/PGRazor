@@ -8,9 +8,27 @@
 - **Quick Access and status overlays:** Removed the icon glow and gave the automation, cooldown, Autopilot, gym feeder, Shiny Sniper and local clock windows a stronger tint in both Acrylic themes.
 - **Acrylic UI:** Optional translucent surfaces and background blur now follow the selected theme across dialogs, feeds, overlays, and the quick menu. The quick menu also supports a compact icon-only layout.
 
+## v0.3.29
+
+[Full release notes](docs/releases/v0.3.29.md)
+
 ### New features
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **Auto-catch Galarian birds** is off by default for Daily Incense walks and EZ Button Dailies. Turn it on to use Auto Throw without Autopilot, with the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
+
+### Improvements & fixes
+
+- **PokéStop Tour** runs more smoothly during spins and stamp rallies.
+- **Coordinates & speed** accepts custom speeds up to 100 km/h.
+- **Shiny Sniper** now requires Live map sharing to be on.
+- When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
+- EZ Button Dailies tracks each account’s progress by the local date at your in-game location. **Reset today's record** clears only that account’s checklist in PGRazor. In-game rewards and limits stay the same.
+- Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
+- For manual Galarian bird encounters, walking and account switching pause until you return to the map. The walk resumes if there’s time left.
+- If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
+- Automations dismiss the Daily Incense summary and the Weekly Challenge progress card so they don’t block encounters on the map.
+- **Skip cutscenes** leaves Pokémon Appraisal open until you dismiss it. Thanks to [@7sarus](https://github.com/7sarus) for [#129](https://github.com/jpitty03/PGRazor/pull/129).
 
 ## v0.3.28
 

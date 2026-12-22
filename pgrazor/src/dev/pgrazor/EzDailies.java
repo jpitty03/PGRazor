@@ -1,8 +1,6 @@
 package dev.pgrazor;
 
 import android.os.SystemClock;
-import java.text.SimpleDateFormat;
-import java.util.Date;
 import java.util.Locale;
 import java.util.Properties;
 import org.json.JSONObject;
@@ -38,10 +36,11 @@ public final class EzDailies {
     private static final long NATIVE_LIMIT_MS = 200000, LEADER_LIMIT_MS = 660000, ROUTE_LIST_MS = 90000, ROUTE_MAP_WAIT_MS = 300000, ROUTE_LIMIT_MS = 3 * 3600000L;
 
     private static final Object LOCK = new Object();
-    private static int steps = ALL, doneMask;
-    private static String doneDay = "";
-    /** Other accounts' "day:mask" for today, by profile id: accounts can share one settings file. */
-    private static final java.util.Map<String, String> otherDone = new java.util.TreeMap<>();
+    private static int steps = ALL;
+    private static final DailyProgress progress = new DailyProgress();
+    // A long run can span midnight. Each label belongs to the day that step finished.
+    private static final String[] resultDays = new String[Step.values().length];
+    private static String statusDay = "";
     private static boolean running;
     private static long token = System.currentTimeMillis(), since;
     private static int queue, current = -1;
@@ -52,6 +51,7 @@ public final class EzDailies {
     private static long incenseUntil;
     private static int incenseSeconds;
     private static boolean incenseWalkStarted;
+    private static boolean autoBird;
     /** The walk's heading, from the Daily Incense Session; NaN walks the way the player faces. */
     private static double incenseHeading = Double.NaN;
     private static long routeBegan;
@@ -78,32 +78,34 @@ public final class EzDailies {
     public static boolean trainingRunning() { synchronized (LOCK) { return running && current == Step.LEADER.ordinal(); } }
     /** True while the Daily Route step runs. */
     public static boolean routeRunning() { synchronized (LOCK) { return running && current == Step.ROUTE.ordinal(); } }
-    public static String status() { synchronized (LOCK) { return message; } }
-    /** The last result line for a step, or "Done today", or "". */
+    public static String status() {
+        synchronized (LOCK) { return running || statusDay.equals(today()) ? message : "Not running"; }
+    }
     public static String result(Step step) {
         synchronized (LOCK) {
-            String r = results[step.ordinal()];
-            if (r != null) return r;
-            return doneToday(step) ? "Done today" : "";
+            String day = today();
+            int i = step.ordinal();
+            if (day.isEmpty()) return "";
+            if (day.equals(resultDays[i])) return results[i];
+            return progress.isDone(AccountProfiles.currentId(), day, step.bit()) ? "Done today" : "";
         }
+    }
+    private static void record(Step step, String text, String day) {
+        results[step.ordinal()] = text;
+        resultDays[step.ordinal()] = day;
+    }
+    private static void clearResults() {
+        java.util.Arrays.fill(results, null);
+        java.util.Arrays.fill(resultDays, null);
+        statusDay = "";
     }
 
     public static void read(Properties p) {
         synchronized (LOCK) {
             try { int n = Integer.parseInt(p.getProperty("ezDailiesSteps", String.valueOf(ALL))); steps = n >= 0 && n <= ALL ? n : ALL; }
             catch (NumberFormatException invalid) { steps = ALL; }
-            // "id=day:mask,..." per account. The old unkeyed ezDailiesDay/ezDailiesDone can't say whose it was: dropped.
-            doneDay = ""; doneMask = 0; otherDone.clear();
-            String me = AccountProfiles.currentId(), day = today();
-            for (String entry : p.getProperty("ezDailiesDoneBy", "").split(",")) {
-                int eq = entry.indexOf('='), colon = entry.lastIndexOf(':');
-                if (eq <= 0 || colon <= eq) continue;
-                String id = entry.substring(0, eq), when = entry.substring(eq + 1, colon);
-                if (!when.equals(day)) continue;
-                int mask;
-                try { mask = Integer.parseInt(entry.substring(colon + 1)) & ALL; } catch (NumberFormatException invalid) { continue; }
-                if (id.equals(me)) { doneDay = when; doneMask = mask; } else otherDone.put(id, when + ":" + mask);
-            }
+            // A location fix may arrive after load. Keep other days and profiles until then.
+            progress.read(p.getProperty("ezDailiesDoneBy", ""), ALL);
             buddyCycle = Boolean.parseBoolean(p.getProperty("ezBuddyCycle", "false"));
             try { buddyTag = GymAutomationPreferences.normalizedTag(p.getProperty("ezBuddyTag", DEFAULT_BUDDY_TAG)); }
             catch (IllegalArgumentException invalid) { buddyTag = DEFAULT_BUDDY_TAG; }
@@ -112,29 +114,22 @@ public final class EzDailies {
     public static void write(Properties p) {
         synchronized (LOCK) {
             p.setProperty("ezDailiesSteps", String.valueOf(steps));
-            StringBuilder done = new StringBuilder();
-            String day = today();
-            for (java.util.Map.Entry<String, String> e : otherDone.entrySet())
-                if (e.getValue().startsWith(day + ":")) done.append(done.length() == 0 ? "" : ",").append(e.getKey()).append('=').append(e.getValue());
-            if (day.equals(doneDay) && doneMask != 0) done.append(done.length() == 0 ? "" : ",").append(AccountProfiles.currentId()).append('=').append(doneDay).append(':').append(doneMask);
-            p.setProperty("ezDailiesDoneBy", done.toString());
+            p.setProperty("ezDailiesDoneBy", progress.serialize());
             p.setProperty("ezBuddyCycle", String.valueOf(buddyCycle));
             p.setProperty("ezBuddyTag", buddyTag);
         }
     }
 
-    private static String today() { return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()); }
-    private static boolean doneToday(Step s) { return today().equals(doneDay) && (doneMask & s.bit()) != 0; }
-    private static void markDone(Step s) {
-        String day = today();
-        if (!day.equals(doneDay)) { doneDay = day; doneMask = 0; }
-        doneMask |= s.bit();
+    private static String today() {
+        if (!Control.locationKnown()) return "";
+        return DailyProgress.localDay(Control.currentLatitude(), Control.currentLongitude(), System.currentTimeMillis());
     }
 
-    public static void start(int mask) { start(mask, Double.NaN, true); }
+    public static void start(int mask) { start(mask, Control.incenseBirdAuto()); }
+    static void start(int mask, boolean birds) { start(mask, Double.NaN, true, birds); }
     /** The Daily Incense Session: only the incense step, walking {@code heading}; the EZ Dailies choice is kept. */
-    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false); }
-    private static void start(int mask, double heading, boolean remember) {
+    public static void startIncense(double heading) { start(Step.INCENSE.bit(), heading, false, Control.incenseBirdAuto()); }
+    private static void start(int mask, double heading, boolean remember, boolean birds) {
         if ((mask & ALL) == 0) throw new IllegalArgumentException("Choose at least one daily.");
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (MultiAccount.blocks(MultiAccount.Kind.DAILIES) || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled()
@@ -143,12 +138,12 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (running) return;
             if (remember) steps = mask & ALL;
+            autoBird = birds;
             queue = mask & ALL; current = -1; started = false; token++; running = true; giftRetried = false; incenseHeading = heading;
             // Only steps already done today ticked: the user wants them again, so run them anyway.
-            boolean allDone = true;
-            for (Step s : Step.values()) if ((queue & s.bit()) != 0 && !doneToday(s)) allDone = false;
-            again = allDone;
-            java.util.Arrays.fill(results, null);
+            int done = progress.mask(AccountProfiles.currentId(), today());
+            again = (queue & done) == queue;
+            clearResults();
             message = "Starting";
         }
         Control.saveSettings();
@@ -160,7 +155,8 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (!running) return;
             step = current >= 0 ? Step.values()[current] : null;
-            if (step != null && results[step.ordinal()] == null) results[step.ordinal()] = "Stopped";
+            statusDay = today();
+            if (step != null) record(step, "Stopped", statusDay);
             running = false; current = -1; token++; message = "Stopped";
         }
         // Outside LOCK: these take their own locks.
@@ -171,7 +167,24 @@ public final class EzDailies {
 
     public static void reset() { synchronized (LOCK) { running = false; current = -1; token++; message = "Not running"; } }
     /** A different game account is coming (after a restart): its done record is kept by account id. */
-    public static void accountChanged() { synchronized (LOCK) { java.util.Arrays.fill(results, null); } }
+    public static void accountChanged() { synchronized (LOCK) { clearResults(); message = "Not running"; } }
+
+    public static boolean canResetProgress() {
+        synchronized (LOCK) { return !running && !MultiAccount.running() && !today().isEmpty(); }
+    }
+    public static void resetProgress() {
+        synchronized (LOCK) {
+            if (running || MultiAccount.running()) return;
+            String day = today();
+            if (day.isEmpty()) return;
+            progress.reset(AccountProfiles.currentId(), day);
+            clearResults();
+            statusDay = day;
+            message = "Today's record cleared";
+        }
+        Control.saveSettings();
+        Control.event("ez-dailies-session", "Local daily record cleared for today");
+    }
 
     /** The slot-12 command while a native step runs, else null. */
     public static String config() {
@@ -221,8 +234,9 @@ public final class EzDailies {
 
     // Holds LOCK.
     private static void finishStep(Step s, String text, boolean done) {
-        results[s.ordinal()] = text.isEmpty() ? (done ? "Done" : "Skipped") : text;
-        if (done) markDone(s);
+        String day = today();
+        record(s, text.isEmpty() ? (done ? "Done" : "Skipped") : text, day);
+        if (done) progress.mark(AccountProfiles.currentId(), day, s.bit());
         current = -1; started = false; token++; incenseUntil = 0; incenseWalkStarted = false;
         Control.event("ez-dailies-step", s.label + ": " + results[s.ordinal()]);
     }
@@ -242,15 +256,16 @@ public final class EzDailies {
                         if (r != null && (r.startsWith("Stopped") || r.startsWith("Error") || r.toLowerCase(Locale.US).startsWith("batch stopped")))
                             bad.append(bad.length() == 0 ? "" : ", ").append(s.label);
                     }
-                    running = false; message = bad.length() == 0 ? "Done" : "Done; didn't finish: " + bad;
+                    running = false; statusDay = today(); message = bad.length() == 0 ? "Done" : "Done; didn't finish: " + bad;
                     Control.saveSettings(); Control.event("ez-dailies-session", message); return;
                 }
                 queue &= ~(1 << next); current = next; started = false; since = SystemClock.elapsedRealtime();
                 Step s = Step.values()[next];
                 message = s.label + ": starting";
+                String day = today();
                 // A buddy cycle spends the game's daily buddy swaps, so a second run waits for tomorrow too.
-                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && doneToday(s)) { results[next] = "Done earlier today"; current = -1; return; }
-                if ((s == Step.ROUTE || s == Step.INCENSE) && !Control.desiredEnabled()) { results[next] = "Skipped: needs Location spoofing"; current = -1; return; }
+                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && progress.isDone(AccountProfiles.currentId(), day, s.bit())) { record(s, "Done earlier today", day); current = -1; return; }
+                if ((s == Step.ROUTE || s == Step.INCENSE) && !Control.desiredEnabled()) { record(s, "Skipped: needs Location spoofing", day); current = -1; return; }
                 incenseUntil = 0; incenseWalkStarted = false;
             }
             step = Step.values()[current]; begin = !started;
@@ -275,7 +290,7 @@ public final class EzDailies {
             synchronized (LOCK) { if (!current(Step.INCENSE)) return; left = incenseUntil - SystemClock.elapsedRealtime(); incenseWalkStarted = true; chosen = incenseHeading; }
             double bearing = Double.isFinite(chosen) ? chosen : Control.engine.bearing;
             double heading = Double.isFinite(bearing) ? ((Math.round(bearing) % 360) + 360) % 360 : 0;
-            try { OneShotAutomation.startDailiesIncense(heading, left); }
+            try { OneShotAutomation.startDailiesIncense(heading, left, autoBird); }
             catch (IllegalStateException | IllegalArgumentException refused) {
                 synchronized (LOCK) { if (current(Step.INCENSE)) finishStep(Step.INCENSE, "Error: incense on, but the walk did not start: " + refused.getMessage(), false); }
             }
@@ -286,7 +301,7 @@ public final class EzDailies {
         synchronized (LOCK) {
             if (!current(Step.INCENSE)) return;
             if (walking) { message = Step.INCENSE.label + ": " + status; return; }
-            boolean done = status.startsWith("Session complete") || status.startsWith("Galarian bird found");
+            boolean done = status.startsWith("Session complete");
             finishStep(Step.INCENSE, status.startsWith("Session complete") ? "Walked the incense (" + clock(incenseSeconds) + ")" : status, done);
         }
     }

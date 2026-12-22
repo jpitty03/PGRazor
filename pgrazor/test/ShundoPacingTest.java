@@ -5,7 +5,45 @@ public final class ShundoPacingTest {
         if (!condition) throw new AssertionError(what);
     }
 
+    private static void sharing() {
+        check(!SniperSharing.ready(false, true, false), "disabled");
+        check(!SniperSharing.ready(true, false, false), "notice required");
+        check(!SniperSharing.ready(true, true, true), "server pause");
+        check(SniperSharing.ready(true, true, false), "ready");
+        check(SniperSharing.sniperRoute("/v1/sniper/feed") && SniperSharing.sniperRoute("/v1/sniper/encounters"),
+                "both sniper sources");
+        check(!SniperSharing.sniperRoute("/v1/friends/batch") && !SniperSharing.sniperRoute("/v1/sniper/me"),
+                "unrelated 409s have their own policy");
+        check(SniperSharing.retryAfter("3600") == 3_600_000L && SniperSharing.retryAfter("-5") == 0
+                && SniperSharing.retryAfter("bad") == 0 && SniperSharing.retryAfter(null) == 0, "retry header");
+
+        SniperSharing run = new SniperSharing();
+        check(!run.allowed() && run.action(1, 0) == SniperSharing.Action.CHECK, "verify before picking targets");
+        run.accepted();
+        check(run.allowed() && run.action(2, 0) == SniperSharing.Action.CONTINUE, "verified");
+        run.defer(1000, 0, true);
+        check(!run.allowed() && run.action(30_999, 0) == SniperSharing.Action.WAIT, "no cached or alternate targets");
+        check(run.action(31_000, 0) == SniperSharing.Action.CHECK, "retry after 30s");
+        run.defer(31_000, 0, false);
+        check(!run.allowed() && run.waitingForShare(), "offline does not clear refusal");
+        run.defer(61_000, 0, true);
+        check(run.action(181_000, 0) == SniperSharing.Action.STOP, "repeated misses cannot restart grace");
+        run = new SniperSharing();
+        run.defer(1000, 30_000, true);
+        check(run.action(31_000, 601_000) == SniperSharing.Action.WAIT, "wait for Discord link backoff");
+        check(run.action(600_999, 601_000) == SniperSharing.Action.WAIT, "no early poll");
+        check(run.action(601_000, 0) == SniperSharing.Action.CHECK, "registration retry");
+        run.accepted();
+        check(run.allowed() && !run.waitingForShare(), "recovers automatically");
+        run.defer(700_000, 60_000, true);
+        check(run.action(759_999, 0) == SniperSharing.Action.WAIT, "honor server delay");
+        check(run.action(760_000, 4_300_000) == SniperSharing.Action.STOP, "do not poll across an hour limit");
+        check(run.stopReason(760_000, 4_300_000).contains("59 min"), "show remaining server throttle");
+        check(!new SniperSharing().allowed(), "restart needs fresh verification");
+    }
+
     public static void main(String[] args) {
+        sharing();
         walking();
         check(ShundoPacing.waitReason(true,true,true,true,true).isEmpty(), "healthy search is unchanged");
         check(ShundoPacing.waitReason(true,true,true,false,false).contains("game account"), "location working during account handoff must not permit teleport");

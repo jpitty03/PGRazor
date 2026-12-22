@@ -212,8 +212,11 @@ public final class AutomationPanel {
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
         description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
-            + "at 10.5 km/h until it ends. Galarian birds open for you to handle. Walking and Autopilot stop.");
+            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
         body.addView(description);
+        CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
+        birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);
         headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
@@ -228,6 +231,7 @@ public final class AutomationPanel {
         Runnable update = () -> {
             boolean running = OneShotAutomation.incenseRunning() || EzDailies.running();
             SettingsUi.enabled(headingInput, !running);
+            SettingsUi.enabled(birdAuto, !running);
             start.setEnabled(!running); stop.setEnabled(running||OneShotAutomation.idleBlocked());
             status.setText(incenseStatus());
         };
