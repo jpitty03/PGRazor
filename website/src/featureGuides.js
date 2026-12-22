@@ -529,6 +529,7 @@ export const featureGuides = [
       'Start the battle in the game; the enabled assists act on the game’s natural callbacks.',
     ],
     notes: [
+      'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. If berries are enabled, it tries Golden Razz first, then your usual choices. Auto-Raid keeps its own settings.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',

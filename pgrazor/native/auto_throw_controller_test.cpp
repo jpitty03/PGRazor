@@ -10,6 +10,7 @@
 #include "vgp_results.h"
 #include "safari_ball_policy.h"
 #include "auto_throw_values.h"
+#include "smart_catch.h"
 namespace {
 struct Failure {std::string where;};
 void require(bool ok,const char* why){if(!ok)throw Failure{why};}
@@ -25,6 +26,8 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
+bool premium_setting=false, expect_excellent=false;
+int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
 constexpr int64_t kPromiseTimeoutMs=15000,kThrowCadenceMs=1200;
@@ -40,7 +43,7 @@ int64_t clock_ms(){return now;}
 unsigned sample_count=0;
 int sample(PgrRuntimeTransportSample* out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=coherent?1:++sample_count;return 0;}
 int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
-int get_bool(uint32_t slot,int* out){assert(slot==3);*out=foreground;return 0;}
+int get_bool(uint32_t slot,int* out){assert(slot==3||slot==41);*out=slot==41?premium_setting:foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
@@ -60,6 +63,7 @@ template<> int32_t read_field_val<int32_t>(void*,void* field){return *static_cas
 template<class T>T unbox_val(void* p){return *static_cast<T*>(p);}
 void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  const std::string n=method;
+ if(n=="get_PokemonId")return &species;
  if(n=="bvpy")return ownership?&interaction:nullptr;
  if(n=="bvpx")return &state;
  if(n=="get_EncounterId")return &encounter;
@@ -70,9 +74,9 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_EncounterStrategyReady"){boxed.b=ready;return &boxed.b;}
  if(n=="get_IsInPhotoMode"){boxed.b=photo;return &boxed.b;}
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
- if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5;return &boxed.b;}
+ if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5||selected==6;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
- if(n=="GetItemCount"){int id=*static_cast<int*>(args[0]);boxed.i=id==706?golden:id==701?razz:id<=3&&id>best?0:stock;return &boxed.i;}
+ if(n=="GetItemCount"){int id=args&&args[0]?*static_cast<int*>(args[0]):-1;boxed.i=id==706?golden:id==701?razz:id<=3&&id>best?0:stock;return &boxed.i;}
  if(n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
  if(n=="get_ActiveBerry"){boxed.i=active_berry;return &boxed.i;}
  if(n=="set_ActiveBerry"){active_berry=*static_cast<int*>(args[0]);return nullptr;}
@@ -89,7 +93,7 @@ const void* pgrazor_throws_api(uint32_t){return &throws_api;}
 Root submit_auto_throw(Root& s,Root& p,const PgrThrowValue& v){
  assert(s.get()==&state&&p.get()==&pokemon&&v.bullseye==1&&v.missed==0);
  if(expected_ball)assert(v.item==expected_ball&&v.radius==0.1f&&v.spinning==1);
- else assert(v.item==selected&&v.radius==0.5f&&v.spinning==0);
+ else assert(v.item==selected&&v.radius==(expect_excellent?0.1f:0.5f)&&v.spinning==0);
  ++attempts;return Root(&promise);
 }
 int poll_auto_throw(Root& p,uint64_t,Root& value,int& status){assert(p.get()==&promise);++polls;if(poll_rc==PGR_VR_DONE){value=Root(&response);status=result;}return poll_rc;}
@@ -109,6 +113,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
+ premium_setting=expect_excellent=false;species=150;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -165,5 +170,36 @@ int main(){
  assert(!queue_caught_transfer(&response,now));  // already handed off once
  recent_transfer_response.reset();assert(queue_caught_transfer(&response,now));rocket_transfer_response.reset();
  manual_throw=ManualThrowSession{};rocket_transfer_response.reset();recent_transfer_response.reset();assert(roots.empty());
- puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots");
+ // Use the live owner and species path, including Premier and Beast Balls.
+ auto raid=[](){
+    reset();premium_setting=expect_excellent=true;
+    settings="C3|1|1|75|705|0|1|0";selected=5;pokemon_class="RaidMapPokemon";
+ };
+ raid();tick();assert(berry_sent==706);tick();tick();assert(attempts==1);
+ raid();golden=0;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ raid();berry_status=g_berry_no_stock;tick();tick();tick();assert(berry_sent==705);
+ berry_status=g_berry_success;tick();tick();assert(attempts==1);
+ raid();settings="C3|1|1|75|0|0|1|0";tick();assert(!berry_sent&&attempts==1);
+ raid();active_berry=705;tick();assert(attempts==1&&!berry_sent);
+ raid();species=793;selected=6;tick();assert(berry_sent==706);tick();tick();assert(attempts==1);
+ raid();species=151;tick();assert(berry_sent==706);
+ raid();species=25;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ raid();premium_setting=expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ raid();fresh=false;tick();assert(!berry_sent&&!attempts);
+ raid();tick(true);assert(!berry_sent&&!attempts); // Auto-Raid owns the encounter.
+ raid();assert(premium_for_hand_throw(&interaction,&ball,nullptr,5));
+ assert(premium_for_hand_throw(nullptr,nullptr,&state,5));
+ assert(!premium_for_hand_throw(&gui,&ball,nullptr,5));
+ assert(!premium_for_hand_throw(&interaction,&bag,nullptr,5));
+ assert(!premium_for_hand_throw(nullptr,nullptr,&gui,5));
+ assert(!premium_for_hand_throw(nullptr,&ball,nullptr,4));
+ fresh=false;assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));fresh=true;
+ // Exit and open a wild encounter without an intervening controller tick.
+ ++manual_throw_generation;manual_throw=ManualThrowSession{};
+ assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
+ manual_throw.interaction=Root(&interaction);pokemon_class="WildMapPokemon";
+ assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
+ selected=1;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ manual_throw=ManualThrowSession{};assert(roots.empty());
+ puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots, raid premium Golden Razz override, stock/permission/setting fallbacks, berry-effect and normal-encounter pass-through");
 }
