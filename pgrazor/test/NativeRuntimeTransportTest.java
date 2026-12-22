@@ -11,7 +11,7 @@ import java.nio.charset.StandardCharsets;
  */
 public final class NativeRuntimeTransportTest {
     // Wire constants mirror runtime_transport.h / NativeRuntimeTransport.
-    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 29;
+    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, VERSION = 30;
     private static final int OFF_BOOLS = 32, OFF_INTS = 80, OFF_DOUBLES = 120, OFF_PULSES = 136, OFF_STRINGS = 160;
     private static final int EVENT_HEADER = 32;
 
@@ -182,6 +182,10 @@ public final class NativeRuntimeTransportTest {
                    new long[]{bits(20.0), 7, 1, 9007199254740991L}, new String[0]).build();
         t.tick();
         require(Control.timestamp == 9007199254740991L && !t.isStopped());
+        int point = (751 << 16) | 1202;
+        fake.nextEvents = new FrameBuilder().baseSeq(2).event(60, new long[]{bits(37.5),bits(-122.25),7,12345678901L,point}, new String[0]).build();
+        t.tick();
+        require(Control.timestamp == 12345678901L && Control.screenXY == point && !t.isStopped());
 
         // 5. Validation / domain / type rejections all fault closed (stop + constant diagnostic, no secrets).
         requireFault(57, new long[]{bits(20.0), 7, 1, -1}, new String[0]);                 // negative long arg
@@ -189,6 +193,8 @@ public final class NativeRuntimeTransportTest {
         requireFault(57, new long[]{bits(20.0), 1L << 40, 1, 0}, new String[0]);            // int out of range
         requireFault(57, new long[]{bits(Double.POSITIVE_INFINITY), 7, 1, 0}, new String[0]); // nonfinite double
         requireFault(10 /*applyMapTap*/, new long[]{bits(91), bits(0), 1, 0, bits(100)}, new String[0]); // lat > 90
+        requireFault(60, new long[]{bits(0),bits(-181),7,100,point}, new String[0]);
+        requireFault(60, new long[]{bits(0),bits(0),7,-1,point}, new String[0]);
         requireFault(57, new long[]{bits(20.0), 7, 1, 0, 0}, new String[0]);                // wrong scalar arity
 
         // 6. Malformed frames fault: bad magic, negative native status.

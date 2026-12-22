@@ -988,6 +988,12 @@ public final class Control {
     public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=3 ? mode : 0; saveSettings(); event("map-tap-mode",""+mapTapMode); }
     public static boolean mapTapAllowed() { return desiredEnabled && mapTapMode!=0 && mapTapReady() && hostLive(); }
     public static void applyMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt) {
+        dispatchMapTap(latitude,longitude,mode,epoch,sampledAt,0);
+    }
+    public static void applyMapScreenTap(double latitude,double longitude,int epoch,long sampledAt,int screenXY) {
+        dispatchMapTap(latitude,longitude,3,epoch,sampledAt,screenXY);
+    }
+    private static void dispatchMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt,int screenXY) {
         double age=SystemClock.elapsedRealtime()-sampledAt;
         if(!Double.isFinite(age)||age<0||age>750)return;
         if(!Double.isFinite(latitude)||!Double.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
@@ -999,11 +1005,28 @@ public final class Control {
                 if(pad!=null)pad.confirmStopRoute();
                 return; // the accidental tap never becomes a walk or teleport
             }
-            boolean wantsTeleport=mode==2 || (mode==3 && mapTapSequence.doubleTap(latitude,longitude,sampledAt,epoch,android.view.ViewConfiguration.getDoubleTapTimeout()));
-            if(wantsTeleport){if(pad!=null)pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
-            if(mode==1||mode==3)walkTo(latitude,longitude);else return;
-            event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
+            if(mode==1){walkFromTap(latitude,longitude,mode);return;}
+            if(pad==null)return;
+            if(mode==2){pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
+            if(mode!=3||automationPlanning()||gameRoutesRunning()||catchScreenVisible())return;
+            int timeout=android.view.ViewConfiguration.getDoubleTapTimeout();
+            int slop=android.view.ViewConfiguration.get(pad.activity).getScaledDoubleTapSlop();
+            MapTapSequence.Tap tap=new MapTapSequence.Tap(screenXY,(long)sampledAt,epoch,engine.routeGeneration());
+            MapTapSequence.Result result=mapTapSequence.offer(tap,timeout,slop);
+            if(result==MapTapSequence.Result.IGNORE)return;
+            if(result==MapTapSequence.Result.TELEPORT){pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
+            // Let the second tap cancel this walk before it can move the camera.
+            main.postDelayed(() -> {
+                if(!mapTapSequence.consume(tap)||!mapTapAllowed()||mode!=mapTapMode||epoch!=mapTapEpoch||
+                        engine.routeGeneration()!=tap.motion||engine.activeRouteToken()!=0||automationPlanning()||
+                        gameRoutesRunning()||catchScreenVisible()||SystemClock.elapsedRealtime()-received>750)return;
+                walkFromTap(latitude,longitude,mode);
+            },timeout);
         });
+    }
+    private static void walkFromTap(double latitude,double longitude,int mode) {
+        walkTo(latitude,longitude);
+        event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
     }
     public static boolean throwReady() { return quickBallReady() && throwReady; }
     public static void setThrowReady(boolean ready) { throwReady=ready; }

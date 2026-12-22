@@ -66,9 +66,14 @@ public class Application {
 public class Handler {
  // Posted work runs only when a test drains it explicitly.
  public static final java.util.List<Runnable> queue=new java.util.ArrayList<>();
+ public static final java.util.List<Runnable> delayed=new java.util.ArrayList<>();
  public static boolean accept=true;
  public Handler(Looper l){}
  public boolean post(Runnable r){if(accept)queue.add(r);return accept;}
+ public boolean postDelayed(Runnable r,long ms){
+  if(ms!=android.view.ViewConfiguration.getDoubleTapTimeout())throw new AssertionError("Wrong tap timeout");
+  if(accept)delayed.add(r);return accept;
+ }
  public static void drain(){while(!queue.isEmpty())queue.remove(0).run();}
 }''',
     'android/widget/Toast.java': '''package android.widget;
@@ -113,7 +118,11 @@ public class Build {public static class VERSION {public static final int SDK_INT
     'android/content/pm/PackageManager.java': '''package android.content.pm;
 public class PackageManager {public static final int PERMISSION_GRANTED=0;}''',
     'android/view/ViewConfiguration.java': '''package android.view;
-public class ViewConfiguration {public static int getDoubleTapTimeout(){return 300;}}''',
+public class ViewConfiguration {
+ public static ViewConfiguration get(android.content.Context context){return new ViewConfiguration();}
+ public static int getDoubleTapTimeout(){return 300;}
+ public int getScaledDoubleTapSlop(){return 80;}
+}''',
     'android/R.java': '''package android;
 public final class R {public static final class drawable {public static final int stat_notify_sync=0x1080000;}}''',
     'android/app/NotificationChannel.java': '''package android.app;
@@ -151,7 +160,9 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){} public void holdReady(){}}''',
+public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleports++;destination=lat;} public void holdReady(){}
+ public int teleports; public double destination;
+}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
@@ -315,6 +326,7 @@ class ControlJavaTests(unittest.TestCase):
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',
                             ROOT / 'test/VgpControllerTest.java',ROOT / 'test/CooldownTest.java',ROOT / 'test/ControlCooldownTest.java',
                             ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java'])
+            sources.append(ROOT / 'test/ControlMapTapTest.java')
             classes = work / 'classes'
             sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
             json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
@@ -330,6 +342,8 @@ class ControlJavaTests(unittest.TestCase):
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(classes),
                                        *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            taps = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMapTapTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(taps.returncode, 0, taps.stdout + taps.stderr)
             wild = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlWildEventTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(wild.returncode, 0, wild.stdout + wild.stderr)
             mateo = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMateoConfigTest'], capture_output=True, text=True, timeout=15)

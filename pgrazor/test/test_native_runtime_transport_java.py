@@ -20,6 +20,7 @@ def control_shell():
     mailbox = (ROOT / 'src/dev/pgrazor/RuntimeMailbox.java').read_text(encoding='utf-8')
     specs = re.findall(r'^\s*"(\w+):([^":]*):([^":]+)"', mailbox, re.M)
     specs.append(('setShinyTarget', 'boolean,double,double', 'void'))  # native-only action 59
+    specs.append(('applyMapScreenTap', 'double,double,int,long,int', 'void'))
     specs.append(('eventBoxesAllowed', '', 'boolean'))
     specs.append(('gymRepeatEnabled', '', 'boolean'))
     specs.append(('smartCatchConfig', '', 'String'))
@@ -108,6 +109,8 @@ def control_shell():
             body = 'reads++;return badBerry;'  # settable so the fixture can drive a malformed-UTF-16 string
         elif name == 'updateCameraHeadingAt':
             body = 'timestamp=a3;'
+        elif name == 'applyMapScreenTap':
+            body = 'timestamp=a3;screenXY=a4;'
         elif name.startswith('take'):
             body = 'boolean result=pulse;pulse=false;return result;'
         elif not types and expected_result != 'void':
@@ -124,6 +127,7 @@ public final class Control {
  public static void disconnect(){disconnects++;}
  public static int reads,mutations,diagnostics; public static boolean pulse,throwMutation,gymRepeat;
  public static long timestamp;
+ public static int screenXY;
  public static String[] snapshot={"command","18446744073709551615"};
  public static Runnable onMutation; public static String lastDiagnostic="",lastDiagnosticDetail=""; public static String badBerry="";
  public static void reset(){reads=mutations=diagnostics=0;pulse=throwMutation=gymRepeat=false;timestamp=0;onMutation=null;lastDiagnostic="";lastDiagnosticDetail="";badBerry="";snapshot=new String[]{"command","18446744073709551615"};}
