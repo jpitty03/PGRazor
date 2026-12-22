@@ -22,8 +22,12 @@ int decide(const PgrTransferInput *v) {
     if(v->flags&192)return 8;
     const int keep_iv=pgr_transfer_keep_iv_percent(v->keep_iv);
     if(keep_iv<0)return 17;
-    if((v->attack+v->defense+v->stamina)*100>=keep_iv*45)return 9;
-    for(uint32_t bit=0;bit<6;++bit)if(v->protect&v->flags&(1u<<bit))return 10+bit;
+    const int iv_sum=v->attack+v->defense+v->stamina;
+    if(iv_sum*100>=keep_iv*45)return 9;
+    // A shiny below the shiny minimum IV loses only the shiny rule (bit 1); every other rule still applies.
+    uint32_t protect=v->protect;
+    if(iv_sum*100<pgr_transfer_shiny_min_iv(v->keep_iv)*45)protect&=~2u;
+    for(uint32_t bit=0;bit<6;++bit)if(protect&v->flags&(1u<<bit))return 10+bit;
     // Protect bit 7 (128): keep a costumed Pokemon (facts flag bit 8).
     if(v->protect&128){
         if(v->flags&PGR_TF_FLAG_COSTUME)return 20;

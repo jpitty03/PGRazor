@@ -9,6 +9,7 @@
 - **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
+- **Shiny minimum IV** limits **Keep shiny Pokemon** to shinies at or above an IV you choose. Lower ones can be auto-transferred unless another keep rule applies. Set it under Pokémon & Transfer → Always keep. The default 0 keeps every shiny.
 
 ### Improvements & fixes
 

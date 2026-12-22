@@ -28,6 +28,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
+**Unreleased:** **Shiny minimum IV** — In **Pokémon & Transfer → Always keep**, limit **Keep shiny Pokemon** to shinies at or above an IV you choose. Shinies below it can be auto-transferred unless another keep rule applies. The default 0 keeps every shiny.
+
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 
 ## Install

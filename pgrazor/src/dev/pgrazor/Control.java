@@ -155,6 +155,8 @@ public final class Control {
     private static volatile int transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;
     /** Auto transfer keeps every catch at or above this level (1..50); 0 is off. */
     private static volatile int transferKeepLevel;
+    /** "Keep shiny Pokemon" protects only shinies at or above this IV percent (1..100); 0 protects every shiny. */
+    private static volatile int transferShinyMinIv;
     private static volatile String transferStatus="Waiting for transfer support";
     // Custom keep list (canonical, sorted/de-duplicated positive dex IDs) plus the persistent Keep All
     // overlay. Keep All holds every catch regardless of the other rules; the keep list protects the
@@ -605,8 +607,14 @@ public final class Control {
     public static int transferKeepLevel(){return transferKeepLevel;}
     public static boolean validTransferKeepLevel(int level){return level>=0&&level<=50;}
     public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
-    /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
-    public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
+    public static int transferShinyMinIv(){return transferShinyMinIv;}
+    public static boolean validTransferShinyMinIv(int percent){return percent>=0&&percent<=100;}
+    public static void setTransferShinyMinIv(int percent){if(!validTransferShinyMinIv(percent)||percent==transferShinyMinIv)return;invalidateQuickBallOutcome();transferShinyMinIv=percent;saveSettings();event("auto-transfer-shiny-min-iv",percent==0?"off":String.valueOf(percent));}
+    /**
+     * Transport string slot 25, read by every native transfer path: "K1|<percent>", "K2|<percent>|<level>" with a
+     * keep-level, or "K3|<percent>|<level>|<shiny percent>" with a shiny minimum IV.
+     */
+    public static String transferKeepIvConfig(){int level=transferKeepLevel,shiny=transferShinyMinIv;if(shiny>0)return "K3|"+transferKeepIv+"|"+level+"|"+shiny;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
     public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=16383?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
@@ -1675,6 +1683,7 @@ public final class Control {
                 if(p.getProperty("transferProtectSplit")==null&&(transferProtect&4)!=0)transferProtect|=128;
                 try { transferKeepIv=Integer.parseInt(p.getProperty("transferKeepIv",String.valueOf(TRANSFER_KEEP_IV_DEFAULT))); if(!validTransferKeepIv(transferKeepIv))transferKeepIv=TRANSFER_KEEP_IV_DEFAULT; } catch(NumberFormatException e){transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;}
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
+                try { transferShinyMinIv=Integer.parseInt(p.getProperty("transferShinyMinIv","0")); if(!validTransferShinyMinIv(transferShinyMinIv))transferShinyMinIv=0; } catch(NumberFormatException e){transferShinyMinIv=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
                 if(!transferOverlayEnabled)transferKeepAll=false; // no button, no hidden Keep all
@@ -1837,7 +1846,7 @@ public final class Control {
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
-        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));
+        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));p.setProperty("transferShinyMinIv",String.valueOf(transferShinyMinIv));
         p.setProperty("transferKeepAll",String.valueOf(transferKeepAll)); p.setProperty("transferOverlay",String.valueOf(transferOverlayEnabled)); p.setProperty("transferKeepSpecies",transferKeepSpecies);
         p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));

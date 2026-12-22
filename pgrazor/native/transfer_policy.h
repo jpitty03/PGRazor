@@ -7,6 +7,7 @@ struct PgrTransferInput {
     // keep_iv: 0 keeps the original 90% cutoff (callers that predate the setting); otherwise
     // PGR_TRANSFER_KEEP_IV_SET | percent (0..100) keeps every Pokemon at or above that IV percent.
     // Bits 16..21 carry the keep-level setting (0 off, 1..50), which pgr_level_keep checks after decide.
+    // Bits 22..28 carry the shiny minimum IV percent (0..100): the shiny rule keeps only shinies at or above it.
     uint32_t protect, known, flags, keep_all, keep_count, keep_iv;
     const int32_t *keep_ids;
 };
@@ -29,29 +30,41 @@ inline int pgr_transfer_number(const char *s, uint32_t from, uint32_t to, int ma
     return value <= max ? value : -1;
 }
 // Transport string slot 25 -> keep_iv: "K1|<percent>" (percent 0..100), or "K2|<percent>|<level>" with a
-// keep-level of 0..50 as well. Anything else returns 0, which the policy reads as the original 90% cutoff.
+// keep-level of 0..50 as well, or "K3|<percent>|<level>|<shiny percent>" with a shiny minimum IV of 0..100 too.
+// Anything else returns 0, which the policy reads as the original 90% cutoff with every shiny kept.
 inline uint32_t pgr_transfer_keep_iv_parse(const char *s, uint32_t n) {
-    if (!s || n < 4 || n > 9 || s[0] != 'K' || s[2] != '|') return 0;
+    if (!s || n < 4 || n > 13 || s[0] != 'K' || s[2] != '|') return 0;
     if (s[1] == '1') {
         const int percent = pgr_transfer_number(s, 3, n, 100);
         return percent < 0 ? 0 : PGR_TRANSFER_KEEP_IV_SET | uint32_t(percent);
     }
-    if (s[1] != '2') return 0;
+    if (s[1] != '2' && s[1] != '3') return 0;
     uint32_t bar = 3;
     while (bar < n && s[bar] != '|') ++bar;
     const int percent = pgr_transfer_number(s, 3, bar, 100);
-    const int level = bar < n ? pgr_transfer_number(s, bar + 1, n, 50) : -1;
-    if (percent < 0 || level < 0) return 0;
-    return PGR_TRANSFER_KEEP_IV_SET | uint32_t(percent) | (uint32_t(level) << 16);
+    uint32_t end = n;
+    int shiny = 0;
+    if (s[1] == '3') {
+        end = bar + 1;
+        while (end < n && s[end] != '|') ++end;
+        shiny = end < n ? pgr_transfer_number(s, end + 1, n, 100) : -1;
+    }
+    const int level = bar < n ? pgr_transfer_number(s, bar + 1, end, 50) : -1;
+    if (percent < 0 || level < 0 || shiny < 0) return 0;
+    return PGR_TRANSFER_KEEP_IV_SET | uint32_t(percent) | (uint32_t(level) << 16) | (uint32_t(shiny) << 22);
 }
 // The percent a keep_iv value stands for, or -1 when it is malformed.
 inline int pgr_transfer_keep_iv_percent(uint32_t keep_iv) {
     if (keep_iv == 0) return int(PGR_TRANSFER_KEEP_IV_DEFAULT);
-    if ((keep_iv & ~0x3f01ffu) || !(keep_iv & PGR_TRANSFER_KEEP_IV_SET) || (keep_iv & 0xffu) > 100 ||
-        ((keep_iv >> 16) & 0x3fu) > 50) return -1;
+    if ((keep_iv & ~0x1fff01ffu) || !(keep_iv & PGR_TRANSFER_KEEP_IV_SET) || (keep_iv & 0xffu) > 100 ||
+        ((keep_iv >> 16) & 0x3fu) > 50 || ((keep_iv >> 22) & 0x7fu) > 100) return -1;
     return int(keep_iv & 0xffu);
 }
 // The keep-level a keep_iv value carries: 1..50 keeps every Pokemon at or above that level; 0 is off.
 inline int pgr_transfer_keep_level(uint32_t keep_iv) {
     return pgr_transfer_keep_iv_percent(keep_iv) < 0 ? 0 : int((keep_iv >> 16) & 0x3fu);
+}
+// The IV percent a shiny needs for the shiny rule to keep it; 0 keeps every shiny.
+inline int pgr_transfer_shiny_min_iv(uint32_t keep_iv) {
+    return pgr_transfer_keep_iv_percent(keep_iv) < 0 ? 0 : int((keep_iv >> 22) & 0x7fu);
 }

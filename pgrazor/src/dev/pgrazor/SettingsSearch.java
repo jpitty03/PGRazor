@@ -261,7 +261,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
         put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
-        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon.");
+        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon at or above the shiny minimum IV.");
+        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV, 0 to 100. 0 keeps every shiny.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
         put(DESCRIPTIONS, "Keep background Pokemon", "Never auto-transfer Pokémon with a special background.");
         put(DESCRIPTIONS, "Keep XXS", "Never auto-transfer XXS Pokémon.");
@@ -288,6 +289,7 @@ final class SettingsSearch {
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");
         put(SYNONYMS, "Keep IV at or above", "iv cutoff threshold percent transfer keep minimum slider");
+        put(SYNONYMS, "Shiny minimum IV", "shiny iv cutoff threshold percent transfer keep");
         put(SYNONYMS, "Custom keep list", "keep species list transfer");
         put(SYNONYMS, "Keep Great League PvP IVs", "pvp rank great league");
         put(SYNONYMS, "Keep Ultra League PvP IVs", "pvp rank ultra league");
