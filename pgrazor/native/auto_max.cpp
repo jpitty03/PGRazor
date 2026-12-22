@@ -230,6 +230,7 @@ struct Session {
  int station_attempts=0;std::vector<uint64_t> station_tried;  // Pokémon ids already offered this battle
  bool collecting=false;  // the target is a Power Spot visited only to collect its Max Particles
  bool mp_done=false;     // the daily Max Particle limit or the MP capacity was reached this session
+ MpTotals mp_seen;bool mp_known=false;  // the totals the last Power Spot screen showed
  int mp_visits=0;int64_t mp_idle_ms=0;  // a collect-only session: Power Spots visited, and since when none is left
  std::string last_mp_seen;
  bool resolve_described=false;
@@ -409,7 +410,9 @@ bool vgp_mp_totals(MpTotals *out);
 // A collect-only session ends here: today's limit or the capacity is reached, or no Power Spot is left.
 // "stopped" when it could not collect anything, so the caller does not count it as done.
 bool collect_only_over(bool idle,int64_t now){
- MpTotals t;const bool known=vgp_mp_totals(&t);
+ // The service cannot always be read from the map; the last Power Spot screen is as good.
+ MpTotals t;bool known=vgp_mp_totals(&t);
+ if(!known&&session.mp_known){t=session.mp_seen;known=true;}
  if(known&&!t.room()){finish("done",(t.daily_done()?"Today's limit reached (":"Max Particles full (")+std::to_string(t.total)+" of "+std::to_string(t.capacity)+")");return true;}
  if(session.mp_done){finish("done","No room for more Max Particles");return true;}
  if(!idle){session.mp_idle_ms=0;return false;}
@@ -563,7 +566,7 @@ void step_station(const Permission &p,int64_t now){
   if(now-session.stage_ms<kCollectSettleMs)return;
   mp_quarantine[session.target.station_id]=now+kMpVisitSkipMs;++session.mp_visits;
   try{
-   const MpTotals t=mp_totals(gui.get());
+   const MpTotals t=mp_totals(gui.get());session.mp_seen=t;session.mp_known=true;
    diag("max-particles","collected; "+t.text());
    if(t.daily_done()||t.full()){
     session.mp_done=true;status("collecting",t.daily_done()?"Daily Max Particle limit reached":"Max Particles full");
