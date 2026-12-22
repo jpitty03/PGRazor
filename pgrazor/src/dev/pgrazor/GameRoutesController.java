@@ -117,7 +117,21 @@ final class GameRoutesController {
     void setReady(boolean value) { synchronized(lock) { ready=value; if(!value) { halt("Waiting for Route support."); snapshotReceived=false; } } }
     boolean ready() { return ready; }
     boolean running() { synchronized (lock) { return running; } }
+    /** The step alone, for the log; it does not change while a walk goes on. */
     String status() { synchronized (lock) { return status; } }
+    /** For the screen: during a walk also the distance and time that are left. */
+    String liveStatus() {
+        synchronized (lock) {
+            if (!running || (phase != Phase.WALK_TO_START && phase != Phase.TRAVERSE) || engine.speedKmh <= 0) return status;
+            MotionEngine.RouteProgress p = engine.routeProgress();
+            if (!p.active || engine.activeRouteToken() != ownedToken) return status;
+            RouteInfo info = routeById(selectedId);
+            long minutes = Math.max(1, Math.round(p.remainingMeters / 1000 / engine.speedKmh * 60));
+            // The numbers come first: the card on the map cuts long lines.
+            return RouteStart.distance(p.remainingMeters) + " (about " + minutes + " min) " + (phase == Phase.TRAVERSE ? "to the end of " : "to the start of ")
+                + (info == null ? "the Route" : label(info));
+        }
+    }
     String lastReward() { synchronized(lock) { return lastReward; } }
     String takeRewardNotice() { synchronized(lock) { String value=pendingReward; pendingReward=""; return value; } }
     String snapshot() { synchronized (lock) { return rawSnapshot; } }

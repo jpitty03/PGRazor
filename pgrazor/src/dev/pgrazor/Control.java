@@ -99,7 +99,7 @@ public final class Control {
     public static void setGameRoutesPlanning(boolean open) { gameRoutesPlanning=open; gameRoutes.setPlanning(open); }
     public static boolean gameRoutesReady() { return gameRoutes.ready(); }
     public static boolean gameRoutesRunning() { return gameRoutes.running(); }
-    public static String gameRoutesStatus() { return gameRoutes.ready()?gameRoutes.status():gameRoutesReadiness; }
+    public static String gameRoutesStatus() { return gameRoutes.ready()?gameRoutes.liveStatus():gameRoutesReadiness; }
     public static String gameRoutesSnapshot() { return gameRoutes.snapshot(); }
     public static String gameRoutesLastReward() { return gameRoutes.lastReward(); }
     public static String takeGameRoutesRewardNotice() { return gameRoutes.takeRewardNotice(); }
