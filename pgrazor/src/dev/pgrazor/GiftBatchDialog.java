@@ -29,7 +29,7 @@ public final class GiftBatchDialog {
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         TextView description = new TextView(ui);
-        description.setText("Sends your gifts to friends, then opens the ones you've received. Daily limits still apply.");
+        description.setText("Sends one gift to each friend while you have gifts, then opens the ones you've received. Friends who did not open your last gift are skipped. Daily limits still apply.");
         body.addView(description);
 
         CheckBox fullBag = new CheckBox(ui);

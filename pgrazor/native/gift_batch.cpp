@@ -129,6 +129,7 @@ struct Session {
  std::vector<Check> checks;size_t next_check=0;  // answered in friend order; next_check: next friend to ask about
  uint64_t invalid_since=0;            // since when the command snapshot has been unreadable
  unsigned timeouts=0;                 // requests in a row that got no answer; two stop the batch
+ unsigned no_gift=0;                  // friends left when the bag had no more gifts to send
  unsigned unopened=0,unopened_noted=0;uint64_t skip_note=0;  // friends skipped for an unopened gift: one running count
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
 };
@@ -143,6 +144,11 @@ void event(const char *phase,const std::string &message){
 }
 void finish(const char *phase,const std::string &message){
  std::string text=message;
+ // The last line stays on screen, so it says who got nothing. GiftBatchSettings.outOfGifts() reads "No gifts left".
+ if(!strcmp(phase,"done")){
+  if(session.no_gift)text+=". No gifts left for "+std::to_string(session.no_gift)+(session.no_gift==1?" friend":" friends");
+  if(session.unopened)text+=". "+std::to_string(session.unopened)+(session.unopened==1?" friend has":" friends have")+" not opened your last gift";
+ }
  for(size_t i=0;i<session.regions.size();i++)text+=(i?", ":"; Vivillon: ")+session.regions[i].first+" "+session.regions[i].second;
  event(phase,text);finished_token=session.command.token;
  if(session.enumerator){try{virtual_call(session.enumerator,h(H_INC_M_DISPOSE));}catch(...){}}
@@ -365,7 +371,8 @@ void send_step(){
   if(session.sendable.size()>before)event("running","Found "+std::to_string(session.sendable.size()-before)+" more gifts to send");
  }
  if(session.gift_cursor>=session.sendable.size()){
-  if(session.next_check<session.recipients.size()||!session.checks.empty())event("running","Out of gifts; "+std::to_string(session.recipients.size()-session.next_check+session.checks.size())+" friends not checked");
+  session.no_gift=unsigned(session.recipients.size()-session.next_check+session.checks.size());
+  if(session.no_gift)event("running","Out of gifts; "+std::to_string(session.no_gift)+" friends not checked");
   to_open();return;
  }
  while(!session.checks.empty()&&session.checks.front().state){

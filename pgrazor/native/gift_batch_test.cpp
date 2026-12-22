@@ -115,6 +115,10 @@ int main(){
  fixture(SEND_CHECK);checks(1);result_code=4;poll_checks();send_step();
  assert(session.skipped==1&&session.unopened==0&&events[0].find("Skipped Ash: ErrorGiftDoesNotExist")!=std::string::npos);clean();
  fixture(SEND_CHECK);checks(1);poll_checks();assert(session.checks[0].state==1);clean();
+ // The last line keeps the reason why friends got no gift; a stop or an error does not get it.
+ fixture(OPEN);session.promise.reset();session.no_gift=180;session.unopened=1;finish("done","Gift batch complete");
+ assert(events.back().find("Gift batch complete. No gifts left for 180 friends. 1 friend has not opened your last gift")!=std::string::npos);clean();
+ fixture(OPEN);session.promise.reset();session.no_gift=2;finish("stopped","Batch stopped");assert(events.back().find("No gifts left")==std::string::npos);clean();
  // A check without an answer skips that friend; two in a row end the batch.
  fixture(SEND_CHECK);checks(1);poll_code=PGR_VR_PENDING;poll_checks();assert(session.checks[0].state==0&&session.checks[0].promise);
  session.checks[0].since=clock_ms()-20001;poll_checks();assert(session.checks[0].state==3);

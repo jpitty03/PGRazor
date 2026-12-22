@@ -88,6 +88,11 @@ public final class GiftBatchSettings {
         }
     }
 
+    /** The last pass ended before every friend was asked, because the bag had no more gifts to send. */
+    static boolean outOfGifts() { synchronized (LOCK) { return "done".equals(phase) && message.contains("No gifts left"); } }
+    /** "Sent 3, opened 5" for the dailies' result line. */
+    static String counts() { synchronized (LOCK) { return "Sent " + sent + ", opened " + opened; } }
+
     /**
      * Polled by the transport daemon. Returns {@code null} when there is no pending or active command,
      * otherwise {@code G1|token|enabled(1/0)|fullBag(1/0)|pinPostcards(1/0)}. The enabled flag is 1 while running and 0

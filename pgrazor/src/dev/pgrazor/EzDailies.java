@@ -387,7 +387,9 @@ public final class EzDailies {
                 return;
             }
             // A stopped pass isn't done: it must not count as today's gifts, so the next run tries again.
-            finishStep(Step.GIFTS, line, !low.contains("error") && !interrupted);
+            // The same goes for a pass that ran out of gifts: with new gifts from PokéStops the next run sends the rest.
+            boolean good = !low.contains("error") && !interrupted;
+            finishStep(Step.GIFTS, good ? line + ". " + GiftBatchSettings.counts() : line, good && !GiftBatchSettings.outOfGifts());
         }
     }
 
