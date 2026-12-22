@@ -250,7 +250,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Auto Rocket", "Finds Team Rocket stops, battles and catches the shadow.");
         put(DESCRIPTIONS, "Auto Max", "Goes to Power Spots and clears Max Battles.");
         put(DESCRIPTIONS, "Auto Gym", "Battles gyms in an area, then leaves a defender.");
-        put(DESCRIPTIONS, "EZ Button Dailies", "Spin, catch and gift in one go, to keep your streaks.");
+        put(DESCRIPTIONS, "EZ Button Dailies", "Shop box, gifts, buddy hearts, Mega, raid pass and other dailies in one go.");
         put(DESCRIPTIONS, "Trade", "Trades tagged Pokémon between your accounts.");
         put(DESCRIPTIONS, "PokéStop Tour", "Walks a list of PokéStops to stamp or spin them.");
         put(DESCRIPTIONS, "Auto quick attack", "Taps the fast attack for you.");

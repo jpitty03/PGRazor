@@ -53,6 +53,7 @@ public final class EzDailiesDialog {
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
+            box.setOnCheckedChangeListener((v, on) -> EzDailies.setSteps(on ? EzDailies.steps() | step.bit() : EzDailies.steps() & ~step.bit()));
             TextView line = new TextView(ui); line.setTextSize(12); line.setPadding(Theme.dp(ui, 52), 0, Theme.dp(ui, 60), Theme.dp(ui, 8));
             body.addView(line); lines[step.ordinal()] = line;
             if (step == EzDailies.Step.BUDDY) {

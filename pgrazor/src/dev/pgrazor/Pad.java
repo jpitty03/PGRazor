@@ -400,7 +400,7 @@ public final class Pad {
         right.add(new HudRail.Item("Shiny Sniper","sparkle",Hue.CATCH,()->ShundoSniper.toggle(activity),()->new HudRail.Menu("Shiny Sniper",SniperAccess.signedIn(activity)?"Jumps to shinies and hundos from live feeds. Tap the button to start or stop.":"Locked. Sign in with Discord first; it is for members of the PGRazor Discord.","sparkle")
             .action("sliders","Shiny Sniper settings",ShundoSniper.active()?ShundoSniper.statusText():"Feeds, filters and pacing.",()->ShundoSniper.show(activity)))
             .locked(()->!SniperAccess.signedIn(activity)).running(ShundoSniper::active).state(()->!SniperAccess.signedIn(activity)?"locked, needs a Discord sign-in":ShundoSniper.active()?ShundoSniper.statusText():""));
-        right.add(autoMode("EZ dailies","check",Hue.AUTO,"Spin, catch and gift to keep your streaks.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
+        right.add(autoMode("EZ dailies","check",Hue.AUTO,"Runs your dailies one after another.",EzDailies::running,EzDailies::status,EzDailies::stop,()->EzDailiesDialog.show(activity)));
 
         // The user chooses which buttons show and their order.
         java.util.List<HudRail.Item> all=new java.util.ArrayList<>(left);all.addAll(right);
@@ -428,6 +428,7 @@ public final class Pad {
         return new HudRail.Item(label,icon,hue,()->{if(running.get())stop.run();else setup.run();},()->{
             HudRail.Menu m=new HudRail.Menu(label,desc,icon);
             if(running.get())m.action("stop","Stop",status.get(),stop);
+            if(label.equals("EZ dailies"))m.action("calendar","Daily plan",DayPlanner.running()?DayPlanner.status():"Dailies, gifts, raids and more, one after another.",()->DayPlanDialog.show(activity));
             return m.action("sliders",running.get()?"Settings":"Set up and start","Choose what it does.",setup);
         }).running(running).progress(status).state(()->running.get()?status.get():"");
     }

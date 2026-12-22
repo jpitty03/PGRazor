@@ -24,6 +24,7 @@
 
 ### Improvements & fixes
 
+- **EZ Button Dailies** keeps your choice of dailies as soon as you change it. Before, it was kept only when you pressed **Start**.
 - **Start** and **Stop** stay at the top of automation dialogs while you scroll.
 - The Android **Back** key closes the open PGRazor panel before it reaches the game.
 - Numbers have **−** and **+** buttons. Hold to go faster, or tap the number to type it.

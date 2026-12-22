@@ -63,6 +63,11 @@ public final class EzDailies {
     private static final String[] results = new String[Step.values().length];
 
     public static int steps() { synchronized (LOCK) { return steps; } }
+    /** Keeps the dialog's choice as soon as it changes, for the next run and the daily plan. Ignored during a run. */
+    static void setSteps(int mask) {
+        synchronized (LOCK) { if (running || steps == (mask & ALL)) return; steps = mask & ALL; }
+        Control.saveSettings();
+    }
     /** The chosen steps that are not done yet today. */
     static int leftToday() { synchronized (LOCK) { return steps & ~progress.mask(AccountProfiles.currentId(), today()); } }
     /** Buddy hearts also swaps through each Pokémon with {@link #buddyTag()}, up to 20 swaps. */
