@@ -53,6 +53,14 @@ extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_f
   g_research_case.store(case_field, std::memory_order_relaxed);
   g_research_origin.store(origin_field, std::memory_order_release);
 }
+static std::atomic<int32_t> g_max_battle_value{0};
+static std::atomic<void *> g_max_battle_case{nullptr};
+static std::atomic<void *> g_max_battle_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_max_battle(void *origin_field, void *case_field, int32_t max_battle_value) {
+  g_max_battle_value.store(max_battle_value, std::memory_order_relaxed);
+  g_max_battle_case.store(case_field, std::memory_order_relaxed);
+  g_max_battle_origin.store(origin_field, std::memory_order_release);
+}
 static std::atomic<void *> g_form_field{nullptr};
 extern "C" void pgr_transfer_facts_set_form_costume(void *form_field) {
   g_form_field.store(form_field, std::memory_order_release);
@@ -322,6 +330,12 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       void *origin = field_ptr(pk, research_origin);
       research = origin && field_i32(origin, g_research_case.load(std::memory_order_relaxed)) == g_research_value.load(std::memory_order_relaxed);
     }
+    void *max_battle_origin = g_max_battle_origin.load(std::memory_order_acquire);
+    bool max_battle = false;
+    if (max_battle_origin) {
+      void *origin = field_ptr(pk, max_battle_origin);
+      max_battle = origin && field_i32(origin, g_max_battle_case.load(std::memory_order_relaxed)) == g_max_battle_value.load(std::memory_order_relaxed);
+    }
 
     void *display = gc_get(display_root);
     int32_t costume = field_i32(display, g_cfg.f_costume);
@@ -394,6 +408,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (raid_origin) flags |= PGR_TF_FLAG_RAID_KNOWN;
     if (research) flags |= PGR_TF_FLAG_RESEARCH;
     if (research_origin) flags |= PGR_TF_FLAG_RESEARCH_KNOWN;
+    if (max_battle) flags |= PGR_TF_FLAG_MAX_BATTLE;
+    if (max_battle_origin) flags |= PGR_TF_FLAG_MAX_BATTLE_KNOWN;
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

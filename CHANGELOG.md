@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Keep Max Battle Pokémon** (Pokémon & Transfer > Always keep): Auto-transfer skips Pokémon caught in Max Battles. Off by default.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
