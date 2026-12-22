@@ -29,7 +29,9 @@ class PlacesTests(PreviewCase):
                 self.assertTrue(self.app.find('Go to coordinates'))
 
     def test_teleport_asks_first(self):
-        self.app.launch('teleport'); self.app.wait('Go to coordinates'); self.app.type('40.7, -74.0'); self.hide_keyboard()
+        self.app.launch('teleport'); self.app.wait('Go to coordinates')
+        # The app puts coordinates of the clipboard in the field, and an emulator can share the clipboard of the computer.
+        self.app.type('0'); self.app.shell('input keyevent ' + 'KEYCODE_DEL ' * 40); self.app.type('40.7, -74.0'); self.hide_keyboard()
         self.app.tap('Teleport'); self.app.wait(re.compile('^Destination: 40.700000, -74.000000'))
         self.app.tap('Cancel'); self.app.wait_gone(re.compile('^Destination'))
 
