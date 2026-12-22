@@ -26,6 +26,8 @@ public final class FeatureUiTest {
         check(p.text.equals("Walking to a raid") && p.count.equals("3 / 10") && Math.abs(p.fraction - 0.3f) < 0.001f, "count at the end");
         p = TaskProgress.of("Raid 2 of 5: waiting");
         check(p.count.equals("2 / 5") && p.text.equals("Raid 2 of 5: waiting"), "count inside the words");
+        check(Math.abs(p.fraction - 0.2f) < 0.001f && TaskProgress.of("Battle 1 of 2: Battling Spark").fraction == 0, "the one that runs now is not done");
+        check(TaskProgress.of("Tour · 2 of 4 visited").fraction == 0.5f, "a count of finished ones");
         for (String none : new String[]{null, "", "Running", "9/3", "1/0", "99999999999/3"})
             check(TaskProgress.of(none).fraction == -1 && TaskProgress.of(none).count.isEmpty(), "no progress in " + none);
         // Rails mounted to R: 6 buttons of 44 with gaps of 8, on a 400 wide window.
