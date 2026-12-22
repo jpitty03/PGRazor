@@ -40,7 +40,7 @@ public final class AutoGym {
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
     public static String status(){synchronized(LOCK){
         if(session==null)return message;
-        return message+" · "+defeated+(session.maxGyms>0?"/"+session.maxGyms:"")+" won"+(session.deploy?" · "+deployed+" placed":"");
+        return Control.engine.liveDistance(message,route)+" · "+defeated+(session.maxGyms>0?"/"+session.maxGyms:"")+" won"+(session.deploy?" · "+deployed+" placed":"");
     }}
     public static void start(AutoGymPreferences value){start(value,true);}
     static void validateStart(AutoGymPreferences value){

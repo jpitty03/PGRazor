@@ -104,6 +104,12 @@ public final class MotionEngine {
             this.total=total; this.visited=visited; this.active=active; this.remainingMeters=remainingMeters;
         }
     }
+    /** {@code text} with its "(288 m)" set to what is left of the walk {@code token}; unchanged when that walk isn't active. */
+    public synchronized String liveDistance(String text, long token) {
+        if (token == 0 || activeRouteToken() != token) return text;
+        RouteProgress p = routeProgress();
+        return p.active ? text.replaceFirst("\\(\\d+ m\\)", "(" + Math.round(p.remainingMeters) + " m)") : text;
+    }
     public synchronized RouteProgress routeProgress() {
         // Only the current leg changes each tick; GPX routes can have thousands of points.
         double remaining=0;

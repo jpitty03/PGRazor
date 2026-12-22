@@ -162,6 +162,17 @@ public class MotionTest {
         check(!guard.stopRoute(token)&&guard.walking,"Stale dialog cannot stop a replacement route");
         check(guard.stopRoute(guard.activeRouteToken())&&!guard.walking,"Confirmation stops current route");
 
+        MotionEngine live=new MotionEngine();live.position(0,0);live.speed(36);live.enabled=true;
+        String said="Walking to a Bug grunt (999 m)";
+        check(live.liveDistance(said,0).equals(said),"No walk leaves the distance text alone");
+        live.walkRoute(new double[][]{{.001,0}});long walk=live.activeRouteToken();
+        check(live.liveDistance(said,walk).equals("Walking to a Bug grunt (111 m)"),"Distance text shows what is left: "+live.liveDistance(said,walk));
+        live.step(1);String later=live.liveDistance(said,walk);
+        check(!later.equals("Walking to a Bug grunt (111 m)")&&!later.equals(said),"Distance text counts down: "+later);
+        check(live.liveDistance("Battling",walk).equals("Battling"),"Text without a distance is unchanged");
+        live.walkRoute(new double[][]{{.002,0}});
+        check(live.liveDistance(said,walk).equals(said),"Another walk's distance is not shown");
+
         MotionEngine imported=new MotionEngine();imported.position(0,0);
         double[][] longRoute=new double[300][2];
         for(int i=0;i<longRoute.length;i++) {longRoute[i][0]=1;longRoute[i][1]=i/1000.0;}

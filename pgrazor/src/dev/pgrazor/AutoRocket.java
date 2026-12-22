@@ -33,7 +33,7 @@ public final class AutoRocket {
     public static boolean running(){synchronized(LOCK){return running||stopping;}}
     /** VGP+ stays off for a teleporting session; a walking one lets the native controller run it between stops. */
     public static boolean pausesVgp(){synchronized(LOCK){return (running||stopping)&&(session==null||!session.walk);}}
-    public static String status(){synchronized(LOCK){return message+(session==null?"":" · "+completed+"/"+session.maxBattles+" battles");}}
+    public static String status(){synchronized(LOCK){return Control.engine.liveDistance(message,route)+(session==null?"":" · "+completed+"/"+session.maxBattles+" battles");}}
     public static void start(AutoRocketPreferences value){start(value,true);}
     /** save=false: a multi-account run uses its own settings without writing them into this account's. */
     static void start(AutoRocketPreferences value,boolean save){
