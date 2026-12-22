@@ -107,6 +107,9 @@ public final class SessionStatsHistory {
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
     }
+    /** The newest counters by index, or null with no reading yet. */
+    synchronized double[] latest() { return latest == null ? null : java.util.Arrays.copyOf(latest, DUST_SPENT + 1); }
+    synchronized long latestAt() { return latestAt; }
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {
         StringBuilder out = new StringBuilder();

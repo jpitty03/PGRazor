@@ -23,6 +23,7 @@ final class RunningTasks {
 
     /** Running tasks, most specific first. Results that stay on screen for a moment are included. */
     static List<Task> current(Activity activity) {
+        if (preview != null) return new ArrayList<>(preview);
         List<Task> out = new ArrayList<>();
         boolean shared = MultiAccount.overlayVisible();
         if (shared) {
@@ -53,9 +54,57 @@ final class RunningTasks {
     }
     private static Task autopilot() { return new Task("Autopilot", "spin", Hue.EXPLORE, Control.vgpStatus(), () -> Control.setVgpEnabled(false)); }
 
+    /** Tasks that only the preview app shows, for its end-to-end tests ({@link PreviewGame}). */
+    static volatile List<Task> preview;
+
+    /** The name without what changes during a run: an all-accounts run counts its accounts in its name. */
+    static String steadyName(String name) {
+        if (MultiAccount.overlayVisible()) for (MultiAccount.Kind kind : MultiAccount.Kind.values())
+            if (name.equals(kind.label) || name.startsWith(kind.label + " ")) return kind.label + ", all accounts";
+        return name;
+    }
+    /** What a task says after it ended, by its name here; empty when it says nothing then. */
+    static String result(String name) {
+        if (preview != null) return PreviewGame.result();
+        String last;
+        switch (name) {
+            case "EZ dailies": last = EzDailies.status(); break;
+            case "Auto-Raid": last = AutoRaid.status(); break;
+            case "Auto Rocket": last = AutoRocket.status(); break;
+            case "Auto Max": last = AutoMax.status(); break;
+            case "Auto Gym": last = AutoGym.status(); break;
+            case "PokéStop Tour": last = StampRally.status(); break;
+            case "Trade": last = Trade.status(); break;
+            case "Gym feeding": last = OneShotAutomation.remoteFeedStatus(); break;
+            case "Gifts": last = GiftBatchSettings.status(); break;
+            case "Friends": last = Friends.status(); break;
+            case "Autopilot": last = Control.vgpStatus(); break;
+            default: last = name.endsWith(", all accounts") ? MultiAccount.status() : "";
+        }
+        return FriendlyStatus.of(last);
+    }
+    /** An icon for a finished run. */
+    static String icon(String name) {
+        switch (name) {
+            case "EZ dailies": return "check";
+            case "Auto-Raid": return "raid";
+            case "Auto Rocket": return "flag";
+            case "Auto Max": return "max";
+            case "Auto Gym": return "shield";
+            case "PokéStop Tour": return "route";
+            case "Gym feeding": return "berry";
+            case "Incense walk": return "walk";
+            case "Autopilot": return "spin";
+            case "Shiny Sniper": return "sparkle";
+            case "Gifts": return "gift";
+            default: return "users";
+        }
+    }
+
     /** {@link #current} plus the jobs that have their own card on the map, for the dock. */
     static List<Task> all(Activity activity) {
         List<Task> out = current(activity);
+        if (preview != null) return out;
         if (ShundoSniper.active()) out.add(new Task("Shiny Sniper", "sparkle", Hue.CATCH, ShundoSniper.statusText(), () -> ShundoSniper.toggle(activity)));
         if (Control.vgpEnabled() && !Control.vgpStatusOverlay()) out.add(autopilot());
         if (GiftBatchSettings.running()) out.add(new Task("Gifts", "gift", Hue.SOCIAL, GiftBatchSettings.status(), GiftBatchSettings::stop));

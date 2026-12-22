@@ -617,8 +617,11 @@ public final class Pad {
     private boolean panelOpen(){
         return !closed&&(settings.isVisible()||quickMenu!=null&&quickMenu.isShowing()||downRail!=null&&downRail.menuShowing()||sideRail!=null&&sideRail.menuShowing());
     }
+    /** The last touch anywhere on the screen, for {@link TaskHistory}. */
+    private long touchedAt;
     private void refresh() {
         if(!closed)GymItineraryDialog.checkReminder(activity);
+        TaskHistory.tick(activity,touchedAt);
         refreshJoystickVisibility();
         if(!RailSettings.menuHide()||!Control.mapCovered()){coveredSince=0;railsPeek=false;}
         else if(coveredSince==0)coveredSince=SystemClock.elapsedRealtime();
@@ -817,7 +820,7 @@ public final class Pad {
         @Override public boolean dispatchTouchEvent(MotionEvent e){
             int action=e.getActionMasked();
             // Map catch's tap and hold measures from here: this view sees each touch before the game does.
-            if(action==MotionEvent.ACTION_DOWN)NativeCore.noteTouchDown(e.getEventTime());
+            if(action==MotionEvent.ACTION_DOWN){touchedAt=SystemClock.elapsedRealtime();NativeCore.noteTouchDown(e.getEventTime());}
             if(!overlaysHidden||(action!=MotionEvent.ACTION_DOWN&&action!=MotionEvent.ACTION_POINTER_DOWN))return false;
             if(e.getPointerCount()>=3){unhide();return false;}
             int index=e.getActionIndex();

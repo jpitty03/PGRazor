@@ -1057,6 +1057,10 @@ final class SettingsPanel {
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         launch(tasks, "Rename Pokémon", () -> RenameDialog.show(activity));
+        LinearLayout reports = group(page, "Reports");
+        launch(reports, "Task history", () -> TaskHistoryDialog.show(activity));
+        taskAlerts = switchRow(reports, "Alert when a task ends"); taskAlerts.setChecked(TaskAlerts.on());
+        taskAlerts.setOnCheckedChangeListener((v,checked) -> { if(checked==TaskAlerts.on())return; TaskAlerts.set(checked); if(checked)ShinyScanner.askToNotify(activity,true); });
         LinearLayout research = group(page, "Field research");
         launch(research, "Research", () -> ResearchSettings.show(activity));
     }
@@ -1143,6 +1147,7 @@ final class SettingsPanel {
     private RowList railDown,railSide;
     private DragReorder railDownDrag,railSideDrag;
     private Stepper gameDim;
+    private Switch taskAlerts;
     private Switch railNamesSwitch,railMenuSwitch,statusPillSwitch;
     private void buildMapButtons(LinearLayout owner){
         caption(owner,"The round buttons next to R. Choose which ones show, and drag the handle to change their order.");
@@ -1623,6 +1628,7 @@ final class SettingsPanel {
 
     private void refreshLocationStatus() {
         if(gameDim!=null)gameDim.set(GameDim.percent());
+        if(taskAlerts!=null&&taskAlerts.isChecked()!=TaskAlerts.on())taskAlerts.setChecked(TaskAlerts.on());
         if(uiScale!=null)set(uiScale,"UI scale: "+Control.uiScalePercent()+"%");
         set(coords,String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude));
         set(speedReadout,String.format(Locale.US,"%.1f km/h",Control.engine.speedKmh));

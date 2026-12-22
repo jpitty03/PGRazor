@@ -168,7 +168,7 @@ public final class ShinyScanner {
             Control.saveState();
         } catch (RuntimeException error) { Control.event("shiny-scan-diagnostic", "Could not stop walking: " + error.getClass().getSimpleName()); }
     }
-    private static boolean mayNotify(Context context) {
+    static boolean mayNotify(Context context) {
         return android.os.Build.VERSION.SDK_INT < 33
             || context.checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
     }
@@ -188,7 +188,7 @@ public final class ShinyScanner {
      * denied once. Each request briefly takes the game out of the foreground, which ends a walk or Autowalk,
      * so a permanent "deny" is not asked again on every switch-on; ticking the box explains it instead.
      */
-    private static void askToNotify(Activity activity, boolean explicit) {
+    static void askToNotify(Activity activity, boolean explicit) {
         if (mayNotify(activity)) return;
         final String permission = "android.permission.POST_NOTIFICATIONS";
         android.content.SharedPreferences asked = activity.getSharedPreferences("pgrazor-permissions-v1", Context.MODE_PRIVATE);
@@ -196,7 +196,7 @@ public final class ShinyScanner {
             asked.edit().putBoolean("notifyAsked", true).apply();
             activity.requestPermissions(new String[]{permission}, 7302);
         } else if (explicit) {
-            android.widget.Toast.makeText(activity, "Notifications are off for this app. Allow them in Android settings to get shiny alerts.",
+            android.widget.Toast.makeText(activity, "Notifications are off for this app. Allow them in Android settings to get alerts.",
                 android.widget.Toast.LENGTH_LONG).show();
         }
     }

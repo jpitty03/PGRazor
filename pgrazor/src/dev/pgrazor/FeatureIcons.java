@@ -69,7 +69,7 @@ final class FeatureIcons {
         rows("walk", "Idle walking", "Show walking status");
         rows("target", "Game map tap", "Always hit", "Auto ball target", "Catch chance target");
         rows("radar", "Spawn booster (80 m)", "Area catch", "Area spin", "Shiny Scanner (Experimental)");
-        rows("clock", "Cooldown overlay", "Cooldown history", "Show local time", "Auto-off timer", "Stop on cooldown (estimated)", "Heal timing");
+        rows("clock", "Task history", "Cooldown overlay", "Cooldown history", "Show local time", "Auto-off timer", "Stop on cooldown (estimated)", "Heal timing");
         rows("bolt", "Skip teleport confirmation", "Quick catch", "Faster catch summary", "Skip cutscenes", "Catch speed", "Auto quick attack", "High level threshold");
         rows("gauge", "Count encounters", "Heal threshold", "Limit to 20 FPS", "High CP threshold", "Auto on/off triggers");
         rows("hash", "Show the count on the map", "Show catch chance", "Encounter IV display", "Pokémon stats IV display", "Storage list IV display", "Keep level at or above", "Keep 0% IV (0/0/0)");
@@ -98,7 +98,7 @@ final class FeatureIcons {
         rows("user", "Keep costume Pokemon", "Replacement name");
         rows("moon", "Keep shadow Pokemon", "Dark theme", "Dim game menus", "Proximity pocket mode");
         rows("max", "Keep Gigantamax Pokemon", "Auto Max", "Auto Max attack", "Nearby Power Spots (Max Particles)");
-        rows("bell", "Autopilot status", "Push notifications");
+        rows("bell", "Alert when a task ends", "Autopilot status", "Push notifications");
         rows("egg", "Auto Lucky Egg", "Lucky Egg on Ultra and Best Friends", "Auto incubate", "Egg Preview");
         rows("star", "Auto Star Piece", "Add an owned sticker");
         rows("sword", "Smart battling", "Battle until defeated");
@@ -156,6 +156,7 @@ final class FeatureIcons {
         dialogs("star", Hue.MOVE, "Favorites", "Add to Favorites", "Rename");
         dialogs("fire", Hue.MOVE, "Hotspots", "Browse by category");
         dialogs("map", Hue.MOVE, "World map");
+        dialogs("clock", Hue.AUTO, "Task history");
         dialogs("clock", Hue.MOVE, "Teleport cooldown", "Cooldown", "Record action", "Extra wait", "Time between");
         dialogs("walk", Hue.MOVE, "Auto-walk", "Autowalk", "Route run", "Walk speed", "Start “");
         dialogs("route", Hue.MOVE, "Walk Routes", "In-game Routes", "GPX routes", "Choose a route", "Saved routes", "Save route", "Stop route", "PokéStop Tour");

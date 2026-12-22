@@ -1521,7 +1521,7 @@ public final class Control {
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             SmartCatchSettings.read(new Properties());
-            RailSettings.read(new Properties());GameDim.read(new Properties());
+            RailSettings.read(new Properties());GameDim.read(new Properties());TaskAlerts.read(new Properties());
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
             AutoRocket.read(new Properties());
@@ -1537,7 +1537,7 @@ public final class Control {
             try(FileInputStream in=settingsFile.openRead()) {
                 Properties p=new Properties(); p.load(in);
                 SmartCatchSettings.read(p);
-                RailSettings.read(p);GameDim.read(p);
+                RailSettings.read(p);GameDim.read(p);TaskAlerts.read(p);
                 GymAutomationSettings.read(p);
                 AutoRaid.read(p);
                 AutoRocket.read(p);
@@ -1748,7 +1748,7 @@ public final class Control {
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("railsCollapsed",String.valueOf(railsCollapsed));
-        RailSettings.write(p);GameDim.write(p);
+        RailSettings.write(p);GameDim.write(p);TaskAlerts.write(p);
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));

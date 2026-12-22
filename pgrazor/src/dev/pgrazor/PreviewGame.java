@@ -26,6 +26,9 @@ final class PreviewGame implements Runnable {
     private PreviewGame(Handler handler, File file) { this.handler = handler; this.file = file; }
 
     static void start(android.content.Context context, Handler handler) {
+        File task = new File(context.getFilesDir(), "preview-task.json");
+        if (task.exists()) TaskWatch.minMs = 4000;  // shorter tests
+        if (task.exists()) handler.post(new Runnable() { public void run() { task(task); handler.postDelayed(this, 200); } });
         File file = new File(context.getFilesDir(), FILE);
         if (!file.exists()) return;
         PreviewGame game = new PreviewGame(handler, file);
@@ -41,6 +44,22 @@ final class PreviewGame implements Runnable {
             if (!rename.isEmpty() && !rename.equals(lastRename)) { lastRename = rename; handler.postDelayed(() -> rename(rename.split("\\|", -1)), storage.optLong("slow", 50)); }
         } catch (JSONException e) { throw new IllegalStateException(e); }
         handler.postDelayed(this, 50);
+    }
+
+    private static volatile String result = "";
+    static String result() { return result; }
+    /** Plays running tasks from files/preview-task.json: {"running":{name:status},"result":"last word","stats":{"xp":…}}. */
+    private static void task(File file) {
+        try {
+            JSONObject o = new JSONObject(new String(new AtomicFile(file).readFully(), StandardCharsets.UTF_8)), running = o.getJSONObject("running");
+            java.util.List<RunningTasks.Task> tasks = new java.util.ArrayList<>();
+            for (java.util.Iterator<String> it = running.keys(); it.hasNext(); ) {
+                String name = it.next();
+                tasks.add(new RunningTasks.Task(name, RunningTasks.icon(name), Hue.AUTO, running.getString(name), () -> {}));
+            }
+            result = o.optString("result"); RunningTasks.preview = tasks;
+            if (o.has("stats")) SessionStats.publish(o.getJSONObject("stats").toString());
+        } catch (IOException | JSONException half) { /* adb is still writing the file */ }
     }
 
     private void export(String token) throws JSONException {

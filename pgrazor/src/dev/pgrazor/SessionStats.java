@@ -72,6 +72,13 @@ public final class SessionStats {
     static SessionStatsHistory.Change change(long windowMs) {
         synchronized (LOCK) { follow(System.currentTimeMillis()); return history.change(windowMs); }
     }
+    /** The newest counters of the signed-in account, or null before the first reading. */
+    static double[] latest() {
+        synchronized (LOCK) { follow(System.currentTimeMillis()); return history.latest(); }
+    }
+    static long latestAt() {
+        synchronized (LOCK) { return history.latestAt(); }
+    }
     /** Increments whenever the active account's readings change. */
     static long version() {
         synchronized (LOCK) { return version; }

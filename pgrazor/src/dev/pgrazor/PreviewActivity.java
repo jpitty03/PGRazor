@@ -135,6 +135,7 @@ public final class PreviewActivity extends Activity {
             case "walk": AutoWalkDialog.show(this); break;
             case "routes": GameRoutesDialog.show(this); break;
             case "rename": RenameDialog.show(this); break;
+            case "history": TaskHistoryDialog.show(this); break;
             case "accounts": AccountsDialog.show(this); break;
             case "teleport": QuickLocationDialogs.showTeleport(this, (lat, lon) -> true, (lat, lon) -> true); break;
             default:
