@@ -5,7 +5,7 @@ struct ManualThrowSession {
     std::string account,last_message;
     int attempts=0,berry_item=0;
     uint64_t bird_id=0;
-    bool golden_unavailable=false, premium_berry=false;
+    bool golden_unavailable=false, razz_unavailable=false, premium_berry=false;
     bool blocked=false,uncertain=false,berry_prepared=false;
     int64_t next_ms=0,promise_ms=0;
 };
@@ -46,14 +46,15 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
     PgrRuntimeTransportSample a{},z{};int foreground=0;char raw[96]{};uint32_t n=0;
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
-    int premium=0;
+    int premium=0,berries=0;
+    p.berries_allowed=tr->get_bool(7,&berries)==0 && berries==1;
     p.premium=tr->get_bool(41,&premium)==0 && premium==1;
     raw[n]=0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
@@ -148,11 +149,14 @@ void poll_manual_throw(uint64_t tid,int64_t now) {
             Root probability(read_field_val<void*>(response.get(),find_field_by_name_checked(obj_klass(response.get()),"CaptureProbability","Holoholo.Rpc.CaptureProbabilityProto")));
             if(probability){void* args2[]={probability.get()};call_obj(manual_throw.interaction.get(),"set_CaptureProbability",1,args2);}
         }
-        // Stock may have changed after the inventory read. Only a confirmed no-stock
-        // response permits one fallback to the selected berry (Razz for birds).
-        const bool fallback=(manual_throw.bird_id||manual_throw.premium_berry)&&requested==706&&status==g_berry_no_stock;
-        manual_throw.premium_berry=false;
+        // Keep a rejected stack out of later breakout attempts even if the bag is stale.
+        const bool depleted=status==g_berry_no_stock;
+        const bool fallback=depleted && requested==PGR_SMART_BERRY_GOLDEN_RAZZ &&
+                            (manual_throw.bird_id||manual_throw.premium_berry);
         if(fallback)manual_throw.golden_unavailable=true;
+        if(depleted && manual_throw.premium_berry && requested==PGR_SMART_BERRY_RAZZ)
+            manual_throw.razz_unavailable=true;
+        manual_throw.premium_berry=false;
         manual_throw.berry_prepared=!fallback;manual_throw.next_ms=now+500;return;
     }
     throw_event("catch-result","Confirmed capture response",result);
@@ -247,23 +251,31 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     const bool premium=permission.premium && supplied && !bird &&
         premium_raid_boss(manual_throw.state.get(),manual_throw.pokemon.get());
     if(owner_generation!=manual_throw_generation)return;
-    if((bird||permission.config.berry)&&!manual_throw.berry_prepared&&
+    // Premium raids and incense birds use Golden Razz, then Razz, independently
+    // of the regular priority. Only the bird automation has its own berry permission.
+    if((bird||(permission.berries_allowed&&(premium||permission.config.berry)))&&!manual_throw.berry_prepared&&
        !unbox_val<int32_t>(call_obj(manual_throw.interaction.get(),"get_ActiveBerry"))){
-        int berry=bird?(!manual_throw.golden_unavailable&&count(706)>0?706:701):permission.config.berry;
-        // Never arm a berry when the player chose none. A rejected Golden Razz
-        // must not be selected again from a stale inventory count.
-        const bool use_golden=premium&&!manual_throw.golden_unavailable&&count(706)>0;
-        if(use_golden)berry=706;
-        if(use_golden||(!(berry==706&&manual_throw.golden_unavailable)&&count(berry)>0)){
+        int berry=0;
+        if(bird||premium){
+            if(!manual_throw.golden_unavailable&&count(PGR_SMART_BERRY_GOLDEN_RAZZ)>0)
+                berry=PGR_SMART_BERRY_GOLDEN_RAZZ;
+            else if(!manual_throw.razz_unavailable&&count(PGR_SMART_BERRY_RAZZ)>0)
+                berry=PGR_SMART_BERRY_RAZZ;
+        }else if(count(permission.config.berry)>0){
+            berry=permission.config.berry;
+        }
+        if(berry){
             if(!unbox_val<bool>(call_obj(manual_throw.interaction.get(),"get_CanUseBerry"))){throw_wait("Waiting for berry controls");return;}
             real_ensure_berry_ready();
             void* use=require_map_method(obj_klass(bag.get()),"UseItemForEncounter",2,
                 "Niantic.Promises.IPromise<Holoholo.Rpc.UseItemEncounterOutProto>","Holoholo.Rpc.Item","Niantic.Holoholo.Map.IItemEncounterContext");
-            manual_throw.premium_berry=premium&&berry==706&&permission.config.berry!=706;
+            manual_throw.premium_berry=premium;
             manual_throw.berry_item=berry;manual_throw.uncertain=true;manual_throw.promise_ms=now;
             void* args[]={&berry,manual_throw.pokemon.get()};manual_throw.promise=Root(invoke_method(use,bag.get(),args));
             require(bool(manual_throw.promise),"Berry request returned no promise; not retried");
-            throw_event("berry","Applying selected berry",berry);return;
+            const char* message=premium ? (berry==PGR_SMART_BERRY_GOLDEN_RAZZ?"Applying raid Golden Razz":"Applying raid Razz")
+                                        : "Applying selected berry";
+            throw_event("berry",message,berry);return;
         }
     }
     PgrThrowValue value{};

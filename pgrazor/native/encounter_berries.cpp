@@ -26,6 +26,7 @@
 
 #include "encounter_berries.h"
 #include "auto_throw.h"
+#include "smart_catch.h"
 
 #include <atomic>
 #include <cstddef>
@@ -416,15 +417,15 @@ void preflight(Root &scope_r, bool *resume_now) {
   Root bag_r; bag_r.acquire(bag, &err);
   if (err) { note_error(0, PGR_BERRY_REASON_GCHANDLE); *resume_now = true; return; }
   int32_t selected = 0;
-  // The preference holds three choices. Check Golden Razz separately so an
-  // empty stack never removes the player's third fallback. All normal scope,
-  // readiness and lease checks above also apply to this lookup.
+  // Premium raids override the entire saved priority for this throw only.
   const bool premium = ball_type > 4 &&
       pgr_manual_raid_premium(scope_r.target(), ball_r.target(), nullptr, ball_type);
   if (!gen_ok()) return;
-  for (int i = premium ? -1 : 0; i < static_cast<int>(g_attempt.priority_count); ++i) {
-    int32_t id = i < 0 ? 706 : g_attempt.priorities[i], count = 0;
-    if (premium && i >= 0 && id == 706) continue;
+  constexpr int32_t raid_berries[] = {PGR_SMART_BERRY_GOLDEN_RAZZ, PGR_SMART_BERRY_RAZZ};
+  const int32_t *priorities = premium ? raid_berries : g_attempt.priorities;
+  const uint32_t priority_count = premium ? 2u : g_attempt.priority_count;
+  for (uint32_t i = 0; i < priority_count; ++i) {
+    int32_t id = priorities[i], count = 0;
     void *qp[1] = {&id};
     invoke_int(g_cfg.m_quantity, bag_r.target(), qp, &count, &err);
     if (err) { note_error(0, PGR_BERRY_REASON_INVENTORY); *resume_now = true; return; }
@@ -566,7 +567,10 @@ int api_update(const int32_t *ids, uint32_t count, uint64_t remaining_lease_ms,
     return wrong_thread ? PGR_BERRY_ERR_NULL_ARG : PGR_BERRY_OK;
   }
   const uint64_t now = boottime_ms();
-  if (!g_id_count || !now || now >= g_lease_until_ms || remaining_lease_ms == 0)
+  // Revoke held regular choices when switching to or from the raid-only policy.
+  const bool raid_only = count == 1 && ids[0] == PGR_BERRY_RAID_ONLY;
+  const bool was_raid_only = g_id_count == 1 && g_ids[0] == PGR_BERRY_RAID_ONLY;
+  if (raid_only != was_raid_only || !g_id_count || !now || now >= g_lease_until_ms || remaining_lease_ms == 0)
     ++g_policy_generation;
   for (uint32_t i = 0; i < count; ++i) g_ids[i] = ids[i];
   for (uint32_t i = count; i < static_cast<uint32_t>(kMaxPri); ++i) g_ids[i] = 0;
@@ -619,13 +623,20 @@ int api_submit(void *ball, uint64_t first, uint64_t second, void *method, uint64
   if (!exact(ball, g_cfg.class_pokeball) || is_drop || static_cast<uint32_t>(first) == 4u)
     return PGR_BERRY_PASS;
 
+  // With no regular berries, leave unrelated throws untouched. Recheck eligibility
+  // in preflight because the encounter can change between impact and feeding.
+  const bool raid_only = count == 1 && ids[0] == PGR_BERRY_RAID_ONLY;
+  if (raid_only && static_cast<int32_t>(first) <= 4) return PGR_BERRY_PASS;
+
   // Generation exhaustion pre-gate: never hold a ball whose resume token we could not mint.
   if (g_next_generation >= UINT64_MAX - 1) return PGR_BERRY_PASS;
 
   const uint64_t epoch = g_epoch, generation = g_next_generation;
   void *ball_handle = gc_new(ball);
   if (ball_handle == nullptr) { note_error(0, PGR_BERRY_REASON_GCHANDLE); return PGR_BERRY_PASS; }
-  if (g_epoch != epoch || g_next_generation != generation || any_busy() ||
+  const bool eligible = !raid_only || (g_scope_handle &&
+      pgr_manual_raid_premium(gc_target(g_scope_handle), gc_target(ball_handle), nullptr, static_cast<int32_t>(first)));
+  if (!eligible || g_epoch != epoch || g_next_generation != generation || any_busy() ||
       !g_scope_handle || !feed_authorized(policy_generation)) {
     gc_free(ball_handle); return PGR_BERRY_PASS;
   }
@@ -636,7 +647,7 @@ int api_submit(void *ball, uint64_t first, uint64_t second, void *method, uint64
   g_attempt.first = first;
   g_attempt.second = second;
   g_attempt.method = method;
-  g_attempt.priority_count = count;
+  g_attempt.priority_count = raid_only ? 0 : count;
   for (int i = 0; i < kMaxPri; ++i) g_attempt.priorities[i] = ids[i];
   g_attempt.selected = ids[0];
   g_attempt.deadline_ms = (now != 0 ? now : boottime_ms()) + kDeadlineMs;

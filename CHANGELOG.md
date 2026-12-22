@@ -4,7 +4,7 @@
 
 ### New features
 
-- **Raid premium catch** (Raids, off by default) gives Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With berries enabled, it tries Golden Razz first, then your usual choices. Thanks to @Untangled3761 for [#121](https://github.com/jpitty03/PGRazor/pull/121).
+- **Raid premium catch** (Raids, off by default) gives Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With **Catch berries & overlay** on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. Thanks to @Untangled3761 for [#121](https://github.com/jpitty03/PGRazor/pull/121).
 
 ## v0.3.29
 

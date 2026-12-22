@@ -18,7 +18,7 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
-**Raid premium catch** is off by default under **Settings ? Battles ? Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. When berries are enabled, Golden Razz takes priority over your usual choices. Auto-Raid keeps its own settings.
+**Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
 

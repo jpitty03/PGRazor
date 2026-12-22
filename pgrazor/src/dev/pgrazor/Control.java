@@ -411,7 +411,7 @@ public final class Control {
     public static void setAutoBerry(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=id==0?"":String.valueOf(id);saveSettings();}
     public static void selectBerryPriority(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=BerryPriority.select(berryPriority,id);saveSettings();}
     public static void setBerryReady(boolean ready){berryReady=ready;}
-    public static boolean berriesAllowed(){return berryReady&&itemAccessAllowed();}
+    public static boolean berriesAllowed(){return encounterBerryEnabled&&berryReady&&itemAccessAllowed();}
     /** Item counts parsed from one catalog string; replaced whole when the catalog changes. */
     private static final class CatalogCounts {final String catalog;final java.util.Map<Integer,Integer> counts=new java.util.HashMap<>();
         CatalogCounts(String catalog){this.catalog=catalog;

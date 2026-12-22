@@ -905,7 +905,7 @@ final class SettingsPanel {
         battleChoice(raidC,7,"Auto dodge");
         raidPremiumSwitch = switchRow(raidC, "Raid premium catch"); raidPremiumSwitch.setChecked(Control.raidPremiumCatch());
         raidPremiumSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.raidPremiumCatch())return; Control.setRaidPremiumCatch(checked); });
-        caption(raidC, "Get Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. If berries are enabled, try Golden Razz first, then your usual choices. Auto-Raid keeps its own settings.");
+        caption(raidC, "Get Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.");
         travel(raidC, "Auto-Raid", () -> AutoRaidDialog.show(activity));
 
         LinearLayout maxC = group(battleC, "Dynamax");
