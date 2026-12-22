@@ -255,9 +255,10 @@ public final class QuickMenu {
         into.removeAllViews();
         for (int i = 0; i < list.size(); i += perRow) {
             LinearLayout row = new LinearLayout(activity); row.setBaselineAligned(false);
+            // Every child fills the row, and Space asks for no height: a fixed-height filler would make the row 0 high.
             for (int j = 0; j < perRow; j++) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, i + j < list.size() ? -1 : 0, 1f); if (j > 0) lp.leftMargin = dp(gap);
-                row.addView(i + j < list.size() ? list.get(i + j).view : new View(activity), lp);
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, -1, 1f); if (j > 0) lp.leftMargin = dp(gap);
+                row.addView(i + j < list.size() ? list.get(i + j).view : new Space(activity), lp);
             }
             LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2); if (i > 0) rl.topMargin = dp(gap);
             into.addView(row, rl);
