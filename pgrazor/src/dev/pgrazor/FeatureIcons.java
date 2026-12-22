@@ -66,7 +66,7 @@ final class FeatureIcons {
         rows("pin", "Location spoofing", "Coordinates & speed", "Overlay positions");
         rows("map", "World map", "Catch on map (tap Pokémon)", "Hide the 3D world");
         rows("game", "Show joystick");
-        rows("walk", "Idle walking");
+        rows("walk", "Idle walking", "Show walking status");
         rows("target", "Game map tap", "Always hit", "Auto ball target", "Catch chance target");
         rows("radar", "Spawn booster (80 m)", "Area catch", "Area spin", "Shiny Scanner (Experimental)");
         rows("clock", "Cooldown overlay", "Cooldown history", "Show local time", "Auto-off timer", "Stop on cooldown (estimated)", "Heal timing");
@@ -74,12 +74,12 @@ final class FeatureIcons {
         rows("gauge", "Count encounters", "Heal threshold", "Limit to 20 FPS", "High CP threshold", "Auto on/off triggers");
         rows("hash", "Show the count on the map", "Show catch chance", "Encounter IV display", "Pokémon stats IV display", "Storage list IV display", "Keep level at or above", "Keep 0% IV (0/0/0)");
         rows("star", "Throw rating", "Keep legendary / mythical / Ultra Beasts", "Ultra Ball + Golden Razz for legendary & mythical", "Ultra Ball + Golden Razz for IV 90%+");
-        rows("spin", "Throw variety", "Quick spin", "Auto-spin Gym discs", "Nearby PokéStops", "Reset order", "Reset map buttons", "Max candy per evolution");
+        rows("spin", "Throw variety", "Quick spin", "Auto-spin Gym discs", "Nearby PokéStops", "Reset order", "Reset map buttons", "Reset today's record", "Max candy per evolution");
         rows("curve", "Always curveball", "Curveball");
         rows("grid", "AR+ throw bonus", "Autopilot button", "Keep-all overlay button");
         rows("sparkle", "Block non-shiny", "Catch only shinies", "Ultra Ball + Golden Razz for shinies", "Keep shiny Pokemon", "Shiny Sniper", "Show rewards");
         rows("check", "Catch preview", "EZ Button Dailies");
-        rows("ball", "Auto ball", "Auto throw", "Ball by catch chance", "Standard ball", "Highest ball", "Nearby Pokémon", "Catch only");
+        rows("ball", "Auto-catch Galarian birds", "Auto ball", "Auto throw", "Ball by catch chance", "Standard ball", "Highest ball", "Nearby Pokémon", "Catch only");
         rows("berry", "Catch berries & overlay", "Berry priority", "Standard berry", "Candy species (Pinap)", "Feeding priority", "Remote Gym Feeding");
         rows("trash", "Transfer new catches", "Auto-transfer items");
         rows("sliders", "Keep IV at or above");

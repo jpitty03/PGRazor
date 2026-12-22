@@ -35,7 +35,7 @@ final class NearbyOverlay extends LinearLayout {
     // Tiles grow with the box up to TILE_MAX_H tall (then another row).
     private static final int PAD = 4, COG = 20, TILE_W = 40, TILE_H = 38, TILE_MAX_H = 110, GRIP = 30, MAX_CELLS = 40;
     /** The default: a slim column of eight down the left side (the layout the user settled on). */
-    private static final int DEFAULT_W = 51, DEFAULT_H = 448, DEFAULT_TOP = 360;
+    private static final int DEFAULT_W = 51, DEFAULT_H = 280, DEFAULT_TOP = 84;
     private static final int MIN_W = 2 * PAD + TILE_W, MIN_H = 2 * PAD + TILE_H;
 
     private final Activity activity;
@@ -297,7 +297,7 @@ final class NearbyOverlay extends LinearLayout {
     void placeDefault(){
         if(!(getParent() instanceof ViewGroup))return;
         Rect safe=UiViewport.bounds((ViewGroup)getParent());
-        setX(safe.left);
+        setX(UiViewportPolicy.clamp(safe.right-dp(12)-OverlayDrag.visualWidth(this),safe.left,safe.right,OverlayDrag.visualWidth(this)));
         setY(UiViewportPolicy.clamp(safe.top+dp(DEFAULT_TOP),safe.top,safe.bottom,OverlayDrag.visualHeight(this)));
     }
     private boolean releaseAfterLayout;

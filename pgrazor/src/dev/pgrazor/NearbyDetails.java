@@ -36,9 +36,9 @@ final class NearbyDetails {
         LinearLayout actions = new LinearLayout(ui);
         actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
         Button map = button(ui, "Map"), walk = button(ui, "Walk here"), teleport = button(ui, "Teleport");
-        actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
+        actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 42), 1));
+        actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 42), 1));
+        actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 42), 1));
         body.addView(actions);
         AlertDialog detail = new AlertDialog.Builder(ui).setTitle(feeds.title(item, now)).setView(body).setNegativeButton("Close", null).create();
         track(children, detail);

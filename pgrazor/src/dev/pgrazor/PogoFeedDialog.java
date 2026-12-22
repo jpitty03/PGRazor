@@ -754,7 +754,7 @@ public final class PogoFeedDialog {
             radiusInput.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
             noAutofill(radiusInput);
             if (radiusKm > 0) radiusInput.setText(formatKm(radiusKm));
-            body.addView(radiusInput, new LinearLayout.LayoutParams(-1, dp(46)));
+            body.addView(radiusInput, new LinearLayout.LayoutParams(-1, dp(40)));
             TextView hint = label("Up to " + formatKm(MAX_RADIUS_KM) + " km around your current location. Global searches worldwide.", 12);
             hint.setPadding(0, dp(8), 0, 0);
             body.addView(hint);
@@ -1372,9 +1372,9 @@ public final class PogoFeedDialog {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(0, dp(14), 0, 0);
             Button map = button("Map"), walk = button("Walk here"), teleport = button("Teleport");
-            actions.addView(map, new LinearLayout.LayoutParams(0, dp(48), 1));
-            actions.addView(walk, new LinearLayout.LayoutParams(0, dp(48), 1));
-            actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(48), 1));
+            actions.addView(map, new LinearLayout.LayoutParams(0, dp(42), 1));
+            actions.addView(walk, new LinearLayout.LayoutParams(0, dp(42), 1));
+            actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(42), 1));
             body.addView(actions);
             AlertDialog detail = new AlertDialog.Builder(ui)
                 .setTitle(displayName(e))
@@ -1402,7 +1402,7 @@ public final class PogoFeedDialog {
         /** Detail for a row without coordinates: one "Get coords" button that calls /reveal on demand. */
         private void openLockedDetails(PogoFeedData.Entry e, LinearLayout body) {
             Button get = button("Get coords");
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(42));
             lp.topMargin = dp(14);
             body.addView(get, lp);
             AlertDialog detail = new AlertDialog.Builder(ui)

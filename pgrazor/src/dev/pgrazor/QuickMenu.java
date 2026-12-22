@@ -69,7 +69,7 @@ public final class QuickMenu {
                 state.setTextSize(12); state.setMaxLines(1); state.setEllipsize(TextUtils.TruncateAt.END); view.addView(state, new LinearLayout.LayoutParams(-1, -2));
             } else {
                 view.setGravity(Gravity.CENTER_HORIZONTAL); view.setPadding(dp(2), dp(6), dp(2), dp(6));
-                view.addView(IconTile.view(activity, new IconTile(activity, icon, hue, 44)), new LinearLayout.LayoutParams(dp(44), dp(44)));
+                view.addView(IconTile.view(activity, new IconTile(activity, icon, hue, 38)), new LinearLayout.LayoutParams(dp(38), dp(38)));
                 name.setTextSize(12); name.setGravity(Gravity.CENTER_HORIZONTAL);
                 LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(-1, -2); nl.topMargin = dp(6); view.addView(name, nl);
                 view.setContentDescription(label);
@@ -175,9 +175,9 @@ public final class QuickMenu {
             n.setGravity(Gravity.CENTER); c.setGravity(Gravity.CENTER); cell.addView(n); cell.addView(c); numbers.add(n); captions.add(c);
             stats.addView(cell, new LinearLayout.LayoutParams(0, -2, 1f));
         }
-        allSettings = new Button(activity); allSettings.setText("All settings"); allSettings.setTextSize(14); allSettings.setMinHeight(dp(48)); allSettings.setMinimumHeight(dp(48));
+        allSettings = new Button(activity); allSettings.setText("All settings"); allSettings.setTextSize(14); allSettings.setMinHeight(dp(42)); allSettings.setMinimumHeight(dp(42));
         allSettings.setOnClickListener(v -> { hide(); listener.onSettings(); });
-        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(52)); al.topMargin = dp(12); content.addView(allSettings, al);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, dp(46)); al.topMargin = dp(12); content.addView(allSettings, al);
         scroll = new ScrollView(activity); scroll.setVerticalScrollBarEnabled(false); scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
         sheet.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
 
@@ -228,7 +228,7 @@ public final class QuickMenu {
         FrameLayout b = new FrameLayout(activity); b.setClickable(true); b.setFocusable(true); b.setContentDescription(label);
         b.addView(IconTile.view(activity, new IconTile(activity, icon, Hue.APP, 20).bare()), new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
         b.setOnClickListener(v -> { hide(); action.run(); });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(44), dp(44)); lp.leftMargin = dp(8);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(38), dp(38)); lp.leftMargin = dp(8);
         line.addView(b, lp); headerButtons.add(b);
     }
     private TextView text(String s, float size) { TextView t = new TextView(activity); t.setText(s); t.setTextSize(size); return t; }

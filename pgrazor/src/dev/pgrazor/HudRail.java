@@ -43,6 +43,8 @@ final class HudRail {
         Flag on = () -> false, running = () -> false, linked = () -> false, locked = () -> false;
         Text tag = () -> "";
         Text state = () -> "";
+        /** The status line of a running task; its "3/10" part draws the ring. */
+        Text progress = () -> "";
         Item(String label, String icon, Hue hue, Runnable tap, MenuSource menu) { this.label = label; this.icon = icon; this.hue = hue; this.tap = tap; this.menu = menu; }
         Item on(Flag f) { on = f; return this; }
         Item running(Flag f) { running = f; return this; }
@@ -51,6 +53,7 @@ final class HudRail {
         Item locked(Flag f) { locked = f; return this; }
         Item tag(Text t) { tag = t; return this; }
         Item state(Text t) { state = t; return this; }
+        Item progress(Text t) { progress = t; return this; }
     }
 
     /** The hold menu: a header and rows. */
@@ -79,6 +82,10 @@ final class HudRail {
     private final List<RailIcon> icons = new ArrayList<>();
     private final List<TextView> tags = new ArrayList<>(), names = new ArrayList<>();
     private final List<View> locks = new ArrayList<>();
+    private final List<Ring> rings = new ArrayList<>();
+    /** Told in a few words what a tap changed. */
+    interface Hint { void show(String text); }
+    Hint hint = text -> {};
     private boolean namesRight = true;
     private final int[] looks;
     private final FrameLayout menuRoot;
@@ -111,8 +118,10 @@ final class HudRail {
             Item item = items.get(i);
             FrameLayout b = new FrameLayout(activity);
             b.setClickable(true); b.setFocusable(true); b.setClipChildren(false);
-            b.setOnClickListener(v -> { if (!shown) return; closeMenu(); item.tap.run(); changed.run(); });
+            b.setOnClickListener(v -> { if (!shown) return; closeMenu(); tap(item); });
             b.setOnLongClickListener(v -> { if (!shown) return true; v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); openMenu(index); return true; });
+            Ring ring = new Ring(); ring.setVisibility(View.GONE); rings.add(ring);
+            b.addView(ring, new FrameLayout.LayoutParams(size, size));
             RailIcon icon = new RailIcon(activity, item.icon, Theme.ink());
             int is = dp(Theme.Rail.ICON_DP);
             b.addView(icon, new FrameLayout.LayoutParams(is, is, Gravity.CENTER));
@@ -254,6 +263,7 @@ final class HudRail {
             Item item = items.get(i);
             boolean on = item.on.get(), run = item.running.get(), link = item.linked.get(), lock = item.locked.get();
             String tag = item.tag.get();
+            if (run) rings.get(i).status(item.progress.get());
             int look = (on ? 1 : 0) | (run ? 2 : 0) | (link ? 4 : 0) | (dark ? 8 : 0) | (lock ? 16 : 0) | (tag.hashCode() << 5);
             if (look == looks[i]) continue;
             looks[i] = look;
@@ -270,7 +280,8 @@ final class HudRail {
         int iconColor;
         if (on) { fill.setColor(Theme.accent()); iconColor = Theme.accentInk(); }
         else { fill.setColor(Theme.Rail.offFill()); iconColor = Theme.hue(item.hue); }
-        if (run) fill.setStroke(dp(Theme.Rail.RUN_RING_DP), Theme.accent());
+        rings.get(i).setVisibility(run ? View.VISIBLE : View.GONE);
+        if (run) { fill.setColor(Theme.Rail.runFill()); iconColor = Theme.accent(); rings.get(i).invalidate(); }
         else if (link) fill.setStroke(dp(on ? Theme.Rail.RUN_RING_DP : Theme.Rail.LINK_RING_DP), on ? Theme.Rail.linkGlow() : Theme.accent());
         else if (!on) fill.setStroke(Math.max(1, dp(1)), Theme.border());
         FrameLayout b = buttons.get(i);
@@ -289,6 +300,36 @@ final class HudRail {
         String state = item.state.get();
         String what = on ? "on" : run ? "running" : "off";
         b.setContentDescription(item.label + (tag.isEmpty() ? "" : ", " + tag) + (state.isEmpty() ? (on || run ? ", " + what : "") : ", " + state) + ". Tap to use, touch and hold for more.");
+    }
+
+    /** Runs the button and says what changed, because the icons have no words. */
+    private void tap(Item item) {
+        boolean was = item.on.get(); String tag = item.tag.get();
+        item.tap.run(); changed.run();
+        boolean on = item.on.get(); String now = item.tag.get();
+        if (on != was) hint.show(item.label + (on ? " on" : " off"));
+        else if (!now.equals(tag)) hint.show(item.label + " " + item.state.get());
+    }
+
+    /** The ring of a running task: part of the circle when the task has an end, all of it when not. */
+    private final class Ring extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF arc = new RectF();
+        private String status;
+        private float part = -1;
+        Ring() { super(activity); setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO); paint.setStyle(Paint.Style.STROKE); paint.setStrokeCap(Paint.Cap.ROUND); }
+        void status(String now) {
+            if (now.equals(status)) return;
+            status = now;
+            float p = TaskProgress.of(now).fraction;
+            if (p != part) { part = p; invalidate(); }
+        }
+        @Override protected void onDraw(Canvas c) {
+            float w = dp(Theme.Rail.RUN_RING_DP), half = w / 2;
+            arc.set(half, half, getWidth() - half, getHeight() - half); paint.setStrokeWidth(w);
+            paint.setColor(part < 0 ? Theme.accent() : Theme.Rail.linkGlow()); c.drawOval(arc, paint);
+            if (part > 0) { paint.setColor(Theme.accent()); c.drawArc(arc, -90, 360 * Math.min(1, part), false, paint); }
+        }
     }
 
     private void openMenu(int index) {

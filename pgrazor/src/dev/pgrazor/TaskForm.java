@@ -42,7 +42,7 @@ final class TaskForm {
             boolean explained = v instanceof CheckBox && next != null && next.getClass() == TextView.class && !bold((TextView) next);
             dress(c, v, mark, !explained);
             // Help text after a switch sits under that switch's name.
-            if (explained && next.getTag() != OWN) next.setPadding(Theme.dp(c, 56), 0, Theme.dp(c, 60), Theme.dp(c, 10));
+            if (explained && next.getTag() != OWN) next.setPadding(Theme.dp(c, 52), 0, Theme.dp(c, 60), Theme.dp(c, 10));
         }
     }
     private static boolean bold(TextView t) { return t.getTypeface() != null && t.getTypeface().isBold(); }
@@ -91,7 +91,7 @@ final class TaskForm {
             if (row == null || !shared) {
                 row = new LinearLayout(c); card.addView(row, new LinearLayout.LayoutParams(-1, -2));
             }
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Theme.dp(c, 46), 1f);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Theme.dp(c, 40), 1f);
             lp.topMargin = card.getChildCount() == 1 ? 0 : Theme.dp(c, 10);  // on the button, so a hidden one takes no room
             if (row.getChildCount() > 0) lp.leftMargin = Theme.dp(c, 8);
             row.addView(b, lp);

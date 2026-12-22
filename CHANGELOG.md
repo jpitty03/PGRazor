@@ -6,7 +6,8 @@
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
-- **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. They hide while a game menu is open; tap **R** to show them there.
+- **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
+- **Walking status** at the top of the map: walking or standing, speed, cooldown and running tasks. Tap it for the task list. Turn it off in **App → Map buttons**.
 - **World map** fills the screen, with search, layers and one card for the chosen place.
 - A short **start guide** shows the main buttons the first time.
 - **Settings** use one colour for each section, and icons and short explanations on the setting rows. Battle options are one table, and less common options are in closed sections.
@@ -19,6 +20,8 @@
 - The Android **Back** key closes the open PGRazor panel before it reaches the game.
 - Numbers have **−** and **+** buttons. Hold to go faster, or tap the number to type it.
 - **Nearby** shows the list first. Its options are behind **Filters**.
+- Buttons are smaller on the map, in settings and in dialogs. All map overlays have new starting places that do not cover each other or the game's buttons. **App → Overlay positions → Reset all** moves yours there.
+- A running auto mode shows its progress as a ring around its map button.
 - The live card also shows Autopilot, and task status uses plain words.
 - **R** stays where you put it after a restart.
 - **Shiny Sniper** shows a lock on its map button until you sign in.

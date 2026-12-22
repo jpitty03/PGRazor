@@ -139,7 +139,7 @@ final class PokemonSpeciesDialog {
 
             search = new EditText(ui); search.setHint("Search name or #dex"); search.setSingleLine(true);
             search.setInputType(InputType.TYPE_CLASS_TEXT);
-            body.addView(search, new LinearLayout.LayoutParams(-1, dp(48)));
+            body.addView(search, new LinearLayout.LayoutParams(-1, dp(42)));
             count = new TextView(ui); count.setTextSize(12); count.setPadding(0, dp(4), 0, dp(4)); body.addView(count);
 
             LinearLayout bulk = new LinearLayout(ui); bulk.setOrientation(LinearLayout.HORIZONTAL);
@@ -334,7 +334,7 @@ final class PokemonSpeciesDialog {
                     cb.setTextColor(Theme.ink());
                     cb.setButtonTintList(android.content.res.ColorStateList.valueOf(Theme.accent()));
                     cb.setClickable(false); cb.setFocusable(false); // the row click owns the toggle
-                    cb.setMinHeight(dp(48)); cb.setPadding(dp(8), dp(8), dp(8), dp(8));
+                    cb.setMinHeight(dp(42)); cb.setPadding(dp(8), dp(8), dp(8), dp(8));
                 }
                 int id = shown.get(position);
                 String name = name(id);

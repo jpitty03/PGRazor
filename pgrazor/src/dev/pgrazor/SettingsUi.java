@@ -112,10 +112,10 @@ final class SettingsUi {
     /** Minimum row height; text can still grow the row when the user enlarges fonts. */
     static int rowMinHeight(Context context) {
         switch (width(context)) {
-            case COMPACT: return 52;
+            case COMPACT: return 44;
             case MEDIUM:
-            case EXPANDED: return 56;
-            default: return 54;
+            case EXPANDED: return 48;
+            default: return 46;
         }
     }
 
@@ -381,7 +381,7 @@ final class SettingsUi {
             button.setAllCaps(false); button.setTextSize(TypedValue.COMPLEX_UNIT_SP, TYPE_BODY);
             button.setIncludeFontPadding(false);
             button.setLineSpacing(0, 1.2f);
-            button.setMinHeight(dp(context, Math.max(48, rowMinHeight(context))));
+            button.setMinHeight(dp(context, rowMinHeight(context)));
             button.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
             button.setBackground(rowBackground(context));
         }

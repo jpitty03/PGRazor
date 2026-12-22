@@ -42,9 +42,9 @@ final class MapChrome {
         search.setGravity(Gravity.CENTER_VERTICAL); search.setSingleLine(true); search.setPadding(dp(14), 0, dp(14), 0);
         IconTile.before(search, new IconTile(c, "search", Hue.MOVE, 20).bare(), 10);
         search.setBackground(floating(Theme.surface(), 24)); search.setClickable(true); search.setFocusable(true); search.setElevation(dp(4));
-        bar.addView(search, new LinearLayout.LayoutParams(0, dp(48), 1));
+        bar.addView(search, new LinearLayout.LayoutParams(0, dp(42), 1));
         close = round("close", Hue.APP, "Close the map");
-        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(48), dp(48)); closeParams.leftMargin = dp(8);
+        LinearLayout.LayoutParams closeParams = new LinearLayout.LayoutParams(dp(42), dp(42)); closeParams.leftMargin = dp(8);
         bar.addView(close, closeParams);
         top.addView(bar);
         LinearLayout chips = new LinearLayout(c); chips.setPadding(dp(12), dp(8), dp(4), dp(8));
@@ -87,13 +87,13 @@ final class MapChrome {
         copy = new View(c); copy.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()),
             new IconTile(c, "clipboard", Hue.MOVE, 44).round(), null));
         copy.setContentDescription("Copy coordinates"); copy.setClickable(true); copy.setFocusable(true);
-        head.addView(copy, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        head.addView(copy, new LinearLayout.LayoutParams(dp(38), dp(38)));
         sheet.addView(head);
         coverage = text("", 12, Theme.muted()); coverage.setPadding(0, dp(6), 0, 0); coverage.setVisibility(View.GONE); sheet.addView(coverage);
 
         routeTools = column(); routeTools.setPadding(0, dp(8), 0, 0); routeTools.setVisibility(View.GONE);
         LinearLayout row = new LinearLayout(c);
-        for (Button b : new Button[]{add = tool("Add stop"), undo = tool("Undo"), list = tool("Stops"), gpx = tool("GPX")}) row.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1));
+        for (Button b : new Button[]{add = tool("Add stop"), undo = tool("Undo"), list = tool("Stops"), gpx = tool("GPX")}) row.addView(b, new LinearLayout.LayoutParams(0, dp(42), 1));
         gpx.setContentDescription("Save, import, or export a GPX route");
         routeTools.addView(row);
         LinearLayout more = new LinearLayout(c); more.setGravity(Gravity.CENTER_VERTICAL);
@@ -101,15 +101,15 @@ final class MapChrome {
         loop.setContentDescription("Repeat the route from the first stop after the last");
         more.addView(loop, new LinearLayout.LayoutParams(0, -2, 1));
         clear = tool("Clear route"); clear.setContentDescription("Clear all stops from the route draft");
-        more.addView(clear, new LinearLayout.LayoutParams(dp(120), dp(48)));
+        more.addView(clear, new LinearLayout.LayoutParams(dp(120), dp(42)));
         routeTools.addView(more);
         Theme.buttons(routeTools);
         sheet.addView(routeTools);
 
         LinearLayout actions = new LinearLayout(c); actions.setPadding(0, dp(12), 0, 0);
         walk = action("Walk here", false); primary = action("Teleport", true);
-        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, dp(50), 1); first.rightMargin = dp(8);
-        actions.addView(walk, first); actions.addView(primary, new LinearLayout.LayoutParams(0, dp(50), 1));
+        LinearLayout.LayoutParams first = new LinearLayout.LayoutParams(0, dp(44), 1); first.rightMargin = dp(8);
+        actions.addView(walk, first); actions.addView(primary, new LinearLayout.LayoutParams(0, dp(44), 1));
         sheet.addView(actions);
         bottom.addView(sheet);
 
@@ -146,7 +146,7 @@ final class MapChrome {
         v.setContentDescription(what); v.setClickable(true); v.setFocusable(true); v.setElevation(dp(4));
         return v;
     }
-    private LinearLayout.LayoutParams roundParams(int topGap) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48)); lp.topMargin = dp(topGap); return lp; }
+    private LinearLayout.LayoutParams roundParams(int topGap) { LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(42), dp(42)); lp.topMargin = dp(topGap); return lp; }
     private Button tool(String label) { Button b = new Button(c); b.setText(label); b.setTextSize(13); b.setPadding(0, 0, 0, 0); b.setMinWidth(0); b.setMinimumWidth(0); return b; }
     private Button action(String label, boolean main) {
         Button b = new Button(c); b.setText(label); b.setAllCaps(false); b.setTextSize(15); b.setTypeface(Theme.medium()); b.setStateListAnimator(null);

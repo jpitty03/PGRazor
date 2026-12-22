@@ -86,7 +86,7 @@ final class NearbyDialog {
             gameStatus = SettingsUi.text(ui, "", (int) Theme.TYPE_META, Theme.muted()); gameStatus.setTag(SettingsUi.TAG_TINT, Boolean.TRUE); texts.addView(gameStatus);
             head.addView(texts, new LinearLayout.LayoutParams(0, -2, 1));
             filters = new Button(ui); filters.setAllCaps(false); filters.setOnClickListener(v -> { if (!closed) showFilters(); });
-            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-2, dp(44)); fp.leftMargin = dp(10); head.addView(filters, fp);
+            LinearLayout.LayoutParams fp = new LinearLayout.LayoutParams(-2, dp(38)); fp.leftMargin = dp(10); head.addView(filters, fp);
             LinearLayout.LayoutParams hp = new LinearLayout.LayoutParams(-1, -2); hp.bottomMargin = dp(8); root.addView(head, hp);
 
             ListView list = new ListView(ui);

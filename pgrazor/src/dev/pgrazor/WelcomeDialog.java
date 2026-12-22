@@ -101,11 +101,11 @@ final class WelcomeDialog {
         private View tile(int id) {
             LinearLayout t = new LinearLayout(c); t.setOrientation(LinearLayout.VERTICAL); t.setGravity(Gravity.CENTER_HORIZONTAL);
             t.setPadding(dp(2), dp(8), dp(2), dp(8)); t.setBackground(Theme.rowRipple(c)); t.setClickable(true); t.setFocusable(true);
-            View icon = new View(c); t.addView(icon, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            View icon = new View(c); t.addView(icon, new LinearLayout.LayoutParams(dp(38), dp(38)));
             TextView name = SettingsUi.text(c, RailSettings.NAMES[id], 12, Theme.ink()); name.setGravity(Gravity.CENTER_HORIZONTAL); name.setPadding(0, dp(6), 0, 0); t.addView(name);
             Runnable paint = () -> {
                 boolean on = RailSettings.visible(id);
-                IconTile look = new IconTile(c, RailSettings.ICONS[id], RailSettings.HUES[id], 44).round(); if (on) look.solid();
+                IconTile look = new IconTile(c, RailSettings.ICONS[id], RailSettings.HUES[id], 38).round(); if (on) look.solid();
                 icon.setBackground(look); t.setAlpha(on ? 1f : .45f);
                 t.setContentDescription(RailSettings.NAMES[id] + (on ? ", shown" : ", hidden"));
             };

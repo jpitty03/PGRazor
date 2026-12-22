@@ -43,9 +43,9 @@ final class Stepper extends LinearLayout {
         box.setBackground(SettingsUi.shape(c, Theme.raised(), Theme.RADIUS_CONTROL, Theme.border()));
         less = new Key(c, false); more = new Key(c, true);
         number = SettingsUi.text(c, "", (int) Theme.TYPE_BODY, Theme.accent()); number.setTypeface(Theme.medium());
-        number.setGravity(Gravity.CENTER); number.setTag(SettingsUi.TAG_TINT, Hue.AUTO); number.setMinWidth(dp(44)); number.setSingleLine();
+        number.setGravity(Gravity.CENTER); number.setTag(SettingsUi.TAG_TINT, Hue.AUTO); number.setMinWidth(dp(40)); number.setSingleLine();
         number.setOnClickListener(v -> type());
-        box.addView(less, new LayoutParams(dp(40), dp(40))); box.addView(number, new LayoutParams(-2, dp(40))); box.addView(more, new LayoutParams(dp(40), dp(40)));
+        box.addView(less, new LayoutParams(dp(36), dp(34))); box.addView(number, new LayoutParams(-2, dp(34))); box.addView(more, new LayoutParams(dp(36), dp(34)));
         LayoutParams bp = new LayoutParams(-2, -2); bp.leftMargin = dp(8); addView(box, bp);
         show();
     }

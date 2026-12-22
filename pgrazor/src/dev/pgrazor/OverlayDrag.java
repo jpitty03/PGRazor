@@ -36,6 +36,13 @@ public final class OverlayDrag implements View.OnTouchListener {
     /** Places the view when it has no saved place; and runs after every step of a drag. */
     Runnable placeDefault,onMove;
     private boolean longPressed;
+    /** In a game menu the view waits small in the top left corner; its own place stays saved. */
+    private boolean docked;
+    void dock(boolean on){
+        if(docked==on||detached||dragging)return;
+        docked=on;refreshBounds();
+    }
+    private static final float DOCK_SCALE=.7f;
     // This listener takes the touch, which turns off the system long press, so it is timed here.
     private final Runnable longPress=()->{if(dragging&&!moved){longPressed=true;view().performLongClick();}};
     private View view(){return view;}
@@ -90,7 +97,7 @@ public final class OverlayDrag implements View.OnTouchListener {
         }
         if(action!=MotionEvent.ACTION_MOVE&&action!=MotionEvent.ACTION_UP)return true;
         float dx=e.getRawX()-downX,dy=e.getRawY()-downY;
-        if(!moved&&!longPressed&&Math.hypot(dx,dy)>threshold){moved=true;view.removeCallbacks(longPress);}
+        if(!docked&&!moved&&!longPressed&&Math.hypot(dx,dy)>threshold){moved=true;view.removeCallbacks(longPress);}
         if(moved){
             view.setPressed(false);
             Rect safe=UiViewport.bounds(parent);
@@ -145,6 +152,12 @@ public final class OverlayDrag implements View.OnTouchListener {
         follower.setY(UiViewportPolicy.clamp(y,safe.top,safe.bottom,fh));
     }
 
+    /** The starting place as a part of the free track, the same way a moved place is saved. */
+    OverlayDrag startAt(float fx,float fy){
+        placeDefault=()->{Rect safe=UiViewport.bounds(parent);
+            place(UiViewportPolicy.restore(fx,safe.left,safe.right,visualWidth(view)),UiViewportPolicy.restore(fy,safe.top,safe.bottom,visualHeight(view)),safe);};
+        return this;
+    }
     String key(){return key;}
     boolean busy(){return dragging||held;}
     boolean hasSaved(){return prefs.contains(key+".fx")||prefs.contains(key+".fy");}
@@ -177,7 +190,8 @@ public final class OverlayDrag implements View.OnTouchListener {
         if(detached||held||view.getWidth()==0||view.getHeight()==0)return;
         Rect safe=UiViewport.bounds(parent);
         if(safe.isEmpty())return;
-        scale(view,requestedScale,safe.width(),safe.height());
+        scale(view,docked?requestedScale*DOCK_SCALE:requestedScale,safe.width(),safe.height());
+        if(docked){place(safe.left+gap,safe.top+2*gap,safe);return;}
         int width=visualWidth(view),height=visualHeight(view);
         if(dragging)place(view.getX(),view.getY(),safe);
         else if(hasSaved()){

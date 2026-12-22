@@ -30,7 +30,7 @@ final class LiveCard extends LinearLayout {
         setOrientation(HORIZONTAL); setGravity(Gravity.CENTER_VERTICAL);
         setPadding(dp(10), dp(9), dp(9), dp(9));
         badge = new FrameLayout(activity);
-        addView(badge, new LayoutParams(dp(36), dp(36)));
+        addView(badge, new LayoutParams(dp(32), dp(32)));
         LinearLayout words = new LinearLayout(activity); words.setOrientation(VERTICAL); words.setPadding(dp(10), 0, dp(8), 0);
         LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
         name = text(13); name.setTypeface(Theme.medium()); name.setSingleLine(true); name.setEllipsize(TextUtils.TruncateAt.END);
@@ -47,14 +47,14 @@ final class LiveCard extends LinearLayout {
         stop = text(12); stop.setText("Stop"); stop.setTypeface(Theme.medium()); stop.setGravity(Gravity.CENTER);
         stop.setPadding(dp(11), 0, dp(11), 0); stop.setMinWidth(dp(48)); stop.setClickable(true); stop.setFocusable(true);
         stop.setOnClickListener(v -> { RunningTasks.Task t = shown; if (t != null && t.stop != null) t.stop.run(); });
-        addView(stop, new LayoutParams(-2, dp(40)));
+        addView(stop, new LayoutParams(-2, dp(34)));
         applyTheme();
     }
 
     /** Shows a task; {@code others} tasks run besides it. Only a change redraws. */
     void show(RunningTasks.Task task, int others) {
         if (task.same(shown) && others == more) return;
-        if (shown == null || !shown.icon.equals(task.icon) || shown.hue != task.hue) badge.setBackground(new IconTile(activity, task.icon, task.hue, 36).solid());
+        if (shown == null || !shown.icon.equals(task.icon) || shown.hue != task.hue) badge.setBackground(new IconTile(activity, task.icon, task.hue, 32).solid());
         shown = task; more = others;
         TaskProgress p = TaskProgress.of(task.status);
         set(name, others > 0 ? task.name + "  +" + others : task.name);

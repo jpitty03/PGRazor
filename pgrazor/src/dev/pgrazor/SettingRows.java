@@ -16,7 +16,7 @@ import android.widget.TextView;
  * so a new row gets all of this without extra code. Run it once, after the rows have their labels.
  */
 final class SettingRows {
-    private static final int TILE = 34;
+    private static final int TILE = 30;
     private final Context c;
     private final String fallback;
     private final Hue hue;

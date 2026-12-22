@@ -67,7 +67,7 @@ public final class MapSearchDialog {
         LinearLayout inputRow = new LinearLayout(ui);
         inputRow.setGravity(Gravity.CENTER_VERTICAL);
         inputRow.addView(input, new LinearLayout.LayoutParams(0, -2, 1));
-        inputRow.addView(searchButton, new LinearLayout.LayoutParams(dp(activity, 96), dp(activity, 48)));
+        inputRow.addView(searchButton, new LinearLayout.LayoutParams(dp(activity, 96), dp(activity, 42)));
         layout.addView(inputRow);
 
         TextView status = SettingsUi.note(ui, "");

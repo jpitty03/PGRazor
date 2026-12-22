@@ -30,6 +30,7 @@ final class OverlayPositions {
             case "nearby":return "Nearby";
             case "shiny":return "Shiny Scanner";
             case "shundo":return "Shiny Sniper";
+            case "status":return "Walking status";
             case "transfer":return "Keep All";
             case "vgp":return "Autopilot";
             default:return key;
