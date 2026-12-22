@@ -14,6 +14,15 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(int mask=0;mask<=15;mask++){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Lost Autopilot mask "+mask);
+            SettingsBackupRules.validate(backup);
+        }
+        for(String bad:new String[]{"-1","16","255"}){
+            JSONObject backup=valid();backup.getJSONObject("settings").put("vgpOptions",bad);rejects(backup);
+        }
         JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
         itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
         gyms.put("due",1);rejects(itinerary);gyms.remove("due");
@@ -141,7 +150,9 @@ public class SettingsBackupRulesTest {
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
         for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
-        rejects(valid().put("version",1.5));rejects(valid().put("speedKmh",99));
+        rejects(valid().put("version",1.5));
+        for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));
+        for(double speed:new double[]{-1,0.25,100.1}) rejects(valid().put("speedKmh",speed));
         JSONObject v=valid();v.getJSONObject("settings").put("vgpEnabled","true");rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed-session",new JSONObject().put("token","secret"));rejects(v);
         v=valid();v.getJSONObject("settings").put("itemRules","1:100001;");rejects(v);
@@ -218,7 +229,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoWalk",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoWalk","1");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
+        for(String ok:new String[]{"world","na","oc","na,eu","na,sa,eu,af,as"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"","EU","moon","0","na,","na,moon","world,eu","na,sa,eu,af,as,oc"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","1,4,2001");rejects(v);   // out of range (>2000)
@@ -261,6 +276,11 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchClaimSpecial","true").put("researchClaimTimed","false").put("researchTasks","true").put("researchTaskSnapshot","true");
+        SettingsBackupRules.validate(v);
+        for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
         // The seen-task list travels too, so imported picks still show up (issue #117).

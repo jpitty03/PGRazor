@@ -20,6 +20,21 @@ public final class GpxStoreTest {
         GpxStore store = new GpxStore(context);
         check(store.list().isEmpty(), "A fresh store lists nothing");
 
+        // Global settings: the account's own routes move into the shared folder; a same-named one stays.
+        File ownRoot = new File(args[0], "own-account"); check(ownRoot.mkdirs(), "Own folder made");
+        GpxStore own = new GpxStore(new Context(ownRoot));
+        own.save(new GpxRoute("Mine", new double[][]{{1, 1}}));
+        own.save(new GpxRoute("shared", new double[][]{{2, 2}}));
+        GpxStore.Entry sharedEntry = store.save(new GpxRoute("Shared", new double[][]{{3, 3}, {4, 4}}));
+        System.setProperty("gpx.own", ownRoot.getPath());
+        List<GpxStore.Entry> merged = new GpxStore(context).list();
+        System.clearProperty("gpx.own");
+        check(merged.size() == 2 && merged.get(0).name.equals("Mine") && merged.get(1).count == 2, "Own routes join the shared folder, a duplicate name does not");
+        List<GpxStore.Entry> left = own.list();
+        check(left.size() == 1 && left.get(0).name.equals("shared"), "The duplicate stays with the account");
+        store.delete(merged.get(0).id); store.delete(sharedEntry.id);
+        check(store.list().isEmpty(), "Store is empty again");
+
         GpxStore.Entry alpha = store.save(new GpxRoute("Alpha", new double[][]{{1, 1}, {2, 2}}));
         GpxStore.Entry bravo = store.save(new GpxRoute("Bravo", new double[][]{{3, 3}, {4, 4}, {5, 5}}));
         check(alpha.name.equals("Alpha") && alpha.count == 2, "Saved entry carries name and count");

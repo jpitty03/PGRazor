@@ -53,6 +53,7 @@ final class SessionStatsCard {
             view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
             LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
+            if (NewFeatures.matches(name)) heading.setText(NewFeatures.withChip(heading.getText()));
             heading.setLetterSpacing(0.08f);
             top.addView(heading, new LinearLayout.LayoutParams(0, -2, 1f));
             note = text("", (int)Theme.TYPE_MICRO, Theme.faint()); top.addView(note);

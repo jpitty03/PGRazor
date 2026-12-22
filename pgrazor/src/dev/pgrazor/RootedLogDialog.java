@@ -67,6 +67,9 @@ final class RootedLogDialog {
         Button bundle=new Button(ui);
         bundle.setText("Save log + settings (.zip)");
         body.addView(bundle);
+        TextView details = new TextView(ui);
+        details.setText("ZIP includes the latest multi-account raid history by account number.");
+        body.addView(details);
 
         Runnable reload = () -> load(hint, text);
         refresh.setOnClickListener(v -> reload.run());
@@ -93,7 +96,7 @@ final class RootedLogDialog {
                         if (dialog.isShowing()) {save.setEnabled(true);bundle.setEnabled(true);}
                         Toast.makeText(app, "Saved to " + saved.getAbsolutePath(), Toast.LENGTH_LONG).show();
                     });
-                } catch (IOException error) {
+                } catch (IOException | SecurityException error) {
                     handler.post(() -> {
                         if (dialog.isShowing()) {save.setEnabled(true);bundle.setEnabled(true);}
                         Toast.makeText(app, "Save failed: " + error.getMessage(), Toast.LENGTH_LONG).show();

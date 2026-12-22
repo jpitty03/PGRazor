@@ -5,7 +5,46 @@ public final class ShundoPacingTest {
         if (!condition) throw new AssertionError(what);
     }
 
+    private static void sharing() {
+        check(!SniperSharing.ready(false, true, false), "disabled");
+        check(!SniperSharing.ready(true, false, false), "notice required");
+        check(!SniperSharing.ready(true, true, true), "server pause");
+        check(SniperSharing.ready(true, true, false), "ready");
+        check(SniperSharing.sniperRoute("/v1/sniper/feed") && SniperSharing.sniperRoute("/v1/sniper/encounters"),
+                "both sniper sources");
+        check(!SniperSharing.sniperRoute("/v1/friends/batch") && !SniperSharing.sniperRoute("/v1/sniper/me"),
+                "unrelated 409s have their own policy");
+        check(SniperSharing.retryAfter("3600") == 3_600_000L && SniperSharing.retryAfter("-5") == 0
+                && SniperSharing.retryAfter("bad") == 0 && SniperSharing.retryAfter(null) == 0, "retry header");
+
+        SniperSharing run = new SniperSharing();
+        check(!run.allowed() && run.action(1, 0) == SniperSharing.Action.CHECK, "verify before picking targets");
+        run.accepted();
+        check(run.allowed() && run.action(2, 0) == SniperSharing.Action.CONTINUE, "verified");
+        run.defer(1000, 0, true);
+        check(!run.allowed() && run.action(30_999, 0) == SniperSharing.Action.WAIT, "no cached or alternate targets");
+        check(run.action(31_000, 0) == SniperSharing.Action.CHECK, "retry after 30s");
+        run.defer(31_000, 0, false);
+        check(!run.allowed() && run.waitingForShare(), "offline does not clear refusal");
+        run.defer(61_000, 0, true);
+        check(run.action(181_000, 0) == SniperSharing.Action.STOP, "repeated misses cannot restart grace");
+        run = new SniperSharing();
+        run.defer(1000, 30_000, true);
+        check(run.action(31_000, 601_000) == SniperSharing.Action.WAIT, "wait for Discord link backoff");
+        check(run.action(600_999, 601_000) == SniperSharing.Action.WAIT, "no early poll");
+        check(run.action(601_000, 0) == SniperSharing.Action.CHECK, "registration retry");
+        run.accepted();
+        check(run.allowed() && !run.waitingForShare(), "recovers automatically");
+        run.defer(700_000, 60_000, true);
+        check(run.action(759_999, 0) == SniperSharing.Action.WAIT, "honor server delay");
+        check(run.action(760_000, 4_300_000) == SniperSharing.Action.STOP, "do not poll across an hour limit");
+        check(run.stopReason(760_000, 4_300_000).contains("59 min"), "show remaining server throttle");
+        check(!new SniperSharing().allowed(), "restart needs fresh verification");
+    }
+
     public static void main(String[] args) {
+        sharing();
+        walking();
         check(ShundoPacing.waitReason(true,true,true,true,true).isEmpty(), "healthy search is unchanged");
         check(ShundoPacing.waitReason(true,true,true,false,false).contains("game account"), "location working during account handoff must not permit teleport");
         check(ShundoPacing.waitReason(true,true,true,true,false).contains("game readiness"), "native prerequisites are required");
@@ -18,6 +57,27 @@ public final class ShundoPacingTest {
         check(ShundoPacing.feedDelay(0, false) == ShundoPacing.FEED_SOON_MS, "an empty queue reads again soon");
         check(ShundoPacing.feedDelay(4000, true) == ShundoPacing.FEED_SOON_MS, "a failed read retries soon");
 
+        check(ShundoPacing.LIVE_AREAS.length == ShundoPacing.LIVE_AREA_LABELS.length, "live area labels match options");
+        check(ShundoPacing.liveArea("eu").equals("eu") && ShundoPacing.liveArea("moon").equals("world") && ShundoPacing.liveArea(null).equals("world") && ShundoPacing.liveArea("").equals("world"), "unknown live area is the whole world");
+        check(ShundoPacing.liveArea("eu,na").equals("na,eu") && ShundoPacing.liveArea("eu,moon").equals("world") && ShundoPacing.liveArea("na,sa,eu,af,as,oc").equals("world"), "region lists are ordered; every region is the whole world");
+        check(ShundoPacing.liveAreaLabel("world").equals("Whole world") && ShundoPacing.liveAreaLabel("eu").equals("Europe") && ShundoPacing.liveAreaLabel("na,eu").equals("2 regions"), "area labels");
+        check(ShundoPacing.liveAreaPicked("na,eu", 2) && !ShundoPacing.liveAreaPicked("na,eu", 1) && !ShundoPacing.liveAreaPicked("world", 0), "picked regions");
+        for (String a : ShundoPacing.LIVE_AREAS) {
+            double[] b = ShundoPacing.liveBox(a, 0, Double.NaN, Double.NaN);
+            check(b[0] < b[1] && b[2] < b[3] && b[0] >= -85 && b[1] <= 85 && b[2] >= -180 && b[3] <= 180, "area box is valid: " + a);
+        }
+        double[] world = ShundoPacing.liveBox("world", 0, 40, -100), eu = ShundoPacing.liveBox("eu", 0, 40, -100), both = ShundoPacing.liveBox("na,eu", 0, 40, -100);
+        check(world[2] == -180 && world[3] == 180, "no limit and no area asks for the world");
+        check(eu[0] <= 48.85 && eu[1] >= 48.85 && eu[2] <= 2.35 && eu[3] >= 2.35 && eu[3] - eu[2] < 100, "Europe holds Paris and is smaller than the world");
+        check(both[2] == -168 && both[3] == 45 && both[0] == 7 && both[1] == 72, "two regions ask for the box around both");
+        check(ShundoPacing.inLiveArea("na,eu", 48.85, 2.35) && ShundoPacing.inLiveArea("na,eu", 40.7, -74) && !ShundoPacing.inLiveArea("na,eu", 20, -20) && !ShundoPacing.inLiveArea("eu", 35.7, 139.7), "spawns between the picked regions are dropped");
+        check(ShundoPacing.inLiveArea("world", 20, -20) && ShundoPacing.inLiveArea("as", 35.7, 139.7) && ShundoPacing.inLiveArea("oc", -33.9, 151.2), "world takes everything; Tokyo is Asia, Sydney Oceania");
+        double[] near = ShundoPacing.liveBox("eu", 25, 40, -100);
+        check(Math.abs((near[1] - near[0]) / 2 * 111 - 25) < 0.01 && near[0] < 40 && near[1] > 40, "a max distance wins over the area and spans it north to south");
+        check((near[3] - near[2]) / 2 * 111 * Math.cos(Math.toRadians(near[1])) >= 24.99, "the distance box is wide enough at its narrow edge");
+        check(ShundoPacing.liveBox("eu", 25, Double.NaN, Double.NaN)[3] == eu[3], "an unknown start uses the area");
+        check(ShundoPacing.liveBox("oc", 500, -17, 179)[3] == 180 && ShundoPacing.liveBox("oc", 500, -17, 179)[2] == 110, "a box across the 180th meridian uses the area");
+        check(ShundoPacing.liveBox("world", 500, 84, 10)[2] == -180, "a box past the pole uses the area");
         check(ShundoPacing.LIVE_INTERVALS.length == ShundoPacing.LIVE_INTERVAL_LABELS.length, "live interval labels match options");
         for (int s : new int[]{30, 60, 180, 300, 600})
             check(ShundoPacing.liveInterval(String.valueOf(s)) == s, "known live interval kept: " + s);
@@ -59,5 +119,43 @@ public final class ShundoPacingTest {
         stops.missed(0, 78); stops.missed(0, 78); stops.missed(0, 78);
         check(!stops.missed(0, 0), "a hidden map neither counts nor clears");
         check(stops.missed(0, 78), "the count carries on once the map is back");
+    }
+
+    private static void walking() {
+        long now = 100_000;
+        check(ShundoWalk.reachable(1, 10, now, now + 510_000, 150_000), "one km fits with time to check");
+        check(!ShundoWalk.reachable(1, 10, now, now + 509_999, 150_000), "skip if time is too short");
+        check(!ShundoWalk.reachable(1, 0, now, 0, 0), "paused speed cannot start a leg");
+        MotionEngine e = new MotionEngine();
+        e.position(0, 0);
+        e.speed(5);
+        e.walkRoute(new double[][]{{0, .003}});
+        ShundoWalk leg = new ShundoWalk(e.routeGeneration(), now + 600_000);
+        for (int i = 0; i < 800; i++) e.step(.25);
+        check(leg.state(e, now + 200_000) == ShundoWalk.State.WALKING, "longer than encounter timeout is OK");
+        check(e.longitude > 0 && e.longitude < .003, "moving progressively");
+        e.speed(0);
+        check(leg.state(e, now + 210_000) == ShundoWalk.State.WALKING, "pause isn't arrival");
+        e.speed(5);
+        for (int i = 0; i < 200; i++) e.step(.25);
+        check(leg.state(e, now + 260_000) == ShundoWalk.State.ARRIVED, "arrival at the target");
+        e.walkRoute(new double[][]{{0, .003}});
+        leg = new ShundoWalk(e.routeGeneration(), 0);
+        check(leg.state(e, now) == ShundoWalk.State.ARRIVED, "already there");
+        e.walkRoute(new double[][]{{0, .004}});
+        leg = new ShundoWalk(e.routeGeneration(), now + 200_000);
+        e.speed(1);
+        check(leg.state(e, now) == ShundoWalk.State.EXPIRED, "slower speed makes target unreachable");
+        e.speed(0);
+        check(leg.state(e, now + 200_000) == ShundoWalk.State.EXPIRED, "despawn during pause");
+        leg.cancel(e);
+        check(!e.walking, "stopping cancels the owned walk");
+        e.speed(5);
+        e.walkRoute(new double[][]{{0, .004}});
+        leg = new ShundoWalk(e.routeGeneration(), 0);
+        e.walkRoute(new double[][]{{0, .005}});
+        check(leg.state(e, now) == ShundoWalk.State.INTERRUPTED, "replacement isn't arrival");
+        leg.cancel(e);
+        check(e.walking && e.targetLongitude == .005, "preserve replacement route");
     }
 }

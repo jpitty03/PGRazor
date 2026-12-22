@@ -268,6 +268,9 @@ void show(void *cell,void *texture,float aspect){
  }
  set_active(bg,true);
  call(bg,"SetAsFirstSibling");
+ // The picture says it already, so the game's small background badge goes; the game sets it again for the
+ // cell's next Pokemon.
+ for(const char *badge:{"ModifiersAbove/LocationBackground","ModifiersAbove/SpecialBackground"})if(void *stock=find_in(root,badge))set_active(stock,false);
 }
 
 // ---- Cards and cells ------------------------------------------------------------------------------

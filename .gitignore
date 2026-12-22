@@ -43,3 +43,4 @@ Thumbs.db
 *.gpx
 !/pgrazor/research/README.txt
 /user-reports
+*.csv
