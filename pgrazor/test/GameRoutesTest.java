@@ -37,6 +37,7 @@ public final class GameRoutesTest {
         malformedSnapshotKept();
         cooldownBlocksSelection();
         farRoutesNotPicked();
+        listAskedAgainAtStart();
         manualTakeoverCancels();
         cameraInvalidationPreservesArrival();
         lostHostLeaseStops();
@@ -170,6 +171,40 @@ public final class GameRoutesTest {
         check(c.status().equals(step) && !c.liveStatus().equals(first) && c.liveStatus().contains(" to the start of"), "Live distance counts down: " + c.liveStatus());
         c.stop("Stopped"); check(c.liveStatus().equals("Stopped"), "A stopped run shows its reason: " + c.liveStatus());
         check(c.startAhead(0) == null, "No start ahead once stopped");
+    }
+
+    private static void acknowledge(GameRoutesController c, String status, String reason) throws Exception {
+        c.acceptAction("{\"seq\":" + new JSONObject(c.command()).optInt("seq") + ",\"status\":\"" + status + "\",\"reason\":\"" + reason + "\"}");
+    }
+    private static String action(GameRoutesController c) throws Exception { return c.command().isEmpty() ? "" : new JSONObject(c.command()).optString("action"); }
+    /** After a long walk the game refused the start, "route-not-discovered". */
+    private static void listAskedAgainAtStart() throws Exception {
+        long[] clock = {0, 10_000};
+        String near = "{\"id\":\"N\",\"distanceMeters\":500,\"cooldownFinishMs\":0,\"points\":[[0.001,0.0],[0.004,0.0]]}",
+            other = "{\"id\":\"O\",\"distanceMeters\":500,\"cooldownFinishMs\":0,\"points\":[[0.002,0.0],[0.005,0.0]]}";
+        MotionEngine engine = new MotionEngine(); engine.position(0, 0); engine.speed(30);
+        GameRoutesController c = new GameRoutesController(engine, () -> clock[0], () -> clock[1]);
+        c.setReady(true); c.acceptSnapshot("{\"routes\":[" + near + "],\"current\":null}"); c.start(1);
+        stepUntilIdle(engine); clock[0] += 15_000;
+        c.tick(true); check(action(c).equals("discover"), "A long walk asks for the list again: " + c.status());
+        acknowledge(c, "submitted", "");
+        c.acceptSnapshot("{\"routes\":[" + near + "],\"current\":null}"); c.tick(true);
+        check(c.command().isEmpty(), "The list may still be the old one right after asking");
+        clock[0] += GameRoutesController.LIST_SETTLE_MS; c.acceptSnapshot("{\"routes\":[" + near + "],\"current\":null}"); c.tick(true);
+        check(action(c).equals("start"), "Starts once the fresh list has the Route");
+        // The game refuses it anyway: ask again; the Route is gone, so another one is walked to.
+        acknowledge(c, "error", "route-not-discovered"); check(c.running() && action(c).equals("discover"), "A refused start asks again");
+        acknowledge(c, "submitted", "");
+        clock[0] += GameRoutesController.LIST_WAIT_MS; c.acceptSnapshot("{\"routes\":[" + other + "],\"current\":null}"); c.tick(true);
+        check(c.running() && c.status().contains("start of O"), "Takes another Route: " + c.status());
+        stepUntilIdle(engine); c.tick(true); check(action(c).equals("start"), "A short walk starts at once");
+        // Refused every time: it ends with a reason instead of asking for ever.
+        for (int i = 0; i < 4 && c.running(); i++) {
+            acknowledge(c, "error", "route-not-discovered"); if (!c.running()) break;
+            acknowledge(c, "submitted", ""); clock[0] += GameRoutesController.LIST_SETTLE_MS;
+            c.acceptSnapshot("{\"routes\":[" + other + "],\"current\":null}"); c.tick(true);
+        }
+        check(!c.running() && c.status().contains("does not offer"), "Ends with a reason: " + c.status());
     }
 
     /** Manual joystick input replaces the engine route; automation must cancel, not forge progress. */

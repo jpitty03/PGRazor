@@ -48,12 +48,16 @@ final class GameRoutesController {
     static final double MAX_START_M = 3_000;
     /** While Start finds no near Route, the nearby list is asked for again this often. */
     static final long REDISCOVER_MS = 15_000L;
+    /** The game lists the Routes near one place and replaces the list as the player moves. A Route chosen longer
+     *  ago than this is looked up again at its start; the native side reads the new list every 5 s. */
+    static final long LIST_AGE_MS = 10_000L, LIST_SETTLE_MS = 8_000L, LIST_WAIT_MS = 20_000L;
+    private static final int MAX_RELISTS = 3;
     /** Brief endpoint settle wait for Mateo to spawn/be tapped before completing the Route. */
     static final long MATEO_DISCOVER_WAIT_MS = 8_000L;
     /** Upper bound for an active Mateo gift exchange + postcard pin/unpin (180 s encounter + 2x20 s postcard). */
     static final long MATEO_EXCHANGE_LIMIT_MS = 225_000L;
 
-    private enum Phase { IDLE, WALK_TO_START, AWAIT_START, TRAVERSE, AWAIT_ELIGIBLE, AWAIT_MATEO, AWAIT_COMPLETE }
+    private enum Phase { IDLE, WALK_TO_START, AWAIT_LIST, AWAIT_START, TRAVERSE, AWAIT_ELIGIBLE, AWAIT_MATEO, AWAIT_COMPLETE }
     private enum Move { WALKING, ARRIVED, LOST }
 
     private static final class RouteInfo {
@@ -93,6 +97,7 @@ final class GameRoutesController {
     private boolean hasCurrent;
     private String rewardedId=""; private int rewardedSeq=-1;
     private long snapshotAt;
+    private long chosenAt, listAskedAt; private int relists;
     private boolean snapshotReceived;
 
     private int maxCompletions = DEFAULT_MAX_COMPLETIONS;
@@ -231,8 +236,9 @@ final class GameRoutesController {
                 if(!"submitted".equals(st)&&!"error".equals(st))return;
                 String head=pending.peek();
                 if(head!=null&&new JSONObject(head).optInt("seq",-2)==ackSeq)pending.poll();
-                if (running && ackSeq == outstandingSeq && "error".equals(st))
-                    halt("Game rejected " + outstandingAction + ": " + o.optString("reason","unknown error"));
+                if (!running || ackSeq != outstandingSeq || !"error".equals(st)) return;
+                if (phase == Phase.AWAIT_START && "route-not-discovered".equals(o.optString("reason"))) refreshList();
+                else halt("Game rejected " + outstandingAction + ": " + o.optString("reason","unknown error"));
             } catch (JSONException ignored) { /* ignore unparsable acks */ }
         }
     }
@@ -298,7 +304,7 @@ final class GameRoutesController {
                 status = "A game Route is already active. Finish or cancel it first."; return;
             }
             maxCompletions = max <= 0 ? DEFAULT_MAX_COMPLETIONS : Math.min(max, MAX_COMPLETIONS_CAP);
-            pending.clear(); completions = 0; visited.clear(); running = true; selectedId = null; selectedPoints = null;
+            pending.clear(); completions = 0; relists = 0; visited.clear(); running = true; selectedId = null; selectedPoints = null;
             status = "Selecting a route…";
             selectNext();
             // Just after a teleport the list may still be the previous place's: ask the game again.
@@ -321,6 +327,7 @@ final class GameRoutesController {
             if (phase != Phase.IDLE && ownedToken != 0 && engine.routeGeneration() != ownedToken) { halt("Stopped: movement was taken over."); return; }
             switch (phase) {
                 case WALK_TO_START: pumpWalkToStart(); break;
+                case AWAIT_LIST: pumpAwaitList(); break;
                 case AWAIT_START: pumpAwaitStart(); break;
                 case TRAVERSE: pumpTraverse(); break;
                 case AWAIT_ELIGIBLE: pumpAwaitEligible(); break;
@@ -358,7 +365,7 @@ final class GameRoutesController {
         selectedPoints = bestReversed ? reversed(best.points) : copy(best.points);
         status = String.format(java.util.Locale.US, "Walking %.1f km to the start of %s…", bestWalk / 1000, label(best));
         if (!issueWalk(new double[][]{selectedPoints[0]})) { halt("Could not walk to the route start."); return; }
-        phase = Phase.WALK_TO_START;
+        phase = Phase.WALK_TO_START; chosenAt = monotonic.getAsLong();
     }
 
     private void pumpWalkToStart() {
@@ -366,11 +373,31 @@ final class GameRoutesController {
             case WALKING: return;
             case LOST: halt("Stopped before reaching the route start."); return;
             case ARRIVED:
-                queue("start", selectedId, selectedReversed);
-                requestDeadline = monotonic.getAsLong() + REQUEST_TIMEOUT_MS;
-                status = "Requesting the game to start the route…";
-                phase = Phase.AWAIT_START;
+                if (monotonic.getAsLong() - chosenAt > LIST_AGE_MS) refreshList();
+                else requestStart();
         }
+    }
+
+    private void requestStart() {
+        queue("start", selectedId, selectedReversed);
+        requestDeadline = monotonic.getAsLong() + REQUEST_TIMEOUT_MS;
+        status = "Requesting the game to start the route…";
+        phase = Phase.AWAIT_START;
+    }
+
+    /** Asks the game for the Routes here; the game starts only a Route that is in its current list. */
+    private void refreshList() {
+        if (++relists > MAX_RELISTS) { halt("The game does not offer this Route here."); return; }
+        queue("discover", null, null); listAskedAt = monotonic.getAsLong();
+        status = "Asking the game for the Routes here…";
+        phase = Phase.AWAIT_LIST;
+    }
+
+    private void pumpAwaitList() {
+        long age = monotonic.getAsLong() - listAskedAt;
+        if (age < LIST_SETTLE_MS || snapshotAt - listAskedAt < LIST_SETTLE_MS) return;
+        if (routeById(selectedId) != null) requestStart();
+        else if (age >= LIST_WAIT_MS) selectNext();  // gone from the list: take another one
     }
 
     private void pumpAwaitStart() {
@@ -468,7 +495,7 @@ final class GameRoutesController {
     }
 
     private void completeConfirmedRoute() {
-        completions++; visited.add(selectedId);
+        completions++; relists = 0; visited.add(selectedId);
         RouteInfo rewardedRoute = routeById(selectedId);
         lastReward = rewardedRoute == null ? "Route" : label(rewardedRoute);
         pendingReward = "Route rewards received: " + lastReward;
