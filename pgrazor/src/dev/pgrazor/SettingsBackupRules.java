@@ -28,7 +28,7 @@ public final class SettingsBackupRules {
     public static void validate(JSONObject root)throws JSONException{
         require("PGRazor settings".equals(root.optString("format")),"Unsupported settings backup");
         require(number(root.get("version"),1,1,"backup version")==1,"Unsupported settings backup");
-        double speed=number(root.get("speedKmh"),0,30,"speed");require(speed==0||speed>=0.5,"Invalid speed");
+        double speed=number(root.get("speedKmh"),0,MotionEngine.MAX_SPEED_KMH,"speed");require(MotionEngine.validSpeed(speed),"Invalid speed");
         JSONObject settings=root.getJSONObject("settings");
         for(String key:keys(settings))setting(key,settings.get(key));
         JSONObject preferences=root.getJSONObject("preferences");
