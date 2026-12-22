@@ -320,7 +320,7 @@ public final class EzDailies {
                 message = (battleGoal > 0 ? battleAt() : s.label) + ": starting";
                 String day = today();
                 // A buddy cycle spends the game's daily buddy swaps, so a second run waits for tomorrow too.
-                if (!again && (s == Step.GIFTS || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && progress.isDone(AccountProfiles.currentId(), day, s.bit())) { record(s, "Done earlier today", day); current = -1; return; }
+                if (!again && (s == Step.GIFTS || s == Step.PARTICLES || s == Step.ROUTE || s == Step.LEADER || (s == Step.BUDDY && buddyCycle)) && progress.isDone(AccountProfiles.currentId(), day, s.bit())) { record(s, "Done earlier today", day); current = -1; return; }
                 if ((s == Step.ROUTE || s == Step.INCENSE) && !Control.desiredEnabled()) { record(s, "Skipped: needs Location spoofing", day); current = -1; return; }
                 incenseUntil = 0; incenseWalkStarted = false;
             }
