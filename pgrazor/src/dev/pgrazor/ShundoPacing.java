@@ -1,6 +1,6 @@
 package dev.pgrazor;
 
-/** Shiny Sniper's timing and stop decisions, kept free of Android so they can be tested on their own. */
+/** Shiny Sniper's timing, coverage and stop decisions, kept free of Android for offline tests. */
 final class ShundoPacing {
     private ShundoPacing() {}
 
@@ -55,7 +55,7 @@ final class ShundoPacing {
         long base = Math.max(chosen * 1000L, Math.max(0L, serverRefreshMs));
         double clamped = Double.isFinite(jitterUnit) ? Math.max(0.0, Math.min(1.0, jitterUnit)) : 0.5;
         double scale = 1.0 + (clamped * 2.0 - 1.0) * LIVE_JITTER_FRACTION;
-        return Math.max(LIVE_FLOOR_MS, Math.round(base * scale));
+        return Math.max(Math.max(LIVE_FLOOR_MS, serverRefreshMs), Math.round(base * scale));
     }
 
     /**
@@ -78,6 +78,33 @@ final class ShundoPacing {
         {7, 72, -168, -52}, {-56, 13, -82, -34}, {35, 71, -25, 45},
         {-35, 38, -18, 52}, {-11, 77, 45, 150}, {-50, 0, 110, 180}};
     static final double KM_PER_DEGREE = 111.0;
+    static final int LIVE_LOCAL_KM = 5;
+
+    static boolean regionsEnabled(boolean useLive, int minIv, int maxKm) {
+        return useLive && minIv >= 100 && maxKm == 0;
+    }
+
+    // Local searches follow the player even when the travel limit is anchored at the start.
+    static String liveCoverage(int minIv, int maxKm, String savedArea) {
+        if (minIv < 100) return "up to " + LIVE_LOCAL_KM + " km around you";
+        return maxKm > 0 ? maxKm + " km from start" : liveAreaLabel(savedArea);
+    }
+
+    static String feedCoverage(int maxKm) {
+        return maxKm > 0 ? maxKm + " km from start" : "worldwide reports";
+    }
+
+    static double pogoRadius(int maxKm, boolean selectedSpecies) {
+        if (maxKm > 0) return Math.min(maxKm, 1000);
+        return selectedSpecies ? Double.POSITIVE_INFINITY : 1000;
+    }
+
+    static String pogoCoverage(int maxKm, boolean selectedSpecies, boolean searchable) {
+        if (selectedSpecies && !searchable) return "species unavailable";
+        double km = pogoRadius(maxKm, selectedSpecies);
+        if (Double.isInfinite(km)) return "worldwide";
+        return (int) km + (maxKm > 0 ? " km from start" : " km around you");
+    }
 
     /** A saved region list in LIVE_AREAS order ("na,eu"); none, all or anything unknown is the whole world. */
     static String liveArea(String raw) {
