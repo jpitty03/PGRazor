@@ -312,10 +312,10 @@ final class SettingsPanel {
      */
     private LinearLayout page(String icon,Hue pageHue,String label,String about){
         final int index=pages.size();hue=pageHue;
-        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(80));
-        row.setPadding(dp(14),dp(12),dp(10),dp(12));row.setClickable(true);row.setFocusable(true);
+        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(68));
+        row.setPadding(dp(14),dp(10),dp(10),dp(10));row.setClickable(true);row.setFocusable(true);
         row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(activity)));
-        row.addView(tile(new IconTile(activity,icon,pageHue,46).round()),new LinearLayout.LayoutParams(dp(46),dp(46)));
+        row.addView(tile(new IconTile(activity,icon,pageHue,40).round()),new LinearLayout.LayoutParams(dp(40),dp(40)));
         LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(dp(14),0,0,0);
         TextView name=text(label,(int)Theme.TYPE_SECTION,ink());name.setTypeface(Theme.medium());name.setLineSpacing(0,1.2f);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(name);
         TextView what=text(about,(int)Theme.TYPE_META,muted());what.setLineSpacing(0,1.25f);what.setMaxLines(2);texts.addView(what);captions.add(what);
@@ -327,7 +327,7 @@ final class SettingsPanel {
         row.setOnClickListener(v->open(index));
         LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);content.setVisibility(View.GONE);content.setPadding(0,0,0,dp(24));body.addView(content);
         LinearLayout hero=new LinearLayout(activity);hero.setGravity(Gravity.CENTER_VERTICAL);hero.setPadding(dp(16),dp(14),dp(16),dp(14));hero.setBackground(heroBackground(pageHue));
-        hero.addView(tile(new IconTile(activity,icon,pageHue,48).round().solid()),new LinearLayout.LayoutParams(dp(48),dp(48)));
+        hero.addView(tile(new IconTile(activity,icon,pageHue,42).round().solid()),new LinearLayout.LayoutParams(dp(42),dp(42)));
         LinearLayout heroTexts=new LinearLayout(activity);heroTexts.setOrientation(LinearLayout.VERTICAL);heroTexts.setPadding(dp(14),0,0,0);
         TextView heroAbout=text(about,(int)Theme.TYPE_BODY,ink());heroAbout.setLineSpacing(0,1.25f);heroTexts.addView(heroAbout);
         TextView heroCount=text("",(int)Theme.TYPE_META,Theme.hue(pageHue));heroCount.setTypeface(Theme.medium());heroCount.setTag(SettingsUi.TAG_TINT,pageHue);heroTexts.addView(heroCount);
@@ -402,7 +402,7 @@ final class SettingsPanel {
         panel.addView(content,new LinearLayout.LayoutParams(-1,-1));
         // Full-screen settings header: back (on a category page), title, theme and close controls.
         LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); header.setMinimumHeight(dp(56));
-        backIcon = new BackIcon(activity); backIcon.setVisibility(View.GONE); header.addView(backIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        backIcon = new BackIcon(activity); backIcon.setVisibility(View.GONE); header.addView(backIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
         backIcon.setOnClickListener(v -> open(-1));
         // Title and version stack so the title keeps its width on small phones.
         LinearLayout titles = new LinearLayout(activity); titles.setOrientation(LinearLayout.VERTICAL); titles.setGravity(Gravity.CENTER_VERTICAL);
@@ -418,14 +418,14 @@ final class SettingsPanel {
         titles.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
         if(shortWindow)versionLabel.setVisibility(View.GONE);
         header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
-        themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(42),dp(42)));
         themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
-        closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(42), dp(42)));
         content.addView(header);
 
         // Search sits at the top of Settings, above the scrolling body, so it is always one tap away.
         searchBar = new LinearLayout(activity); searchBar.setOrientation(LinearLayout.HORIZONTAL); searchBar.setGravity(Gravity.CENTER_VERTICAL);
-        searchBar.setBackground(SettingsUi.fieldBackground(activity)); searchBar.setMinimumHeight(dp(48)); searchBar.setPadding(dp(12),0,dp(2),0);
+        searchBar.setBackground(SettingsUi.fieldBackground(activity)); searchBar.setMinimumHeight(dp(42)); searchBar.setPadding(dp(12),0,dp(2),0);
         SettingsUi.SearchGlyph glass = new SettingsUi.SearchGlyph(activity);
         LinearLayout.LayoutParams glassParams=new LinearLayout.LayoutParams(dp(18),dp(18));glassParams.rightMargin=dp(10);searchBar.addView(glass,glassParams);
         searchField = new EditText(activity);
@@ -433,13 +433,13 @@ final class SettingsPanel {
         searchField.setBackground(null);
         searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Theme.TYPE_BODY); searchField.setTextColor(ink()); searchField.setHintTextColor(Theme.faint());
         searchField.setIncludeFontPadding(false); searchField.setGravity(Gravity.CENTER_VERTICAL);
-        searchField.setHint("Search settings"); searchField.setSingleLine(true); searchField.setPadding(0,dp(8),0,dp(8)); searchField.setMinHeight(dp(48));
+        searchField.setHint("Search settings"); searchField.setSingleLine(true); searchField.setPadding(0,dp(8),0,dp(8)); searchField.setMinHeight(dp(42));
         searchField.setInputType(InputType.TYPE_CLASS_TEXT);
         searchField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         searchField.setContentDescription("Search settings by name, description or category");
         searchBar.addView(searchField,new LinearLayout.LayoutParams(0,-2,1f));
         clearSearch = new SettingsUi.ClearGlyph(activity); clearSearch.setVisibility(View.GONE);
-        searchBar.addView(clearSearch,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        searchBar.addView(clearSearch,new LinearLayout.LayoutParams(dp(42),dp(42)));
         clearSearch.setOnClickListener(v -> searchField.setText(""));
         searchField.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -672,7 +672,7 @@ final class SettingsPanel {
         field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,Theme.TYPE_BODY);field.setIncludeFontPadding(false);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         field.setContentDescription("Keep IV at or above, percent");field.setSelectAllOnFocus(true);
-        line.addView(field,new LinearLayout.LayoutParams(dp(80),dp(44)));
+        line.addView(field,new LinearLayout.LayoutParams(dp(80),dp(38)));
         TextView unit=text("%",(int)Theme.TYPE_BODY,muted());unit.setPadding(dp(6),0,dp(4),0);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
         row.addView(line);
         SeekBar slider=new SeekBar(activity);slider.setMax(100);slider.setContentDescription("Keep IV at or above");
@@ -706,7 +706,7 @@ final class SettingsPanel {
         EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         field.setContentDescription("Keep level at or above, 0 is off");field.setSelectAllOnFocus(true);
-        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
+        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(38)));
         TextView spacer=text("%",14,muted());spacer.setPadding(dp(6),0,dp(4),0);spacer.setVisibility(View.INVISIBLE);line.addView(spacer,new LinearLayout.LayoutParams(-2,-2));
         transferKeepLevelRow=line;transferKeepLevelField=field;
         field.setOnEditorActionListener((v,action,event)->{
@@ -976,7 +976,7 @@ final class SettingsPanel {
                 View cell;
                 if(bits[k]<0){TextView none=text("–",(int)Theme.TYPE_BODY,Theme.faint());none.setTag(SettingsUi.TAG_TINT,Boolean.TRUE);none.setGravity(Gravity.CENTER);none.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);cell=none;}
                 else cell=battleCell(k==0,bits[k],action[1]+", "+BATTLE_KINDS[k]);
-                row.addView(cell,new LinearLayout.LayoutParams(dp(BATTLE_CELL_DP),dp(48)));
+                row.addView(cell,new LinearLayout.LayoutParams(dp(BATTLE_CELL_DP),dp(42)));
             }
             owner.addView(row);
         }
@@ -1123,7 +1123,7 @@ final class SettingsPanel {
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
             final int bit=1<<i;
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
-            DragReorder.Grip grip=new DragReorder.Grip(activity,QuickMenu.CUSTOMIZABLE[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
+            DragReorder.Grip grip=new DragReorder.Grip(activity,QuickMenu.CUSTOMIZABLE[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(42)));
             CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
             box.setChecked(Control.quickMenuVisible(bit));quickMenuChoices[i]=box;quickMenuRows[i]=row;quickMenuGrips.add(grip);
             box.setOnClickListener(v->{Control.setQuickMenuVisible(bit,box.isChecked());host.refresh();});
@@ -1137,20 +1137,22 @@ final class SettingsPanel {
     private final LinearLayout[] railRows=new LinearLayout[RailSettings.COUNT];
     private RowList railDown,railSide;
     private DragReorder railDownDrag,railSideDrag;
-    private Switch railNamesSwitch,railMenuSwitch;
+    private Switch railNamesSwitch,railMenuSwitch,statusPillSwitch;
     private void buildMapButtons(LinearLayout owner){
         caption(owner,"The round buttons next to R. Choose which ones show, and drag the handle to change their order.");
         railNamesSwitch=switchRow(owner,"Show button names");railNamesSwitch.setChecked(RailSettings.labels());
         railNamesSwitch.setOnCheckedChangeListener((v,on)->{RailSettings.setLabels(on);host.refresh();});
         railMenuSwitch=switchRow(owner,"Hide buttons in game menus");railMenuSwitch.setChecked(RailSettings.menuHide());
         railMenuSwitch.setOnCheckedChangeListener((v,on)->{RailSettings.setMenuHide(on);host.refresh();});
+        statusPillSwitch=switchRow(owner,"Show walking status");statusPillSwitch.setChecked(RailSettings.statusPill());
+        statusPillSwitch.setOnCheckedChangeListener((v,on)->{RailSettings.setStatusPill(on);host.refresh();});
         owner.addView(SettingsUi.subhead(activity,"Below R",Hue.APP));railDown=new RowList();owner.addView(railDown);
         owner.addView(SettingsUi.subhead(activity,"Beside R",Hue.APP));railSide=new RowList();owner.addView(railSide);
         railDownDrag=new DragReorder(railDown,this::saveRailOrder);railSideDrag=new DragReorder(railSide,this::saveRailOrder);
         for(int i=0;i<RailSettings.COUNT;i++){
             final int id=i;
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
-            DragReorder.Grip grip=new DragReorder.Grip(activity,RailSettings.NAMES[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
+            DragReorder.Grip grip=new DragReorder.Grip(activity,RailSettings.NAMES[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(42)));
             CheckBox box=new CheckBox(activity);box.setText(RailSettings.NAMES[i]);box.setTag(SettingsUi.TAG_ICON,new Object[]{RailSettings.ICONS[i],RailSettings.HUES[i]});row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
             box.setChecked(RailSettings.visible(id));railChoices[i]=box;railRows[i]=row;
             box.setOnClickListener(v->{RailSettings.setVisible(id,box.isChecked());host.refresh();});
@@ -1162,7 +1164,7 @@ final class SettingsPanel {
     }
     private void refreshMapButtons(){
         for(int i=0;i<railChoices.length;i++)railChoices[i].setChecked(RailSettings.visible(i));
-        railNamesSwitch.setChecked(RailSettings.labels());railMenuSwitch.setChecked(RailSettings.menuHide());
+        railNamesSwitch.setChecked(RailSettings.labels());railMenuSwitch.setChecked(RailSettings.menuHide());statusPillSwitch.setChecked(RailSettings.statusPill());
         if(!railDownDrag.dragging()&&!railSideDrag.dragging())arrangeRailLists();
     }
     private void arrangeRailLists(){

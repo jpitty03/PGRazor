@@ -21,7 +21,7 @@ public final class RailSettings {
 
     private static volatile int hidden, version;
     private static volatile int[] order = RailOrder.parse("");
-    private static volatile boolean labels = true, menuHide = true, welcomed;
+    private static volatile boolean labels, menuHide = true, statusPill = true, welcomed;
 
     /** Goes up when the rails need to be built again. */
     static int version() { return version; }
@@ -44,6 +44,9 @@ public final class RailSettings {
     /** The buttons fold away while a game menu covers the map. */
     static boolean menuHide() { return menuHide; }
     static void setMenuHide(boolean on) { if (menuHide == on) return; menuHide = on; Control.saveSettings(); }
+    /** The pill at the top of the map: walking or standing, speed, cooldown and running tasks. */
+    static boolean statusPill() { return statusPill; }
+    static void setStatusPill(boolean on) { if (statusPill == on) return; statusPill = on; Control.saveSettings(); }
     /** The start guide was shown. */
     static boolean welcomed() { return welcomed; }
     static void setWelcomed() { if (welcomed) return; welcomed = true; Control.saveSettings(); }
@@ -55,14 +58,15 @@ public final class RailSettings {
     static void read(Properties p) {
         int bits; try { bits = Integer.parseInt(p.getProperty("railHidden", "0")); } catch (NumberFormatException bad) { bits = 0; }
         hidden = bits & ALL; order = RailOrder.parse(p.getProperty("railOrder", ""));
-        labels = Boolean.parseBoolean(p.getProperty("railLabels", "true"));
+        labels = Boolean.parseBoolean(p.getProperty("railNames", "false"));
+        statusPill = Boolean.parseBoolean(p.getProperty("statusPill", "true"));
         menuHide = Boolean.parseBoolean(p.getProperty("railMenuHide", "true"));
         welcomed = Boolean.parseBoolean(p.getProperty("welcomed", "false"));
         version++;
     }
     static void write(Properties p) {
         p.setProperty("railHidden", String.valueOf(hidden)); p.setProperty("railOrder", RailOrder.text(order));
-        p.setProperty("railLabels", String.valueOf(labels)); p.setProperty("railMenuHide", String.valueOf(menuHide));
+        p.setProperty("railNames", String.valueOf(labels)); p.setProperty("statusPill", String.valueOf(statusPill)); p.setProperty("railMenuHide", String.valueOf(menuHide));
         p.setProperty("welcomed", String.valueOf(welcomed));
     }
 }

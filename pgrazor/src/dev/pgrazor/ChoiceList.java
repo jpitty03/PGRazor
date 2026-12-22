@@ -34,7 +34,7 @@ public final class ChoiceList {
             TextView option = new TextView(c);
             option.setText(label(c, labels[i]));
             option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            option.setMinHeight(dp(c, 52));
+            option.setMinHeight(dp(c, 46));
             option.setPadding(dp(c, 16), dp(c, 10), dp(c, 16), dp(c, 10));
             if (marks != null) {
                 option.setPadding(dp(c, 12), dp(c, 10), dp(c, 14), dp(c, 10));

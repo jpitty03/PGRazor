@@ -14,7 +14,7 @@ final class TaskOptions {
 
     static {
         ALL.put("EZ Button Dailies", new String[]{"Free Shop box", "Buddy hearts", "Cycle tagged buddies (max 20 swaps)", "Buddy tag", "Free Mega Evolution",
-            "Free Raid Pass", "Research stamp", "Daily Route", "Team Leader training", "Daily Incense walk", "Multi-account"});
+            "Free Raid Pass", "Research stamp", "Daily Route", "Team Leader training", "Daily Incense walk", "Auto-catch Galarian birds", "Multi-account"});
         ALL.put("Auto-Raid", new String[]{"Raid tiers", "Raid bosses", "Per-boss limits", "Maximum raids", "Minimum players in lobby", "Lobby wait",
             "Travel to raids", "Stay within", "Stop after catching a shiny (it still counts toward the maximum)", "Use the free daily raid pass",
             "Use Premium Battle passes", "Use a Razz Berry on bonus catches", "Use a Golden Razz Berry on bonus catches", "Multi-account"});

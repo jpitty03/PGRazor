@@ -130,13 +130,15 @@ public final class Theme {
         /** Row labels in cards, the quick menu and switches. */
         static final float ROW_TEXT_SP = 14f;
         /** Minimum height of a list row inside a card. */
-        static final int ROW_HEIGHT_DP = 52;
+        static final int ROW_HEIGHT_DP = 46;
         /** Corner radius of the cards. */
         static final int CARD_RADIUS_DP = RADIUS_CARD;
         /** Inner left/right padding of cards (text and divider inset). */
         static final int CARD_PADDING_DP = 16;
         /** Height of the dialog action pills. */
-        static final int PILL_HEIGHT_DP = 46;
+        static final int PILL_HEIGHT_DP = 40;
+        /** Minimum height of a plain button inside a dialog. */
+        static final int BUTTON_HEIGHT_DP = 40;
         /** Corner radius of floating dialogs. */
         static final int DIALOG_RADIUS_DP = RADIUS_CARD;
         /** Length of the rule under dialog titles. */
@@ -147,7 +149,7 @@ public final class Theme {
     static final class Rail {
         private Rail() {}
         /** Diameter of a rail button. */
-        static final int BUTTON_DP = 44;
+        static final int BUTTON_DP = 40;
         /** Space between rail buttons. */
         static final int GAP_DP = 8;
         /** Fold animation: time of one button, delay between buttons, and the size of a folded button. */
@@ -158,7 +160,9 @@ public final class Theme {
         /** Icon stroke in 24-unit icon space. */
         static final float ICON_STROKE = 1.9f;
         /** Hold menu width, row height and gap to the rail. */
-        static final int MENU_WIDTH_DP = 264, MENU_ROW_DP = 48, MENU_GAP_DP = 10;
+        static final int MENU_WIDTH_DP = 264, MENU_ROW_DP = 44, MENU_GAP_DP = 10;
+        /** The R button, and the height of the status pill at the top. */
+        static final int LAUNCHER_DP = 44, STATUS_DP = 32;
         /** Ring around a running auto mode, and the glow ring around a button linked to Auto walk. */
         static final int RUN_RING_DP = 3, LINK_RING_DP = 2;
         /** Speed tag under the Speed button. */
@@ -170,6 +174,8 @@ public final class Theme {
         /** Rail button fill when off: the surface colour at this alpha, so the map shows through a little. */
         static final int OFF_ALPHA = 0xf0;
         static int offFill() { return (surface() & 0x00ffffff) | (OFF_ALPHA << 24); }
+        /** Fill of a running auto mode: the surface with a little accent. */
+        static int runFill() { return dark() ? 0xff1c2410 : 0xffeaf2d6; }
         /** Linked-to-walk outline glow. */
         static int linkGlow() { return (accent() & 0x00ffffff) | 0x55000000; }
     }
@@ -236,6 +242,9 @@ public final class Theme {
         setButtonBackground(b);
         b.setAllCaps(false); b.setTypeface(medium()); b.setTextColor(textColors());
         b.setStateListAnimator(null); b.setElevation(0);
+        // The platform default is 48 dp; a height that the dialog set itself stays.
+        Context c = b.getContext();
+        if (b.getMinHeight() == dp(c, 48)) { b.setMinHeight(dp(c, Size.BUTTON_HEIGHT_DP)); b.setMinimumHeight(dp(c, Size.BUTTON_HEIGHT_DP)); }
     }
     /** Restyles only the buttons under {@code v}, leaving backgrounds and text elsewhere alone. */
     static void buttons(View v) {
@@ -574,7 +583,7 @@ public final class Theme {
             if (i > 0) { View line = new View(context); line.setBackgroundColor(border()); list.addView(line, new LinearLayout.LayoutParams(-1, Math.max(1, dp(context, 1)))); }
             TextView row = new TextView(context);
             row.setText(items[i]); row.setTextSize(TYPE_BODY); row.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-            row.setMinHeight(dp(context, 48)); row.setPadding(dp(context, 4), dp(context, 8), dp(context, 4), dp(context, 8));
+            row.setMinHeight(dp(context, 44)); row.setPadding(dp(context, 4), dp(context, 8), dp(context, 4), dp(context, 8));
             row.setClickable(true); row.setFocusable(true); row.setBackground(rowRipple(context));
             row.setOnClickListener(v -> { listener.onClick(dialog, index); dialog.dismiss(); });
             list.addView(row, new LinearLayout.LayoutParams(-1, -2)); rows.add(row);

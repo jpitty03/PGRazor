@@ -187,7 +187,7 @@ public final class LiveFeedFilterDialog {
             content.addView(modeRow);
             speciesButton = button("Choose species");
             speciesButton.setOnClickListener(v -> openSpeciesPicker());
-            content.addView(speciesButton, new LinearLayout.LayoutParams(-1, dp(44)));
+            content.addView(speciesButton, new LinearLayout.LayoutParams(-1, dp(38)));
             refreshSpeciesButton();
         }
 
@@ -195,7 +195,7 @@ public final class LiveFeedFilterDialog {
             header("Presets");
             Button presets = button("Saved presets…");
             presets.setOnClickListener(v -> openPresets());
-            content.addView(presets, new LinearLayout.LayoutParams(-1, dp(44)));
+            content.addView(presets, new LinearLayout.LayoutParams(-1, dp(38)));
         }
 
         // ------------------------------------------------------------------ species mode state
@@ -307,9 +307,9 @@ public final class LiveFeedFilterDialog {
             final EditText name = new EditText(ui);
             name.setHint("Name this preset");
             name.setSingleLine(true);
-            body.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
+            body.addView(name, new LinearLayout.LayoutParams(-1, dp(42)));
             Button save = button("Save current filters");
-            body.addView(save, new LinearLayout.LayoutParams(-1, dp(44)));
+            body.addView(save, new LinearLayout.LayoutParams(-1, dp(38)));
 
             final LinearLayout listCol = new LinearLayout(ui);
             listCol.setOrientation(LinearLayout.VERTICAL);
@@ -401,7 +401,7 @@ public final class LiveFeedFilterDialog {
             field.setSingleLine(true);
             field.setGravity(Gravity.CENTER);
             field.setText(Integer.toString(clamp(working.optInt(key, min), min, max)));
-            row.addView(field, new LinearLayout.LayoutParams(dp(84), dp(48)));
+            row.addView(field, new LinearLayout.LayoutParams(dp(84), dp(42)));
             numbers.add(new NumField(key, field, min, max));
             return row;
         }

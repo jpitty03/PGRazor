@@ -198,7 +198,7 @@ public final class PogoFeedFilterDialog {
             content.addView(modeRow);
             speciesButton = button("Choose species");
             speciesButton.setOnClickListener(v -> openSpeciesPicker());
-            content.addView(speciesButton, new LinearLayout.LayoutParams(-1, dp(44)));
+            content.addView(speciesButton, new LinearLayout.LayoutParams(-1, dp(38)));
             refreshSpeciesButton();
         }
 
@@ -206,7 +206,7 @@ public final class PogoFeedFilterDialog {
             header("Presets");
             Button presets = button("Saved presets…");
             presets.setOnClickListener(v -> openPresets());
-            content.addView(presets, new LinearLayout.LayoutParams(-1, dp(44)));
+            content.addView(presets, new LinearLayout.LayoutParams(-1, dp(38)));
             // PGRazorX: while a saved preset is being edited, its changes are written back to it here.
             if (editingPreset != null) {
                 final String n = editingPreset;
@@ -214,8 +214,8 @@ public final class PogoFeedFilterDialog {
                 LinearLayout row = new LinearLayout(ui);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 Button saveTo = button("Save to \"" + n + "\""), stop = button("Stop editing");
-                row.addView(saveTo, new LinearLayout.LayoutParams(0, dp(44), 1));
-                row.addView(stop, new LinearLayout.LayoutParams(0, dp(44), 1));
+                row.addView(saveTo, new LinearLayout.LayoutParams(0, dp(38), 1));
+                row.addView(stop, new LinearLayout.LayoutParams(0, dp(38), 1));
                 content.addView(row, new LinearLayout.LayoutParams(-1, -2));
                 saveTo.setOnClickListener(v -> {
                     JSONObject saved = readPresets();
@@ -353,9 +353,9 @@ public final class PogoFeedFilterDialog {
             final EditText name = new EditText(ui);
             name.setHint("Name this preset");
             name.setSingleLine(true);
-            body.addView(name, new LinearLayout.LayoutParams(-1, dp(48)));
+            body.addView(name, new LinearLayout.LayoutParams(-1, dp(42)));
             Button save = button("Save current filters");
-            body.addView(save, new LinearLayout.LayoutParams(-1, dp(44)));
+            body.addView(save, new LinearLayout.LayoutParams(-1, dp(38)));
 
             final LinearLayout listCol = new LinearLayout(ui);
             listCol.setOrientation(LinearLayout.VERTICAL);
@@ -482,7 +482,7 @@ public final class PogoFeedFilterDialog {
             field.setSingleLine(true);
             field.setGravity(Gravity.CENTER);
             field.setText(Integer.toString(clamp(working.optInt(key, min), min, max)));
-            row.addView(field, new LinearLayout.LayoutParams(dp(84), dp(48)));
+            row.addView(field, new LinearLayout.LayoutParams(dp(84), dp(42)));
             numbers.add(new NumField(key, field, min, max));
             return row;
         }

@@ -139,8 +139,10 @@ final class SettingsSearch {
         put(RENAMES, "High level threshold (0–50)", "High level threshold");
         put(RENAMES, "Priority", "Incubator priority");
 
+        put(DESCRIPTIONS, "Auto-catch Galarian birds", "Best standard ball, Excellent curveball and a Razz Berry. When off, the walk waits for you.");
         put(DESCRIPTIONS, "Show button names", "A name next to each map button.");
-        put(DESCRIPTIONS, "Hide buttons in game menus", "Only R stays. Tap R to show them there.");
+        put(DESCRIPTIONS, "Show walking status", "Walking or standing, speed, cooldown and running tasks at the top of the map.");
+        put(DESCRIPTIONS, "Hide buttons in game menus", "Only a small R stays, in the corner. Tap it to show the buttons there.");
         put(DESCRIPTIONS, "Follow the UI scale", "The joystick grows and shrinks with the UI scale in App.");
         put(DESCRIPTIONS, "Loop route", "Starts again at the first stop after the last one.");
         put(DESCRIPTIONS, "Global settings", "All accounts use the main account's settings.");

@@ -35,7 +35,7 @@ final class AccountsDialog {
             LinearLayout row=new LinearLayout(ui);row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(Theme.dp(ui,6),Theme.dp(ui,10),Theme.dp(ui,6),Theme.dp(ui,10));
             row.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
             rowIds.put(row,profile.id);
-            DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(Theme.dp(activity,36),Theme.dp(activity,48)));
+            DragReorder.Grip grip=new DragReorder.Grip(ui,profile.label);row.addView(grip,new LinearLayout.LayoutParams(Theme.dp(activity,36),Theme.dp(activity,42)));
             LinearLayout info=new LinearLayout(ui);info.setOrientation(LinearLayout.VERTICAL);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));
             TextView label=SettingsUi.text(ui,title(profile.id,profile.label),(int)Theme.TYPE_BODY,Theme.ink());label.setTypeface(Theme.medium());info.addView(label);
             labels.put(profile.id,label);names.put(profile.id,profile.label);
@@ -102,7 +102,7 @@ final class AccountsDialog {
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacksAndMessages(null));dialog.show();
     }
     private static LinearLayout.LayoutParams moreLp(android.content.Context c){
-        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(Theme.dp(c,48),-2);p.leftMargin=Theme.dp(c,6);return p;
+        LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(Theme.dp(c,42),-2);p.leftMargin=Theme.dp(c,6);return p;
     }
     private static String title(String id,String label){
         return label+(id.equals(AccountProfiles.currentId())?" · In use":"")+(id.equals(AccountProfiles.mainId())?" · Main":"");

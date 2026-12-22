@@ -198,7 +198,7 @@ public final class LiveFeedDialog {
             addLoginField(form, password);
             final Button login = button("Log in");
             login.setPadding(0, 0, 0, 0);
-            form.addView(login, new LinearLayout.LayoutParams(-1, dp(48)));
+            form.addView(login, new LinearLayout.LayoutParams(-1, dp(42)));
             final TextView status = label("", 13);
             status.setPadding(0, dp(10), 0, 0);
             form.addView(status);
@@ -280,9 +280,9 @@ public final class LiveFeedDialog {
             LinearLayout toolbar = new LinearLayout(ui);
             toolbar.setOrientation(LinearLayout.HORIZONTAL);
             Button logout = button("Log out"), refresh = button("Refresh"), filterBtn = button("Filters");
-            toolbar.addView(logout, new LinearLayout.LayoutParams(0, dp(44), 1));
-            toolbar.addView(refresh, new LinearLayout.LayoutParams(0, dp(44), 1));
-            toolbar.addView(filterBtn, new LinearLayout.LayoutParams(0, dp(44), 1));
+            toolbar.addView(logout, new LinearLayout.LayoutParams(0, dp(38), 1));
+            toolbar.addView(refresh, new LinearLayout.LayoutParams(0, dp(38), 1));
+            toolbar.addView(filterBtn, new LinearLayout.LayoutParams(0, dp(38), 1));
             root.addView(toolbar);
             logout.setOnClickListener(v -> logout());
             refresh.setOnClickListener(v -> requestFetch());
@@ -678,9 +678,9 @@ public final class LiveFeedDialog {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setPadding(0, dp(14), 0, 0);
             Button map = button("Map"), walk = button("Walk here"), teleport = button("Teleport");
-            actions.addView(map, new LinearLayout.LayoutParams(0, dp(48), 1));
-            actions.addView(walk, new LinearLayout.LayoutParams(0, dp(48), 1));
-            actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(48), 1));
+            actions.addView(map, new LinearLayout.LayoutParams(0, dp(42), 1));
+            actions.addView(walk, new LinearLayout.LayoutParams(0, dp(42), 1));
+            actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(42), 1));
             body.addView(actions);
             AlertDialog detail = new AlertDialog.Builder(ui)
                 .setTitle(displayName(e))

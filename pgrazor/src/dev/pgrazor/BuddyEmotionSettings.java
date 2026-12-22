@@ -106,7 +106,7 @@ public final class BuddyEmotionSettings {
         TextView clear=button(actions,"Clear"),reset=button(actions,"Reset");
         for(TextView action:new TextView[]{clear,reset}){
             action.setLayoutParams(new LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f));
-            action.setMinHeight(Theme.dp(ui,48));
+            action.setMinHeight(Theme.dp(ui,42));
         }
         clear.setOnClickListener(v->{order.clear();redraw.run();});
         reset.setOnClickListener(v->{order.clear();java.util.Collections.addAll(order,"703","701","705");redraw.run();});

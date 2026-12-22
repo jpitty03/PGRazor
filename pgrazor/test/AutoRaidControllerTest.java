@@ -537,6 +537,30 @@ public final class AutoRaidControllerTest {
         }
     }
 
+    private static void testBirdRotation() {
+        setup();
+        MultiAccount.Kind daily=MultiAccount.Kind.DAILIES;
+        MultiAccount.setSelected(daily,java.util.Arrays.asList("first","second"));
+        MultiAccount.setSwitchedOn(daily,true);
+        AccountSwitcher.switches=0;
+        Control.birdAuto=true;
+        MultiAccount.start(daily,MultiAccount.dailies(256));
+        Control.birdAuto=false;
+        pollRun();
+        require(EzDailies.active&&EzDailies.birds,"bird setting belongs to the run");
+        pollRun();
+        require(AccountSwitcher.switches==0,"no account switch while Auto Throw owns the walk");
+        EzDailies.active=false;OneShotAutomation.bird=true;
+        pollRun();pollRun();
+        require(AccountSwitcher.switches==0,"manual bird blocks rotation");
+        OneShotAutomation.bird=false;pollRun();pollRun();
+        require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
+        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;
+        pollRun();pollRun();
+        require(EzDailies.active&&EzDailies.birds&&!Control.birdAuto,"second account inherits run choice only");
+        MultiAccount.stop(daily);
+    }
+
     public static void main(String[] args) throws Exception {
         testStartPreflight();
         testStartAndImmutableSession();
@@ -554,6 +578,7 @@ public final class AutoRaidControllerTest {
         testInvalidTravelDoesNotConsumeSerial();
         testTrainerTeams();
         testAccountRotation();
+        testBirdRotation();
         System.out.println("PASS AutoRaid: " + checks + " checks");
     }
 }

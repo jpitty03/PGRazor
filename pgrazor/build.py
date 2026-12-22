@@ -108,6 +108,8 @@ def main():
     run('java','-cp',BUILD/'tests','dev.pgrazor.ShundoPacingTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/VerifiedExport.java',ROOT/'test/VerifiedExportTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.VerifiedExportTest')
+    run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/TimeZoneLookup.java',ROOT/'src/dev/pgrazor/LocalTimeClock.java',ROOT/'src/dev/pgrazor/DailyProgress.java',ROOT/'test/DailyProgressTest.java')
+    run('java','-cp',BUILD/'tests','dev.pgrazor.DailyProgressTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/FeedSpots.java',ROOT/'test/FeedSpotsTest.java')
     run('java','-cp',BUILD/'tests','dev.pgrazor.FeedSpotsTest')
     run('javac','-encoding','UTF-8','-d',BUILD/'tests',ROOT/'src/dev/pgrazor/UpdateRules.java',ROOT/'test/UpdateRulesTest.java')

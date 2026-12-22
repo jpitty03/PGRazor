@@ -112,8 +112,8 @@ final class FeedUi {
         if(view instanceof RowButton){RowButton b=(RowButton)view;b.setTextSize(Theme.Size.ROW_TEXT_SP);b.setTypeface(Theme.medium());b.setMinHeight(dp(context,Theme.Size.ROW_HEIGHT_DP));b.setMinimumHeight(dp(context,Theme.Size.ROW_HEIGHT_DP));b.setBackground(Theme.rowRipple(context));b.updateReserve();}
         else if(view instanceof Button&&!(view instanceof CompoundButton)){Button b=(Button)view;b.setBackground(Theme.secondaryPill(context));b.setTypeface(Theme.medium());b.setTextColor(Theme.accent());b.setStateListAnimator(null);Theme.elevate(b,1.5f);}
         if(view instanceof CompoundButton){Theme.styleCompound((CompoundButton)view);
-            if(!(view instanceof Switch)){TextView t=(TextView)view;t.setTextSize(Theme.Size.ROW_TEXT_SP-1);t.setTypeface(Theme.medium());t.setMinHeight(dp(context,44));t.setPadding(dp(context,8),dp(context,6),0,dp(context,6));}}
-        if(view instanceof Switch){Switch s=(Switch)view;s.setText("");s.setMinHeight(dp(context,48));s.setMinimumHeight(dp(context,48));s.setMinimumWidth(dp(context,48));s.setPadding(dp(context,8),0,0,0);Theme.styleSwitch(s);}
+            if(!(view instanceof Switch)){TextView t=(TextView)view;t.setTextSize(Theme.Size.ROW_TEXT_SP-1);t.setTypeface(Theme.medium());t.setMinHeight(dp(context,38));t.setPadding(dp(context,8),dp(context,6),0,dp(context,6));}}
+        if(view instanceof Switch){Switch s=(Switch)view;s.setText("");s.setMinHeight(dp(context,42));s.setMinimumHeight(dp(context,42));s.setMinimumWidth(dp(context,48));s.setPadding(dp(context,8),0,0,0);Theme.styleSwitch(s);}
         if(view instanceof EditText)Theme.styleField((EditText)view);
         if(view instanceof ViewGroup){ViewGroup group=(ViewGroup)view;for(int i=0;i<group.getChildCount();i++)styleTree(context,group.getChildAt(i));}
     }

@@ -37,12 +37,12 @@ public final class QuickLocationDialogs {
         copy.setContentDescription("Copy your current coordinates");
         Theme.setButtonBackground(copy);
         copy.setOnClickListener(v -> CoordinateClipboard.copy(activity, hereLat, hereLon, "Your location copied"));
-        here.addView(copy, new LinearLayout.LayoutParams(dp(ctx, 76), dp(ctx, 48)));
+        here.addView(copy, new LinearLayout.LayoutParams(dp(ctx, 76), dp(ctx, 42)));
         android.widget.Button favorite = new android.widget.Button(ctx); favorite.setText("Favorite"); favorite.setAllCaps(false); favorite.setTextSize(13);
         favorite.setContentDescription("Save your current location to Favorites");
         Theme.setButtonBackground(favorite);
         favorite.setOnClickListener(v -> saveFavorite(activity, hereLat, hereLon));
-        LinearLayout.LayoutParams favoriteLp = new LinearLayout.LayoutParams(dp(ctx, 92), dp(ctx, 48)); favoriteLp.leftMargin = dp(ctx, 6);
+        LinearLayout.LayoutParams favoriteLp = new LinearLayout.LayoutParams(dp(ctx, 92), dp(ctx, 42)); favoriteLp.leftMargin = dp(ctx, 6);
         here.addView(favorite, favoriteLp);
         LinearLayout.LayoutParams hereLp = new LinearLayout.LayoutParams(-1, -2); hereLp.bottomMargin = dp(ctx, 8);
         form.addView(here, hereLp);

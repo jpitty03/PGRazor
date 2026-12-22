@@ -28,7 +28,7 @@ There are two builds. Each release lists the Pokémon GO version it supports; na
 
 1. Open [Releases](https://github.com/jpitty03/PGRazor/releases/latest) and download **PGRazor.apk**, not a source archive.
 2. Open the APK on your device and allow installation from your file manager.
-3. Launch **Pokémon GO** and tap the small **R** icon for the quick menu. Choose **Settings** for the full controls.
+3. Launch **Pokémon GO** and tap the small **R** icon to show the map buttons. Hold **R** for the dock, then choose **All settings** for the full controls.
 
 A Play Store install is signed with a different certificate, so PGRazor cannot update it in place; it replaces that copy.
 
