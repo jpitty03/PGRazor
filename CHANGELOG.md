@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- Turning off **Hide the 3D world** brings back the whole map, even after menus or other screens were opened while it was hidden.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)

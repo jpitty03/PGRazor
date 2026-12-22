@@ -4,6 +4,7 @@
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
+#include "world_mask_policy.h"
 #include <algorithm>
 #include <atomic>
 #include <vector>
