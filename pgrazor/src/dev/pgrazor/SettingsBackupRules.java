@@ -174,7 +174,7 @@ public final class SettingsBackupRules {
         if(key.equals("smartHealThreshold")){require(n==25||n==50||n==75||n==100,"Invalid smart healing threshold");return;}
         if(key.equals("transferKeepIv")){require(n>=0&&n<=100,"Invalid transfer IV cutoff");return;}
         if(key.equals("transferKeepLevel")){require(n>=0&&n<=50,"Invalid transfer keep level");return;}
-        if(key.equals("evolveTransferMode")){require(n==0||n==1,"Invalid evolve transfer mode");return;}
+        if(key.equals("evolveTransferMode")){require(n>=0&&n<=2,"Invalid evolve transfer mode");return;}
         if(key.equals("evolveTransferStages")){require(n==1||n==2,"Invalid evolve transfer stages");return;}
         if(key.equals("evolveTransferMaxCandy")){require(n==0||n==12||n==25||n==50||n==100||n==200,"Invalid evolve transfer candy limit");return;}
         if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");return;}

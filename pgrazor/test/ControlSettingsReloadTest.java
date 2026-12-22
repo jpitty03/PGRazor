@@ -60,6 +60,9 @@ public final class ControlSettingsReloadTest {
         Control.setEvolveTransferEnabled(true); Control.setEvolveTransferMode(1); Control.setEvolveTransferStages(2); Control.setEvolveTransferSpecies("1,4,25");
         if(!Control.evolveTransferEnabled()||Control.evolveTransferMode()!=1||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))
             throw new AssertionError("Evolve-before-transfer choices not applied before import");
+        Control.setEvolveTransferMode(2); Control.flushSettings(5000);
+        Control.importSettings(app,new java.util.Properties(),9.3); Control.flushSettings(5000);
+        if(!Control.evolveTransferEnabled()||Control.evolveTransferMode()!=2)throw new AssertionError("New Pokedex entries mode lost on reload");
         java.util.Properties corruptEvolve=new java.util.Properties(); corruptEvolve.setProperty("evolveTransferMode","9");
         Control.importSettings(app,corruptEvolve,9.3); Control.flushSettings(5000);
         if(Control.autoTransferEnabled()||Control.evolveTransferEnabled()||Control.evolveTransferMode()!=0||Control.evolveTransferStages()!=2||!Control.evolveTransferSpecies().equals("1,4,25"))

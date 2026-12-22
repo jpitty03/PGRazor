@@ -163,7 +163,7 @@ public final class Control {
     private static volatile boolean transferKeepAll, transferOverlayEnabled;
     // Evolve before transferring (new catches only). Off by default; requires the auto-transfer
     // master. Mode 0 uses the current transfer rules, 1 restricts the behavior to a separate
-    // selected-species list. Stages 1 evolves once, 2 evolves through all available candy-only
+    // selected-species list, 2 evolves only into a species the Pokedex does not have yet. Stages 1 evolves once, 2 evolves through all available candy-only
     // stages. evolveTransferSpecies is a canonical keep-species string (same validation/format as
     // the custom keep list, but an independent list). Existing favorites/keep/IV/PvP protections
     // always apply; this never auto-enables the master and never changes the keep list.
@@ -643,9 +643,9 @@ public final class Control {
         event("evolve-transfer",enabled?"ON; new catches only; requires auto transfer master":"OFF");
     }
     public static void setEvolveTransferMode(int mode){
-        if(mode!=0&&mode!=1||mode==evolveTransferMode)return;
+        if(mode<0||mode>2||mode==evolveTransferMode)return;
         evolveTransferMode=mode;saveSettings();
-        event("evolve-transfer-mode",mode==1?"Selected species only":"Current transfer rules");
+        event("evolve-transfer-mode",mode==1?"Selected species only":mode==2?"New Pokédex entries only":"Current transfer rules");
     }
     public static void setEvolveTransferStages(int stages){
         if(stages!=1&&stages!=2||stages==evolveTransferStages)return;
@@ -1689,7 +1689,7 @@ public final class Control {
                 String evolveEnabledText=p.getProperty("evolveTransferEnabled","false");
                 boolean evolveCorrupt=!(evolveEnabledText.equals("true")||evolveEnabledText.equals("false"));
                 try{evolveTransferMode=Integer.parseInt(p.getProperty("evolveTransferMode","0"));}catch(NumberFormatException invalid){evolveTransferMode=0;evolveCorrupt=true;}
-                if(evolveTransferMode!=0&&evolveTransferMode!=1){evolveTransferMode=0;evolveCorrupt=true;}
+                if(evolveTransferMode<0||evolveTransferMode>2){evolveTransferMode=0;evolveCorrupt=true;}
                 try{evolveTransferStages=Integer.parseInt(p.getProperty("evolveTransferStages","1"));}catch(NumberFormatException invalid){evolveTransferStages=1;evolveCorrupt=true;}
                 if(evolveTransferStages!=1&&evolveTransferStages!=2){evolveTransferStages=1;evolveCorrupt=true;}
                 try{evolveTransferMaxCandy=Integer.parseInt(p.getProperty("evolveTransferMaxCandy","0"));}catch(NumberFormatException invalid){evolveTransferMaxCandy=0;evolveCorrupt=true;}

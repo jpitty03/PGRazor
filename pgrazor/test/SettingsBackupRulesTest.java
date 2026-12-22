@@ -368,13 +368,14 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies",new String(new char[11000]).replace('\0','1'));rejects(v); // over length bound
         v=valid();v.getJSONObject("settings").put("transferKeepAll","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("transferOverlay","yes");rejects(v);
-        // Evolve before transferring: enable flag, mode (0/1), stages (1/2) and an independent species list.
+        // Evolve before transferring: enable flag, mode (0-2), stages (1/2) and an independent species list.
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","true").put("evolveTransferMode","1").put("evolveTransferStages","2").put("evolveTransferSpecies","1,4,25");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","false").put("evolveTransferMode","0").put("evolveTransferStages","1").put("evolveTransferSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("evolveTransferEnabled","maybe");rejects(v);
         for(String ok:new String[]{"0","12","25","200"}){v=valid();v.getJSONObject("settings").put("evolveTransferMaxCandy",ok);SettingsBackupRules.validate(v);}
         for(String bad:new String[]{"10","400","-1",""}){v=valid();v.getJSONObject("settings").put("evolveTransferMaxCandy",bad);rejects(v);}
-        v=valid();v.getJSONObject("settings").put("evolveTransferMode","2");rejects(v);            // only 0 or 1
+        v=valid();v.getJSONObject("settings").put("evolveTransferMode","2");SettingsBackupRules.validate(v); // new Pokedex entries only
+        v=valid();v.getJSONObject("settings").put("evolveTransferMode","3");rejects(v);            // only 0 to 2
         v=valid();v.getJSONObject("settings").put("evolveTransferStages","0");rejects(v);           // only 1 or 2
         v=valid();v.getJSONObject("settings").put("evolveTransferStages","3");rejects(v);
         v=valid();v.getJSONObject("settings").put("evolveTransferSpecies","1,1");rejects(v);         // duplicate dex id

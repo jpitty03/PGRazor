@@ -173,7 +173,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Master League PvP IVs", "Keep catches that rank well in Master League.");
         put(DESCRIPTIONS, "Evolve before transferring", "Evolve new catches before applying transfer rules.");
         put(DESCRIPTIONS, "Evolve stages", "Try one or all available evolution stages.");
-        put(DESCRIPTIONS, "Evolve applies to", "Apply evolution to selected species only or to every transfer.");
+        put(DESCRIPTIONS, "Evolve applies to", "Apply evolution to every transfer, selected species only or new Pokédex entries only.");
         put(DESCRIPTIONS, "Evolve species", "Choose the species to evolve before transferring.");
         put(DESCRIPTIONS, "Encounter IV display", "Show level, IVs and PvP rank on the catch screen.");
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
