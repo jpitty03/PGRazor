@@ -86,7 +86,7 @@ class PlacesTests(PreviewCase):
     def test_nearby_tap_teleports_until_changed(self):
         self.app.launch('nearby'); self.app.tap(re.compile('^Filters'))
         self.app.scroll_to(re.compile('^Tap on an item: Teleport')); self.app.tap(re.compile('^Tap on an item: Teleport'))
-        self.app.wait(re.compile('^Tap on an item: Walk'))
+        self.app.wait(re.compile('^Tap on an item: Walk')); time.sleep(1)    # the choice is saved in the background
         self.app.launch('nearby'); self.app.tap(re.compile('^Filters'))
         self.app.scroll_to(re.compile('^Tap on an item: Walk'))
 
