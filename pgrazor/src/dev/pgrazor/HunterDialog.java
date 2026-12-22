@@ -46,7 +46,7 @@ public final class HunterDialog {
         TextView help = new TextView(ui); body.addView(help);
         help.setText("Constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main. "
             + "The hunter is Shiny Sniper with another goal: it goes to spawns of missing species from the feeds and catches them, shiny or not, with any IV. "
-            + "It uses the feeds, the distance and the pace that you set in Shiny Sniper, and it needs the same Discord sign-in. A species leaves the list after its catch. "
+            + "It uses the feeds, the distance and the pace that you set in Shiny Sniper, and it needs the same Discord sign-in and Live map sharing. A species leaves the list after its catch. "
             + "The list can include species that are not in the game yet.");
         start.setOnClickListener(v -> {
             MedalPlan plan = TrainerProgress.plan(); if (plan == null) return;

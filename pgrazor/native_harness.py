@@ -107,6 +107,11 @@ def main(argv=None):
             if source.stem == 'gift_batch_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/gift_batch.cpp')
+            if source.stem in ('stamp_rally_policy_test', 'stamp_rally_runtime_test'):
+                entry['included_contract_sha256'] = {'stamp_rally_policy.h': native_build.sha256(root/'native/stamp_rally_policy.h')}
+                if source.stem == 'stamp_rally_runtime_test':
+                    extra_flags = ['-rdynamic', '-fexceptions']
+                    entry['included_source_sha256'] = native_build.sha256(root/'native/stamp_rally.cpp')
             if source.stem in ('auto_raid_runtime_test','evolve_transfer_runtime_test','batch_evolution_runtime_test','gym_repeat_runtime_test','heal_runtime_test'):
                 extra_flags = ['-fexceptions','-llog']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/source.name.replace('_runtime_test.cpp','.cpp'))
@@ -178,7 +183,7 @@ def main(argv=None):
                 extra_flags = ['-fexceptions', '-I'+str(vendor/'include'), dobby, '-llog']
                 entry['dobby_sha256'] = native_build.sha256(dobby)
                 if source.stem == 'encounter_host_test':
-                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'map_catch.cpp', 'trade.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp',
+                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'map_catch.cpp', 'trade.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp', 'onboarding.cpp',
                                     'gym_runtime.cpp', 'gym_automation.cpp', 'batch_evolution.cpp', 'evolve_transfer.cpp',
                                     'buddy_emotion.cpp', 'profile_scroll.cpp', 'menu_visibility.cpp', 'vgp_controller.cpp', 'smart_catch.cpp',
                                     'smart_catch_binding.cpp', 'vgp_discovery.cpp', 'research.cpp', 'session_stats.cpp', 'scene_cache.cpp', 'route_gift.cpp', 'storage_iv.cpp',
