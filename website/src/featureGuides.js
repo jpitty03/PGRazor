@@ -229,7 +229,7 @@ export const featureGuides = [
       'The main rules apply to both manual and Autopilot catches. The Keep All overlay affects only manual encounters; Autopilot continues using the main settings.',
       'Turning Keep All off restores your existing rules; it does not enable auto-transfer if the main setting is off.',
       'Evolve before transferring covers new catches only and needs Transfer on. It spends candy on ordinary evolutions, never items, and keep rules still apply; if a Pokémon cannot evolve it is transferred as usual.',
-      'Unreleased: New Pokédex entries only evolves a catch only when its evolution is not registered yet, one stage at a time. Alternate forms count as the same entry. If the Pokédex cannot be read, the catch is kept and the reason is shown under Transfer on catch.',
+      'Unreleased: New Pokédex entries only evolves a catch only when its evolution is not registered yet, one stage at a time. Alternate forms count as the same entry. If the Pokédex cannot be read, the catch is kept and the reason is shown under Transfer on catch. Field Research evolutions follow their own switch and are not limited to new entries.',
       'Species pickers can be browsed by category, such as Legendary, Mega-capable, or second- and third-stage evolutions.',
       'The custom list and the overlay state are saved across restarts and included in settings backups.',
       'Under Pokémon & Transfer > Tools, Export owned Pokemon saves your non-egg storage to pokemon-dump.json and a CP-sorted PvPoke CSV with a header row in pokemon-pvpoke.csv under Download/PGRazor/ on Android 10+ (app-specific storage on older Android).',

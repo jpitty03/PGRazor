@@ -806,7 +806,7 @@ final class SettingsPanel {
         evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode((Control.evolveTransferMode()+1)%3); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
         TransferKeepDialog.bindEvolve(speciesEditors, evolveTransferList, activity, host::refresh);
-        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list. New Pokédex entries mode evolves only into a species you haven't registered (forms share an entry) and transfers the rest normally; if the Pokédex can't be read, the catch is kept.");
+        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list. New Pokédex entries mode evolves only into a species you haven't registered (forms share an entry) and transfers the rest normally; if the Pokédex can't be read, the catch is kept. Field Research evolutions follow their own switch and aren't limited to new entries.");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
         LinearLayout iv = group(page, "IV display");
