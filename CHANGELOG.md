@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.29
+
+[Full release notes](docs/releases/v0.3.29.md)
+
 ### New features
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
