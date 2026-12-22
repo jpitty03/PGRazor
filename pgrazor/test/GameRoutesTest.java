@@ -158,6 +158,11 @@ public final class GameRoutesTest {
         clock[0] += GameRoutesController.REDISCOVER_MS;
         c.start(1); check(c.command().contains("\"discover\""), "Asks for nearby Routes again while none is near");
         while (!c.command().isEmpty()) c.acceptAction("{\"seq\":" + new org.json.JSONObject(c.command()).optInt("seq") + ",\"status\":\"submitted\"}");
+        // The game empties the list while it loads the new place: that asks again too.
+        clock[0] += GameRoutesController.REDISCOVER_MS;
+        c.acceptSnapshot("{\"routes\":[],\"current\":null}");
+        c.start(1); check(!c.running() && c.command().contains("\"discover\""), "Asks again while the list is empty: " + c.status());
+        while (!c.command().isEmpty()) c.acceptAction("{\"seq\":" + new org.json.JSONObject(c.command()).optInt("seq") + ",\"status\":\"submitted\"}");
         // The fresh list arrives; a near Route is picked even though the far one would be shorter overall.
         c.acceptSnapshot("{\"routes\":[{\"id\":\"F\",\"reversible\":true,\"cooldownFinishMs\":0,\"points\":[[0.04,0.0],[0.0401,0.0]]}," +
             "{\"id\":\"N\",\"reversible\":false,\"distanceMeters\":5000,\"cooldownFinishMs\":0,\"points\":[[0.001,0.0],[0.02,0.0]]}],\"current\":null}");

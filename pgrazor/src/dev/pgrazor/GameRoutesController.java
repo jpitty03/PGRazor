@@ -307,9 +307,9 @@ final class GameRoutesController {
             pending.clear(); completions = 0; relists = 0; visited.clear(); running = true; selectedId = null; selectedPoints = null;
             status = "Selecting a route…";
             selectNext();
-            // Just after a teleport the list may still be the previous place's: ask the game again.
+            // Just after a teleport the list is still the previous place's, or the game emptied it: ask the game again.
             long now = monotonic.getAsLong();
-            if (!running && planning && status.startsWith("No Route within") && now - discoverAt >= REDISCOVER_MS) {
+            if (!running && planning && (status.startsWith("No Route within") || status.startsWith("No eligible")) && now - discoverAt >= REDISCOVER_MS) {
                 queue("discover", null, null); discoverAt = now;
             }
         }
