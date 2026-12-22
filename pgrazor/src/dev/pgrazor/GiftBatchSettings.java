@@ -1,7 +1,9 @@
 package dev.pgrazor;
 
 import android.os.SystemClock;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import org.json.JSONObject;
 
@@ -20,6 +22,7 @@ public final class GiftBatchSettings {
     private GiftBatchSettings() {}
 
     private static final Object LOCK = new Object();
+    private static final int MAX_FRIENDS = 2000;
     private static final long RUN_LIMIT_MS = 30L * 60L * 1000L;
     private static final String DEFAULT_MESSAGE = "Sends your available gifts, then opens received gifts.";
 
@@ -33,6 +36,9 @@ public final class GiftBatchSettings {
     private static String phase = "idle";
     private static String message = DEFAULT_MESSAGE;
     private static long sent, opened, skipped, pinned;
+    /** By account id: the place in the friend list where the next pass starts, because the last one ran out of gifts there. */
+    private static final Map<String, Integer> next = new LinkedHashMap<>();
+    private static String runAccount = "";
 
     /** True while a command is live — either running (enabled=1) or awaiting a stop acknowledgement. */
     public static boolean running() {
@@ -67,6 +73,13 @@ public final class GiftBatchSettings {
         synchronized (LOCK) {
             fullBag = Boolean.parseBoolean(p.getProperty("giftBatchFullBag", "true"));
             pinPostcards = Boolean.parseBoolean(p.getProperty("giftBatchPinPostcards", "false"));
+            next.clear();
+            for (String row : p.getProperty("giftBatchNext", "").split(",")) {
+                int cut = row.lastIndexOf(':');
+                if (cut < 1) continue;
+                try { int n = Integer.parseInt(row.substring(cut + 1)); if (n >= 0 && n < MAX_FRIENDS) next.put(row.substring(0, cut), n); }
+                catch (NumberFormatException ignored) {}
+            }
         }
     }
 
@@ -74,6 +87,9 @@ public final class GiftBatchSettings {
         synchronized (LOCK) {
             p.setProperty("giftBatchFullBag", String.valueOf(fullBag));
             p.setProperty("giftBatchPinPostcards", String.valueOf(pinPostcards));
+            StringBuilder rows = new StringBuilder();
+            for (Map.Entry<String, Integer> row : next.entrySet()) rows.append(rows.length() == 0 ? "" : ",").append(row.getKey()).append(':').append(row.getValue());
+            p.setProperty("giftBatchNext", rows.toString());
         }
     }
 
@@ -95,7 +111,7 @@ public final class GiftBatchSettings {
 
     /**
      * Polled by the transport daemon. Returns {@code null} when there is no pending or active command,
-     * otherwise {@code G1|token|enabled(1/0)|fullBag(1/0)|pinPostcards(1/0)}. The enabled flag is 1 while running and 0
+     * otherwise {@code G1|token|enabled(1/0)|fullBag(1/0)|pinPostcards(1/0)|firstFriend}. The enabled flag is 1 while running and 0
      * once Stop has been requested; the command keeps being emitted at enabled=0 until native
      * acknowledges a terminal phase for the matching token.
      */
@@ -103,7 +119,8 @@ public final class GiftBatchSettings {
         synchronized (LOCK) {
             tick();
             if (!running && !stopping) return null;
-            return "G1|" + token + "|" + (running ? 1 : 0) + "|" + (fullBag ? 1 : 0) + "|" + (pinPostcards ? 1 : 0);
+            return "G1|" + token + "|" + (running ? 1 : 0) + "|" + (fullBag ? 1 : 0) + "|" + (pinPostcards ? 1 : 0)
+                + "|" + (next.containsKey(runAccount) ? next.get(runAccount) : 0);
         }
     }
 
@@ -122,8 +139,10 @@ public final class GiftBatchSettings {
         if (AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || StampRally.running() || OneShotAutomation.enabled() || BatchEvolutionSettings.enabled() || Friends.running()||Trade.running())
             throw new IllegalStateException("Finish or stop the current Automation task first.");
         boolean changed;
+        String account = AccountProfiles.currentId();
         synchronized (LOCK) {
             if (running || stopping) return;
+            runAccount = account == null ? "" : account;
             changed = fullBag != fullBagValue || pinPostcards != pinValue;
             token = freshToken();
             running = true; stopping = false; fullBag = fullBagValue; pinPostcards = pinValue;
@@ -165,6 +184,7 @@ public final class GiftBatchSettings {
      */
     public static void publish(String json) {
         if (json == null) return;
+        boolean save = false;
         try {
             JSONObject event = new JSONObject(json);
             String eventToken = event.optString("token", "");
@@ -179,6 +199,11 @@ public final class GiftBatchSettings {
                 opened = nonNegative(event, "opened", opened);
                 skipped = nonNegative(event, "skipped", skipped);
                 pinned = nonNegative(event, "pinned", pinned);
+                int place = event.optInt("next", -1);
+                if (place >= 0 && place < MAX_FRIENDS && !runAccount.isEmpty()) {
+                    Integer old = next.put(runAccount, place);
+                    save = old == null || old != place;
+                }
                 boolean terminal = "done".equals(eventPhase) || "stopped".equals(eventPhase)
                     || "error".equals(eventPhase);
                 if (terminal) {
@@ -190,6 +215,7 @@ public final class GiftBatchSettings {
                 // While stopping and not yet terminal we keep the stopping phase/message; counts updated above.
             }
         } catch (Exception ignored) {}
+        if (save) Control.saveSettings();
     }
 
     /** Ends a running pass when gifts become unavailable or the 30-minute limit is reached. */

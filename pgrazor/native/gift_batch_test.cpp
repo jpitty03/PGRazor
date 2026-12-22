@@ -17,7 +17,7 @@ int result_field,success_field,bag_field,limit_field,other_field,unopened_field,
 int result_code=1,poll_code=PGR_VR_DONE;
 bool fresh=true,ready=true,changing=false;
 unsigned samples=0;
-std::string config="G1|42|1|0|0",account="account-a";
+std::string config="G1|42|1|0|0|0",account="account-a";
 std::vector<std::string> events;
 uintptr_t root_new(void *p,int pin){assert(p&&!pin);auto h=next_root++;roots[h]=p;++allocated;return h;}
 void *root_get(uintptr_t h){assert(roots.count(h));return roots.at(h);}
@@ -66,7 +66,7 @@ PgrRuntimeTransportApi transport{};PgrVgpResultsApi results{};PgrMetaApi metadat
 void clean(){session=Session{};assert(roots.empty()&&allocated==freed);}
 void fixture(Stage stage=SEND){
  clean();events.clear();polls=invocations=0;fresh=ready=true;changing=false;samples=0;
- config="G1|42|1|0|0";account="account-a";result_code=1;poll_code=PGR_VR_DONE;
+ config="G1|42|1|0|0|0";account="account-a";result_code=1;poll_code=PGR_VR_DONE;
  owner=gettid();finished_token=0;session.active=true;session.command={42,true,false,false};session.account=account;
  session.stage=stage;session.started=session.since=clock_ms();session.promise=Root(&promise_object);session.player=Root(&player_object);
 }
@@ -88,9 +88,9 @@ int main(){
  boot.runtime.runtime_invoke=reinterpret_cast<void*>(invoke_method);boot.runtime.string_chars=reinterpret_cast<void*>(chars);
  boot.meta.class_get_field_from_name=reinterpret_cast<void*>(lookup_field);boot.meta.field_get_type=reinterpret_cast<void*>(field_type);boot.meta.class_from_type=reinterpret_cast<void*>(type_class);boot.meta.field_get_flags=reinterpret_cast<void*>(flags);
  boot.meta.class_get_method_from_name=reinterpret_cast<void*>(lookup_method);boot.meta.method_get_param_count=reinterpret_cast<void*>(param_count);
- Command c;assert(parse("G1|42|1|0|0",11,c)&&c.token==42&&c.enabled&&!c.full_bag&&!c.pin);
- assert(parse("G1|42|1|1|1",11,c)&&c.full_bag&&c.pin);
- for(const char *s:{"G1|0|1|0|0","G1|42|2|0|0","G1|42|1|2|0","G1|42|1|0|2","G1|42|1|0","G1|42|1|0|1|1","G1|-1|1|0|0","G1|9223372036854775808|1|0|0","G1|42|1","G2|42|1|0|0"})assert(!parse(s,strlen(s),c));
+ Command c;assert(parse("G1|42|1|0|0|0",13,c)&&c.token==42&&c.enabled&&!c.full_bag&&!c.pin);
+ assert(parse("G1|42|1|1|1|142",15,c)&&c.full_bag&&c.pin&&c.from==142);
+ for(const char *s:{"G1|0|1|0|0|0","G1|42|2|0|0|0","G1|42|1|2|0|0","G1|42|1|0|2|0","G1|42|1|0","G1|42|1|0|1|1|1","G1|42|1|0|1|2001","G1|42|1|0|0","G1|-1|1|0|0","G1|9223372036854775808|1|0|0|0","G1|42|1","G2|42|1|0|0"})assert(!parse(s,strlen(s),c));
  assert(permission().valid&&permission().allowed);fresh=false;assert(!permission().valid);fresh=true;changing=true;assert(!permission().valid);changing=false;ready=false;assert(permission().valid&&!permission().allowed);ready=true;
  fixture();poll_code=PGR_VR_PENDING;session.canceled=true;poll();assert(session.promise&&session.sent==0&&polls==1&&events.empty());
  session.timeouts=1;session.since=clock_ms()-20001;poll();assert(!session.active&&finished_token==42&&polls==2);assert(events.back().find("not retried")!=std::string::npos);
@@ -119,6 +119,11 @@ int main(){
  fixture(OPEN);session.promise.reset();session.no_gift=180;session.unopened=1;finish("done","Gift batch complete");
  assert(events.back().find("Gift batch complete. No gifts left for 180 friends. 1 friend has not opened your last gift")!=std::string::npos);clean();
  fixture(OPEN);session.promise.reset();session.no_gift=2;finish("stopped","Batch stopped");assert(events.back().find("No gifts left")==std::string::npos);clean();
+ // The pass starts at the saved friend and, out of gifts, reports the first friend it did not ask.
+ fixture(SEND_CHECK);session.promise.reset();session.recipients={{"p1","","A"},{"p2","","B"},{"p3","","C"}};session.command.from=5;rotate_recipients();
+ assert(session.first==2&&session.recipients[0].id=="p3"&&session.recipients[1].id=="p1");
+ session.no_gift=2;session.next_from=int((session.first+3-2)%3);finish("done","x");assert(events.back().find("\"next\":0")!=std::string::npos);clean();
+ fixture();rotate_recipients();finish("done","x");assert(events.back().find("\"next\"")==std::string::npos);clean();
  // A check without an answer skips that friend; two in a row end the batch.
  fixture(SEND_CHECK);checks(1);poll_code=PGR_VR_PENDING;poll_checks();assert(session.checks[0].state==0&&session.checks[0].promise);
  session.checks[0].since=clock_ms()-20001;poll_checks();assert(session.checks[0].state==3);
@@ -145,9 +150,9 @@ int main(){
  fixture();session.promise.reset();session.canceled=true;
  bool blocked=false;try{submit(SEND,&response_object,"SendGift",5);}catch(const Failure&){blocked=true;}
  assert(blocked&&invocations==0&&!session.promise);clean();
- fixture();session.promise.reset();config="G1|99|1|0|0";blocked=false;
+ fixture();session.promise.reset();config="G1|99|1|0|0|0";blocked=false;
  try{submit(OPEN,&response_object,"OpenGift",3);}catch(const Failure&){blocked=true;}
  assert(blocked&&invocations==0&&!session.promise);clean();
- config="G1|43|0|0|0";events.clear();pgr_gift_batch_tick(owner,nullptr);assert(finished_token==43&&events.size()==1&&bootstraps==0);pgr_gift_batch_tick(owner,nullptr);assert(events.size()==1);clean();
+ config="G1|43|0|0|0|0";events.clear();pgr_gift_batch_tick(owner,nullptr);assert(finished_token==43&&events.size()==1&&bootstraps==0);pgr_gift_batch_tick(owner,nullptr);assert(events.size()==1);clean();
  std::puts("PASS: gift batch parsing, permission, cancellation, account change, outcome counters, limits, pin-only continuation and no replay");
 }

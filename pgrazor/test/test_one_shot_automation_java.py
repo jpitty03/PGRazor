@@ -16,6 +16,7 @@ STUBS = {
     "dev/pgrazor/AutoMax.java": "package dev.pgrazor; public class AutoMax {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/AutoGym.java": "package dev.pgrazor; public class AutoGym {public static boolean active;public static boolean running(){return active;}}",
     "dev/pgrazor/EzDailies.java": "package dev.pgrazor; public class EzDailies {public static boolean running(){return false;}}",
+    "dev/pgrazor/AccountProfiles.java": "package dev.pgrazor; public class AccountProfiles {static String id=\"acc-a\";static String currentId(){return id;}}",
     "dev/pgrazor/StampRally.java": "package dev.pgrazor; public class StampRally {public static boolean running(){return false;}}",
     'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long now=1000; public static long elapsedRealtime(){return now;}}',
     'android/os/Looper.java': 'package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}',
@@ -37,6 +38,7 @@ public class JSONObject {
   java.util.regex.Matcher m=java.util.regex.Pattern.compile("\"([^\"]*)\"\\s*:\\s*\"([^\"]*)\"").matcher(text);
   while(m.find())values.put(m.group(1),m.group(2));
  }
+ public int optInt(String key,int fallback){return (int)optLong(key,fallback);}
  public long optLong(String key,long fallback){try{return Long.parseLong(values.get(key));}catch(Exception e){return fallback;}}
  public String optString(String key){return optString(key,"");}
  public boolean optBoolean(String key){return java.util.regex.Pattern.compile("\""+key+"\"\s*:\s*true").matcher(raw).find();}

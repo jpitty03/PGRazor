@@ -92,12 +92,12 @@ constexpr uint64_t kGiftPauseMs=300;
 constexpr size_t kParallelChecks=5;
 constexpr uint64_t kRequestTimeoutMs=20000,kSkipNoteMs=2000;
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
-// G1|token|enabled|fullBag|pin: pin=1 pins each received gift's postcard (Vivillon Collector medal
+// G1|token|enabled|fullBag|pin|from: from=the friend (place in the list) the send pass starts at; pin=1 pins each received gift's postcard (Vivillon Collector medal
 // progress) and deletes that postcard again before the gift is opened.
-struct Command {uint64_t token=0;bool enabled=false,full_bag=false,pin=false;};
+struct Command {uint64_t token=0;bool enabled=false,full_bag=false,pin=false;size_t from=0;};
 bool parse(const char *s,size_t n,Command &out){
- uint64_t v[4]{};if(n<10||memcmp(s,"G1|",3)||!pgr_remote_gym::detail::fields(s+3,n-3,v,4,INT64_MAX)||!v[0]||v[1]>1||v[2]>1||v[3]>1)return false;
- out={v[0],v[1]!=0,v[2]!=0,v[3]!=0};return true;
+ uint64_t v[5]{};if(n<12||memcmp(s,"G1|",3)||!pgr_remote_gym::detail::fields(s+3,n-3,v,5,INT64_MAX)||!v[0]||v[1]>1||v[2]>1||v[3]>1||v[4]>2000)return false;
+ out={v[0],v[1]!=0,v[2]!=0,v[3]!=0,size_t(v[4])};return true;
 }
 struct Permission {Command command;bool valid=false,allowed=false;};
 Permission permission(){
@@ -130,6 +130,7 @@ struct Session {
  uint64_t invalid_since=0;            // since when the command snapshot has been unreadable
  unsigned timeouts=0;                 // requests in a row that got no answer; two stop the batch
  unsigned no_gift=0;                  // friends left when the bag had no more gifts to send
+ size_t first=0;int next_from=-1;       // place in the game's list of recipients[0]; where the next pass starts
  unsigned unopened=0,unopened_noted=0;uint64_t skip_note=0;  // friends skipped for an unopened gift: one running count
  std::vector<std::pair<std::string,std::string>> regions;  // Vivillon region -> "progress/goal"
 };
@@ -138,7 +139,7 @@ bool pinning(){return session.command.pin&&!session.pin_off;}
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 void event(const char *phase,const std::string &message){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
- std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+",\"pinned\":"+std::to_string(session.pinned)+"}";
+ std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+",\"pinned\":"+std::to_string(session.pinned)+(session.next_from<0?"":",\"next\":"+std::to_string(session.next_from))+"}";
  PgrRuntimeTransportString strings[]={{"gift-batch",10},{json.c_str(),uint32_t(json.size())}};
  if(tr->emit(19,nullptr,0,strings,2))session.canceled=true;
 }
@@ -206,10 +207,17 @@ void received_from(const Friend &f){
  }virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){try{virtual_call(it,h(H_INC_M_DISPOSE));}catch(...){}throw;}
 }
 
+// One pass can send fewer gifts than there are friends. The next pass starts where this one ran out, so
+// the friends at the end of the list get their turn too.
+void rotate_recipients(){
+ if(session.recipients.empty())return;
+ session.first=session.command.from%session.recipients.size();
+ std::rotate(session.recipients.begin(),session.recipients.begin()+std::ptrdiff_t(session.first),session.recipients.end());
+}
 void discover(){
  for(unsigned i=0;i<8;i++){
   if(!move(session.enumerator)){
-   virtual_call(session.enumerator,h(H_INC_M_DISPOSE));session.enumerator.reset();inventory();session.stage=SEND_CHECK;
+   virtual_call(session.enumerator,h(H_INC_M_DISPOSE));session.enumerator.reset();rotate_recipients();inventory();session.stage=SEND_CHECK;
    event("running","Found "+std::to_string(session.recipients.size())+" friends, "+std::to_string(session.sendable.size())+" gifts to send");return;
   }
   require(++session.scanned<=2000,"Friend list exceeded bound");Root f=current(session.enumerator);require(bool(f),"Friend identity");
@@ -372,6 +380,7 @@ void send_step(){
  }
  if(session.gift_cursor>=session.sendable.size()){
   session.no_gift=unsigned(session.recipients.size()-session.next_check+session.checks.size());
+  if(session.no_gift)session.next_from=int((session.first+session.recipients.size()-session.no_gift)%session.recipients.size());
   if(session.no_gift)event("running","Out of gifts; "+std::to_string(session.no_gift)+" friends not checked");
   to_open();return;
  }
