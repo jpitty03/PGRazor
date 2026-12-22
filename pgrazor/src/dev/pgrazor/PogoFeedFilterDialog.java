@@ -280,7 +280,7 @@ public final class PogoFeedFilterDialog {
                 copyAll(defaults, working); // same 21-key set; overwrite in place
             }
             populate();
-            status.setText("Filters reset to defaults. Apply to use them.");
+            status.setText("Filters reset to defaults. Tap Save to use them.");
         }
 
         /** Reads every numeric field into the working copy, clamped to its allowed range. */
@@ -393,7 +393,7 @@ public final class PogoFeedFilterDialog {
                         if (p != null) {
                             editingPreset = null;
                             copyAll(p, working); populate();
-                            status.setText("Preset \"" + n + "\" loaded. Apply to use it.");
+                            status.setText("Preset \"" + n + "\" loaded. Tap Save to use it.");
                         }
                         manager.dismiss();
                     });
