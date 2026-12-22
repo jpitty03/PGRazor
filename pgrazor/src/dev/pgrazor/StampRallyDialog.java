@@ -144,22 +144,26 @@ public final class StampRallyDialog {
 
     private static void options(Activity activity, StampRallyStore store, StampRallyData rally, Runnable update) {
         if (rally.id.equals(StampRally.runningId())) {
-            choose(activity, rally.name(), new String[]{"Stop"}, i -> { StampRally.stop(); update.run(); });
+            choose(activity, rally.name(), new String[]{"Stop", "Show stops"}, i -> {
+                if (i == 1) { StampRallyStopsDialog.show(activity, store, rally, update); return; }
+                StampRally.stop(); update.run();
+            });
             return;
         }
         boolean retry = rally.complete() && rally.count(StampRallyData.MISSED) > 0;
-        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Rename", "Reset progress", "Delete"}, i -> {
+        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Show stops", "Rename", "Reset progress", "Delete"}, i -> {
             switch (i) {
                 case 0:
                     try { StampRally.start(activity, rally.id, store.walk()); }
                     catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
                     break;
-                case 1: rename(activity, store, rally, update); return;
-                case 2: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
+                case 1: StampRallyStopsDialog.show(activity, store, rally, update); return;
+                case 2: rename(activity, store, rally, update); return;
+                case 3: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
                     try { store.reset(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;
-                case 3: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {
+                case 4: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {
                     try { store.delete(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;

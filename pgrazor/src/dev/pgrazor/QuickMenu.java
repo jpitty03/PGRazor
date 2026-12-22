@@ -123,7 +123,7 @@ public final class QuickMenu {
     private final View scrim, dot, grabber;
     private final LinearLayout sheet, content, running, switches, shortcuts, stats;
     private final ScrollView scroll;
-    private final TextView where, coords;
+    private final TextView where, place, coords;
     private final List<TextView> heads = new ArrayList<>(), numbers = new ArrayList<>(), captions = new ArrayList<>();
     private final List<View> headerButtons = new ArrayList<>();
     private final List<LiveCard> cards = new ArrayList<>();
@@ -152,7 +152,8 @@ public final class QuickMenu {
         LinearLayout words = new LinearLayout(activity); words.setOrientation(LinearLayout.VERTICAL);
         where = text("", Theme.TYPE_SECTION); where.setTypeface(Theme.medium()); where.setSingleLine(true); where.setEllipsize(TextUtils.TruncateAt.END);
         coords = text("", Theme.TYPE_MICRO); coords.setTypeface(Theme.mono()); coords.setSingleLine(true);
-        words.addView(where); words.addView(coords);
+        place = text("", Theme.TYPE_META); place.setSingleLine(true); place.setEllipsize(TextUtils.TruncateAt.END); place.setVisibility(View.GONE);
+        words.addView(where); words.addView(place); words.addView(coords);
         line.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
         headerButton(line, "search", "Search settings", listener::onSearch);
         headerButton(line, "sliders", "All settings", listener::onSettings);
@@ -269,6 +270,10 @@ public final class QuickMenu {
         boolean walking = Control.engine.walking;
         set(where, !spoofing ? "Your real location" : walking ? String.format(Locale.US, "Walking at %.1f km/h", Control.engine.speedKmh) : "Standing still");
         set(coords, !spoofing ? "Location spoofing is off" : String.format(Locale.US, "%.5f, %.5f", Control.engine.latitude, Control.engine.longitude));
+        String here = spoofing ? Places.label(activity, Control.engine.latitude, Control.engine.longitude) : "";
+        set(place, here);
+        int seen = here.isEmpty() ? View.GONE : View.VISIBLE;
+        if (place.getVisibility() != seen) { place.setVisibility(seen); moved = true; }
         for (Entry e : entries) e.refresh();
         autopilot.refresh();
         moved |= updateRunning();
@@ -353,7 +358,7 @@ public final class QuickMenu {
         sheet.setBackground(back); position();
         grabber.setBackground(SettingsUi.rounded(activity, Theme.border(), 2));
         dotOn = null;
-        where.setTextColor(Theme.ink()); coords.setTextColor(Theme.muted());
+        where.setTextColor(Theme.ink()); place.setTextColor(Theme.ink()); coords.setTextColor(Theme.muted());
         for (TextView t : heads) t.setTextColor(Theme.muted());
         for (TextView t : numbers) t.setTextColor(Theme.ink());
         for (TextView t : captions) t.setTextColor(Theme.muted());

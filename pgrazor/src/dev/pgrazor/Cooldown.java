@@ -16,9 +16,7 @@ import java.util.concurrent.*;
 public final class Cooldown {
     private static final CooldownState state=new CooldownState();
     private static final ExecutorService io=Executors.newSingleThreadExecutor();
-    private static final ExecutorService geo=Executors.newSingleThreadExecutor();
     private static final Handler main=new Handler(Looper.getMainLooper());
-    private static final Map<String,String> countries=new ConcurrentHashMap<>();
     private static AtomicFile file; private static long nextId; private static Context context;
     private static volatile IOException writeFailure;
     public static synchronized void init(Context app){context=app.getApplicationContext();file=new AtomicFile(AccountProfiles.file(app,"cooldown-history.txt"));try{state.decode(new String(file.readFully(),StandardCharsets.UTF_8));for(CooldownState.Entry e:state.rows)nextId=Math.max(nextId,e.id);}catch(IOException ignored){}}
@@ -50,7 +48,7 @@ public final class Cooldown {
     }
     /** A row pill as wide as its label: no stock minimum width, slim side padding. */
     private static Button pill(Context c,String text){Button b=button(c,text);b.setMinWidth(0);b.setMinimumWidth(0);int side=Theme.dp(c,12);b.setPadding(side,b.getPaddingTop(),side,b.getPaddingBottom());b.setSingleLine(true);return b;}
-    private static void country(TextView label,CooldownState.Entry e){String key=String.format(Locale.US,"%.2f,%.2f",e.lat,e.lon);String cached=countries.get(key);if(cached!=null){label.setText(cached);return;}label.setText("??");geo.execute(()->{String value="??";try{if(Geocoder.isPresent()){List<Address> found=new Geocoder(context,Locale.US).getFromLocation(e.lat,e.lon,1);if(found!=null&&!found.isEmpty()){String code=found.get(0).getCountryCode();if(code!=null&&code.matches("[A-Z]{2}"))value=new String(Character.toChars(0x1f1e6+code.charAt(0)-'A'))+new String(Character.toChars(0x1f1e6+code.charAt(1)-'A'));}}}catch(Exception ignored){}countries.put(key,value);final String result=value;main.post(()->label.setText(result));});}
+    private static void country(TextView label,CooldownState.Entry e){label.setText(PlaceName.NO_FLAG);Places.find(context,e.lat,e.lon,place->label.setText(place.flag));}
     public static void show(Activity a){
         final Context ui=Theme.wrap(a); // full-screen, matching the PGRazor dark/light theme
         int unit=(int)(48*a.getResources().getDisplayMetrics().density);

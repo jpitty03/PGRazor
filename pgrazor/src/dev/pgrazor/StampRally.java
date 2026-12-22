@@ -41,6 +41,8 @@ public final class StampRally {
     private static int visitedNow;
     private static Phase phase = Phase.NEXT;
     private static long token = System.currentTimeMillis(), job, travelSerial, route, motionGeneration, phaseAt, lastEvent;
+    /** The one point of a "Try this stop" run, else -1. */
+    private static int only = -1;
     private static int point = -1, stampedNow, spunNow, timeouts;
     private static double targetLat, targetLon;
     private static String message = "Not running";
@@ -65,7 +67,13 @@ public final class StampRally {
         }
     }
 
-    public static void start(Context context, String id, boolean walking) {
+    public static void start(Context context, String id, boolean walking) { start(context, id, walking, -1); }
+    /** Runs the tour for one point only, whatever its state, with the tour's stamp and spin options. */
+    public static void startStop(Context context, String id, boolean walking, int stop) {
+        if (stop < 0) throw new IllegalArgumentException("Choose a stop.");
+        start(context, id, walking, stop);
+    }
+    private static void start(Context context, String id, boolean walking, int stop) {
         if (!Control.desiredEnabled()) throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
         if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()||Trade.running()
@@ -76,24 +84,25 @@ public final class StampRally {
         StampRallyStore s = StampRallyStore.get(context);
         StampRallyData r = s.find(id);
         if (r == null) throw new IllegalStateException("That tour no longer exists.");
-        boolean visit = s.visitOnly();
+        if (stop >= r.size()) throw new IllegalStateException("That stop no longer exists.");
+        boolean single = stop >= 0, visit = !single && s.visitOnly();  // one stop is always tried, never only visited
         if (!visit && !s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on Stamp PokéStops or Spin PokéStops.");
-        boolean retry = !visit && r.complete();
+        boolean retry = !visit && !single && r.complete();
         if (retry && r.count(StampRallyData.MISSED) == 0)
             throw new IllegalStateException("Already complete. Reset its progress to run it again.");
         synchronized (LOCK) {
             if (running) throw new IllegalStateException("PokéStop Tour is already running.");
             store = s; rally = r; walk = walking; retryMissed = retry; catchRewards = s.catchRewards(); spinStops = !visit && s.spinStops(); stampStops = !visit && s.stampStops();
-            visitOnly = visit; visitedNow = 0; loadedAt = 0;
+            only = stop; visitOnly = visit; visitedNow = 0; loadedAt = 0;
             token++; job = 0; travelSerial = 0; route = 0; point = -1; stampedNow = 0; spunNow = 0; timeouts = 0;
             visited.clear(); phase = Phase.NEXT; phaseAt = SystemClock.elapsedRealtime();
             motionGeneration = Control.engine.routeGeneration();
-            running = true; message = retry ? "Retrying missed stops" : "Starting";
+            running = true; message = single ? "Trying stop #" + (stop + 1) : retry ? "Retrying missed stops" : "Starting";
         }
         Control.event("stamp-rally-session", "Started " + r.name() + " (" + r.summary() + "); " + (walking ? "walking" : "teleporting")
             + (visit ? "; visit only" : (s.stampStops() ? (s.catchRewards() ? "; stamping, catching rewards" : "; stamping, running from rewards") : "; not stamping")
             + (s.spinStops() ? "; spinning PokéStops" : ""))
-            + (retry ? "; retrying missed" : ""));
+            + (single ? "; only stop #" + (stop + 1) : retry ? "; retrying missed" : ""));
     }
 
     public static void stop() { synchronized (LOCK) { if (running) end("Stopped"); } }
@@ -145,12 +154,13 @@ public final class StampRally {
         return s >= 3600 ? String.format(java.util.Locale.US, "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
             : String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
     }
-    private static String distance(double m) { return m >= 1000 ? String.format(java.util.Locale.US, "%.1f km", m / 1000) : Math.round(m) + " m"; }
+    private static String distance(double m) { return StampRallyData.distanceLabel(m); }
 
     private static void next(long now) {
         double lat = Control.currentLatitude(), lon = Control.currentLongitude();
-        int i = visitOnly ? rally.nearestAny(lat, lon, visited) : rally.nearest(lat, lon, retryMissed, visited);
+        int i = only >= 0 ? (visited.contains(only) ? -1 : only) : visitOnly ? rally.nearestAny(lat, lon, visited) : rally.nearest(lat, lon, retryMissed, visited);
         // Pending points first; then, once per run, the ones missed before it.
+        if (i < 0 && only >= 0) { end("Finished stop #" + (only + 1) + ": " + StampRallyData.stateLabel(rally.state(only)).toLowerCase(java.util.Locale.US)); return; }
         if (i < 0 && !retryMissed && !visitOnly) i = rally.nearest(lat, lon, true, visited);
         if (i < 0 && visitOnly) { end("Finished: visited " + visitedNow + " of " + rally.size()); return; }
         if (i < 0) {

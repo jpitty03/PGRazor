@@ -20,6 +20,7 @@ public final class PreviewActivity extends Activity {
     private TextView consumer, statusText, modeText;
     private SettingsUi.Dot statusDot;
     private int samples;
+    private PreviewScreen reader;
     public void onCreate(Bundle saved) {
         super.onCreate(saved);
         Control.begin(getApplication());
@@ -27,6 +28,7 @@ public final class PreviewActivity extends Activity {
         // Shows the groups that wait for the game to report support.
         if (getIntent().getBooleanExtra("allGroups", false)) { Control.configureQuickSummary(true); Control.configureQuickBall(true); }
         applyWindowTheme();
+        reader = PreviewScreen.register(this);
         ScrollView scroll = new ScrollView(this);
         scroll.setFillViewport(true); scroll.setBackgroundColor(Theme.bg()); scroll.setVerticalScrollBarEnabled(false);
         LinearLayout screen = new LinearLayout(this); screen.setOrientation(LinearLayout.VERTICAL);
@@ -156,6 +158,7 @@ public final class PreviewActivity extends Activity {
         }
     };
     protected void onResume() { super.onResume(); handler.post(sample); }
+    protected void onDestroy() { if (reader != null) unregisterReceiver(reader); super.onDestroy(); }
     protected void onPause() { handler.removeCallbacks(sample); super.onPause(); }
     protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);

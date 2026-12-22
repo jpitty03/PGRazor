@@ -38,6 +38,17 @@ public final class StampRallyDataTest {
         check(r.complete() && r.summary().equals("3 / 3 visited · 2 stamped · 1 spun · Complete"), "spun summary " + r.summary());
         check(r.nearest(0, 0, true, null) == -1, "spun is not retried");
         check(new StampRallyData("a", "x", pts, "140", 0).statesText().equals("140"), "spun round trip");
+        check(java.util.Arrays.equals(r.stops(StampRallyData.Filter.ALL), new int[]{0, 1, 2}), "all stops");
+        check(java.util.Arrays.equals(r.stops(StampRallyData.Filter.STAMPED), new int[]{0, 2}), "stamped includes already stamped");
+        check(java.util.Arrays.equals(r.stops(StampRallyData.Filter.SPUN), new int[]{1}), "spun stops");
+        check(r.stops(StampRallyData.Filter.MISSED).length == 0 && r.stops(StampRallyData.Filter.PENDING).length == 0, "empty filters");
+        for (char c : new char[]{StampRallyData.PENDING, StampRallyData.STAMPED, StampRallyData.ALREADY, StampRallyData.MISSED, StampRallyData.SPUN}) {
+            int hits = 0;
+            for (StampRallyData.Filter f : StampRallyData.Filter.values()) if (f != StampRallyData.Filter.ALL && f.takes(c)) hits++;
+            check(hits == 1, "each state has one filter: " + c);
+        }
+        check(StampRallyData.stateLabel(StampRallyData.MISSED).equals("Missed"), "state label");
+        check(StampRallyData.distanceLabel(999).equals("999 m") && StampRallyData.distanceLabel(1500).equals("1.5 km") && StampRallyData.distanceLabel(4130049).equals("4,130 km"), "distance label");
         r.reset();
         check(r.statesText().equals("000"), "reset");
         r.rename("Renamed");

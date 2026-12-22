@@ -75,6 +75,38 @@ public final class StampRallyData {
         for (char c : states) if (c == state) n++;
         return n;
     }
+    /** What the stop list shows. STAMPED also covers stops that had their stamp already. */
+    public enum Filter {
+        ALL("All"), MISSED("Missed"), PENDING("Pending"), STAMPED("Stamped"), SPUN("Spun");
+        public final String label;
+        Filter(String label) { this.label = label; }
+        boolean takes(char state) {
+            switch (this) {
+                case PENDING: return state == StampRallyData.PENDING;
+                case STAMPED: return state == StampRallyData.STAMPED || state == ALREADY;
+                case SPUN: return state == StampRallyData.SPUN;
+                case MISSED: return state == StampRallyData.MISSED;
+                default: return true;
+            }
+        }
+    }
+    /** The points a filter shows, in the order of the GPX file. */
+    public synchronized int[] stops(Filter filter) {
+        int[] out = new int[states.length];
+        int n = 0;
+        for (int i = 0; i < states.length; i++) if (filter.takes(states[i])) out[n++] = i;
+        return java.util.Arrays.copyOf(out, n);
+    }
+    /** A point's result in words. */
+    public static String stateLabel(char state) {
+        switch (state) {
+            case STAMPED: return "Stamped";
+            case ALREADY: return "Already stamped";
+            case MISSED: return "Missed";
+            case SPUN: return "Spun, no stamp";
+            default: return "Pending";
+        }
+    }
     public synchronized int stamped() { return count(STAMPED) + count(ALREADY); }
     /** Points no longer pending: stamped, spun or missed. */
     public synchronized int visited() { return states.length - count(PENDING); }
@@ -117,6 +149,9 @@ public final class StampRallyData {
         return best;
     }
 
+    public static String distanceLabel(double metres) {
+        return metres >= 100_000 ? String.format(java.util.Locale.US, "%,d km", Math.round(metres / 1000)) : metres >= 1000 ? String.format(java.util.Locale.US, "%.1f km", metres / 1000) : Math.round(metres) + " m";
+    }
     public static double distanceM(double lat1, double lon1, double lat2, double lon2) {
         double k = Math.PI / 180, dlat = (lat2 - lat1) * k, dlon = (lon2 - lon1) * k;
         double a = Math.sin(dlat / 2) * Math.sin(dlat / 2) + Math.cos(lat1 * k) * Math.cos(lat2 * k) * Math.sin(dlon / 2) * Math.sin(dlon / 2);

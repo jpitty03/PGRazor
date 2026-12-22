@@ -5,6 +5,8 @@
 ### New features
 
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **PokéStop Tour stop list:** open a tour and choose **Show stops** to see all stops, or only missed, pending, stamped or spun ones. Each stop has Walk, Teleport and **Try this stop**, and you can mark it missed or pending.
+- **City and country** of your location in the dock and in **Move & map**. The name comes from Android's geocoder, which needs a network connection. It is not looked up while Location spoofing is off.
 - **New map controls:** tap **R** to fold out buttons for catching, moving and each auto mode. Hold a button for its quick options, or hold **R** for the dock with switches, shortcuts and running tasks.
 - **Choose your map buttons** in **App → Map buttons**: hide them, change their order, or show their names. In game menus all map overlays hide and a small **R** waits in the corner; tap it to show the buttons there.
 - **Walking status** at the top of the map: walking or standing, speed, cooldown and running tasks. Tap it for the task list. Turn it off in **App → Map buttons**.

@@ -113,7 +113,7 @@ final class SettingsPanel {
     private TextView vgpTimer;
     private static String timerLabel(){int m=Control.vgpTimerMinutes();return "Auto-off timer: "+(m==0?"Off":m<60||m%60!=0?m+" min":m/60+" h");}
     // Status / caption lines (muted, readiness driven).
-    private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
+    private TextView state, steeringStatus, placeStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
     // Multi-option groups keep checkboxes / radios.
     private final CheckBox[] transferProtection=new CheckBox[13];
@@ -530,6 +530,7 @@ final class SettingsPanel {
         LinearLayout core = group(loc, "Location & movement");
         locationSwitch=switchRow(core,"Location spoofing");locationSwitch.setChecked(Control.desiredEnabled());
         locationSwitch.setOnCheckedChangeListener((v,checked)->{if(checked==Control.desiredEnabled())return;host.releaseJoystick(true);if(!checked)stopTravelAutomation();Control.setLocationSpoofing(checked);host.refresh();});
+        placeStatus = caption(core, "");placeStatus.setVisibility(View.GONE);
         steeringStatus = caption(core, "Joystick follows the camera");
         travel(core, "Coordinates & speed", host::editLocation);
         launch(core, "World map", host::openMap);
@@ -1628,6 +1629,12 @@ final class SettingsPanel {
         set(homeStatus,movement);
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         set(state,Control.connection + "\n" + movement + "  ·  coordinate reads " + Control.latitudeReads + "/" + Control.longitudeReads);
+        // Only a page on screen asks for the name of the place. No line for the open sea or without a network.
+        if(((View)placeStatus.getParent()).isShown()){
+            String place=Control.desiredEnabled()?Places.label(activity,Control.engine.latitude,Control.engine.longitude):"";
+            if(!place.isEmpty())set(placeStatus,"You are in "+place);
+            placeStatus.setVisibility(place.isEmpty()?View.GONE:View.VISIBLE);
+        }
         set(steeringStatus,Control.cameraSteeringConfigured() ? Control.cameraSteeringStatus() : "Joystick follows the camera");
     }
 
