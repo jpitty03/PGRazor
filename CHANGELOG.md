@@ -28,6 +28,7 @@
 ### Improvements & fixes
 
 - **EZ Button Dailies** keeps your choice of dailies as soon as you change it. Before, it was kept only when you pressed **Start**.
+- **Buddy hearts** is no longer marked done for the day when there was no buddy to visit.
 - **Start** and **Stop** are in the header of automation dialogs, so they stay in reach while you scroll. Only the one you can use now shows.
 - The Android **Back** key closes the open PGRazor panel before it reaches the game.
 - Numbers have **−** and **+** buttons. Hold to go faster, or tap the number to type it.

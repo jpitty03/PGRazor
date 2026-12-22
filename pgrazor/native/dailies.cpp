@@ -400,6 +400,8 @@ void cycle_list(){
 // The cycle is over: level-up screens can still arrive for a few seconds, so they are closed first.
 void finish_cycle(){session.tidy_until=clock_ms()+5000;session.next=clock_ms()+250;}
 void cycle_result(){
+ // Nobody visited is not a finished day: a buddy or a tag can still be chosen today.
+ if(!session.visited){std::string why="No buddy";for(auto &n:session.cycle_notes)why+="; "+n;finish("skipped",why);return;}
  std::string text="Visited "+std::to_string(session.visited)+(session.visited==1?" buddy":" buddies");
  if(session.returning&&session.original&&current_buddy()==session.original)text+=", back to "+session.original_name;
  if(session.open_after.empty())text+="; all hearts done";
