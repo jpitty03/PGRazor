@@ -31,7 +31,6 @@ public final class BatchPurifySettings {
     private static long token;
     private static int mode;
     private static String tag="";
-    private static boolean removeTag;
     private static boolean skipHighIv=true,skipPvp=true,skipCostume=true;
     private static long maxPurify=10,minDustReserve,minCandyReserve;
     private static String phase="idle";
@@ -46,8 +45,7 @@ public final class BatchPurifySettings {
     public static String config() {
         synchronized(LOCK) {
             String safeTag=tag.trim();
-            boolean safeRemove=removeTag&&!safeTag.isEmpty();
-            return "P1|"+token+"|"+mode+"|"+(safeRemove?1:0)+"|"+(skipHighIv?1:0)+"|"+(skipPvp?1:0)
+            return "P1|"+token+"|"+mode+"|0|"+(skipHighIv?1:0)+"|"+(skipPvp?1:0)
                 +"|"+(skipCostume?1:0)+"|"+maxPurify+"|"+minDustReserve+"|"+minCandyReserve+"|"+safeTag;
         }
     }
@@ -98,7 +96,7 @@ public final class BatchPurifySettings {
     /** Called on logout/account reset. This also invalidates late native events. */
     public static void reset() {
         synchronized(LOCK) {
-            invalidate();tag="";removeTag=false;
+            invalidate();tag="";
             skipHighIv=skipPvp=skipCostume=true;
             maxPurify=10;minDustReserve=minCandyReserve=0;
         }
@@ -256,19 +254,18 @@ public final class BatchPurifySettings {
         explanation.setText("Preview Shadow Pokemon to purify, then confirm. Favorites, your buddy, deployed Pokemon and eggs are always skipped. Stardust and candy are checked before each purification. Optionally limit the batch to one tag.");
         body.addView(explanation);
         EditText tagInput=new EditText(ui);tagInput.setSingleLine(true);tagInput.setHint("Optional tag name");
-        CheckBox remove=new CheckBox(ui);remove.setText("Remove the tag after each confirmed purification");
         CheckBox highIv=new CheckBox(ui);highIv.setText("Skip high-IV Pokemon");
         CheckBox pvp=new CheckBox(ui);pvp.setText("Skip PvP-relevant Pokemon");
         CheckBox costume=new CheckBox(ui);costume.setText("Skip costume Pokemon");
         EditText max,dust,candy;
         synchronized(LOCK) {
-            tagInput.setText(tag);remove.setChecked(removeTag);
+            tagInput.setText(tag);
             highIv.setChecked(skipHighIv);pvp.setChecked(skipPvp);costume.setChecked(skipCostume);
             max=numberInput(ui,"Maximum to purify",maxPurify);
             dust=numberInput(ui,"Stardust to keep in reserve",minDustReserve);
             candy=numberInput(ui,"Candy to keep in reserve",minCandyReserve);
         }
-        body.addView(tagInput);body.addView(remove);body.addView(highIv);body.addView(pvp);body.addView(costume);
+        body.addView(tagInput);body.addView(highIv);body.addView(pvp);body.addView(costume);
         body.addView(max);body.addView(dust);body.addView(candy);
         TextView status=new TextView(ui);body.addView(status);
         Button preview=new Button(ui);preview.setAllCaps(false);preview.setText("Preview batch");body.addView(preview);
@@ -279,7 +276,7 @@ public final class BatchPurifySettings {
             .setPositiveButton("Close",null).setNegativeButton("Clear",null).create();
         Handler handler=new Handler(Looper.getMainLooper());
         EditText[] fields={tagInput,max,dust,candy};
-        CheckBox[] boxes={remove,highIv,pvp,costume};
+        CheckBox[] boxes={highIv,pvp,costume};
         Runnable refresh=new Runnable(){public void run(){
             if(!dialog.isShowing())return;
             refreshControls(status,fields,boxes,preview,start,stop);
@@ -306,7 +303,7 @@ public final class BatchPurifySettings {
             long maxValue=parseMax(max,10),dustValue=parseReserve(dust,0),candyValue=parseReserve(candy,0);
             if(maxValue<0||dustValue<0||candyValue<0)return;
             synchronized(LOCK) {
-                invalidate();tag=value;removeTag=remove.isChecked()&&!value.isEmpty();
+                invalidate();tag=value;
                 skipHighIv=highIv.isChecked();skipPvp=pvp.isChecked();skipCostume=costume.isChecked();
                 maxPurify=maxValue;minDustReserve=dustValue;minCandyReserve=candyValue;
                 token=freshToken();mode=1;phase="scanning";
@@ -318,17 +315,15 @@ public final class BatchPurifySettings {
             final long expectedToken;
             final long count;
             final long dustSpend,candySpend;
-            final boolean removeAfter;
             synchronized(LOCK) {
                 if(mode!=1||!"ready".equals(phase)||total<=0)return;
-                expectedToken=token;count=total;dustSpend=dustCost;candySpend=candyCost;removeAfter=removeTag;
+                expectedToken=token;count=total;dustSpend=dustCost;candySpend=candyCost;
             }
             String cost=(dustSpend>=0&&candySpend>=0)
                 ?"Up to "+dustSpend+" stardust and "+candySpend+" candy may be spent. Reserves are checked before each purification."
                 :"Stardust and candy totals are unavailable; reserves are checked before each purification.";
             AlertDialog confirm=new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start batch purify?")
-                .setMessage(count+" Shadow Pokemon will be purified. "+cost
-                    +(removeAfter?" The selected tag will be removed after each confirmed purification.":""))
+                .setMessage(count+" Shadow Pokemon will be purified. "+cost)
                 .setNegativeButton("Cancel",null).setPositiveButton("Start batch",(d,which)->{
                     synchronized(LOCK) {
                         if(token==expectedToken&&mode==1&&"ready".equals(phase)&&total>0) {
