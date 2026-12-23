@@ -46,7 +46,7 @@ Paths below are relative to `pgrazor/`.
 
 `diagnostics/` and the remaining script composer serve explicitly selected research builds. Retired production JavaScript factories and transitional adapters do not define production ownership.
 
-Account namespaces are captured once at process startup. The first profile uses existing files in place; later profiles use `pgrazor-accounts-v1/profiles/<UUID>` and suffixed SharedPreferences. Location, cooldown, settings, saved places, overlay positions, map/feed preferences and GPX routes are scoped. LivePokeMap's encrypted service login stays global. Only a SHA-256 of the game's own PlayerService identity binds a profile; the display label can contain the trainer name. No game passwords or provider tokens are copied into the profile store.
+Account namespaces are captured once at process startup. The first profile uses existing files in place; later profiles use `pgrazor-accounts-v1/profiles/<UUID>` and suffixed SharedPreferences. Location, cooldown, settings, saved places, overlay positions, map/feed preferences and GPX routes are scoped. LivePokeMap's encrypted service login stays global. iPlateau uses the app’s shared WebView session. Only the Shiny Sniper source preference is included in settings backups. Clearing browser cookies, including during a PTC sign-in, can require signing in to iPlateau again. Only a SHA-256 of the game's own PlayerService identity binds a profile; the display label can contain the trainer name. No game passwords or provider tokens are copied into the profile store.
 
 Switching pauses automation and movement, flushes outgoing writes, records a pending target, then calls the game's logout wrapper. A successful logout Future plus disconnected state, or confirmed cleared live provider and cached login selection after the wrapper returns, permits target selection. An unexported activity in `:pgrazor_restart` verifies and terminates the outgoing main process before reopening the launcher. This prevents stale callbacks from writing into another account's namespace. The incoming process supplies its staged stationary location for login; gameplay automation stays gated until PlayerService identity matches. A mismatched login selects the actual identity's profile and restarts again. Interrupted requests are cancelled at startup; failed persistence keeps automation paused and preserves existing files. Account index mutations after startup run on a serial executor. Device tests must verify login and switching in both directions, not just identity readiness.
 
@@ -104,7 +104,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Dialog lifecycle, species picker drafts and search selection | `test/test_dialog_inputs_java.py` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
-| Feed parsing/filtering and settings backup rules | `test/test_live_feed_java.py` |
+| Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), and settings backup rules | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
+
 ### Improvements & fixes
 
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
