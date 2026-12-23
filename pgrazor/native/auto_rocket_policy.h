@@ -77,7 +77,7 @@ inline bool parse_command(const char* data, size_t size, Command& out) {
         ++field;
         start = i + 1;
     }
-    if ((field < 8 || field > 10) || v[0] == 0 || v[3] == 0 || (field == 9 && v[8] == 0)) return false;
+    if ((field < 8 || field > 10) || v[0] == 0 || v[3] == 0 || (field >= 9 && v[8] == 0)) return false;
     Command c;
     c.token = v[0];
     c.running = v[1] == 1;

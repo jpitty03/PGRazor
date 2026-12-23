@@ -26,6 +26,8 @@ int main() {
         assert(parse(many.c_str(), c) && c.species.size() == 30);
         assert(!parse((many + ",5").c_str(), c));  // more than kMaxSpecies
     }
+    // No grunt type at all is refused with and without a species list.
+    assert(!parse("T1|42|1|0|20|1|0|0|0|0", c) && !parse("T1|42|1|0|20|1|0|0|0|0|1,147", c));
     // Other slot-12 commands and malformed frames are never taken for Auto Rocket.
     const char* bad[] = {"R3|1|1|1|1|1|1|1|1|1|1|1|1|1|1", "G1|5|1|0", "T2|42|1|0|20|1|0|0|0", "T1|0|1|0|20|1|0|0|0",
                          "T1|42|1|2|20|1|0|0|0", "T1|42|1|0|0|1|0|0|0", "T1|42|1|0|1000|1|0|0|0", "T1|42|1|0|20|1|0|0",
