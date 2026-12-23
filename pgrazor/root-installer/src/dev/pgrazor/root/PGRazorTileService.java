@@ -67,23 +67,25 @@ public final class PGRazorTileService extends TileService {
 
     private void startToggle() {
         if (worker.isShutdown() || !toggling.compareAndSet(false, true)) return;
-        setSwitchingSubtitle();
+        RootTileCache.Snapshot prior = RootTileCache.load(this);
+        boolean checkOnly = !prior.valid || !prior.rooted || !prior.canToggle;
+        setSwitchingSubtitle(checkOnly ? "Checking\u2026" : "Switching\u2026");
         try {
             worker.execute(() -> {
                 try {
                     RootStatus current = RootStatus.detect(this);
                     RootTileCache.save(this, current);
-                    if (!current.canToggle()) {
+                    if (checkOnly || !current.canToggle()) {
                         final RootStatus resolved = current;
                         handler.post(() -> applyStatus(resolved));
                         return;
                     }
                     boolean turnOn = current.injectionOff;
-                    if (!turnOn && current.gameRunning) {
+                    if (current.gameRunning) {
                         final RootStatus resolved = current;
                         handler.post(() -> {
                             applyStatus(resolved);
-                            confirmTurnOff(resolved);
+                            confirmSwitch(resolved, turnOn);
                         });
                         return;
                     }
@@ -98,12 +100,12 @@ public final class PGRazorTileService extends TileService {
         }
     }
 
-    private void confirmTurnOff(RootStatus target) {
+    private void confirmSwitch(RootStatus target, boolean turnOn) {
         try {
             AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                .setTitle("Turn PGRazor off?")
-                .setMessage("Pok\u00e9mon GO is running and will be closed. Turn PGRazor off?")
-                .setPositiveButton("Turn off", (d, w) -> performConfirmedToggle(target, false))
+                .setTitle(turnOn ? "Turn PGRazor on?" : "Turn PGRazor off?")
+                .setMessage("Pok\u00e9mon GO is running and will be closed. Turn PGRazor " + (turnOn ? "on?" : "off?"))
+                .setPositiveButton(turnOn ? "Turn on" : "Turn off", (d, w) -> performConfirmedToggle(turnOn))
                 .setNegativeButton("Cancel", null)
                 .create();
             showDialog(dialog);
@@ -112,13 +114,18 @@ public final class PGRazorTileService extends TileService {
         }
     }
 
-    private void performConfirmedToggle(RootStatus target, boolean turnOn) {
+    private void performConfirmedToggle(boolean turnOn) {
         if (worker.isShutdown() || !toggling.compareAndSet(false, true)) return;
-        setSwitchingSubtitle();
+        setSwitchingSubtitle("Switching\u2026");
         try {
             worker.execute(() -> {
                 try {
-                    RootStatus resolved = runToggle(target, turnOn);
+                    // Re-read state on confirm so a dialog left open for 30+ seconds never acts on stale state.
+                    RootStatus current = RootStatus.detect(this);
+                    RootTileCache.save(this, current);
+                    RootStatus resolved = current.canToggle() && current.injectionOff == turnOn
+                        ? runToggle(current, turnOn)
+                        : current;
                     handler.post(() -> applyStatus(resolved));
                 } finally {
                     toggling.set(false);
@@ -140,10 +147,10 @@ public final class PGRazorTileService extends TileService {
         return resolved;
     }
 
-    private void setSwitchingSubtitle() {
+    private void setSwitchingSubtitle(String text) {
         Tile tile = getQsTile();
         if (tile != null && Build.VERSION.SDK_INT >= 29) {
-            tile.setSubtitle("Switching\u2026");
+            tile.setSubtitle(text);
             tile.updateTile();
         }
     }
@@ -160,7 +167,7 @@ public final class PGRazorTileService extends TileService {
             int iconId = getResources().getIdentifier("ic_qs_pgrazor", "drawable", getPackageName());
             if (iconId != 0) tile.setIcon(Icon.createWithResource(this, iconId));
         }
-        int resolvedState = RootModuleState.tileState(canToggle, injectionOff);
+        int resolvedState = RootModuleState.tileState(rooted, canToggle, injectionOff);
         tile.setState(resolvedState == 2 ? Tile.STATE_ACTIVE
             : (resolvedState == 1 ? Tile.STATE_INACTIVE : Tile.STATE_UNAVAILABLE));
         if (Build.VERSION.SDK_INT >= 29) {

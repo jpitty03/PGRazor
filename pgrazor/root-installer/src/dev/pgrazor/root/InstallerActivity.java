@@ -48,6 +48,7 @@ public final class InstallerActivity extends Activity {
     private Button rebootButton;
     private Button toggleButton;
     private boolean pendingLogged;
+    private boolean pausedOnce;
 
     private volatile boolean busy;
     private RootStatus status;
@@ -134,6 +135,19 @@ public final class InstallerActivity extends Activity {
         root.addView(screen);
         setContentView(root);
         refresh();
+    }
+
+    @Override protected void onPause() {
+        pausedOnce = true;
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (pausedOnce) {
+            pausedOnce = false;
+            refresh();
+        }
     }
 
     private Button addButton(LinearLayout row, String label, View.OnClickListener onClick) {

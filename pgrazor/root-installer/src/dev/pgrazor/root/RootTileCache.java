@@ -3,6 +3,9 @@ package dev.pgrazor.root;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.provider.Settings;
+import java.io.BufferedReader;
+import java.io.FileReader;
+import java.io.IOException;
 
 /** Persisted Quick Settings tile snapshot so opening the shade avoids repeated root probes. */
 final class RootTileCache {
@@ -12,7 +15,7 @@ final class RootTileCache {
     private static final String KEY_INSTALLED = "installed";
     private static final String KEY_CAN_TOGGLE = "canToggle";
     private static final String KEY_INJECTION_OFF = "injectionOff";
-    private static final String KEY_BOOT_COUNT = "bootCount";
+    private static final String KEY_BOOT_MARKER = "bootMarker";
     private static final String KEY_SAVED_AT = "savedAtMs";
 
     private RootTileCache() {}
@@ -35,8 +38,8 @@ final class RootTileCache {
 
     static void save(Context context, RootStatus status) {
         if (context == null || status == null) return;
-        int boot = currentBootCount(context);
-        if (boot <= 0) return;
+        String boot = currentBootMarker(context);
+        if (boot.isEmpty()) return;
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit()
             .putBoolean(KEY_HAS_CACHE, true)
@@ -44,7 +47,7 @@ final class RootTileCache {
             .putBoolean(KEY_INSTALLED, status.moduleInstalled())
             .putBoolean(KEY_CAN_TOGGLE, status.canToggle())
             .putBoolean(KEY_INJECTION_OFF, status.injectionOff)
-            .putInt(KEY_BOOT_COUNT, boot)
+            .putString(KEY_BOOT_MARKER, boot)
             .putLong(KEY_SAVED_AT, System.currentTimeMillis())
             .apply();
     }
@@ -53,10 +56,10 @@ final class RootTileCache {
         if (context == null) return new Snapshot(false, false, false, false, false);
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         boolean hasCache = prefs.getBoolean(KEY_HAS_CACHE, false);
-        int savedBoot = prefs.getInt(KEY_BOOT_COUNT, -1);
+        String savedBoot = prefs.getString(KEY_BOOT_MARKER, "");
         long savedAt = prefs.getLong(KEY_SAVED_AT, -1L);
         boolean valid = RootModuleState.tileCacheValid(
-            hasCache, savedBoot, currentBootCount(context), savedAt, System.currentTimeMillis());
+            hasCache, savedBoot, currentBootMarker(context), savedAt, System.currentTimeMillis());
         if (!valid) return new Snapshot(false, false, false, false, false);
         return new Snapshot(
             true,
@@ -66,11 +69,15 @@ final class RootTileCache {
             prefs.getBoolean(KEY_INJECTION_OFF, false));
     }
 
-    private static int currentBootCount(Context context) {
+    private static String currentBootMarker(Context context) {
         try {
-            return Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
-        } catch (RuntimeException ignored) {
-            return -1;
-        }
+            int count = Settings.Global.getInt(context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+            if (count > 0) return "bc:" + count;
+        } catch (RuntimeException ignored) {}
+        try (BufferedReader reader = new BufferedReader(new FileReader("/proc/sys/kernel/random/boot_id"))) {
+            String line = reader.readLine();
+            if (line != null && !line.trim().isEmpty()) return "id:" + line.trim();
+        } catch (IOException | RuntimeException ignored) {}
+        return "";
     }
 }

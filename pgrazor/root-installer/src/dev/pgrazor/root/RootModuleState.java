@@ -81,19 +81,20 @@ final class RootModuleState {
     static final long TILE_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
 
     /** Quick Settings tile state: 0 = unavailable, 1 = inactive (Off or tap-to-retry), 2 = active (On). */
-    static int tileState(boolean canToggle, boolean injectionOff) {
+    static int tileState(boolean rooted, boolean canToggle, boolean injectionOff) {
+        if (!rooted) return 1;
         return !canToggle ? 0 : (injectionOff ? 1 : 2);
     }
 
     static String tileSubtitle(boolean rooted, boolean installed, boolean canToggle, boolean injectionOff) {
-        if (!rooted) return "No root";
+        if (!rooted) return "No root \u00b7 retry";
         if (!installed) return "Not installed";
         if (!canToggle) return "Unavailable";
         return injectionOff ? "Off" : "On";
     }
 
-    static boolean tileCacheValid(boolean hasCache, int savedBoot, int currentBoot, long savedAtMs, long nowMs) {
-        if (!hasCache || savedBoot <= 0 || currentBoot != savedBoot) return false;
+    static boolean tileCacheValid(boolean hasCache, String savedBoot, String currentBoot, long savedAtMs, long nowMs) {
+        if (!hasCache || savedBoot == null || savedBoot.isEmpty() || !savedBoot.equals(currentBoot)) return false;
         return savedAtMs > 0 && nowMs >= savedAtMs && (nowMs - savedAtMs) <= TILE_CACHE_MAX_AGE_MS;
     }
 
