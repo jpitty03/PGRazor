@@ -77,6 +77,45 @@ public final class GpxStoreTest {
         catch (IOException expected) { }
         check(store.list().size() == GpxStore.MAX_FILES, "A rejected overflow leaves the store at the limit");
 
+        // Settings import: routes are added, a same-named one is replaced, and every other one stays.
+        File restoreRoot = new File(args[0], "restore"); check(restoreRoot.mkdirs(), "Restore folder made");
+        GpxStore target = new GpxStore(new Context(restoreRoot));
+        String otherId = target.save(new GpxRoute("Other", new double[][]{{1, 1}})).id;
+        String sameId = target.save(new GpxRoute("Same", new double[][]{{2, 2}})).id;
+        File folder = new File(restoreRoot, "pgrazor-gpx-routes-v1");
+        File damaged = new File(folder, "00000000-0000-0000-0000-000000000000.gpx");
+        try (java.io.FileWriter out = new java.io.FileWriter(damaged)) { out.write("not gpx"); }
+        List<GpxRoute> incoming = java.util.Arrays.asList(new GpxRoute("same", new double[][]{{7, 7}, {8, 8}}), new GpxRoute("New & <b>", new double[][]{{-90, 180}}));
+        GpxStore.Restore undone = target.restore(incoming);
+        check(target.list().size() == 4 && target.load(sameId).name.equals("Same"), "The replaced route stays until commit");
+        undone.rollback();
+        check(target.list().size() == 2 && target.load(sameId).name.equals("Same"), "Rollback keeps exactly the old routes");
+        // XML cannot carry U+FFFF: the unreadable result is noticed before anything changes.
+        try { target.restore(java.util.Arrays.asList(incoming.get(0), new GpxRoute("Bad\uFFFF", new double[][]{{0, 0}}))); throw new AssertionError("Unreadable route accepted"); }
+        catch (IOException expected) { }
+        check(target.list().size() == 2 && folder.list().length == 3, "A failed restore leaves no files behind");
+        target.restore(incoming).commit();
+        List<String> unreadable = new java.util.ArrayList<>();
+        List<GpxRoute> all = target.all(unreadable);
+        check(all.size() == 3 && all.get(0).name.equals("New & <b>") && all.get(1).name.equals("Other") && all.get(2).points()[1][0] == 8, "The new route is added and the same-named one replaced");
+        check(target.load(otherId).name.equals("Other"), "A route the backup does not name stays");
+        check(unreadable.size() == 1 && damaged.exists() && folder.list().length == 4, "A damaged file is reported and kept");
+        // A second import of the same backup, or an empty one, changes nothing.
+        java.util.Set<String> before = new java.util.HashSet<>(java.util.Arrays.asList(folder.list()));
+        target.restore(incoming).commit();
+        target.restore(java.util.Collections.emptyList()).commit();
+        check(before.equals(new java.util.HashSet<>(java.util.Arrays.asList(folder.list()))), "Repeating an import keeps the files as they are");
+        // An import that stopped before commit leaves two routes with one name: no later import deletes either.
+        target.restore(java.util.Arrays.asList(new GpxRoute("Same", new double[][]{{9, 9}})));
+        target.restore(incoming).commit();
+        check(target.list().size() == 4, "Neither of two same-named routes is lost");
+        // Over the limit the import is refused as a whole.
+        List<GpxRoute> many = new java.util.ArrayList<>();
+        for (int i = 0; i < GpxStore.MAX_FILES; i++) many.add(new GpxRoute("Many " + i, new double[][]{{0, 0}}));
+        try { target.restore(many); throw new AssertionError("Restored beyond the limit"); }
+        catch (IOException expected) { }
+        check(folder.list().length == 5, "A refused import changes nothing");
+
         System.out.println("PASS: GpxStore save/list/load/delete, collisions, traversal and bounded count");
     }
 }

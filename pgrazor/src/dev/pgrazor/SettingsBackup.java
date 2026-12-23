@@ -15,7 +15,7 @@ import org.json.*;
 
 /** User-selected, bounded backups. Never enumerates account or game storage. */
 final class SettingsBackup {
-    private static final int EXPORT=71, IMPORT=72, LIMIT=512*1024;
+    private static final int EXPORT=71, IMPORT=72, LIMIT=512*1024+SettingsBackupRules.ROUTE_CHARS;
     private static final String[] SCOPES={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1"};
     private static final String[][] KEYS={{"Stops","Gyms","Raids"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2"},{"entries"}};
     private final Activity activity;
@@ -28,7 +28,7 @@ final class SettingsBackup {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
         int p=Theme.dp(activity,20);root.setPadding(p,p*3,p,p*2);
         TextView title=new TextView(activity);title.setText("Settings backup");title.setTextSize(22);root.addView(title);
-        TextView detail=new TextView(activity);detail.setText("Save a backup outside the app to keep settings through reinstalls. Includes Favorites and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nImport replaces the included settings and favorites. Autopilot stays off.");detail.setPadding(0,p,0,p);root.addView(detail);
+        TextView detail=new TextView(activity);detail.setText("Save a backup outside the app to keep settings through reinstalls. Includes Favorites, saved GPX routes and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nImport replaces the included settings and Favorites. It adds the saved GPX routes and replaces those with the same name. Your other saved routes stay. Autopilot stays off.");detail.setPadding(0,p,0,p);root.addView(detail);
         export=new Button(activity);export.setText("Export settings");root.addView(export);
         restore=new Button(activity);restore.setText("Import settings");root.addView(restore);
         status=new TextView(activity);status.setPadding(0,p,0,p);root.addView(status);
@@ -82,15 +82,22 @@ final class SettingsBackup {
                     if(PgAssets.rooted()) dest=VerifiedExport.local(new File(uri.getPath()));
                     else if(uri==null) dest=DocumentExport.downloads(activity,name,"application/json");
                     else dest=DocumentExport.picked(activity,uri);
-                    List<String> skipped=new ArrayList<>();
+                    List<String> skipped=new ArrayList<>(),routes=new ArrayList<>(),unreadable=new ArrayList<>();
                     long bytes=VerifiedExport.save(dest, out->{
-                        try { writeBackup(snapshot(activity),out,skipped); }
+                        try {
+                            JSONObject backup=snapshot(activity);
+                            routes.addAll(SettingsBackupRules.putRoutes(backup,new GpxStore(activity).all(unreadable)));
+                            writeBackup(backup,out,skipped);
+                        }
                         catch(IOException e){throw e;}
                         catch(Exception e){throw new IOException("Could not prepare settings.",e);}
                     });
                     message=uri==null?"Saved to Downloads/PGRazor/"+name:"Settings exported and verified.";
                     if(!skipped.isEmpty())message+="\nSkipped settings: "+String.join(", ",skipped);
-                    Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped));
+                    if(!routes.isEmpty())message+="\nSkipped GPX routes: "+String.join(", ",routes);
+                    if(!unreadable.isEmpty())message+="\nSkipped damaged GPX route files: "+unreadable.size();
+                    Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped)
+                        +" skippedRoutes="+routes.size()+" damagedRoutes="+unreadable.size()); // Counts only: a route name can describe a place.
                 }else{
                     JSONObject document;
                     try(InputStream in=activity.getContentResolver().openInputStream(uri)){
@@ -140,13 +147,17 @@ final class SettingsBackup {
     private static synchronized void restore(Context context,JSONObject document)throws Exception{
         SettingsBackupRules.validate(document);JSONObject previous=snapshot(context),prefs=document.getJSONObject("preferences");
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
+        List<GpxRoute> routes=SettingsBackupRules.routes(document);GpxStore.Restore restored=null;
         try{
+            if(!routes.isEmpty())restored=new GpxStore(context).restore(routes);
             for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i]))writeGroup(context,SCOPES[i],prefs.getJSONObject(SCOPES[i]),KEYS[i]);
             Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
             if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
         }catch(Exception error){
             JSONObject old=previous.getJSONObject("preferences");for(int i=0;i<SCOPES.length;i++)try{writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),KEYS[i]);}catch(Exception rollback){error.addSuppressed(rollback);}
+            if(restored!=null)try{restored.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
             throw error;
         }
+        if(restored!=null)restored.commit(); // Last, so a failed restore still has the old routes.
     }
 }

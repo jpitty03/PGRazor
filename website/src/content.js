@@ -67,7 +67,7 @@ export const settingGroups = [
       { name: 'Skip cutscenes', detail: 'Bypass evolution, hatch, new-species, power-up, level-up, feature-unlock, medal, and Team GO Rocket cutscenes and result screens so they are never drawn. Battles still start only when you press Battle.' },
       { name: 'Battery usage', detail: 'Lower resolution, a 20 FPS limit, or low graphics quality to save battery and keep the phone cooler.' },
       { name: 'Quick menu entries', detail: 'Hide Quick Menu entries you don’t use. This changes visibility only, not whether a feature is on; Settings always stays visible.' },
-      { name: 'Account & data', detail: 'Accounts switches between remembered accounts with separate settings. Export / import settings saves a JSON backup without tokens, location, or routes. Run log / export opens the log.' },
+      { name: 'Account & data', detail: 'Accounts switches between remembered accounts with separate settings. Export / import settings saves a JSON backup without tokens, location, or active routes. Run log / export opens the log.' },
       { name: 'Reposition overlays', detail: 'Drag the cooldown timer, local time clock, Autopilot button, and Keep All toggle anywhere.' },
       { name: 'Hide overlay', detail: 'From the Quick Menu, make the game look stock: hide every PGRazor button, status, and IV text; tap with three fingers to bring them back.' },
     ],

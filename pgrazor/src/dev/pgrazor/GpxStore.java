@@ -8,6 +8,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
@@ -122,6 +123,96 @@ public final class GpxStore {
         }
         return new Entry(id, route.name, route.size());
     } }
+
+    /**
+     * Every readable route, for a settings backup, sorted like {@link #list()}. The ids of files that
+     * cannot be read are added to {@code unreadable}, so a backup can say what it lacks.
+     */
+    public List<GpxRoute> all(List<String> unreadable) throws IOException { synchronized(LOCK) {
+        List<GpxRoute> routes = new ArrayList<>();
+        for (File file : files()) {
+            try { routes.add(load(idOf(file))); }
+            catch (IOException damaged) { unreadable.add(idOf(file)); }
+        }
+        routes.sort(Comparator.comparing((GpxRoute r) -> r.name.toLowerCase(Locale.ROOT)));
+        return routes;
+    } }
+
+    /**
+     * First half of restoring {@code routes} from a backup, which need not hold every saved route. Each
+     * is added, and takes the place of the saved route with its name; no other saved route is removed.
+     * The replaced routes stay until {@link Restore#commit()}, so an interrupted restore loses nothing.
+     * Every new file is written and read back before the first one becomes visible.
+     */
+    public Restore restore(List<GpxRoute> routes) throws IOException { synchronized(LOCK) {
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Could not create the route store.");
+        File[] files = files();
+        List<GpxRoute> saved = new ArrayList<>();
+        for (File file : files) {
+            GpxRoute route = null;
+            try { route = load(idOf(file)); } catch (IOException damaged) { } // Matches no name, so it stays.
+            saved.add(route);
+        }
+        List<GpxRoute> incoming = new ArrayList<>();
+        List<File> old = new ArrayList<>(), staged = new ArrayList<>(), added = new ArrayList<>();
+        for (GpxRoute route : routes) {
+            List<File> sameName = new ArrayList<>();
+            boolean present = false;
+            for (int i = 0; i < files.length; i++) {
+                GpxRoute other = saved.get(i);
+                if (other == null || !other.name.equalsIgnoreCase(route.name)) continue;
+                sameName.add(files[i]);
+                present |= other.name.equals(route.name) && Arrays.deepEquals(other.points(), route.points());
+            }
+            if (present) continue;
+            incoming.add(route);
+            // An interrupted restore can leave two routes with one name. A backup holds only one of them.
+            if (sameName.size() == 1) old.addAll(sameName);
+        }
+        if (files.length - old.size() + incoming.size() > MAX_FILES)
+            throw new IOException("This backup would bring you over " + MAX_FILES + " saved GPX routes. Delete some and import it again.");
+        boolean done = false;
+        try {
+            for (GpxRoute route : incoming) {
+                File temp = File.createTempFile("gpx", ".tmp", directory);
+                staged.add(temp);
+                try (FileOutputStream out = new FileOutputStream(temp)) {
+                    GpxCodec.write(out, route);
+                    out.getFD().sync();
+                }
+                try (InputStream in = new FileInputStream(temp)) {
+                    List<GpxRoute> written = GpxCodec.read(in, "");
+                    if (written.size() != 1 || written.get(0).size() != route.size() || !written.get(0).name.equals(route.name))
+                        throw new IOException("The route “" + route.name + "” cannot be saved.");
+                }
+            }
+            for (File temp : staged) {
+                File target = new File(directory, UUID.randomUUID() + ".gpx");
+                if (!temp.renameTo(target)) throw new IOException("Could not save the routes to device storage.");
+                added.add(target);
+            }
+            done = true;
+            return new Restore(old, added);
+        } finally {
+            if (!done) {
+                for (File file : staged) file.delete();
+                for (File file : added) file.delete();
+            }
+        }
+    } }
+
+    /** A pending {@link #restore}: commit removes the replaced routes, rollback the new ones. */
+    public static final class Restore {
+        private final List<File> old, added;
+        private Restore(List<File> old, List<File> added) { this.old = old; this.added = added; }
+        public void commit() throws IOException { remove(old, "Settings were restored, but some replaced GPX routes could not be deleted."); }
+        public void rollback() throws IOException { remove(added, "Could not remove the imported GPX routes."); }
+        private static void remove(List<File> files, String failure) throws IOException { synchronized(LOCK) {
+            boolean failed = false;
+            for (File file : files) if (file.exists() && !file.delete()) failed = true;
+            if (failed) throw new IOException(failure);
+        } }
+    }
 
     /** Load a stored route by id, preserving its name and point order. */
     public GpxRoute load(String id) throws IOException { synchronized(LOCK) {
