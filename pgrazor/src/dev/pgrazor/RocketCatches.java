@@ -1,48 +1,52 @@
 package dev.pgrazor;
 
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 
-/** The shadow Pokémon a Team GO Rocket grunt or leader may leave to catch, as text for the stop details. */
+/** One entry per named form, in slot order. A later slot may add shiny eligibility. */
 final class RocketCatches {
-    private RocketCatches() {}
+    static final class Entry {
+        final String name;
+        final int dex;
+        final boolean shiny;
 
-    /** {@code key} is who stands at the stop, as {@link RocketLineups#key} names them. */
-    static String text(RocketLineups lineups, String key, long now) {
-        if (key.isEmpty()) return "Possible catches: unknown, the game didn't say who is here.";
-        RocketLineups.Snapshot list = lineups.snapshot();
-        boolean failing = lineups.failing();
-        if (list == null) return failing ? "Possible catches: couldn't load the lineup list." : "Possible catches: loading…";
-        String who = null;
-        for (String name : list.opponents.keySet()) if (RocketLineups.key(name).equals(key)) { who = name; break; }
-        boolean current = list.current(now);
-        StringBuilder out = new StringBuilder(current ? "Possible catches" : "Old list, probably wrong by now. Possible catches");
-        if (who == null) out.append(": this opponent isn't in the lineup list.");
-        else {
-            Map<String, Boolean> catches = catches(list.opponents.get(who));
-            out.append(" from ").append(who).append(catches.size() > 1 ? " (you get one):\n" : ":\n");
-            if (catches.isEmpty()) out.append("none listed");
-            String separator = "";
-            for (Map.Entry<String, Boolean> c : catches.entrySet()) {
-                out.append(separator).append(c.getKey()).append(c.getValue() ? " ✨" : ""); separator = ", ";
-            }
-            if (catches.containsValue(true)) out.append("\n✨ can be shiny");
+        Entry(RocketLineups.Option option, Entry earlier) {
+            name = option.name;
+            dex = earlier != null && earlier.dex > 0 ? earlier.dex : option.dex;
+            shiny = option.shiny || (earlier != null && earlier.shiny);
         }
-        String day = new SimpleDateFormat("MMM d", Locale.getDefault()).format(new Date(list.confirmedMs));
-        return out.append("\nLeekDuck via ScrapedDuck, last checked ").append(day).append('.')
-            .append(failing ? " Offline: couldn't check for a newer list." : "")
-            .append(current ? " Lineups rotate, so this may be out of date." : "").toString();
     }
 
-    /** Name -> can be shiny, in slot order. The same Pokémon may stand in several slots. */
-    private static Map<String, Boolean> catches(List<List<RocketLineups.Option>> slots) {
-        Map<String, Boolean> out = new LinkedHashMap<>();
-        for (List<RocketLineups.Option> slot : slots) for (RocketLineups.Option o : slot)
-            if (o.catchable && !o.name.isEmpty()) out.merge(o.name, o.shiny, Boolean::logicalOr);
-        return out;
+    final List<Entry> entries = new ArrayList<>();
+    final String opponent, message;
+    final boolean offline, stale;
+    final long checked;
+
+    RocketCatches(RocketLineups.Snapshot list, boolean failing, String key, long now) {
+        offline = failing;
+        stale = list != null && !list.current(now);
+        checked = list == null ? 0 : list.confirmedMs;
+        String who = "";
+        if (list != null && !key.isEmpty()) {
+            for (String name : list.opponents.keySet()) {
+                if (RocketLineups.key(name).equals(key)) { who = name; break; }
+            }
+        }
+        opponent = who;
+        if (key.isEmpty()) message = "The game hasn't identified this opponent.";
+        else if (list == null) message = failing ? "Couldn't load the lineup." : "Loading possible catches…";
+        else if (who.isEmpty()) message = "This opponent isn't in the lineup list.";
+        else {
+            Map<String, Entry> unique = new LinkedHashMap<>();
+            for (List<RocketLineups.Option> slot : list.opponents.get(who)) {
+                for (RocketLineups.Option o : slot) {
+                    if (o.catchable && !o.name.isEmpty()) unique.put(o.name, new Entry(o, unique.get(o.name)));
+                }
+            }
+            entries.addAll(unique.values());
+            message = entries.isEmpty() ? "No catches listed for this opponent." : "";
+        }
     }
 }

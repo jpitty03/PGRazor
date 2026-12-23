@@ -25,18 +25,44 @@ public final class RocketCatchesTest {
 
     static RocketLineupsTest.Fake web() { RocketLineupsTest.Fake web = new RocketLineupsTest.Fake(); web.body = LIST; return web; }
 
-    static void wording(File dir) {
+    static RocketCatches read(RocketLineups lineups, String key, long now) {
+        return new RocketCatches(lineups.snapshot(), lineups.failing(), key, now);
+    }
+
+    static void entry(RocketCatches catches, int i, String name, int dex, boolean shiny) {
+        RocketCatches.Entry entry = catches.entries.get(i);
+        eq(name, entry.name); eq(dex, entry.dex); eq(shiny, entry.shiny);
+    }
+
+    static void catchesByOpponent(File dir) {
         RocketLineupsTest.Fake web = web();
         RocketLineups lineups = web.start(); lineups.refresh(dir);
-        String female = RocketCatches.text(lineups, "t11f", web.now);
-        has(female, "Water-type Female Grunt (you get one):\nMudkip, Krabby ✨\n✨ can be shiny");
-        lacks(female, "Gyarados"); lacks(female, "Magikarp"); lacks(female, "Offline"); lacks(female, "Old list");
-        has(RocketCatches.text(lineups, "t11m", web.now), "Water-type Male Grunt:\nMagikarp ✨");
-        lacks(RocketCatches.text(lineups, "t0m", web.now), "shiny");
-        has(RocketCatches.text(lineups, "giovanni", web.now), "Giovanni:\nZekrom ✨");
-        has(RocketCatches.text(lineups, "arlo", web.now), "none listed");
-        has(RocketCatches.text(lineups, "t10m", web.now), "isn't in the lineup list");
-        has(RocketCatches.text(lineups, "", web.now), "unknown");
+        RocketCatches female = read(lineups, "t11f", web.now);
+        eq("Water-type Female Grunt", female.opponent);
+        eq("", female.message); eq(false, female.offline); eq(false, female.stale);
+        eq(web.now, female.checked);
+        eq(2, female.entries.size());
+        entry(female, 0, "Mudkip", 258, false);
+        entry(female, 1, "Krabby", 98, true);
+        entry(read(lineups, "t11m", web.now), 0, "Magikarp", 129, true);
+        entry(read(lineups, "t0m", web.now), 0, "Bulbasaur", 1, false);
+        entry(read(lineups, "giovanni", web.now), 0, "Zekrom", 644, true);
+        has(read(lineups, "arlo", web.now).message, "No catches");
+        has(read(lineups, "t10m", web.now).message, "isn't in the lineup list");
+        has(read(lineups, "", web.now).message, "hasn't identified");
+    }
+
+    static void namesSurviveMissingOrSharedIcons(File dir) {
+        RocketLineupsTest.Fake web = web();
+        web.body = LIST.replace(mon("Bulbasaur", 1, true, false),
+            mon("Rattata", 19, true, true) + "," + mon("Alolan Rattata", 19, true, false)
+                + "," + mon("Unknown", 1, true, false).replace("pm1.icon.png", ""));
+        RocketLineups lineups = web.start(); lineups.refresh(dir);
+        RocketCatches catches = read(lineups, "t0m", web.now);
+        eq(3, catches.entries.size());
+        entry(catches, 0, "Rattata", 19, true);
+        entry(catches, 1, "Alolan Rattata", 19, false);
+        entry(catches, 2, "Unknown", 0, false);
     }
 
     static void sameUpdateAsSmartBattling(File dir) {
@@ -45,39 +71,41 @@ public final class RocketCatchesTest {
         lineups.refresh(dir);                                     // a stop is opened
         lineups.refresh(dir);                                     // Smart battling polls for the battle there
         eq(1, web.calls);
-        has(lineups.config(), "/644."); has(RocketCatches.text(lineups, "giovanni", web.now), "Zekrom");
+        has(lineups.config(), "/644."); entry(read(lineups, "giovanni", web.now), 0, "Zekrom", 644, true);
         web.body = ROTATED; web.etag = "b"; web.now += RocketLineups.REFRESH_MS;
         lineups.refresh(dir); lineups.refresh(dir);
         eq(2, web.calls);
-        has(lineups.config(), "/249."); has(RocketCatches.text(lineups, "giovanni", web.now), "Lugia");
-        lacks(lineups.config(), "/644."); lacks(RocketCatches.text(lineups, "giovanni", web.now), "Zekrom");
+        has(lineups.config(), "/249."); entry(read(lineups, "giovanni", web.now), 0, "Lugia", 249, true);
+        lacks(lineups.config(), "/644."); eq(1, read(lineups, "giovanni", web.now).entries.size());
     }
 
     static void savedListStaysWhileOffline(File dir) {
         RocketLineupsTest.Fake web = web();
+        long savedAt = web.now;
         web.start().refresh(dir);
         web.online = false; web.now += RocketLineupsTest.DAY; web.calls = 0;
         RocketLineups lineups = web.start();                      // restarted without a connection
         for (int stop = 0; stop < 50; stop++) {
             lineups.refresh(dir);
-            String text = RocketCatches.text(lineups, "giovanni", web.now);
-            has(text, "Zekrom ✨"); has(text, "Offline: couldn't check"); lacks(text, "Old list");
+            RocketCatches result = read(lineups, "giovanni", web.now);
+            entry(result, 0, "Zekrom", 644, true); eq(true, result.offline); eq(false, result.stale);
+            eq(savedAt, result.checked);
             web.now += 1000;
         }
         eq(1, web.calls);
         web.online = true; web.now += RocketLineups.RETRY_MS;
         lineups.refresh(dir);
         eq(2, web.calls);
-        String back = RocketCatches.text(lineups, "giovanni", web.now);
-        has(back, "Zekrom ✨"); lacks(back, "Offline");
+        RocketCatches back = read(lineups, "giovanni", web.now);
+        entry(back, 0, "Zekrom", 644, true); eq(false, back.offline); eq(web.now, back.checked);
     }
 
     static void oldListIsMarked(File dir) {
         RocketLineupsTest.Fake web = web();
         RocketLineups lineups = web.start(); lineups.refresh(dir);
         web.online = false; web.now += 8 * RocketLineupsTest.DAY; lineups.refresh(dir);
-        String text = RocketCatches.text(lineups, "giovanni", web.now);
-        eq(true, text.startsWith("Old list, probably wrong by now.")); has(text, "Zekrom"); has(text, "Offline");
+        RocketCatches result = read(lineups, "giovanni", web.now);
+        eq(true, result.stale); entry(result, 0, "Zekrom", 644, true); eq(true, result.offline);
         eq("", lineups.config());                                 // Smart battling does not use it any more
     }
 
@@ -86,16 +114,17 @@ public final class RocketCatchesTest {
         List<Runnable> queued = new ArrayList<>();
         RocketLineups lineups = new RocketLineups(web, () -> web.now, queued::add);
         lineups.refresh(dir);
-        has(RocketCatches.text(lineups, "giovanni", web.now), "loading");
+        has(read(lineups, "giovanni", web.now).message, "Loading");
         queued.remove(0).run();
-        has(RocketCatches.text(lineups, "giovanni", web.now), "couldn't load");
+        has(read(lineups, "giovanni", web.now).message, "Couldn't load");
         web.online = true; web.now += RocketLineups.RETRY_MS; lineups.refresh(dir);
         queued.remove(0).run();                                   // the open dialog reads this on its next tick
-        has(RocketCatches.text(lineups, "giovanni", web.now), "Zekrom");
+        entry(read(lineups, "giovanni", web.now), 0, "Zekrom", 644, true);
     }
 
     public static void main(String[] args) throws Exception {
-        RocketLineupsTest.inTemp(RocketCatchesTest::wording);
+        RocketLineupsTest.inTemp(RocketCatchesTest::catchesByOpponent);
+        RocketLineupsTest.inTemp(RocketCatchesTest::namesSurviveMissingOrSharedIcons);
         RocketLineupsTest.inTemp(RocketCatchesTest::sameUpdateAsSmartBattling);
         RocketLineupsTest.inTemp(RocketCatchesTest::savedListStaysWhileOffline);
         RocketLineupsTest.inTemp(RocketCatchesTest::oldListIsMarked);
