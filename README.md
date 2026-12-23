@@ -10,7 +10,7 @@ The settings panel is grouped into Play, Automation and App cards, with an insta
 
 ## Features and guides
 
-In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches.
+In unreleased builds, turn on **Keep Max Battle Pokémon** under **Auto Transfer → Always keep** to protect catches from Max Battles independently of raid catches. It also keeps new Pokémon when the game doesn’t say where they came from.
 
 The feature list and how-to guides live on the website, so there is one place to keep them current:
 

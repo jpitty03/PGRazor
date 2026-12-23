@@ -73,7 +73,7 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17, // set whenever the research fact was read
   PGR_TF_FLAG_FORM_UNKNOWN = 1u << 18, // unreadable or unresolved form, distinct from an Unset form
   PGR_TF_FLAG_MAX_BATTLE = 1u << 19,  // caught in a Max Battle (origin detail BreadBattleDetail)
-  PGR_TF_FLAG_MAX_BATTLE_KNOWN = 1u << 20  // set whenever the Max Battle fact was read
+  PGR_TF_FLAG_MAX_BATTLE_KNOWN = 1u << 20  // this Pokemon names an origin case
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or
@@ -206,6 +206,7 @@ extern "C" void pgr_transfer_facts_set_raid(void *origin_field, void *case_field
 // Optional research fact: the same origin and case fields, compared with the QuestDetail value.
 extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_field, int32_t research_value);
 // Optional Max Battle fact: the same origin and case fields, compared with the BreadBattleDetail value.
+// The game leaves the origin detail null when the server sent none, and case 0 names no origin: both are unknown.
 extern "C" void pgr_transfer_facts_set_max_battle(void *origin_field, void *case_field, int32_t max_battle_value);
 // Keep costume checks both costume fields, the bundled form table and then the Game Master.
 // An unreadable field is unknown, while a read of Unset (0) needs only the costume fields.

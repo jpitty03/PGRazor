@@ -22,7 +22,7 @@ extern "C" int pgr_form_is_costume(void *, int32_t, int32_t) { return 0; }
 
 namespace {
 // PokemonCreateDetail oneof values; the core reads them from the game by name.
-constexpr int32_t kWild = 1, kRaid = 3, kQuest = 4, kStation = 10, kMaxBattle = 13;
+constexpr int32_t kNone = 0, kWild = 1, kRaid = 3, kQuest = 4, kStation = 10, kMaxBattle = 13;
 struct FakeOrigin { void *klass; int32_t which; };
 int f_origin, f_case, cls_origin;
 FakeOrigin *g_origin = nullptr;
@@ -70,13 +70,18 @@ int main() {
   assert(decision(facts, raid | research, &origin) == 0);
 
   pgr_transfer_facts_set_max_battle(&f_origin, &f_case, kMaxBattle);
-  for (int32_t which : {0, kWild, kRaid, kQuest, kStation, kMaxBattle}) {
+  for (int32_t which : {kWild, kRaid, kQuest, kStation, kMaxBattle}) {
     origin.which = which;
     assert(decision(facts, 0, &origin) == 0);
     assert(decision(facts, raid, &origin) == (which == kRaid ? 24 : 0));
     assert(decision(facts, research, &origin) == (which == kQuest ? 25 : 0));
     assert(decision(facts, max_battle, &origin) == (which == kMaxBattle ? 27 : 0));
   }
-  assert(decision(facts, max_battle, nullptr) == 0);  // no origin detail: not from a Max Battle
-  std::puts("PASS transfer origin facts: raid, research and Max Battle catches are told apart; unresolved origin keeps");
+  // The game sent no origin for this Pokemon, or one without a case: not a confirmed ordinary catch, so keep.
+  origin.which = kNone;
+  for (FakeOrigin *missing : {static_cast<FakeOrigin *>(nullptr), &origin}) {
+    assert(decision(facts, max_battle, missing) == 6);
+    assert(decision(facts, 0, missing) == 0);
+  }
+  std::puts("PASS transfer origin facts: raid, research and Max Battle catches are told apart; an unresolved or missing origin keeps");
 }

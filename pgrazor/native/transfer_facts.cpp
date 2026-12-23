@@ -331,10 +331,10 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       research = origin && field_i32(origin, g_research_case.load(std::memory_order_relaxed)) == g_research_value.load(std::memory_order_relaxed);
     }
     void *max_battle_origin = g_max_battle_origin.load(std::memory_order_acquire);
-    bool max_battle = false;
+    int32_t origin_case = 0;  // 0: the game named no origin for this Pokemon
     if (max_battle_origin) {
       void *origin = field_ptr(pk, max_battle_origin);
-      max_battle = origin && field_i32(origin, g_max_battle_case.load(std::memory_order_relaxed)) == g_max_battle_value.load(std::memory_order_relaxed);
+      if (origin) origin_case = field_i32(origin, g_max_battle_case.load(std::memory_order_relaxed));
     }
 
     void *display = gc_get(display_root);
@@ -408,8 +408,10 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (raid_origin) flags |= PGR_TF_FLAG_RAID_KNOWN;
     if (research) flags |= PGR_TF_FLAG_RESEARCH;
     if (research_origin) flags |= PGR_TF_FLAG_RESEARCH_KNOWN;
-    if (max_battle) flags |= PGR_TF_FLAG_MAX_BATTLE;
-    if (max_battle_origin) flags |= PGR_TF_FLAG_MAX_BATTLE_KNOWN;
+    if (origin_case > 0) {
+      flags |= PGR_TF_FLAG_MAX_BATTLE_KNOWN;
+      if (origin_case == g_max_battle_value.load(std::memory_order_relaxed)) flags |= PGR_TF_FLAG_MAX_BATTLE;
+    }
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

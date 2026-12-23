@@ -273,7 +273,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Gigantamax Pokemon", "Never auto-transfer Gigantamax Pokémon.");
         put(DESCRIPTIONS, "Keep raid Pokemon", "Never auto-transfer Pokémon caught in raids.");
         put(DESCRIPTIONS, "Keep research Pokemon", "Never auto-transfer research encounters.");
-        put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles.");
+        put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles, or new Pokémon with an unknown origin.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
         put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");
