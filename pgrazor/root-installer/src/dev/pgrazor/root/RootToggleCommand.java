@@ -37,5 +37,6 @@ final class RootToggleCommand {
         return false;
     }
     static boolean injectionOffFromProbe(String output) { return hasLine(output, "MODOFF=1"); }
+    static boolean gameRunningFromProbe(String output) { return hasLine(output, "GAMERUNNING=1"); }
     static boolean confirmed(boolean on, String output) { return hasLine(output, OK_PREFIX + (on ? "=on" : "=off")); }
 }

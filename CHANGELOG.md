@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Root Quick Settings tile:** Added a **PGRazor** Quick Settings tile to switch PGRazor on or off without opening the installer, asking for confirmation before closing a running game in either direction.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)

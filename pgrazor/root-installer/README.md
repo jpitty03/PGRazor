@@ -13,7 +13,7 @@ users who are not rooted keep using the patched APK.
   - KernelSU: `<ksud|/system/xbin/dusk|/data/adb/ksud> module install <zip>`
   - APatch: `<apd> module install <zip>`
 - Surfaces the full command output in an on-screen log and reports clear errors.
-- Offers **PGRazor: On / Off** and an always-available **Reboot** button. Pending module changes show **Reboot to activate**, including after reopening the installer. Nothing reboots automatically.
+- Offers **PGRazor: On / Off**, a **PGRazor** Quick Settings toggle tile, and an always-available **Reboot** button. Pending module changes show **Reboot to activate**, including after reopening the installer. Nothing reboots automatically.
 
 All root work runs off the main thread with a bounded process wait; a timed-out root-manager command may continue in the background; detection is
 read-only.
@@ -51,6 +51,7 @@ manager before `customize.sh` runs, so the live module is the single source of t
   game package so its version/signature are visible on Android 11+. `versionCode`/`versionName` are
   overwritten per build.
 - `src/dev/pgrazor/root/InstallerActivity.java` — the UI (programmatic, no resources).
+- `src/dev/pgrazor/root/PGRazorTileService.java`, `RootTileCache.java`, & `res/drawable/ic_qs_pgrazor.xml` — Quick Settings tile, boot-scoped state cache, and monochrome vector icon for toggling PGRazor On/Off.
 - `src/dev/pgrazor/root/RootStatus.java` — detection, honest status, install and reboot.
 - `src/dev/pgrazor/root/RestartActivity.java` ? foreground account-switch restart, with an OS-verified calling-package check and no root commands.
 - `src/dev/pgrazor/root/RootShell.java` — bounded `su -c` execution.

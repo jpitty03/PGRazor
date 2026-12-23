@@ -14,7 +14,7 @@ If the overlay works but native features stay unavailable, check `native-bootstr
 4. Tap Install, review the result, and reboot when prompted.
 5. Open Pokémon GO. The PGRazor panel appears when the module starts successfully.
 
-To turn it off, disable the `pgrazor` module in your root manager and reboot. Uninstalling the installer APK alone does not uninstall the module.
+To switch PGRazor on or off without rebooting, use **PGRazor: On / Off** in `PGRazor-Root.apk` or the **PGRazor** Quick Settings tile. To turn the module off completely, disable `pgrazor` in your root manager and reboot. Uninstalling the installer APK alone does not uninstall the module.
 
 For manual installation, install `PGRazor-Root-module.zip` through your root manager's module installer and reboot. Use the official game version supported by that release. You can also install `PGRazor-Root.apk` for status checks and automatic account-switch restarts; you do not need to install the module again through the APK. Without the installer APK, account switches require manually closing and reopening the game. `PGRazor.apk` is the separate non-root patched game, not the Root companion APK.
 
