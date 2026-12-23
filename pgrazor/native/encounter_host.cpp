@@ -23,10 +23,13 @@
 #include "inventory_host.h"
 #include "items.h"
 #include "map_poi.h"
+#include "rocket_lineup.h"
 #include "smart_battle_party.h"
 #include <unordered_map>
 // InvasionCharacter value -> HoloPokemonType a typed grunt announces (map_poi_character_fields).
 static std::unordered_map<int, int> g_grunt_types;
+// InvasionCharacter value -> pgr_rocket_lineup::character_key (typed or untyped grunt, decoy, leader, Giovanni).
+static std::unordered_map<int, std::string> g_rocket_keys;
 #include "quickball_host.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
@@ -1511,10 +1514,12 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
           pt.incident, pt.raid_end));
       if (pt.flags & PGR_MP_FLAG_CHARACTER) {
         // rocketType: HoloPokemonType 1..18 a typed grunt announces, 0 for any other character.
+        // rocketKey: pgr_rocket_lineup::character_key, "" for a character the line-ups cannot name.
         auto t = g_grunt_types.find(pt.boss);
+        auto k = g_rocket_keys.find(pt.boss);
         pos += static_cast<size_t>(snprintf(
-            s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"character\":%d,\"rocketType\":%d",
-            pt.boss, t == g_grunt_types.end() ? 0 : t->second));
+            s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"character\":%d,\"rocketType\":%d,\"rocketKey\":\"%s\"",
+            pt.boss, t == g_grunt_types.end() ? 0 : t->second, k == g_rocket_keys.end() ? "" : k->second.c_str()));
       }
     }
     s_poi_json[pos++] = '}';
@@ -2009,6 +2014,7 @@ static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class) 
   void *enum_class = from_type(ftype(character));
   if (!enum_class) return;
   std::unordered_map<int, int> types;
+  std::unordered_map<int, std::string> keys;
   iter = nullptr;
   for (int i = 0; i < 2048; ++i) {
     void *f = fields(enum_class, &iter); if (!f) break;
@@ -2016,9 +2022,12 @@ static void map_poi_character_fields(PgrMapPoiConfig *cfg, void *display_class) 
     int value = 0;
     reinterpret_cast<void (*)(void *, void *)>(g_exp.extra.field_static_get_value)(f, &value);
     if (const int t = pgr_smart_party::grunt_type(fname(f))) types[value] = t;
+    const std::string key = pgr_rocket_lineup::character_key(fname(f));
+    if (!key.empty()) keys[value] = key;
   }
   if (types.empty()) return;
   g_grunt_types.swap(types);
+  g_rocket_keys.swap(keys);
   cfg->f_incMap = oneof; cfg->class_character = character_class; cfg->f_character = character;
 }
 
