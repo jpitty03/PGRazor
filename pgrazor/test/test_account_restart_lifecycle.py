@@ -43,13 +43,17 @@ void cancelPending() throws java.io.IOException{} String pendingId(){return "";}
 java.util.List<Profile> list(){return java.util.Collections.emptyList();}
 Profile get(String id){return new Profile();} Profile observeIdentity(String id,String trainer){return new Profile();}
 void rename(String id,String name){} void selectVerified(String id){} void activatePending(){}
+static final int MAX_LEVEL=100; void setLevel(String id,int level){} void reorder(java.util.List<String> ids){}
 void prepareSwitch(String id){} Profile add(String name){return new Profile();}
 java.io.File dataFile(String id,String name) throws java.io.IOException{return null;}
 String preferenceName(String id,String scope){return scope;}
 static final String DEFAULT_ID="default";boolean globalSettings(){return false;}boolean globalLocation(){return false;}String mainId(){return DEFAULT_ID;}
 String settingsOwner(String id){return id;}String locationOwner(String id){return id;}void setGlobalSettings(boolean on,boolean loc,String main){}}''',
     'dev/pgrazor/AccountSessions.java': '''package dev.pgrazor; class AccountSessions {
-static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}}''',
+static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}
+static String appliedTarget(){return "";} static void clearApplied(){} static void discardWrong(String id,String label){}
+static String takeNotice(){return "";} static void toast(android.app.Activity a,String t){}}''',
+    'dev/pgrazor/PtcImport.java': 'package dev.pgrazor; class PtcImport {static void startup(android.app.Application a,AccountProfileStore s){} static boolean imported(String id){return false;} static boolean leavable(AccountProfileStore s,String id){return false;} static void forgetDeleted(String id){}}',
     'dev/pgrazor/AccountRestartActivity.java': '''package dev.pgrazor; class AccountRestartActivity {
 static int launches; static boolean result=true,lastSwitch;
 static boolean launch(android.app.Activity a,boolean s){launches++;lastSwitch=s;return result;}}''',

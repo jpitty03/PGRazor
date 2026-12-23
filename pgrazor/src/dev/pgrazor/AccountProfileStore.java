@@ -27,7 +27,8 @@ import java.util.regex.Pattern;
  *
  * <p>This class holds <em>no</em> passwords, tokens, or provider account identity. It only records,
  * per profile, a stable id, a user label, a one-way SHA-256 of the in-game identity string (so the
- * same account can be recognised again without storing anything reversible), and a last-used stamp.
+ * same account can be recognised again without storing the game id), a last-used stamp, and the trainer
+ * name and level last seen, which the account list shows. Profiles keep the order the user gives them.
  * Globally it records which profile the current run started as ({@link #selected()}) and an optional
  * pending switch target that survives a restart.
  *
@@ -56,6 +57,8 @@ public final class AccountProfileStore {
     public static final String DEFAULT_ID = "default";
     /** Largest number of profiles the index will hold. */
     public static final int MAX_PROFILES = 64;
+    /** Longest trainer name kept, and the highest trainer level accepted. */
+    static final int MAX_TRAINER = 128, MAX_LEVEL = 100;
     /** Largest index file the loader will accept, as a corruption/foreign-file guard. */
     public static final int MAX_INDEX_BYTES = 128 * 1024;
 
@@ -124,12 +127,22 @@ public final class AccountProfileStore {
         public final String identityHash;
         /** Epoch-millis stamp of the last time this profile was selected/observed. */
         public final long lastUsed;
+        /** In-game trainer name last seen for this profile, or {@code ""} before its first sign-in. */
+        public final String trainer;
+        /** Trainer level last seen for this profile, or 0 when not yet known. */
+        public final int level;
 
         Profile(String id, String label, String identityHash, long lastUsed) {
+            this(id, label, identityHash, lastUsed, "", 0);
+        }
+
+        Profile(String id, String label, String identityHash, long lastUsed, String trainer, int level) {
             this.id = id;
             this.label = label;
             this.identityHash = identityHash;
             this.lastUsed = lastUsed;
+            this.trainer = trainer == null ? "" : trainer;
+            this.level = level;
         }
 
         /** True once this profile has been bound to a concrete in-game identity. */
@@ -138,11 +151,11 @@ public final class AccountProfileStore {
         }
 
         Profile copy() {
-            return new Profile(id, label, identityHash, lastUsed);
+            return new Profile(id, label, identityHash, lastUsed, trainer, level);
         }
     }
 
-    /** All profiles in stored order (default first). Returned objects are copies. */
+    /** All profiles in the user's order. Returned objects are copies. */
     public synchronized List<Profile> list() {
         List<Profile> out = new ArrayList<>(profiles.size());
         for (Profile p : profiles.values()) out.add(p.copy());
@@ -235,7 +248,29 @@ public final class AccountProfileStore {
         Profile current = profiles.get(id);
         if (current == null) throw new IllegalArgumentException("Unknown profile id.");
         LinkedHashMap<String, Profile> next = copyProfiles();
-        next.put(id, new Profile(current.id, clean, current.identityHash, current.lastUsed));
+        next.put(id, new Profile(current.id, clean, current.identityHash, current.lastUsed, current.trainer, current.level));
+        persist(next, selected, pending);
+        commit(next, selected, pending);
+    }
+
+    /** Records the trainer level seen for a profile; a no-op when it is unchanged. */
+    public synchronized void setLevel(String id, int level) throws IOException {
+        if (level < 1 || level > MAX_LEVEL) throw new IllegalArgumentException("Level out of range.");
+        Profile current = profiles.get(id);
+        if (current == null) throw new IllegalArgumentException("Unknown profile id.");
+        if (current.level == level) return;
+        LinkedHashMap<String, Profile> next = copyProfiles();
+        next.put(id, new Profile(current.id, current.label, current.identityHash, current.lastUsed, current.trainer, level));
+        persist(next, selected, pending);
+        commit(next, selected, pending);
+    }
+
+    /** Puts the profiles in this order, which must name every profile exactly once. */
+    public synchronized void reorder(List<String> ids) throws IOException {
+        if (ids == null || ids.size() != profiles.size() || !new java.util.HashSet<>(ids).equals(profiles.keySet()))
+            throw new IllegalArgumentException("The order must list every account once.");
+        LinkedHashMap<String, Profile> next = new LinkedHashMap<>();
+        for (String id : ids) next.put(id, profiles.get(id).copy());
         persist(next, selected, pending);
         commit(next, selected, pending);
     }
@@ -308,16 +343,19 @@ public final class AccountProfileStore {
      *   <li>Otherwise, create a new profile bound to this identity and return it — the selected, bound
      *       profile is never overwritten by a mismatched login.</li>
      * </ol>
-     * Only a SHA-256 of the identity is persisted; {@code rawGameId}/{@code trainerName} are not stored.
+     * Only a SHA-256 of the game id is persisted, never the id itself. The trainer name is kept (bounded)
+     * so the account list can show it.
      */
     public synchronized Profile observeIdentity(String rawGameId, String trainerName) throws IOException {
         String hash = identityHash(rawGameId, trainerName);
         long now = System.currentTimeMillis();
+        String trainer = trainerName == null ? "" : trainerName.trim();
+        if (trainer.length() > MAX_TRAINER) trainer = "";
 
         for (Profile p : profiles.values()) {
             if (hash.equals(p.identityHash)) {
                 LinkedHashMap<String, Profile> next = copyProfiles();
-                Profile touched = new Profile(p.id, p.label, p.identityHash, now);
+                Profile touched = new Profile(p.id, p.label, p.identityHash, now, trainer, p.level);
                 next.put(p.id, touched);
                 persist(next, selected, pending);
                 commit(next, selected, pending);
@@ -328,7 +366,7 @@ public final class AccountProfileStore {
         Profile current = profiles.get(selected);
         if (current != null && !current.bound()) {
             LinkedHashMap<String, Profile> next = copyProfiles();
-            Profile bound = new Profile(current.id, current.label, hash, now);
+            Profile bound = new Profile(current.id, current.label, hash, now, trainer, current.level);
             next.put(current.id, bound);
             persist(next, selected, pending);
             commit(next, selected, pending);
@@ -340,7 +378,7 @@ public final class AccountProfileStore {
         String id;
         do { id = UUID.randomUUID().toString(); } while (profiles.containsKey(id));
         LinkedHashMap<String, Profile> next = copyProfiles();
-        Profile created = new Profile(id, defaultLabel(profiles.size()), hash, now);
+        Profile created = new Profile(id, defaultLabel(profiles.size()), hash, now, trainer, 0);
         next.put(id, created);
         persist(next, selected, pending);
         commit(next, selected, pending);
@@ -472,6 +510,8 @@ public final class AccountProfileStore {
             props.setProperty(PREFIX + p.id + ".label", p.label);
             props.setProperty(PREFIX + p.id + ".hash", p.identityHash == null ? "" : p.identityHash);
             props.setProperty(PREFIX + p.id + ".lastUsed", Long.toString(p.lastUsed));
+            if (!p.trainer.isEmpty()) props.setProperty(PREFIX + p.id + ".trainer", p.trainer);
+            if (p.level > 0) props.setProperty(PREFIX + p.id + ".level", Integer.toString(p.level));
         }
         props.setProperty(KEY_IDS, ids.toString());
 
@@ -549,7 +589,13 @@ public final class AccountProfileStore {
                     throw new IOException("Index holds a malformed lastUsed stamp.");
                 }
                 if (lastUsed < 0) throw new IOException("Index holds a negative lastUsed stamp.");
-                loaded.put(id, new Profile(id, label, identityHash, lastUsed));
+                // Optional (older indexes have neither): a bad value is dropped, not fatal.
+                String trainer = props.getProperty(PREFIX + id + ".trainer", "");
+                if (trainer.length() > MAX_TRAINER) trainer = "";
+                int level = 0;
+                try { level = Integer.parseInt(props.getProperty(PREFIX + id + ".level", "0")); } catch (NumberFormatException ignored) {}
+                if (level < 0 || level > MAX_LEVEL) level = 0;
+                loaded.put(id, new Profile(id, label, identityHash, lastUsed, trainer, level));
             }
         }
 

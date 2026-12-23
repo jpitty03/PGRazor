@@ -26,6 +26,11 @@ public final class GymAutomationSettings {
         if(!preferences.running())return "Off";
         String raw=status.toLowerCase(java.util.Locale.US);
         if(raw.contains("paused")||raw.contains("failure"))return "Paused";
+        if(raw.contains("lockout"))return "Gym locked";
+        if(raw.contains("gym full"))return "Gym full";
+        if(raw.contains("tag not found"))return "Tag not found";
+        if(raw.contains("feeding remote")||raw.contains("remote berry"))return "Feeding remote gyms";
+        if(raw.contains("no placement")||raw.contains("remote gyms"))return "Waiting for gym";
         if(raw.contains("bag full")||raw.contains("item bag full"))return "Bag full";
         if(raw.contains("deploying"))return "Deploying defender";
         if(raw.contains("deployed"))return "Defender deployed";
@@ -38,7 +43,6 @@ public final class GymAutomationSettings {
         if(raw.contains("inventory update"))return "Waiting for inventory";
         if(raw.contains("waiting")||raw.contains("nearby")||raw.contains("nearest")
             ||raw.contains("eligible"))return "Waiting for gym";
-        if(raw.contains("gym full"))return "Gym full";
         if(raw.contains("deployment declined"))return "Deploy declined";
         if(raw.contains("rejected")||raw.contains("declined"))return "Action declined";
         return "Starting";
@@ -47,6 +51,8 @@ public final class GymAutomationSettings {
     public static void read(Properties p){synchronized(lock){preferences.read(p);guardReason="";backendStatus="";status="Gym automation off";}}
     public static void write(Properties p){preferences.write(p);}
     public static String config(){stopForCooldown();return preferences.config(SmartCatchSettings.gymSpinActive());}
+    /** Defender placement for Auto Gym; the caller checks the cooldown. */
+    public static String autoGymConfig(boolean deploy,boolean feed){return preferences.autoGymConfig(deploy,feed,SmartCatchSettings.gymSpinActive());}
     public static boolean enabled(){stopForCooldown();return (preferences.running()&&(preferences.deploy()||preferences.feed()))||SmartCatchSettings.gymSpinActive();}
     public static boolean running(){stopForCooldown();return preferences.running();}
     public static boolean feedEnabled(){stopForCooldown();return preferences.effectiveFeed();}
@@ -70,6 +76,7 @@ public final class GymAutomationSettings {
         if(on&&AutoRaid.running()){guardReason="Stop Auto-Raid before starting Gym automation.";return false;}
         if(on&&AutoRocket.running()){guardReason="Stop Auto Rocket before starting Gym automation.";return false;}
         if(on&&AutoMax.running()){guardReason="Stop Auto Max before starting Gym automation.";return false;}
+        if(on&&AutoGym.running()){guardReason="Stop Auto Gym before starting Gym automation.";return false;}
         if(on&&StampRally.running()){guardReason="Stop PokéStop Tour before starting Gym automation.";return false;}
         stopForCooldown();
         boolean cooldownActive=Cooldown.remaining()>0;
@@ -86,6 +93,9 @@ public final class GymAutomationSettings {
             guardReason="";status=backendStatus.startsWith("Paused:")?backendStatus:"Waiting for gym";return true;
         }
     }
+    /** Auto Gym shares the defender choice: tagged Pokémon first, lowest CP only when this is on. */
+    public static boolean fallback(){synchronized(lock){return preferences.fallback();}}
+    public static void setFallback(boolean on){set("Fallback",on);}
     private static void set(String key,Object value){
         synchronized(lock){
             boolean wasRunning=preferences.running();preferences.set(key,String.valueOf(value));
@@ -99,19 +109,21 @@ public final class GymAutomationSettings {
     private static void persist(){Control.saveSettings();}
     public static void show(Activity activity){
         if(activity==null||activity.isFinishing()||activity.isDestroyed())return;
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView description=new TextView(ui);
         TextView progress=new TextView(ui);progress.setText(status());body.addView(progress);
-        description.setText("Acts only within 80 m of a Gym while the game is on the map screen. It slots eligible #Gym-tagged Pokémon first; the lowest-CP fallback is used only when enabled and no eligible #Gym defender is available, and it never picks favorite, buddy, or protected Pokémon. Feeding uses Nanab before Razz and only above the reserves you set. It obeys the game's own server limits, so some actions may be declined. No dust or coin payout is promised.");body.addView(description);
+        description.setText("Works on the map screen, within 80 m of a Gym. Places Pokémon with your defender tag, never your buddy or favorites. Feeds Nanab before Razz, down to your reserves. Remote feeding also covers the Gyms you defend elsewhere.");body.addView(description);
         CheckBox master=new CheckBox(ui);master.setText("Run Gym Slotter & Berry Feeder");body.addView(master);
         CheckBox deploy=new CheckBox(ui);deploy.setText("Auto-deploy to open Gym slots");deploy.setChecked(preferences.deploy());body.addView(deploy);
 
         CheckBox feed=new CheckBox(ui);feed.setText("Auto-feed berries to your Gym defenders");feed.setChecked(preferences.feed());body.addView(feed);
+        CheckBox remote=new CheckBox(ui);remote.setText("Feed remote Gyms");remote.setChecked(preferences.feedRemote());body.addView(remote);
         CheckBox overlay=new CheckBox(ui);overlay.setText("Show gym automation overlay");overlay.setChecked(preferences.overlay());body.addView(overlay);
 
-        CheckBox fallback=new CheckBox(ui);fallback.setText("Allow lowest-CP fallback when no eligible #Gym defenders");fallback.setChecked(preferences.fallback());body.addView(fallback);
+        TextView tag=tagButton(activity,body);
+        CheckBox fallback=new CheckBox(ui);fallback.setText("No tagged Pokémon: place lowest CP");fallback.setChecked(preferences.fallback());body.addView(fallback);
         fallback.setOnCheckedChangeListener((v,on)->{set("Fallback",on);});
         LinearLayout reserves=new LinearLayout(ui);reserves.setOrientation(LinearLayout.VERTICAL);body.addView(reserves);
         input(activity,reserves,"Nanab Berry reserve (0–1000)",String.valueOf(preferences.nanabReserve()),value->{int n=bounded(value,1000);set("NanabReserve",n);});
@@ -120,22 +132,35 @@ public final class GymAutomationSettings {
         Runnable update=()->{
             refreshing[0]=true;master.setChecked(running());deploy.setChecked(preferences.deploy());
             feed.setChecked(preferences.feed());overlay.setChecked(preferences.overlay());
+            remote.setChecked(preferences.feedRemote());SettingsUi.enabled(remote,preferences.feed());
+            SettingsUi.enabled(tag,preferences.deploy());
             SettingsUi.enabled(fallback,preferences.deploy());SettingsUi.enabled(reserves,preferences.feed());
             progress.setText(status());refreshing[0]=false;
         };
         master.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){setRunning(on);update.run();}});
         deploy.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("Deploy",on);update.run();}});
         feed.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("Feed",on);update.run();}});
+        remote.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("FeedRemote",on);update.run();}});
         overlay.setOnCheckedChangeListener((v,on)->{if(!refreshing[0]){set("Overlay",on);update.run();}});
         body.removeView(feed);body.addView(feed,body.indexOfChild(fallback)+1);
-        body.removeView(overlay);body.addView(overlay,body.indexOfChild(feed)+1);
+        body.removeView(remote);body.addView(remote,body.indexOfChild(feed)+1);
+        body.removeView(overlay);body.addView(overlay,body.indexOfChild(remote)+1);
         update.run();
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
         DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(MapTheme.surface()));handler.post(refresh);});dialog.show();
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
+    }
+    /** The row that shows and changes the defender tag; Auto Gym's dialog has it too. */
+    static TextView tagButton(Activity activity,LinearLayout body){
+        TextView row=button(body,"Defender tag: #"+preferences.tag());
+        row.setOnClickListener(v->edit(activity,"Defender tag","#"+preferences.tag(),
+            InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,value->{
+                set("Tag",GymAutomationPreferences.normalizedTag(value));row.setText("Defender tag: #"+preferences.tag());
+            }));
+        return row;
     }
     private interface Value {void set(String value);}
     private static int bounded(String value,int max){
@@ -147,14 +172,18 @@ public final class GymAutomationSettings {
     }
     private static void input(Activity a,LinearLayout body,String title,String initial,Value save){
         TextView button=button(body,title+": "+initial);final String[] current={initial};
-        button.setOnClickListener(v->{
-            Context ui=MapTheme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(current[0]);
-            edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        button.setOnClickListener(v->edit(a,title,current[0],InputType.TYPE_CLASS_NUMBER,value->{
+            save.set(value);current[0]=value.trim();button.setText(title+": "+current[0]);
+        }));
+    }
+    /** Asks for one value; a refused one keeps the dialog open and shows why. */
+    private static void edit(Activity a,String title,String initial,int type,Value save){
+            Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(initial);
+            edit.setInputType(type);edit.setSelection(edit.length());
             AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
-            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{MapTheme.style(edit);MapTheme.styleButtons(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
-                try{String value=edit.getText().toString();save.set(value);current[0]=value.trim();button.setText(title+": "+current[0]);d.dismiss();}
+            DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);Theme.card(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+                try{save.set(edit.getText().toString());d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
             });});d.show();
-        });
     }
 }

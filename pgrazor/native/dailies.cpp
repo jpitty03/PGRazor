@@ -1,3 +1,4 @@
+#include "smart_battle.h"
 #include "dailies.h"
 #include "scene_cache.h"
 #include "dailies_policy.h"
@@ -25,13 +26,18 @@
 //   BUDDY  IBuddyRpcService Pet / Feed and the snapshot session (CheckPhotobomb, then
 //          CompleteSnapshotSession), each only while today's hearts for it are open
 //          (BuddyObservedData.TodayStatsShownHearts). A photobomb offered by CheckPhotobomb is
-//          confirmed so the Smeargle appears on the map.
+//          confirmed so the Smeargle appears on the map. With CYCLE, the current buddy goes first, then
+//          each Pokemon with the command's tag in turn (BuddyPokemonService.SetBuddyPokemon: the swap
+//          itself, without the swap screen and its cutscene), and the first buddy comes back at the end.
 //   MEGA   IPokemonBag.MegaEvolvePokemon for the Pokemon rested longest whose Mega costs no energy now
 //          (IMegaEvoCostService.CalculateMegaEnergyCost == 0). Nothing happens while a Mega is active.
 //   RAID   IRaidRpcService.AwardFreeRaidTicket for the nearest gym with a raid, as the raid screen does
 //          when opened; skipped while the bag already holds a free Raid Pass.
 //   STAMP  IQuestService.CompleteQuest for one completed field research task, only while today's stamp
 //          is still open; other completed tasks stay banked.
+//   INCENSE IPlayerBuffService.ActivateBuffItem(IncenseDailyAdventure), as using it from the bag does
+//          (no prompt), only while IDailyIncenseService.IsUsable. Done once ActiveIncense reads it; the
+//          message ends with the incense's minutes for Java's walk ("... · 15 min").
 // Everything is resolved by name with reflection; no hooks and no UI presses.
 namespace {
 using namespace pgr_shared_meta;
@@ -138,7 +144,7 @@ struct Permission {Command command;bool valid=false,allowed=false;};
 Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
  PgrRuntimeTransportSample a{},z{};if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
- char s[128]{};uint32_t n=0;int ready=0;
+ char s[256]{};uint32_t n=0;int ready=0;
  if(tr->get_string(12,s,sizeof(s),&n)||n>=sizeof(s)||!parse(s,n,p.command))return p;
  tr->get_bool(12,&ready);
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
@@ -147,7 +153,7 @@ Permission permission(){
 
 // A kept result of a Unity scene search (see found_list).
 struct Found {Root list;uint64_t ms=0;};
-enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,MEGA_EVOLVE,RAID_PASS,QUEST};
+enum Wait {NONE,BUY,STATS,PET,FEED,CHECK_PHOTO,SNAPSHOT,PHOTOBOMB,SWAP,MEGA_EVOLVE,RAID_PASS,QUEST};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account;
  Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0,invalid_ms=0;
@@ -156,10 +162,17 @@ struct Session {
  // BUDDY
  uint64_t buddy=0;bool stats_fresh=false,final_stats=false,petted=false,snapped=false,feed_noted=false;int fed=0,feed_hearts_before=-1;
  int64_t snapshot_started=0;uint64_t photobomb=0;std::vector<std::string> notes;
+ // BUDDY cycle: the tagged Pokemon still to visit, the swap under way, and what each buddy got.
+ bool cycle_listed=false,returning=false;std::vector<uint64_t> cycle_ids;std::vector<std::string> cycle_names;size_t cycle_next=0;
+ uint64_t original=0,swap_target=0,swap_since=0;std::string original_name,swap_name,round_name;int swaps=0,swap_failures=0,visited=0;
+ std::vector<std::string> open_after,cycle_notes;
+ uint64_t tidy_until=0,closed_ms=0;void *closed_gui=nullptr;  // tidy: level-up screens closed after the last swap
  // MEGA
  std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
  // STAMP
  std::string quest_template;
+ // INCENSE
+ bool incense_sent=false;uint64_t incense_ms=0;
  // LEADER
  int lstage=0,hub_tries=0,submits=0,taps=0,charged=0;uint64_t lstage_ms=0,last_tap=0,fast_ms=0,charge_ms=0,status_ms=0,league_ms=0,flow_ms=0,flow_cost=0,flow_polls=0;bool stuck_logged=false,charge_check=false;
  Found found_gui,found_resolve,found_shield,found_displays;bool searched=false;
@@ -259,6 +272,21 @@ void box_result(int state,int32_t result){
 }
 
 // ---- BUDDY -----------------------------------------------------------------------------------------
+std::string species_name(int species);  // MEGA, below
+Root screen(void *k,bool opening_too);  // LEADER, below
+void add_once(std::vector<std::string> &list,const std::string &s){for(auto &x:list)if(x==s)return;list.push_back(s);}
+// The game's "now Good Buddies" screen for a buddy that levelled up: closed with its own back button so the
+// cycle goes on behind the scenes; what it said goes into the result instead.
+void close_level_ups(){
+ Root gui=screen(cls("Niantic.Holoholo.Notifications","BuddyLevelUpGuiController"),false);
+ if(!gui||(gui.get()==session.closed_gui&&clock_ms()-session.closed_ms<2000))return;
+ std::string said;
+ try{Root label(field<void*>(gui.get(),"buddyCelebrationText"));if(label)said=text(call(label.get(),"get_text"));}catch(const Failure&){}
+ if(get<bool>(gui.get(),"get_IsBackButtonAssigned"))call(gui.get(),"TriggerBackButtonResponse");else call(gui.get(),"Dismiss");
+ session.closed_gui=gui.get();session.closed_ms=clock_ms();
+ diag("closed a buddy level-up screen"+(said.empty()?std::string():": "+said));
+ if(!said.empty())add_once(session.cycle_notes,said);
+}
 Root buddy_stats(){Root s=resolve("Niantic.Holoholo.Buddy","IBuddyStatsService");return s?Root(call(s.get(),"get_BuddyStats")):Root{};}
 uint64_t current_buddy(){
  Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(bool(svc),"Buddy service unavailable");
@@ -312,10 +340,114 @@ std::string buddy_summary(void *stats){
  auto mark=[](Hearts h){return h==FULL?"done":h==OPEN?"open":"?";};
  return std::string("Treat ")+mark(feed)+", Play "+mark(care)+", Snapshot "+mark(snap);
 }
+// A Pokemon's name for messages: its nickname, else its species.
+std::string pokemon_name(void *p){
+ std::string nick;try{nick=text(call(p,"get_Nickname"));}catch(const Failure&){}
+ return nick.empty()?species_name(get<int32_t>(p,"get_PokemonId")):nick;
+}
+std::string buddy_name(){
+ Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");if(!svc)return "your buddy";
+ try{Root p(call(svc.get(),"get_Pokemon"));if(p)return pokemon_name(p.get());}catch(const Failure&){}
+ return "your buddy";
+}
+// A fresh round of treats, play and a snapshot for the buddy now set.
+void new_round(uint64_t id){
+ session.buddy=id;session.stats_fresh=session.final_stats=session.petted=session.snapped=session.feed_noted=false;
+ session.fed=0;session.feed_hearts_before=-1;session.snapshot_started=0;session.photobomb=0;session.notes.clear();
+ session.round_name=buddy_name();++session.visited;
+}
+// The Pokemon with the command's tag, from the game's tag cache, in the order the game lists them.
+void cycle_list(){
+ Root tags=resolve("Niantic.Holoholo.Tagging","ITaggingRpcService");require(bool(tags),"Tag service unavailable");
+ Root ready(call(tags.get(),"WaitForTagCacheInitialized"));require(bool(ready),"Tags unavailable");
+ const int st=promise_state(ready.get(),nullptr,nullptr);
+ if(st==0){if(clock_ms()-session.started>20000){finish("error","Tags did not load");return;}session.next=clock_ms()+1000;return;}
+ require(st==2,"Tags did not load");
+ const std::string want=normalized_tag(session.command.tag);
+ const int n=get<int32_t>(tags.get(),"get_NumberOfTags");require(n>=0&&n<=1000,"tag count");
+ Root rows;
+ for(int i=0;i<n;++i){
+  void *a[]={&i};Root row(call(tags.get(),"GetCachedTagToPokemonBindingForIndex",1,a));if(!row)continue;
+  Root tag(field<void*>(row.get(),"TagProto"));if(!tag||normalized_tag(text(field<void*>(tag.get(),"Name")))!=want)continue;
+  require(!rows,"Two tags share this name");rows=Root(field<void*>(row.get(),"PokemonProtos"));
+ }
+ std::vector<uint64_t> tagged;std::vector<std::string> names;
+ if(rows){
+  const int count=list_count(rows.get());require(count>=0&&count<=10000,"tagged count");
+  for(int i=0;i<count;++i){
+   Root p=list_item(rows.get(),i);if(!p||get<bool>(p.get(),"get_IsEgg"))continue;
+   if(get<bool>(p.get(),"get_IsDeployed")){session.cycle_notes.push_back(pokemon_name(p.get())+" is in a gym");continue;}
+   tagged.push_back(get<uint64_t>(p.get(),"get_Id"));names.push_back(pokemon_name(p.get()));
+  }
+ }else session.cycle_notes.push_back("no #"+session.command.tag+" tag");
+ Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(bool(svc),"Buddy service unavailable");
+ session.original=current_buddy();if(session.original)session.original_name=buddy_name();
+ int left=-1;bool can=true;
+ try{left=get<int32_t>(svc.get(),"get_BuddySwapsLeft");can=get<bool>(svc.get(),"get_CanSwapBuddy");}catch(const Failure&){left=-1;}
+ // A 0 count while the game still allows a swap reads as "no daily count here"; the server has the last word.
+ const int budget=!can?0:left>0?swap_budget(left):kMaxBuddySwaps;
+ const std::vector<uint64_t> order=buddy_order(session.original,tagged);
+ const size_t visit=buddies_to_visit(session.original!=0,order.size(),budget);
+ for(size_t i=0;i<visit;++i){
+  session.cycle_ids.push_back(order[i]);
+  for(size_t j=0;j<tagged.size();++j)if(tagged[j]==order[i]){session.cycle_names.push_back(names[j]);break;}
+ }
+ diag("buddy cycle: tag "+std::to_string(tagged.size())+" Pokemon, swaps left "+std::to_string(left)+(can?"":" (game says no swaps)")+", visiting "+std::to_string(visit)+" of "+std::to_string(order.size()));
+ if(visit<order.size())session.cycle_notes.push_back(!can||budget==0?"no buddy swaps left today":std::to_string(order.size()-visit)+" left for the swap limit");
+ session.cycle_listed=true;
+ status("running",std::to_string(visit+(session.original?1:0))+" buddies to visit");
+}
+// The cycle is over: level-up screens can still arrive for a few seconds, so they are closed first.
+void finish_cycle(){session.tidy_until=clock_ms()+5000;session.next=clock_ms()+250;}
+void cycle_result(){
+ std::string text="Visited "+std::to_string(session.visited)+(session.visited==1?" buddy":" buddies");
+ if(session.returning&&session.original&&current_buddy()==session.original)text+=", back to "+session.original_name;
+ if(session.open_after.empty())text+="; all hearts done";
+ else{text+="; hearts still open: ";for(size_t i=0;i<session.open_after.size();++i)text+=(i?", ":"")+session.open_after[i];}
+ for(auto &n:session.cycle_notes)text+="; "+n;
+ finish("done",text);
+}
+// Swaps to the next tagged Pokemon, or back to the first buddy, or ends the step.
+void next_buddy(){
+ session.buddy=0;
+ Root svc=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(bool(svc),"Buddy service unavailable");
+ if(session.swap_failures<2&&session.cycle_next<session.cycle_ids.size()){
+  const size_t k=session.cycle_next++;uint64_t id=session.cycle_ids[k];
+  session.swap_target=id;session.swap_name=k<session.cycle_names.size()?session.cycle_names[k]:"next buddy";
+  check_permission();void *args[]={&id};submit(SWAP,Root(call(svc.get(),"SetBuddyPokemon",1,args)));
+  status("running","Buddy "+std::to_string(k+1+(session.original?1:0))+" of "+std::to_string(session.cycle_ids.size()+(session.original?1:0))+": "+session.swap_name);
+  return;
+ }
+ if(session.swap_failures>=2&&session.cycle_next<session.cycle_ids.size())session.cycle_notes.push_back("stopped after 2 refused swaps");
+ if(session.original&&!session.returning&&current_buddy()!=session.original){
+  session.returning=true;uint64_t id=session.original;session.swap_target=id;session.swap_name=session.original_name;
+  check_permission();void *args[]={&id};submit(SWAP,Root(call(svc.get(),"SetBuddyPokemon",1,args)));
+  status("running","Back to "+session.original_name);return;
+ }
+ finish_cycle();
+}
 void buddy_step(){
- const unsigned o=session.command.options;
+ const unsigned o=session.command.options;const bool cycle=o&CYCLE;
+ if(cycle)close_level_ups();
+ if(session.tidy_until){if(clock_ms()>=session.tidy_until)cycle_result();else session.next=clock_ms()+250;return;}
+ if(cycle&&!session.cycle_listed){cycle_list();return;}
+ if(session.swap_target){  // a swap the server took: wait for the game to show the new buddy
+  if(current_buddy()==session.swap_target){
+   const uint64_t id=session.swap_target;session.swap_target=0;
+   if(session.returning){finish_cycle();return;}
+   new_round(id);session.next=clock_ms()+500;return;
+  }
+  if(clock_ms()-session.swap_since>10000){
+   session.cycle_notes.push_back(session.swap_name+" did not become your buddy");session.swap_target=0;
+   if(session.returning)finish_cycle();else next_buddy();
+   return;
+  }
+  session.next=clock_ms()+250;return;
+ }
  if(!session.buddy){
-  session.buddy=current_buddy();if(!session.buddy){finish("skipped","No buddy");return;}
+  const uint64_t now=current_buddy();
+  if(!now){if(cycle){next_buddy();return;}finish("skipped","No buddy");return;}
+  if(cycle)new_round(now);else session.buddy=now;
  }else require(current_buddy()==session.buddy,"Buddy changed; stopped");
  Root rpc=resolve("Niantic.Holoholo.Buddy","IBuddyRpcService");require(bool(rpc),"Buddy service unavailable");
  if(!session.stats_fresh){check_permission();submit(STATS,Root(call(rpc.get(),"RequestBuddyStats")));return;}
@@ -324,6 +456,18 @@ void buddy_step(){
   std::string text=buddy_summary(s.get());
   if(session.fed>0&&session.fed<99)session.notes.insert(session.notes.begin(),"gave "+std::to_string(session.fed)+(session.fed==1?" treat":" treats"));
   for(auto &n:session.notes)text+="; "+n;
+  if(cycle){
+   diag("buddy cycle: "+session.round_name+": "+text);
+   std::string open;
+   for(auto c:{std::make_pair(unsigned(FEED),"BuddyCategoryFeed"),std::make_pair(unsigned(PLAY),"BuddyCategoryCare"),std::make_pair(unsigned(SNAPSHOT),"BuddyCategorySnapshot")})
+    if(int e=0;(o&c.first)&&category_hearts(s.get(),c.second,&e)==OPEN&&e==0)open+=std::string(open.empty()?"":"/")+(c.first==FEED?"treat":c.first==PLAY?"play":"snapshot");
+   if(!open.empty())session.open_after.push_back(session.round_name+" ("+open+")");
+   for(auto &n:session.notes){
+    if(n=="no plain berries for treats")add_once(session.cycle_notes,"out of plain berries for treats");
+    else if(n.rfind("Smeargle photobomb",0)==0)add_once(session.cycle_notes,n);
+   }
+   next_buddy();return;
+  }
   finish("done",text);return;
  }
  if((o&PLAY)&&!session.petted&&category_hearts(s.get(),"BuddyCategoryCare")!=FULL){
@@ -353,6 +497,16 @@ void buddy_step(){
 }
 void buddy_result(int state,Root &value){
  const Wait wait=session.wait;
+ if(wait==SWAP){
+  std::string label;if(state==2&&value)enum_field(value.get(),"Result",&label);
+  if(label!="Success"){
+   session.cycle_notes.push_back((session.returning?"could not return to ":"could not swap to ")+session.swap_name+" ("+(label.empty()?std::string("no answer"):label)+")");
+   session.swap_target=0;++session.swap_failures;
+   if(session.returning)finish_cycle();else next_buddy();
+   return;
+  }
+  ++session.swaps;session.swap_failures=0;session.swap_since=clock_ms();return;  // buddy_step waits for it to show
+ }
  if(wait==STATS){require(state==2,"Buddy stats did not load");session.stats_fresh=true;return;}
  if(wait==PHOTOBOMB){
   std::string label;if(state==2&&value)enum_field(value.get(),"Status",&label);
@@ -492,6 +646,63 @@ void raid_result(int state,Root &value){
  else if(label=="ErrorDailyTicketAlreadyAwarded")finish("done","Already collected today");
  else if(label=="ErrorPlayerOutOfRange")finish("skipped","The nearest raid is too far ("+(session.notes.empty()?std::string("?"):session.notes.back())+" m); go closer and try again");
  else finish("error","Raid Pass refused: "+label);
+}
+
+// ---- INCENSE ---------------------------------------------------------------------------------------
+// Time left on the running Daily Adventure Incense: its buff's EndTimestamp (ItemBuffBase, Int64 ms) against
+// the game's server clock. -1 when it can't be read.
+void *method_up(void *k,const char *name,int count){
+ for(void *c=k;c;c=fn<void*(*)(void*)>(exp("class_get_parent"))(c)){
+  void *m=fn<void*(*)(void*,const char*,int)>(boot.meta.class_get_method_from_name)(c,name,count);if(m)return m;
+ }
+ require(false,name);return nullptr;
+}
+int64_t incense_left_ms(void *buffs,int item){
+ Root list(call(buffs,"get_ActiveBuffs"));if(!list)return -1;
+ void *incense=cls("Niantic.Holoholo.Items","Incense");
+ const int n=get<int32_t>(list.get(),"get_Count");if(n<0||n>256)return -1;
+ for(int i=0;i<n;++i){
+  void *a[]={&i};Root b(call(list.get(),"get_Item",1,a));if(!b)continue;
+  if(!fn<bool(*)(void*,void*,bool)>(exp("class_is_subclass_of"))(klass(b.get()),incense,false)&&klass(b.get())!=incense)continue;
+  if(field<int32_t>(b.get(),"itemId")!=item)continue;
+  int64_t end=unbox<int64_t>(invoke(method_up(klass(b.get()),"get_EndTimestamp",0),b.get()));
+  if(end>0&&end<100000000000LL)end*=1000;  // seconds, not ms
+  int64_t now=0;
+  try{now=unbox<int64_t>(invoke(method_up(cls("Niantic.Holoholo","TimeUtil"),"ServerNowMs",0),nullptr));}catch(const Failure&){}
+  if(now<=0){timespec ts{};clock_gettime(CLOCK_REALTIME,&ts);now=int64_t(ts.tv_sec)*1000+ts.tv_nsec/1000000;}
+  const int64_t left=end-now;
+  return left>0&&left<=61*60000LL?left:-1;
+ }
+ return -1;
+}
+// Finishes with the seconds to walk ("... · 490 s"): what's left on the incense, read from the game, so a
+// session that is already running is walked only for its remaining time. Unreadable: the full length.
+void incense_done(void *daily,void *buffs,int item,const char *what){
+ int64_t left=-1;try{left=incense_left_ms(buffs,item);}catch(const Failure&e){diag(std::string("incense end unreadable: ")+e.where);}
+ diag("incense left ms "+std::to_string(left));
+ if(left>=0&&left<60000){finish("skipped","The incense has under a minute left");return;}
+ // Seconds, not whole minutes: rounding down to minutes ended the walk up to a minute before the incense.
+ int secs=0;
+ if(left>0)secs=int(left/1000);
+ else{int mins=0;try{mins=get<int32_t>(daily,"get_IncenseLifetimeMins");}catch(const Failure&){} if(mins<=0||mins>60)mins=15;secs=mins*60;}
+ finish("done",std::string(what)+" · "+std::to_string(secs)+" s");
+}
+void incense_step(){
+ Root daily=resolve("Items.PlayerBuffs.Incense","IDailyIncenseService");require(bool(daily),"Daily incense service unavailable");
+ Root buffs=resolve("Niantic.Holoholo.Items","IPlayerBuffService");require(bool(buffs),"Buff service unavailable");
+ const int item=literal(cls("Holoholo.Rpc","Item"),"IncenseDailyAdventure");
+ const int active=get<int32_t>(buffs.get(),"get_ActiveIncense");
+ if(active==item){incense_done(daily.get(),buffs.get(),item,session.incense_sent?"Started":"Already active");return;}
+ if(session.incense_sent){
+  if(clock_ms()-session.incense_ms>15000){finish("error","The incense did not start");return;}
+  session.next=clock_ms()+500;return;
+ }
+ if(!get<bool>(daily.get(),"get_IsUsable")){finish("skipped","No Daily Adventure Incense left today");return;}
+ if(active!=0){finish("skipped","Another incense is active");return;}
+ check_permission();int arg=item;void *args[]={&arg};
+ call(buffs.get(),"ActivateBuffItem",1,args);
+ session.incense_sent=true;session.incense_ms=clock_ms();session.next=clock_ms()+500;
+ status("running","Starting the incense");
 }
 
 // ---- STAMP -----------------------------------------------------------------------------------------
@@ -653,23 +864,43 @@ void fight(void *gui,uint64_t now){
   else if(modal.get()!=session.shield_modal_seen){
    session.shield_modal_seen=modal.get();
    int32_t left=1;if(void *f=h(H_RK_SHIELDS))fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(modal.get(),f,&left);
-   if(left>0){invoke(shield_m,modal.get());++session.shields;diag("shield used ("+std::to_string(left)+" left before)");}
+   // With Smart battling on, a hit worth taking keeps the shield (battle_tactics.h).
+   int verdict=-1;
+   if(left>0){
+    void *displays=found_list(session.found_displays,cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"),false,now,500,1000);
+    void *objs[8]={};int n=0;const size_t count=displays?array_length(displays):0;
+    for(size_t i=0;i<count&&n<8;++i)if(void *c=element(displays,i))if(alive(c))objs[n++]=c;
+    if(n)verdict=pgr_smart_battle_shield(objs,n,left,PGR_TACTICS_TRAINING);
+   }
+   if(left>0&&verdict!=0){invoke(shield_m,modal.get());++session.shields;diag("shield used ("+std::to_string(left)+" left before, smart "+std::to_string(verdict)+")");}
+   else if(left>0)diag("shield kept ("+std::to_string(left)+" left)");
   }
  }
  if(blocked)return;
  if(now-session.charge_ms>=1500){
   void *displays=found_list(session.found_displays,cls("Niantic.Holoholo.VNext","ChargeAttackDisplayVNext"),false,now,500,1000);
   const size_t n=displays?array_length(displays):0;
-  for(size_t i=0;i<n&&i<8;++i){
+  // Every live button with whether it takes a press now; Smart battling picks (battle_tactics.h),
+  // else the first ready one.
+  void *objs[8]={};bool ready[8]={};int count=0,first_ready=-1;
+  for(size_t i=0;i<n&&count<8;++i){
    void *c=element(displays,i);if(!c||!alive(c)||!active_in_hierarchy(c))continue;
-   if(!unbox<bool>(invoke(charged_m,c))||!unbox<bool>(invoke(visible_m,c)))continue;
+   bool can=unbox<bool>(invoke(charged_m,c))&&unbox<bool>(invoke(visible_m,c));
    // Its button must take taps right now (as Auto Rocket checks), else the press does nothing.
-   void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
-   if(!button||!alive(button)||!unbox<bool>(call(button,"IsInteractable")))continue;
-   Root keep(c);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
-   session.charge_display=std::move(keep);session.charge_check=true;
-   if(session.charged<=3)diag("charged attack pressed");
-   return;
+   if(can){void *button=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(c,button_f,&button);
+    can=button&&alive(button)&&unbox<bool>(call(button,"IsInteractable"));}
+   objs[count]=c;ready[count]=can;if(can&&first_ready<0)first_ready=count;++count;
+  }
+  if(first_ready>=0){
+   const int smart=pgr_smart_battle_pick_charge(objs,ready,count,PGR_TACTICS_TRAINING);
+   int pick=smart;
+   if(pick==-2||pick>=count||(pick>=0&&!ready[pick]))pick=first_ready;
+   if(pick>=0){
+    Root keep(objs[pick]);invoke(charge_m,keep.get());session.charge_ms=now;++session.charged;
+    session.charge_display=std::move(keep);session.charge_check=true;
+    if(session.charged<=3)diag("charged attack pressed ("+std::to_string(pick)+" of "+std::to_string(count)+", smart "+std::to_string(smart)+")");
+    return;
+   }
   }
  }
  // Leave the charged attack's own minigame alone for a few seconds: fast taps would cut into it.
@@ -759,6 +990,8 @@ void leader_step(){
  if(session.lstage!=L_BATTLE&&blocking_dialog(heading)){diag("dialog closed: "+heading);finish("error","Stopped: "+(heading.empty()?std::string("the game showed a dialog"):heading));return;}
  if(session.lstage==L_PICK){
   if(now-session.lstage_ms>20000){finish("error","No Team Leaders on the Battle screen");return;}
+  // Just reopened the Battle screen: wait for it, not the leftover list.
+  if(session.last_tap&&now-session.last_tap<8000&&!screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"),true))return;
   Root widgets=objects_of(cls("Niantic.Holoholo.Combat.HubState.Training","NpcTrainerWidget"));const size_t n=array_length(widgets.get());
   for(size_t i=0;i<n&&i<8;++i){
    void *w=element(widgets.get(),i);if(!w||!active_in_hierarchy(w))continue;
@@ -772,6 +1005,16 @@ void leader_step(){
   if(now-session.lstage_ms>90000){diag("stuck; open screens: "+open_screens());finish("error","The training battle did not start ("+session.seen+")");return;}
   if(!session.stuck_logged&&now-session.lstage_ms>20000){session.stuck_logged=true;diag("still starting ("+session.seen+"); open screens: "+open_screens());}
   if(press_conversation()){if(session.seen.size()<200)session.seen+="talk ";return;}
+  // A Team Leader list left loaded by an earlier battle (the Battle screen itself closed) takes the
+  // tap and does nothing. Nothing came up and no Battle screen is open: open it and pick again.
+  if(session.seen.empty()&&now-session.lstage_ms>10000&&session.hub_tries<2&&
+     !screen(cls("Niantic.Holoholo.Combat.HubState","CombatHubGuiController"),true)){
+   diag("challenge did nothing; opening the Battle screen");session.stuck_logged=false;session.last_tap=0;
+   Root spawner=resolve("Niantic.Holoholo.Combat.HubState","ICombatHubSpawner");require(bool(spawner),"Battle hub unavailable");
+   check_permission();void *args[]={nullptr};const bool opened=unbox<bool>(call(spawner.get(),"SpawnCombatHub",1,args));
+   ++session.hub_tries;diag("SpawnCombatHub "+std::to_string(opened));status("running","Opening the Battle screen");
+   leader_stage(L_PICK,now);session.last_tap=now;return;
+  }
   if(session.last_tap&&now-session.last_tap<2000)return;
   if(close_info_cards()){session.last_tap=now;if(session.seen.size()<200)session.seen+="info ";return;}
   if(Root s=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"))){
@@ -832,7 +1075,7 @@ void poll(){
  session.promise.reset();session.reflection.reset();const Wait wait=session.wait;session.wait=NONE;
  switch(wait){
   case BUY:box_result(state,number);break;
-  case STATS:case PET:case FEED:case CHECK_PHOTO:case SNAPSHOT:case PHOTOBOMB:session.wait=wait;buddy_result(state,value);if(session.active&&!session.promise)session.wait=NONE;break;
+  case STATS:case PET:case FEED:case CHECK_PHOTO:case SNAPSHOT:case PHOTOBOMB:case SWAP:session.wait=wait;buddy_result(state,value);if(session.active&&!session.promise)session.wait=NONE;break;
   case MEGA_EVOLVE:mega_result(state,value);break;
   case RAID_PASS:raid_result(state,value);break;
   case QUEST:stamp_result(state,value);break;
@@ -847,6 +1090,7 @@ void advance(){
   case RAID:raid_step();break;
   case STAMP:stamp_step();break;
   case LEADER:leader_step();break;
+  case INCENSE:incense_step();break;
   default:finish("skipped","Not available yet");break;
  }
 }
@@ -882,7 +1126,8 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   }
   if(session.promise){poll();return;}
   if(session.canceled){finish("stopped","Stopped");return;}
-  if(clock_ms()-session.started>=(session.command.step==LEADER?600000u:180000u)){finish("error","Step took too long; stopped");return;}
+  const uint64_t limit=session.command.step==LEADER?600000u:session.command.step==BUDDY&&(session.command.options&CYCLE)?1200000u:180000u;
+  if(clock_ms()-session.started>=limit){finish("error","Step took too long; stopped");return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}

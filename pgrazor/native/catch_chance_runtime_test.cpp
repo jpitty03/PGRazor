@@ -91,7 +91,19 @@ int main(){
  assert(!pgr_parse_catch_chance("C1|1|1|75|0").safari);
  {const auto c5=pgr_parse_catch_chance("C5|0|0|75|0|0|0|0|0|1");assert(c5.valid&&c5.preview&&!c5.show&&!c5.autothrow);
   assert(!pgr_parse_catch_chance("C4|0|0|75|0|0|0|0|0").preview);
-  for(const char *bad:{"C5|0|0|75|0|0|0|0|0","C5|0|0|75|0|0|0|0|0|2","C5|0|0|75|0|0|0|0|0|1x"})assert(!pgr_parse_catch_chance(bad).valid);}
+  for(const char *bad:{"C5|0|0|75|0|0|0|0|0","C5|0|0|75|0|0|0|0|0|2","C5|0|0|75|0|0|0|0|0|1x"})assert(!pgr_parse_catch_chance(bad).valid);
+  assert(!c5.nonshiny_block);}
+ {const auto c6=pgr_parse_catch_chance("C6|0|0|75|0|0|1|0|1|0|1");assert(c6.valid&&c6.nonshiny_block&&c6.autothrow&&c6.onmap&&!c6.preview);
+  assert(!pgr_parse_catch_chance("C6|0|0|75|0|0|0|0|0|1|0").nonshiny_block);
+  for(const char *bad:{"C6|0|0|75|0|0|0|0|0|1","C6|0|0|75|0|0|0|0|0|1|2","C6|0|0|75|0|0|0|0|0|1|1|0"})assert(!pgr_parse_catch_chance(bad).valid);}
+ {const auto c7=pgr_parse_catch_chance("C7|0|0|75|0|0|1|0|1|0|1|30");assert(c7.valid&&c7.nonshiny_block&&c7.onmap&&c7.area_m==30);
+  assert(pgr_parse_catch_chance("C7|0|0|75|0|0|1|0|1|0|0|0").area_m==0&&pgr_parse_catch_chance("C6|0|0|75|0|0|1|0|1|0|1").area_m==0);
+  {const auto c9=pgr_parse_catch_chance("C9|0|0|75|0|0|1|0|1|0|1|30|80|1");assert(c9.valid&&c9.area_m==30&&c9.spin_m==80&&c9.rewards);
+   assert(pgr_parse_catch_chance("C9|0|0|75|0|0|1|0|1|0|1|30|80|0").valid&&!pgr_parse_catch_chance("C9|0|0|75|0|0|1|0|1|0|1|30|80|0").rewards&&!pgr_parse_catch_chance("C8|0|0|75|0|0|1|0|1|0|1|30|80").rewards);
+   for(const char *bad:{"C9|0|0|75|0|0|1|0|1|0|1|30|80","C9|0|0|75|0|0|1|0|1|0|1|30|80|2","C9|0|0|75|0|0|1|0|1|0|1|30|80|1|0"})assert(!pgr_parse_catch_chance(bad).valid);}
+  {const auto c8=pgr_parse_catch_chance("C8|0|0|75|0|0|1|0|1|0|1|30|80");assert(c8.valid&&c8.area_m==30&&c8.spin_m==80);assert(pgr_parse_catch_chance("C7|0|0|75|0|0|1|0|1|0|1|30").spin_m==0);
+   for(const char *bad:{"C8|0|0|75|0|0|1|0|1|0|1|30","C8|0|0|75|0|0|1|0|1|0|1|30|201","C8|0|0|75|0|0|1|0|1|0|1|30|-1","C8|0|0|75|0|0|1|0|1|0|1|30|80|0"})assert(!pgr_parse_catch_chance(bad).valid);}
+  for(const char *bad:{"C7|0|0|75|0|0|1|0|1|0|1","C7|0|0|75|0|0|1|0|1|0|1|101","C7|0|0|75|0|0|1|0|1|0|1|-1","C7|0|0|75|0|0|1|0|1|0|1|30|0"})assert(!pgr_parse_catch_chance(bad).valid);}
  for(const char *bad:{"C2|1|1|75|0","C2|1|1|75|0|2","C2|1|1|75|0|1x","C2|1|1|0|0|1","C2|1|2|75|0|1","C1|1|1|75|","C9|1|1|75|0|1"})assert(!pgr_parse_catch_chance(bad).valid);
  boot.runtime.gchandle_new=reinterpret_cast<void*>(root_new);boot.runtime.gchandle_get_target=reinterpret_cast<void*>(root_get);boot.runtime.gchandle_free=reinterpret_cast<void*>(root_free);
  boot.runtime.object_get_class=reinterpret_cast<void*>(object_class);boot.runtime.object_unbox=reinterpret_cast<void*>(object_unbox);

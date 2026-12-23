@@ -17,7 +17,7 @@ int main() {
     // Other slot-12 commands and malformed frames are never taken for Auto Rocket.
     const char* bad[] = {"R3|1|1|1|1|1|1|1|1|1|1|1|1|1|1", "G1|5|1|0", "T2|42|1|0|20|1|0|0|0", "T1|0|1|0|20|1|0|0|0",
                          "T1|42|1|2|20|1|0|0|0", "T1|42|1|0|0|1|0|0|0", "T1|42|1|0|1000|1|0|0|0", "T1|42|1|0|20|1|0|0",
-                         "T1|42|1|0|20|1|0|0|0|9", "T1|42|1|0|20|1|0|-1|0", "T1|42|1|0|20|1|0|7200001|0",
+                         "T1|42|1|0|20|1|0|0|0|0", "T1|42|1|0|20|1|0|0|0|524288", "T1|42|1|0|20|1|0|0|0|1|1", "T1|42|1|0|20|1|0|-1|0", "T1|42|1|0|20|1|0|7200001|0",
                          "T1|42|1|0|20|1|0|0|50001", "T1|42|1|0|20|1|0||0", "1|42|1|0|20|1|0|0"};
     for (const char* s : bad) assert(!parse(s, c));
 
@@ -26,6 +26,12 @@ int main() {
     assert(classify(1, t) == KIND_GRUNT && classify(4, t) == KIND_GRUNT && classify(2, t) == KIND_LEADER &&
            classify(3, t) == KIND_GIOVANNI && classify(5, t) == KIND_NONE && classify(0, t) == KIND_NONE);
     assert(wanted(KIND_GRUNT, 0) && !wanted(KIND_LEADER, 0) && wanted(KIND_LEADER, 1) && !wanted(KIND_GIOVANNI, 1));
+    // Grunt types: left out means all; water (11) only takes water grunts; unknown only with all.
+    assert(parse("T1|42|1|0|20|1|0|0|0", c) && c.grunt_types == kAllGruntTypes);
+    assert(parse("T1|42|1|1|20|1|0|0|0|2048", c) && c.grunt_types == 2048u);
+    assert(wanted(KIND_GRUNT, 0, 11, 2048u) && !wanted(KIND_GRUNT, 0, 10, 2048u) && !wanted(KIND_GRUNT, 0, 0, 2048u) &&
+           !wanted(KIND_GRUNT, 0, -1, 2048u) && wanted(KIND_GRUNT, 0, -1, kAllGruntTypes) && wanted(KIND_GRUNT, 0, 0, 1u) &&
+           wanted(KIND_LEADER, 1, -1, 2048u));
 
     // Nearest wanted invasion; leaders only when asked; quarantine, radius and expiry respected.
     const double lat = 37.8050, lon = -122.4040;
@@ -56,5 +62,5 @@ int main() {
     assert(radar_title("Use your Rocket Radar?") && radar_title("\xC2\xBFUsar el Radar Rocket?"));
     assert(radar_title("\xE3\x83\xAD\xE3\x82\xB1\xE3\x83\x83\xE3\x83\x88\xE3\x83\xAC\xE3\x83\xBC\xE3\x83\x80\xE3\x83\xBC"));
     assert(!radar_title("Your Pok\xC3\xA9mon storage is full.") && !radar_title(""));
-    std::puts("PASS Auto Rocket policy: command parse, foreign/malformed rejection, kinds, targets, quarantine, radius, expiry, radar prompt");
+    std::puts("PASS Auto Rocket policy: command parse, grunt types, foreign/malformed rejection, kinds, targets, quarantine, radius, expiry, radar prompt");
 }

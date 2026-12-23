@@ -39,6 +39,7 @@ final class RootedHooks {
         {"dialogCancel", "com.nianticlabs.background.configuration.ManualPermissionDialog", "onCreate", "android.os.Bundle"},
         {"dialogClose", "com.nianticlabs.background.configuration.FinalDialog", "onCreate", "android.os.Bundle"},
         {"renderLoop", "com.unity3d.player.X", "handleMessage", "android.os.Message"},
+        {"webAuth", "com.nianticlabs.webauthrunner.WebAuthRunner", "startFlow", "I", "java.lang.String", "java.lang.String", "android.app.Activity"},
     };
 
     /** Installs every bridge hook; false if any could not be installed (PGRazor then stays off). */
@@ -46,13 +47,13 @@ final class RootedHooks {
         Method callback;
         try { callback = Hook.class.getMethod("invoke", Object[].class); }
         catch (NoSuchMethodException impossible) { return false; }
-        int installed = 0;
+        int installed = 0, optionalMissing = 0;
         for (String[] spec : SPECS) {
             try {
                 Class<?> owner = Class.forName(spec[1], false, game);
                 Class<?>[] parameters = new Class<?>[spec.length - 3];
                 for (int i = 3; i < spec.length; i++)
-                    parameters[i - 3] = spec[i].equals("J") ? long.class : Class.forName(spec[i]);
+                    parameters[i - 3] = spec[i].equals("J") ? long.class : spec[i].equals("I") ? int.class : Class.forName(spec[i]);
                 Method target = owner.getDeclaredMethod(spec[2], parameters);
                 Hook hook = new Hook(spec[0], Modifier.isStatic(target.getModifiers()));
                 synchronized (hook) {
@@ -63,10 +64,12 @@ final class RootedHooks {
                 installed++;
             } catch (Throwable failure) {
                 Log.e(RootedRuntime.TAG, "bridge hook failed: " + spec[1] + "." + spec[2] + ": " + failure);
+                // Only the imported-PTC sign-in page depends on this one; everything else works without it.
+                if (spec[0].equals("webAuth")) optionalMissing++;
             }
         }
         Log.i(RootedRuntime.TAG, "bridge hooks " + installed + "/" + SPECS.length);
-        if (installed != SPECS.length) return false;
+        if (installed + optionalMissing != SPECS.length) return false;
         deoptimizeLocationCallers(context, game);
         active = true;
         return true;
@@ -89,6 +92,9 @@ final class RootedHooks {
             System.arraycopy(args, statik ? 0 : 1, params, 0, params.length);
             if (!active) return call(original, self, params);
             switch (kind) {
+                case "webAuth":
+                    if (GameBridgeDispatch.webAuthStartFlow(self, (Integer) params[0], (String) params[1], (String) params[2], (android.app.Activity) params[3])) return null;
+                    return call(original, self, params);
                 case "permission":
                     if (GameBridgeDispatch.locationPermission((String) params[1])) return Boolean.TRUE;
                     return call(original, self, params);

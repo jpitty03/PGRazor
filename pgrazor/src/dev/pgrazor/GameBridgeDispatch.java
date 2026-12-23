@@ -111,6 +111,33 @@ public final class GameBridgeDispatch {
         if(stopping)helper.shutdown(); // late dispatch mirrors inactive JS hook: cancel, never begin
         helper.signIn(activity,consumer);
     }
+    /**
+     * The game's silent Google sign-in (cold start after its Google token expired). True when a saved
+     * Google sign-in is being renewed and the consumer will be called; false runs the game's own.
+     */
+    public static boolean silentSignIn(Activity activity,Object consumer){
+        try{
+            GameGoogleSignIn helper;
+            synchronized(LOCK){if(closed)return false;helper=GOOGLE.value;}
+            if(helper==null)helper=lazy(GOOGLE,GameGoogleSignIn::create,GameGoogleSignIn::shutdown);
+            return helper!=null&&helper.silentSignIn(consumer);
+        }catch(Throwable failure){once(16,"Silent sign-in helper unavailable");return false;}
+    }
+    /** The game's web sign-in (PTC). Set by PtcWebAuth; kept as an interface so this class compiles alone. */
+    public interface WebAuthHandler{boolean start(Object runner,int callbackId,String url,String redirectScheme,Activity activity);}
+    private static volatile WebAuthHandler webAuth;
+    public static void configureWebAuth(WebAuthHandler handler){webAuth=handler;}
+    /**
+     * WebAuthRunner.startFlow: true when PGRazor shows the sign-in page itself (it has this account's PTC
+     * login) and will report the result to the runner; false runs the game's own browser tab.
+     */
+    public static boolean webAuthStartFlow(Object runner,int callbackId,String url,String redirectScheme,Activity activity){
+        try{
+            WebAuthHandler handler=webAuth;
+            synchronized(LOCK){if(closed)return false;}
+            return handler!=null&&runner!=null&&activity!=null&&handler.start(runner,callbackId,url,redirectScheme,activity);
+        }catch(Throwable failure){once(17,"Web sign-in helper unavailable");return false;}
+    }
     public static boolean locationPermission(String permission){
         try{GameLocationPermissions helper=permissions();
             boolean override=helper!=null&&helper.locationPermission(permission);

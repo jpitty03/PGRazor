@@ -1,4 +1,5 @@
 #include "throws.h"
+#include "auto_throw.h"
 #include "hook_engine.h"
 #include "safari_ball_policy.h"
 
@@ -116,12 +117,12 @@ inline uint64_t x1_word(const PgrThrowValue &v) {
 // `now` already read. Holds g_policy_mutex; NEVER calls the original (the caller does,
 // after releasing the lock), so a reentrant submit->hit call cannot deadlock.
 // ---------------------------------------------------------------------------
-PgrThrowValue transform(const PgrThrowValue &v, uint32_t setting, uint32_t curve, int route, uint64_t now) {
+PgrThrowValue transform(const PgrThrowValue &v, uint32_t setting, uint32_t curve, int route, uint64_t now, bool premium=false) {
     std::lock_guard<std::mutex> lock(g_policy_mutex);
     const Sample prev = g_sample;
     g_sample.valid = false;
     // Value-level gates, mirroring throwWords(): eligible items, clean flags, sane radius.
-    if (!(v.item == 1 || v.item == 2 || v.item == 3 || v.item == 5 || pgr_is_inventory_safari_ball(v.item))) return v;
+    if (!premium && !(v.item == 1 || v.item == 2 || v.item == 3 || v.item == 5 || pgr_is_inventory_safari_ball(v.item))) return v;
     if (v.bullseye > 1 || v.spinning > 1 || v.missed != 0) return v;
     if (!(std::isfinite(v.radius) && v.radius >= 0.0f && v.radius <= 1.0f)) return v;
 
@@ -165,14 +166,22 @@ PgrThrowValue apply(void *self, PgrThrowValue value, int route, void *klass_gate
     if (self && g_installed.load(std::memory_order_acquire)) {
         const uint32_t grade = g_grade.load(std::memory_order_acquire);
         const uint32_t curve = g_curve.load(std::memory_order_acquire);
-        if (g_allowed.load(std::memory_order_acquire) && (grade || curve) &&
+        if (g_allowed.load(std::memory_order_acquire) &&
             static_cast<uint64_t>(gettid()) == g_unity_tid.load(std::memory_order_acquire)) {
             const uint64_t now = now_ns();
             if (now && now < g_deadline_ns.load(std::memory_order_acquire)) {
                 void *klass = obj_class(self);
                 const bool gate = route == ROUTE_SUBMIT ? klass == klass_gate && read_bread(self) == 0 :
                     klass && class_assignable(klass_gate, klass);
-                if (gate) out = transform(value, grade, curve, route, now);
+                if (gate) {
+                    // Submit owns the ball, the paired hit owns the EncounterState.
+                    // Only the matching manual raid may override this call's grade.
+                    const bool premium = value.item > 4 &&
+                        pgr_manual_raid_premium(nullptr, route==ROUTE_SUBMIT ? self : nullptr,
+                                              route==ROUTE_HIT ? self : nullptr, value.item);
+                    if (grade || curve || premium)
+                        out = transform(value, premium ? 3 : grade, curve, route, now, premium);
+                }
             }
         }
     }

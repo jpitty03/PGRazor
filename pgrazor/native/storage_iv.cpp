@@ -7,7 +7,10 @@
 #include "runtime_transport.h"
 #include "shared_metadata.h"
 #include "pvp_keep.h"
+#include "storage_background.h"
+#include <algorithm>
 #include <atomic>
+#include <initializer_list>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -21,15 +24,20 @@
 // shows a Pokemon (cells are reused while scrolling). After the game's own Initialize, a copy of the
 // cell's CP label, on a soft off-white panel named PGRazorIv, is placed just under it and shows the
 // Pokemon's level and IVs, and the CP header is drawn in front of the Pokemon image. Turning the setting off
-// hides the panel; the game's own label text is never changed. The hook is installed the first time
-// the setting is on and stays for the process, like every other code hook.
+// hides the panel; the game's own label text is never changed. The hook is installed once the runtime
+// is ready, whether or not the setting is on, and stays for the process, like every other code hook:
+// it also drives storage_background.cpp (location backgrounds behind the Pokemon), which has no setting
+// of its own. Its entry points are weak so fixtures that do not link it still build.
+void pgr_storage_background_cell(void *cell,void *pokemon) __attribute__((weak));
+void pgr_storage_background_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata) __attribute__((weak));
 namespace {
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
 template<class F>F fn(void *p){require(p,"missing runtime export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};uint64_t owner=0;bool ready=false,busy=false;
 std::atomic<int> mode{0};
-std::atomic<bool> installed{false},faulted{false};
+std::atomic<bool> installed{false},faulted{false};  // faulted: the IV label stopped
+bool install_failed=false;
 bool pokemon_arg=false;  // Initialize(Initializer) confirmed; the Pokemon is Initializer.PokemonProto
 using Init=void(*)(void*,void*,const void*);
 std::atomic<Init> original{nullptr};
@@ -264,8 +272,10 @@ bool add_pvp_pieces(Label &l,int league){
   void *copy_args[]={l.text,panel_transform};void *rank=invoke(instantiate,nullptr,copy_args);require(rank&&klass(rank)==klass(l.text),"PvP rank copy");
   void *name[]={managed_string(kRankNames[league])};call(call(rank,"get_gameObject"),"set_name",1,name);call(rank,"set_raycastTarget",1,hit_args);l.rank[league]=rank;
  }
+ // Asked on every show: the crest is made again if Unity unloaded it, and a cell's Image holding the
+ // destroyed one (a plain white box, invisible on the panel) gets the new one.
+ void *crest=pgr_pvp_crest?pgr_pvp_crest(league):nullptr;if(!crest)return false;
  if(!l.icon[league]){
-  void *crest=pgr_pvp_crest?pgr_pvp_crest(league):nullptr;if(!crest)return false;
   void *types=fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(class_of("System","Type"),2);require(types,"PvP icon types");
   void *components[]={class_type("UnityEngine","RectTransform"),class_type("UnityEngine.UI","Image")};
   for(int i=0;i<2;i++){void **slot=reinterpret_cast<void**>(static_cast<char*>(types)+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types,slot,components[i]);}
@@ -274,8 +284,8 @@ bool add_pvp_pieces(Label &l,int league){
   bool keep_world=false;void *parent_args[]={panel_transform,&keep_world};invoke(set_parent,call(icon,"get_transform"),parent_args);
   void *image_type[]={class_type("UnityEngine.UI","Image")};l.icon[league]=invoke(get_component,call(icon,"get_transform"),image_type);require(l.icon[league],"PvP icon image");
   call(l.icon[league],"set_raycastTarget",1,hit_args);bool keep=true;void *aspect[]={&keep};call(l.icon[league],"set_preserveAspect",1,aspect);
-  void *sprite_args[]={crest};call(l.icon[league],"set_sprite",1,sprite_args);
  }
+ if(call(l.icon[league],"get_sprite")!=crest){void *sprite_args[]={crest};call(l.icon[league],"set_sprite",1,sprite_args);}
  return true;
 }
 void size_label(void *cell,void *cp_text,const Label &l,int m,const bool shown[3]){
@@ -340,6 +350,9 @@ void render(void *cell,void *pokemon){
  if(!l.panel)return;
  bool show=m!=0&&pokemon;void *active[]={&show};call(l.panel,"SetActive",1,active);
  if(!show)return;
+ // The game tints some cells' CP text red, and a label copied from one then stayed red for every Pokemon the
+ // reused cell showed later: always the cells' ordinary ink.
+ float ink[4]={68/255.f,105/255.f,108/255.f,1.f};void *ink_args[]={ink};call(l.text,"set_color",1,ink_args);
  const int atk=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALATTACK__NAME,"System.Int32");
  const int def=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALDEFENSE__NAME,"System.Int32");
  const int sta=field<int>(pokemon,PGR_GAME_QUICKBALL_METADATA_H_INDIVIDUALSTAMINA__NAME,"System.Int32");
@@ -359,10 +372,142 @@ void render(void *cell,void *pokemon){
  size_label(cell,cp_text,l,m,shown);
  draw_over_icon(cell,cp_text);
 }
+// Shiny sparkles behind the Pokemon: a generated sparkle sprite drawn over the Pokemon image's rect and just
+// before it, so the cell draws background -> sparkles -> Pokemon. Only while the IV label is on. A failure
+// here turns the sparkles off for the process and never stops the IVs.
+const char kSparkle[]="PGRazorShiny";
+bool sparkle_failed=false;
+struct V2 {float x,y;};
+// The non-generic overload of ns.owner.name whose parameter types are exactly params.
+void *overload_n(const char *ns,const char *owner,const char *name,std::initializer_list<const char*> params){
+ void *k=class_of(ns,owner);void *iter=nullptr;
+ while(void *m=fn<void*(*)(const void*,void**)>(exp("class_get_methods"))(k,&iter)){
+  if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),name)!=0)continue;
+  if(fn<bool(*)(void*)>(boot.meta.method_is_generic)(m)||fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)!=params.size())continue;
+  unsigned i=0;bool same=true;
+  for(const char *want:params){if(typename_of(fn<const void*(*)(void*,unsigned)>(exp("method_get_param"))(m,i++))!=want){same=false;break;}}
+  if(same)return m;
+ }
+ require(false,name);return nullptr;
+}
+// Four-point star: |x|^p+|y|^p <= 1 in units of its radius (p .5: concave sides, sharp points). The rim
+// is a larger, fuller star (p .6) behind it, which keeps an even, smooth outline.
+float star_inside(float x,float y,float cx,float cy,float r,float p){
+ const float u=std::fabs(x-cx)/r,v=std::fabs(y-cy)/r;
+ return u>1||v>1?2.f:std::pow(u,p)+std::pow(v,p);
+}
+// The sparkle sprite, drawn once at a size that stays sharp in a cell: seven small gold stars, white at the
+// heart, with a thin rim so they read on light, dark and location backgrounds alike. Flagged
+// DontUnloadUnusedAsset (32) so the game's asset cleanup keeps it.
+uintptr_t sparkle_sprite=0;
+void *sparkle_art(){
+ if(sparkle_sprite){
+  void *s=fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(sparkle_sprite);
+  try{if(s&&call(s,"get_texture"))return s;}catch(const Failure&){}
+  fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(sparkle_sprite);sparkle_sprite=0;
+ }
+ constexpr int N=320,SS=3;
+ struct Star{float x,y,r;};
+ // Low and to the sides: the IV panel covers the top of the Pokemon image and the Pokemon its middle.
+ static const Star stars[]={{0.20f,0.47f,0.115f},{0.82f,0.30f,0.095f},{0.79f,0.60f,0.055f},{0.13f,0.24f,0.05f},{0.33f,0.20f,0.04f},{0.92f,0.46f,0.038f},{0.10f,0.66f,0.035f}};
+ constexpr float rim=0.012f;  // outline width, in texture units
+ void *texture=fn<void*(*)(void*)>(boot.runtime.object_new)(class_of("UnityEngine","Texture2D"));require(texture,"sparkle texture");
+ int w=N,h=N,format=4;bool mips=false;void *ctor_args[]={&w,&h,&format,&mips};  // RGBA32, no mipmaps
+ invoke(overload_n("UnityEngine","Texture2D",".ctor",{"System.Int32","System.Int32","UnityEngine.TextureFormat","System.Boolean"}),texture,ctor_args);
+ void *pixels=fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(class_of("UnityEngine","Color32"),N*N);require(pixels,"sparkle pixels");
+ uint8_t *px=static_cast<uint8_t*>(pixels)+32;
+ for(int y=0;y<N;y++)for(int x=0;x<N;x++){
+  float fill=0,edge=0,heart=0;
+  for(int sy=0;sy<SS;sy++)for(int sx=0;sx<SS;sx++){
+   const float fx=(x+(sx+0.5f)/SS)/N,fy=(y+(sy+0.5f)/SS)/N;
+   bool in=false,near=false;float glow=0;
+   for(const Star &st:stars){
+    if(std::fabs(fx-st.x)>st.r+rim||std::fabs(fy-st.y)>st.r+rim)continue;
+    const float f=star_inside(fx,fy,st.x,st.y,st.r,0.5f);
+    if(f<=1){in=true;glow=std::max(glow,1-f);continue;}
+    if(star_inside(fx,fy,st.x,st.y,st.r+rim,0.6f)<=1)near=true;
+   }
+   if(in){fill+=1;heart+=glow;}
+   else if(near)edge+=1;
+  }
+  const float n=SS*SS,a_fill=fill/n,a_edge=edge/n,t=fill>0?std::min(1.f,heart/fill*1.8f):0;
+  // Soft gold (255,214,96) toward white at the heart, over a thin, half-clear amber rim.
+  const float fr=255,fg=214+41*t,fb=96+159*t,er=150,eg=96,eb=20,ea=0.5f;
+  const float a=a_fill+a_edge*ea;
+  uint8_t *c=px+(y*N+x)*4;
+  if(a<=0){c[0]=c[1]=c[2]=c[3]=0;continue;}
+  c[0]=uint8_t((fr*a_fill+er*a_edge*ea)/a);c[1]=uint8_t((fg*a_fill+eg*a_edge*ea)/a);c[2]=uint8_t((fb*a_fill+eb*a_edge*ea)/a);
+  c[3]=uint8_t(std::min(1.f,a)*255+0.5f);
+ }
+ void *set_args[]={pixels};invoke(overload_n("UnityEngine","Texture2D","SetPixels32",{"UnityEngine.Color32[]"}),texture,set_args);
+ if(void *wrap=optional_method(texture,"set_wrapMode",1)){int clamp=1;void *a[]={&clamp};invoke(wrap,texture,a);}
+ if(void *apply=optional_method(texture,"Apply",0))invoke(apply,texture);
+ else{bool mip=false,no_read=false;void *a[]={&mip,&no_read};call(texture,"Apply",2,a);}
+ int keep=32;void *keep_args[]={&keep};call(texture,"set_hideFlags",1,keep_args);
+ float rect[4]={0,0,float(N),float(N)},pivot[2]={0.5f,0.5f};void *create_args[]={texture,rect,pivot};
+ void *sprite=invoke(overload_n("UnityEngine","Sprite","Create",{"UnityEngine.Texture2D","UnityEngine.Rect","UnityEngine.Vector2"}),nullptr,create_args);
+ require(sprite,"sparkle sprite");call(sprite,"set_hideFlags",1,keep_args);
+ sparkle_sprite=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(sprite,0);require(sparkle_sprite,"sparkle handle");
+ return sprite;
+}
+void sparkles(void *cell,void *pokemon,bool on){
+ void *root=call(cell,"get_transform");
+ void *find_mine[]={managed_string(kSparkle)};void *mine=invoke(find_child,root,find_mine);
+ bool shiny=false;
+ if(on&&pokemon){
+  void *display=field<void*>(pokemon,"pokemonDisplay_","Holoholo.Rpc.PokemonDisplayProto");
+  shiny=display&&field<uint8_t>(display,"Shiny","System.Boolean")!=0;
+ }
+ if(!shiny){if(mine){bool off=false;void *a[]={&off};call(call(mine,"get_gameObject"),"SetActive",1,a);}return;}
+ void *find_icon[]={managed_string("PokemonIcon")};void *icon=invoke(find_child,root,find_icon);
+ if(!icon)return;
+ void *image_type[]={class_type("UnityEngine.UI","Image")};
+ void *sprite=sparkle_art();
+ void *image=nullptr;
+ if(!mine){
+  void *types=fn<void*(*)(void*,uintptr_t)>(boot.runtime.array_new)(class_of("System","Type"),2);require(types,"sparkle types");
+  void *components[]={class_type("UnityEngine","RectTransform"),class_type("UnityEngine.UI","Image")};
+  for(int i=0;i<2;i++){void **slot=reinterpret_cast<void**>(static_cast<char*>(types)+32+i*8);fn<void(*)(void*,void**,void*)>(exp("gc_wbarrier_set_field"))(types,slot,components[i]);}
+  void *go=fn<void*(*)(void*)>(boot.runtime.object_new)(class_of("UnityEngine","GameObject"));require(go,"sparkle object");
+  void *ctor_args[]={managed_string(kSparkle),types};invoke(new_game_object,go,ctor_args);
+  bool keep_world=false;void *parent_args[]={root,&keep_world};invoke(set_parent,call(go,"get_transform"),parent_args);
+  mine=call(go,"get_transform");
+  image=invoke(get_component,mine,image_type);require(image,"sparkle image");
+  bool no=false;void *hit[]={&no};call(image,"set_raycastTarget",1,hit);
+  bool keep=true;void *aspect[]={&keep};call(image,"set_preserveAspect",1,aspect);
+  float color[4]={1,1,1,0.88f};void *color_args[]={color};call(image,"set_color",1,color_args);
+ }else image=invoke(get_component,mine,image_type);
+ require(image,"sparkle image");
+ if(call(image,"get_sprite")!=sprite){void *a[]={sprite};call(image,"set_sprite",1,a);}
+ // Over the Pokemon image (same parent), a little larger than it.
+ const V2 amin=unbox<V2>(call(icon,"get_anchorMin")),amax=unbox<V2>(call(icon,"get_anchorMax")),pivot=unbox<V2>(call(icon,"get_pivot"));
+ const V2 pos=unbox<V2>(call(icon,"get_anchoredPosition")),size=unbox<V2>(call(icon,"get_sizeDelta"));
+ set_vector(mine,"set_anchorMin",amin.x,amin.y);set_vector(mine,"set_anchorMax",amax.x,amax.y);set_vector(mine,"set_pivot",pivot.x,pivot.y);
+ set_vector(mine,"set_sizeDelta",size.x,size.y);set_vector(mine,"set_anchoredPosition",pos.x,pos.y);
+ float scale[3]={1.05f,1.05f,1};void *scale_args[]={scale};call(mine,"set_localScale",1,scale_args);
+ bool show=true;void *active[]={&show};call(call(mine,"get_gameObject"),"SetActive",1,active);
+ // The game's own small shiny mark is not needed next to these; it sets it again for the cell's next Pokemon.
+ void *find_stock[]={managed_string("ModifiersBelow/SpecialIcons/ShinyIcon")};
+ if(void *stock=invoke(find_child,root,find_stock)){bool off=false;void *a[]={&off};call(call(stock,"get_gameObject"),"SetActive",1,a);}
+ // Just before the Pokemon image (after the location background, which is first).
+ const int at=unbox<int>(call(icon,"GetSiblingIndex")),now=unbox<int>(call(mine,"GetSiblingIndex"));
+ int to=now<at?at-1:at;
+ if(now!=to){void *a[]={&to};call(mine,"SetSiblingIndex",1,a);}
+}
 void hook_initialize(void *self,void *initializer,const void *info){
  original.load(std::memory_order_acquire)(self,initializer,info);
- if(faulted.load(std::memory_order_acquire)||!self||!pokemon_arg)return;
- try{render(self,initializer?field<void*>(initializer,"PokemonProto","Holoholo.Rpc.PokemonProto"):nullptr);}
+ if(!self||!pokemon_arg)return;
+ void *pokemon=nullptr;
+ try{pokemon=initializer?field<void*>(initializer,"PokemonProto","Holoholo.Rpc.PokemonProto"):nullptr;}
+ catch(...){if(!faulted.exchange(true))status("error","Storage IVs stopped: PokemonProto");return;}
+ if(pgr_storage_background_cell)pgr_storage_background_cell(self,pokemon);  // never throws
+ if(faulted.load(std::memory_order_acquire))return;
+ if(!sparkle_failed){
+  try{sparkles(self,pokemon,mode.load(std::memory_order_acquire)!=0);}
+  catch(const Failure &f){sparkle_failed=true;status("warning",std::string("Shiny sparkles stopped: ")+f.where);}
+  catch(...){sparkle_failed=true;status("warning","Shiny sparkles stopped: native failure");}
+ }
+ try{render(self,pokemon);}
  catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs stopped: ")+f.where);}
  catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs stopped: native failure");}
 }
@@ -404,12 +549,16 @@ void pgr_storage_iv_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;owner=tid;md=metadata;
  const int m=configured_mode();mode.store(m,std::memory_order_release);
- if(m&&installed.load(std::memory_order_acquire)&&!faulted.load(std::memory_order_acquire))tick_levels();
- if(!m||installed.load(std::memory_order_acquire)||faulted.load(std::memory_order_acquire))return;
+ if(installed.load(std::memory_order_acquire)){
+  if(m&&!faulted.load(std::memory_order_acquire))tick_levels();
+  if(pgr_storage_background_tick)pgr_storage_background_tick(tid,metadata);
+  return;
+ }
+ if(install_failed)return;
  try{
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
   install();
- }catch(const Failure &f){faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs unavailable: ")+f.where);}
- catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs unavailable: native failure");}
+ }catch(const Failure &f){install_failed=true;faulted.store(true,std::memory_order_release);status("error",std::string("Storage IVs unavailable: ")+f.where);}
+ catch(...){install_failed=true;faulted.store(true,std::memory_order_release);status("error","Storage IVs unavailable: native failure");}
 }
 void pgr_storage_iv_stop(){mode.store(0,std::memory_order_release);}

@@ -51,14 +51,14 @@ void event(const std::string &message){
  PgrRuntimeTransportString s[]={{"battery",7},{message.c_str(),uint32_t(message.size())}};tr->emit(19,nullptr,0,s,2);
 }
 
-struct Config {bool res=false,fps=false,quality=false,dark=false;};
-// "B2|r|f|q|d"; anything malformed or stale means everything off (the game's values come back).
+struct Config {bool res=false,fps=false,quality=false,dark=false,world=false;};
+// "B3|r|f|q|d|w"; anything malformed or stale means everything off (the game's values come back).
 Config configured(){
- Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[16]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=10)return c;
- if(std::memcmp(s,"B2|",3)||s[4]!='|'||s[6]!='|'||s[8]!='|')return c;
- for(int i:{3,5,7,9})if(s[i]!='0'&&s[i]!='1')return c;
- c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';return c;
+ Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[32]{};uint32_t n=0;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(20,s,sizeof(s)-1,&n)||n!=12)return c;
+ if(std::memcmp(s,"B3|",3))return c;
+ for(int i=3;i<12;i+=2)if((s[i]!='0'&&s[i]!='1')||(i<11&&s[i+1]!='|'))return c;
+ c.res=s[3]=='1';c.fps=s[5]=='1';c.quality=s[7]=='1';c.dark=s[9]=='1';c.world=s[11]=='1';return c;
 }
 
 // ---- The game's own render steps, skipped while low quality is on ----------------------------------
@@ -267,6 +267,12 @@ void plants(bool on){
  if(n)event("encounter plants hidden: "+std::to_string(n)+" (pass "+std::to_string(passes)+", "+std::to_string(clock_ms()-t)+" ms)");
 }
 
+#include "map_detail.inc"
+void ensure_bound(){
+ if(initialized)return;
+ auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);
+ require(api&&api->snapshot(&boot)==0,"runtime unavailable");bind();bind_plants();owner=uint64_t(gettid());initialized=true;
+}
 std::string last_logged;
 void apply(const Config &c){
  if(c.quality&&!hooks_tried)install_hooks();
@@ -299,6 +305,8 @@ void apply(const Config &c){
   changed|=lower_bool(opaque,c.quality,urp_get_opaque,urp_set_opaque,urp_obj);
  }
  plants(c.quality);
+ {MapConfig m;m.buildings=m.ground=m.sky=m.effects=c.quality;m.world=c.world;
+  const std::string note=map_detail(m,clock_ms());if(!note.empty())event(note);}
  if(!changed)return;
  char text[320];
  std::snprintf(text,sizeof(text),"fps %d, render scale %.2f, lod bias %.2f, msaa %d, shadows %s/%s, shadow distance %.0f, fog %s, hdr %s, opaque texture %s, game render steps %s%s",
@@ -314,14 +322,12 @@ void apply(const Config &c){
 void pgr_battery_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
- const uint64_t now=clock_ms();if(now<next_apply)return;next_apply=now+kApplyEveryMs;
+ const uint64_t now=clock_ms();
+ if(now<next_apply)return;next_apply=now+kApplyEveryMs;
  const Config c=configured();
- if(!(c.res||c.fps||c.quality||c.dark)&&!held()&&hidden.empty()&&!encounter)return;
+ if(!(c.res||c.fps||c.quality||c.dark||c.world)&&!held()&&!map_held()&&hidden.empty()&&!encounter)return;
  try{
-  if(!initialized){
-   auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);
-   require(api&&api->snapshot(&boot)==0,"runtime unavailable");bind();bind_plants();owner=tid;initialized=true;
-  }
+  ensure_bound();
   require(fn<void*(*)()>(boot.runtime.thread_current)()!=nullptr,"owner thread not attached");
   apply(c);
  }catch(const Failure &f){faulted=true;skip.store(false);event(std::string("Battery usage stopped: ")+f.where);}

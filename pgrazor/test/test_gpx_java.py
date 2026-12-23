@@ -57,6 +57,9 @@ final class AccountProfiles {
  static java.io.File file(android.content.Context context,String name) {
   return new java.io.File(context.getFilesDir(),name);
  }
+ static java.io.File ownFile(android.content.Context context,String name) {
+  String own=System.getProperty("gpx.own");return own==null?file(context,name):new java.io.File(own,name);
+ }
 }''', encoding='utf-8')
             data = work / 'data'
             data.mkdir()

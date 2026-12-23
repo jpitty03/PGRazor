@@ -3,6 +3,7 @@
 #include "runtime_transport.h"
 #include "hook_engine.h"
 #include <atomic>
+#include <time.h>
 #include <cstdio>
 #include <cstring>
 #include <android/log.h>
@@ -15,6 +16,9 @@ Action original_dismiss=nullptr;
 std::atomic<bool> menu_open{false};
 bool attempted=false,ready=false;
 uint64_t last_emit=0;
+// CLOCK_BOOTTIME of the first sample in the current run of clear samples (0: not clear), and of the last sample.
+uint64_t clear_since=0,last_sample=0;
+uint64_t boot_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 const void *getter=nullptr;
 const void *top_getter=nullptr,*visible_getter=nullptr,*open_getter=nullptr;
 // One bounded managed root; replaced on a new map and released on map dismissal.
@@ -34,7 +38,8 @@ enum Reason{R_CLEAR=0,R_UNSUPPORTED,R_MENU_OPEN,R_NO_MAP_CONTROLS,R_READ_FAILED,
 const char *const kReasons[]={"clear","unsupported","menu-open","no-map-controls","read-failed",
  "map-controls-hidden","map-controls-closed","other-gui-on-top","screen-under-toast","toast-before-map-seen"};
 const int kToastMax=16,kLayerSpanMax=16;
-const void *toast_classes[kToastMax]={};
+struct ToastClass{const void *klass;bool research;};
+ToastClass toast_classes[kToastMax]={};
 int toast_count=0;
 const void *layer_service_field=nullptr,*layer_service_class=nullptr;
 const void *top_gui_method=nullptr,*any_guis_method=nullptr,*layer_getter=nullptr;
@@ -61,19 +66,27 @@ bool read_layer(void *gui,int32_t &out){
  if(!value)return false;
  out=*static_cast<int32_t*>(value);return true;
 }
-bool is_toast(const void *klass){
- for(int i=0;i<toast_count;++i)if(assignable(toast_classes[i],klass))return true;
+bool is_toast(const void *klass,bool research_only=false){
+ for(int i=0;i<toast_count;++i){
+  const auto &toast=toast_classes[i];
+  if((!research_only||toast.research)&&assignable(toast.klass,klass))return true;
+ }
  return false;
+}
+void *top_gui(void *self,void *&service){
+ if(!toast_ready||!self)return nullptr;
+ field_get(self,layer_service_field,&service);
+ if(!service||object_class(service)!=layer_service_class)return nullptr;
+ void *exception=nullptr;
+ void *top=invoke(top_gui_method,service,nullptr,&exception);
+ return exception?nullptr:top;
 }
 // The GUI on top is not the map controls: decide whether it is only a toast over them.
 Reason toast_over_map_controls(void *self){
  blocking_class=nullptr;blocking_layer=-1;
- if(!toast_ready){top_confirmed=false;return R_OTHER_GUI;}
- void *service=nullptr;field_get(self,layer_service_field,&service);
- if(!service||object_class(service)!=layer_service_class){top_confirmed=false;return R_OTHER_GUI;}
- void *exception=nullptr;
- void *top=invoke(top_gui_method,service,nullptr,&exception);
- if(exception||!top){top_confirmed=false;return R_OTHER_GUI;}
+ void *service=nullptr;
+ void *top=top_gui(self,service);
+ if(!top){top_confirmed=false;return R_OTHER_GUI;}
  const void *klass=object_class(top);
  if(!klass||!is_toast(klass)){blocking_class=klass;top_confirmed=false;return R_OTHER_GUI;}
  // A screen opened beneath the toast sits in a layer between the map controls and the toast.
@@ -81,7 +94,7 @@ Reason toast_over_map_controls(void *self){
  if(!read_layer(self,own)||!read_layer(top,toast))return R_READ_FAILED;
  if(toast>own&&toast-own<=kLayerSpanMax)for(int32_t layer=own+1;layer<toast;++layer){
   void *args[]={&layer};bool any=true;
-  exception=nullptr;
+  void *exception=nullptr;
   void *boxed=invoke(any_guis_method,service,args,&exception);
   void *value=(!exception&&boxed)?unbox(boxed):nullptr;
   if(!value)return R_READ_FAILED;
@@ -140,8 +153,9 @@ bool resolve_method(const PgrMetaApi *api,const void *owner,const char *name,con
 }
 // Optional: resolved by name only, no hook. A miss keeps the earlier behaviour (a toast hides).
 void install_toasts(const PgrMetaApi *api,const PgrBootBinding &b,const void *base){
- static const char *const kToasts[][2]={
-  {"Niantic.Holoholo.UI","QuestUpdateToastGuiController"},{"Niantic.Holoholo.UI","QuestToastGuiController"},
+ struct ToastType{const char *ns,*name;bool research=false;};
+ static const ToastType kToasts[]={
+  {"Niantic.Holoholo.UI","QuestUpdateToastGuiController",true},{"Niantic.Holoholo.UI","QuestToastGuiController",true},
   {"Niantic.Holoholo.UI","RewardItemToastListGuiController"},{"Niantic.Holoholo.UI","PgoToastGuiControllerBase"},
   {"Niantic.Holoholo.UI","ToastGuiController"},{"Niantic.Holoholo.UI","ImageToastGuiController"},
   {"Niantic.Holoholo.UI","BagFullToastGuiController"},{"Niantic.Holoholo.UI","StyleUnlockedToastGuiController"},
@@ -166,9 +180,9 @@ void install_toasts(const PgrMetaApi *api,const PgrBootBinding &b,const void *ba
  if(!field||field_parent(field)!=base||(field_flags(field)&0x10))return;
  toast_count=0;
  for(const auto &toast:kToasts){
-  PgrMetaClassQuery q{1,sizeof(q),toast[0],toast[1],nullptr,PGR_MD_MATCH_EXACT,0};PgrMetaClassResult r{};
+  PgrMetaClassQuery q{1,sizeof(q),toast.ns,toast.name,nullptr,PGR_MD_MATCH_EXACT,0};PgrMetaClassResult r{};
   // Only a GuiController has the layer read below.
-  if(api->resolve_class(&q,&r)==0&&r.klass&&assignable(base,r.klass)&&toast_count<kToastMax)toast_classes[toast_count++]=r.klass;
+  if(api->resolve_class(&q,&r)==0&&r.klass&&assignable(base,r.klass)&&toast_count<kToastMax)toast_classes[toast_count++]={r.klass,toast.research};
  }
  if(!toast_count)return;
  if(b.handle)class_name=reinterpret_cast<decltype(class_name)>(dlsym(b.handle,"il2cpp_class_get_name"));
@@ -223,6 +237,24 @@ void install(){
  if(ok)install_toasts(api,b,base.klass);
 }
 }
+void *pgr_menu_open_top_gui(){
+ void *service=nullptr;
+ void *top=controller_handle?top_gui(gc_target(controller_handle),service):nullptr;
+ bool open=false;
+ return top&&read_bool(open_getter,top,open)&&open?top:nullptr;
+}
+bool pgr_menu_research_toast_on_top(void *gui){
+ void *service=nullptr;
+ void *top=top_gui(gui,service);
+ const void *klass=top?object_class(top):nullptr;
+ return klass&&is_toast(klass,true);
+}
+int64_t pgr_menu_map_clear_ms(){
+ if(attempted&&!ready)return -1;
+ const uint64_t t=boot_ms();
+ if(!clear_since||!last_sample||t-last_sample>1000)return 0;
+ return int64_t(t-clear_since);
+}
 void pgr_menu_visibility_tick(uint64_t now_ms){
  if(!attempted)install();
  if(now_ms-last_emit<200)return;
@@ -231,6 +263,7 @@ void pgr_menu_visibility_tick(uint64_t now_ms){
  // The map controls are sampled even while the menu is open, so a toast cannot hide a change.
  Reason reason=ready?map_controls_state():R_UNSUPPORTED;
  if(ready&&menu_open.load(std::memory_order_acquire))reason=R_MENU_OPEN;
+ {const uint64_t t=boot_ms();last_sample=t;if(reason!=R_CLEAR)clear_since=0;else if(!clear_since)clear_since=t;}
  char detail[64];snprintf(detail,sizeof(detail),"%llu|%d",static_cast<unsigned long long>(now_ms),reason==R_CLEAR?1:0);
  PgrRuntimeTransportString strings[]={{"joystick-menu",13},{detail,uint32_t(strlen(detail))}};
  if(tr->emit(19,nullptr,0,strings,2)==0)last_emit=now_ms;

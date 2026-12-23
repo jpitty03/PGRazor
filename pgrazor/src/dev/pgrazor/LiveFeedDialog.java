@@ -58,7 +58,7 @@ public final class LiveFeedDialog {
     /** Entry point wired by the coordinator from the quick menu / {@link Pad}. */
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
         AlertDialog dialog = new AlertDialog.Builder(ui)
@@ -99,11 +99,12 @@ public final class LiveFeedDialog {
         private boolean showingLogin;
         private boolean loginPaused, renderOnResume;
         private int generation;               // bumped on radius/min-IV change, logout and close
-        private boolean fetchInFlight, loginInFlight;
+        private boolean fetchInFlight, loginInFlight, refreshDeferred;
         private long lastFetchStartedElapsed; // SystemClock.elapsedRealtime
         private long lastUpdated;             // System.currentTimeMillis of last applied snapshot
         private long backoffUntilElapsed;
         private int refreshSeconds = DEFAULT_REFRESH_SECONDS;
+        private double effectiveKm = LiveFeedClient.GLOBAL;
         private String note = "", lastError;
         private int categoryIndex, radiusIndex = 1;
         private LiveFeedFilters filters;      // immutable; replaced wholesale on Apply
@@ -135,11 +136,11 @@ public final class LiveFeedDialog {
         }
 
         void attach() {
-            MapTheme.fullScreen(dialog);
+            Theme.fullScreen(dialog);
             dialog.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
             dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             render();
-            MapTheme.styleButtons(dialog);
+            Theme.chrome(dialog);
             main.removeCallbacks(tick);
             main.postDelayed(tick, 1000);
         }
@@ -158,7 +159,7 @@ public final class LiveFeedDialog {
             root.removeAllViews();
             feedStatus = null; catButtons = radiusButtons = null;
             if (showingLogin) buildLogin(); else buildFeed();
-            MapTheme.style(root);
+            Theme.style(root);
             if (!showingLogin) highlightAll();
         }
 
@@ -227,11 +228,11 @@ public final class LiveFeedDialog {
             field.setTextSize(16);
             field.setGravity(Gravity.CENTER_VERTICAL);
             field.setPadding(dp(14), dp(12), dp(14), dp(12));
-            field.setHintTextColor(MapTheme.muted());
+            field.setHintTextColor(Theme.muted());
             GradientDrawable background = new GradientDrawable();
-            background.setColor(MapTheme.dark() ? 0xff202b39 : 0xffedf2f6);
+            background.setColor(Theme.raised());
             background.setCornerRadius(dp(9));
-            background.setStroke(dp(1), MapTheme.muted());
+            background.setStroke(dp(1), Theme.muted());
             field.setBackground(background);
             field.setBackgroundTintList(null);
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(56));
@@ -361,6 +362,7 @@ public final class LiveFeedDialog {
         private void selectRadius(int index) {
             if (index == radiusIndex) return;
             radiusIndex = index; prefs.edit().putInt("radius", index).apply();
+            effectiveKm = RADII[index]; note = "";
             generation++; highlightAll();
             rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
             requestFetch();
@@ -385,6 +387,7 @@ public final class LiveFeedDialog {
             } catch (org.json.JSONException e) { return false; }
             filters = next;
             entries.clear(); visible.clear(); distCache = new HashMap<>();
+            note = ""; lastUpdated = 0;
             saveFilters();
             generation++;
             rebuildVisible(); adapter.notifyDataSetChanged();
@@ -419,7 +422,7 @@ public final class LiveFeedDialog {
             if (buttons == null) return;
             for (int i = 0; i < buttons.length; i++) {
                 boolean on = i == selected;
-                buttons[i].setTextColor(on ? MapTheme.accent() : MapTheme.ink());
+                buttons[i].setTextColor(on ? Theme.accent() : Theme.ink());
                 buttons[i].setTypeface(null, on ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             }
         }
@@ -428,6 +431,7 @@ public final class LiveFeedDialog {
 
         private void logout() {
             generation++;                 // reject any in-flight login/fetch result
+            refreshDeferred = false;
             backoffUntilElapsed = 0; lastError = null; note = ""; lastUpdated = 0;
             entries.clear(); visible.clear(); distCache = new HashMap<>();
             showingLogin = true;
@@ -443,6 +447,11 @@ public final class LiveFeedDialog {
             if (closed || showingLogin || fetchInFlight) return;
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) { updateStatus(); return; }
+            refreshDeferred = RADII[radiusIndex] == 5 && !filters.requestsPerfectOnly() && client.localWaitMs() > 0;
+            if (refreshDeferred) {
+                updateStatus();
+                return; // tick() will fetch once the provider's refresh interval has elapsed.
+            }
             fetchInFlight = true;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
@@ -471,12 +480,20 @@ public final class LiveFeedDialog {
             if (closed || showingLogin) return;
             if (g != generation) { requestFetch(); return; } // filters changed under this request
             entries.clear();
-            if (snap != null && snap.entries != null) entries.addAll(snap.entries);
-            refreshSeconds = snap != null && snap.refreshSeconds > 0 ? snap.refreshSeconds : DEFAULT_REFRESH_SECONDS;
-            note = snap != null && snap.note != null ? snap.note : "";
-            lastUpdated = snap != null && snap.fetchedAt > 0 ? snap.fetchedAt : System.currentTimeMillis();
+            entries.addAll(snap.entries);
+            refreshSeconds = snap.refreshSeconds;
+            effectiveKm = snap.effectiveKm;
+            note = snap.note;
+            if (snap.requestedKm == 5 && !filters.requestsPerfectOnly() && (effectiveKm < 5 || snap.restricted()))
+                note = "Searching " + snap.radiusLabel() + (note.isEmpty() ? "" : "\n" + note);
+            lastUpdated = snap.fetchedAt;
             lastError = null;
             rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
+            if (snap.requestedKm == 5) {
+                int pokemon = 0;
+                for (LiveFeedData.Entry e : visible) if (e.kind == LiveFeedData.Kind.POKEMON) pokemon++;
+                Control.event("feed-local", snap.diagnostics() + " visiblePokemon=" + pokemon + " category=" + categoryIndex);
+            }
         }
 
         private void onFetchError(int g, int status, long retryAfterMs, String message) {
@@ -512,7 +529,7 @@ public final class LiveFeedDialog {
                 rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
                 long nowE = SystemClock.elapsedRealtime();
                 if (!isGlobalRadius() && !fetchInFlight && nowE >= backoffUntilElapsed
-                    && nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L) requestFetch();
+                    && (refreshDeferred || nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L)) requestFetch();
             }
             main.postDelayed(tick, 1000);
         }
@@ -536,6 +553,7 @@ public final class LiveFeedDialog {
                 if (fetchInFlight) sb.append(" · refreshing…");
                 else if (isGlobalRadius()) sb.append(" · auto-refresh paused on Global");
             }
+            if (refreshDeferred) sb.append(" · refreshing in ").append((client.localWaitMs() + 999) / 1000).append("s");
             if (note != null && !note.isEmpty()) sb.append('\n').append(note);
             feedStatus.setText(sb.toString());
         }
@@ -557,7 +575,7 @@ public final class LiveFeedDialog {
                     continue;
                 if (!Double.isFinite(e.lat) || !Double.isFinite(e.lon)) continue;
                 double meters = distanceMeters(elat, elon, e.lat, e.lon);
-                if (meters > RADII[radiusIndex] * 1000) continue;
+                if (meters > Math.min(RADII[radiusIndex], effectiveKm) * 1000) continue;
                 dist.put(e, meters);
                 list.add(e);
             }
@@ -641,8 +659,8 @@ public final class LiveFeedDialog {
             row.addView(iconHolder, iconLp);
             LinearLayout text = new LinearLayout(context);
             text.setOrientation(LinearLayout.VERTICAL);
-            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(MapTheme.ink());
-            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(MapTheme.muted());
+            h.title = new TextView(context); h.title.setTextSize(15.5f); h.title.setTextColor(Theme.ink());
+            h.subtitle = new TextView(context); h.subtitle.setTextSize(12.5f); h.subtitle.setTextColor(Theme.muted());
             text.addView(h.title); text.addView(h.subtitle);
             row.addView(text, new LinearLayout.LayoutParams(0, -2, 1));
             row.setTag(h);
@@ -689,7 +707,7 @@ public final class LiveFeedDialog {
                 .create();
             trackOwn(detail);
             detail.setOnShowListener(d -> {
-                MapTheme.style(body); MapTheme.styleButtons(detail);
+                Theme.style(body); Theme.chrome(detail);
                 map.setOnClickListener(v -> openMap(e, detail));
                 walk.setOnClickListener(v -> applyMove(e, false, detail));
                 teleport.setOnClickListener(v -> {
@@ -844,14 +862,14 @@ public final class LiveFeedDialog {
     }
 
     private static int kindColor(LiveFeedData.Kind kind) {
-        if (kind == null) return Color.rgb(120, 120, 120);
+        if (kind == null) return Theme.MARK_OTHER;
         switch (kind) {
-            case POKEMON: return Color.rgb(46, 160, 100);
-            case STOP: return Color.rgb(30, 120, 210);
-            case GYM: return Color.rgb(223, 124, 35);
-            case RAID: return Color.rgb(151, 65, 205);
-            case STATION: return Color.rgb(0, 150, 160);
-            default: return Color.rgb(120, 120, 120);
+            case POKEMON: return Theme.MARK_POKEMON;
+            case STOP: return Theme.MARK_STOP;
+            case GYM: return Theme.MARK_GYM;
+            case RAID: return Theme.MARK_RAID;
+            case STATION: return Theme.MARK_STATION;
+            default: return Theme.MARK_OTHER;
         }
     }
 

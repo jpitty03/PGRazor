@@ -15,6 +15,7 @@
 #include <string>
 #include <time.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 // PokéStop Tour (named Stamp Rally at first, hence the file name), one point at a time, through the
@@ -31,8 +32,8 @@
 // screen closes, the way Quick spin does it: PoiItemSpinner.Spin(360) and its spin request. Quick spin's
 // count of spin results says when the game has answered; MapPokestop.get_IsCoolingDown (the purple
 // disc) says whether it took, and skips a stop spun recently.
-// Everything is resolved by name with reflection; no hooks and no fixed addresses. Managed objects are
-// rooted only within a tick.
+// Everything is resolved by name with reflection. The current job owns the handles for its
+// stop and screen probes. Every reuse checks liveness and the stop's identity.
 // Quick spin counts every spin result; it is not linked into the native test executables.
 #pragma weak pgrazor_quick_spin_api
 namespace {
@@ -78,6 +79,10 @@ bool alive(void *o){
 }
 void *type_object(void *k){return fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k));}
 Root find_active(void *k){
+ pgr_scene_mark();
+ if(void *unsorted=pgr_scene_find_all_method()){
+  int32_t none=0;void *args[]={type_object(k),&none};return Root(invoke(unsorted,nullptr,args));
+ }
  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Object"),"FindObjectsOfType",1);
  void *args[]={type_object(k)};return Root(invoke(find,nullptr,args));
 }
@@ -93,13 +98,35 @@ int32_t gui_state(void *gui){
  static void *f=nullptr;if(!f)f=field_info(cls("Niantic.Holoholo.NUI","GuiController"),"currentState");
  return read<int32_t>(gui,f);
 }
-// The first instance of a screen class that is opening (1) or open (2); `state` gets which.
-Root screen(void *k,int32_t *state=nullptr){
+// All the dialogs tested by screen() derive from GuiController. Include inactive
+// controllers as before, but walk Unity's resources just once per poll.
+struct TourScene {
+ unsigned long long generation=0;
+ Poll poll;
+ std::vector<Root> screens;
+ Root encounter,stop,disc;
+};
+TourScene scene;
+void reset_scene(){
+ scene=TourScene{};
+ scene.generation=pgr_scene_generation();
+}
+void refresh_screens(){
+ scene.screens.clear();
  static void *find=nullptr;if(!find)find=method(cls("UnityEngine","Resources"),"FindObjectsOfTypeAll",1);
- void *args[]={type_object(k)};Root arr(invoke(find,nullptr,args));if(!arr)return Root();
+ void *args[]={type_object(cls("Niantic.Holoholo.NUI","GuiController"))};
+ Root arr(invoke(find,nullptr,args));
  const size_t n=array_length(arr.get());
- for(size_t i=0;i<n&&i<16;++i){
-  void *o=element(arr.get(),i);if(!o||!alive(o))continue;
+ for(size_t i=0;i<n;++i){
+  void *o=element(arr.get(),i);if(!o)continue;
+  const int32_t s=gui_state(o);
+  if((s==1||s==2)&&alive(o))scene.screens.emplace_back(o);
+ }
+}
+Root screen(void *k,int32_t *state=nullptr){
+ const auto matches=fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from);
+ for(const auto &entry:scene.screens){
+  void *o=entry.get();if(!o||!matches(k,klass(o))||!alive(o))continue;
   const int32_t s=gui_state(o);
   if(s==1||s==2){if(state)*state=s;return Root(o);}
  }
@@ -195,22 +222,29 @@ FortFields &fort_fields(){
  ok=true;return f;
 }
 struct Stop {std::string id;double distance=0;};
-// PokéStops the game has loaded within radius_m of the point, nearest first. With `want`, returns that one rooted.
-Root scan(double lat,double lon,double radius_m,std::vector<Stop> *out,const std::string *want){
+// Select and retain the nearest untried stop during the same scene walk.
+// For a replacement object after a reload, only accept the original fort ID.
+Root scan(double lat,double lon,double radius_m,const std::vector<std::string> &tried,
+          const std::string &want,Stop &best,size_t &count){
  Root arr=find_active(cls("Niantic.Holoholo.Pokestop","MapPokestop"));if(!arr)return Root();
+ Root selected;
  FortFields &f=fort_fields();const size_t n=array_length(arr.get());
  for(size_t i=0;i<n&&i<800;++i){
   Root stop(element(arr.get(),i));if(!stop||!alive(stop.get()))continue;
   try{
    Root fort(call(stop.get(),"get_FortData"));if(!fort)continue;
    Stop s;s.id=text(read<void*>(fort.get(),f.id));if(s.id.empty())continue;
-   if(want){if(*want==s.id)return stop;continue;}
+   if(!want.empty()){if(want==s.id)return stop;continue;}
    s.distance=distance_m(lat,lon,read<double>(fort.get(),f.lat),read<double>(fort.get(),f.lon));
-   if(s.distance<=radius_m&&out)out->push_back(s);
+   if(s.distance>radius_m)continue;
+   ++count;
+   if(std::find(tried.begin(),tried.end(),s.id)!=tried.end())continue;
+   if(!selected||s.distance<best.distance||(s.distance==best.distance&&s.id<best.id)){
+    selected=std::move(stop);best=std::move(s);
+   }
   }catch(const Failure&){continue;}
  }
- if(out)std::sort(out->begin(),out->end(),[](const Stop &a,const Stop &b){return a.distance<b.distance;});
- return Root();
+ return selected;
 }
 
 // --- Transport ------------------------------------------------------------------------------
@@ -237,20 +271,23 @@ const char *stage_name(Stage s){
  switch(s){case Stage::Arrive:return "arrive";case Stage::Open:return "open";case Stage::Screen:return "screen";
   case Stage::Game:return "game";case Stage::Exit:return "exit";case Stage::Spin:return "spin";case Stage::Close:return "close";default:return "idle";}
 }
-constexpr int64_t kStepMs=250,kNearM=80,kStopRadiusM=60,kArriveSettleMs=2000,kArriveTimeoutMs=30000,kFindStopMs=40000;
+constexpr int64_t kNearM=80,kStopRadiusM=60,kTargetToleranceM=10,kMapLoadMs=2000,kArriveTimeoutMs=30000,kFindStopMs=40000;
 constexpr int64_t kTapRetryMs=5000,kOpenTimeoutMs=15000,kGameWaitMs=2500,kGameIntroMs=1500,kRevealMs=3500,kRewardMs=3000;
-constexpr int64_t kExitRetryMs=2000,kExitTimeoutMs=20000,kCloseTimeoutMs=10000,kClearMs=1500,kRunDelayMs=3000;
-constexpr int64_t kSpinIntroMs=1000,kSpinFindMs=4000,kSpinResultMs=10000,kSpinSettleMs=1500,kRangeWaitMs=30000;
+constexpr int64_t kExitRetryMs=2000,kExitTimeoutMs=20000,kCloseTimeoutMs=10000,kClearMs=250,kRunDelayMs=3000;
+constexpr int64_t kSpinFindMs=4000,kRangeWaitMs=30000;
 constexpr int kMaxStops=3,kMaxPresses=3;
+// A claimed reward's encounter opens by itself, on a phone several seconds later. The stop is not left
+// before it has opened (leaving first makes the game refuse the catch as too far away).
+constexpr int64_t kRewardEncounterMs=20000;
 
 struct Session {
  bool active=false;
  Command command;
  uint64_t job=0,last_done=0;
  Stage stage=Stage::Idle;
- int64_t stage_ms=0,last_step=0,last_tap=0,mark=0,released=0;
+ int64_t stage_ms=0,last_step=0,last_tap=0,mark=0,released=0,last_exit=0;
  int taps=0,presses=0,clicks=0;
- bool down=false,claimed=false,verify=false,grunt_noted=false;int64_t last_run=0,clear_ms=0,encounter_ms=0;
+ bool down=false,claimed=false,verify=false,grunt_noted=false;int64_t last_run=0,clear_ms=0,encounter_ms=0,claimed_at=0;bool encounter_seen=false;
  std::string spin_result;int64_t spin_sent=0,spin_answered=0,range_since=0;uint32_t spin_before=0;int spin_tries=0;bool range_noted=false;
  std::vector<std::string> tried;std::string stop_id;
  std::string result,result_message,message,phase;int64_t last_emit=0;
@@ -274,7 +311,7 @@ void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.mar
 // Reports the point's result once the screens are closed.
 void report(const std::string &result,const std::string &message){
  status("result",message,",\"result\":"+quote(result)+(session.spin_result.empty()?"":",\"spin\":"+quote(session.spin_result)));
- session.last_done=session.job;session.stage=Stage::Idle;
+ session.last_done=session.job;session.stage=Stage::Idle;reset_scene();
 }
 bool spin_wanted(){return session.command.spin&&session.spin_result.empty();}
 // Closes the PokéStop screen with this result; a spin still wanted happens first, on the stop now open.
@@ -282,16 +319,17 @@ void close_then(const std::string &result,const std::string &message,int64_t now
  session.result=result;session.result_message=message;
  int32_t ss=0;
  if(spin_wanted()&&!screen(game_class())&&screen(spinner_class(),&ss)&&ss==2){session.spin_sent=session.spin_answered=session.range_since=0;session.spin_tries=0;session.range_noted=false;enter(Stage::Spin,now);return;}
- enter(Stage::Close,now);
+ session.last_exit=0;enter(Stage::Close,now);
 }
 void finish(const char *phase,const std::string &message){
  if(session.command.token){finished_token=std::max(finished_token,session.command.token);status(phase,message);}
- session=Session{};
+ session=Session{};reset_scene();
 }
 Root open_encounter();
 // Best effort: leaves no stamp or PokéStop screen open behind a stopped session, and runs from a reward
 // encounter it was not to catch.
 void close_screens(){
+ try{refresh_screens();}catch(const Failure&){scene.screens.clear();}
  if(!session.command.catch_reward){try{if(Root e=open_encounter())call(e.get(),"ClickRunAway");}catch(const Failure&){}}
  try{int32_t s=0;if(Root g=screen(game_class(),&s))if(s==2)call(g.get(),"OnExit");}catch(const Failure&){}
  try{int32_t s=0;if(Root sp=screen(spinner_class(),&s))if(s==2)call(sp.get(),"ClickExit");}catch(const Failure&){}
@@ -304,37 +342,56 @@ void step_arrive(const Permission &p,int64_t now){
   if(now-session.stage_ms>kArriveTimeoutMs)report("failed","Not at the stamp location");
   return;
  }
- if(now-session.mark<kArriveSettleMs)return;
+ // Java already settled the walk/teleport and checked the spin cooldown.
+ // Stamp hunts keep their wider search's loading window.
+ if(session.command.stamp&&now-session.mark<kMapLoadMs)return;
  enter(Stage::Open,now);
 }
 void step_open(const Permission &p,int64_t now){
  if(!p.map_ready){session.mark=now;return;}
  // Stamp-only runs look a little further for the stamp stop; with spins, only the nearest PokéStop counts.
  if(int(session.tried.size())>=(session.command.spin?1:kMaxStops)){report("none","No stamp at this location");return;}
- std::vector<Stop> stops;scan(session.command.lat,session.command.lon,kStopRadiusM,&stops,nullptr);
- for(const Stop &s:stops){
-  if(std::find(session.tried.begin(),session.tried.end(),s.id)!=session.tried.end())continue;
-  Root stop=scan(0,0,0,nullptr,&s.id);if(!stop)continue;
+ Stop s;size_t count=0;
+ scene.stop=scan(session.command.lat,session.command.lon,kStopRadiusM,session.tried,"",s,count);
+ if(scene.stop){
+  // On a map still loading, give the actual GPX stop a chance to appear
+  // before accepting a more distant neighbour.
+  if(!session.command.stamp&&s.distance>kTargetToleranceM&&now-session.stage_ms<kMapLoadMs)return;
   session.stop_id=s.id;session.tried.push_back(s.id);session.taps=0;session.last_tap=0;
   enter(Stage::Screen,now);
-  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(stops.size())+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m");
+  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(count)+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m");
   return;
  }
  if(!session.tried.empty()){report("none","No stamp at this location");return;}
  if(now-session.stage_ms>kFindStopMs)report("none","No PokéStop at this location");
 }
+// Unity can pool and rebind a live MapPokestop while the player is moving.
+bool selected_stop(){
+ void *o=scene.stop.get();
+ if(!alive(o))return false;
+ Root fort(call(o,"get_FortData"));
+ return fort&&text(read<void*>(fort.get(),fort_fields().id))==session.stop_id;
+}
+void recover_stop(){
+ Stop unused;size_t count=0;
+ scene.stop=scan(0,0,0,session.tried,session.stop_id,unused,count);
+}
 void step_screen(const Permission &p,int64_t now){
  int32_t gs=0;
  if(Root game=screen(game_class(),&gs)){
   // Not stamping: the stamp screen the game opens by itself is closed unstamped.
-  if(!session.command.stamp){session.mark=now;if(gs==2&&now-session.last_tap>=kExitRetryMs){call(game.get(),"OnExit");session.last_tap=now;}return;}
-  session.down=false;session.claimed=false;enter(Stage::Game,now);status("stamping","Stamping");return;
+  if(!session.command.stamp){
+   session.mark=now;
+   if(gs==2&&(!session.last_exit||now-session.last_exit>=kExitRetryMs)){call(game.get(),"OnExit");session.last_exit=now;}
+   return;
+  }
+  session.down=false;session.claimed=false;session.encounter_seen=false;session.claimed_at=0;enter(Stage::Game,now);status("stamping","Stamping");return;
  }
  int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
  if(spinner){
   if(ss!=2){session.mark=now;return;}
-  if(now-session.mark<kGameWaitMs)return;  // an unstamped stop opens the stamp screen by itself
   if(!session.command.stamp){close_then("none","Visited",now);return;}
+  if(now-session.mark<kGameWaitMs)return;  // an unstamped stop opens the stamp screen by itself
   Root button=stamp_button();
   if(!button){diag("stop","no stamp button");close_then("next","",now);return;}
   if(stamp_complete(button.get())){if(session.verify)close_then("stamped","Stamped",now);else close_then("already","Already stamped",now);return;}
@@ -343,9 +400,8 @@ void step_screen(const Permission &p,int64_t now){
  }
  if(now-session.stage_ms>kOpenTimeoutMs){enter(Stage::Open,now);return;}
  if(session.taps>=3||(session.last_tap&&now-session.last_tap<kTapRetryMs)||!p.map_ready)return;
- Root stop=scan(0,0,0,nullptr,&session.stop_id);
- if(!stop){enter(Stage::Open,now);return;}
- void *args[]={nullptr,nullptr};call(stop.get(),"OnTap",2,args);
+ if(!selected_stop()){recover_stop();if(!scene.stop)enter(Stage::Open,now);return;}
+ void *args[]={nullptr,nullptr};call(scene.stop.get(),"OnTap",2,args);
  ++session.taps;session.last_tap=now;session.mark=now;status("opening","Opening the PokéStop");
 }
 void step_game(int64_t now){
@@ -367,7 +423,7 @@ void step_game(int64_t now){
  if(!session.claimed){
   void *reward=read<void*>(game.get(),stamp_fields().game_reward);
   if(active_object(reward)&&unbox<bool>(call(reward,"IsInteractable"))){
-   call(game.get(),"OnClaimRewardPressed");session.claimed=true;session.released=now-kRevealMs+kRewardMs;
+   call(game.get(),"OnClaimRewardPressed");session.claimed=true;session.claimed_at=now;session.encounter_seen=false;session.released=now-kRevealMs+kRewardMs;
    diag("reward",session.command.catch_reward?"claimed; Auto throw catches it":"claimed; running from it");return;
   }
  }
@@ -395,18 +451,24 @@ void step_exit(int64_t now){
  if(now-session.stage_ms>kCloseTimeoutMs)report("failed","The stamp result was not shown");
 }
 // The open stop is purple (spun, cooling down); false when it is no longer on the map.
-bool stop_spun(){
- Root stop=scan(0,0,0,nullptr,&session.stop_id);
- return stop&&unbox<bool>(call(stop.get(),"get_IsCoolingDown"));
-}
+bool stop_spun(){return unbox<bool>(call(scene.stop.get(),"get_IsCoolingDown"));}
 void spin_done(const char *result,const std::string &detail,int64_t now){
- session.spin_result=result;diag("spin",detail);enter(Stage::Close,now);
+ session.spin_result=result;diag("spin",detail);session.last_exit=0;enter(Stage::Close,now);
 }
 void step_spin(int64_t now){
+ // A stamp overlay can appear after the spinner opened. Close it without
+ // issuing a second spin or abandoning a request already in flight.
+ int32_t gs=0;
+ if(!session.command.stamp){
+  if(Root game=screen(game_class(),&gs)){
+   if(gs==2&&now-session.last_exit>=kExitRetryMs){call(game.get(),"OnExit");session.last_exit=now;}
+   if(now-session.stage_ms>kExitTimeoutMs)spin_done("failed","stamp screen stayed open",now);
+   return;
+  }
+ }
  int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
- if(!spinner||ss!=2){spin_done("failed","the PokéStop screen closed before the spin",now);return;}
  if(!session.spin_sent){
-  if(now-session.stage_ms<kSpinIntroMs)return;
+  if(!spinner||ss!=2){spin_done("failed","the PokéStop screen closed before the spin",now);return;}
   // Wait for the game to put the player in range (its position trails a teleport).
   if(out_of_range(spinner.get())){
    if(!session.range_since)session.range_since=now;
@@ -414,43 +476,52 @@ void step_spin(int64_t now){
    if(now-session.range_since>kRangeWaitMs)spin_done("failed","the PokéStop stayed out of range",now);
    return;
   }
-  Root disc=spin_disc();
-  if(!disc){if(now-session.stage_ms>kSpinFindMs)spin_done("failed","no spin disc on the PokéStop screen",now);return;}
+  if(session.range_since){session.range_since=0;session.stage_ms=now;}
+  if(!selected_stop()){
+   recover_stop();
+   if(!scene.stop&&now-session.stage_ms>kSpinFindMs)spin_done("failed","selected PokéStop disappeared",now);
+   return;
+  }
   if(stop_spun()){spin_done("unavailable","this PokéStop was spun recently",now);return;}
-  if(bag_full()){close_screens();finish("stopped","Stopped: the item bag is full");return;}
-  if(!can_spin(disc.get())){spin_done("unavailable","this PokéStop can't be spun now",now);return;}
+  if(bag_full()){
+   try{call(spinner.get(),"ClickExit");}catch(const Failure&){}
+   finish("stopped","Stopped: the item bag is full");return;
+  }
+  if(!active_object(scene.disc.get()))scene.disc=spin_disc();
+  if(!scene.disc||!can_spin(scene.disc.get())){
+   if(now-session.stage_ms>kSpinFindMs)spin_done("unavailable",scene.disc?"this PokéStop can't be spun now":"no spin disc on the PokéStop screen",now);
+   return;
+  }
   session.spin_before=spin_results();session.spin_sent=now;++session.spin_tries;status("spinning","Spinning the PokéStop");
-  float speed=360.0f;void *args[]={&speed};call(disc.get(),"Spin",1,args);
-  call(disc.get(),PGR_GAME_SHARED_METADATA_CPP_H_SPIN_REQUEST_CODE_NAME);
+  float speed=360.0f;void *args[]={&speed};call(scene.disc.get(),"Spin",1,args);
+  call(scene.disc.get(),PGR_GAME_SHARED_METADATA_CPP_H_SPIN_REQUEST_CODE_NAME);
+  scene.disc=Root();
   return;
  }
- // The game has answered once Quick spin's count moves (or, without it, after a few seconds); then
- // the stop's cooldown says whether the spin took.
- if(!session.spin_answered){
-  const bool answered=pgrazor_quick_spin_api?spin_results()!=session.spin_before:now-session.spin_sent>=4000;
-  if(answered)session.spin_answered=now;
-  else{
-   if(now-session.spin_sent<=kSpinResultMs)return;
-   // Refused (e.g. the game still had the player out of range): one more try once it is in range.
-   if(session.spin_tries<2){diag("spin","no answer to the spin; trying again");session.spin_sent=0;session.range_noted=false;session.range_since=0;session.stage_ms=now;return;}
-   spin_done("failed","no answer to the spin",now);return;
-  }
+ const int64_t age=now-session.spin_sent;
+ if(!session.spin_answered&&(pgrazor_quick_spin_api?spin_results()!=session.spin_before:age>=4000))
+  session.spin_answered=now;
+ if(!selected_stop())recover_stop();
+ switch(spin_decision(scene.stop&&stop_spun(),age,session.spin_answered!=0,now-session.spin_answered,session.spin_tries)){
+  case SpinDecision::Wait:return;
+  case SpinDecision::Success:spin_done("spun","spun",now);return;
+  case SpinDecision::Retry:
+   diag("spin","no answer to the spin; trying again");
+   session.spin_sent=0;session.range_noted=false;session.range_since=0;session.stage_ms=now;return;
+  case SpinDecision::Failed:spin_done("failed",session.spin_answered?"the spin did not take":"no answer to the spin",now);return;
  }
- if(now-session.spin_answered<kSpinSettleMs)return;
- if(stop_spun())spin_done("spun","spun",now);
- else spin_done("failed","the spin did not take",now);
 }
 void step_close(const Permission &p,int64_t now){
- int32_t gs=0;if(Root g=screen(game_class(),&gs)){if(gs==2&&now-session.mark>=kExitRetryMs){call(g.get(),"OnExit");session.mark=now;}}
+ int32_t gs=0;if(Root g=screen(game_class(),&gs)){session.clear_ms=0;if(gs==2&&now-session.mark>=kExitRetryMs){call(g.get(),"OnExit");session.mark=now;}}
  else{
   int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
-  if(spinner){session.clear_ms=0;if(ss==2&&now-session.mark>=kExitRetryMs){call(spinner.get(),"ClickExit");session.mark=now;}}
+  if(spinner){session.clear_ms=0;if(ss==2&&(!session.last_exit||now-session.last_exit>=kExitRetryMs)){call(spinner.get(),"ClickExit");session.last_exit=now;}}
   else if(p.map_ready){
    if(!session.clear_ms)session.clear_ms=now;
    if(now-session.clear_ms<kClearMs)return;
    if(session.result=="next"){session.released=0;enter(Stage::Open,now);return;}
    report(session.result,session.result_message);return;
-  }
+  }else session.clear_ms=0;
  }
  if(now-session.stage_ms>kCloseTimeoutMs){
   if(session.result=="next"){enter(Stage::Open,now);return;}
@@ -487,13 +558,34 @@ bool clear_blockers(){
  return up;
 }
 void step(const Permission &p,int64_t now){
- if(now-session.last_step<kStepMs)return;session.last_step=now;
  if(session.stage==Stage::Idle)return;
+ if(scene.generation!=pgr_scene_generation())reset_scene();
+ Poll &poll=scene.poll;
+ if(!poll.ready(now))return;
+ // Discover screens, check encounters and search for a stop/disc on
+ // separate frames. Late frames still advance an in-progress poll.
+ if(poll.next==Probe::Screens){
+  if(!pgr_scene_claim())return;
+  refresh_screens();
+  poll.screens_ready(now,session.claimed&&!session.encounter_seen);
+  return;
+ }
+ if(poll.next==Probe::Encounter){
+  if(!pgr_scene_claim())return;
+  scene.encounter=open_encounter();
+  poll.encounter_ready(now);
+  return;
+ }
+ poll.complete(now,session.command.stamp);
+ const int64_t elapsed=now-std::max(session.last_step,session.stage_ms);
+ session.last_step=now;
  if(now-session.last_emit>=10000&&!session.phase.empty())status(session.phase.c_str(),session.message);
  // A claimed reward's encounter (or the speed warning) is over everything: timers pause until it is gone.
- if(clear_blockers()){session.stage_ms+=kStepMs;session.mark=now;session.clear_ms=0;return;}
- if(Root enc=open_encounter()){
-  session.stage_ms+=kStepMs;session.mark=now;
+ if(clear_blockers()){session.stage_ms+=elapsed;session.mark=now;session.clear_ms=0;return;}
+ const Root &enc=scene.encounter;
+ if(alive(enc.get())&&unbox<bool>(call(enc.get(),"get_IsOpen"))){
+  session.stage_ms+=elapsed;session.mark=now;session.clear_ms=0;
+  if(session.claimed&&!session.encounter_seen){session.encounter_seen=true;diag("reward","encounter opened after "+std::to_string(now-session.claimed_at)+" ms");}
   if(session.command.catch_reward){if(session.message!="Catching the reward Pokémon")status("encounter","Catching the reward Pokémon");return;}
   if(session.message!="Running from the reward Pokémon")status("encounter","Running from the reward Pokémon");
   // A few seconds on the encounter first, so its IVs and background can be seen before leaving it.
@@ -505,6 +597,11 @@ void step(const Permission &p,int64_t now){
   if(Root w=leave_warning(&ws)){if(ws==2&&press_modal_ok(w.get()))diag("run","left the encounter");session.last_run=now;return;}
   if(now-session.last_run>=3000){call(enc.get(),"ClickRunAway");session.last_run=now;}
   return;
+ }
+ // A reward was claimed and its encounter has not opened yet: stay at the stop for it.
+ if(session.claimed&&!session.encounter_seen){
+  if(now-session.claimed_at<kRewardEncounterMs){session.stage_ms+=elapsed;session.mark=now;return;}
+  session.encounter_seen=true;diag("reward","no encounter opened; moving on");
  }
  switch(session.stage){
   case Stage::Arrive:step_arrive(p,now);break;
@@ -542,9 +639,10 @@ bool pgr_stamp_rally_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!p.foreground){finish("stopped","Stopped: the game left the foreground");return false;}
   if(!ready){auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"Runtime unavailable");ready=true;}
   if(session.stage==Stage::Idle&&p.command.job>session.last_done){
+   reset_scene();session.last_exit=0;
    session.command=p.command;session.job=p.command.job;
    session.tried.clear();session.stop_id.clear();session.result.clear();
-   session.presses=session.clicks=0;session.released=0;session.down=false;session.claimed=session.verify=session.grunt_noted=false;session.last_run=session.clear_ms=session.encounter_ms=0;
+   session.presses=session.clicks=0;session.released=0;session.down=false;session.claimed=session.verify=session.grunt_noted=session.encounter_seen=false;session.claimed_at=0;session.last_run=session.clear_ms=session.encounter_ms=0;
    session.spin_result.clear();session.spin_sent=session.spin_answered=0;session.spin_before=0;
    enter(Stage::Arrive,now);status("arriving","Arriving at the location");
   }

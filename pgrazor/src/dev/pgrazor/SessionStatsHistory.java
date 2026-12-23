@@ -5,7 +5,7 @@ import java.util.TreeMap;
 
 /**
  * Rolling history of the player's lifetime counters, for one account. Pure Java. One sample is kept per
- * five-minute slot for 25 hours, plus the newest; the change over a window is the newest value minus the
+ * five-minute slot for 7 days plus 1 hour, plus the newest; the change over a window is the newest value minus the
  * value at the window's start, read between the two samples around it. When the history is shorter than
  * the window, the change since the oldest sample is reported with the time it covers.
  *
@@ -19,9 +19,9 @@ public final class SessionStatsHistory {
     /** A reading: the six game counters, then the stardust balance (-1 when it could not be read). */
     public static final int READ_BALANCE = 6, READ_COUNT = 7;
     static final int BALANCE = 8, COUNT = 9, GAME_COUNTERS = 6;
-    public static final long HOUR_MS = 3600_000L, DAY_MS = 24 * HOUR_MS;
-    static final long SLOT_MS = 5 * 60_000L, KEEP_MS = DAY_MS + HOUR_MS;
-    private static final int MAX_SAMPLES = 400;
+    public static final long HOUR_MS = 3600_000L, DAY_MS = 24 * HOUR_MS, WEEK_MS = 7 * DAY_MS;
+    static final long SLOT_MS = 5 * 60_000L, KEEP_MS = WEEK_MS + HOUR_MS;
+    private static final int MAX_SAMPLES = 2200, MAX_STORED_CHARS = 300_000;
     private final TreeMap<Long, double[]> samples = new TreeMap<>();
     private long latestAt;
     private double[] latest;
@@ -127,7 +127,7 @@ public final class SessionStatsHistory {
      *  stardust was tracked load with no stardust history. */
     public synchronized void load(String stored, long now) {
         samples.clear(); latest = null; latestAt = 0;
-        if (stored == null || stored.isEmpty() || stored.length() > 80_000) return;
+        if (stored == null || stored.isEmpty() || stored.length() > MAX_STORED_CHARS) return;
         for (String part : stored.split("\\|")) {
             int colon = part.indexOf(':');
             if (colon <= 0) continue;

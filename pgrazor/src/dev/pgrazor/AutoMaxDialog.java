@@ -26,9 +26,9 @@ public final class AutoMaxDialog {
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         final AutoMaxPreferences draft = AutoMax.preferences();
         final org.json.JSONObject[] names = {null};
@@ -46,6 +46,7 @@ public final class AutoMaxDialog {
         final CheckBox collect = new CheckBox(ui);
         collect.setText("Collect Max Particles"); body.addView(collect);
 
+        final MultiAccountUi multi = MultiAccountUi.add(activity, body, MultiAccount.Kind.MAX);
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
@@ -53,8 +54,9 @@ public final class AutoMaxDialog {
         final View[] config = {tiers, bosses, maxBattles, minPlayers, travel, distance, station, collect};
         final Runnable update = () -> {
             refreshing[0] = true;
-            boolean running = AutoMax.running();
-            status.setText(AutoMax.status());
+            boolean running = AutoMax.running() || multi.running();
+            status.setText(multi.status(AutoMax.status()));
+            multi.refresh(running);
             tiers.setText("Battles: " + AutoMaxPreferences.tierSummary(draft.tierMask));
             bosses.setText("Bosses: " + bossSummary(draft.bosses, names[0]));
             maxBattles.setText("Maximum battles: " + draft.maxBattles);
@@ -97,11 +99,11 @@ public final class AutoMaxDialog {
         collect.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.collect = on; apply(activity, draft, update); } });
 
         start.setOnClickListener(v -> {
-            try { AutoMax.start(draft); }
+            try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoMax.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
             update.run();
         });
-        stop.setOnClickListener(v -> { AutoMax.stop(); update.run(); });
+        stop.setOnClickListener(v -> { multi.stop(AutoMax::stop); update.run(); });
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -113,8 +115,8 @@ public final class AutoMaxDialog {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -153,7 +155,7 @@ public final class AutoMaxDialog {
     }
 
     private static void tierPicker(Activity a, AutoMaxPreferences draft, Runnable update) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
         final int[] mask = {draft.tierMask};
         for (int i = 0; i < AutoMaxPreferences.TIER_LABELS.length; i++) {
@@ -167,8 +169,8 @@ public final class AutoMaxDialog {
         AlertDialog d = new AlertDialog.Builder(ui).setTitle("Max Battles").setView(scroll)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(body); MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.style(body); Theme.chrome(d);
+            Theme.card(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if (mask[0] == 0) { toast(a, "Choose at least one kind of Max Battle."); return; }
                 draft.tierMask = mask[0]; apply(a, draft, update); d.dismiss();
@@ -180,12 +182,12 @@ public final class AutoMaxDialog {
     private interface Chosen { void pick(int index); }
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.styleButtons(d);
-            d.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+        d.setOnShowListener(x -> { Theme.chrome(d);
+            Theme.card(d);
         });
         d.show();
     }
@@ -194,13 +196,13 @@ public final class AutoMaxDialog {
 
     private static void intInput(Activity a, AutoMaxPreferences draft, Runnable update, String title, int min, int max,
                                  int current, IntSetter save) {
-        Context ui = MapTheme.wrap(a);
+        Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
         AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
-        d.setOnShowListener(x -> { MapTheme.style(edit); MapTheme.styleButtons(d);
+        d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);
             d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                 try {
                     int n = Integer.parseInt(edit.getText().toString().trim());

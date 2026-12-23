@@ -18,6 +18,8 @@ import org.json.JSONObject;
  * native side stamps and spins the PokéStop nearest the point (spins start a cooldown; stamps do not).
  * The game makes a collection reward be claimed before the stamp screen closes; its Pokémon is caught
  * (Auto throw on for the session) or run from (Auto throw off), as chosen.
+ * With "Visit only" it just goes to every point, nearest first; a teleport waits for the game to load the
+ * map there ({@link TeleportWait}). Nothing is stamped, spun or caught, and the tour's progress is kept.
  */
 public final class StampRally {
     private StampRally() {}
@@ -34,6 +36,9 @@ public final class StampRally {
     /** Read without LOCK by tick() to decide whether to consult the cooldown. */
     private static volatile boolean spinStops;
     private static boolean stampStops = true;
+    private static boolean visitOnly;
+    private static long loadedAt;
+    private static int visitedNow;
     private static Phase phase = Phase.NEXT;
     private static long token = System.currentTimeMillis(), job, travelSerial, route, motionGeneration, phaseAt, lastEvent;
     private static int point = -1, stampedNow, spunNow, timeouts;
@@ -50,18 +55,20 @@ public final class StampRally {
     /** Auto throw for the session: on when reward Pokémon are caught, off when they are run from. */
     public static boolean catchesRewards() { synchronized (LOCK) { return running && catchRewards; } }
     public static boolean runsFromRewards() {
-        synchronized (LOCK) { return (running && !catchRewards) || SystemClock.elapsedRealtime() < holdThrowUntil; }
+        synchronized (LOCK) { return (running && !visitOnly && !catchRewards) || SystemClock.elapsedRealtime() < holdThrowUntil; }
     }
     public static String status() {
         synchronized (LOCK) {
-            return message + (rally == null ? "" : " · " + rally.visited() + " of " + rally.size() + " visited" + (spinStops ? " · " + spunNow + " spun" : ""));
+            if (rally == null) return message;
+            if (visitOnly) return message + " · " + visitedNow + " of " + rally.size() + " visited";
+            return message + " · " + rally.visited() + " of " + rally.size() + " visited" + (spinStops ? " · " + spunNow + " spun" : "");
         }
     }
 
     public static void start(Context context, String id, boolean walking) {
         if (!Control.desiredEnabled()) throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if (!Control.automationReady()) throw new IllegalStateException("Wait for the game and location to be ready.");
-        if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()
+        if (EzDailies.running() || AutoRaid.running() || AutoRocket.running() || AutoMax.running() || AutoGym.running() || OneShotAutomation.enabled() || GiftBatchSettings.running()||Friends.running()||Trade.running()
             || BatchEvolutionSettings.enabled() || ShundoSniper.active() || GymAutomationSettings.running())
             throw new IllegalStateException("Stop the current automation before starting PokéStop Tour.");
         if (Control.engine.walking || Control.gameRoutesRunning() || Control.automationPlanning())
@@ -69,21 +76,23 @@ public final class StampRally {
         StampRallyStore s = StampRallyStore.get(context);
         StampRallyData r = s.find(id);
         if (r == null) throw new IllegalStateException("That tour no longer exists.");
-        if (!s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on Stamp PokéStops or Spin PokéStops.");
-        boolean retry = r.complete();
+        boolean visit = s.visitOnly();
+        if (!visit && !s.stampStops() && !s.spinStops()) throw new IllegalStateException("Turn on Stamp PokéStops or Spin PokéStops.");
+        boolean retry = !visit && r.complete();
         if (retry && r.count(StampRallyData.MISSED) == 0)
             throw new IllegalStateException("Already complete. Reset its progress to run it again.");
         synchronized (LOCK) {
             if (running) throw new IllegalStateException("PokéStop Tour is already running.");
-            store = s; rally = r; walk = walking; retryMissed = retry; catchRewards = s.catchRewards(); spinStops = s.spinStops(); stampStops = s.stampStops();
+            store = s; rally = r; walk = walking; retryMissed = retry; catchRewards = s.catchRewards(); spinStops = !visit && s.spinStops(); stampStops = !visit && s.stampStops();
+            visitOnly = visit; visitedNow = 0; loadedAt = 0;
             token++; job = 0; travelSerial = 0; route = 0; point = -1; stampedNow = 0; spunNow = 0; timeouts = 0;
             visited.clear(); phase = Phase.NEXT; phaseAt = SystemClock.elapsedRealtime();
             motionGeneration = Control.engine.routeGeneration();
             running = true; message = retry ? "Retrying missed stops" : "Starting";
         }
         Control.event("stamp-rally-session", "Started " + r.name() + " (" + r.summary() + "); " + (walking ? "walking" : "teleporting")
-            + (s.stampStops() ? (s.catchRewards() ? "; stamping, catching rewards" : "; stamping, running from rewards") : "; not stamping")
-            + (s.spinStops() ? "; spinning PokéStops" : "")
+            + (visit ? "; visit only" : (s.stampStops() ? (s.catchRewards() ? "; stamping, catching rewards" : "; stamping, running from rewards") : "; not stamping")
+            + (s.spinStops() ? "; spinning PokéStops" : ""))
             + (retry ? "; retrying missed" : ""));
     }
 
@@ -91,7 +100,7 @@ public final class StampRally {
     public static void reset() { synchronized (LOCK) { if (running) end("Not running"); token++; } }
     private static void end(String why) {
         if (route != 0) { Control.engine.stopRoute(route); route = 0; }
-        if (running && !catchRewards) holdThrowUntil = SystemClock.elapsedRealtime() + 15000;
+        if (running && !visitOnly && !catchRewards) holdThrowUntil = SystemClock.elapsedRealtime() + 15000;
         running = false; message = why;
         if (rally != null) Control.event("stamp-rally-session", why + "; " + rally.name() + " " + rally.summary());
     }
@@ -114,6 +123,7 @@ public final class StampRally {
                     break;
                 }
                 case ARRIVED:
+                    if (visitOnly) { visit(now); break; }
                     if (now - phaseAt < (walk ? WALK_SETTLE_MS : TELEPORT_SETTLE_MS)) break;
                     // The spin needs the cooldown over; the stamp (and a reward catch) waits with it.
                     if (spinStops && cooldown > 0) { message = "Waiting for cooldown " + clock(cooldown) + " to spin stop " + label(); break; }
@@ -139,14 +149,15 @@ public final class StampRally {
 
     private static void next(long now) {
         double lat = Control.currentLatitude(), lon = Control.currentLongitude();
-        int i = rally.nearest(lat, lon, retryMissed, visited);
+        int i = visitOnly ? rally.nearestAny(lat, lon, visited) : rally.nearest(lat, lon, retryMissed, visited);
         // Pending points first; then, once per run, the ones missed before it.
-        if (i < 0 && !retryMissed) i = rally.nearest(lat, lon, true, visited);
+        if (i < 0 && !retryMissed && !visitOnly) i = rally.nearest(lat, lon, true, visited);
+        if (i < 0 && visitOnly) { end("Finished: visited " + visitedNow + " of " + rally.size()); return; }
         if (i < 0) {
             end(rally.complete() ? "Finished: " + rally.summary() : "Finished");
             return;
         }
-        point = i; visited.add(i);
+        point = i; visited.add(i); loadedAt = 0;
         targetLat = rally.latitude(i); targetLon = rally.longitude(i);
         double d = StampRallyData.distanceM(lat, lon, targetLat, targetLon);
         phaseAt = now;
@@ -154,6 +165,38 @@ public final class StampRally {
         phase = Phase.TRAVEL;
         message = (walk ? "Walking to stop " : "Teleporting to stop ") + label() + " (" + distance(d) + ")";
         requestTravel();
+    }
+
+    /** Visit only: a walk moves on once there; a teleport once the game has loaded the map at the point. */
+    private static void visit(long now) {
+        if (walk) { if (now - phaseAt >= WALK_SETTLE_MS) visited(); return; }
+        Control.leaseMapPoi();  // keeps the loaded-stop snapshot coming while waiting
+        if (loadedAt == 0 && TeleportWait.fresh(Control.mapPoiAt(), phaseAt)
+            && TeleportWait.loaded(pois(Control.mapPoiSnapshot()), targetLat, targetLon)) {
+            loadedAt = now;
+            Control.event("stamp-rally-visit", "Map loaded at stop " + label() + " after " + (now - phaseAt) + " ms");
+        }
+        int step = TeleportWait.decide(now, phaseAt, loadedAt);
+        if (step == TeleportWait.WAIT) { message = (loadedAt == 0 ? "Waiting for the map at stop " : "Visiting stop ") + label(); return; }
+        if (step == TeleportWait.NEXT_TIMEOUT) Control.event("stamp-rally-visit", "Nothing loaded at stop " + label() + "; moving on");
+        visited();
+    }
+    private static void visited() { visitedNow++; phase = Phase.NEXT; phaseAt = SystemClock.elapsedRealtime(); }
+    /** PokéStops and Gyms in the native map snapshot, as {lat, lon}; empty when there is none. */
+    private static double[][] pois(String snapshot) {
+        if (snapshot == null || snapshot.isEmpty()) return new double[0][];
+        try {
+            org.json.JSONArray array = new JSONObject(snapshot).optJSONArray("points");
+            if (array == null) return new double[0][];
+            java.util.List<double[]> out = new java.util.ArrayList<>();
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject o = array.optJSONObject(i);
+                if (o != null && o.has("lat") && o.has("lon")) out.add(new double[]{o.optDouble("lat"), o.optDouble("lon")});
+            }
+            return out.toArray(new double[0][]);
+        } catch (Exception invalid) {
+            return new double[0][];
+        }
     }
 
     private static void requestTravel() {

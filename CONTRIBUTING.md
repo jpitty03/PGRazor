@@ -9,7 +9,8 @@ Keep each PR focused on **one feature, one bug fix, or one coherent maintenance 
 Before requesting review:
 
 - Describe the problem and resulting behavior. For a fix, include reproduction steps and the expected result; link a relevant issue when one exists.
-- Explain meaningful implementation choices, compatibility changes, and known limitations. Include screenshots or a short recording for visible UI changes, with private information removed.
+- Explain meaningful implementation choices, compatibility changes, and known limitations.
+- For any visible UI change, include screenshots of the result (before and after when you change an existing screen), or a short recording for animations and flows. Remove private information. See [UI changes and assets](#ui-changes-and-assets).
 - Add a concise entry under **Unreleased** in [CHANGELOG.md](CHANGELOG.md) for user-facing app changes. Follow the [release-note conventions](docs/releases/README.md); omit website-only changes and test/build details. Documentation-only or internal tooling changes do not need a changelog entry unless they affect users.
 - Update [README.md](README.md) and relevant usage guides in the same PR when adding, changing, or removing a feature. Update website feature descriptions/guides when affected, and distinguish unreleased behavior from the published app. If documentation does not need changing, say why in the PR.
 - Add or update meaningful regression tests for behavior changes, including relevant error and cancellation paths. Documentation-only and minor cosmetic changes do not require artificial tests. Explain any test coverage that is unavailable.
@@ -17,6 +18,20 @@ Before requesting review:
 - Review the final diff for unrelated edits, generated files, private data, and obsolete code introduced by the change.
 
 Use the PR template to provide this information. Passing CI does not replace review or prove in-game functionality. Maintainers handle version bumps and releases; do not bundle publishing or release-tag changes into a feature PR unless requested.
+
+## UI changes and assets
+
+PRs that change what users see must include screenshots. Show every screen, dialog, or overlay the PR adds or changes, taken from a real device or emulator rather than a mockup. Show before and after for changes to an existing screen. Hide trainer names, friend codes, coordinates, and account details.
+
+Size any image you add for where it is shown. Do not ship a high-resolution image for a small icon.
+
+- Export at no more than 3× the size it is drawn on screen in dp. For example, a 32 dp icon needs at most a 96 × 96 px image, like the Pokémon icons in `pgrazor/assets/feed-icons`.
+- Crop away empty borders and keep the aspect ratio it is displayed at.
+- Use a compressed PNG (or WebP) and keep each file small; an icon should be a few KB, not hundreds.
+- Draw simple shapes, backgrounds, and borders in code instead of adding images.
+- In the PR, list each new asset with its pixel size, file size, where it is used, and its source and license.
+
+Reviewers may ask for oversized or unlicensed assets to be resized or removed before merging.
 
 ## Validation
 

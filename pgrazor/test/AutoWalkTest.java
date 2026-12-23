@@ -71,7 +71,10 @@ public class AutoWalkTest {
         // Zero is the only sub-0.5 value allowed.
         rejects(() -> at(0, 0).speed(0.3), "Rejects speed between 0 and 0.5");
         rejects(() -> at(0, 0).speed(-1), "Rejects negative speed");
-        rejects(() -> at(0, 0).speed(31), "Rejects speed above 30");
+        e.speed(100);
+        check(Math.abs(e.metersPerSecond() - 100 / 3.6) < 1e-9, "100 km/h reaches the motion engine");
+        rejects(() -> e.speed(100.01), "Rejects speed above 100");
+        check(e.speedKmh == 100, "Invalid entry leaves the current speed intact");
         rejects(() -> at(0, 0).speed(Double.NaN), "Rejects NaN speed");
     }
 

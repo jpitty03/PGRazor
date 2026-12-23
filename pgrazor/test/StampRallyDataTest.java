@@ -24,6 +24,10 @@ public final class StampRallyDataTest {
         check(r.summary().equals("3 / 3 visited · 2 stamped · 1 missed · Complete"), "summary " + r.summary());
         check(r.nearest(0, 0, false, null) == -1, "nothing pending");
         check(r.nearest(0, 0, true, null) == 1, "retry missed");
+        check(r.nearestAny(42.64, 141.6, null) == 0, "visit only: any state, nearest first");
+        check(r.nearestAny(42.64, 141.6, skip) == 2, "visit only skips this run's visits");
+        java.util.Set<Integer> all = new java.util.HashSet<>(java.util.Arrays.asList(0, 1, 2));
+        check(r.nearestAny(42.64, 141.6, all) == -1, "visit only: none left");
         r.setState(1, StampRallyData.PENDING, 300);
         check(!r.complete() && r.completedAt() == 0, "pending again clears completion");
         StampRallyData back = new StampRallyData("a", r.name(), pts, r.statesText(), 5);
