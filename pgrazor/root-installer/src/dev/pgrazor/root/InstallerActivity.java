@@ -48,7 +48,9 @@ public final class InstallerActivity extends Activity {
     private Button toggleButton;
     private Button launchButton;
     private Button launchPGRazorButton;
+    private TextView launchNote;
     private boolean pendingLogged;
+    private boolean resumed;
 
     private volatile boolean busy;
     private RootStatus status;
@@ -101,6 +103,12 @@ public final class InstallerActivity extends Activity {
         launchButton.setEnabled(false);
         launchPGRazorButton.setEnabled(false);
         screen.addView(launches);
+        launchNote = new TextView(this);
+        launchNote.setTextSize(12);
+        launchNote.setTextColor(Color.LTGRAY);
+        launchNote.setPadding(0, 4, 0, 0);
+        launchNote.setVisibility(View.GONE);
+        screen.addView(launchNote);
 
         float density = getResources().getDisplayMetrics().density;
         int boxPad = Math.round(12 * density);
@@ -142,6 +150,16 @@ public final class InstallerActivity extends Activity {
         root.addView(screen);
         setContentView(root);
         refresh();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
+    @Override protected void onPause() {
+        resumed = false;
+        super.onPause();
     }
 
     private Button addButton(LinearLayout row, String label, View.OnClickListener onClick) {
@@ -301,7 +319,10 @@ public final class InstallerActivity extends Activity {
             return;
         }
         boolean verifiedVanilla = status.rooted && (!status.moduleInstalled() || (status.canToggle() && status.injectionOff)) && !status.rebootNeeded;
-        openGame(launch, verifiedVanilla ? "Launched Pok\u00e9mon GO (vanilla)." : "Launched Pok\u00e9mon GO.");
+        String message = status.moduleActive() && !status.canToggle()
+            ? "Launched Pok\u00e9mon GO (this module cannot be switched off; PGRazor will still load)."
+            : verifiedVanilla ? "Launched Pok\u00e9mon GO (vanilla)." : "Launched Pok\u00e9mon GO.";
+        openGame(launch, message);
     }
 
     private void confirmSwitchAndLaunch(boolean turnOn, Intent launch) {
@@ -316,6 +337,10 @@ public final class InstallerActivity extends Activity {
     }
 
     private void openGame(Intent launch, String successLog) {
+        if (!resumed || isFinishing() || isDestroyed()) {
+            log("Open Pok\u00e9mon GO from the launcher (Android may block launches after leaving this screen).");
+            return;
+        }
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             startActivity(launch);
@@ -364,7 +389,21 @@ public final class InstallerActivity extends Activity {
     }
 
     private boolean canLaunchPGRazor() {
-        return !busy && status != null && status.gameInstalled && (status.moduleActive() || status.canToggle());
+        return !busy && status != null && status.pgrLaunchBlockedReason() == null;
+    }
+
+    private void updateLaunchNote() {
+        if (launchNote == null) return;
+        String note = null;
+        if (status != null && status.gameInstalled) {
+            String blocked = status.pgrLaunchBlockedReason();
+            if (blocked != null) note = "Launch PGRazor unavailable: " + blocked;
+            else if (status.moduleActive() && !status.canToggle()) {
+                note = "This module cannot be switched off; Launch Pok\u00e9mon GO will still load PGRazor.";
+            }
+        }
+        launchNote.setText(note == null ? "" : note);
+        launchNote.setVisibility(note == null ? View.GONE : View.VISIBLE);
     }
 
     private void setBusy(boolean value) {
@@ -375,6 +414,7 @@ public final class InstallerActivity extends Activity {
         rebootButton.setEnabled(!value && status != null && status.rooted);
         launchButton.setEnabled(!value && status != null && status.gameInstalled);
         launchPGRazorButton.setEnabled(canLaunchPGRazor());
+        updateLaunchNote();
     }
 
     private CharSequence formatStatus(RootStatus detected) {
