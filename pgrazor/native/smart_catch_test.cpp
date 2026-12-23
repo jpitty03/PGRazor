@@ -1,5 +1,6 @@
 // Standalone fixture for the real smart_catch.cpp; no managed game or device required.
 #include "smart_catch.h"
+#include "research_throw.h"
 #include "runtime_transport.h"
 #include "vgp_incense.h"
 #include <cassert>
@@ -250,6 +251,16 @@ bool capture_source(void *target,uint64_t,double out[4]){assert(target==&wild);+
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t version){return version==1?&transport:nullptr;}
 int main(){
  pure_tests();transport.version=1;transport.size=sizeof(transport);transport.sample=sample;transport.get_bool=get_bool;transport.get_string=get_string;
+ {// Research reads the same string: Control.smartCatchConfig()'s version 12, with an inverted catch-only list over 4 KB.
+  const std::string saved=config;std::string catches;for(int i=1;i<=1025;i++)if(i!=16){if(!catches.empty())catches+=',';catches+=std::to_string(i);}
+  auto research=[&](const std::string &text){config=text;return pgr_research::throw_settings(&transport);};
+  auto is=[](pgr_research::Throw t,int ball,int grade,bool curve){return t.ball==ball&&t.grade==grade&&t.curve==curve;};
+  const std::string tail=";0;0;0;0;0;1;1;3";
+  assert(is(research("12;1;2;706,701;1;1500;30;1;0;0;75;25;415"+tail),2,1,false));
+  const std::string large="12;1;3;706,701;1;1500;30;2;0;0;75;1,4,7,25,133,147,246,371,374,443,633,704,782,885,996;"+catches+tail;
+  assert(large.size()>4096&&is(research(large),3,2,false));
+  assert(is(research("13;1;3;706;1;1500;30;2;0"),1,3,true)&&is(research(std::string(PGR_SMART_CONFIG_MAX+1,'1')),1,3,true));
+  assert(is(pgr_research::throw_settings(nullptr),1,3,true));config=saved;}
  auto b=binding();assert(pgr_smart_bind(nullptr)==PGR_SMART_ERR_NULL_ARG);auto bad=b;bad.gc_new=nullptr;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_MISSING_PTR);bad=b;bad.version=1;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_BAD_VERSION);
  for(auto member:{&PgrSmartBinding::class_encounter,&PgrSmartBinding::class_wild_proto,&PgrSmartBinding::f_encounter_status,&PgrSmartBinding::f_encounter_pokemon,&PgrSmartBinding::f_wild_pokemon}){bad=b;bad.*member=nullptr;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_MISSING_PTR);}
  assert(pgr_smart_bind(&b)==0);assert(pgr_smart_bind(&b)==0);bad=b;bad.rpc_id++;assert(pgr_smart_bind(&bad)==PGR_SMART_ERR_RECONFIG);

@@ -1,4 +1,4 @@
-#include "smart_catch.h"
+#include "smart_catch_config.h"
 #include "runtime_transport.h"
 #include "vgp_incense.h"
 #include "safari_ball_policy.h"
@@ -80,10 +80,10 @@ bool species_list(const std::string &text,int32_t *ids,uint32_t max,uint32_t &co
 bool read_config(std::string &text,PgrSmartSettings &settings){
  const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
  PgrRuntimeTransportSample sample{};sample.version=1;sample.size=sizeof(sample);
- char buf[PGR_SMART_CONFIG_MAX+1];uint32_t len=0;int allowed=0;
+ int allowed=0;
  if(!t||t->sample(&sample)!=0||!sample.snapshot_fresh||sample.fault||
-    t->get_bool(36,&allowed)!=0||!allowed||t->get_string(7,buf,sizeof(buf),&len)!=0||len>PGR_SMART_CONFIG_MAX)return false;
- text.assign(buf,len);pgr_smart_parse_settings(text.data(),text.size(),&settings);return settings.enabled!=0;
+    t->get_bool(36,&allowed)!=0||!allowed||!pgr_smart_config_text(t,text))return false;
+ pgr_smart_parse_settings(text.data(),text.size(),&settings);return settings.enabled!=0;
 }
 bool gate(uint64_t deadline,const std::string &expected){
  if(admission_guard&&!admission_guard(admission_context))return false;

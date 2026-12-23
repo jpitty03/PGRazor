@@ -11,7 +11,7 @@
 #include "vgp_marker.h"
 #include "items.h"
 #include "runtime_transport.h"
-#include "smart_catch.h"
+#include "smart_catch_config.h"
 #include "smart_catch_binding.h"
 
 #include <atomic>
@@ -241,9 +241,7 @@ void spinTraceEvent(uint64_t now) {
 
 std::string smartConfig(){
   const auto *t=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));
-  char text[PGR_SMART_CONFIG_MAX+1];uint32_t size=0;
-  if(!t||t->get_string(7,text,sizeof(text),&size)!=0||size>=sizeof(text))return {};
-  return std::string(text,size);
+  std::string text;pgr_smart_config_text(t,text);return text;
 }
 int smartSpeed(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled?options.speed:0;}
 bool smartEnabled(const std::string &s){PgrSmartSettings options{};pgr_smart_parse_settings(s.data(),s.size(),&options);return options.enabled!=0;}

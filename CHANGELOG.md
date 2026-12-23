@@ -24,6 +24,7 @@
 - Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged. Thanks to @7sarus for [#44](https://github.com/jpitty03/PGRazor/pull/44).
 - **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes. Thanks to @luisleineweber for [#139](https://github.com/jpitty03/PGRazor/pull/139).
 - The new [security policy](SECURITY.md) explains how to report vulnerabilities privately. Thanks to @HarryHicks for [#127](https://github.com/jpitty03/PGRazor/pull/127).
+- **Field research** encounters use Autopilot's standard ball, throw rating and curveball setting again instead of always throwing Excellent curveballs with Poké Balls.
 
 ## v0.3.30
 
