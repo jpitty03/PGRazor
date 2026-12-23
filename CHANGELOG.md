@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Root installer launch buttons:** Added **Launch Pokémon GO** and **Launch PGRazor** buttons to open the game directly in your current mode, asking first before switching PGRazor on or off.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)

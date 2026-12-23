@@ -170,6 +170,15 @@ final class RootStatus {
         return gameInstalled && gameCertTrusted && gameVersionMatch;
     }
 
+    String pgrLaunchBlockedReason() {
+        if (!gameInstalled) return "Pokémon GO is not installed.";
+        if (!gameCertTrusted) return "Pokémon GO is not Niantic-signed.";
+        if (!gameVersionMatch) return "Pokémon GO " + InstallerConfig.GAME_VERSION_NAME + " is required.";
+        if (!rooted) return "Root access is not granted.";
+        if (!zygiskActive) return "Zygisk is not active: " + zygiskLabel;
+        if (!moduleActive() && !canToggle()) return rebootNeeded ? "Reboot to activate PGRazor." : "PGRazor module is not active.";
+        return null;
+    }
     /**
      * May the live module be switched on/off right now? Requires root, a live install carrying the
      * {@code toggle-v1} marker, and no root-manager disable or removal line. Reflects this snapshot;
