@@ -55,13 +55,11 @@ public final class SettingsBackupRules {
             if(out.length()>=GpxStore.MAX_FILES||points.length()>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
             chars+=points.length();out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
         }
-        // No section when nothing was saved: importing an empty list would delete the routes on the other device.
-        if(out.length()>0)root.put(ROUTES,out);
-        return skipped;
+        root.put(ROUTES,out);return skipped;
     }
-    /** The checked saved routes of a backup, or null for one made before backups had them. */
+    /** The checked saved routes of a backup, none for one made before backups had them. */
     public static List<GpxRoute> routes(JSONObject root)throws JSONException{
-        if(!root.has(ROUTES))return null;
+        if(!root.has(ROUTES))return Collections.emptyList();
         require(root.get(ROUTES) instanceof JSONArray,"Invalid GPX routes");
         JSONArray list=root.getJSONArray(ROUTES);require(list.length()<=GpxStore.MAX_FILES,"Too many GPX routes");
         List<GpxRoute> out=new ArrayList<>();Set<String> names=new HashSet<>();int chars=0;

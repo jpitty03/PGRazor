@@ -28,7 +28,7 @@ final class SettingsBackup {
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
         int p=Theme.dp(activity,20);root.setPadding(p,p*3,p,p*2);
         TextView title=new TextView(activity);title.setText("Settings backup");title.setTextSize(22);root.addView(title);
-        TextView detail=new TextView(activity);detail.setText("Save a backup outside the app to keep settings through reinstalls. Includes Favorites, saved GPX routes and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nImport replaces the included settings, Favorites and saved GPX routes. A backup without GPX routes keeps the ones you have. Autopilot stays off.");detail.setPadding(0,p,0,p);root.addView(detail);
+        TextView detail=new TextView(activity);detail.setText("Save a backup outside the app to keep settings through reinstalls. Includes Favorites, saved GPX routes and gym list coordinates. Login tokens, current location, cooldown history and active routes are excluded.\n\nImport replaces the included settings and Favorites. It adds the saved GPX routes and replaces those with the same name. Your other saved routes stay. Autopilot stays off.");detail.setPadding(0,p,0,p);root.addView(detail);
         export=new Button(activity);export.setText("Export settings");root.addView(export);
         restore=new Button(activity);restore.setText("Import settings");root.addView(restore);
         status=new TextView(activity);status.setPadding(0,p,0,p);root.addView(status);
@@ -147,17 +147,17 @@ final class SettingsBackup {
     private static synchronized void restore(Context context,JSONObject document)throws Exception{
         SettingsBackupRules.validate(document);JSONObject previous=snapshot(context),prefs=document.getJSONObject("preferences");
         Properties props=new Properties();JSONObject settings=document.getJSONObject("settings");for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
-        List<GpxRoute> routes=SettingsBackupRules.routes(document);GpxStore.Replacement replaced=null;
+        List<GpxRoute> routes=SettingsBackupRules.routes(document);GpxStore.Restore restored=null;
         try{
-            if(routes!=null)replaced=new GpxStore(context).replaceAll(routes);
+            if(!routes.isEmpty())restored=new GpxStore(context).restore(routes);
             for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i]))writeGroup(context,SCOPES[i],prefs.getJSONObject(SCOPES[i]),KEYS[i]);
             Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
             if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
         }catch(Exception error){
             JSONObject old=previous.getJSONObject("preferences");for(int i=0;i<SCOPES.length;i++)try{writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),KEYS[i]);}catch(Exception rollback){error.addSuppressed(rollback);}
-            if(replaced!=null)try{replaced.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
+            if(restored!=null)try{restored.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
             throw error;
         }
-        if(replaced!=null)replaced.commit(); // Last, so a failed restore still has the old routes.
+        if(restored!=null)restored.commit(); // Last, so a failed restore still has the old routes.
     }
 }

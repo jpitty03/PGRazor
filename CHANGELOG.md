@@ -4,7 +4,7 @@
 
 ### Improvements & fixes
 
-- **Settings backup** now includes saved GPX routes. Importing replaces your saved routes; older backups without routes leave them alone.
+- **Settings backup** now includes saved GPX routes. Importing adds them and replaces routes with the same name. Your other saved routes stay.
 
 ## v0.3.30
 

@@ -2,6 +2,9 @@ import dev.pgrazor.SettingsBackupRules;
 import dev.pgrazor.BerryPriority;
 import dev.pgrazor.MapTapSequence;
 import dev.pgrazor.GpxRoute;
+import dev.pgrazor.GpxStore;
+import java.io.File;
+import java.nio.file.*;
 import java.util.*;
 import org.json.*;
 
@@ -17,7 +20,7 @@ public class SettingsBackupRulesTest {
     private static JSONObject withRoutes(Object routes)throws Exception{return valid().put("gpxRoutes",routes);}
     private static JSONObject route(Object name,Object points)throws Exception{return new JSONObject().put("name",name).put("points",points);}
     private static void savedRoutes()throws Exception{
-        if(SettingsBackupRules.routes(valid())!=null)throw new AssertionError("A backup without routes must keep the saved ones");
+        if(!SettingsBackupRules.routes(valid()).isEmpty())throw new AssertionError("A backup made before routes were included has none");
         // Export, through the file text, and back.
         double[][] path={{52.123456789012,-0.5},{-90,180},{1e-7,-0.0}};
         JSONObject backup=valid();
@@ -27,8 +30,6 @@ public class SettingsBackupRulesTest {
         List<GpxRoute> routes=SettingsBackupRules.routes(read);
         if(routes.size()!=2||!routes.get(0).name.equals("Park \"loop\" é")||routes.get(1).points()[0][1]!=2)throw new AssertionError("Routes changed");
         for(int i=0;i<path.length;i++)for(int j=0;j<2;j++)if(routes.get(0).points()[i][j]!=path[i][j])throw new AssertionError("Point changed");
-        backup=valid();SettingsBackupRules.putRoutes(backup,new ArrayList<>());
-        if(backup.has("gpxRoutes")||SettingsBackupRules.routes(backup)!=null)throw new AssertionError("A backup without saved routes must leave existing routes alone");
         // Limits: 100 routes, 5,000 points each, and a total size that leaves routes out instead of failing the export.
         double[][] full=new double[5000][];Arrays.fill(full,new double[]{-12.345678901234567,-123.45678901234567});
         List<GpxRoute> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(new GpxRoute("R"+i,new double[][]{{0,0}}));
@@ -50,9 +51,48 @@ public class SettingsBackupRulesTest {
         // Active route state is never part of a saved route.
         for(String key:new String[]{"active","index","loop"})rejects(withRoutes(new JSONArray().put(route("A","0,0").put(key,1))));
     }
+    private static Set<String> names(GpxStore store)throws Exception{Set<String> out=new TreeSet<>();for(GpxStore.Entry e:store.list())out.add(e.name);return out;}
+    /** Export as the backup screen does it, through the file text; {@code left} gets what the export left out. */
+    private static JSONObject export(GpxStore store,List<String> left)throws Exception{
+        JSONObject backup=valid();left.addAll(SettingsBackupRules.putRoutes(backup,store.all(left)));
+        backup=new JSONObject(backup.toString(2));SettingsBackupRules.validate(backup);return backup;
+    }
+    private static void restoreKeepsWhatTheBackupLacks()throws Exception{
+        File root=Files.createTempDirectory("pgrazor-backup-routes").toFile(),folder=new File(root,"pgrazor-gpx-routes-v1");
+        try{
+            GpxStore store=new GpxStore(new android.content.Context(root));
+            GpxStore.Entry a=store.save(new GpxRoute("A",new double[][]{{1,1}}));
+            // An empty list, written by hand or by a device without routes, removes nothing.
+            JSONObject empty=withRoutes(new JSONArray());SettingsBackupRules.validate(empty);
+            store.restore(SettingsBackupRules.routes(empty)).commit();
+            if(!names(store).equals(Collections.singleton("A")))throw new AssertionError("An empty list removed a route");
+            // B cannot be read during the export. It is readable again when that backup is restored.
+            GpxStore.Entry b=store.save(new GpxRoute("B",new double[][]{{2,2}}));
+            Path file=new File(folder,b.id+".gpx").toPath();byte[] good=Files.readAllBytes(file);
+            Files.write(file,new byte[]{'x'});List<String> left=new ArrayList<>();JSONObject backup=export(store,left);
+            if(!left.equals(Collections.singletonList(b.id))||backup.getJSONArray("gpxRoutes").length()!=1)throw new AssertionError("Unreadable file not reported: "+left);
+            store.delete(a.id);a=store.save(new GpxRoute("A",new double[][]{{5,5}}));
+            store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(!Arrays.equals(Files.readAllBytes(file),new byte[]{'x'}))throw new AssertionError("Restore touched the unreadable file");
+            Files.write(file,good);store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(!names(store).equals(new TreeSet<>(Arrays.asList("A","B"))))throw new AssertionError("Restore removed the route its export could not read");
+            for(GpxStore.Entry e:store.list())if(e.name.equals("A")&&store.load(e.id).points()[0][0]!=1)throw new AssertionError("A was not restored");
+            // Z no longer fits. Tiny coordinates have long decimals, so a few routes fill the size limit.
+            double[][] big=new double[2800][];Arrays.fill(big,new double[]{Double.MIN_VALUE,Double.MIN_VALUE});
+            for(int i=1;i<=4;i++)store.save(new GpxRoute("Big "+i,big));
+            GpxStore.Entry z=store.save(new GpxRoute("Z",big));
+            left.clear();backup=export(store,left);
+            if(!left.equals(Collections.singletonList("Z")))throw new AssertionError("Expected only Z to be left out: "+left);
+            store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(names(store).size()!=7||store.load(z.id).size()!=big.length)throw new AssertionError("Restore removed the route that did not fit its export");
+        }finally{
+            File[] files=folder.listFiles();if(files!=null)for(File f:files)f.delete();folder.delete();root.delete();
+        }
+    }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
         savedRoutes();
+        restoreKeepsWhatTheBackupLacks();
         for(int mask=0;mask<=15;mask++){
             JSONObject backup=valid();
             backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));
