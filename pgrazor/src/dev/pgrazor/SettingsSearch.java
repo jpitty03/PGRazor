@@ -140,7 +140,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
         put(DESCRIPTIONS, "Joystick radius", "Follows UI scale by default, or set a custom 32 to 96 dp radius independent of UI scale.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
-        put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
+        put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does, including walk via roads.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
         put(DESCRIPTIONS, "Cooldown overlay", "Show the estimated catch cooldown timer on the map.");
         put(DESCRIPTIONS, "Skip teleport confirmation", "Teleport right away without the cooldown dialog.");

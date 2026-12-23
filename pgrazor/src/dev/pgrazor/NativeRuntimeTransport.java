@@ -522,7 +522,7 @@ public final class NativeRuntimeTransport {
     }
     private static void domain(int opcode, Object[] args) throws Exception {
         if ((opcode == 10 || opcode == 60) && (Math.abs((Double) args[0]) > 90 || Math.abs((Double) args[1]) > 180)) throw invalid();
-        if (opcode == 10 && ((Integer) args[2] < 0 || (Integer) args[2] > 3 || (Double) args[4] < 0)) throw invalid();
+        if (opcode == 10 && ((Integer) args[2] < 0 || (Integer) args[2] > 5 || (Double) args[4] < 0)) throw invalid();
         if ((opcode == 57 || opcode == 60) && (Long) args[3] < 0) throw invalid();
     }
 

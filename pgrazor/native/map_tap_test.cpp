@@ -222,9 +222,12 @@ int main(int argc, char **argv) {
   int dummy_sender = 0, dummy_ea = 0, dummy_method = 0;
   g_drive_out = g_out_source;
 
-  // 1. Mode out of range is rejected without arming.
+  // 1. Mode out of range is rejected without arming; mode 4/5 arm cleanly.
+  assert(api->update(1, 1000, tid, 1, 6) == PGR_MAP_TAP_ERR_BAD_MODE);
   assert(api->update(1, 1000, tid, 1, 9) == PGR_MAP_TAP_ERR_BAD_MODE);
   assert(api->update(1, 1000, tid, 1, -1) == PGR_MAP_TAP_ERR_BAD_MODE);
+  assert(api->update(1, 1000, tid, 1, 4) == PGR_MAP_TAP_OK);
+  assert(api->update(1, 1000, tid, 1, 5) == PGR_MAP_TAP_OK);
 
   // 2. ABI forwarding: a bare OnTap (not driving position) chains verbatim; a bare
   //    position outside any OnTap scope chains verbatim and emits nothing.
@@ -387,6 +390,10 @@ int main(int argc, char **argv) {
   g_tap_drives_position=1;
   call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);
   assert(api->drain(&ev)==PGR_MAP_TAP_OK && ev.screen_xy==((751u<<16)|1202u));
+  assert(api->update(1,2000,tid,large_epoch,5)==PGR_MAP_TAP_OK);
+  g_tap_drives_position=1;
+  call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);
+  assert(api->drain(&ev)==PGR_MAP_TAP_OK && ev.mode==5 && ev.screen_xy==((751u<<16)|1202u));
   for(int i=0;i<PGR_MAP_TAP_QUEUE_CAPACITY+1;++i){
     g_tap_drives_position=1;
     call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);

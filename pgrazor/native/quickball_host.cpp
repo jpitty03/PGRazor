@@ -295,7 +295,7 @@ int configure(const PgrQuickballHostConfig *input){
 }
 bool valid_options(const PgrQuickballHostOptions &p){
  return p.version==1&&p.size==sizeof(p)&&!p.reserved&&p.quick_allowed<=1&&p.throw_allowed<=1&&p.ar_allowed<=1&&p.map_allowed<=1&&p.iv_allowed<=1&&
- p.grade<=6&&p.curve<=1&&p.always_hit<=1&&p.ar_enabled<=1&&p.map_mode<=3&&p.iv_catch<=1&&p.iv_owned<=1&&p.lease_ms<=2500&&
+ p.grade<=6&&p.curve<=1&&p.always_hit<=1&&p.ar_enabled<=1&&p.map_mode<=5&&p.iv_catch<=1&&p.iv_owned<=1&&p.lease_ms<=2500&&
  p.map_epoch<=((flags&PGR_QBH_TRANSPORT)?uint64_t(INT32_MAX):9007199254740991ULL);
 }
 int set_options(const PgrQuickballHostOptions *p){
@@ -417,7 +417,7 @@ void drain_map(const PgrQuickballHostOptions &p,uint64_t deadline){
  for(unsigned i=0;i<16;++i){PgrMapTapEvent e{};int rc=map()->drain(&e);if(rc==PGR_MAP_TAP_EMPTY)break;if(rc){optional_failure(PGR_QBH_MAP,"map-tap-unavailable",rc);return;}
   uint64_t t=0;if(stopping.load()||!p.map_allowed||!now(&t)||t>=deadline||e.mode!=int32_t(p.map_mode)||e.epoch!=p.map_epoch)continue;
   event("map-tap","\"mode\":"+std::to_string(e.mode)+",\"epoch\":"+std::to_string(e.epoch)+",\"latitude\":"+std::to_string(e.latitude)+",\"longitude\":"+std::to_string(e.longitude),e.boottime_ms);
-  if(e.mode==3){
+  if(e.mode==3||e.mode==5){
    int64_t args[]={double_bits(e.latitude),double_bits(e.longitude),int64_t(e.epoch),int64_t(e.boottime_ms),int32_t(e.screen_xy)};
    emit_action(60,args,5,nullptr,0);
   }else{

@@ -149,7 +149,7 @@ Fn load_orig(std::atomic<Fn> &slot) {
 
 bool permitted_locked(uint64_t now_ms) {
   return g_fault == 0 && g_enabled && g_proven_tid != 0 && now_ms < g_lease_until_ms &&
-         g_mode >= 1 && g_mode <= 3;
+         g_mode >= 1 && g_mode <= 5;
 }
 
 void latch_owner_locked(uint64_t tid) {
@@ -349,7 +349,7 @@ void capture_coordinate(const ResolvedConfig &cfg, ScopedRoot &map_root, MapFloa
   ev.mode = mode;
   // Preserve the point before projection. Zoom and tilt change the ground distance
   // between neighboring pixels. Use the spare word to keep the event layout stable.
-  if (mode == 3 && pos.x >= 0 && pos.x <= 65534 && pos.y >= 0 && pos.y <= 65534) {
+  if ((mode == 3 || mode == 5) && pos.x >= 0 && pos.x <= 65534 && pos.y >= 0 && pos.y <= 65534) {
     ev.screen_xy = ((uint32_t(pos.x + 0.5f) + 1) << 16) | (uint32_t(pos.y + 0.5f) + 1);
   }
   ev.epoch = epoch;
@@ -611,7 +611,7 @@ int api_update(int enabled, uint64_t remaining_lease_ms, uint64_t proven_tid, ui
   if (!g_installed.load(std::memory_order_acquire)) {
     return PGR_MAP_TAP_ERR_NOT_INSTALLED;
   }
-  if (mode < 0 || mode > 3) {
+  if (mode < 0 || mode > 5) {
     std::lock_guard<std::mutex> lock(g_state_mutex);
     g_enabled = false;
     g_lease_until_ms = 0;
@@ -647,7 +647,7 @@ int api_update(int enabled, uint64_t remaining_lease_ms, uint64_t proven_tid, ui
     } else {
       const uint64_t clamped = remaining_lease_ms > kMaxLeaseMs ? kMaxLeaseMs : remaining_lease_ms;
       const bool allow = enabled != 0 && clamped > 0 && proven_tid != 0 && !wrong_thread &&
-                         mode >= 1 && mode <= 3 && g_fault == 0;
+                         mode >= 1 && mode <= 5 && g_fault == 0;
       g_enabled = allow;
       g_lease_until_ms = allow ? (now_ms + clamped) : 0;
       // Flush when the policy stops, or flush the now-stale queued epochs on a change so

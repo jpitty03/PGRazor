@@ -18,6 +18,9 @@ public final class Pad {
     // the three-finger watcher brings them back.
     private final FrameLayout overlays;
     private View unhideWatcher;
+    private static java.lang.ref.WeakReference<Toast> roadToast = new java.lang.ref.WeakReference<>(null);
+    private static final java.util.concurrent.atomic.AtomicLong roadToastSeq = new java.util.concurrent.atomic.AtomicLong();
+    private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     // "Hide overlay" and the picture-in-picture window each hide the whole layer.
     private final OverlayLayerState layer=new OverlayLayerState();
     private AlertDialog hideOverlaysDialog;
@@ -448,7 +451,7 @@ public final class Pad {
             if(show)scheduleJoystickClamp();
         }
     }
-    private void refresh() {
+    void refresh() {
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();
@@ -738,6 +741,7 @@ public final class Pad {
         } catch (IllegalArgumentException error) { Toast.makeText(activity,"Enter valid coordinates",Toast.LENGTH_SHORT).show(); return false; }
     }
     void confirmMapTeleport(double latitude,double longitude,int mode,int epoch) {
+        Control.cancelRoadWalk();
         TeleportDialog.confirm(activity,latitude,longitude,(lat,lon)->{
             if(closed||!Control.mapTapAllowed()||mode!=Control.mapTapMode()||epoch!=Control.mapTapEpoch()||Control.engine.activeRouteToken()!=0) {
                 Toast.makeText(activity,"Map-tap settings changed; tap the map again.",Toast.LENGTH_SHORT).show();return true;
@@ -745,6 +749,76 @@ public final class Pad {
             if(!quickTeleport(lat,lon))return false;
             Control.event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,lat,lon));return true;
         });
+    }
+    void releaseJoystick() { stick.release(); }
+    void walkViaRoads(double lat, double lon, int mode, int epoch) {
+        startRoadWalk(activity, lat, lon, mode, epoch, () -> Control.walkTo(lat, lon), () -> {
+            Control.event("map-tap-applied", String.format(Locale.US, "mode=%d lat=%.7f lon=%.7f", mode, lat, lon));
+            refresh();
+        });
+    }
+    static void startRoadWalk(Activity activity, double targetLat, double targetLon, int requiredTapMode, int requiredTapEpoch, Runnable straightFallback, Runnable onApplied) {
+        if (!Control.canEnable()) { Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return; }
+        if (!Double.isFinite(targetLat) || !Double.isFinite(targetLon) || Math.abs(targetLat) > 90 || Math.abs(targetLon) > 180) {
+            Toast.makeText(activity, "Select valid coordinates", Toast.LENGTH_SHORT).show(); return;
+        }
+        Control.stopForRoadLookup();
+        double fromLat = Control.engine.latitude, fromLon = Control.engine.longitude;
+        if (!Double.isFinite(fromLat) || !Double.isFinite(fromLon) || Math.abs(fromLat) > 90 || Math.abs(fromLon) > 180) {
+            Toast.makeText(activity, "Location adapter is not ready", Toast.LENGTH_SHORT).show(); return;
+        }
+        if (RoadRouter.haversineMeters(fromLat, fromLon, targetLat, targetLon) < 2.0) {
+            if (straightFallback != null) straightFallback.run();
+            else Control.walkTo(targetLat, targetLon);
+            if (onApplied != null) onApplied.run();
+            return;
+        }
+        final long seq = Control.beginRoadWalk();
+        final long engineGen = Control.engine.routeGeneration();
+        showRoadToast(activity, "Finding road route…");
+        RoadRouter.shared().resolveAsync(fromLat, fromLon, targetLat, targetLon,
+            () -> !Control.roadWalkCurrent(seq, engineGen)
+                || (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode || Control.mapTapEpoch() != requiredTapEpoch)),
+            result -> MAIN_HANDLER.post(() -> {
+                if (activity.isFinishing() || activity.isDestroyed() || !Control.roadWalkCurrent(seq, engineGen)) return;
+                if (requiredTapEpoch >= 0 && (!Control.mapTapAllowed() || Control.mapTapMode() != requiredTapMode
+                        || Control.mapTapEpoch() != requiredTapEpoch || Control.engine.activeRouteToken() != 0)) return;
+                Control.releaseActiveJoystick();
+                try {
+                    if (result.viaRoads) {
+                        Control.walkWaypoints(result.waypoints);
+                        cancelRoadToast();
+                        Control.event("walk-via-roads", String.format(Locale.US, "stops=%d lat=%.7f lon=%.7f", result.waypoints.length, targetLat, targetLon));
+                    } else {
+                        String why = result.failureReason != null && !result.failureReason.isEmpty() ? result.failureReason : "unavailable";
+                        if (straightFallback != null) straightFallback.run();
+                        else Control.walkTo(targetLat, targetLon);
+                        showRoadToast(activity, "Road routing " + why + "; walking straight line");
+                    }
+                    if (onApplied != null) onApplied.run();
+                    else Control.refreshPad();
+                } catch (IllegalArgumentException error) {
+                    showRoadToast(activity, "Select valid coordinates");
+                }
+            }));
+    }
+    private static void showRoadToast(Activity activity, String message) {
+        roadToastSeq.incrementAndGet();
+        Toast prev = roadToast.get();
+        if (prev != null) prev.cancel();
+        Toast next = Toast.makeText(activity, message, Toast.LENGTH_SHORT);
+        roadToast = new java.lang.ref.WeakReference<>(next);
+        next.show();
+    }
+    static void cancelRoadToast() {
+        final long seq = roadToastSeq.incrementAndGet();
+        Runnable clear = () -> {
+            if (roadToastSeq.get() != seq) return;
+            Toast prev = roadToast.get();
+            if (prev != null) { prev.cancel(); roadToast.clear(); }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) clear.run();
+        else MAIN_HANDLER.post(clear);
     }
     private boolean quickWalk(double latitude,double longitude) {
         if(!Control.canEnable()){Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show();return false;}
@@ -756,7 +830,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
-        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
+        closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground(); // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}

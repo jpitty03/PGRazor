@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Walk via roads:** Added a **Follow roads** option to the World Map and road-walking options to **Game map tap** so walking paths follow real streets. Falls back to a straight line if no road route is found.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)

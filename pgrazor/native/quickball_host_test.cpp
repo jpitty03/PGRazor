@@ -217,6 +217,18 @@ int main(int argc,char **argv){
   assert(header[0]==60&&header[1]==5&&header[2]==0);
   assert(args[0]==double_bits(12.25)&&args[1]==double_bits(-42.5));
   assert(args[2]==17&&args[3]>0&&args[4]==((5<<16)|6));
+  options.map_mode=5;
+  assert(map()->update(1,2000,gettid(),options.map_epoch,5)==0);
+  call_tap(&ground_object,nullptr,nullptr,nullptr);
+  flags=PGR_QBH_TRANSPORT;
+  drain_map(options,UINT64_MAX);
+  flags=0;
+  len=0;
+  assert(transport()->exchange(nullptr,0,frame,sizeof(frame),&len)==0);
+  assert(len>=PGR_TRANSPORT_EVENT_HEADER+12+5*8);
+  std::memcpy(header,frame+len-sizeof(header)-sizeof(args),sizeof(header));
+  std::memcpy(args,frame+len-sizeof(args),sizeof(args));
+  assert(header[0]==60&&header[1]==5&&header[2]==0&&args[4]==((5<<16)|6));
   assert(host->tick(gettid())==0);
  }
  max_test_flags=6;assert(install_max_speed());
