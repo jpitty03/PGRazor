@@ -7,6 +7,30 @@ public final class ShundoSpeciesFilterTest {
         if (!condition) throw new AssertionError(what);
     }
 
+    private static java.util.TreeSet<Integer> set(Integer... ids) { return new java.util.TreeSet<>(Arrays.asList(ids)); }
+
+    private static void pickerEdits() {
+        ShundoSpeciesFilter f = new ShundoSpeciesFilter(6);
+        f.excluded.addAll(set(129, 447, 448));
+
+        java.util.TreeSet<Integer> opened = set(129, 447, 448);
+        check(f.excludeFamily(25), "Pikachu caught while the picker is open");
+        check(f.editExcluded(opened, set(447, 448)), "saved");
+        check(f.excluded.equals(set(25, 26, 172, 447, 448)), "saving the picker keeps a family caught while it was open: " + f.excluded);
+
+        opened = set(25, 26, 172, 447, 448);
+        check(f.editExcluded(opened, set(447, 448, 150)), "saved");
+        check(f.excluded.equals(set(150, 447, 448)), "a family that was already listed can be removed on purpose: " + f.excluded);
+
+        opened = set(150, 447, 448);
+        check(f.excludeFamily(25), "Pikachu caught again");
+        check(f.editExcluded(opened, set(25, 150, 447, 448)) && f.excluded.equals(set(25, 26, 150, 172, 447, 448)), "ticking a species just caught is no conflict");
+        check(f.editExcluded(opened, set()) && f.excluded.equals(set(25, 26, 172)), "Clear all removes what the picker showed");
+
+        f.excluded.addAll(set(1, 2, 3));
+        check(!f.editExcluded(set(1, 2, 3), set(1, 2, 4, 5)) && f.excluded.equals(set(1, 2, 3, 25, 26, 172)), "an edit over the limit changes nothing");
+    }
+
     public static void main(String[] args) {
         ShundoSpeciesFilter f = new ShundoSpeciesFilter(500);
         check(f.wants(1) && f.wants(0) && !f.nothingLeft() && f.searchIds().isEmpty(), "no lists: every species");
@@ -34,6 +58,8 @@ public final class ShundoSpeciesFilterTest {
         check(!small.excludeFamily(133) && small.excluded.size() == 1, "a family over the limit is not half excluded");
         check(small.excludeFamily(150) && small.excluded.contains(150), "a species without relatives");
         check(small.excludeFamily(150), "excluding again is fine at the limit");
+
+        pickerEdits();
 
         check(ShundoSpeciesFilter.list(small.excluded).equals("1,150") && ShundoSpeciesFilter.list(new java.util.TreeSet<>()).isEmpty(), "saved form");
         System.out.println("PASS: Shiny Sniper species filter and family exclusion");

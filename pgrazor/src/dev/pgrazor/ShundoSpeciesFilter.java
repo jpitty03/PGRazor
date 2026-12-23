@@ -48,6 +48,21 @@ final class ShundoSpeciesFilter {
         return true;
     }
 
+    /**
+     * Applies what the player changed in the exclude picker, from the list it opened with to the one saved.
+     * A family excluded by a catch in between stays. All or nothing: false, with the list unchanged, when the
+     * result would not fit the limit a saved list may have.
+     */
+    boolean editExcluded(Set<Integer> opened, Set<Integer> saved) {
+        TreeSet<Integer> removed = new TreeSet<>(opened), next = new TreeSet<>(excluded);
+        removed.removeAll(saved);
+        next.removeAll(removed);
+        for (int id : saved) if (!opened.contains(id)) next.add(id);
+        if (next.size() > maxExcluded) return false;
+        excluded.clear(); excluded.addAll(next);
+        return true;
+    }
+
     static String list(Set<Integer> ids) {
         StringBuilder b = new StringBuilder();
         for (int id : ids) { if (b.length() > 0) b.append(','); b.append(id); }
