@@ -114,7 +114,7 @@ final class SettingsPanel {
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
     // Multi-option groups keep checkboxes / radios.
-    private final CheckBox[] transferProtection=new CheckBox[13];
+    private final CheckBox[] transferProtection=new CheckBox[14];
     private final Switch[] pvpKeep=new Switch[3];
     private final Button[] pvpRank=new Button[3];
     private final CheckBox[] giftChoices=new CheckBox[3];
@@ -766,10 +766,11 @@ final class SettingsPanel {
         transferStatus = caption(txC, "");
 
         LinearLayout keepC = group(transfer, "Always keep");
-        // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11) and research (12) are listed next to event.
-        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon"};
-        for(int i:new int[]{0,1,2,7,8,9,10,11,12,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
-            box.setOnClickListener(v->Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit));}
+        // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11), research (12) and Max Battle (13) are listed next to event.
+        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon"};
+        for(int i:new int[]{0,1,2,7,8,9,10,11,13,12,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
+            box.setOnClickListener(v->Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit));
+            if(i==13)caption(keepC,"Also keeps new Pokémon when the game doesn't say where they came from. Auto-transfer never touches Pokémon already in your storage.");}
         transferKeepList = button("Custom keep list"); keepC.addView(transferKeepList);
         TransferKeepDialog.bindKeep(speciesEditors, transferKeepList, activity, host::refresh);
         transferOverlaySwitch = switchRow(keepC, "Keep-all overlay button"); transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());

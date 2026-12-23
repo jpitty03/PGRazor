@@ -133,8 +133,8 @@ public class SettingsBackupRulesTest {
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");
         SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","8191");SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","8192");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","16383");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","16384");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
