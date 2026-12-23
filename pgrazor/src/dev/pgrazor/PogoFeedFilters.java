@@ -313,6 +313,11 @@ public final class PogoFeedFilters {
         return (int) Math.floor(sum * 100.0 / 45.0);
     }
 
+    /** Effective minimum IV percent (0..100): {@link #exactIvFloor} while a pattern is set, else {@code minIv}. */
+    public static int effectiveMinIv(int minIv, int[] exactPattern) {
+        return exactPattern != null ? exactIvFloor(exactPattern) : minIv;
+    }
+
     /** Whether a spawn's known IVs match {@code pattern}. */
     public static boolean exactIvMatches(int[] pattern, boolean known, double iv, int atk, int def, int sta) {
         if (pattern == null || !known) return false;

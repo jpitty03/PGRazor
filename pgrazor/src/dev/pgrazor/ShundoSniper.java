@@ -327,8 +327,9 @@ public final class ShundoSniper {
             exactIv = normalized;
             exactIvPattern = PogoFeedFilters.parseExactIv(normalized);
             candidates.clear();
+            liveNote = feedNote = pogoNote = "";
             lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
-            if (enabled && target == null && !teleporting) status = looking();
+            if (enabled && target == null && destination == null) status = looking();
         }
         Control.saveSettings();
         if (after != null) after.run();
@@ -777,7 +778,7 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return;
             liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed;
-            liveDue = nextLive; gen = liveGen; localSearch = minIv < 100;
+            liveDue = nextLive; gen = liveGen; localSearch = PogoFeedFilters.effectiveMinIv(minIv, exactIvPattern) < 100;
             // Membership and sharing apply even with the PGRazor source unchecked.
             checkFeed = !run.allowed() || now - lastFeed >= ShundoPacing.feedDelay(
                     wantFeed ? candidates.size() : ShundoPacing.FEED_LOW_QUEUE, feedFailed);
@@ -826,12 +827,13 @@ public final class ShundoSniper {
                     liveNote = "LivePokeMap: sign in under Feeds";
                     synchronized (LOCK) { if (liveGen == gen) nextLive = now + RETRY_MS; }
                 } else {
-                    // 100% IV: the whole map (LivePokeMap then sends only 100% IV Pokémon). A lower floor: the
-                    // local viewport around the player, with the floor and the chosen species.
+                    // 100% IV (or an exact pattern that requires 15/15/15): the whole map (LivePokeMap then
+                    // sends only 100% IV Pokémon). Otherwise (including wildcards like 15/15/x): the local
+                    // viewport around the player with effectiveMinIv so nearby non-hundo matches are not missed.
                     int floor; boolean useGlobal; List<Integer> wantedIds; double[] box; String area;
                     synchronized (LOCK) {
-                        floor = exactIvPattern != null ? PogoFeedFilters.exactIvFloor(exactIvPattern) : minIv;
-                        useGlobal = exactIvPattern != null ? patternAllowsHundo() : floor >= 100;
+                        floor = PogoFeedFilters.effectiveMinIv(minIv, exactIvPattern);
+                        useGlobal = floor >= 100;
                         wantedIds = new ArrayList<>(species);
                         box = ShundoPacing.liveBox(liveArea, maxKm, startLat, startLon);
                         area = maxKm > 0 ? ShundoPacing.LIVE_WORLD : liveArea;  // a max distance replaces the regions
@@ -970,7 +972,7 @@ public final class ShundoSniper {
     private static int readShared(SniperSharing run, long now) throws Exception {
         JSONObject ask = new JSONObject(); int floor; List<Integer> ids = new ArrayList<>();
         synchronized (LOCK) {
-            floor = exactIvPattern != null ? PogoFeedFilters.exactIvFloor(exactIvPattern) : minIv;
+            floor = PogoFeedFilters.effectiveMinIv(minIv, exactIvPattern);
             for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
         }
         ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
@@ -1364,7 +1366,7 @@ public final class ShundoSniper {
         Runnable updateCoverage = () -> {
             int floor, limit; String area; boolean selected, searchable;
             synchronized (LOCK) {
-                floor = minIv; limit = maxKm; area = liveArea;
+                floor = PogoFeedFilters.effectiveMinIv(minIv, exactIvPattern); limit = maxKm; area = liveArea;
                 // Reading the labels must not advance PoGoCoordinates' species rotation.
                 selected = !species.isEmpty();
                 searchable = selected && species.first() <= 1025;
@@ -1421,11 +1423,11 @@ public final class ShundoSniper {
                 prompt.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w -> {
                     String norm = PogoFeedFilters.normalizeExactIv(edit.getText().toString());
                     if (norm == null) { edit.setError("Use a/d/s, 0-15 or x"); return; }
-                    setExactIv(norm, () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); });
+                    setExactIv(norm, () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); updateCoverage.run(); });
                     prompt.dismiss();
                 });
                 prompt.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(w -> {
-                    setExactIv("", () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); });
+                    setExactIv("", () -> { exactIvButton.setText(exactIvLabel()); minIvButton.setText(minIvLabel()); updateCoverage.run(); });
                     prompt.dismiss();
                 });
             });
