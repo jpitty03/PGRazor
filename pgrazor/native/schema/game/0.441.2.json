@@ -671,6 +671,38 @@
         "purpose": "erik name"
       }
     },
+    "batch_purify_cpp": {
+      "pokemon_get_shadow_rva": {
+        "kind": "rva",
+        "value": "188056796",
+        "purpose": "PokemonProto.get_Shadow method address (0xB3584DC, file offset 0xB3544DC, slot 60, 0.441.2)"
+      },
+      "pokemon_shadow_offset": {
+        "kind": "offset",
+        "value": "0x118",
+        "purpose": "PokemonProto.shadow_ ShadowAttributesProto fallback field offset (0.441.2)"
+      },
+      "shadow_purification_stardust_offset": {
+        "kind": "offset",
+        "value": "0x10",
+        "purpose": "ShadowAttributesProto.PurificationStardustNeeded offset (0.441.2)"
+      },
+      "shadow_purification_candy_offset": {
+        "kind": "offset",
+        "value": "0x14",
+        "purpose": "ShadowAttributesProto.PurificationCandyNeeded offset (0.441.2)"
+      },
+      "shadow_purified_move_offset": {
+        "kind": "offset",
+        "value": "0x18",
+        "purpose": "ShadowAttributesProto purified move offset (0.441.2)"
+      },
+      "shadow_shadow_move_offset": {
+        "kind": "offset",
+        "value": "0x1C",
+        "purpose": "ShadowAttributesProto shadow move offset (0.441.2)"
+      }
+    },
     "buddy_emotion_cpp": {
       "ejbd_name": {
         "kind": "name",
