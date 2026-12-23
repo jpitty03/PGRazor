@@ -274,7 +274,6 @@ public final class RoadRouter {
     private List<double[]> runLadder(double fromLat, double fromLon, double toLat, double toLon,
                                      long deadline, CancelProbe cancelled) throws RouteFailure {
         double directMeters = haversineMeters(fromLat, fromLon, toLat, toLon);
-        double aLat = fromLat, aLon = fromLon, bLat = toLat, bLon = toLon;
         boolean snapped = false;
         RouteFailure last = null;
 
@@ -290,7 +289,7 @@ public final class RoadRouter {
                 if (isCoolingDown(base)) continue;
 
                 try {
-                    List<double[]> candidate = requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                    List<double[]> candidate = requestRoute(base, profile, fromLat, fromLon, toLat, toLon, deadline, cancelled);
                     if (acceptsRoad(candidate, fromLat, fromLon, toLat, toLon, directMeters)) return candidate;
                     throw new RouteFailure("no road route", false);
                 } catch (RouteFailure err) {
@@ -298,17 +297,15 @@ public final class RoadRouter {
                     if (isCancelled(cancelled)) throw err;
                     if (!snapped && err.noSegment) {
                         snapped = true;
-                        double[] snapA = snapNearest(base, profile, aLat, aLon, deadline, cancelled);
+                        double[] snapA = snapNearest(base, profile, fromLat, fromLon, deadline, cancelled);
                         if (isCancelled(cancelled)) throw last;
-                        double[] snapB = snapNearest(base, profile, bLat, bLon, deadline, cancelled);
+                        double[] snapB = snapNearest(base, profile, toLat, toLon, deadline, cancelled);
                         if (isCancelled(cancelled)) throw last;
-                        boolean moved = Math.abs(snapA[0] - aLat) > 1e-7 || Math.abs(snapA[1] - aLon) > 1e-7
-                            || Math.abs(snapB[0] - bLat) > 1e-7 || Math.abs(snapB[1] - bLon) > 1e-7;
-                        aLat = snapA[0]; aLon = snapA[1];
-                        bLat = snapB[0]; bLon = snapB[1];
+                        boolean moved = Math.abs(snapA[0] - fromLat) > 1e-7 || Math.abs(snapA[1] - fromLon) > 1e-7
+                            || Math.abs(snapB[0] - toLat) > 1e-7 || Math.abs(snapB[1] - toLon) > 1e-7;
                         if (moved) {
                             try {
-                                List<double[]> retried = requestRoute(base, profile, aLat, aLon, bLat, bLon, deadline, cancelled);
+                                List<double[]> retried = requestRoute(base, profile, snapA[0], snapA[1], snapB[0], snapB[1], deadline, cancelled);
                                 if (acceptsRoad(retried, fromLat, fromLon, toLat, toLon, directMeters)) return retried;
                                 throw new RouteFailure("no road route", false);
                             } catch (RouteFailure retryErr) {

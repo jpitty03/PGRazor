@@ -315,6 +315,37 @@ public final class RoadRouterTest {
         check(snapFallbackRes.viaRoads && snapFallbackRes.waypoints[0][1] == 0.0,
             "Rejected cumulative snap continues ladder to valid fallback backend");
 
+        // 16. Failed /nearest retry only affects that retry; later profiles and providers start from original coords.
+        List<String> resetUrls = new ArrayList<>();
+        RoadRouter resetAfterRetry = new RoadRouter(url -> {
+            resetUrls.add(url);
+            if (url.contains("/nearest/v1/foot/0.000000,0.000000")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.0036,0.0],\"distance\":400}]}");
+            }
+            if (url.contains("/nearest/v1/foot/")) {
+                return new RoadRouter.Response(200, "{\"code\":\"Ok\",\"waypoints\":[{\"location\":[0.01,0.0],\"distance\":0}]}");
+            }
+            if (url.contains("/routed-foot/route/v1/foot/0.000000,0.000000;0.010000,0.000000")) {
+                return new RoadRouter.Response(400, "{\"code\":\"NoSegment\"}");
+            }
+            if (url.contains("routing.openstreetmap.de/")) {
+                return new RoadRouter.Response(200, "{\"code\":\"NoRoute\"}");
+            }
+            if (url.contains("/route/v1/driving/0.000000,0.000000;0.010000,0.000000")) {
+                return new RoadRouter.Response(200, routeJson(new double[][]{{0.0, 0.0}, {0.0, 0.01}}));
+            }
+            return new RoadRouter.Response(200, "{\"code\":\"NoRoute\"}");
+        }, now::get, fastSleep(now));
+        RoadRouter.Result resetRes = resetAfterRetry.resolve(0.0, 0.0, 0.0, 0.01);
+        check(resetRes.viaRoads && resetRes.waypoints[0][1] == 0.0, "Second provider succeeded from original coords");
+        check(resetUrls.stream().anyMatch(u -> u.contains("/routed-foot/route/v1/foot/0.003600,0.000000;0.010000,0.000000")),
+            "First provider retried with snapped coords");
+        check(resetUrls.stream().anyMatch(u -> u.contains("/routed-bike/route/v1/bike/0.000000,0.000000;0.010000,0.000000"))
+                && resetUrls.stream().anyMatch(u -> u.startsWith(RoadRouter.DEMO_BASE) && u.contains("0.000000,0.000000;0.010000,0.000000")),
+            "Later profiles and providers received original unsnapped coords");
+        check(resetUrls.stream().noneMatch(u -> u.startsWith(RoadRouter.DEMO_BASE) && u.contains("0.003600")),
+            "Second provider never received moved start coords");
+
         System.out.println("PASS: RoadRouter OSRM ladder, cooldown, snap, bisection, fallback, decimation, cache, and cancellation");
     }
 }
