@@ -4,7 +4,14 @@ import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.graphics.RenderEffect;
+import android.graphics.Shader;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.*;
 import android.widget.*;
 import java.util.ArrayList;
@@ -52,9 +59,14 @@ public final class QuickMenu {
     private final ViewGroup parent;
     private final View anchor;
     private final FrameLayout root;
+    private final ImageView backdrop;
+    private final View tint;
     private final LinearLayout card;
     private final ScrollView viewport;
     private final Dialog popup;
+    private final Handler backdropHandler=new Handler(Looper.getMainLooper());
+    private final Runnable nextBackdrop=this::captureBackdrop;
+    private boolean copyingBackdrop;
     private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
@@ -76,6 +88,12 @@ public final class QuickMenu {
             }
         });
         root.setClipToOutline(true);
+        backdrop=new ImageView(activity);
+        backdrop.setScaleType(ImageView.ScaleType.FIT_XY);
+        if(Build.VERSION.SDK_INT>=31)backdrop.setRenderEffect(RenderEffect.createBlurEffect(dp(18),dp(18),Shader.TileMode.CLAMP));
+        root.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
+        tint=new View(activity);
+        root.addView(tint,new FrameLayout.LayoutParams(-1,-1));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(0, dp(6), 0, dp(6));
@@ -131,13 +149,15 @@ public final class QuickMenu {
         popup.setCancelable(true);popup.setCanceledOnTouchOutside(true);
         popup.setOnDismissListener(d->{
             shownX=shownY=shownWidth=shownHeight=-1;
+            backdropHandler.removeCallbacks(nextBackdrop);
+            backdrop.setImageDrawable(null);
         });
         Window popupWindow=popup.getWindow();
         if(popupWindow!=null){
             popupWindow.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
             popupWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             popupWindow.setDimAmount(0);popupWindow.setGravity(Gravity.TOP|Gravity.LEFT);popupWindow.setWindowAnimations(0);
-            Theme.configureAcrylicWindow(popupWindow,activity);
+            configureWindow(popupWindow);
         }
         applyTheme();
     }
@@ -259,7 +279,9 @@ public final class QuickMenu {
         position();
         if(!popup.isShowing())popup.show();
         position();
-        Theme.configureAcrylicWindow(popup.getWindow(),activity);
+        configureWindow(popup.getWindow());
+        backdropHandler.removeCallbacks(nextBackdrop);
+        backdropHandler.post(nextBackdrop);
     }
     private void updateIconMode() {
         boolean compact=Control.quickMenuIconsOnly();
@@ -274,7 +296,7 @@ public final class QuickMenu {
             row.setOrientation(compact&&speed?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
             row.setGravity(compact?Gravity.CENTER:Gravity.CENTER_VERTICAL);
             row.setMinimumWidth(dp(compact?ICON_CARD_WIDTH:0));
-            row.setMinimumHeight(dp(compact?56:48));
+            row.setMinimumHeight(dp(56));
             row.setPadding(compact?0:dp(12),dp(4),compact?0:dp(14),dp(4));
             View icon=rowIcons.get(i);ViewGroup.LayoutParams ip=icon.getLayoutParams();ip.width=ip.height=dp(compact?24:20);icon.setLayoutParams(ip);
             for(int child=1;child<((ViewGroup)row).getChildCount();child++){
@@ -368,16 +390,68 @@ public final class QuickMenu {
 
     public void applyTheme() {
         Window window=popup.getWindow();
-        if(window!=null)window.setBackgroundDrawable(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
+        if(window!=null)window.setBackgroundDrawable(SettingsUi.rounded(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD));
+        tint.setBackground(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
+        backdrop.setVisibility(Theme.acrylic()&&Build.VERSION.SDK_INT>=31?View.VISIBLE:View.GONE);
         root.setForeground(SettingsUi.shape(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD,Theme.border()));
-        Theme.configureAcrylicWindow(window,activity);
+        configureWindow(window);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
             rowIcons.get(i).invalidate();
         }
         if (walkLabel != null) walkLabel.setTextColor(Theme.accent());
-        if(isShowing())updateControls();
+        if(isShowing()){
+            updateControls();
+            backdropHandler.removeCallbacks(nextBackdrop);
+            backdropHandler.post(nextBackdrop);
+        }
+    }
+
+    private void configureWindow(Window window){
+        if(window!=null)window.setClipToOutline(true);
+        Theme.configureAcrylicWindow(window,activity);
+        if(window!=null&&Build.VERSION.SDK_INT>=31)window.setBackgroundBlurRadius(0);
+    }
+
+    private SurfaceView gameSurface(View view){
+        if(view instanceof SurfaceView&&view.isShown()&&view.getWidth()>0&&view.getHeight()>0)return (SurfaceView)view;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++){
+                SurfaceView found=gameSurface(group.getChildAt(i));
+                if(found!=null)return found;
+            }
+        }
+        return null;
+    }
+
+    private void captureBackdrop(){
+        if(!popup.isShowing()||backdrop.getVisibility()!=View.VISIBLE||copyingBackdrop)return;
+        SurfaceView surface=gameSurface(parent);
+        if(surface==null||shownWidth<1||shownHeight<1){
+            backdropHandler.postDelayed(nextBackdrop,500);
+            return;
+        }
+        int[] origin=new int[2];surface.getLocationOnScreen(origin);
+        Rect area=new Rect(shownX-origin[0],shownY-origin[1],shownX-origin[0]+shownWidth,shownY-origin[1]+shownHeight);
+        if(!area.intersect(0,0,surface.getWidth(),surface.getHeight())){
+            backdropHandler.postDelayed(nextBackdrop,500);
+            return;
+        }
+        Bitmap frame=Bitmap.createBitmap(Math.max(1,shownWidth/4),Math.max(1,shownHeight/4),Bitmap.Config.ARGB_8888);
+        copyingBackdrop=true;
+        try{
+            PixelCopy.request(surface,area,frame,result->{
+                copyingBackdrop=false;
+                if(result==PixelCopy.SUCCESS&&popup.isShowing()&&backdrop.getVisibility()==View.VISIBLE)backdrop.setImageBitmap(frame);
+                else frame.recycle();
+                if(popup.isShowing())backdropHandler.postDelayed(nextBackdrop,250);
+            },backdropHandler);
+        }catch(RuntimeException unavailable){
+            copyingBackdrop=false;frame.recycle();
+            if(popup.isShowing())backdropHandler.postDelayed(nextBackdrop,1000);
+        }
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }
