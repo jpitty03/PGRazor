@@ -5,7 +5,46 @@
 ### New features
 
 - **Autopilot** cycles through Pokémon and PokéStops, Pokémon only, and PokéStops only when you long-press its map button and keep holding, stepping every second without changing Power Spot particle collection. Tapping still starts or stops Autopilot.
+
+## v0.3.30
+
+[Full release notes](docs/releases/v0.3.30.md)
+
+### New features
+
+- **Raid premium catch** (Raids, off by default) gives Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With **Catch berries & overlay** on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. Thanks to @Untangled3761 for [#121](https://github.com/jpitty03/PGRazor/pull/121).
+
+### Improvements & fixes
+
+- **Hide overlay** stays on when you switch apps or lock your phone. Tap with three fingers to show the controls again. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
+- **Settings and World map** reopen where you left off after switching apps, including your scroll position, map pin, zoom and unfinished search.
+- **Send & Open Gifts** and **EZ Dailies** now use **Add an owned sticker** from Friend gifts. The batch shows how many gifts went out with stickers and keeps sending if you run out.
+- **Shiny Sniper** shows each source's search area. With **Min IV** below 100%, LivePokeMap searches up to 5 km around you even when travel is set to **No limit**.
+- When **LivePokeMap** limits local results, the feed and Shiny Sniper try a smaller radius on the next refresh, first 4.9 km and then 3 km if needed. Both show the radius in use.
+- **PTC account import** shows a three-second countdown between accounts.
+- **Tap to walk** waits briefly for a second tap so you can double-tap to teleport without starting a walk. Double taps now use the distance between taps on your screen.
+
+## v0.3.29
+
+[Full release notes](docs/releases/v0.3.29.md)
+
+### New features
+
 - **Shiny Sniper** can walk to each target at your selected speed. Turn on **Walk to each Pokémon** to skip targets you can't reach in time and check each one on arrival. Teleporting remains the default.
+- **Auto-catch Galarian birds** is off by default for Daily Incense walks and EZ Button Dailies. Turn it on to use Auto Throw without Autopilot, with the best available standard ball, an Excellent curveball and a Golden Razz or Razz Berry when available.
+
+### Improvements & fixes
+
+- **PokéStop Tour** runs more smoothly during spins and stamp rallies.
+- **Coordinates & speed** accepts custom speeds up to 100 km/h.
+- **Shiny Sniper** now requires Live map sharing to be on.
+- When no defender qualifies at a gym, Auto Gym and Gym Slotter skip that gym for one minute and keep checking others. Logs show each defender’s Pokédex number and whether it was tagged or chosen by lowest CP.
+- EZ Button Dailies tracks each account’s progress by the local date at your in-game location. **Reset today's record** clears only that account’s checklist in PGRazor. In-game rewards and limits stay the same.
+- Settings backups and log exports now verify the saved file. On Android 10 and newer, the non-root app has separate buttons to save to **Downloads/PGRazor** or choose another location.
+- For manual Galarian bird encounters, walking and account switching pause until you return to the map. The walk resumes if there’s time left.
+- If the catch screen doesn’t appear after PGRazor tries to open a Galarian bird encounter, it checks for the same bird once more.
+- Automations dismiss the Daily Incense summary and the Weekly Challenge progress card so they don’t block encounters on the map.
+- **Skip cutscenes** leaves Pokémon Appraisal open until you dismiss it. Thanks to [@7sarus](https://github.com/7sarus) for [#129](https://github.com/jpitty03/PGRazor/pull/129).
 
 ## v0.3.28
 

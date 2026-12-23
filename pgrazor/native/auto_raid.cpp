@@ -2,6 +2,7 @@
 #include "pulse_perf.h"
 #include "scene_cache.h"
 #include "auto_throw.h"
+#include "incense_guard.h"
 #include "vgp_controller.h"
 extern int pgrazor_hook(void*,void*,void**);
 #include "auto_throw_values.h"
@@ -17,6 +18,7 @@ extern int pgrazor_hook(void*,void*,void**);
 #include "vgp_results.h"
 #include "vgp_marker.h"
 #include "vgp_aux.h"
+#include "smart_catch.h"
 
 #include <atomic>
 #include <algorithm>
@@ -1781,6 +1783,17 @@ void step_quick_flee(){
     void* args[]={&result};
     throw_event("quick-flee","Pokemon fled; encounter closed");
     call_obj(state.get(),"EncounterStateComplete",1,args);
+}
+
+// Called on demand for hand throws and the encounter berry handler. Auto Throw
+// already has a checked owner and uses that directly. No classification survives
+// an exit, a switch of interaction, or a change of automation ownership.
+bool pgr_manual_raid_premium(void* interaction, void* ball, void* state, int item) {
+    if(!boot_ready || owner!=static_cast<uint64_t>(gettid()) || busy || session.active ||
+       !manual_throw.interaction || manual_throw.blocked) return false;
+    struct Guard { Guard(){busy=true;} ~Guard(){busy=false;} } guard;
+    try { return premium_for_hand_throw(interaction,ball,state,item); }
+    catch(...) { return false; }
 }
 
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {

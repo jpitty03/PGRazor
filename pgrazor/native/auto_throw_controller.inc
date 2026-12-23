@@ -4,6 +4,8 @@ struct ManualThrowSession {
     Root interaction,state,pokemon,promise;
     std::string account,last_message;
     int attempts=0,berry_item=0;
+    uint64_t bird_id=0;
+    bool golden_unavailable=false, razz_unavailable=false, premium_berry=false;
     bool blocked=false,uncertain=false,berry_prepared=false;
     int64_t next_ms=0,promise_ms=0;
 };
@@ -44,17 +46,52 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
     PgrRuntimeTransportSample a{},z{};int foreground=0;char raw[96]{};uint32_t n=0;
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
+    int premium=0,berries=0;
+    p.berries_allowed=tr->get_bool(7,&berries)==0 && berries==1;
+    p.premium=tr->get_bool(41,&premium)==0 && premium==1;
     raw[n]=0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=foreground==1;
     return p;
+}
+
+// The existing manual owner check ties the state, Pokemon and account to the
+// current interaction. A missing classification falls back to ordinary settings.
+bool premium_raid_boss(void* state,void* pokemon) {
+    try {
+        return state && pokemon && obj_class_name(pokemon)=="RaidMapPokemon" &&
+               unbox_val<bool>(call_obj(state,"get_IsRaidOrIncidentEncounter")) &&
+               pgr_smart_rare_species(unbox_val<int32_t>(call_obj(pokemon,"get_PokemonId")));
+    } catch(...) { return false; }
+}
+
+// A hand throw may arrive before the first controller tick. Check its live owner
+// without changing the pending Auto Throw session or retaining any scene roots.
+bool premium_for_hand_throw(void* interaction,void* ball,void* state,int item) {
+    if(item<=4 || !manual_throw.interaction || (!ball&&!state) ||
+       (interaction&&interaction!=manual_throw.interaction.get()))return false;
+    const auto permission=throw_permission();
+    if(!permission.coherent||!permission.foreground||!permission.premium)return false;
+    if(item!=item_literal_opt("PremierBall")&&item!=item_literal_opt("BeastBall"))return false;
+    const auto generation=manual_throw_generation;
+    Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+    if(!gui)return false;
+    Root current(call_obj(gui.get(),"bvpy"));
+    if(!current||current.get()!=manual_throw.interaction.get())return false;
+    Root active(call_obj(gui.get(),"bvpx"));
+    if(!active||(state&&state!=active.get())||(manual_throw.state&&manual_throw.state.get()!=active.get()))return false;
+    if(ball&&call_obj(current.get(),"get_Pokeball")!=ball)return false;
+    Root pokemon(call_obj(active.get(),"get_MapPokemon"));
+    return pokemon && unity_obj_alive(pokemon.get()) &&
+           (!manual_throw.pokemon||manual_throw.pokemon.get()==pokemon.get()) &&
+           premium_raid_boss(active.get(),pokemon.get()) && generation==manual_throw_generation;
 }
 
 bool manual_throw_owner() {
@@ -101,6 +138,7 @@ void poll_manual_throw(uint64_t tid,int64_t now) {
     if(manual_throw.berry_item){
         require(obj_class_name(response.get())=="UseItemEncounterOutProto","Unexpected berry response");
         const int status=read_field_val<int32_t>(response.get(),find_field_by_name_checked(obj_klass(response.get()),"Status"));
+        const int requested=manual_throw.berry_item;
         manual_throw.berry_item=0;
         throw_event("berry-result","Berry response",status);
         require(status==g_berry_success||status==g_berry_active_exists||status==g_berry_no_stock,"Berry refused; check encounter");
@@ -111,7 +149,15 @@ void poll_manual_throw(uint64_t tid,int64_t now) {
             Root probability(read_field_val<void*>(response.get(),find_field_by_name_checked(obj_klass(response.get()),"CaptureProbability","Holoholo.Rpc.CaptureProbabilityProto")));
             if(probability){void* args2[]={probability.get()};call_obj(manual_throw.interaction.get(),"set_CaptureProbability",1,args2);}
         }
-        manual_throw.berry_prepared=true;manual_throw.next_ms=now+500;return;
+        // Keep a rejected stack out of later breakout attempts even if the bag is stale.
+        const bool depleted=status==g_berry_no_stock;
+        const bool fallback=depleted && requested==PGR_SMART_BERRY_GOLDEN_RAZZ &&
+                            (manual_throw.bird_id||manual_throw.premium_berry);
+        if(fallback)manual_throw.golden_unavailable=true;
+        if(depleted && manual_throw.premium_berry && requested==PGR_SMART_BERRY_RAZZ)
+            manual_throw.razz_unavailable=true;
+        manual_throw.premium_berry=false;
+        manual_throw.berry_prepared=!fallback;manual_throw.next_ms=now+500;return;
     }
     throw_event("catch-result","Confirmed capture response",result);
     if(result==1)live_catch_record(response.get(),manual_throw.pokemon.get(),"encounter");
@@ -120,7 +166,10 @@ void poll_manual_throw(uint64_t tid,int64_t now) {
     // and the protections still decide). An Auto Rocket session set to keep every catch keeps them.
     const bool rocket_keeps=pgr_auto_rocket_keeps_catches&&pgr_auto_rocket_keeps_catches();
     if(result==1&&!rocket_transfer_response&&!rocket_keeps)queue_caught_transfer(response.get(),now);
-    if(result==1||result==3){finish_manual_throw(result==1);return;}
+    if(result==1||result==3){
+        if(manual_throw.bird_id)pgr_incense_throw_finished(tid,manual_throw.bird_id);
+        finish_manual_throw(result==1);return;
+    }
     require(result==2||result==4,"Unknown catch result; no automatic retry");
     if(unbox_val<bool>(call_obj(manual_throw.state.get(),"get_IsRaidOrIncidentEncounter")) &&
        unbox_val<int32_t>(call_obj(manual_throw.state.get(),"get_RaidBallCount"))<=0){finish_manual_throw(false);return;}
@@ -148,7 +197,8 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
         return;
     }
     if(!manual_throw.interaction||manual_throw.blocked)return;
-    if(!permission.config.autothrow&&!manual_throw.promise)return;
+    const uint64_t bird=pgr_incense_throw_id(tid);
+    if(!permission.config.autothrow&&!bird&&!manual_throw.promise)return;
     const int64_t now=clock_ms();if(now<manual_throw.next_ms)return;
     manual_throw.next_ms=now+250;
     if(!manual_throw_owner()){
@@ -157,6 +207,15 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
         return;
     }
     if(manual_throw.promise){poll_manual_throw(tid,now);return;}
+    // The observer checks the Galarian form before opening. Authorize only that
+    // encounter, including retries. Never fall through to a different target.
+    if(bird||manual_throw.bird_id){
+        if(!bird||(manual_throw.bird_id&&manual_throw.bird_id!=bird))return;
+        const auto type=obj_class_name(manual_throw.pokemon.get());
+        if(type!="IncenseMapPokemon"&&type!="WildMapPokemon")return;
+        if(unbox_val<uint64_t>(call_obj(manual_throw.pokemon.get(),"get_EncounterId"))!=bird)return;
+        manual_throw.bird_id=bird;
+    }
     // A reward Pokemon collected from a menu (Go Pass, research) is thrown by hand. Ending that
     // encounter directly, as finish_manual_throw does, skips the game's own ending; with another
     // reward still waiting, the screen it returned to stopped responding (MuMu, 2026-11-13).
@@ -180,27 +239,53 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     if(item<=0){throw_wait("Waiting for selected ball");return;}
     if(!supplied&&item!=1&&item!=2&&item!=3&&item!=safari){throw_wait("Selected ball is not supported for automatic throwing (Master Ball excluded)");return;}
     Root bag=resolve_di_service("Niantic.Holoholo","IItemBag");require(bool(bag),"Inventory unavailable");
-    void* item_args[]={&item};
-    const int stock=supplied?unbox_val<int32_t>(call_obj(manual_throw.state.get(),"get_RaidBallCount")):
-        unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,item_args));
+    auto count=[&](int id){void* args[]={&id};return unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,args));};
+    if(bird){
+        if(supplied)return;
+        for(item=3;item>0&&count(item)<=0;--item){}
+        if(!item){throw_wait("No standard balls remain for the bird");return;}
+    }
+    const int stock=supplied?unbox_val<int32_t>(call_obj(manual_throw.state.get(),"get_RaidBallCount")):count(item);
     if(stock<=0){throw_wait("No selected balls remain");return;}
-    if(permission.config.berry&&!manual_throw.berry_prepared&&
+    const auto owner_generation=manual_throw_generation;
+    const bool premium=permission.premium && supplied && !bird &&
+        premium_raid_boss(manual_throw.state.get(),manual_throw.pokemon.get());
+    if(owner_generation!=manual_throw_generation)return;
+    // Premium raids and incense birds use Golden Razz, then Razz, independently
+    // of the regular priority. Only the bird automation has its own berry permission.
+    if((bird||(permission.berries_allowed&&(premium||permission.config.berry)))&&!manual_throw.berry_prepared&&
        !unbox_val<int32_t>(call_obj(manual_throw.interaction.get(),"get_ActiveBerry"))){
-        if(!unbox_val<bool>(call_obj(manual_throw.interaction.get(),"get_CanUseBerry"))){throw_wait("Waiting for berry controls");return;}
-        int berry=permission.config.berry;void* count_args[]={&berry};
-        if(unbox_val<int32_t>(call_obj(bag.get(),"GetItemCount",1,count_args))>0){
+        int berry=0;
+        if(bird||premium){
+            if(!manual_throw.golden_unavailable&&count(PGR_SMART_BERRY_GOLDEN_RAZZ)>0)
+                berry=PGR_SMART_BERRY_GOLDEN_RAZZ;
+            else if(!manual_throw.razz_unavailable&&count(PGR_SMART_BERRY_RAZZ)>0)
+                berry=PGR_SMART_BERRY_RAZZ;
+        }else if(count(permission.config.berry)>0){
+            berry=permission.config.berry;
+        }
+        if(berry){
+            if(!unbox_val<bool>(call_obj(manual_throw.interaction.get(),"get_CanUseBerry"))){throw_wait("Waiting for berry controls");return;}
             real_ensure_berry_ready();
             void* use=require_map_method(obj_klass(bag.get()),"UseItemForEncounter",2,
                 "Niantic.Promises.IPromise<Holoholo.Rpc.UseItemEncounterOutProto>","Holoholo.Rpc.Item","Niantic.Holoholo.Map.IItemEncounterContext");
+            manual_throw.premium_berry=premium;
             manual_throw.berry_item=berry;manual_throw.uncertain=true;manual_throw.promise_ms=now;
             void* args[]={&berry,manual_throw.pokemon.get()};manual_throw.promise=Root(invoke_method(use,bag.get(),args));
             require(bool(manual_throw.promise),"Berry request returned no promise; not retried");
-            throw_event("berry","Applying selected berry",berry);return;
+            const char* message=premium ? (berry==PGR_SMART_BERRY_GOLDEN_RAZZ?"Applying raid Golden Razz":"Applying raid Razz")
+                                        : "Applying selected berry";
+            throw_event("berry",message,berry);return;
         }
     }
     PgrThrowValue value{};
-    const auto* throws=static_cast<const PgrThrowApi*>(pgrazor_throws_api(1));
-    require(pgr_manual_throw_value(throws,ball.get(),item,value),"Throw settings unavailable; no throw sent");
+    if(bird)value=pgr_excellent_curve(item);
+    else{
+        const auto* throws=static_cast<const PgrThrowApi*>(pgrazor_throws_api(1));
+        require(pgr_manual_throw_value(throws,ball.get(),item,value),"Throw settings unavailable; no throw sent");
+        // Apply the grade to this throw alone, preserving the player's curve preference.
+        if(premium){value.radius=0.1f;value.bullseye=1;}
+    }
     manual_throw.uncertain=true;manual_throw.promise_ms=now;++manual_throw.attempts;
     const uint64_t generation=manual_throw_generation;
     Root promise=submit_auto_throw(manual_throw.state,manual_throw.pokemon,value);

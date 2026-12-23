@@ -97,7 +97,7 @@ final class SettingsPanel {
     private boolean joystickRadiusDragging;
     private BerryPriorityPicker berryPicker;
     private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
-    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
+    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch, raidPremiumSwitch;
     private Button healWhen, healThreshold, healItems;
     private final CheckBox[] vgpChoices=new CheckBox[4];
     private CheckBox vgpStatusToggle, vgpCooldownStop;
@@ -903,6 +903,9 @@ final class SettingsPanel {
         battleChoice(raidC,0,"Auto quick attack");
         battleChoice(raidC,1,"Auto charged attack");
         battleChoice(raidC,7,"Auto dodge");
+        raidPremiumSwitch = switchRow(raidC, "Raid premium catch"); raidPremiumSwitch.setChecked(Control.raidPremiumCatch());
+        raidPremiumSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.raidPremiumCatch())return; Control.setRaidPremiumCatch(checked); });
+        caption(raidC, "Get Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.");
         travel(raidC, "Auto-Raid", () -> AutoRaidDialog.show(activity));
 
         LinearLayout maxC = group(battleC, "Dynamax");
@@ -994,6 +997,7 @@ final class SettingsPanel {
         LinearLayout giftC = group(page, "Friend gifts"); summaryGated.add((View)giftC.getParent());
         String[] giftLabels={"Auto open gifts","Auto send gifts","Add an owned sticker"};
         for(int i=0;i<3;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(giftLabels[i]);box.setChecked((Control.giftOptions()&bit)!=0);giftChoices[i]=box;giftC.addView(box);box.setOnClickListener(v->Control.setGiftOptions(box.isChecked()?Control.giftOptions()|bit:Control.giftOptions()&~bit));}
+        caption(giftC, "The sticker setting also applies to Send & Open Gifts and EZ Dailies. If you run out, gifts go out without stickers.");
         pinPostcardsChoice = new CheckBox(activity);
         pinPostcardsChoice.setText("Pin postcards for Vivillon medal");
         pinPostcardsChoice.setChecked(GiftBatchSettings.pinPostcardsDefault());
@@ -1170,7 +1174,7 @@ final class SettingsPanel {
         summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(2,active("Auto-transfer",Control.autoTransferEnabled(),"Evolve first",Control.autoTransferEnabled()&&Control.evolveTransferEnabled(),"IVs shown",Control.ivCatchMode()!=0||Control.ivOwnedMode()!=0||Control.storageIvMode()!=0));
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
-        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting()));
+        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
         summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
@@ -1181,8 +1185,30 @@ final class SettingsPanel {
     /** The root panel view; Pad owns attachment to the window and insets wiring. */
     View view(){return panel;}
     boolean isVisible(){return panel.getVisibility()==View.VISIBLE;}
-    /** Bring the full-screen panel up; Pad applies current insets immediately after. */
-    void show(){homeScroll=0;open(-1);panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
+    void show(){show(null);}
+    /** The page and the home list have independent scroll positions. */
+    static final class Page {
+        final int index,homeY,y;
+        final SearchDraft query;
+        Page(SettingsPanel settings){
+            index=settings.current;
+            homeY=settings.homeScroll;
+            y=settings.bodyScroll.getScrollY();
+            query=index<0 ? new SearchDraft(settings.searchField) : null;
+        }
+    }
+    Page savePage(){return isVisible()?new Page(this):null;}
+    void show(Page page){
+        homeScroll=0;
+        open(page==null || page.index>=pages.size() ? -1 : page.index);
+        panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();
+        if(page!=null){
+            homeScroll=page.homeY;
+            if(page.query!=null)page.query.restore(searchField);
+            // open() posts its default scroll first. Restore after the selected page is laid out.
+            bodyScroll.post(()->{if(isVisible() && current==page.index)bodyScroll.scrollTo(0,page.y);});
+        }
+    }
     /**
      * Applies the bar glyphs now and once more after layout. Unity re-applies its own window
      * appearance while it is starting up, so a single call during show() can be undone before the
@@ -1495,7 +1521,7 @@ final class SettingsPanel {
         SettingsUi.enabled(evolveTransferMode,evolveOn);
         SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
         SettingsUi.enabled(incubatorPriority,Control.autoIncubate()&&Control.incubatorAvailable());
-        SettingsUi.enabled(giftChoices[2],(Control.giftOptions()&2)!=0);
+        SettingsUi.enabled(giftChoices[2],!GiftBatchSettings.running());
         if (pinPostcardsChoice != null) SettingsUi.enabled(pinPostcardsChoice, !GiftBatchSettings.running());
         SettingsUi.enabled((View)joystickSwitch.getParent(),Control.desiredEnabled());
         if(joystickRadiusRow!=null)SettingsUi.enabled(joystickRadiusRow,Control.desiredEnabled()&&Control.joystickVisible());
@@ -1585,6 +1611,7 @@ final class SettingsPanel {
     private void refreshBattles() {
         for(int i=0;i<10;i++)battleChoices[i].setChecked((Control.battleOptionsSetting()&(1<<i))!=0);status(battleStatus,Control.battleStatus());
         gymRepeatSwitch.setChecked(Control.gymRepeatSetting());
+        raidPremiumSwitch.setChecked(Control.raidPremiumCatch());
     }
 
     private void refreshRocket() {

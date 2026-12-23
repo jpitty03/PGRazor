@@ -5,7 +5,72 @@ public final class ShundoPacingTest {
         if (!condition) throw new AssertionError(what);
     }
 
+    private static void coverage() {
+        for (int iv : new int[]{0, 80, 90, 100}) {
+            for (int limit : new int[]{0, 1, 25, 500}) {
+                check(!ShundoPacing.regionsEnabled(false, iv, limit), "disabled source never enables regions");
+                check(ShundoPacing.regionsEnabled(true, iv, limit) == (iv == 100 && limit == 0),
+                        "only unrestricted perfect searches use regions");
+                String live = ShundoPacing.liveCoverage(iv, limit, "na");
+                if (iv < 100) check(live.equals("up to 5 km around you"), "local coverage follows player");
+                else if (limit > 0) check(live.equals(limit + " km from start"), "distance replaces region");
+                else check(live.equals("North America"), "saved region returns");
+            }
+        }
+        check(ShundoPacing.liveCoverage(100, 0, "world").equals("Whole world"), "world coverage");
+        check(ShundoPacing.liveCoverage(100, 0, "na,eu").equals("2 regions"), "multiple regions");
+        check(ShundoPacing.feedCoverage(0).equals("worldwide reports"), "shared reports have no local cap");
+        check(ShundoPacing.feedCoverage(5).equals("5 km from start"), "feed respects travel limit");
+        check(ShundoPacing.pogoRadius(0, false) == 1000 && ShundoPacing.pogoCoverage(0, false, false).equals("1000 km around you"),
+                "all species search stays centered on player");
+        check(Double.isInfinite(ShundoPacing.pogoRadius(0, true)) && ShundoPacing.pogoCoverage(0, true, true).equals("worldwide"),
+                "selected species search is worldwide");
+        check(ShundoPacing.pogoCoverage(0, true, false).equals("species unavailable"), "unsuitable selection");
+        for (boolean selected : new boolean[]{true, false})
+            check(ShundoPacing.pogoRadius(25, selected) == 25 && ShundoPacing.pogoCoverage(25, selected, true).equals("25 km from start"),
+                    "limited searches are centered on the start");
+    }
+
+    private static void sharing() {
+        check(!SniperSharing.ready(false, true, false), "disabled");
+        check(!SniperSharing.ready(true, false, false), "notice required");
+        check(!SniperSharing.ready(true, true, true), "server pause");
+        check(SniperSharing.ready(true, true, false), "ready");
+        check(SniperSharing.sniperRoute("/v1/sniper/feed") && SniperSharing.sniperRoute("/v1/sniper/encounters"),
+                "both sniper sources");
+        check(!SniperSharing.sniperRoute("/v1/friends/batch") && !SniperSharing.sniperRoute("/v1/sniper/me"),
+                "unrelated 409s have their own policy");
+        check(SniperSharing.retryAfter("3600") == 3_600_000L && SniperSharing.retryAfter("-5") == 0
+                && SniperSharing.retryAfter("bad") == 0 && SniperSharing.retryAfter(null) == 0, "retry header");
+
+        SniperSharing run = new SniperSharing();
+        check(!run.allowed() && run.action(1, 0) == SniperSharing.Action.CHECK, "verify before picking targets");
+        run.accepted();
+        check(run.allowed() && run.action(2, 0) == SniperSharing.Action.CONTINUE, "verified");
+        run.defer(1000, 0, true);
+        check(!run.allowed() && run.action(30_999, 0) == SniperSharing.Action.WAIT, "no cached or alternate targets");
+        check(run.action(31_000, 0) == SniperSharing.Action.CHECK, "retry after 30s");
+        run.defer(31_000, 0, false);
+        check(!run.allowed() && run.waitingForShare(), "offline does not clear refusal");
+        run.defer(61_000, 0, true);
+        check(run.action(181_000, 0) == SniperSharing.Action.STOP, "repeated misses cannot restart grace");
+        run = new SniperSharing();
+        run.defer(1000, 30_000, true);
+        check(run.action(31_000, 601_000) == SniperSharing.Action.WAIT, "wait for Discord link backoff");
+        check(run.action(600_999, 601_000) == SniperSharing.Action.WAIT, "no early poll");
+        check(run.action(601_000, 0) == SniperSharing.Action.CHECK, "registration retry");
+        run.accepted();
+        check(run.allowed() && !run.waitingForShare(), "recovers automatically");
+        run.defer(700_000, 60_000, true);
+        check(run.action(759_999, 0) == SniperSharing.Action.WAIT, "honor server delay");
+        check(run.action(760_000, 4_300_000) == SniperSharing.Action.STOP, "do not poll across an hour limit");
+        check(run.stopReason(760_000, 4_300_000).contains("59 min"), "show remaining server throttle");
+        check(!new SniperSharing().allowed(), "restart needs fresh verification");
+    }
+
     public static void main(String[] args) {
+        coverage();
+        sharing();
         walking();
         check(ShundoPacing.waitReason(true,true,true,true,true).isEmpty(), "healthy search is unchanged");
         check(ShundoPacing.waitReason(true,true,true,false,false).contains("game account"), "location working during account handoff must not permit teleport");
@@ -56,6 +121,7 @@ public final class ShundoPacingTest {
         check(ShundoPacing.liveDelay(30, 15_000, -5.0) == 24_000, "out-of-range low jitter is clamped");
         check(ShundoPacing.liveDelay(30, 15_000, 5.0) == 36_000, "out-of-range high jitter is clamped");
         check(ShundoPacing.liveDelay(30, 45_000, 0.5) == 45_000, "server refresh floor is respected");
+        check(ShundoPacing.liveDelay(30, 45_000, 0) == 45_000, "negative jitter cannot undercut the server refresh floor");
         check(ShundoPacing.liveDelay(30, -10_000, 0.5) == 30_000, "negative server refresh is ignored");
         check(ShundoPacing.liveDelay(30, 15_000, Double.NaN) == 30_000, "non-finite jitter falls back to neutral");
         check(ShundoPacing.rescheduleLive(0, 600, 0.5) == 0, "unpolled session stays ready immediately");

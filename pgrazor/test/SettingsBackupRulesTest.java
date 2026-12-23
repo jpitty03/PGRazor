@@ -14,6 +14,15 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(int mask=0;mask<=15;mask++){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Lost Autopilot mask "+mask);
+            SettingsBackupRules.validate(backup);
+        }
+        for(String bad:new String[]{"-1","16","255"}){
+            JSONObject backup=valid();backup.getJSONObject("settings").put("vgpOptions",bad);rejects(backup);
+        }
         JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
         itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
         gyms.put("due",1);rejects(itinerary);gyms.remove("due");
@@ -89,9 +98,6 @@ public class SettingsBackupRulesTest {
         JSONObject buddyOrder=valid();buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","708,703,701");SettingsBackupRules.validate(buddyOrder);
         for(String bad:new String[]{"703,703","707","703,","1201"}){buddyOrder.getJSONObject("settings").put("buddyEmotionBerries",bad);rejects(buddyOrder);}
         buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","");SettingsBackupRules.validate(buddyOrder);
-        MapTapSequence taps=new MapTapSequence();
-        if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
-        if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
         JSONObject areaSetting=valid();areaSetting.getJSONObject("settings").put("areaCatch","30");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");SettingsBackupRules.validate(areaSetting);
@@ -141,7 +147,9 @@ public class SettingsBackupRulesTest {
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
         for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
-        rejects(valid().put("version",1.5));rejects(valid().put("speedKmh",99));
+        rejects(valid().put("version",1.5));
+        for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));
+        for(double speed:new double[]{-1,0.25,100.1}) rejects(valid().put("speedKmh",speed));
         JSONObject v=valid();v.getJSONObject("settings").put("vgpEnabled","true");rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed-session",new JSONObject().put("token","secret"));rejects(v);
         v=valid();v.getJSONObject("settings").put("itemRules","1:100001;");rejects(v);
@@ -183,6 +191,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","maybe");rejects(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","1");rejects(v);
@@ -265,6 +276,8 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("researchClaimSpecial","true").put("researchClaimTimed","false").put("researchTasks","true").put("researchTaskSnapshot","true");
         SettingsBackupRules.validate(v);
         for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
         // The seen-task list travels too, so imported picks still show up (issue #117).

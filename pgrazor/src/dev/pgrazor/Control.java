@@ -214,6 +214,9 @@ public final class Control {
     private static volatile boolean giftsReady;
     private static volatile String giftStatus="Waiting for gift support";
     public static int giftOptions(){return giftOptions;}
+    // The same preference applies to the friend screen, Send & Open Gifts and EZ Dailies.
+    public static boolean giftStickers(){return (giftOptions&4)!=0;}
+    public static void setGiftStickers(boolean enabled){setGiftOptions(enabled?giftOptions|4:giftOptions&~4);}
     public static void setGiftOptions(int value){if(value<0||value>7)return;giftOptions=value;saveSettings();}
     public static void setGiftsReady(boolean ready,String status){giftsReady=ready;giftStatus=status;}
     public static void setGiftStatus(String status){giftStatus=status;}
@@ -368,6 +371,10 @@ public final class Control {
     private static volatile String cooldownEncounter="";
     public static boolean cooldownOverlay(){return cooldownOverlay;}
     public static void setCooldownOverlay(boolean value){cooldownOverlay=value;saveSettings();}
+    /** Allow encounter Auto Throw for verified Galarian birds during a Daily Incense walk. */
+    private static volatile boolean incenseBirdAuto;
+    public static boolean incenseBirdAuto(){return incenseBirdAuto;}
+    public static void setIncenseBirdAuto(boolean value){incenseBirdAuto=value;saveSettings();event("incense-bird-auto",value?"ON":"OFF");}
     // Skip the teleport cooldown confirmation: teleports start right away (a toast shows the cooldown).
     private static volatile boolean skipTeleportConfirm;
     public static boolean skipTeleportConfirm(){return skipTeleportConfirm;}
@@ -409,7 +416,7 @@ public final class Control {
     public static void setAutoBerry(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=id==0?"":String.valueOf(id);saveSettings();}
     public static void selectBerryPriority(int id){if(id!=0&&!BerryPriority.validId(id))return;berryPriority=BerryPriority.select(berryPriority,id);saveSettings();}
     public static void setBerryReady(boolean ready){berryReady=ready;}
-    public static boolean berriesAllowed(){return berryReady&&itemAccessAllowed();}
+    public static boolean berriesAllowed(){return encounterBerryEnabled&&berryReady&&itemAccessAllowed();}
     /** Item counts parsed from one catalog string; replaced whole when the catalog changes. */
     private static final class CatalogCounts {final String catalog;final java.util.Map<Integer,Integer> counts=new java.util.HashMap<>();
         CatalogCounts(String catalog){this.catalog=catalog;
@@ -435,6 +442,13 @@ public final class Control {
     /** The user's own switch. */
     public static boolean gymRepeatSetting(){return gymRepeatEnabled;}
     public static void setGymRepeatEnabled(boolean enabled){gymRepeatEnabled=enabled;saveSettings();event("gym-repeat",enabled?"ON":"OFF");}
+    // Raid premium catch: legendary, mythical and Ultra Beast raid bosses get an Excellent
+    // throw. When berry use is enabled, they also get a Golden Razz Berry; otherwise the
+    // existing berry permission gate is respected and no berry is used.
+    // Defaults off.
+    private static volatile boolean raidPremiumCatch;
+    public static boolean raidPremiumCatch(){return raidPremiumCatch;}
+    public static void setRaidPremiumCatch(boolean enabled){raidPremiumCatch=enabled;saveSettings();event("raid-premium-catch",enabled?"ON":"OFF");}
     private static volatile int rocketOptions;
     private static volatile boolean rocketReady;
     private static volatile String rocketStatus="Waiting for battle support";
@@ -825,7 +839,8 @@ public final class Control {
         // A PokéStop Tour's reward Pokémon is caught where the Tour teleported to: its Auto throw does not wait for the cooldown.
         long cooldownMs=StampRally.catchesRewards()?0:Math.max(0,Cooldown.remaining());
         // Keep global Auto Throw from taking over during a multi-account raid or manual review.
-        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID);
+        boolean manualThrow = autoThrow && !StampRally.runsFromRewards() && !MultiAccount.running(MultiAccount.Kind.RAID)
+            && !OneShotAutomation.birdPausesWalk();
         return "C9|"+(catchChanceShown&&!overlaysHidden?1:0)+"|"+(autoBall?1:0)+"|"+autoBallTarget+"|"+autoBerry()+"|"+(safari?1:0)+"|"+(manualThrow||PtcImport.settingUp()||AutoRocket.running()||AutoMax.running()||StampRally.catchesRewards()?1:0)+"|"+cooldownMs+"|"+(autoThrowOnMap?1:0)+"|"+(catchPreview&&!overlaysHidden?1:0)+"|"+(blockNonShiny?1:0)+"|"+areaCatch+"|"+(radiusSpin?RADIUS_SPIN_M:0)+"|"+(showRewards?1:0);
     }
     // PvP keep for auto-transfer, per league (0 Great, 1 Ultra, 2 Master): a catch is kept when its
@@ -985,6 +1000,12 @@ public final class Control {
     public static void setMapTapMode(int mode) { mapTapEpoch++; mapTapMode=mode>=0 && mode<=3 ? mode : 0; saveSettings(); event("map-tap-mode",""+mapTapMode); }
     public static boolean mapTapAllowed() { return desiredEnabled && mapTapMode!=0 && mapTapReady() && hostLive(); }
     public static void applyMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt) {
+        dispatchMapTap(latitude,longitude,mode,epoch,sampledAt,0);
+    }
+    public static void applyMapScreenTap(double latitude,double longitude,int epoch,long sampledAt,int screenXY) {
+        dispatchMapTap(latitude,longitude,3,epoch,sampledAt,screenXY);
+    }
+    private static void dispatchMapTap(double latitude,double longitude,int mode,int epoch,double sampledAt,int screenXY) {
         double age=SystemClock.elapsedRealtime()-sampledAt;
         if(!Double.isFinite(age)||age<0||age>750)return;
         if(!Double.isFinite(latitude)||!Double.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return;
@@ -996,11 +1017,28 @@ public final class Control {
                 if(pad!=null)pad.confirmStopRoute();
                 return; // the accidental tap never becomes a walk or teleport
             }
-            boolean wantsTeleport=mode==2 || (mode==3 && mapTapSequence.doubleTap(latitude,longitude,sampledAt,epoch,android.view.ViewConfiguration.getDoubleTapTimeout()));
-            if(wantsTeleport){if(pad!=null)pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
-            if(mode==1||mode==3)walkTo(latitude,longitude);else return;
-            event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
+            if(mode==1){walkFromTap(latitude,longitude,mode);return;}
+            if(pad==null)return;
+            if(mode==2){pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
+            if(mode!=3||automationPlanning()||gameRoutesRunning()||catchScreenVisible())return;
+            int timeout=android.view.ViewConfiguration.getDoubleTapTimeout();
+            int slop=android.view.ViewConfiguration.get(pad.activity).getScaledDoubleTapSlop();
+            MapTapSequence.Tap tap=new MapTapSequence.Tap(screenXY,(long)sampledAt,epoch,engine.routeGeneration());
+            MapTapSequence.Result result=mapTapSequence.offer(tap,timeout,slop);
+            if(result==MapTapSequence.Result.IGNORE)return;
+            if(result==MapTapSequence.Result.TELEPORT){pad.confirmMapTeleport(latitude,longitude,mode,epoch);return;}
+            // Let the second tap cancel this walk before it can move the camera.
+            main.postDelayed(() -> {
+                if(!mapTapSequence.consume(tap)||!mapTapAllowed()||mode!=mapTapMode||epoch!=mapTapEpoch||
+                        engine.routeGeneration()!=tap.motion||engine.activeRouteToken()!=0||automationPlanning()||
+                        gameRoutesRunning()||catchScreenVisible()||SystemClock.elapsedRealtime()-received>750)return;
+                walkFromTap(latitude,longitude,mode);
+            },timeout);
         });
+    }
+    private static void walkFromTap(double latitude,double longitude,int mode) {
+        walkTo(latitude,longitude);
+        event("map-tap-applied",String.format(Locale.US,"mode=%d lat=%.7f lon=%.7f",mode,latitude,longitude));
     }
     public static boolean throwReady() { return quickBallReady() && throwReady; }
     public static void setThrowReady(boolean ready) { throwReady=ready; }
@@ -1220,14 +1258,32 @@ public final class Control {
         loadSettings(app);
         Cooldown.init(app);
         app.registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
-            public void onActivityResumed(Activity activity) { GoogleBrowserAuth.onHostResumed(activity); attach(activity); }
+            // Keep only navigation data, scoped to the same live activity. The old views and
+            // their background workers still shut down on pause.
+            private final java.util.WeakHashMap<Activity,Pad.Screen> screens=new java.util.WeakHashMap<>();
+            public void onActivityResumed(Activity activity) {
+                GoogleBrowserAuth.onHostResumed(activity);
+                attach(activity);
+                Pad.Screen screen=screens.remove(activity);
+                if(screen!=null && pad!=null && pad.activity==activity) {
+                    try { pad.restoreScreen(screen); }
+                    catch(RuntimeException e) { event("screen-restore-error",e.getClass().getSimpleName()); }
+                }
+            }
             public void onActivityPaused(Activity activity) {
                 GoogleBrowserAuth.onHostPaused(activity);
                 // The mini window pauses the game's activity but keeps it on screen and running: PGRazor stays on.
                 if (PipMode.keeps(activity)) return;
-                if (pad != null && pad.activity == activity) { pad.close(); pad = null; }
+                if (pad != null && pad.activity == activity) {
+                    try {
+                        Pad.Screen screen=pad.saveScreen();
+                        if(screen!=null) screens.put(activity,screen);
+                    } catch(RuntimeException e) { event("screen-save-error",e.getClass().getSimpleName()); }
+                    pad.close(); pad = null;
+                }
             }
             public void onActivityDestroyed(Activity activity) {
+                screens.remove(activity);
                 if (pad != null && pad.activity == activity) { pad.close(); pad = null; }
             }
             public void onActivityCreated(Activity a, Bundle b) {}
@@ -1456,7 +1512,7 @@ public final class Control {
         engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
-        engine.step(seconds);
+        if(!OneShotAutomation.birdPausesWalk())engine.step(seconds);
     }
     public static boolean joystickVisible(){return joystickVisible;}
     /** Preserve the preference across menus; transient map frames must not reveal the overlay. */
@@ -1465,6 +1521,11 @@ public final class Control {
     // screen never shows them, although location, items and the map camera all report ready.
     private static volatile boolean mapShownOnce,mapShownUnknown;
     static boolean mapShown(){return mapShownOnce||mapShownUnknown;}
+    // The camera can still see the world behind a full-screen recap. Require fresh menu evidence
+    // as well, independently of whether the player chose to display the joystick.
+    static boolean incenseMapReady(){
+        return mapShownUnknown?vgpMapVisible():joystickMapState.visible(SystemClock.elapsedRealtime());
+    }
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
     }
@@ -1497,6 +1558,7 @@ public final class Control {
             quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
+            incenseBirdAuto=false; // A profile with no settings file starts with manual throws.
             SmartCatchSettings.read(new Properties());
             GymAutomationSettings.read(new Properties());
             AutoRaid.read(new Properties());
@@ -1536,6 +1598,7 @@ public final class Control {
                 idleWalking=Boolean.parseBoolean(p.getProperty("idleWalking","false"));engine.setIdleWalking(idleWalking);
                 cooldownOverlay=Boolean.parseBoolean(p.getProperty("cooldownOverlay","false"));
                 skipTeleportConfirm=Boolean.parseBoolean(p.getProperty("skipTeleportConfirm","false"));
+                incenseBirdAuto=Boolean.parseBoolean(p.getProperty("incenseBirdAuto","false"));
                 localTimeOverlay=Boolean.parseBoolean(p.getProperty("localTimeOverlay","false"));
                 encounterCounter=Boolean.parseBoolean(p.getProperty("encounterCounter","true"));encounterOverlay=Boolean.parseBoolean(p.getProperty("encounterOverlay","false"));
                 quickSummaryEnabled=Boolean.parseBoolean(p.getProperty("autoDismiss","false"));
@@ -1563,6 +1626,7 @@ public final class Control {
                 try{battleOptions=Integer.parseInt(p.getProperty("battleOptions","0"));}catch(NumberFormatException ignored){battleOptions=0;}
                 if(battleOptions<0||battleOptions>1023)battleOptions=0;
                 gymRepeatEnabled=Boolean.parseBoolean(p.getProperty("gymRepeatEnabled","false"));
+                raidPremiumCatch=Boolean.parseBoolean(p.getProperty("raidPremiumCatch","false"));
                 try{rocketOptions=Integer.parseInt(p.getProperty("rocketOptions","0"));}catch(NumberFormatException ignored){rocketOptions=0;}
                 if(rocketOptions<0||rocketOptions>7)rocketOptions=0;
                 itemTransferEnabled=Boolean.parseBoolean(p.getProperty("itemTransfer","false"));
@@ -1733,10 +1797,11 @@ public final class Control {
         p.setProperty("buddyBerry",String.valueOf(buddyBerry));
         p.setProperty("autoIncubate",String.valueOf(autoIncubate));
         p.setProperty("incubateLongest",String.valueOf(incubateLongest));
-        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
+        p.setProperty("cooldownOverlay",String.valueOf(cooldownOverlay));p.setProperty("skipTeleportConfirm",String.valueOf(skipTeleportConfirm));p.setProperty("incenseBirdAuto",String.valueOf(incenseBirdAuto));p.setProperty("localTimeOverlay",String.valueOf(localTimeOverlay));p.setProperty("encounterCounter",String.valueOf(encounterCounter));p.setProperty("encounterOverlay",String.valueOf(encounterOverlay));p.setProperty("berryPriority",berryPriority);
         p.setProperty("encounterBerry",String.valueOf(encounterBerryEnabled));
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
+        p.setProperty("raidPremiumCatch",String.valueOf(raidPremiumCatch));
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
@@ -1860,6 +1925,8 @@ public final class Control {
         if("area-ring".equals(kind)){AreaRing.show(detail);return;}  // not logged: one ring per Area catch tap
         if("area-sound".equals(kind)){AreaRing.scooped(detail);return;}  // not logged: the "area" catch event says it
         if("joystick-visibility".equals(kind)&&detail!=null&&detail.startsWith("unsupported"))mapShownUnknown=true;  // can't tell: don't wait on it
+        if(("joystick-visibility".equals(kind)||"cutscene-skip".equals(kind))&&detail!=null&&detail.contains("GlobalErrorController"))
+            OneShotAutomation.birdGameError();
         if("joystick-menu".equals(kind)){
             long sampled=0;boolean clear=false;
             try{

@@ -366,6 +366,7 @@ export const featureGuides = [
     summary: 'Send available gifts to eligible friends, then open received gifts in one manually started pass.',
     where: 'Settings > Automation > One-shot tasks > Send & Open Gifts, Settings > Buddy, Eggs & Friends > Friend gifts > Send & Open Gifts, or Quick Menu > Automation.',
     steps: [
+      'Turn on Add an owned sticker to attach one to each gift while supplies last. Friend gifts and EZ Dailies share this setting. The batch shows how many gifts were sent with stickers.',
       'Choose whether to open even when your item bag is full. This option is on by default, uses the game’s full-bag reward preference, and may provide fewer rewards.',
       'Press Start. The pass sends your available gifts to eligible friends, then opens the gifts you have received, handling each friend once. Watch the confirmed Sent and Opened counts, skipped actions, and current status.',
       'Press Stop to cancel remaining work. An already submitted request may finish once.',
@@ -490,7 +491,7 @@ export const featureGuides = [
     steps: [
       'Open Settings > Buddy, Eggs & Friends and find the Friend gifts group.',
       'Turn on Auto open gifts and/or Auto send gifts.',
-      'Optionally turn on “Add an owned sticker” to include a sticker you already have.',
+      'Turn on “Add an owned sticker” to use a sticker when available. This choice also applies to Send & Open Gifts and EZ Dailies.',
     ],
     notes: [
       'Each toggle is independent and off by default.',
@@ -530,6 +531,7 @@ export const featureGuides = [
       'Start the battle in the game; the enabled assists act on the game’s natural callbacks.',
     ],
     notes: [
+      'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',
@@ -678,6 +680,7 @@ export const featureGuides = [
     ],
     notes: [
       'Hiding asks for confirmation first, so a stray tap does not hide everything.',
+      'Unreleased: The overlay stays hidden after you lock the phone or switch apps. It returns when you tap with three fingers or restart the game.',
     ],
   },
   {

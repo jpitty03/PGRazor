@@ -12,11 +12,14 @@ public final class GiftBatchSettingsTest {
         String token=GiftBatchSettings.config().split("\\|")[1];
         check(GiftBatchSettings.config().endsWith("|1|1|0"));
         event("stale","done"); check(GiftBatchSettings.running());
+        GiftBatchSettings.publish("{\"token\":\""+token+"\",\"phase\":\"running\",\"sent\":\"2\",\"stickered\":\"1\"}");
+        check(GiftBatchSettings.status().contains("Sent with stickers 1 of 2"));
         GiftBatchSettings.stop(); check(GiftBatchSettings.config().endsWith("|0|1|0"));
         event(token,"running"); check(GiftBatchSettings.stopPending());
         event(token,"stopped"); check(!GiftBatchSettings.running());
         GiftBatchSettings.start(false, true); check(GiftBatchSettings.config().endsWith("|1|0|1"));
         event(token,"done"); check(GiftBatchSettings.running());
+        check(!GiftBatchSettings.status().contains("Sent with stickers"));
         token=GiftBatchSettings.config().split("\\|")[1];
         Control.ready=false; check(GiftBatchSettings.stopPending());
         event(token,"stopped"); check(GiftBatchSettings.config()==null);

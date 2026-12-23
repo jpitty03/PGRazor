@@ -3,7 +3,6 @@ package dev.pgrazor;
 import android.content.Context;
 import android.net.Uri;
 import java.io.*;
-import java.security.*;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -134,32 +133,24 @@ public final class LogExport {
         }
     }
     public static void save(Context context,Uri uri,File file,boolean includeSettings) throws IOException {
-        if(uri==null || file==null) throw new IOException("No log or document selected");
+        save(context, DocumentExport.picked(context,uri), file, includeSettings);
+    }
+
+    static void save(Context context,VerifiedExport.Destination destination,File file,boolean includeSettings) throws IOException {
         try {
-            byte[] settings=includeSettings?settingsJson(Control.diagnosticSettings(),Control.engine.speedKmh,preferenceGroups(context)):null;
-            MessageDigest written=MessageDigest.getInstance("SHA-256");
-            MessageDigest checked=MessageDigest.getInstance("SHA-256");
-            long count=0,verified=0;
-            Control.event("export-start",uri.toString());
-            List<File> run=runSegments(file);
-            try(OutputStream out=context.getContentResolver().openOutputStream(uri,"wt")) {
-                if(out==null) throw new IOException("Document provider returned no output stream");
-                // Digest the actual archive bytes, including the ZIP directory, before read-back verification.
-                CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted,MultiAccount.lastRaidLog());
-                else writeRun(run,counted);
-                count=counted.count;
-                out.flush();
-            }
-            try(InputStream in=context.getContentResolver().openInputStream(uri)) {
-                if(in==null) throw new IOException("Document provider returned no verification stream");
-                byte[] buffer=new byte[8192]; int n;
-                while((n=in.read(buffer))!=-1) { checked.update(buffer,0,n); verified+=n; }
-            }
-            if(count!=verified || !Arrays.equals(written.digest(),checked.digest())) throw new IOException("Saved document verification failed");
-            Control.event("export-complete","verifiedBytes="+count+" uri="+uri);
-        } catch(NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
-        catch(IOException error) { Control.event("export-error",error.toString()); throw error; }
+            Control.event("export-start",includeSettings?"zip":"txt");
+            long count=VerifiedExport.save(destination,out->{
+                if(file==null)throw new IOException("No log is available.");
+                List<File> run=runSegments(file);
+                if(includeSettings) {
+                    byte[] settings=settingsJson(Control.diagnosticSettings(),Control.engine.speedKmh,preferenceGroups(context));
+                    bundle(o->writeRun(run,o),run.get(0).getName(),settings,out,MultiAccount.lastRaidLog());
+                } else writeRun(run,out);
+            });
+            Control.event("export-complete","verifiedBytes="+count);
+        } catch(IOException error) {
+            Control.event("export-error",error+" cause="+error.getCause()); throw error;
+        }
     }
 
     /**
@@ -179,37 +170,8 @@ public final class LogExport {
         // Named after the run's first segment still on disk: the whole run is in it.
         String first=runSegments(file).get(0).getName();
         String name=includeSettings?first.replaceFirst("\\.txt$","")+".zip":first;
-        File dest=new File(dir,name),temp=new File(dir,name+".tmp");
-        try {
-            byte[] settings=includeSettings?settingsJson(Control.diagnosticSettings(),Control.engine.speedKmh,preferenceGroups(context)):null;
-            MessageDigest written=MessageDigest.getInstance("SHA-256");
-            MessageDigest checked=MessageDigest.getInstance("SHA-256");
-            long count=0,verified=0;
-            Control.event("export-start",dest.getAbsolutePath());
-            List<File> run=runSegments(file);
-            try(OutputStream out=new FileOutputStream(temp)) {
-                CountingOutputStream counted=new CountingOutputStream(new DigestOutputStream(out,written));
-                if(includeSettings)bundle(o->writeRun(run,o),run.get(0).getName(),settings,counted,MultiAccount.lastRaidLog());
-                else writeRun(run,counted);
-                count=counted.count;
-                out.flush();
-            }
-            if(dest.exists() && !dest.delete()) throw new IOException("Could not replace the previous export");
-            if(!temp.renameTo(dest)) throw new IOException("Could not finish writing the export");
-            try(InputStream in=new FileInputStream(dest)) {
-                byte[] buffer=new byte[8192]; int n;
-                while((n=in.read(buffer))!=-1) { checked.update(buffer,0,n); verified+=n; }
-            }
-            if(count!=verified || !Arrays.equals(written.digest(),checked.digest())) throw new IOException("Saved copy verification failed");
-            Control.event("export-complete","verifiedBytes="+count+" path="+dest.getAbsolutePath());
-            return dest;
-        } catch(NoSuchAlgorithmException impossible) { throw new IOException(impossible); }
-        catch(IOException error) { temp.delete(); Control.event("export-error",error.toString()); throw error; }
-    }
-    private static final class CountingOutputStream extends FilterOutputStream {
-        long count;
-        CountingOutputStream(OutputStream out){super(out);}
-        @Override public void write(int value)throws IOException{out.write(value);count++;}
-        @Override public void write(byte[] bytes,int offset,int length)throws IOException{out.write(bytes,offset,length);count+=length;}
+        File dest=new File(dir,name);
+        save(context, VerifiedExport.local(dest), file, includeSettings);
+        return dest;
     }
 }

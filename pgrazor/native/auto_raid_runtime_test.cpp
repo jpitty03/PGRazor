@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "auto_raid.cpp"
+uint64_t pgr_incense_throw_id(uint64_t){return 0;}
+void pgr_incense_throw_finished(uint64_t,uint64_t){}
 
 namespace {
 
