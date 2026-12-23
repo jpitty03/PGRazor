@@ -51,5 +51,6 @@ inline Entry new_entry(int own,int target,bool requested){
 }
 // How long a new catch waits for the Pokedex, and how long an evolution without a clear answer counts as sent.
 constexpr uint64_t kPokedexWaitMs=5000,kRequestedMs=60000;
+constexpr uint64_t kEntryCheckMs=2000;  // between Pokedex checks of sent evolutions
 inline bool another_stage(const Config &c,unsigned completed){return completed<kMaxStages&&(completed==0||c.stages==2);}
 }

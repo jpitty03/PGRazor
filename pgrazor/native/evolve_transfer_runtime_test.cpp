@@ -117,7 +117,7 @@ PgrRuntimeTransportApi transport_api{};PgrMetaApi meta_api{};PgrBootApi boot_api
 void fixture(){
  queue.clear();job=Job{};assert(handles.empty());seen.clear();seen_order.clear();objects.clear();inventory.clear();messages.clear();initialized=false;busy=false;owner=0;boot={};md=nullptr;
  research_enabled=research_pending=research_live=false;research_spends=0;
- requested_entries.clear();pokedex={{1,1},{2,0},{3,0}};pokedex_reads=0;
+ requested_entries.clear();entries_next=0;pokedex={{1,1},{2,0},{3,0}};pokedex_reads=0;
  move_on_root=false;iv_attack=1;iv_defense=2;iv_stamina=3;config="1|1|0|1|";keep_config="";pvp_config="P2|0|0|0|150";allowed=fresh=true;keep_all=pvp_protected=response_ready=poll_error=foreign_bag=batch_busy=not_evolvable=special=cancel_during_check=change_account=false;synchronous=true;protect=127;stock=100;cost=12;evolution_calls=release_calls=0;next_target=2;returned_id=10;returned_species=2;result_status=1;
  for(auto n:{"System.Int32","System.UInt64","System.Boolean","System.Single","Test.Enum"})type(n)->value=true;type("Test.Enum")->enumeration=true;
  bag=object("Bag");gm=object("IGameMasterData");bag->data[PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME]=reinterpret_cast<uint64_t>(gm);
@@ -149,7 +149,7 @@ extern "C" const void *pgrazor_shared_host_api(uint32_t v){return v==2?static_ca
 const void *pgrazor_transfer_facts_api(uint32_t){return &facts_api;}const void *pgrazor_vgp_results_api(uint32_t){return &result_api;}
 extern "C" int pgr_pvp_keep(void*,int,int,int,int,uint64_t,char*,uint32_t){return pvp_protected?1:0;}
 int pgr_pokedex_registered(int species,const PgrSharedMetadataOutput *metadata,std::string *why){
- assert(metadata==&fixture_md);++pokedex_reads;const int r=pokedex.at(species);if(r<0)*why="map not open";return r;
+ assert(metadata==&fixture_md);++pokedex_reads;const int r=pokedex.at(species);if(r<0&&why)*why="map not open";return r;
 }
 bool pgr_evolution_busy(){return batch_busy;}
 bool pgr_research_evolve_pending(){return research_pending;}
@@ -248,16 +248,29 @@ int main(){
  assert(pgr_evolve_transfer::parse("2|1|2|1|0|",10,c)&&c.new_entries_only()&&c.selects(77)&&!pgr_evolve_transfer::parse("2|1|3|1|0|",10,c));
  fixture();assert(offer()==1);tick();assert(evolution_calls==1&&pokedex_reads==0);pgr_evolve_transfer_stop(gettid()); // other modes never ask
  fixture();config="2|1|2|1|0|";pokedex[2]=1;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1&&said("already in the Pokedex"));tick();
- fixture();config="2|1|2|1|0|";assert(offer()==1);tick();assert(evolution_calls==1&&release_calls==0);accept();reconcile();tick();assert(release_calls==1);tick();
+ fixture();config="2|1|2|1|0|";assert(offer()==1);tick();assert(evolution_calls==1&&release_calls==0&&said("Evolution #2 missing from the Pokedex; evolving"));accept();reconcile();tick();assert(release_calls==1);tick();
  // The Pokedex still lacks the confirmed evolution: a second catch of the species is not evolved, ever.
  returned_id=11;fresh_catch(11);assert(evolution_calls==1&&release_calls==2&&said("already sent"));tick();
- pokedex[2]=1;fresh_catch(12);assert(evolution_calls==1&&release_calls==3&&requested_entries.empty());tick();
+ pokedex[2]=1;fresh_catch(12);assert(evolution_calls==1&&release_calls==3&&said("Evolution #2 already in the Pokedex"));tick();
  // No answer: not sent again for a minute. Declined: the next catch may try.
  fixture();config="2|1|2|1|0|";assert(offer()==1);tick();job.since=clock_ms()-16000;tick();assert(!job.id&&release_calls==0);
  fresh_catch(21);assert(evolution_calls==1&&release_calls==1);tick();
  requested_entries.begin()->second=clock_ms();fresh_catch(22);assert(evolution_calls==2);pgr_evolve_transfer_stop(gettid());
  fixture();config="2|1|2|1|0|";assert(offer()==1);tick();result_status=0;response_ready=true;tick();assert(!job.id&&release_calls==0&&said("Evolution declined"));
  result_status=1;fresh_catch(31);assert(evolution_calls==2);pgr_evolve_transfer_stop(gettid());
+ // Sent evolutions are forgotten once the Pokedex lists them, in every mode and with nothing queued.
+ auto settle=[]{entries_next=0;tick();};
+ auto evolved_once=[&](const char *mode){fixture();config=mode;assert(offer()==1);tick();accept();reconcile();tick();tick();assert(!job.id&&requested_entries.size()==1);};
+ for(const char *mode:{"2|1|0|1|0|","2|1|1|1|0|1","2|1|2|1|0|"}){evolved_once(mode);
+  for(int state:{0,-1}){pokedex[2]=state;settle();assert(requested_entries.size()==1);}  // still pending
+  pokedex[2]=1;settle();assert(requested_entries.empty()&&handles.empty());}
+ research();assert(caught()==1);tick();accept();reconcile();tick();tick();assert(requested_entries.size()==1);pokedex[2]=1;settle();assert(requested_entries.empty());
+ evolved_once("2|1|0|1|0|");config="2|0|0|1|0|";pokedex[2]=1;settle();assert(requested_entries.empty());  // switched off since
+ // Another account's Pokedex proves nothing. Entries of the old account end with the request deadline.
+ evolved_once("2|1|2|1|0|");change_account=true;pokedex[2]=1;settle();
+ assert(requested_entries.size()==1&&requested_entries.begin()->second<=clock_ms()+pgr_evolve_transfer::kRequestedMs);
+ change_account=false;pokedex[2]=0;returned_id=41;fresh_catch(41);assert(evolution_calls==1&&said("already sent"));tick();  // back in time: still protected
+ change_account=true;requested_entries.begin()->second=clock_ms();settle();assert(requested_entries.empty());change_account=false;
  // Unknown, or a Pokedex that does not list the catch itself yet: wait, then keep it and say why.
  for(int species:{1,2}){fixture();config="2|1|2|1|0|";pokedex[species]=-1;assert(offer()==1);tick();assert(job.id&&job.pokedex_since);
   job.pokedex_since-=pgr_evolve_transfer::kPokedexWaitMs;tick();assert(!job.id&&evolution_calls==0&&release_calls==0&&said("Kept: Pokedex unavailable (map not open)"));}

@@ -6,6 +6,8 @@
 #include "batch_evolution_policy.h"
 #include "batch_evolution.h"
 #include "pokedex.h"
+#include <algorithm>
+#include <map>
 #include <vector>
 #include "shared_host.h"
 #include "shared_metadata.h"
@@ -132,12 +134,12 @@ bool remember(const std::string &account,uint64_t id){
  return true;
 }
 // Species an evolution was sent for, per account, until the Pokedex lists them. The value is when to stop
-// waiting: a confirmed evolution never expires, so a slow Pokedex cannot cause a second one.
+// waiting: a confirmed evolution has no deadline while its account is signed in, so a slow Pokedex cannot
+// cause a second one. settle_entries() removes them, so at most one entry per species is left.
 std::map<std::pair<std::string,int>,uint64_t> requested_entries;
+uint64_t entries_next=0;
 bool entry_requested(int species){
- auto it=requested_entries.find({job.account,species});if(it==requested_entries.end())return false;
- if(clock_ms()<it->second)return true;
- requested_entries.erase(it);return false;
+ auto it=requested_entries.find({job.account,species});return it!=requested_entries.end()&&clock_ms()<it->second;
 }
 void status(const std::string &message){
  __android_log_print(ANDROID_LOG_INFO,"PGRazorEvolveTransfer","%s",message.c_str());
@@ -162,6 +164,20 @@ bool same_rules(const Permission &a,const Permission &b){return authorized(b)&&a
 bool identity(){
  Root player=resolve("Niantic.Holoholo","IPlayerService"),bag=resolve("Niantic.Holoholo","IPokemonBag");
  return player&&bag&&bag.get()==job.bag.get()&&string(call(player.get(),"get_PlayerId"))==job.account;
+}
+// Runs in every mode and without a queued catch. Another account's Pokedex can't be read, and signing in
+// replaces the loaded one, so its entries only last as long as an unanswered request.
+void settle_entries(){
+ const uint64_t now=clock_ms();if(requested_entries.empty()||now<entries_next)return;
+ entries_next=now+pgr_evolve_transfer::kEntryCheckMs;
+ std::string account;
+ try{Root player=resolve("Niantic.Holoholo","IPlayerService");if(player)account=string(call(player.get(),"get_PlayerId"));}
+ catch(const Failure&){}  // account unknown: only deadlines count
+ for(auto it=requested_entries.begin();it!=requested_entries.end();){
+  const bool current=it->first.first==account;
+  if(!current&&!account.empty())it->second=std::min(it->second,now+pgr_evolve_transfer::kRequestedMs);
+  if(now>=it->second||(current&&pgr_pokedex_registered(it->first.second,md,nullptr)==1))it=requested_entries.erase(it);else ++it;
+ }
 }
 bool safe_to_release(Root &p){
  if(!p||klass(p.get())!=cls("Holoholo.Rpc","PokemonProto")||field<uint64_t>(p.get(),"id_","System.UInt64")!=job.id)return false;
@@ -241,11 +257,12 @@ void act(){
   std::string missing="new catch not listed yet";
   const int own=pgr_pokedex_registered(next.species,md,&missing),target=pgr_pokedex_registered(next.target,md,&missing);
   switch(pgr_evolve_transfer::new_entry(own,target,entry_requested(next.target))){
-   case pgr_evolve_transfer::Entry::Evolve:break;
-   case pgr_evolve_transfer::Entry::Registered:requested_entries.erase({job.account,next.target});
-    status("Evolution already in the Pokedex; not evolving");release(current,settings);return;
+   case pgr_evolve_transfer::Entry::Evolve:
+    status("Evolution #"+std::to_string(next.target)+" missing from the Pokedex; evolving");break;
+   case pgr_evolve_transfer::Entry::Registered:
+    status("Evolution #"+std::to_string(next.target)+" already in the Pokedex; not evolving");release(current,settings);return;
    case pgr_evolve_transfer::Entry::Requested:
-    status("Evolution already sent for this Pokedex entry; not evolving");release(current,settings);return;
+    status("Evolution #"+std::to_string(next.target)+" already sent for this Pokedex entry; not evolving");release(current,settings);return;
    case pgr_evolve_transfer::Entry::Unknown:
     if(!job.pokedex_since)job.pokedex_since=clock_ms();
     if(clock_ms()-job.pokedex_since<pgr_evolve_transfer::kPokedexWaitMs){job.next=clock_ms()+500;return;}
@@ -340,6 +357,7 @@ void pgr_evolve_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metada
  if(busy||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  try{
+  settle_entries();
   if(queue.empty()&&!job.id)return;
   initialize(metadata);const auto settings=permission();
   // Switched off: drop the queue. Only paused (a menu or game screen covers the map): keep the queue for
