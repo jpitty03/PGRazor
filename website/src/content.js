@@ -46,7 +46,7 @@ export const settingGroups = [
     label: 'Automation',
     intro: 'The Automation and Events pages. Each one-shot task runs only when you start it; most are also in Quick Menu > Automation.',
     items: [
-      { name: 'Shiny Sniper (Experimental)', detail: 'Teleports to high-IV Pokémon and checks each for shiny, holding a shiny until your cooldown ends. Constant teleporting raises the risk of a warning or ban; use an alt account.' },
+      { name: 'Shiny Sniper', detail: 'Teleports to high-IV Pokémon and checks each for shiny, holding a shiny until your cooldown ends. Constant teleporting raises the risk of a warning or ban; use an alt account.' },
       { name: 'Shiny Scanner (Experimental)', detail: 'Checks wild Pokémon within 80 m for shinies without catching them. Each check uses one encounter; speed, species, and a 24-hour encounter limit are adjustable. It pauses while Autopilot, Shiny Sniper, or Auto-Raid runs.' },
       { name: 'Auto-Raid', detail: 'Finds the nearest matching raid the game has loaded, travels there, waits for enough players, battles with your raid auto-attack settings, and attempts the bonus catch. Remote Raid Passes are never used.' },
       { name: 'Daily Incense Session', detail: 'A manually started walk for up to 15 minutes, or 30 when an event doubles the incense. Loaded Galarian bird detection stops walking and Autopilot, attempts to open the encounter, and alerts you to catch manually. The live bird handoff is not yet verified.' },

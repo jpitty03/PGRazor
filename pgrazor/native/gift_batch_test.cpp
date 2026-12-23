@@ -19,10 +19,37 @@ bool fresh=true,ready=true,changing=false;
 unsigned samples=0;
 std::string config="G1|42|1|0|0",account="account-a";
 std::vector<std::string> events;
+PgrSharedMetadataOutput bindings{};
+int rpc,service,list,empty_sticker,owned_sticker,sticker_id,boxed_count;
+int rpc_class,service_class,list_class,sticker_class,int_class,send_method;
+int stock=0,reserved=0,returned=0,sends=0,scans=0,options=0;
+bool attached=false,fail_reserve=false,fail_send=false,fail_return=false,revoke=false;
+bool stop_during_reserve=false;
+void setup_stickers(){
+ md=&bindings;
+ bindings.optional[OPT_GIFTS]=PGR_SHARED_OPT_AVAILABLE;
+ bindings.opt_classes[OC_GIFT_6149]=&rpc_class;
+ bindings.opt_classes[OC_GIFT_6164]=&service_class;
+ bindings.opt_classes[OC_STICKER_PROTO]=&sticker_class;
+ bindings.opt_classes[OC_STRING]=&string_class;
+ bindings.opt_classes[OC_INT]=&int_class;
+ bindings.opt_handles[H_GF_STICKER_LIST_CLASS]=&list_class;
+ for(int i:{H_GF_F_RPC_STICKERS,H_GF_F_STICKER_ID,H_GF_M_INVENTORY,H_GF_M_STICKER_COUNT,
+            H_GF_M_STICKER_ITEM,H_GF_M_QUANTITY,H_GF_M_RESERVE,H_GF_M_RETURN_STICKER})
+  bindings.opt_handles[i]=&bindings.opt_handles[i];
+}
+void *make_string(const char *s){assert(s&&*s);return &string_object;}
+void *unbox(void *p){assert(p==&boxed_count);return p;}
 uintptr_t root_new(void *p,int pin){assert(p&&!pin);auto h=next_root++;roots[h]=p;++allocated;return h;}
 void *root_get(uintptr_t h){assert(roots.count(h));return roots.at(h);}
 void root_free(uintptr_t h){assert(roots.erase(h)==1);++freed;}
 void *object_class(void *p){
+ if(p==&rpc)return &rpc_class;
+ if(p==&service)return &service_class;
+ if(p==&list)return &list_class;
+ if(p==&empty_sticker||p==&owned_sticker)return &sticker_class;
+ if(p==&sticker_id)return &string_class;
+ if(p==&boxed_count)return &int_class;
  if(p==&response_object)return &response_class;
  if(p==&player_object)return &player_class;
  if(p==&string_object)return &string_class;
@@ -39,7 +66,11 @@ int flags(void *f){return f==&result_field?0:0x8050;}
 void static_value(void *f,void *out){
  *static_cast<int*>(out)=f==&success_field?1:f==&bag_field?2:f==&limit_field?3:f==&unopened_field?5:4;
 }
-void read_value(void *o,void *f,void *out){assert(o==&response_object&&f==&result_field);*static_cast<int*>(out)=result_code;}
+void read_value(void *o,void *f,void *out){
+ if(o==&rpc){assert(f==h(H_GF_F_RPC_STICKERS));*static_cast<void**>(out)=&service;return;}
+ if(o==&owned_sticker){assert(f==h(H_GF_F_STICKER_ID));*static_cast<void**>(out)=&sticker_id;return;}
+ assert(o==&response_object&&f==&result_field);*static_cast<int*>(out)=result_code;
+}
 void *enum_fields(void *k,void **iter){
  assert(k==&enum_class);uintptr_t i=reinterpret_cast<uintptr_t>(*iter);
  void *fields[]={&success_field,&bag_field,&limit_field,&other_field,&unopened_field};
@@ -52,26 +83,62 @@ int resolve_class(const PgrMetaClassQuery *q,PgrMetaClassResult *out){
  else {assert(false&&"unexpected class resolution");return -1;}
  return 0;
 }
-void *lookup_method(void *k,const char *name,int n){assert(k==&player_class&&!strcmp(name,"get_PlayerId")&&!n);return &player_method;}
-unsigned param_count(void *m){assert(m==&player_method);return 0;}
-void *invoke_method(void *m,void *o,void **,void **ex){assert(m==&player_method&&o==&player_object);*ex=nullptr;++invocations;return &string_object;}
+void *lookup_method(void *k,const char *name,int n){
+ if(k==&rpc_class){assert(!strcmp(name,"SendGift")&&n==5);return &send_method;}
+ assert(k==&player_class&&!strcmp(name,"get_PlayerId")&&!n);return &player_method;
+}
+unsigned param_count(void *m){if(m==&send_method)return 5;assert(m==&player_method);return 0;}
+void *invoke_method(void *m,void *o,void **args,void **ex){
+ *ex=nullptr;++invocations;
+ if(m==h(H_GF_M_INVENTORY)){assert(o==&service&&!*static_cast<uint8_t*>(args[0]));++scans;return &list;}
+ if(m==h(H_GF_M_STICKER_COUNT)){assert(o==&list);boxed_count=2;return &boxed_count;}
+ if(m==h(H_GF_M_STICKER_ITEM)){assert(o==&list);return *static_cast<int*>(args[0])?&owned_sticker:&empty_sticker;}
+ if(m==h(H_GF_M_QUANTITY)){
+  assert(o==&service);boxed_count=args[0]==&owned_sticker?stock:0;return &boxed_count;
+ }
+ if(m==h(H_GF_M_RESERVE)||m==h(H_GF_M_RETURN_STICKER)){
+  assert(o==&service&&args[0]==&sticker_id&&*static_cast<int*>(args[1])==1);
+  if(m==h(H_GF_M_RESERVE)){
+   assert(stock>0&&reserved==returned);++reserved;
+   if(fail_reserve)*ex=&service;
+   if(revoke)options=0;
+   if(stop_during_reserve)pgr_gift_batch_stop();
+  }else{
+   assert(returned<reserved);++returned;
+   if(fail_return)*ex=&service;
+  }
+  return nullptr;
+ }
+ if(m==&send_method){
+  assert(o==&rpc&&*static_cast<uint64_t*>(args[0])==7&&args[1]&&args[2]&&!*static_cast<bool*>(args[4]));
+  attached=args[3]!=nullptr;++sends;
+  assert(attached==(reserved>returned));
+  if(attached)assert(args[3]==&owned_sticker);
+  if(fail_send)*ex=&rpc;
+  return &promise_object;
+ }
+ assert(m==&player_method&&o==&player_object);return &string_object;
+}
 const uint16_t *chars(void *o){assert(o==&string_object);static uint16_t buffer[64];assert(account.size()<64);for(size_t i=0;i<account.size();i++)buffer[i]=account[i];return buffer;}
 int sample(PgrRuntimeTransportSample *out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=100+(changing?samples:0);++samples;return 0;}
 int get_string(uint32_t slot,char *out,uint32_t cap,uint32_t *len){assert(slot==12&&config.size()<cap);*len=config.size();memcpy(out,config.data(),*len);return 0;}
 int get_bool(uint32_t slot,int *out){assert(slot==12);*out=ready;return 0;}
+int get_int(uint32_t slot,int32_t *out){assert(slot==2);*out=options;return 0;}
 int emit(uint32_t op,const int64_t*,uint32_t n,const PgrRuntimeTransportString *s,uint32_t count){assert(op==19&&!n&&count==2);assert(std::string(s[0].ptr,s[0].len)=="gift-batch");events.emplace_back(s[1].ptr,s[1].len);return 0;}
 int poll_result(void *p,uint32_t phase,uint64_t tid,PgrVgpResultsResult *out){assert(p==&promise_object&&phase==1&&tid==owner);++polls;*out={};if(poll_code==PGR_VR_DONE)out->value_handle=root_new(&response_object,0);return poll_code;}
 int bootstrap(PgrBootBinding*){++bootstraps;return -1;}
 PgrRuntimeTransportApi transport{};PgrVgpResultsApi results{};PgrMetaApi metadata{};PgrBootApi bootstrap_api{};
-void clean(){session=Session{};assert(roots.empty()&&allocated==freed);}
+void clean(){session=Session{};assert(roots.empty()&&allocated==freed&&reserved==returned);}
 void fixture(Stage stage=SEND){
  clean();events.clear();polls=invocations=0;fresh=ready=true;changing=false;samples=0;
+ options=stock=reserved=returned=sends=scans=0;
+ attached=fail_reserve=fail_send=fail_return=revoke=stop_during_reserve=false;
  config="G1|42|1|0|0";account="account-a";result_code=1;poll_code=PGR_VR_DONE;
  owner=gettid();finished_token=0;session.active=true;session.command={42,true,false,false};session.account=account;
  session.stage=stage;session.started=session.since=clock_ms();session.promise=Root(&promise_object);session.player=Root(&player_object);
 }
 }
-extern "C" int il2cpp_string_length(void *o){assert(o==&string_object);return account.size();}
+extern "C" int il2cpp_string_length(void *o){if(o==&sticker_id)return 8;assert(o==&string_object);return account.size();}
 extern "C" void *il2cpp_class_get_fields(void *k,void **iter){return enum_fields(k,iter);}
 extern "C" const char *il2cpp_field_get_name(void *f){return field_name(f);}
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t v){assert(v==1);return &transport;}
@@ -81,6 +148,10 @@ extern "C" const void *pgrazor_runtime_bootstrap_api(uint32_t v){assert(v==1);re
 extern "C" const void *pgrazor_incoming_gifts_api(uint32_t){return nullptr;}
 extern "C" const void *pgrazor_outgoing_gifts_api(uint32_t){return nullptr;}
 int main(){
+ setup_stickers();
+ transport.get_int=get_int;
+ boot.runtime.object_unbox=reinterpret_cast<void*>(unbox);
+ boot.runtime.string_new=reinterpret_cast<void*>(make_string);
  transport.sample=sample;transport.get_string=get_string;transport.get_bool=get_bool;transport.emit=emit;
  results.poll=poll_result;metadata.resolve_class=resolve_class;bootstrap_api.snapshot=bootstrap;
  boot.runtime.gchandle_new=reinterpret_cast<void*>(root_new);boot.runtime.gchandle_get_target=reinterpret_cast<void*>(root_get);boot.runtime.gchandle_free=reinterpret_cast<void*>(root_free);
@@ -115,6 +186,44 @@ int main(){
  fixture(SEND_CHECK);checks(1);result_code=4;poll_checks();send_step();
  assert(session.skipped==1&&session.unopened==0&&events[0].find("Skipped Ash: ErrorGiftDoesNotExist")!=std::string::npos);clean();
  fixture(SEND_CHECK);checks(1);poll_checks();assert(session.checks[0].state==1);clean();
+ // Start with an eligible friend. The batch owns sending even if manual auto-send is off.
+ const auto eligible=[&](int mask=7,int available=1){
+  fixture(SEND_CHECK);checks(1);session.rpc=Root(&rpc);options=mask;stock=available;
+  poll_checks();assert(session.checks[0].state==1&&scans==0);
+ };
+ for(int mask:{0,3,4,7})for(int available:{0,1}){
+  eligible(mask,available);send_step();
+  bool expected=(mask&4)&&available;
+  assert(sends==1&&attached==expected&&scans==int((mask&4)!=0)&&reserved==int(expected)&&!returned);
+  assert(events.back().find(expected?"\"sticker\":true":"\"sticker\":false")!=std::string::npos);
+  poll_code=PGR_VR_PENDING;poll();assert(!returned&&session.promise&&session.sent==0);
+  poll_code=PGR_VR_DONE;poll();
+  assert(session.sent==1&&session.stickered==unsigned(expected)&&returned==reserved);
+  assert(events.back().find(expected?"\"stickered\":1":"\"stickered\":0")!=std::string::npos);clean();
+ }
+ // Inventory is checked for each recipient. The last sticker never gets reused.
+ eligible();send_step();poll();stock=0;
+ session.sendable.push_back(7);Check second;second.index=1;second.state=1;session.checks.push_back(std::move(second));
+ send_step();assert(!attached&&sends==2&&scans==2);poll();assert(session.sent==2&&session.stickered==1);clean();
+ eligible();revoke=true;send_step();assert(!attached&&returned==1);poll();clean();
+ eligible();send_step();result_code=4;poll();assert(returned==1&&session.skipped==1&&!session.stickered);clean();
+ eligible();send_step();poll_code=PGR_VR_PENDING;session.since=clock_ms()-20001;poll();
+ assert(returned==1&&session.skipped==1&&!session.stickered&&!session.promise);clean();
+ eligible();send_step();pgr_gift_batch_stop();pgr_gift_batch_stop();assert(returned==1&&!session.active);clean();
+ eligible();send_step();account="other";pgr_gift_batch_tick(owner,md);assert(returned==1&&!session.active);clean();
+ eligible();send_step();poll_code=PGR_VR_REJECTED;pgr_gift_batch_tick(owner,md);
+ assert(returned==1&&sends==1&&!session.active);clean();
+ eligible();fail_reserve=true;pgr_gift_batch_tick(owner,md);assert(!sends&&returned==1&&!session.active);clean();
+ eligible();fail_send=true;pgr_gift_batch_tick(owner,md);assert(sends==1&&returned==1&&!session.active);clean();
+ eligible();send_step();fail_return=true;pgr_gift_batch_tick(owner,md);
+ assert(returned==1&&sends==1&&!session.active&&events.back().find("\"phase\":\"error\"")!=std::string::npos);
+ assert(events.back().find("\"sent\":1")!=std::string::npos&&events.back().find("\"stickered\":1")!=std::string::npos);
+ pgr_gift_batch_tick(owner,md);assert(sends==1&&returned==1);clean();
+ eligible();stop_during_reserve=true;pgr_gift_batch_tick(owner,md);
+ assert(reserved==1&&returned==1&&!sends&&!session.active);clean();
+ eligible();bindings.optional[OPT_GIFTS]=PGR_SHARED_OPT_UNAVAILABLE;pgr_gift_batch_tick(owner,md);
+ assert(!sends&&!scans&&!session.active);bindings.optional[OPT_GIFTS]=PGR_SHARED_OPT_AVAILABLE;clean();
+ eligible();options=8;assert(!permission().valid);clean();
  // A check without an answer skips that friend; two in a row end the batch.
  fixture(SEND_CHECK);checks(1);poll_code=PGR_VR_PENDING;poll_checks();assert(session.checks[0].state==0&&session.checks[0].promise);
  session.checks[0].since=clock_ms()-20001;poll_checks();assert(session.checks[0].state==3);
@@ -145,5 +254,5 @@ int main(){
  try{submit(OPEN,&response_object,"OpenGift",3);}catch(const Failure&){blocked=true;}
  assert(blocked&&invocations==0&&!session.promise);clean();
  config="G1|43|0|0|0";events.clear();pgr_gift_batch_tick(owner,nullptr);assert(finished_token==43&&events.size()==1&&bootstraps==0);pgr_gift_batch_tick(owner,nullptr);assert(events.size()==1);clean();
- std::puts("PASS: gift batch parsing, permission, cancellation, account change, outcome counters, limits, pin-only continuation and no replay");
+ std::puts("PASS: gift batch parsing, sticker choice, depletion, reservation cleanup, permission, cancellation, account change, outcome counters, limits, pin-only continuation and no replay");
 }

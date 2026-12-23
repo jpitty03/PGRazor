@@ -20,6 +20,14 @@ public final class ControlJoystickVisibilityTest {
         check(Control.joystickOnMap(),"Preview works without native signals");
         flag("foreground",true);Control.connect();at(1000);
         check(!Control.joystickOnMap(),"Connecting waits for map");
+        check(!Control.buddySamplingRequested(),"No other map sampling clients");
+        Control.setAutoThrow(true);
+        MultiAccount.paused=true;
+        check(Control.buddySamplingRequested(),"Raid review requests fresh map evidence");
+        check(Control.catchChanceConfig().split("\\|")[6].equals("0"),"Manual review suppresses Auto Throw");
+        MultiAccount.paused=false;
+        check(Control.catchChanceConfig().split("\\|")[6].equals("1"),"Auto Throw restored after review");
+        Control.setAutoThrow(false);
         both();check(!Control.joystickOnMap(),"First map sample cannot show joystick");
         at(1700);check(!Control.joystickOnMap(),"Elapsed time alone cannot qualify cached samples");
         both();check(Control.joystickOnMap(),"Fresh continuous map evidence shows joystick");
@@ -35,7 +43,10 @@ public final class ControlJoystickVisibilityTest {
         at(now+100);settle();
         map(false);check(!Control.joystickOnMap(),"Profile hides immediately");
         at(now+100);settle();
-        Control.setJoystickVisible(false);menu(false);at(now+100);both();at(now+700);both();
+        Control.setJoystickVisible(false);menu(false);
+        check(Control.vgpMapVisible()&&!Control.incenseMapReady(),"Incense recap blocks a live map camera");
+        at(now+100);both();at(now+700);both();
+        check(Control.incenseMapReady(),"Incense can resume with the joystick disabled");
         check(!Control.joystickOnMap(),"Menu return never enables a disabled preference");
         Control.setJoystickVisible(true);check(Control.joystickOnMap(),"Enabled preference on settled map works");
         at(now+1500);check(!Control.joystickOnMap(),"Expired map/menu signals hide joystick");

@@ -30,6 +30,7 @@ final class PtcImport {
     private static final String OWNER = "ptc-import", STORE = "pgrazor-ptc-import-v1";
     /** One account may take this long to reach the map (sign-in page, a captcha, first load). */
     private static final long ACCOUNT_MS = 4 * 60_000, TICK_MS = 1000;
+    private static final long BETWEEN_ACCOUNTS_MS = 3_000;
     private static final Object LOCK = new Object();
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -124,7 +125,15 @@ final class PtcImport {
     }
 
     static boolean running() { synchronized (LOCK) { load(); return running; } }
-    static String status() { synchronized (LOCK) { load(); return message; } }
+    static String status() {
+        synchronized (LOCK) {
+            load();
+            long remaining = phaseWall - System.currentTimeMillis();
+            if (running && index > 0 && index < ids.size() && remaining > 0 && remaining <= BETWEEN_ACCOUNTS_MS)
+                return "Next account " + (index + 1) + "/" + ids.size() + " in " + ((remaining + 999) / 1000) + "s";
+            return message;
+        }
+    }
     /**
      * How the game's sign-in screens should be tapped through to the PTC page for this profile: 0 not at
      * all (no imported login, or already signed in), 1 as a returning player, 2 as a new player. An
@@ -280,7 +289,7 @@ final class PtcImport {
             AccountProfileStore store = AccountProfiles.store();
             boolean away = !AccountProfiles.currentId().equals(origin) && store != null && store.get(origin) != null;
             // Stopped on an imported account: the run's last step, going back, still happens.
-            if (away) { index = ids.size(); message = "Returning"; tries = 0; counted = false; }
+            if (away) { index = ids.size(); message = "Returning"; phaseWall = System.currentTimeMillis(); tries = 0; counted = false; }
             else { running = false; message = "Import stopped"; }
             save();
             if (!away) AccountSwitcher.cancel(OWNER);
@@ -315,6 +324,12 @@ final class PtcImport {
                 if (cur.equals(origin) || store.get(origin) == null || wall - phaseWall > ACCOUNT_MS) { finish(); return; }
                 go(origin);
                 return;
+            }
+            // The saved phase start doubles as the earliest switch time, even after a restart.
+            if (index > 0 && wall < phaseWall) {
+                if (phaseWall - wall <= BETWEEN_ACCOUNTS_MS) return;
+                phaseWall = wall; // The device clock moved backwards. Don't stall the queue.
+                save();
             }
             String target = ids.get(index);
             if (store.get(target) == null) { next(false, wall); return; }  // deleted meanwhile
@@ -364,7 +379,10 @@ final class PtcImport {
     }
     private static void next(boolean ok, long wall) {
         if (!ok) failed++;
-        index++; phaseWall = wall; tries = 0; counted = false; setupName = ""; setupDone = false; verifiedAt = 0;
+        AccountSwitcher.cancel(OWNER);
+        index++; tries = 0; counted = false; setupName = ""; setupDone = false; verifiedAt = 0;
+        // Start the next account's timeout after the pause. Returning home needs no delay.
+        phaseWall = wall + (index < ids.size() ? BETWEEN_ACCOUNTS_MS : 0);
         message = index < ids.size() ? "Signing in " + (index + 1) + "/" + ids.size() : "Returning";
         save();
     }

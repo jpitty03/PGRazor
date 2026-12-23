@@ -9,8 +9,8 @@ import org.json.JSONObject;
  * Session-only state for the one-shot "Send &amp; Open Gifts" automation. The native coordinator
  * processes each eligible friend once — sending an available gift before opening a received one —
  * and reports running counts back through {@link #publish(String)}. There is no recurring schedule
- * and no persisted enabled flag: a pass runs only while the user keeps it started. The two dialog
- * choices (full bag, pin postcards) are saved settings.
+ * and no persisted enabled flag: a pass runs only while the user keeps it started. The full-bag and postcard
+ * choices are saved here. Stickers use the shared Friend gifts preference.
  *
  * <p>The coordinator polls {@link #config()} on its transport loop and routes native events to
  * {@link #publish(String)}; both the dialog ({@link GiftBatchDialog}) and the coordinator read state
@@ -32,7 +32,7 @@ public final class GiftBatchSettings {
     private static long deadline;         // SystemClock.elapsedRealtime() cut-off for the running pass
     private static String phase = "idle";
     private static String message = DEFAULT_MESSAGE;
-    private static long sent, opened, skipped, pinned;
+    private static long sent, opened, skipped, pinned, stickered;
 
     /** True while a command is live — either running (enabled=1) or awaiting a stop acknowledgement. */
     public static boolean running() {
@@ -84,7 +84,8 @@ public final class GiftBatchSettings {
             String label = phase.isEmpty() ? "" : phase.substring(0, 1).toUpperCase(Locale.US) + phase.substring(1);
             return label + ": " + message
                 + "\nSent " + sent + "   Opened " + opened + "   Skipped " + skipped
-                + (pinPostcards || pinned > 0 ? "   Pinned " + pinned : "");
+                + (pinPostcards || pinned > 0 ? "   Pinned " + pinned : "")
+                + (sent > 0 ? "\nSent with stickers " + stickered + " of " + sent : "");
         }
     }
 
@@ -123,7 +124,7 @@ public final class GiftBatchSettings {
             token = freshToken();
             running = true; stopping = false; fullBag = fullBagValue; pinPostcards = pinValue;
             phase = "running"; message = "Starting; sending and opening gifts.";
-            sent = opened = skipped = pinned = 0;
+            sent = opened = skipped = pinned = stickered = 0;
             deadline = SystemClock.elapsedRealtime() + RUN_LIMIT_MS;
         }
         if (changed) Control.saveSettings();
@@ -149,7 +150,7 @@ public final class GiftBatchSettings {
     public static void reset() {
         synchronized (LOCK) {
             token = 0; running = false; stopping = false;
-            phase = "idle"; message = DEFAULT_MESSAGE; sent = opened = skipped = pinned = 0; deadline = 0;
+            phase = "idle"; message = DEFAULT_MESSAGE; sent = opened = skipped = pinned = stickered = 0; deadline = 0;
         }
     }
 
@@ -174,6 +175,7 @@ public final class GiftBatchSettings {
                 opened = nonNegative(event, "opened", opened);
                 skipped = nonNegative(event, "skipped", skipped);
                 pinned = nonNegative(event, "pinned", pinned);
+                stickered = Math.min(sent, nonNegative(event, "stickered", stickered));
                 boolean terminal = "done".equals(eventPhase) || "stopped".equals(eventPhase)
                     || "error".equals(eventPhase);
                 if (terminal) {

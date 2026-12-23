@@ -66,9 +66,14 @@ public class Application {
 public class Handler {
  // Posted work runs only when a test drains it explicitly.
  public static final java.util.List<Runnable> queue=new java.util.ArrayList<>();
+ public static final java.util.List<Runnable> delayed=new java.util.ArrayList<>();
  public static boolean accept=true;
  public Handler(Looper l){}
  public boolean post(Runnable r){if(accept)queue.add(r);return accept;}
+ public boolean postDelayed(Runnable r,long ms){
+  if(ms!=android.view.ViewConfiguration.getDoubleTapTimeout())throw new AssertionError("Wrong tap timeout");
+  if(accept)delayed.add(r);return accept;
+ }
  public static void drain(){while(!queue.isEmpty())queue.remove(0).run();}
 }''',
     'android/widget/Toast.java': '''package android.widget;
@@ -113,7 +118,11 @@ public class Build {public static class VERSION {public static final int SDK_INT
     'android/content/pm/PackageManager.java': '''package android.content.pm;
 public class PackageManager {public static final int PERMISSION_GRANTED=0;}''',
     'android/view/ViewConfiguration.java': '''package android.view;
-public class ViewConfiguration {public static int getDoubleTapTimeout(){return 300;}}''',
+public class ViewConfiguration {
+ public static ViewConfiguration get(android.content.Context context){return new ViewConfiguration();}
+ public static int getDoubleTapTimeout(){return 300;}
+ public int getScaledDoubleTapSlop(){return 80;}
+}''',
     'android/R.java': '''package android;
 public final class R {public static final class drawable {public static final int stat_notify_sync=0x1080000;}}''',
     'android/app/NotificationChannel.java': '''package android.app;
@@ -151,17 +160,27 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){} public void holdReady(){}}''',
+public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;latest=this;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleports++;destination=lat;} public void holdReady(){}
+ public int teleports; public double destination;
+ public static class Screen {}
+ public static Pad latest;
+ public Screen screen;
+ public Screen saveScreen(){return screen;}
+ public void restoreScreen(Screen saved){screen=saved;}
+}''',
     'dev/pgrazor/LogActivity.java': 'package dev.pgrazor; public class LogActivity extends android.app.Activity {}',
     'dev/pgrazor/BatchEvolutionSettings.java': 'package dev.pgrazor; public final class BatchEvolutionSettings { public static String config(){return "1|0|0|Evolve";} public static boolean enabled(){return false;} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/PokemonDumpSettings.java': 'package dev.pgrazor; public final class PokemonDumpSettings { public static String config(){return "";} public static void reset(){} public static void publish(String s){} }',
     'dev/pgrazor/AccountSwitcher.java': 'package dev.pgrazor; final class AccountSwitcher { static void reset(){} }',
     'dev/pgrazor/PipMode.java': 'package dev.pgrazor; final class PipMode { static boolean keeps(android.app.Activity activity){return false;} }',
-    'dev/pgrazor/MultiAccount.java': 'package dev.pgrazor; public final class MultiAccount { public static void tick(){} public static boolean running(){return false;} }',
+    'dev/pgrazor/MultiAccount.java': 'package dev.pgrazor; public final class MultiAccount { public enum Kind { RAID } static boolean paused,busy; public static boolean running(Kind k){return paused||busy;} static boolean raidPaused(){return paused;} public static void tick(){} public static boolean running(){return busy||paused;} }',
     'dev/pgrazor/PtcImport.java': 'package dev.pgrazor; public final class PtcImport { public static void tick(){} public static int signInMode(){return 0;} public static void signInMessage(){} public static void signedInWithoutTrainer(boolean now){} public static String setupName(){return \"\";} public static boolean settingUp(){return false;} public static void setupEvent(String d){} public static void caught(){} }',
-    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public final class Trade { public static String config(){return null;} public static void reset(){} public static void publish(String s){} }',
+    'dev/pgrazor/Trade.java': 'package dev.pgrazor; public final class Trade { public static boolean running(){return false;} public static String config(){return null;} public static void reset(){} public static void publish(String s){} }',
+    'dev/pgrazor/TrainerTeam.java': 'package dev.pgrazor; class TrainerTeam { static TrainerTeam pending(){return null;} static void reset(){} static String config(){return null;} static void publish(String s){} }',
     'dev/pgrazor/OneShotAutomation.java': '''package dev.pgrazor;
 public final class OneShotAutomation {
+ public static boolean birdPausesWalk(){return false;}
+ public static void birdGameError(){}
  public static void reset(){} public static boolean enabled(){return false;}
  public static String config(){return "1|0|0|0|0|0|0|0";}
  public static void tick(boolean joystickHeld){} public static boolean idleBlocked(){return false;}
@@ -195,6 +214,7 @@ public final class SessionStats {
     'dev/pgrazor/ResearchSettings.java': '''package dev.pgrazor;
 public final class ResearchSettings {
  private static final ResearchPreferences prefs=new ResearchPreferences();
+ static boolean automating(){return prefs.automating();}
  public static String config(){return prefs.config();}
  public static void publish(String detail){}
  public static void read(java.util.Properties p){prefs.read(p);}
@@ -202,6 +222,8 @@ public final class ResearchSettings {
 }''',
     'dev/pgrazor/ShinyScanner.java': '''package dev.pgrazor;
 public final class ShinyScanner {
+ static boolean scanning;
+ public static boolean enabled(){return scanning;}
  public static String config(){return "N3|1|0|700|2|8000|0|1|0|";}
  static void setTarget(boolean visible,double x,double y){}
  public static void publish(String detail){}
@@ -303,12 +325,14 @@ class ControlJavaTests(unittest.TestCase):
                 'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
-                'VgpController.java', 'CatchOutcomeController.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
+                'VgpController.java', 'CatchOutcomeController.java', 'OverlayLayerState.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
                 'NearbyController.java', 'NearbyData.java', 'NearbyMerger.java', 'NearbyItem.java', 'NearbyCombiner.java', 'PokemonTypes.java'))
             sources.extend([ROOT / 'test/ControlWildEventTest.java', ROOT / 'test/ControlEggInventoryTest.java', ROOT / 'test/ControlAdventureSyncTest.java', ROOT / 'test/ControlLogRetentionTest.java', ROOT / 'test/ControlQuickSummaryTest.java',ROOT / 'test/ControlQuickBallTest.java',
                             ROOT / 'test/ControlQuickBallOutcomeTest.java',ROOT / 'test/ControlSettingsTest.java',
                             ROOT / 'test/VgpControllerTest.java',ROOT / 'test/CooldownTest.java',ROOT / 'test/ControlCooldownTest.java',
-                            ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java'])
+                            ROOT / 'test/ControlSettingsReloadTest.java',ROOT / 'test/ControlItemCatalogTest.java',ROOT / 'test/ControlIdleWalkingTest.java',ROOT / 'test/ControlJoystickVisibilityTest.java',ROOT / 'test/ControlHiddenOverlayTest.java'])
+            sources.append(ROOT / 'test/ControlMapTapTest.java')
+            sources.append(ROOT / 'test/ControlScreenResumeTest.java')
             classes = work / 'classes'
             sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
             json_sources = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)
@@ -324,6 +348,8 @@ class ControlJavaTests(unittest.TestCase):
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(classes),
                                        *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
+            taps = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMapTapTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(taps.returncode, 0, taps.stdout + taps.stderr)
             wild = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlWildEventTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(wild.returncode, 0, wild.stdout + wild.stderr)
             mateo = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlMateoConfigTest'], capture_output=True, text=True, timeout=15)
@@ -365,6 +391,12 @@ class ControlJavaTests(unittest.TestCase):
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
             tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlJoystickVisibilityTest'], capture_output=True, text=True, timeout=15)
             self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlHiddenOverlayTest'], capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn('PASS hidden overlay', tested.stdout)
+            tested = subprocess.run([str(runtime), '-cp', str(classes), 'dev.pgrazor.ControlScreenResumeTest', str(work)], capture_output=True, text=True, timeout=15)
+            self.assertEqual(tested.returncode, 0, tested.stdout + tested.stderr)
+            self.assertIn('PASS screen resume',tested.stdout)
             for phase in ('save','load'):
                 tested=subprocess.run([str(runtime),'-cp',str(classes),'dev.pgrazor.ControlSettingsTest',phase,str(work)],capture_output=True,text=True,timeout=15)
                 self.assertEqual(tested.returncode,0,tested.stdout+tested.stderr)

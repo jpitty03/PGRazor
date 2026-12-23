@@ -305,7 +305,7 @@ void apply(const Config &c){
   changed|=lower_bool(opaque,c.quality,urp_get_opaque,urp_set_opaque,urp_obj);
  }
  plants(c.quality);
- {MapConfig m;m.buildings=m.ground=m.sky=m.effects=m.view=c.quality;m.world=c.world;  // Minimal graphics is all five
+ {MapConfig m;m.buildings=m.ground=m.sky=m.effects=c.quality;m.world=c.world;
   const std::string note=map_detail(m,clock_ms());if(!note.empty())event(note);}
  if(!changed)return;
  char text[320];
