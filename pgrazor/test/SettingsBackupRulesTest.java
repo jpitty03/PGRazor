@@ -14,6 +14,14 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(String acrylic:new String[]{"true","false"})for(String iconsOnly:new String[]{"true","false"}){
+            JSONObject backup=valid();JSONObject settings=backup.getJSONObject("settings");
+            settings.put("acrylicUi",acrylic).put("quickMenuIconsOnly",iconsOnly);
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Export dropped Acrylic or quick menu setting");
+            SettingsBackupRules.validate(new JSONObject(backup.toString()));
+            if(!acrylic.equals(settings.getString("acrylicUi"))||!iconsOnly.equals(settings.getString("quickMenuIconsOnly")))
+                throw new AssertionError("Acrylic or quick menu setting changed during backup");
+        }
         for(int mask=0;mask<=15;mask++){
             JSONObject backup=valid();
             backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));

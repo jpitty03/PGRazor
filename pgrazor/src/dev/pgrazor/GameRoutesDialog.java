@@ -63,7 +63,7 @@ public final class GameRoutesDialog {
         nearby.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
         layout.addView(nearby);
 
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Walk Routes")
             .setView(layout)
             .setNegativeButton("Close", null)
@@ -73,7 +73,7 @@ public final class GameRoutesDialog {
 
         Controller controller = new Controller(activity, dialog, countField, status, nearby);
         DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
+        dialog.setOnShowListener(d -> { Theme.applyPanelMinimumWidth(dialog); Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }

@@ -128,7 +128,9 @@ final class SettingsUi {
      * battery wash out on the light backdrop.
      */
     static void systemBars(android.app.Activity activity, boolean darkIcons) {
-        android.view.Window window = activity.getWindow();
+        systemBars(activity.getWindow(),darkIcons);
+    }
+    static void systemBars(android.view.Window window, boolean darkIcons) {
         if (window == null) return;
         android.view.View decor = window.getDecorView();
         if (android.os.Build.VERSION.SDK_INT >= 30) {
@@ -173,12 +175,13 @@ final class SettingsUi {
         GradientDrawable d = new GradientDrawable(); d.setColor(color); d.setCornerRadius(dp(context, radius)); return d;
     }
     static GradientDrawable shape(Context context, int color, int radius, int stroke) {
-        GradientDrawable d = rounded(context, color, radius); d.setStroke(Math.max(1, dp(context, 1)), stroke); return d;
+        GradientDrawable d = rounded(context, color, radius); d.setStroke(Math.max(1, dp(context, Theme.lightAcrylic() ? 2 : 1)), stroke); return d;
     }
     static Drawable cardBackground(Context context) { return shape(context, surface(), RADIUS_CARD, border()); }
     static Drawable fieldBackground(Context context) { return shape(context, raised(), RADIUS_FIELD, border()); }
     static Drawable rowBackground(Context context) { return ripple(shape(context, raised(), RADIUS_CONTROL, border())); }
-    static Drawable pillBackground(Context context) { return shape(context, surface(), RADIUS_FIELD, border()); }
+    static int statusSurface() { return Theme.lightAcrylic() ? 0xbb999999 : Theme.acrylic() ? 0xdd222222 : surface(); }
+    static Drawable pillBackground(Context context) { return shape(context, statusSurface(), RADIUS_FIELD, border()); }
     static Drawable pressable(Context context) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), null, null); }
     static Drawable accentPill(Context context) { return rounded(context, accentSoft(), 8); }
     static Drawable ripple(Drawable content) { return new RippleDrawable(ColorStateList.valueOf(rippleColor()), content, null); }

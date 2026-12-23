@@ -39,7 +39,7 @@ public final class TradeDialog {
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Trade").setView(scroll).setPositiveButton("Close", null).create();
+        AlertDialog dialog = Theme.builder(ui).setTitle("Trade").setView(scroll).setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
             boolean busy = Trade.running();
@@ -56,7 +56,7 @@ public final class TradeDialog {
         partner.setOnClickListener(v -> {
             String[] labels = new String[partners.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = partners.get(i).trainer;
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Trade with").setNegativeButton("Cancel", null).create();
+            AlertDialog d = Theme.builder(ui).setTitle("Trade with").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, i -> { chosen[0] = partners.get(i).id; update.run(); });
             DialogLifecycle.bind(activity, d, null);
             d.setOnShowListener(x -> { Theme.chrome(d); Theme.card(d); });

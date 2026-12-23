@@ -39,8 +39,8 @@ final class SettingsBackup {
         scroll.setBackgroundColor(Theme.surface());
         if(PgAssets.rooted()){
             detail.append("\n\nRoot uses a fixed file in the game's external files folder. Copy it elsewhere before uninstalling the game; to import, place your backup at this path:\n"+rootedFile());
-            dialog=new android.app.AlertDialog.Builder(Theme.wrap(activity)).setView(scroll).create();
-            dialog.setCancelable(false);dialog.show();
+            dialog=Theme.builder(Theme.wrap(activity)).setView(scroll).create();
+            dialog.setCancelable(false);dialog.setOnShowListener(d->Theme.chrome(dialog));dialog.show();
         }else{
             // The page draws from the top of the window: drop the bare app-name bar and keep the content below the status bar.
             if(activity.getActionBar()!=null)activity.getActionBar().hide();
@@ -53,9 +53,9 @@ final class SettingsBackup {
         if(PgAssets.rooted()){
             File file=rootedFile();
             if(file==null){status.setText("External storage is unavailable.");return;}
-            new android.app.AlertDialog.Builder(Theme.wrap(activity))
+            Theme.show(Theme.builder(Theme.wrap(activity))
                 .setMessage(code==EXPORT?"Replace the settings backup at "+file+"?":"Replace settings with the backup at "+file+"? Autopilot will stay off.")
-                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))).show();
+                .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))));
             return;
         }
         if(code==EXPORT){
