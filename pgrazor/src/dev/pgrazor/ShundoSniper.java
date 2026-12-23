@@ -296,11 +296,15 @@ public final class ShundoSniper {
         Control.saveSettings();
         Control.event("shundo-sniper", "species " + (count == 0 ? "all" : count + " selected"));
     }
-    // The exclude picker's save: like setSpecies, and gives up a walk to a species just excluded.
-    static void setExcluded(String value) {
+    // The exclude picker's save: applies the player's edits, since a catch can exclude a family while the
+    // picker is open. Otherwise like setSpecies, and gives up a walk to a species just excluded.
+    // False, with nothing changed, when the list would get too long.
+    static boolean editExcluded(String opened, String saved) {
         int count;
         synchronized (LOCK) {
-            excluded.clear(); excluded.addAll(parseSpecies(value)); count = excluded.size();
+            if (!filter.editExcluded(parseSpecies(opened), parseSpecies(saved))) return false;
+            count = excluded.size();
+            liveNote = feedNote = pogoNote = "";
             candidates.values().removeIf(t -> excluded.contains(t.dex));
             if (walk != null && destination != null && excluded.contains(destination.dex)) {
                 walk.cancel(Control.engine); walk = null; destination = null;
@@ -310,6 +314,7 @@ public final class ShundoSniper {
         }
         Control.saveSettings();
         Control.event("shundo-sniper", "excluded species " + count);
+        return true;
     }
     // Under LOCK, after a confirmed catch: excludes the family; returns what to add to the result line.
     private static String excludeCaughtFamily(int dex) {
@@ -1486,7 +1491,7 @@ public final class ShundoSniper {
                 floor = minIv; limit = maxKm; area = liveArea;
                 // Reading the labels must not advance PoGoCoordinates' species rotation.
                 selected = !species.isEmpty();
-                searchable = selected && species.first() <= 1025;
+                searchable = filter.searchIds() != null;
             }
             boolean use = liveBox.isChecked();
             boolean regions = ShundoPacing.regionsEnabled(use, floor, limit);
@@ -1516,8 +1521,13 @@ public final class ShundoSniper {
             }, "All species (no selection)");
         android.widget.Button excludeButton = new android.widget.Button(ui); excludeButton.setAllCaps(false);
         excludeButton.setText(excludedLabel()); body.addView(excludeButton);
-        excludeButton.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Species to exclude", "species", MAX_SPECIES,
-            ShundoSniper::excludedList, ShundoSniper::setExcluded, () -> excludeButton.setText(excludedLabel()), "None excluded", null));
+        excludeButton.setOnClickListener(v -> {
+            String opened = excludedList();
+            PokemonSpeciesDialog.show(activity, "Species to exclude", "species", MAX_SPECIES, () -> opened, saved -> {
+                if (!editExcluded(opened, saved)) Toast.makeText(activity, "Not saved: a catch filled the exclude list. Choose at most "
+                    + MAX_SPECIES + " species.", Toast.LENGTH_LONG).show();
+            }, () -> { excludeButton.setText(excludedLabel()); updateCoverage.run(); }, "None excluded", null);
+        });
         CheckBox excludeCaughtBox = new CheckBox(ui); excludeCaughtBox.setText("Exclude a species after catching it");
         synchronized (LOCK) { excludeCaughtBox.setChecked(excludeCaught); }
         body.addView(excludeCaughtBox);
