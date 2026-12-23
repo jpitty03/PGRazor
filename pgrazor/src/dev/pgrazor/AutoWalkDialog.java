@@ -41,9 +41,8 @@ public final class AutoWalkDialog {
     private static final int NEARBY_LIMIT = AutoWalkPlanner.MAX_STOPS;
 
     /**
-     * Route imported or picked through {@link GpxRouteDialog}. The system file picker pauses the
-     * host and dismisses this dialog, so the choice is stashed here and restored the next time the
-     * dialog is shown. Cleared when a route is started or the user returns to Nearby mode.
+     * Route imported or picked through {@link GpxRouteDialog}. Cleared when a route is
+     * started or the user returns to Nearby mode.
      */
     private static volatile GpxRoute pendingGpx;
 
@@ -117,7 +116,9 @@ public final class AutoWalkDialog {
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
-        DialogLifecycle.bind(activity,dialog,controller::close);
+        // Auto-walk owns its fields and listeners independently of the disposable overlay.
+        // Keep the form, but release the nearby snapshot and stop polling in the background.
+        DialogLifecycle.bind(activity, dialog, controller::close, controller::valid, controller::pause, controller::resume);
         dialog.setOnShowListener(d -> {
             Theme.style(layout); Theme.buttons(layout); Theme.chrome(dialog);
             controller.attach();
@@ -137,9 +138,12 @@ public final class AutoWalkDialog {
         private final Button importBtn, savedBtn, nearbyBtn, saveGpx;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
+        private final String profile = AccountProfiles.currentId();
+        private final GpxRouteDialog.SavedRoutes saved;
+        private GpxRouteDialog.SavedState browser;
         private GpxRoute selectedGpx;
         private int selectedCount;
-        private boolean closed;
+        private boolean closed, paused;
 
         Controller(Activity activity, AlertDialog dialog, TextView descr, TextView countLabel, LinearLayout countRow, EditText countField,
                    CheckBox loop, TextView status, TextView gpxInfo, TextView running,
@@ -147,15 +151,14 @@ public final class AutoWalkDialog {
             this.activity = activity; this.dialog = dialog; this.descr = descr; this.countRow = countRow;
             this.countLabel = countLabel; this.countField = countField; this.loop = loop; this.status = status; this.gpxInfo = gpxInfo;
             this.saveGpx=saveGpx;this.running = running; this.importBtn = importBtn; this.savedBtn = savedBtn; this.nearbyBtn = nearbyBtn;
+            saved = new GpxRouteDialog.SavedRoutes(activity, dialog, this::onGpxChosen);
         }
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
-            importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk",
-                route -> { pendingGpx = route; onGpxChosen(route); }));
-            savedBtn.setOnClickListener(v -> GpxRouteDialog.chooseSaved(activity,
-                route -> { pendingGpx = route; onGpxChosen(route); }));
+            importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk", this::onGpxChosen));
+            savedBtn.setOnClickListener(v -> saved.open(null));
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             saveGpx.setOnClickListener(v -> GpxRouteDialog.saveRoute(activity,()->selectedGpx));
             setSelected(pendingGpx); // restore a route picked while the picker (or a prior session) was open
@@ -164,9 +167,35 @@ public final class AutoWalkDialog {
 
         /** Delivered on the main thread from {@link GpxRouteDialog}; safe to ignore once closed. */
         private void onGpxChosen(GpxRoute route) {
-            if(route==null)return;
-            if(closed){GpxRouteDialog.whenResumed(activity,()->AutoWalkDialog.show(activity));return;}
+            if (route == null || !valid() || !dialog.isShowing()) return;
+            pendingGpx = route;
             setSelected(route);
+        }
+
+        boolean valid() {
+            return !closed && !activity.isFinishing() && !activity.isDestroyed()
+                    && !Control.overlaysHidden() && profile.equals(AccountProfiles.currentId());
+        }
+
+        void pause() {
+            if (paused || closed) return;
+            paused = true;
+            browser = saved.save();
+            saved.close();
+            main.removeCallbacks(poll);
+            Control.setAutoWalkPlanning(false);
+        }
+
+        void resume() {
+            if (!valid()) { dialog.dismiss(); return; }
+            if (!paused) return;
+            paused = false;
+            poll();
+            if (browser != null) {
+                saved.open(browser);
+                browser = null;
+            }
+            Control.event("dialog-restored", "AUTOWALK");
         }
 
         private void returnToNearby() {
@@ -197,7 +226,7 @@ public final class AutoWalkDialog {
         }
 
         private void poll() {
-            if (closed) return;
+            if (closed || paused) return;
             if (activity.isFinishing() || activity.isDestroyed()) {
                 if (dialog.isShowing()) dialog.dismiss(); else close();
                 return;
@@ -359,6 +388,8 @@ public final class AutoWalkDialog {
         void close() {
             if (closed) return;
             closed = true;
+            saved.close();
+            browser = null;
             main.removeCallbacksAndMessages(null);
             Control.setAutoWalkPlanning(false);
         }

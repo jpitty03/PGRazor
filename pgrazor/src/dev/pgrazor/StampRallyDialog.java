@@ -54,7 +54,7 @@ public final class StampRallyDialog {
         Button importButton = button(body, "Import GPX");
         Button stop = button(body, "Stop");
 
-        final String[] shown = {null};
+        List<StampRallyData> shown = new ArrayList<>();
         final Runnable[] update = {null};
         update[0] = () -> {
             boolean running = StampRally.running();
@@ -79,17 +79,25 @@ public final class StampRallyDialog {
             header.setText((open ? "▾  " : "▸  ") + "Tours (" + rallies.size() + ")");
             list.setVisibility(open ? View.VISIBLE : View.GONE);
             String runningId = StampRally.runningId();
-            StringBuilder signature = new StringBuilder(String.valueOf(runningId));
-            for (StampRallyData r : rallies) signature.append('|').append(r.id).append(r.name()).append(r.summary());
-            if (signature.toString().equals(shown[0])) return;
-            shown[0] = signature.toString();
-            list.removeAllViews();
-            if (rallies.isEmpty()) list.addView(empty);
-            for (StampRallyData r : rallies) {
-                Button row = button(list, r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary());
-                row.setOnClickListener(v -> options(activity, store, r, update[0]));
+            // Progress changes frequently. Rebuild buttons only if the tours or their order changed.
+            boolean rebuild = list.getChildCount() == 0 || !shown.equals(rallies);
+            if (rebuild) {
+                shown.clear();
+                shown.addAll(rallies);
+                list.removeAllViews();
+                if (rallies.isEmpty()) list.addView(empty);
             }
-            Theme.style(list);
+            for (int i = 0; i < rallies.size(); i++) {
+                StampRallyData r = rallies.get(i);
+                String text = r.name() + "\n" + (r.id.equals(runningId) ? "Running · " : "") + r.summary(visit);
+                if (rebuild) {
+                    button(list, text).setOnClickListener(v -> options(activity, store, r, update[0]));
+                } else {
+                    Button row = (Button) list.getChildAt(i);
+                    if (!text.contentEquals(row.getText())) row.setText(text);
+                }
+            }
+            if (rebuild) Theme.style(list);
         };
 
         header.setOnClickListener(v -> {
@@ -147,16 +155,18 @@ public final class StampRallyDialog {
             choose(activity, rally.name(), new String[]{"Stop"}, i -> { StampRally.stop(); update.run(); });
             return;
         }
-        boolean retry = rally.complete() && rally.count(StampRallyData.MISSED) > 0;
-        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Rename", "Reset progress", "Delete"}, i -> {
+        boolean visit = store.visitOnly();
+        boolean retry = !visit && rally.complete() && rally.count(StampRallyData.MISSED) > 0;
+        String reset = visit ? "Reset visit count" : "Reset progress";
+        choose(activity, rally.name(), new String[]{retry ? "Retry missed" : "Start", "Rename", reset, "Delete"}, i -> {
             switch (i) {
                 case 0:
                     try { StampRally.start(activity, rally.id, store.walk()); }
                     catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
                     break;
                 case 1: rename(activity, store, rally, update); return;
-                case 2: confirm(activity, "Reset progress?", rally.name(), "Reset", () -> {
-                    try { store.reset(rally.id); } catch (IOException e) { toast(activity, e.getMessage()); }
+                case 2: confirm(activity, reset + "?", rally.name(), "Reset", () -> {
+                    try { store.reset(rally.id, visit); } catch (IOException e) { toast(activity, e.getMessage()); }
                     update.run();
                 }); return;
                 case 3: confirm(activity, "Delete tour?", rally.name(), "Delete", () -> {

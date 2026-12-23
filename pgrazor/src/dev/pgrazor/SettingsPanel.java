@@ -38,6 +38,7 @@ final class SettingsPanel {
 
     private final Activity activity;
     private final Host host;
+    private final PokemonSpeciesDialog.Session speciesEditors = new PokemonSpeciesDialog.Session();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final java.util.List<AlertDialog> itemDialogs = new java.util.ArrayList<>();
     private final LinearLayout panel, content, body, home, results;
@@ -763,7 +764,7 @@ final class SettingsPanel {
         for(int i:new int[]{0,1,2,7,8,9,10,11,12,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
             box.setOnClickListener(v->Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit));}
         transferKeepList = button("Custom keep list"); keepC.addView(transferKeepList);
-        transferKeepList.setOnClickListener(v -> TransferKeepDialog.show(activity, host::refresh));
+        TransferKeepDialog.bindKeep(speciesEditors, transferKeepList, activity, host::refresh);
         transferOverlaySwitch = switchRow(keepC, "Keep-all overlay button"); transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());
         transferOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.transferOverlayEnabled())return; Control.setTransferOverlayEnabled(transferOverlaySwitch.isChecked()); host.refresh(); });
         caption(keepC, "Kept species are never auto-transferred, across all forms. The floating button holds every catch (Keep All) or follows the rules above.");
@@ -796,7 +797,7 @@ final class SettingsPanel {
         evolveTransferMode = button("Applies to: current transfer rules"); evolveC.addView(evolveTransferMode);
         evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode(Control.evolveTransferMode()==1?0:1); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
-        evolveTransferList.setOnClickListener(v -> TransferKeepDialog.show(activity, "Selected species", "species selected", Control::evolveTransferSpecies, Control::setEvolveTransferSpecies, host::refresh));
+        TransferKeepDialog.bindEvolve(speciesEditors, evolveTransferList, activity, host::refresh);
         caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list.");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
@@ -839,7 +840,7 @@ final class SettingsPanel {
             for(int i=0;i<all.length;i++)if(all[i]==Control.vgpTimerMinutes()){next=all[(i+1)%all.length];break;}
             Control.setVgpTimerMinutes(next);NewFeatures.setLabel(vgpTimer,timerLabel());host.refresh();});
         vgpStatus=caption(vgpC,Control.vgpStatus());
-        smartRefresh=SmartCatchSettings.populate(activity,vgpC);
+        smartRefresh=SmartCatchSettings.populate(activity,vgpC,speciesEditors);
     }
 
     /** PokéStops, Routes, Items and Boosts: the end of the Catch & Collect page. */
@@ -1190,8 +1191,10 @@ final class SettingsPanel {
     static final class Page {
         final int index,homeY,y;
         final SearchDraft query;
+        final SpeciesPickerDraft species;
         Page(SettingsPanel settings){
             index=settings.current;
+            species=settings.speciesEditors.snapshot();
             homeY=settings.homeScroll;
             y=settings.bodyScroll.getScrollY();
             query=index<0 ? new SearchDraft(settings.searchField) : null;
@@ -1205,6 +1208,7 @@ final class SettingsPanel {
         if(page!=null){
             homeScroll=page.homeY;
             if(page.query!=null)page.query.restore(searchField);
+            if(current==page.index)speciesEditors.restore(page.species);
             // open() posts its default scroll first. Restore after the selected page is laid out.
             bodyScroll.post(()->{if(isVisible() && current==page.index)bodyScroll.scrollTo(0,page.y);});
         }
@@ -1222,6 +1226,7 @@ final class SettingsPanel {
     void hide(){panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);}
     /** Release this panel's dialog polling when its owning activity panel is detached. */
     void close(){
+        speciesEditors.close();
         if(berryPicker!=null)berryPicker.close();
         for(AlertDialog dialog:new java.util.ArrayList<>(itemDialogs))dialog.dismiss();
         itemDialogs.clear();handler.removeCallbacksAndMessages(null);

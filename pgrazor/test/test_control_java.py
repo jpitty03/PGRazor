@@ -160,7 +160,7 @@ public class AccountProfiles {
  public static void logoutFailed(){} static void signInResetComplete(){} static void sessionSaved(){}
 }""",
     'dev/pgrazor/Pad.java': '''package dev.pgrazor;
-public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;latest=this;} public void close(){} public void openSettings(){} public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleports++;destination=lat;} public void holdReady(){}
+public class Pad {public final android.app.Activity activity; public Pad(android.app.Activity a){activity=a;latest=this;} public void close(){} public void openSettings(){} public void openSniper(){sniperOpens++;} public int sniperOpens; public void confirmStopRoute(){} public void confirmMapTeleport(double lat,double lon,int mode,int epoch){teleports++;destination=lat;} public void holdReady(){}
  public int teleports; public double destination;
  public static class Screen {}
  public static Pad latest;

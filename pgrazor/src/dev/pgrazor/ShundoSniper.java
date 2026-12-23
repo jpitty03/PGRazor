@@ -1273,6 +1273,45 @@ public final class ShundoSniper {
     }
 
     public static void show(Activity activity) {
+        Control.openSniper(activity);
+    }
+
+    /** Plain navigation data only. Reopening the UI must not start Sniper or commit the picker. */
+    static final class DialogState {
+        final int scrollY;
+        final SpeciesPickerDraft species;
+        DialogState(int scrollY, SpeciesPickerDraft species) {
+            this.scrollY = scrollY;
+            this.species = species;
+        }
+    }
+
+    /** The current Pad owns the dialog and its picker, even when Settings isn't open. */
+    static final class DialogSession {
+        private AlertDialog dialog;
+        private ScrollView scroll;
+        private PokemonSpeciesDialog.Session editors;
+
+        DialogState save() {
+            if (dialog == null || !dialog.isShowing()) return null;
+            return new DialogState(scroll.getScrollY(), editors.snapshot());
+        }
+
+        void show(Activity activity, DialogState previous) {
+            if (dialog != null && dialog.isShowing()) return;
+            showDialog(activity, this, previous);
+        }
+
+        void close() {
+            if (editors != null) editors.close();
+            if (dialog != null && dialog.isShowing()) dialog.dismiss();
+            dialog = null;
+            scroll = null;
+            editors = null;
+        }
+    }
+
+    private static void showDialog(Activity activity, DialogSession session, DialogState previous) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
@@ -1341,10 +1380,11 @@ public final class ShundoSniper {
         updateCoverage.run();
         android.widget.Button speciesButton = new android.widget.Button(ui); speciesButton.setAllCaps(false);
         speciesButton.setText(speciesLabel()); body.addView(speciesButton);
-        speciesButton.setOnClickListener(v -> SmartCatchSpeciesDialog.show(activity, "Shiny Sniper species", "species", MAX_SPECIES,
+        PokemonSpeciesDialog.Session editors = new PokemonSpeciesDialog.Session();
+        editors.bind(SpeciesPickerDraft.Setting.SNIPER, speciesButton, activity, "Shiny Sniper species", MAX_SPECIES,
             ShundoSniper::speciesList, ShundoSniper::setSpecies, () -> {
                 speciesButton.setText(speciesLabel()); updateCoverage.run();
-            }));
+            }, "All species (no selection)");
         android.widget.Button minIvButton = new android.widget.Button(ui); minIvButton.setAllCaps(false);
         minIvButton.setText(minIvLabel()); body.addView(minIvButton);
         minIvButton.setOnClickListener(v -> {
@@ -1492,13 +1532,25 @@ public final class ShundoSniper {
                 main.postDelayed(this, 1000);
             }
         };
-        DialogLifecycle.bind(activity, dialog, () -> main.removeCallbacks(refresh));
+        DialogLifecycle.bind(activity, dialog, () -> {
+            main.removeCallbacks(refresh);
+            // A delayed dismiss from a previous window must not close its replacement.
+            if (session.dialog == dialog) session.close();
+        });
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             warning.setTextColor(Theme.warn());
             Theme.card(dialog);
             main.post(refresh);
         });
+        session.dialog = dialog;
+        session.scroll = scroll;
+        session.editors = editors;
         dialog.show();
+        if (previous != null) {
+            scroll.post(() -> { if (dialog.isShowing()) scroll.scrollTo(0, previous.scrollY); });
+            if (dialog.isShowing()) Control.event("sniper-window-restored", "Shiny Sniper");
+            editors.restore(previous.species);
+        }
     }
 }

@@ -74,7 +74,7 @@ public final class BuddyEmotionSettings {
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Buddy Emotion Engine").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
-        DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity,dialog,DialogNavigation.Page.BUDDY,scroll,()->handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     private static TextView button(LinearLayout body,String text){

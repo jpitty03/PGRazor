@@ -78,7 +78,19 @@ Settings setters capture a snapshot under `Control`'s state lock and submit it t
 
 `SettingsPanel` owns settings widgets, named section construction/refresh methods, theme/inset handling, and item-dialog polling. A small host interface delegates overlay and navigation actions back to `Pad`. `Pad` owns attachment, the joystick, launcher and gameplay overlays, and closes the settings owner on detach. `Control` remembers "Hide overlay" for the session. `OverlayLayerState` combines that choice with the current mini-window state. `SettingsUi` keeps the shared palette and styling in one place.
 
-On pause, `Control` saves the open quick menu, settings page and World map as plain data before closing the panel. The same activity can restore that screen once on resume. The new panel owns all callbacks. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
+On pause, `Control` saves the open quick menu, Settings page, World map and Shiny Sniper window as plain data before closing the panel. The same activity can restore that screen once on resume. Sniper can be the only open window because the quick menu and Automation hub close when launching it. Its scroll position and optional species draft belong to `Pad.Screen` independently of Settings.
+
+For species editors in Settings, Shiny Sniper and Shiny Scanner, `SpeciesPickerDraft` captures the editor key, unsaved selection, filter, search, list position and nested category chooser. The new parent window binds its own Save handler. Resuming never applies the draft. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
+
+`DialogNavigation.bind` opts a browsing window into resume. Register a page and a side-effect-free opener in `DialogNavigation.restore`. Attach the scroll view, draft input or species picker session to the current panel. The old dialog still dismisses on pause and its cleanup stops any polling. Leave confirmations, account flows and operations that start work on `DialogLifecycle.bind` alone.
+
+The World map owns its nested windows because each needs the newly opened map's callbacks. `FavoritesDialog` serves both the map and quick menu. It reloads saved places and resolves the selected place by ID, falling back to the list if the place disappeared. It never replays a write, import, walk or teleport. Route stops, the GPX menu and Hotspots use `DialogNavigation.ListWindow` to distinguish a closed list from an open one scrolled to the top.
+
+Auto-walk keeps its form and pauses nearby polling while the app is in the background. Both Auto-walk and the World map use `GpxRouteDialog.SavedRoutes` to reload the list at its previous scroll position or reopen a route by file ID. An unavailable route falls back to the list. Restoring the window never confirms a deletion, selects a route or starts walking.
+
+The Accounts list and its editors belong to the activity and have no callbacks into the old panel. `DialogLifecycle.bindRetained` preserves their window order, scroll position and draft text while pausing account refreshes. Returning to the same activity and profile resumes polling. Closing the window or destroying its activity releases it. Switch, Delete, Reset and Restart confirmations cancel on pause.
+
+In-game Routes uses the same lifecycle for Walk Routes and Route run. The setup dialog keeps the edited completion limit and releases nearby discovery while paused. The details dialog stops polling until it can read a fresh snapshot. Neither dialog starts or stops a run on resume.
 
 The map view owns projection, gestures, routes and selection. `MapTileSource` owns the bounded worker, viewport generation, retries and UI delivery; `MapTileCache` owns memory/disk bounds and tile validation. `MapPoiLayer` receives projection and snapshot interfaces and owns markers, hit testing and detail-dialog refresh. Closing the map closes both sources and suppresses stale callbacks. Tile cache code has no `Control` dependency.
 
@@ -89,6 +101,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Tests | Runner |
 | --- | --- |
 | Motion, routes, ABI, projection, location state, camera steering/heading | `build.py --test-only` |
+| Dialog lifecycle, species picker drafts and search selection | `test/test_dialog_inputs_java.py` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
 | Feed parsing/filtering and settings backup rules | `test/test_live_feed_java.py` |

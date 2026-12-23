@@ -59,6 +59,7 @@ export const featureGuides = [
     steps: [
       'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
       'Open Favorites or the hotspot list from the Quick Menu.',
+      'Unreleased — When you switch apps, Favorites and Hotspots reopen where you left off. The World map also keeps unfinished names when you add or rename a favorite.',
       'Quick Menu > Teleport prefills valid coordinates copied to your clipboard. Check the destination, then choose Walk or Teleport.',
       'From the Quick Menu, pick Walk or Teleport. On the map, choosing a hotspot selects a waypoint instead.',
       'Confirm the destination cooldown estimate shown before a hotspot or favorite teleport.',
@@ -247,6 +248,7 @@ export const featureGuides = [
       'Tap the Autopilot button on the map to start or stop it; its status shows underneath.',
     ],
     notes: [
+      'Unreleased — Switch apps while editing Catch only or Candy species and the picker reopens with your changes. Tap Save to apply them or Cancel to keep the previous list.',
       'Autopilot starts off and stops when the app leaves the foreground. A manual wild encounter pauses it.',
       'It attempts loaded, visible wild Pokémon plus Pokémon attracted by your incense; the game still decides encounter eligibility and a declined encounter is skipped.',
       'Stop on cooldown (estimated) switches it off for the estimated wait. Auto on/off triggers hold it off once your encounters, catches or PokéStops spun over the last hour, 24 hours or 7 days reach a number you set, and let it run again when they drop.',
@@ -414,6 +416,7 @@ export const featureGuides = [
       'Open Automation and choose Shiny Sniper.',
       'Under Sources, pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
       'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust LivePokeMap refresh and Extra wait after cooldown (2 minutes by default).',
+      'Unreleased — If you switch apps while picking species, Shiny Sniper reopens with your search and selections intact. Tap Save to apply them or Cancel to keep the previous list.',
       'Turn on Walk to each Pokémon to use your selected speed. The sniper skips targets it expects to miss and checks each one on arrival. Leave it off to use Time between teleports.',
       'Optionally turn on Catch non-shiny too (needed for Zorua) to catch every match, or Backgrounds only to catch only shinies with a location or special background.',
       'Tap Start Shiny Sniper. Its card on the map shows progress; tap the moon button to black out the screen and save battery, and tap the screen to bring the game back. Tap Stop Shiny Sniper to end it.',

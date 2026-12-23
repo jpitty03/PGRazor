@@ -1295,6 +1295,12 @@ public final class Control {
     }
     /** Opens the attached overlay's settings panel; the standalone preview shortcut uses this. */
     static void openSettings() { if (pad != null) pad.openSettings(); }
+    static Pad panelFor(Activity owner) { return pad != null && pad.activity == owner ? pad : null; }
+    /** Both Automation entry points and the on-map card use the foreground panel's window. */
+    static void openSniper(Activity owner) {
+        Pad panel = panelFor(owner);
+        if (panel != null) panel.openSniper();
+    }
     public static void attach(Activity activity) {
         if (activity instanceof LogActivity || activity instanceof GoogleAuthActivity) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;

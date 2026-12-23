@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Improvements & fixes
+
+- More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
+- **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)

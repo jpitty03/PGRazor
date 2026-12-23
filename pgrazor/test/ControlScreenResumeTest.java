@@ -21,6 +21,10 @@ public final class ControlScreenResumeTest {
         Activity game=new Activity(),other=new Activity();
         lifecycle.onActivityResumed(game);
         Pad initial=Pad.latest;
+        Control.openSniper(other);
+        check(initial.sniperOpens==0,"A different activity cannot open the game's Sniper window");
+        Control.openSniper(game);
+        check(initial.sniperOpens==1,"Sniper belongs to the foreground panel");
         Pad.Screen screen=new Pad.Screen();
         initial.screen=screen;
         lifecycle.onActivityPaused(game);
@@ -30,6 +34,8 @@ public final class ControlScreenResumeTest {
         lifecycle.onActivityPaused(other);
         lifecycle.onActivityResumed(game);
         check(Pad.latest!=initial && Pad.latest.screen==screen,"Return to the same activity");
+        Control.openSniper(game);
+        check(Pad.latest.sniperOpens==1 && initial.sniperOpens==1,"Use the replacement panel after resume");
         Pad.latest.screen=null;
         lifecycle.onActivityPaused(game);
         lifecycle.onActivityResumed(game);
