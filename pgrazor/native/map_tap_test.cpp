@@ -252,7 +252,7 @@ int main(int argc, char **argv) {
   assert(s.captured_serial == 1 && s.queued_count == 1 && s.owned_root_count == 0);
   PgrMapTapEvent got[PGR_MAP_TAP_QUEUE_CAPACITY];
   int n = drain_all(api, got, PGR_MAP_TAP_QUEUE_CAPACITY);
-  assert(n == 1 && got[0].mode == 2 && got[0].epoch == 1);
+  assert(n == 1 && got[0].mode == 2 && got[0].epoch == 1 && got[0].screen_xy == 0);
   assert(std::fabs(got[0].latitude - 37.5) < 1e-9 && std::fabs(got[0].longitude + 122.3) < 1e-9);
   assert(got[0].tid == tid && g_live.empty());
 
@@ -385,6 +385,15 @@ int main(int argc, char **argv) {
   g_tap_drives_position=1;
   call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);
   assert(api->drain(&ev)==PGR_MAP_TAP_OK && ev.epoch==large_epoch && ev.mode==3);
+  assert(ev.screen_xy==0); // Negative Y cannot be used to recognize a double tap.
+  g_drive_pos={750.25f,1200.75f};
+  g_tap_drives_position=1;
+  call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);
+  assert(api->drain(&ev)==PGR_MAP_TAP_OK && ev.screen_xy==((751u<<16)|1202u));
+  assert(api->update(1,2000,tid,large_epoch,5)==PGR_MAP_TAP_OK);
+  g_tap_drives_position=1;
+  call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);
+  assert(api->drain(&ev)==PGR_MAP_TAP_OK && ev.mode==5 && ev.screen_xy==((751u<<16)|1202u));
   for(int i=0;i<PGR_MAP_TAP_QUEUE_CAPACITY+1;++i){
     g_tap_drives_position=1;
     call_tap(&ground, &dummy_sender, &dummy_ea, &dummy_method);

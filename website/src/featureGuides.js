@@ -215,6 +215,7 @@ export const featureGuides = [
       'Open Settings > Pokémon & Transfer and, under Transfer on catch, turn on Transfer new catches.',
       'Set Keep IV at or above with the slider or type a value from 0 to 100 (default 90). Catches at or above it are kept; the rest are transferred.',
       'Under Always keep, enable the keep rules you want: legendary/mythical/Ultra Beasts, shiny, event, costume, background, XXS, XXL, 0% IV (0/0/0), and raid Pokémon.',
+      'Keep costume includes scarf Umbreon and clones. If the form cannot be verified, the catch stays in your storage for manual review. Known normal and regional forms still follow your other rules.',
       'Open Custom keep list, also under Always keep, to search and keep specific species (including all forms).',
       'Under Keep for PvP, turn on Keep Great League, Ultra League, or Master League PvP IVs and tap Top to choose the rank to keep (defaults: Great top 50, Ultra top 10, Master off).',
       'Optionally turn on the Keep-all overlay button, under Always keep, for a draggable toggle that keeps manual encounter catches without changing your rules.',
@@ -365,6 +366,7 @@ export const featureGuides = [
     summary: 'Send available gifts to eligible friends, then open received gifts in one manually started pass.',
     where: 'Settings > Automation > One-shot tasks > Send & Open Gifts, Settings > Buddy, Eggs & Friends > Friend gifts > Send & Open Gifts, or Quick Menu > Automation.',
     steps: [
+      'Turn on Add an owned sticker to attach one to each gift while supplies last. Friend gifts and EZ Dailies share this setting. The batch shows how many gifts were sent with stickers.',
       'Choose whether to open even when your item bag is full. This option is on by default, uses the game’s full-bag reward preference, and may provide fewer rewards.',
       'Press Start. The pass sends your available gifts to eligible friends, then opens the gifts you have received, handling each friend once. Watch the confirmed Sent and Opened counts, skipped actions, and current status.',
       'Press Stop to cancel remaining work. An already submitted request may finish once.',
@@ -406,13 +408,14 @@ export const featureGuides = [
     title: 'Shiny Sniper (experimental)',
     category: 'Automation',
     summary:
-      'Teleport to reported high-IV Pokémon, check each for shiny, and catch a shiny once your cooldown allows.',
+      'Walk or teleport to reported high-IV Pokémon, check each for shiny, and catch a shiny once your cooldown allows.',
     where: 'Settings > Automation > Shiny Sniper, or Quick Menu > Automation.',
     steps: [
       'Read the warning first: constant teleporting and remote catching raise the risk of an account warning or ban. Use an alt account, not your main.',
       'Open Automation and choose Shiny Sniper.',
       'Under Sources, pick where sightings come from: the PGRazor feed, LivePokeMap with your own sign-in, or PoGoCoordinates, which is slower.',
-      'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust Time between teleports, LivePokeMap refresh, and Extra wait after cooldown (2 minutes by default).',
+      'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust LivePokeMap refresh and Extra wait after cooldown (2 minutes by default).',
+      'Turn on Walk to each Pokémon to use your selected speed. The sniper skips targets it expects to miss and checks each one on arrival. Leave it off to use Time between teleports.',
       'Optionally turn on Catch non-shiny too (needed for Zorua) to catch every match, or Backgrounds only to catch only shinies with a location or special background.',
       'Tap Start Shiny Sniper. Its card on the map shows progress; tap the moon button to black out the screen and save battery, and tap the screen to bring the game back. Tap Stop Shiny Sniper to end it.',
     ],
@@ -420,7 +423,7 @@ export const featureGuides = [
       'A shiny is held in its encounter until your cooldown estimate plus the extra wait ends, then caught.',
       'With a max distance set, the feed counts show only Pokémon within it.',
       'Autopilot pauses while it runs, and it will not start during Auto-Raid.',
-      'It waits for the account and game to be ready before teleporting and shows what it is waiting for.',
+      'It waits for the account and game to be ready before moving and shows what it is waiting for.',
       'If the map stops loading Pokémon or the game stops following teleports, it stops and asks you to restart Pokémon GO.',
       'Sightings are remote reports and can be gone by the time you arrive.',
     ],
@@ -488,7 +491,7 @@ export const featureGuides = [
     steps: [
       'Open Settings > Buddy, Eggs & Friends and find the Friend gifts group.',
       'Turn on Auto open gifts and/or Auto send gifts.',
-      'Optionally turn on “Add an owned sticker” to include a sticker you already have.',
+      'Turn on “Add an owned sticker” to use a sticker when available. This choice also applies to Send & Open Gifts and EZ Dailies.',
     ],
     notes: [
       'Each toggle is independent and off by default.',
@@ -528,6 +531,7 @@ export const featureGuides = [
       'Start the battle in the game; the enabled assists act on the game’s natural callbacks.',
     ],
     notes: [
+      'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',
@@ -545,6 +549,7 @@ export const featureGuides = [
       'Find a matching raid nearby, travel to it, wait for enough players, battle, and attempt the bonus catch.',
     where: 'Settings > Automation > One-shot tasks > Auto-Raid, Settings > Battles > Raids > Auto-Raid, or Quick Menu > Automation > Auto-Raid.',
     steps: [
+      "Unreleased: Auto-Raid reuses the cached ScrapedDuck lineup when the server reports no changes.",
       'Open Automation and choose Auto-Raid.',
       'Set Raid tiers and Raid bosses to join. Leave both empty to accept any tier and any boss.',
       'Set Maximum raids, Minimum players in lobby, and Lobby wait, and choose Travel to raids: Teleport or Walk.',
@@ -632,7 +637,7 @@ export const featureGuides = [
     steps: [
       'Open Settings > Display & Performance and find the Battery usage group.',
       'Turn on Lower resolution to draw the map and Pokémon at half resolution. Menus and text stay sharp.',
-      'Turn on Limit to 20 FPS, or Minimal graphics to switch off shadows, fog, water reflections, encounter grass, HDR and anti-aliasing, and to hide map buildings, roads, water, the sky and effects with a shorter view distance.',
+      'Turn on Limit to 20 FPS, or use Minimal graphics to disable shadows, fog, water reflections, encounter grass, HDR and anti-aliasing. Minimal graphics hides buildings, roads, water, sky and most effects while keeping lure effects and normal view distance.',
       'Hide the 3D world stops drawing the map entirely and leaves only menus, for unattended runs.',
       'In Settings > Location & Map > Cooldown & time, turn on Show local time for a draggable clock showing the time at your spoofed location.',
     ],
@@ -675,6 +680,7 @@ export const featureGuides = [
     ],
     notes: [
       'Hiding asks for confirmation first, so a stray tap does not hide everything.',
+      'Unreleased: The overlay stays hidden after you lock the phone or switch apps. It returns when you tap with three fingers or restart the game.',
     ],
   },
   {
@@ -685,6 +691,10 @@ export const featureGuides = [
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Reopen PoGoCoordinates to refresh the filter choices for bosses, tasks and rewards.",
+      "Unreleased: A missing despawn time stays unknown. Starting another search drops sightings with no known expiry.",
+      "Unreleased: Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.",
+      "Unreleased: The sniper stops waiting if a submitted catch never returns a result.",
       'Open Feeds and choose LivePokeMap or PoGoCoordinates. Each service keeps its own sign-in.',
       'LivePokeMap: subscribe separately, sign in with your own account, and browse remote Pokémon, stops, gyms, raids, and stations around you. Open Filters to set species, IV/level ranges, size, always-show exceptions, PvP ranks, and shiny/background controls; presets are saved locally. PvP only lists just Pokémon within your max rank in the leagues you tick, ignoring the IV, level, and size filters.',
       'PoGoCoordinates: sign in with Discord for higher result limits, or continue as a guest, then search Pokémon, raids, quests, weather, Rocket, and power spots by IV, level, PvP rank, and more.',
@@ -722,6 +732,7 @@ export const featureGuides = [
       'Light/dark themes, overlay scaling, a parent-off gating behavior for dependent controls, and JSON export/import.',
     where: 'Settings > Display & Performance > Interface (Dark theme, UI scale) and Quick menu entries, and Settings > Accounts & Backup > Account & data > Export / import settings.',
     steps: [
+      "Unreleased: Use Overlay positions in Settings to move a panel back on screen or reset its placement.",
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In the same group, set UI scale to 100%, 75%, 50%, or 25% to resize the launcher, quick menu, joystick, timer, and overlays.',
       'Under Display & Performance > Quick menu entries, show or hide any of the 15 Quick Menu entries. It changes visibility only, never a feature’s on/off state, and Settings always stays available. Choices are saved per account and included in settings backups.',

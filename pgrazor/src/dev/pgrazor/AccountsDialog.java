@@ -79,10 +79,10 @@ final class AccountsDialog {
         syncLocation.setOnCheckedChangeListener((v,checked)->{if(checked==AccountProfiles.globalLocation())return;
             String main=AccountProfiles.mainId();apply(activity,AccountProfiles.globalSettings(),checked,main,names.get(main),marks,()->syncLocation.setChecked(!checked));});
         Button add=new Button(ui);add.setText("Add account");add.setEnabled(AccountProfiles.canSwitch());body.addView(add);
-        Button importCsv=new Button(ui);importCsv.setText("Import PTC accounts (CSV)");importCsv.setEnabled(AccountProfiles.canSwitch());body.addView(importCsv);
+        Button importCsv=new Button(ui);importCsv.setText(NewFeatures.label("Import PTC accounts (CSV)"));importCsv.setEnabled(AccountProfiles.canSwitch());body.addView(importCsv);
         importCsv.setOnClickListener(v->{
             if(PtcImport.running()){PtcImport.stop();return;}
-            CheckBox setup=new CheckBox(ui);setup.setText("Set up new accounts");
+            CheckBox setup=new CheckBox(ui);setup.setText(NewFeatures.label("Set up new accounts"));
             TextView note=new TextView(ui);note.setText("Accepts the game's terms, picks a look and a starter, and sets the trainer name (the trainerName column, or a generated one).");
             LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);int optionPad=Theme.dp(ui,20);options.setPadding(optionPad,0,optionPad,0);options.addView(setup);options.addView(note);
             new AlertDialog.Builder(ui).setTitle("Import PTC accounts").setMessage("Pick a CSV file with a username,password header. Each account is signed in once, then the game returns to this account.")
@@ -98,7 +98,7 @@ final class AccountsDialog {
         Runnable refresh=new Runnable(){public void run(){
             if(!dialog.isShowing())return;
             status.setText(PtcImport.running()?PtcImport.status():AccountProfiles.status());
-            importCsv.setText(PtcImport.running()?"Stop import":"Import PTC accounts (CSV)");importCsv.setEnabled(PtcImport.running()||AccountProfiles.canSwitch());
+            NewFeatures.setLabel(importCsv,PtcImport.running()?"Stop import":"Import PTC accounts (CSV)");importCsv.setEnabled(PtcImport.running()||AccountProfiles.canSwitch());
             boolean enabled=AccountProfiles.canSwitch();add.setEnabled(enabled);global.setEnabled(enabled);syncLocation.setEnabled(enabled);
             reset.setEnabled(AccountProfiles.canResetSignIn());reset.setVisibility(enabled?android.view.View.GONE:android.view.View.VISIBLE);
             for(Button button:switches)button.setEnabled(enabled);

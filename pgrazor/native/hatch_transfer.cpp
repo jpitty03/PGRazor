@@ -121,7 +121,7 @@ std::string kept_label(int code,uint32_t keep_iv){
   case 9:return "IV "+std::to_string(pgr_transfer_keep_iv_percent(keep_iv))+"%+";case 10:return "legendary / mythical";case 11:return "shiny";
   case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
   case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
-  case 24:return "raid";case 25:return "research";
+  case 24:return "raid";case 25:return "research";case 26:return "unverified form";
   default:return "could not be checked ("+std::to_string(code)+")";
  }
 }

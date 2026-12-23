@@ -83,7 +83,35 @@ public final class WorldMapDialog {
         return show(activity,latitude,longitude,listener,walk,null);
     }
 
+    /** Only the Pad-owned map participates in resume. Other pickers have their own parent dialogs. */
+    static final class Session {
+        private AlertDialog dialog;
+        private java.util.function.Supplier<State> capture;
+        State save(){return dialog!=null && dialog.isShowing() ? capture.get() : null;}
+    }
+
+    /** A browsing position, independent of the player position and any pending destination action. */
+    static final class State {
+        final double latitude,longitude,centerX,centerY,zoomScale;
+        final int zoom;
+        final SearchDraft search;
+        final boolean editing,imported,loop;
+        final String routeName;
+        final double[][] points;
+        State(MapView map,MapSearchDialog.Controller lookup,RouteUi routes){
+            latitude=map.latitude;longitude=map.longitude;
+            centerX=map.centerX;centerY=map.centerY;zoom=map.zoom;zoomScale=map.zoomScale;
+            search=lookup!=null && lookup.dialog.isShowing() ? new SearchDraft(lookup.input) : null;
+            editing=routes.editing;imported=routes.imported;loop=routes.loop.isChecked();
+            routeName=routes.routeName;points=routes.toArray();
+        }
+    }
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
+        return show(null,null,activity,latitude,longitude,listener,walk,route);
+    }
+
+    static AlertDialog show(Session session, State previous, Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
+        if(previous!=null){latitude=previous.latitude;longitude=previous.longitude;}
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = Theme.wrap(activity); // themed chrome; the map view itself keeps the real Activity
@@ -114,6 +142,10 @@ public final class WorldMapDialog {
         layout.addView(attribution);
         TextView status = label(ui, "Loading map…", 12);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
+        if(previous!=null){
+            map.centerX=previous.centerX;map.centerY=previous.centerY;
+            map.zoom=previous.zoom;map.zoomScale=previous.zoomScale;
+        }
         final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null};
         hotspots.setOnClickListener(v -> {
             if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
@@ -121,12 +153,13 @@ public final class WorldMapDialog {
         });
         Button search = button(ui, "Search places, addresses or coordinates");
         layout.addView(search, new LinearLayout.LayoutParams(-1, dp(activity, 48)));
-        final AlertDialog[] searchDialog = {null};
-        search.setOnClickListener(v -> {
-            if(searchDialog[0]!=null && searchDialog[0].isShowing()) return;
-            searchDialog[0]=MapSearchDialog.show(activity, MapProjection.latitude(map.centerY),
-                MapProjection.longitude(map.centerX), (lat,lon) -> map.select(lat,lon));
-        });
+        final MapSearchDialog.Controller[] lookup = {null};
+        java.util.function.Consumer<SearchDraft> openSearch=draft->{
+            if(lookup[0]!=null && lookup[0].dialog.isShowing())return;
+            lookup[0]=MapSearchDialog.open(activity, MapProjection.latitude(map.centerY),
+                MapProjection.longitude(map.centerX), map::select, draft);
+        };
+        search.setOnClickListener(v -> openSearch.accept(null));
         LinearLayout layers=new LinearLayout(ui);
         SharedPreferences preferences=AccountProfiles.preferences(activity,"pgrazor-map");
         String[] names={"Stops","Gyms","Raids"};
@@ -221,10 +254,21 @@ public final class WorldMapDialog {
             });
             return false; // Keep details visible if the cooldown confirmation is cancelled.
         });
-        DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
+        if(session!=null && routes!=null){
+            session.dialog=dialog;
+            session.capture=()->routes.editing && GpxDocuments.picking(activity) ? null : new State(map,lookup[0],routes);
+        }
+        DialogLifecycle.bind(activity, dialog, () -> {
+            if(session!=null && session.dialog==dialog){session.dialog=null;session.capture=null;}
+            if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss();
+            if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss();
+            if(lookup[0]!=null)lookup[0].dialog.dismiss();
+            if(routes!=null)routes.close();
+            places.close(); map.close();
+        });
         dialog.setOnShowListener(d -> {
             Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
-            if(routes!=null)routes.attach(dialog);
+            if(routes!=null)routes.attach(dialog,previous);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if(routes!=null && routes.editing) { routes.start(); return; }
                 if(cooldownDialog[0]!=null && cooldownDialog[0].isShowing())return;
@@ -238,6 +282,7 @@ public final class WorldMapDialog {
             });
         });
         dialog.show();
+        if(previous!=null && previous.search!=null)openSearch.accept(previous.search);
         return dialog;
     }
 
@@ -282,9 +327,15 @@ public final class WorldMapDialog {
             stops.setOnClickListener(v -> {if(editing)showStops();else map.retry();});
             gpx.setOnClickListener(v -> {if(editing)GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen);});
         }
-        void attach(AlertDialog parent) {
-            this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
+        void attach(AlertDialog parent,State previous) {
+            this.parent=parent;
+            if(previous!=null){
+                editing=previous.editing;imported=previous.imported;routeName=previous.routeName;
+                loop.setChecked(previous.loop);Collections.addAll(draft,previous.points);
+            }else if(pendingRoute!=null){editing=true;maybeLoadPending();}
+            refresh();
             ticker.postDelayed(progress,2000);
+            if(previous!=null)return;
             // A route being walked is brought into view when the map opens on it.
             MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
             if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}

@@ -194,6 +194,43 @@ int main(int argc,char **argv){
   if(!std::strcmp(event_out.kind,"map-tap")){saw_map=true;assert(std::strstr(event_out.json,"12.250000")&&std::strstr(event_out.json,"\"epoch\":17"));}
   if(!std::strcmp(event_out.kind,"speed-applied"))saw_speed=true;
  }assert(saw_outcome&&saw_map&&saw_speed);
+ // Exercise the production transport path for a mode-3 tap. The fixture's
+ // GetGroundPosition receives (4,5), and its projected location is (12.25,-42.5).
+ {
+  PgrRuntimeTransportConfig cfg{1,sizeof(cfg),100,200,65536,PGR_TRANSPORT_MAX_FRAME,0,0};
+  assert(transport()->install(&cfg)==0);
+  auto options=settings;
+  options.map_mode=3;
+  assert(map()->update(1,2000,gettid(),options.map_epoch,3)==0);
+  call_tap(&ground_object,nullptr,nullptr,nullptr);
+  flags=PGR_QBH_TRANSPORT;
+  drain_map(options,UINT64_MAX);
+  flags=0;
+  uint8_t frame[4096]{};
+  uint32_t len=0;
+  assert(transport()->exchange(nullptr,0,frame,sizeof(frame),&len)==0);
+  // The diagnostic event precedes the five-scalar action.
+  assert(len>=PGR_TRANSPORT_EVENT_HEADER+12+5*8);
+  uint32_t header[3];int64_t args[5];
+  std::memcpy(header,frame+len-sizeof(header)-sizeof(args),sizeof(header));
+  std::memcpy(args,frame+len-sizeof(args),sizeof(args));
+  assert(header[0]==60&&header[1]==5&&header[2]==0);
+  assert(args[0]==double_bits(12.25)&&args[1]==double_bits(-42.5));
+  assert(args[2]==17&&args[3]>0&&args[4]==((5<<16)|6));
+  options.map_mode=5;
+  assert(map()->update(1,2000,gettid(),options.map_epoch,5)==0);
+  call_tap(&ground_object,nullptr,nullptr,nullptr);
+  flags=PGR_QBH_TRANSPORT;
+  drain_map(options,UINT64_MAX);
+  flags=0;
+  len=0;
+  assert(transport()->exchange(nullptr,0,frame,sizeof(frame),&len)==0);
+  assert(len>=PGR_TRANSPORT_EVENT_HEADER+12+5*8);
+  std::memcpy(header,frame+len-sizeof(header)-sizeof(args),sizeof(header));
+  std::memcpy(args,frame+len-sizeof(args),sizeof(args));
+  assert(header[0]==60&&header[1]==5&&header[2]==0&&args[4]==((5<<16)|6));
+  assert(host->tick(gettid())==0);
+ }
  max_test_flags=6;assert(install_max_speed());
  // Full host -> actual49 hook -> actual8 engine: Max result, game's delayed
  // 0.7 speed write, one reapply, then the game's reset to1 (including flee).

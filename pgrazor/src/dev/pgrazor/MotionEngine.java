@@ -4,6 +4,7 @@ package dev.pgrazor;
 public final class MotionEngine {
     /** Imported GPX routes may contain many more points than nearby POI plans. */
     public static final int MAX_ROUTE_STOPS = 5000;
+    public static final int MAX_SPEED_KMH = 100;
     private static final double EARTH_RADIUS_METERS = 6371008.8;
     private static final double SAME_POINT_RADIANS = 1e-14;
     public volatile double latitude = 37.7749, longitude = -122.4194;
@@ -118,10 +119,12 @@ public final class MotionEngine {
         validatePosition(lat, lon);
         resetIdle();latitude = lat; longitude = lon;
     }
+    static boolean validSpeed(double value) {
+        return value == 0 || (value >= 0.5 && value <= MAX_SPEED_KMH);
+    }
     public synchronized void speed(double value) {
-        // Exactly 0 pauses travel in place; otherwise the usual 0.5..30 km/h range applies.
-        if (!Double.isFinite(value) || (value != 0 && (value < 0.5 || value > 30)))
-            throw new IllegalArgumentException("Speed must be 0 (paused) or between 0.5 and 30 km/h.");
+        if (!validSpeed(value))
+            throw new IllegalArgumentException("Speed must be 0 (paused) or between 0.5 and " + MAX_SPEED_KMH + " km/h.");
         speedKmh = value;if(value==0)resetIdle();
     }
     /** Explicitly start a shortest-path walk; callers must check adapter readiness. */
