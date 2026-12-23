@@ -25,14 +25,20 @@ inline int selection_hp(int hp,int max_hp,const HealingPolicy &healing) {
 }
 
 // IL2CPP exposes the C# enum names (CharacterFireGruntMale), not protobuf's
-// uppercase spelling. Match whole names so untyped grunts/leaders stay unknown.
-inline int grunt_type(const char *name) {
-    if (!name) return 0;
+// uppercase spelling (CHARACTER_FIRE_GRUNT_MALE). Both become "characterfiregruntmale".
+inline std::string plain_name(const char *name) {
     std::string key;
     for (const char *p = name; *p; ++p) {
         if (*p == '_') continue;
         key += (*p >= 'A' && *p <= 'Z') ? char(*p + ('a' - 'A')) : *p;
     }
+    return key;
+}
+
+// Matches whole names so untyped grunts/leaders stay unknown.
+inline int grunt_type(const char *name) {
+    if (!name) return 0;
+    const std::string key = plain_name(name);
     static const char *const types[] = {"normal", "fighting", "flying", "poison", "ground", "rock", "bug", "ghost", "metal", "fire", "water", "grass", "electric", "psychic", "ice", "dragon", "dark", "fairy"};
     for (int i = 0; i < 18; ++i) {
         const std::string prefix = std::string("character") + types[i];

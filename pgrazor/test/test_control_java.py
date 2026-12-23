@@ -49,6 +49,7 @@ public class Activity extends android.content.Context {
 }''',
     'android/app/Application.java': '''package android.app;
 public class Application {
+ public java.io.File getCacheDir(){throw new UnsupportedOperationException("Cache not exercised");}
  public java.io.File getFilesDir(){throw new UnsupportedOperationException("Files not exercised");}
  public java.io.File getExternalFilesDir(String type){return null;}
  public int checkSelfPermission(String permission){return 0;}
@@ -322,7 +323,8 @@ class ControlJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
-                'Control.java', 'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
+                'Control.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
+                'MapCatchStatus.java', 'MotionEngine.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',
                 'VgpController.java', 'CatchOutcomeController.java', 'OverlayLayerState.java', 'SettingsWriter.java', 'SmartCatchPreferences.java', 'VgpTriggerPreferences.java', 'SessionStatsHistory.java', 'GymAutomationPreferences.java', 'BuddyEmotionPreferences.java', 'ResearchPreferences.java',
