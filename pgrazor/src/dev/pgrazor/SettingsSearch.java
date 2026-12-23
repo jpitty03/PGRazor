@@ -248,7 +248,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Dark theme", "Switch the whole interface between the dark and light palette.");
         put(DESCRIPTIONS, "UI scale", "Resize the joystick and map overlays.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Use a Lucky Egg to double the friendship XP when you reach Ultra or Best Friends.");
-        put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes and hatch animations, the daily Stay Aware screen, and the speed and weather warnings.");
+        put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes, hatch animations, Stamp Rally introductions, the daily Stay Aware screen, and speed and weather warnings.");
         put(DESCRIPTIONS, "Bulk transfer any Pokémon", "Multi-select and transfer shiny, lucky, legendary and mythical Pokémon.");
         put(DESCRIPTIONS, "Conceal username", "Replace your trainer name on game screens with PGRazor or a custom alphanumeric name.");
         put(DESCRIPTIONS, "Replacement name", "Custom 1 to 24 letter or digit name shown when Conceal username is on.");

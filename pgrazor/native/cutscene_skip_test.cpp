@@ -20,7 +20,7 @@ Obj gui,canvas,base,anim,action,confirm,rowroot,button;
 int ids[40];
 enum{ALIVE,ROOT,ALPHA,RAY_GET,RAY_SET,SPEED_GET,SPEED_SET,TAP,LEADER,METHOD,TARGET,INVOKE,
  STATE,RESULT,CANVAS,ANIM,ACTION,CONFIRM,ROWROOT,ACTIVE,COMPONENT,BUTTON_ACTIVE,INTERACTABLE,PRESS,TYPE,
- SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS};
+ SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS,WEEKLY_CLAIM,WEEKLY_CONTINUE};
 std::map<uintptr_t,void*> roots;uintptr_t serial=0;int allocations=0,frees=0;
 std::vector<std::string> events;
 std::string policy_text;
@@ -93,6 +93,7 @@ void *call(void *m,void *o,void **args,void **ex){
  if(m==&ids[PRESS]){assert(x->active&&x->interactable);++x->taps;return nullptr;}
  if(m==&ids[ALPHA_GET])return &x->alpha;
  if(m==&ids[CLAIM]||m==&ids[REWARD_CLICK]){++x->taps;return nullptr;}
+ if(m==&ids[WEEKLY_CLAIM]||m==&ids[WEEKLY_CONTINUE]){x->method=m;++x->taps;return nullptr;}
  if(m==&ids[GUI_DISMISS]){++x->taps;return nullptr;}  // base GuiController.Dismiss()
  if(m==&egg_ids[E_CONTEXT])return &x->context;
  if(m==&egg_ids[E_TOP])return &x->top;
@@ -353,14 +354,55 @@ int main(){
  assert(gym_open_calls==1&&pending_popup_count==0&&plain_canvas.alpha==1&&plain.taps==0);
  cleared();
  std::puts("PASS gym badge modal: classified and dismissed once, delayed open waits, disabled preserves original, other GUI untouched");
+ // A regional Stamp Rally introduction can be open before either setting becomes active.
+ auto session_tick=[&](const char *config,bool gym_or_raid=false){
+  transport_mock.sample=policy_sample;transport_mock.get_string=policy_string;
+  tried=true;faulted.store(false);next_prompt_check=0;policy_text=config;
+  pgr_cutscene_skip_tick(gettid(),nullptr,gym_or_raid);
+ };
+ int rally_kinds=0;
+ for(auto &kind:dismiss_kinds){
+  if(kind.scope!=PopupScope::CutscenesOrAutomation)continue;
+  ++rally_kinds;
+  assert(std::string(kind.ns)=="Niantic.Holoholo.UI"&&std::string(kind.name)=="NewStampCollectionGuiController");
+  assert(std::string(kind.event)=="stamp-rally-intro"&&!kind.button&&!kind.step);
+  int rally_class=0;kind.klass=&rally_class;
+  for(const char *config:{"K3|1|0|0","K6|0|0|0|0|1","K6|1|0|0|0|1"}){
+   wire_gym();
+   Obj intro,layer;intro.cls=&rally_class;intro.base=&layer;
+   top_prompt=&intro;session_tick("K3|0|0|0");
+   hook_gui_open(&intro,nullptr);session_tick("K3|0|0|0");
+   assert(!pending_popup_count&&!intro.taps&&layer.alpha==1);
+   intro.state=1;session_tick(config);assert(!intro.taps);
+   intro.state=2;session_tick(config);session_tick(config);
+   assert(intro.taps==1&&pending_popup_count==1&&contains(kind.event));
+   top_prompt=nullptr;intro.state=0;session_tick(config);cleared();
+  }
+  wire_gym();
+  Obj intro,layer;intro.cls=&rally_class;intro.base=&layer;intro.state=1;
+  session_tick("K3|1|0|0");hook_gui_open(&intro,nullptr);
+  assert(pending_popup_count==1&&layer.alpha==0&&!intro.taps);
+  top_prompt=&intro;intro.state=2;session_tick("K6|1|0|0|0|1");session_tick("K3|1|0|0");
+  assert(pending_popup_count==1&&intro.taps==1);
+  top_prompt=nullptr;intro.state=0;session_tick("K3|0|0|0");cleared();
+  kind.klass=nullptr;
+ }
+ assert(rally_kinds==1);
+ std::puts("PASS Stamp Rally intro: general Skip cutscenes, automation, late enable, disabled manual play and one dismissal across both paths");
  // A startup or lobby prompt may already be open. Only an active automation
  // may dismiss it, even if Skip cutscenes is on when it first opens.
- int prompts=0;
+ int prompts=0,weekly_actions=0;
  for(auto &kind:dismiss_kinds){
-  if(!kind.automation_only)continue;
+  if(kind.scope==PopupScope::Cutscenes||kind.scope==PopupScope::CutscenesOrAutomation)continue;
   ++prompts;
   assert(!kind.step);
+  const bool claim=std::string(kind.name)=="ChallengeCompleteGuiController";
+  const bool friends=std::string(kind.name)=="AddFriendFromRewardsGuiController";
+  assert((kind.scope==PopupScope::GymOrRaid)==(claim||friends));
+  assert(bool(kind.button)==(claim||friends));
   assert((std::string(kind.ns)=="Niantic.Holoholo.UI.News"&&std::string(kind.name)=="NewsStartupEntryGuiController")||
+         (claim&&std::string(kind.ns)=="Niantic.Holoholo.Parties"&&std::string(kind.button)=="ClaimRewards")||
+         (friends&&std::string(kind.ns)=="Niantic.Holoholo.Social.UI"&&std::string(kind.button)=="SkipButtonPressed")||
          (std::string(kind.ns).empty()&&std::string(kind.name)=="NewChallengeModal")||
          (std::string(kind.ns)=="Niantic.Holoholo.Parties"&&std::string(kind.name)=="ChallengeMilestoneGuiController"&&
           std::string(kind.event)=="weekly-challenge-progress")||
@@ -371,22 +413,53 @@ int main(){
   wire_gym();
   int prompt_class=0;
   kind.klass=&prompt_class;
-  Obj prompt,screen;prompt.cls=&prompt_class;screen.cls=&other_class;
+  Obj prompt,screen,group;prompt.cls=&prompt_class;screen.cls=&other_class;
   top_prompt=&prompt;hook_gui_open(&prompt,nullptr);
   uint64_t now=clock_ms();next_prompt_check=0;
-  auto tick=[&](bool run){check_automation_prompt(run,now);advance_popups();now+=250;};
+  auto tick=[&](bool run,bool gym=true){SkipPolicy policy;policy.automation=run;check_open_prompt(policy,now,gym);advance_popups();now+=250;};
+  session_tick("K3|1|0|0");assert(!pending_popup_count&&!prompt.taps);
   tick(false);assert(!pending_popup_count&&!prompt.taps);
   enabled.store(false);top_prompt=&screen;
   tick(true);assert(!pending_popup_count&&!screen.taps);
   top_prompt=&prompt;prompt.state=1;
   tick(true);assert(!pending_popup_count&&!prompt.taps);
-  prompt.state=2;tick(true);tick(true);
+  prompt.state=2;
+  if(kind.button){
+   ++weekly_actions;
+   tick(true);assert(!pending_popup_count&&!prompt.taps); // missing callback never falls back to Dismiss
+   kind.action=&ids[claim?WEEKLY_CLAIM:WEEKLY_CONTINUE];
+   if(claim){
+    weekly_buttons=&ids[CANVAS];weekly_alpha=&ids[ALPHA_GET];weekly_interactable=&ids[INTERACTABLE];
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    prompt.canvas=&group;group.alpha=0.5f;
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    group.alpha=1;group.interactable=false;
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    group.interactable=true;
+   }
+  }
+  if(kind.scope==PopupScope::GymOrRaid){
+   tick(false);tick(true,false);assert(!pending_popup_count&&!prompt.taps);
+   // Reproduce an already-open screen when the current account starts Auto-Raid.
+   session_tick("K3|1|0|0",true);
+   session_tick("K6|1|0|0|0|1",false);
+   assert(!pending_popup_count&&!prompt.taps);
+   session_tick("K6|1|0|0|0|1",true);
+   assert(pending_popup_count==1&&prompt.taps==1);
+  }
+  tick(true);tick(true);
   assert(pending_popup_count==1&&prompt.taps==1&&contains(kind.event));
+  if(kind.button){
+   assert(prompt.method==kind.action);
+   pending_popups[0].closing_since=clock_ms()-kClosingWatchMs-1;
+   tick(true);tick(true);assert(pending_popup_count==1&&prompt.taps==1);
+   kind.action=nullptr;
+  }
   top_prompt=nullptr;prompt.state=0;tick(false);
   assert(!pending_popup_count&&prompt.taps==1);kind.klass=nullptr;cleared();
  }
- assert(prompts==5);enabled.store(true);
- std::puts("PASS automation prompts: startup news, weekly challenge invitation and progress, daily incense recap and raid courtesy, late activation, one dismissal, manual screens preserved");
+ assert(prompts==7&&weekly_actions==2);enabled.store(true);
+ std::puts("PASS automation prompts: news, weekly invitation and progress, gym/raid-only weekly claim and friend skip, readiness, no repeated claim, incense recap and raid courtesy, manual screens preserved");
  // Either setting enables hatch cleanup, never a blanket inventory dismiss.
  assert(parse_policy("K1|1",4).cutscenes&&parse_policy("K1|1",4).inventory);
  assert(!parse_policy("K2|0|1",6).cutscenes&&parse_policy("K2|0|1",6).inventory);

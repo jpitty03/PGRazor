@@ -135,7 +135,13 @@ constexpr uint64_t kRaidStepMs=250,kRaidWatchMs=30000,kRaidRecoveryMs=60000;
 // rewards are requested by PlayerService itself when the level changes (its Claim Rewards button only
 // runs a UI callback), medals are awarded by the server before the pop-up opens, and the weekly summary
 // is opened from the response to its own GetFitnessRewards request (BgModeWeeklyFitnessNotification).
-struct DismissKind{const char *ns,*name,*event;bool step;void *klass;bool automation_only=false;};
+enum class PopupScope { Cutscenes, CutscenesOrAutomation, Automation, GymOrRaid };
+struct DismissKind{
+ const char *ns,*name,*event;bool step;void *klass;PopupScope scope=PopupScope::Cutscenes;
+ // Weekly reward screens require their own button callbacks during a gym or raid session.
+ const char *button=nullptr;void *action=nullptr;
+};
+void *weekly_buttons=nullptr,*weekly_alpha=nullptr,*weekly_interactable=nullptr;
 DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning",false,nullptr},
  {"Niantic.Holoholo.UI","LevelUpV3GuiController","level-up",true,nullptr},
  {"Niantic.Holoholo.UI","BadgeAwardGuiController","medal",false,nullptr},
@@ -144,19 +150,23 @@ DismissKind dismiss_kinds[]={{"Niantic.Holoholo.Map","SpeedModal","speed-warning
  {"Niantic.Holoholo.BgMode.UI","WeeklyFitnessDialog","weekly-fitness",false,nullptr},
  // The "Weather Warning" modal shown while the area has a weather alert: read-only advice.
  {"Niantic.Holoholo.UI","WeatherWarningModalDialog","weather-warning",false,nullptr},
+ // Only the regional introduction. The stamp minigame and reward screens are interactive.
+ {"Niantic.Holoholo.UI","NewStampCollectionGuiController","stamp-rally-intro",false,nullptr,PopupScope::CutscenesOrAutomation},
  // Experiment: the one screen behind every "feature unlocked" card ("New level unlocks" after a
  // level-up, "Trading Unlocked", ...). Closed through the same GuiController.Dismiss as the others.
  // Not yet known: whether every caller treats that as the card having been read.
  {"Niantic.Holoholo.Tutorial","ComposableTutorialGuiController","unlock-card",false,nullptr},
  // Only the unsolicited prompts. The news reader, player profile and group picker belong to the player.
- {"Niantic.Holoholo.UI.News","NewsStartupEntryGuiController","startup-news",false,nullptr,true},
- {"","NewChallengeModal","weekly-challenge",false,nullptr,true},
+ {"Niantic.Holoholo.UI.News","NewsStartupEntryGuiController","startup-news",false,nullptr,PopupScope::Automation},
+ {"","NewChallengeModal","weekly-challenge",false,nullptr,PopupScope::Automation},
  // The weekly progress card ("Let's Go!") can cover the map after the group was chosen.
- {"Niantic.Holoholo.Parties","ChallengeMilestoneGuiController","weekly-challenge-progress",false,nullptr,true},
+ {"Niantic.Holoholo.Parties","ChallengeMilestoneGuiController","weekly-challenge-progress",false,nullptr,PopupScope::Automation},
+ {"Niantic.Holoholo.Parties","ChallengeCompleteGuiController","weekly-challenge-complete",false,nullptr,PopupScope::GymOrRaid,"ClaimRewards"},
+ {"Niantic.Holoholo.Social.UI","AddFriendFromRewardsGuiController","weekly-challenge-continue",false,nullptr,PopupScope::GymOrRaid,"SkipButtonPressed"},
  // A previous day's recap can already cover the map when the next account starts walking.
- {"Items.PlayerBuffs.Incense","DailyIncenseRecapGuiController","daily-incense-recap",false,nullptr,true},
+ {"Items.PlayerBuffs.Incense","DailyIncenseRecapGuiController","daily-incense-recap",false,nullptr,PopupScope::Automation},
  // The courtesy reminder shown in a crowded raid lobby, separate from pass confirmation.
- {"","LargePlayerWarningModal","raid-courtesy",false,nullptr,true}};
+ {"","LargePlayerWarningModal","raid-courtesy",false,nullptr,PopupScope::Automation}};
 constexpr int kDismissKinds=int(sizeof(dismiss_kinds)/sizeof(dismiss_kinds[0]));
 // The level-up screen's two step screens and their tap handlers.
 void *levelup_top=nullptr,*levelup_summary=nullptr,*levelup_rewards=nullptr,*levelup_claim=nullptr,*levelup_click=nullptr;
@@ -665,7 +675,9 @@ void hook_gui_open(void *self,const void *m){
   try{
    void *k=klass(self);
    for(int i=0;i<kDismissKinds;++i){
-    if(dismiss_kinds[i].automation_only||!dismiss_kinds[i].klass||k!=dismiss_kinds[i].klass)continue;
+    const auto &kind=dismiss_kinds[i];
+    if(kind.scope!=PopupScope::Cutscenes&&kind.scope!=PopupScope::CutscenesOrAutomation)continue;
+    if(!kind.klass||k!=kind.klass)continue;
     const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(self,0);
     if(h){pending_popups[pending_popup_count++]={h,i,clock_ms(),0,0};if(root_canvas&&canvas_alpha)set_alpha(self,0.f);}
     break;
@@ -791,7 +803,11 @@ bool advance_popup(PendingPopup &p){
   int32_t state=-1;
   try{if(gui)state=int_field(gui,gui_state);}catch(...){}
   if(!gui||state==0){event(std::string("{\"phase\":\"closed\",\"kind\":\"")+k.event+"\",\"ms\":"+std::to_string(waited)+",\"collected\":"+(gui?"false":"true")+"}");return true;}
-  if(waited>kClosingWatchMs){status("warning",std::string(k.event)+" still open "+std::to_string(waited)+" ms after it was dismissed (state "+std::to_string(state)+")");return true;}
+  if(waited>kClosingWatchMs){
+   // Keep a stalled weekly claim visible for manual recovery without submitting it again.
+   if(k.button&&state==2&&gui==pgr_menu_open_top_gui())return false;
+   status("warning",std::string(k.event)+" still open "+std::to_string(waited)+" ms after it was dismissed (state "+std::to_string(state)+")");return true;
+  }
   return false;
  }
  if(!gui)return true;
@@ -955,11 +971,11 @@ void release_taps(){
  for(int i=0;i<pending_tap_count;++i)fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(pending_taps[i].handle);
  pending_tap_count=0;
 }
-// Prompts can open before the account's automation starts. Check the live top GUI
+// Prompts can open before Skip cutscenes or automation starts. Check the live top GUI
 // and leave it visible so a failed dismissal can still be handled manually.
 uint64_t next_prompt_check=0;
-void check_automation_prompt(bool running,uint64_t now){
- if(!running||!gui_dismiss||!gui_state||pending_popup_count>=kPendingPopups||now<next_prompt_check)return;
+void check_open_prompt(const SkipPolicy &policy,uint64_t now,bool gym_or_raid){
+ if((!policy.automation&&!policy.cutscenes)||!gui_dismiss||!gui_state||pending_popup_count>=kPendingPopups||now<next_prompt_check)return;
  next_prompt_check=now+250;
  void *gui=pgr_menu_open_top_gui();
  if(!gui)return;
@@ -967,15 +983,37 @@ void check_automation_prompt(bool running,uint64_t now){
   void *type=klass(gui);
   for(int i=0;i<kDismissKinds;++i){
    const auto &kind=dismiss_kinds[i];
-   if(!kind.automation_only||!kind.klass||kind.klass!=type)continue;
+   if(kind.scope==PopupScope::Cutscenes||!kind.klass||kind.klass!=type)continue;
+   if(!policy.automation&&kind.scope!=PopupScope::CutscenesOrAutomation)return;
+   if(kind.scope==PopupScope::GymOrRaid&&!gym_or_raid)return;
    for(int j=0;j<pending_popup_count;++j)
     if(pending_popups[j].kind==i&&fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(pending_popups[j].handle)==gui)return;
    if(int_field(gui,gui_state)!=2)return;
+   if(kind.button){
+    if(!kind.action)return;
+    if(!std::strcmp(kind.button,"ClaimRewards")){
+     // The controller opens before the score animation reveals Claim Rewards.
+     void *group=object_field(gui,weekly_buttons);
+     if(!group||!unboxed_bool(invoke(weekly_interactable,group)))return;
+     void *value=invoke(weekly_alpha,group);require(value,"Weekly challenge button alpha");
+     float alpha=*static_cast<float*>(fn<void*(*)(void*)>(boot.runtime.object_unbox)(value));
+     if(!std::isfinite(alpha)||alpha<0.99f)return;
+    }
+   }
    const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(gui,0);
-   if(h)pending_popups[pending_popup_count++]={h,i,now,0,0};
+   if(!h)return;
+   auto &popup=pending_popups[pending_popup_count++];
+   popup={h,i,now,0,0};
+   if(kind.button){
+    // Run only while this is the live top screen. Even a failed call may have
+    // submitted a claim, so watch for closure without scheduling another tap.
+    popup.closing=true;popup.closing_since=now;
+    invoke(kind.action,gui);
+    event(std::string("{\"phase\":\"skipped\",\"kind\":\"")+kind.event+"\"}");
+   }
    return;
   }
- }catch(const Failure &f){status("warning",std::string("Automation prompt unavailable: ")+f.where);next_prompt_check=now+5000;}
+ }catch(const Failure &f){status("warning",std::string("Open prompt unavailable: ")+f.where);next_prompt_check=now+5000;}
 }
 void advance_popups(){
  int kept=0;
@@ -1355,6 +1393,10 @@ void install(){
   if(hook(api,t,missing))++count;else rewards_close=nullptr;
  }catch(const Failure &f){rewards_close=nullptr;missing+=std::string(missing.empty()?"":", ")+"rocket-rewards ("+f.where+")";}
 
+ auto named_field=[&](void *owner,const char *name,const char *type){
+  void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(owner,name);require(f,name);
+  require(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))==type,name);return f;
+ };
  // Resolve the normal raid tap actions and per-screen components; no early Close shortcut.
  try{
   require(gui_state&&root_canvas&&canvas_alpha,"GuiController state");
@@ -1366,10 +1408,6 @@ void install(){
   unity_alive=method(class_of(api,"UnityEngine","Object"),"op_Implicit",1);
   animator_speed_get=method(class_of(api,"UnityEngine","Animator"),"get_speed",0);
   animator_speed_set=method(class_of(api,"UnityEngine","Animator"),"set_speed",1);
-  auto named_field=[&](void *owner,const char *name,const char *type){
-   void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(owner,name);require(f,name);
-   require(typename_of(fn<void*(*)(void*)>(boot.meta.field_get_type)(f))==type,name);return f;
-  };
   raid_animator_field=named_field(gui,"animator","UnityEngine.Animator");
   raid_canvas_field=named_field(gui,"rootCanvasGroup","UnityEngine.CanvasGroup");
   gui_back_action=named_field(class_of(api,"Niantic.Holoholo.NUI","GuiController"),"customBackButtonAction","System.Action");
@@ -1448,6 +1486,15 @@ void install(){
   for(auto &k:dismiss_kinds){
    try{
     k.klass=class_of(api,k.ns,k.name);
+    if(k.button){
+     k.action=method(k.klass,k.button,0);
+     if(!std::strcmp(k.button,"ClaimRewards")){
+      weekly_buttons=named_field(k.klass,"completionActionButtonGroup","UnityEngine.CanvasGroup");
+      void *group=class_of(api,"UnityEngine","CanvasGroup");
+      weekly_alpha=method(group,"get_alpha",0);
+      weekly_interactable=method(group,"get_interactable",0);
+     }
+    }
     if(k.step){
      auto field=[&](const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k.klass,name);require(f,name);return f;};
      levelup_top=method(class_of(api,"Niantic.Holoholo.NUI","GuiController"),"get_IsTopGui",0);
@@ -1585,7 +1632,7 @@ void mark_safety_seen(){
 }  // namespace
 
 uint32_t pgr_cutscene_dialogue_taps(){return dialogue_taps;}
-void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
+void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *,bool gym_or_raid){
  if(busy||!tid||tid!=uint64_t(gettid()))return;
  const uint64_t prior=owner.load(std::memory_order_acquire);if(prior&&prior!=tid)return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
@@ -1603,7 +1650,7 @@ void pgr_cutscene_skip_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(pending_rewards)advance_rewards();
  if(fast_rewards)advance_fast();
  if(pending_raid)advance_raid(on&&!faulted.load(std::memory_order_acquire));
- check_automation_prompt(policy.automation&&!faulted.load(std::memory_order_acquire),clock_ms());
+ if(!faulted.load(std::memory_order_acquire))check_open_prompt(policy,clock_ms(),gym_or_raid);
  if(pending_popup_count)advance_popups();
  if(pending_tap_count){if(on||policy.login)advance_taps();else release_taps();}
  if(pending_friend){if(on||policy.friend_egg)advance_friend();else release_friend();}

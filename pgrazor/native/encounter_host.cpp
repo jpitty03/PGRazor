@@ -2837,7 +2837,8 @@ static int api_tick(uint64_t proven_tid) {
   pgr_menu_visibility_tick(now);
   PGR_LAP(lap,"menu_visibility");
   const bool map_block=pgr_map_auto_throw_active();
-  const bool raid_block=map_block||pgr_auto_raid_tick(os_tid,&g_md);
+  const bool raid_only=!map_block&&pgr_auto_raid_tick(os_tid,&g_md);
+  const bool raid_block=map_block||raid_only;
   PGR_LAP(lap,"auto_raid");
   // Auto Rocket owns the map between its battles; healing and boosts still run, and Auto throw
   // catches its shadow Pokemon.
@@ -2915,7 +2916,7 @@ static int api_tick(uint64_t proven_tid) {
   PGR_LAP(lap,"egg_preview");
   pgr_pokemon_dump_tick(os_tid, &g_md);
   PGR_LAP(lap,"pokemon_dump");
-  pgr_cutscene_skip_tick(os_tid, &g_md);
+  pgr_cutscene_skip_tick(os_tid, &g_md, raid_only||gym_only);
   PGR_LAP(lap,"cutscene_skip");
   pgr_onboarding_tick(os_tid);
   PGR_LAP(lap,"onboarding");
