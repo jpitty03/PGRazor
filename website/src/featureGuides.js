@@ -249,6 +249,7 @@ export const featureGuides = [
     ],
     notes: [
       'Unreleased — Switch apps while editing Catch only or Candy species and the picker reopens with your changes. Tap Save to apply them or Cancel to keep the previous list.',
+      'Unreleased: long-press the Autopilot button on the map for about a second to switch modes, and keep holding to step every second through Pokémon and PokéStops, Pokémon only, and PokéStops only. Power Spot collection stays unchanged.',
       'Autopilot starts off and stops when the app leaves the foreground. A manual wild encounter pauses it.',
       'It attempts loaded, visible wild Pokémon plus Pokémon attracted by your incense; the game still decides encounter eligibility and a declined encounter is skipped.',
       'Stop on cooldown (estimated) switches it off for the estimated wait. Auto on/off triggers hold it off once your encounters, catches or PokéStops spun over the last hour, 24 hours or 7 days reach a number you set, and let it run again when they drop.',
