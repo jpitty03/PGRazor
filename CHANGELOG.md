@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### New features
+
+- **Shiny Sniper Exact IV:** Type IV stats like 0/15/15 (x means any) to snipe only that spread. It replaces Min IV while set.
+
 ## v0.3.30
 
 [Full release notes](docs/releases/v0.3.30.md)
