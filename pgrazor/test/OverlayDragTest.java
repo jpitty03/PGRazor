@@ -51,8 +51,11 @@ public final class OverlayDragTest {
         check(handle.longClicks == 2 && handle.delayed != null, "continued hold repeats mode cycle");
         drag.onTouch(handle, event(MotionEvent.ACTION_MOVE, 124, 224));
         check(handle.x == 100f && handle.y == 200f, "jitter within slop after long press must not drag");
+        Runnable queuedAfterRepeat = handle.delayed;
         drag.onTouch(handle, event(MotionEvent.ACTION_UP, 124, 224));
         check(handle.delayed == null, "up cancels repeat timer");
+        queuedAfterRepeat.run();
+        check(handle.longClicks == 2 && handle.delayed == null, "late repeat callback after lift must not fire or reschedule");
         check(handle.clicks == 1, "up after long press without drag must not fire click");
         check(!drag.hasSaved(), "up after long press without drag must not save position");
 
@@ -106,6 +109,17 @@ public final class OverlayDragTest {
         check(handle.delayed == null && handle.x == startX + 50f && handle.y == startY + 50f, "drag continues after hold and stops repeat");
         drag.onTouch(handle, event(MotionEvent.ACTION_UP, 210, 310));
         check(handle.clicks == 2, "drag after hold must not fire click");
+
+        drag.onTouch(handle, event(MotionEvent.ACTION_DOWN, 160, 260));
+        handle.fireDelayed();
+        check(handle.longClicks == 5 && handle.delayed != null, "mid-hold repeat scheduled before cancel");
+        Runnable queuedBeforeCancel = handle.delayed;
+        drag.onTouch(handle, event(MotionEvent.ACTION_CANCEL, 160, 260));
+        check(handle.delayed == null && !handle.pressed, "cancel mid-hold clears repeat timer and pressed");
+        queuedBeforeCancel.run();
+        check(handle.longClicks == 5 && handle.delayed == null, "late repeat callback after cancel must not fire");
+        drag.onTouch(handle, event(MotionEvent.ACTION_UP, 160, 260));
+        check(handle.clicks == 2, "up after cancel must not fire click");
 
         // 8. Non-opt-in OverlayDrag never schedules long press even if view reports isLongClickable.
         View other = new View(ctx);
