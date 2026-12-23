@@ -7,6 +7,25 @@
 - **Light Acrylic UI:** Menus, dialogs, cards and controls use neutral translucent surfaces with a subtle grey outline over the Acrylic blur.
 - **Quick Access and status overlays:** Removed the icon glow and gave the automation, cooldown, Autopilot, gym feeder, Shiny Sniper and local clock windows a stronger tint in both Acrylic themes.
 - **Acrylic UI:** Optional translucent surfaces and background blur now follow the selected theme across dialogs, feeds, overlays, and the quick menu. The quick menu also supports a compact icon-only layout.
+- **Quick Access:** Spoofing-dependent shortcuts explain why they are unavailable, icon-only mode announces toggle states to TalkBack, and the scrollable menu keeps complete rows and its border visible.
+
+## v0.3.30
+
+[Full release notes](docs/releases/v0.3.30.md)
+
+### New features
+
+- **Raid premium catch** (Raids, off by default) gives Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With **Catch berries & overlay** on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. Thanks to @Untangled3761 for [#121](https://github.com/jpitty03/PGRazor/pull/121).
+
+### Improvements & fixes
+
+- **Hide overlay** stays on when you switch apps or lock your phone. Tap with three fingers to show the controls again. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
+- **Settings and World map** reopen where you left off after switching apps, including your scroll position, map pin, zoom and unfinished search.
+- **Send & Open Gifts** and **EZ Dailies** now use **Add an owned sticker** from Friend gifts. The batch shows how many gifts went out with stickers and keeps sending if you run out.
+- **Shiny Sniper** shows each source's search area. With **Min IV** below 100%, LivePokeMap searches up to 5 km around you even when travel is set to **No limit**.
+- When **LivePokeMap** limits local results, the feed and Shiny Sniper try a smaller radius on the next refresh, first 4.9 km and then 3 km if needed. Both show the radius in use.
+- **PTC account import** shows a three-second countdown between accounts.
+- **Tap to walk** waits briefly for a second tap so you can double-tap to teleport without starting a walk. Double taps now use the distance between taps on your screen.
 
 ## v0.3.29
 

@@ -1635,6 +1635,7 @@ static void sync_from_transport(uint64_t tid) {
 
   // Parse berry priority string[2]
   char prio_buf[128] = {};
+  next_opts.berry_priority_count = 0;
   uint32_t prio_len = 0;
   if (fresh && t->get_string(2, prio_buf, sizeof(prio_buf) - 1, &prio_len) == PGR_TRANSPORT_OK) {
     if (prio_len < sizeof(prio_buf)) prio_buf[prio_len] = '\0';
@@ -1657,6 +1658,9 @@ static void sync_from_transport(uint64_t tid) {
           if (!dup) ids[cnt++] = id;
         }
       }
+      // An empty priority enables raid berries only. Invalid priority text must leave feeding off.
+      if (prio_len == 0 && next_opts.berries_allowed && bval(41))
+        ids[cnt++] = PGR_BERRY_RAID_ONLY;
       next_opts.berry_priority_count = cnt;
       for (uint32_t k = 0; k < 3; ++k) next_opts.berry_priority_ids[k] = ids[k];
     }

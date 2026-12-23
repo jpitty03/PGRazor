@@ -80,7 +80,7 @@ def main(argv=None):
             if source.stem == 'safari_vgp_actions_test':
                 entry['included_source_sha256'] = native_build.sha256(root/'native/vgp_actions.cpp')
                 entry['fixture_base_sha256'] = native_build.sha256(root/'native/vgp_actions_test.cpp')
-            if source.stem in ('safari_always_hit_test','safari_throws_test'):
+            if source.stem in ('safari_always_hit_test','safari_throws_test','raid_premium_throws_test'):
                 vendor = native_build.ensure_dobby(root, download=False)
                 extra_flags = ['-I'+str(vendor/'include'), '-llog']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/('always_hit.cpp' if source.stem=='safari_always_hit_test' else 'throws.cpp'))
@@ -97,6 +97,10 @@ def main(argv=None):
             if source.stem == 'auto_throw_controller_test':
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/auto_throw_controller.inc')
+            if source.stem == 'raid_premium_berries_test':
+                extra_flags = [root/'native/encounter_berries.cpp']
+                entry['included_source_sha256'] = native_build.sha256(root/'native/encounter_berries_test.cpp')
+                entry['berry_controller_sha256'] = native_build.sha256(extra_flags[0])
             if source.stem == 'map_auto_throw_controller_test':
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/map_auto_throw_controller.inc')

@@ -69,10 +69,10 @@ public final class QuickMenu {
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.parent=parent; this.anchor = anchor; this.listener = listener;
         root = new FrameLayout(activity);
-        root.setClipChildren(false);root.setClipToPadding(false);
+        root.setClipToOutline(true);root.setElevation(dp(12));
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(6), 0, dp(6)); card.setElevation(dp(12));
+        card.setPadding(0, dp(6), 0, dp(6));
         card.setShowDividers(LinearLayout.SHOW_DIVIDER_MIDDLE);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         card.setDividerPadding(dp(12));
@@ -152,6 +152,10 @@ public final class QuickMenu {
             r.setClickable(true); r.setFocusable(true);
             r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
             r.setOnClickListener(v -> {
+                if(requiresSpoofing(visibilityBit)&&!Control.desiredEnabled()){
+                    Toast.makeText(activity,"Turn on Location spoofing to use this.",Toast.LENGTH_SHORT).show();
+                    return;
+                }
                 boolean closesMenu=kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT;
                 // Dismiss synchronously, then invoke the action in this click. Deferring through
                 // the popup's OnDismiss callback can race activity/dialog lifecycle transitions.
@@ -162,6 +166,10 @@ public final class QuickMenu {
         rows.add(r); visibilityBits.add(visibilityBit);
         rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
         return r;
+    }
+
+    private static boolean requiresSpoofing(int bit) {
+        return bit==1||bit==2||bit==4||bit==8||bit==16||bit==32||bit==64||bit==128||bit==MAP_TAP_BIT;
     }
 
     private void onWalk() {
@@ -186,12 +194,30 @@ public final class QuickMenu {
         if(!shinies.contentEquals(shinyOnlyLabel.getText()))shinyOnlyLabel.setText(shinies);
         if(!throwing.contentEquals(autoThrowLabel.getText()))autoThrowLabel.setText(throwing);
         if(!tapping.contentEquals(mapTapLabel.getText()))mapTapLabel.setText(tapping);
+        boolean spoofing=Control.desiredEnabled(),compact=Control.quickMenuIconsOnly();
         for(int i=0;i<rowIcons.size();i++){
             int bit=visibilityBits.get(i);
-            if(bit==AUTO_THROW_BIT)rowIcons.get(i).setOff(!Control.autoThrow());
-            else if(bit==MAP_TAP_BIT){rowIcons.get(i).setMode(Control.mapTapMode());rowIcons.get(i).setOff(Control.mapTapMode()==0);}
-            else if(bit==SHINY_ONLY_BIT)rowIcons.get(i).setOff(!SmartCatchSettings.shinyOnly());
-            else if(bit==AUTO_TRANSFER_BIT)rowIcons.get(i).setOff(!Control.autoTransferEnabled());
+            boolean blocked=requiresSpoofing(bit)&&!spoofing;
+            View row=rows.get(i);
+            float alpha=blocked?.45f:1f;
+            if(row.getAlpha()!=alpha)row.setAlpha(alpha);
+            MenuIcon icon=rowIcons.get(i);
+            if(icon.disabled!=blocked){icon.disabled=blocked;icon.invalidate();}
+            int labelColor=blocked?Theme.muted():Theme.ink();
+            if(rowLabels.get(i).getCurrentTextColor()!=labelColor)rowLabels.get(i).setTextColor(labelColor);
+            if(bit==AUTO_THROW_BIT)icon.setOff(!Control.autoThrow());
+            else if(bit==MAP_TAP_BIT){icon.setMode(Control.mapTapMode());icon.setOff(Control.mapTapMode()==0);}
+            else if(bit==SHINY_ONLY_BIT)icon.setOff(!SmartCatchSettings.shinyOnly());
+            else if(bit==AUTO_TRANSFER_BIT)icon.setOff(!Control.autoTransferEnabled());
+            if(compact){
+                String description=bit==MAP_TAP_BIT?"Map tap, "+MAP_TAP_LABELS[Control.mapTapMode()]
+                    :bit==AUTO_THROW_BIT?"Auto throw, "+(Control.autoThrow()?"On":"Off")
+                    :bit==SHINY_ONLY_BIT?"Autopilot shinies only, "+(SmartCatchSettings.shinyOnly()?"On":"Off")
+                    :bit==AUTO_TRANSFER_BIT?"Transfer catches, "+(Control.autoTransferEnabled()?"On":"Off")
+                    :rowLabels.get(i).getText().toString();
+                String spoken=blocked?description+". Turn on Location spoofing to use this.":description;
+                if(!spoken.contentEquals(row.getContentDescription()))row.setContentDescription(spoken);
+            }
         }
         if(changed && isShowing())card.post(this::position);
     }
@@ -282,13 +308,11 @@ public final class QuickMenu {
         int width=Math.max(1,Math.min(desiredWidth,UiViewportPolicy.menuExtent(desiredWidth,space.width(),scale)));
         card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
         int wantedHeight=Math.min(desiredHeight,card.getMeasuredHeight());
-        int height=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale)));
+        int maxHeight=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale)));
+        int height=fullRowHeight(maxHeight);
         int viewportHeight=height;
         ViewGroup.LayoutParams vlp=viewport.getLayoutParams();
         if(vlp.width!=width||vlp.height!=viewportHeight){vlp.width=width;vlp.height=viewportHeight;viewport.setLayoutParams(vlp);}
-        ViewGroup.LayoutParams clp=card.getLayoutParams();
-        if(clp.width!=width||clp.height!=height){clp.width=width;clp.height=height;card.setLayoutParams(clp);}
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY));
         int cardWidth=Math.round(width*scale),cardHeight=Math.round(height*scale);float centerX=(anchorRect.left+anchorRect.right)/2f,centerY=(anchorRect.top+anchorRect.bottom)/2f;
         float rawX,rawY;
         if(chosen==0){rawX=centerX-cardWidth/2f;rawY=space.top;}
@@ -297,7 +321,6 @@ public final class QuickMenu {
         else {rawX=space.right-cardWidth;rawY=centerY-cardHeight/2f;}
         int x=Math.round(Math.max(space.left,Math.min(Math.max(space.left,space.right-cardWidth),rawX)));
         int y=Math.round(Math.max(space.top,Math.min(Math.max(space.top,space.bottom-cardHeight),rawY)));
-        card.setX(0);card.setY(0);
         Window w=popup.getWindow();
         int screenX=parentPos[0]+x,screenY=parentPos[1]+y;
         if(w!=null&&(screenX!=shownX||screenY!=shownY||cardWidth!=shownWidth||cardHeight!=shownHeight)){
@@ -306,13 +329,26 @@ public final class QuickMenu {
         }
         shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
+    private int fullRowHeight(int maxHeight){
+        int used=card.getPaddingTop()+card.getPaddingBottom(),last=0,visible=0;
+        int divider=card.getDividerDrawable()==null?0:Math.max(0,card.getDividerDrawable().getIntrinsicHeight());
+        for(int i=0;i<card.getChildCount();i++){
+            View row=card.getChildAt(i);
+            if(row.getVisibility()==View.GONE)continue;
+            int next=used+row.getMeasuredHeight()+(visible>0?divider:0);
+            if(next>maxHeight)break;
+            used=next;last=used;visible++;
+        }
+        return visible>0?Math.max(1,last):maxHeight;
+    }
     public void destroy() {
         hide();
         parent.removeOnLayoutChangeListener(parentLayoutListener);
     }
 
     public void applyTheme() {
-        card.setBackground(SettingsUi.shape(activity, Theme.surface(), Theme.RADIUS_CARD, Theme.border()));
+        root.setBackground(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
+        root.setForeground(SettingsUi.shape(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD,Theme.border()));
         Theme.configureAcrylicWindow(popup.getWindow(),activity);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
@@ -320,6 +356,7 @@ public final class QuickMenu {
             rowIcons.get(i).invalidate();
         }
         if (walkLabel != null) walkLabel.setTextColor(Theme.accent());
+        if(isShowing())updateControls();
     }
 
     private int dp(float x) { return Math.round(x * activity.getResources().getDisplayMetrics().density); }

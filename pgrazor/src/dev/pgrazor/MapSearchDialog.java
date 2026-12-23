@@ -43,6 +43,10 @@ public final class MapSearchDialog {
     private static final int QUERY_LIMIT = 200;
 
     public static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback) {
+        return open(activity,biasLat,biasLon,callback,null).dialog;
+    }
+
+    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
         if (callback == null) throw new IllegalArgumentException("callback required");
         // The bias only ranks results, so an out-of-range value falls back to the prime meridian
         // rather than refusing to open the search dialog.
@@ -64,6 +68,7 @@ public final class MapSearchDialog {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(QUERY_LIMIT) });
+        if(draft!=null)draft.restore(input);
 
         Button searchButton = button(ui, "Search");
         LinearLayout inputRow = new LinearLayout(ui);
@@ -110,11 +115,11 @@ public final class MapSearchDialog {
             input.requestFocus();
         });
         dialog.show();
-        return dialog;
+        return controller;
     }
 
     /** Owns the per-dialog client, executor and result rendering; nothing here touches teleport/walk/control. */
-    private static final class Controller {
+    static final class Controller {
         final Activity activity;
         final Context ui;
         final double biasLat, biasLon;

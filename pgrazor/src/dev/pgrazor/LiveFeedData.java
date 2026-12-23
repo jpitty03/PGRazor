@@ -143,12 +143,42 @@ public final class LiveFeedData {
         public final long fetchedAt;
         public final int refreshSeconds;
         public final String note;
+        public final String spanTier;
+        public final int pokemonReceived;
+        public final double requestedKm, effectiveKm;
 
         public Snapshot(List<Entry> entries, long fetchedAt, int refreshSeconds, String note) {
+            this(entries, fetchedAt, refreshSeconds, note, "unknown", 0, 0, 0);
+        }
+
+        private Snapshot(List<Entry> entries, long fetchedAt, int refreshSeconds, String note,
+                         String spanTier, int pokemonReceived, double requestedKm, double effectiveKm) {
             this.entries = Collections.unmodifiableList(new ArrayList<>(entries));
             this.fetchedAt = fetchedAt;
             this.refreshSeconds = boundRefresh(refreshSeconds);
             this.note = note == null ? "" : note;
+            this.spanTier = spanTier;
+            this.pokemonReceived = pokemonReceived;
+            this.requestedKm = requestedKm;
+            this.effectiveKm = effectiveKm;
+        }
+
+        Snapshot withEntries(List<Entry> kept) {
+            return new Snapshot(kept, fetchedAt, refreshSeconds, note, spanTier, pokemonReceived, requestedKm, effectiveKm);
+        }
+
+        boolean restricted() {
+            return "size".equals(spanTier) || "zero".equals(spanTier) || "perfect".equals(spanTier);
+        }
+
+        String radiusLabel() {
+            return (effectiveKm == (int) effectiveKm ? Integer.toString((int) effectiveKm) : Double.toString(effectiveKm))
+                    + " km" + (restricted() ? " · limited Pokémon results" : "");
+        }
+
+        String diagnostics() {
+            return "requestedKm=" + requestedKm + " effectiveKm=" + effectiveKm
+                    + " tier=" + spanTier + " received=" + pokemonReceived;
         }
     }
 
@@ -159,13 +189,18 @@ public final class LiveFeedData {
      * {@code {forts,pokemon,stations}} object (user-supplied map data). Exposed for unit tests.
      */
     public static Snapshot parse(JSONObject response, long now) throws JSONException {
+        return parse(response, now, 0, 0);
+    }
+
+    static Snapshot parse(JSONObject response, long now, double requestedKm, double effectiveKm) throws JSONException {
         JSONObject root = response;
         JSONObject data = response.optJSONObject("data");
         if (data != null) root = data;
 
         List<Entry> entries = new ArrayList<>();
         Set<String> ids = new HashSet<>();
-        boolean truncated = parsePokemon(root.optJSONArray("pokemon"), now, entries, ids);
+        JSONArray pokemon = root.optJSONArray("pokemon");
+        boolean truncated = parsePokemon(pokemon, now, entries, ids);
         truncated |= parseForts(root.optJSONArray("forts"), now, entries, ids);
         truncated |= parseStations(root.optJSONArray("stations"), now, entries, ids);
 
@@ -175,9 +210,16 @@ public final class LiveFeedData {
         else if (root.optBoolean("limit_reached", false)) note = "The service limited how many objects it returned.";
         // The service picks a detail tier from the search span; at the widest ("perfect") it only sends
         // 100% IV Pokémon, whatever the display filters ask for.
-        if ("perfect".equals(root.optString("span_tier", "")))
+        String tier = root.optString("span_tier", "");
+        // Only log known provider values. Missing or new tiers must not trigger retries.
+        switch (tier) {
+            case "all": case "size": case "zero": case "perfect": break;
+            default: tier = "unknown";
+        }
+        if ("perfect".equals(tier))
             note = (note.isEmpty() ? "" : note + " ") + "At this range LivePokeMap only sends 100% IV Pokémon.";
-        return new Snapshot(entries, now, refresh, note);
+        return new Snapshot(entries, now, refresh, note, tier, pokemon == null ? 0 : pokemon.length(),
+                requestedKm, effectiveKm);
     }
 
     // --- pokemon ---------------------------------------------------------------------------------

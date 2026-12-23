@@ -32,6 +32,14 @@ public final class GiftBatchDialog {
         description.setText("Sends your gifts to friends, then opens the ones you've received. Daily limits still apply.");
         body.addView(description);
 
+        CheckBox stickers = new CheckBox(ui);
+        stickers.setText("Add an owned sticker");
+        stickers.setChecked(Control.giftStickers());
+        body.addView(stickers);
+        TextView stickerCaption = new TextView(ui);
+        stickerCaption.setText("Shared with Friend gifts and EZ Dailies. Gifts still send if you run out of stickers.");
+        body.addView(stickerCaption);
+
         CheckBox fullBag = new CheckBox(ui);
         fullBag.setText("Open even when item bag is full");
         fullBag.setChecked(GiftBatchSettings.fullBagDefault());
@@ -58,12 +66,15 @@ public final class GiftBatchDialog {
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
             boolean busy = GiftBatchSettings.running();
+            stickers.setChecked(Control.giftStickers());
+            SettingsUi.enabled(stickers, !busy);
             SettingsUi.enabled(fullBag, !busy);
             SettingsUi.enabled(pin, !busy);
             start.setEnabled(!busy);
             stop.setEnabled(busy && !GiftBatchSettings.stopPending());
             status.setText(GiftBatchSettings.status());
         };
+        stickers.setOnClickListener(v -> Control.setGiftStickers(stickers.isChecked()));
         fullBag.setOnCheckedChangeListener((b, checked) -> GiftBatchSettings.setChoices(checked, pin.isChecked()));
         pin.setOnCheckedChangeListener((b, checked) -> GiftBatchSettings.setChoices(fullBag.isChecked(), checked));
         Runnable refresh = new Runnable() {

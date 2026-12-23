@@ -99,13 +99,17 @@ bool parse(const char *s,size_t n,Command &out){
  uint64_t v[4]{};if(n<10||memcmp(s,"G1|",3)||!pgr_remote_gym::detail::fields(s+3,n-3,v,4,INT64_MAX)||!v[0]||v[1]>1||v[2]>1||v[3]>1)return false;
  out={v[0],v[1]!=0,v[2]!=0,v[3]!=0};return true;
 }
-struct Permission {Command command;bool valid=false,allowed=false;};
+struct Permission {Command command;bool valid=false,allowed=false,sticker=false;};
 Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
  PgrRuntimeTransportSample a{},z{};if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
  char s[96]{};uint32_t n=0;int ready=0;
  if(tr->get_string(12,s,sizeof(s),&n)||n>=sizeof(s)||!parse(s,n,p.command))return p;
- tr->get_bool(12,&ready);
+ // InventoryHost suppresses the friend-screen sender during G1. Read the saved
+ // sticker choice directly from the same snapshot, without rearming that sender.
+ int32_t options=0;
+ if(tr->get_bool(12,&ready)||!tr->get_int||tr->get_int(2,&options)||options<0||options>7)return p;
+ p.sticker=(options&PGR_OG_MASK_STICKER)!=0;
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
  p.valid=true;p.allowed=ready==1;return p;
 }
@@ -117,9 +121,12 @@ struct Gift {uint64_t id=0;std::string sender,nia;Root details;bool pinnable=fal
 enum Stage {LIST,DISCOVER,SEND_CHECK,SEND,OPEN,PIN,UNPIN,DONE};
 // One eligibility check in flight or answered: state 0 waiting, 1 may send, 2 refused (reason), 3 no answer.
 struct Check {size_t index=0;Root promise;uint64_t since=0;int state=0;std::string reason;};
+struct StickerReservation {Root service,id,item;};
 struct Session {
  Command command;bool active=false,canceled=false;std::string account,cancel_why;
  Root player,friends,gifting,rpc,postcards,promise,enumerator;
+ StickerReservation sticker;
+ unsigned stickered=0;
  std::vector<Friend> recipients;std::vector<uint64_t> sendable;std::vector<Gift> received;
  std::set<std::string> seen_friends;std::set<uint64_t> seen_gifts;
  size_t friend_cursor=0,gift_cursor=0,open_cursor=0;unsigned scanned=0,sent=0,opened=0,skipped=0,pinned=0;
@@ -135,14 +142,29 @@ struct Session {
 Session session;bool busy=false;
 bool pinning(){return session.command.pin&&!session.pin_off;}
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
-void event(const char *phase,const std::string &message){
+void event(const char *phase,const std::string &message,int sticker=-1){
  auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return;
- std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+",\"pinned\":"+std::to_string(session.pinned)+"}";
+ std::string json="{\"kind\":\"gift-batch\",\"token\":"+quote(std::to_string(session.command.token))+",\"phase\":"+quote(phase)+",\"message\":"+quote(message)+",\"sent\":"+std::to_string(session.sent)+",\"opened\":"+std::to_string(session.opened)+",\"skipped\":"+std::to_string(session.skipped)+",\"pinned\":"+std::to_string(session.pinned)+",\"stickered\":"+std::to_string(session.stickered);
+ if(sticker>=0)json+=sticker?",\"sticker\":true":",\"sticker\":false";
+ json+="}";
  PgrRuntimeTransportString strings[]={{"gift-batch",10},{json.c_str(),uint32_t(json.size())}};
  if(tr->emit(19,nullptr,0,strings,2))session.canceled=true;
 }
+bool release_sticker(){
+ // Detach first. A stop or exception during the managed call must never return it twice.
+ StickerReservation held=std::move(session.sticker);
+ if(!held.id.h)return true;
+ try{
+  int32_t one=PGR_OG_RESERVE_COUNT;
+  void *args[]={held.id.get(),&one};
+  require(args[0]&&held.service,"Sticker reservation unavailable");
+  invoke(h(H_GF_M_RETURN_STICKER),held.service.get(),args);
+  return true;
+ }catch(...){return false;}
+}
 void finish(const char *phase,const std::string &message){
  std::string text=message;
+ if(!release_sticker()){phase="error";text="Could not release the sticker reservation";}
  for(size_t i=0;i<session.regions.size();i++)text+=(i?", ":"; Vivillon: ")+session.regions[i].first+" "+session.regions[i].second;
  event(phase,text);finished_token=session.command.token;
  if(session.enumerator){try{virtual_call(session.enumerator,h(H_INC_M_DISPOSE));}catch(...){}}
@@ -157,9 +179,11 @@ Root reference(void *o,const char *name){
  require(k&&!fn<bool(*)(void*)>(boot.meta.class_is_valuetype)(k),"reference field");
  void *v=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(o,f,&v);return Root(v);
 }
-void check_permission(){
+Permission check_permission(){
  auto p=permission();require(p.valid&&p.allowed&&p.command.enabled&&p.command.token==session.command.token&&!session.canceled,"Batch stopped before request");
  require(string(call(session.player.get(),"get_PlayerId"))==session.account,"Account changed; batch stopped");
+ require(!session.canceled,"Batch stopped before request");
+ return p;
 }
 void submit(Stage stage,void *o,const char *name,int n=0,void **args=nullptr){
  check_permission();session.stage=stage;session.since=clock_ms();
@@ -232,6 +256,7 @@ void poll(){
   // No answer: that one item is left alone (never retried) and the batch moves on. Two in a row end it.
   if(session.stage==LIST||++session.timeouts>=2){finish("error","Request outcome unknown; not retried");return;}
   session.promise.reset();++session.skipped;
+  if(session.stage==SEND)require(release_sticker(),"Could not release the sticker reservation");
   if(session.stage==SEND){++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;}
   else if(session.stage==OPEN)++session.open_cursor;
   else{if(session.stage==UNPIN)session.received[session.open_cursor].postcard.clear();--session.skipped;session.stage=OPEN;}
@@ -295,8 +320,10 @@ void poll(){
  if(session.stage==SEND){
   const std::string &name=session.friend_cursor<session.recipients.size()?session.recipients[session.friend_cursor].name:std::string();
   std::string who=name.empty()||name=="<non-ascii>"?"a friend":name;
-  if(ok){++session.sent;++session.gift_cursor;message="Gift sent to "+who;}
+  if(ok){++session.sent;++session.gift_cursor;if(session.sticker.id.h)++session.stickered;message="Gift sent to "+who;}
   else{++session.skipped;if(reason=="ErrorGiftDoesNotExist")++session.gift_cursor;message="Skipped "+who+": "+reason;}
+  // A cleanup failure cannot undo a confirmed send. Keep the totals and stop without replay.
+  require(release_sticker(),"Could not release the sticker reservation");
   ++session.friend_cursor;session.send_authorized=false;session.stage=SEND_CHECK;
  }else{
   if(ok)++session.opened;else ++session.skipped;
@@ -348,11 +375,68 @@ void note_unopened(bool now){
  session.unopened_noted=session.unopened;session.skip_note=clock_ms();
  event("running","Skipped "+std::to_string(session.unopened)+" (gift unopened)");
 }
+// Use the same verified sticker service and free-quantity check as the friend
+// screen. Only reserve for an eligible send, never for the parallel friend checks.
+int32_t sticker_int(void *m,void *o,void **args=nullptr){
+ void *box=invoke(m,o,args);
+ require(box&&klass(box)==md->opt_classes[OC_INT],"Invalid sticker count");
+ auto value=fn<void*(*)(void*)>(boot.runtime.object_unbox)(box);
+ require(value,"Sticker count unavailable");
+ return *static_cast<int32_t*>(value);
+}
+Root sticker_ref(Root &obj,unsigned field_id){
+ void *value=nullptr;
+ require(obj&&h(field_id),"Sticker field unavailable");
+ fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(obj.get(),h(field_id),&value);
+ return Root(value);
+}
+void reserve_sticker(){
+ require(md&&md->optional[OPT_GIFTS]==PGR_SHARED_OPT_AVAILABLE&&
+         klass(session.rpc.get())==md->opt_classes[OC_GIFT_6149]&&
+         h(H_GF_M_INVENTORY)&&h(H_GF_M_STICKER_COUNT)&&h(H_GF_M_STICKER_ITEM)&&h(H_GF_M_QUANTITY)&&
+         h(H_GF_M_RESERVE)&&h(H_GF_M_RETURN_STICKER),"Sticker service unavailable");
+ Root service=sticker_ref(session.rpc,H_GF_F_RPC_STICKERS);
+ require(service&&klass(service.get())==md->opt_classes[OC_GIFT_6164],"Sticker service unavailable");
+ uint8_t include_empty=0;void *params[]={&include_empty};
+ Root list(invoke(h(H_GF_M_INVENTORY),service.get(),params));
+ require(list&&klass(list.get())==h(H_GF_STICKER_LIST_CLASS),"Sticker inventory unavailable");
+ const int32_t n=sticker_int(h(H_GF_M_STICKER_COUNT),list.get());
+ require(n>=0&&n<=PGR_OG_STICKER_SCAN_MAX,"Invalid sticker inventory size");
+ for(int32_t i=0;i<n;++i){
+  void *at[]={&i};
+  Root candidate(invoke(h(H_GF_M_STICKER_ITEM),list.get(),at));
+  if(!candidate||klass(candidate.get())!=md->opt_classes[OC_STICKER_PROTO])continue;
+  void *quantity_args[]={candidate.get()};
+  if(sticker_int(h(H_GF_M_QUANTITY),service.get(),quantity_args)<=0)continue;
+  Root id=sticker_ref(candidate,H_GF_F_STICKER_ID);
+  if(!id||klass(id.get())!=md->opt_classes[OC_STRING])continue;
+  int len=fn<int(*)(void*)>(exp("string_length"))(id.get());
+  if(len<=0||len>PGR_OG_ID_MAX)continue;
+  if(!check_permission().sticker)return;
+  // Publish the reservation before invoking, including for a synchronous stop or throw.
+  session.sticker={std::move(service),std::move(id),std::move(candidate)};
+  int32_t one=PGR_OG_RESERVE_COUNT;void *args[]={session.sticker.id.get(),&one};
+  invoke(h(H_GF_M_RESERVE),session.sticker.service.get(),args);
+  return;
+ }
+}
 void send_gift(size_t index){
  auto &f=session.recipients[index];Root id(fn<void*(*)(const char*)>(boot.runtime.string_new)(f.id.c_str()));
  Root nia(fn<void*(*)(const char*)>(boot.runtime.string_new)((f.nia.empty()?f.id:f.nia).c_str()));
  require(session.send_authorized,"Missing gift eligibility");bool override_stamp=false;uint64_t gift=session.sendable[session.gift_cursor];
- void *args[]={&gift,id.get(),nia.get(),nullptr,&override_stamp};submit(SEND,session.rpc.get(),"SendGift",5,args);
+ if(check_permission().sticker)reserve_sticker();
+ auto send=method(klass(session.rpc.get()),"SendGift",5);
+ if(session.sticker.id.h&&!check_permission().sticker){
+  require(release_sticker(),"Could not release the sticker reservation");
+ }
+ event("running","Sending to "+friend_name(index),session.sticker.id.h?1:0);
+ const auto current=check_permission();
+ require(!session.sticker.id.h||current.sticker,"Sticker setting changed before sending");
+ void *args[]={&gift,id.get(),nia.get(),session.sticker.item.get(),&override_stamp};
+ require(args[1]&&args[2]&&(!session.sticker.id.h||args[3]),"Gift request unavailable");
+ session.stage=SEND;session.since=clock_ms();
+ session.promise=Root(invoke(send,session.rpc.get(),args));
+ require(bool(session.promise),"Request outcome unknown; not retried");
 }
 // The send pass: several friends are asked about at once, the answers are taken in friend order, and
 // each friend who may receive one is sent a gift before the next answer is looked at.
@@ -374,7 +458,6 @@ void send_step(){
    // The check's answer is what authorizes the send; an "unopened gift" answer stands (sends tried
    // past it were refused the same way, 0 of 75 on 2026-12-09).
    session.timeouts=0;session.friend_cursor=c.index;session.send_authorized=true;
-   event("running","Sending to "+friend_name(c.index));if(session.canceled)return;
    send_gift(c.index);return;
   }
   ++session.skipped;
