@@ -262,7 +262,7 @@ final class SettingsSearch {
 
         put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
         put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon at or above the shiny minimum IV.");
-        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV, 0 to 100. 0 keeps every shiny.");
+        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV as storage shows it, 0 to 100. 0 keeps every shiny.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
         put(DESCRIPTIONS, "Keep background Pokemon", "Never auto-transfer Pokémon with a special background.");
         put(DESCRIPTIONS, "Keep XXS", "Never auto-transfer XXS Pokémon.");

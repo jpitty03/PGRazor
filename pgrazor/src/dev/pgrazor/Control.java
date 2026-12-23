@@ -155,7 +155,7 @@ public final class Control {
     private static volatile int transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;
     /** Auto transfer keeps every catch at or above this level (1..50); 0 is off. */
     private static volatile int transferKeepLevel;
-    /** "Keep shiny Pokemon" protects only shinies at or above this IV percent (1..100); 0 protects every shiny. */
+    /** "Keep shiny Pokemon" protects only shinies whose IV percent, as storage shows it, is at or above this (1..100); 0 protects every shiny. */
     private static volatile int transferShinyMinIv;
     private static volatile String transferStatus="Waiting for transfer support";
     // Custom keep list (canonical, sorted/de-duplicated positive dex IDs) plus the persistent Keep All

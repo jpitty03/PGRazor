@@ -2,6 +2,7 @@
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
+#include "iv_percent.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
@@ -188,7 +189,7 @@ std::string tier_color(int sum){
 // percent (or the stats, when they stand alone) takes the tier color. No level when it is unknown.
 std::string label(int atk,int def,int sta,int m,int half){
  const std::string stats=std::to_string(atk)+"/"+std::to_string(def)+"/"+std::to_string(sta);
- const std::string pct=std::to_string(((atk+def+sta)*100+22)/45)+"%";
+ const std::string pct=std::to_string(pgr_iv_percent_shown(atk+def+sta))+"%";
  const std::string color=tier_color(atk+def+sta);
  auto paint=[&](const std::string &s){return color.empty()?s:"<color="+color+">"+s+"</color>";};
  const std::string lv=half>0?"Lv "+std::to_string(half/2)+(half%2?".5":"")+" · ":"";

@@ -7,7 +7,8 @@ struct PgrTransferInput {
     // keep_iv: 0 keeps the original 90% cutoff (callers that predate the setting); otherwise
     // PGR_TRANSFER_KEEP_IV_SET | percent (0..100) keeps every Pokemon at or above that IV percent.
     // Bits 16..21 carry the keep-level setting (0 off, 1..50), which pgr_level_keep checks after decide.
-    // Bits 22..28 carry the shiny minimum IV percent (0..100): the shiny rule keeps only shinies at or above it.
+    // Bits 22..28 carry the shiny minimum IV percent (0..100): the shiny rule keeps only shinies
+    // whose percent, rounded as storage shows it (iv_percent.h), is at or above it.
     uint32_t protect, known, flags, keep_all, keep_count, keep_iv;
     const int32_t *keep_ids;
 };

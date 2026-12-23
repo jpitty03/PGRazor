@@ -1,5 +1,6 @@
 #include "transfer_policy.h"
 #include "transfer_facts.h"
+#include "iv_percent.h"
 namespace {
 // 0 authorizes the existing transfer orchestration. Every other result keeps it.
 int decide(const PgrTransferInput *v) {
@@ -26,7 +27,7 @@ int decide(const PgrTransferInput *v) {
     if(iv_sum*100>=keep_iv*45)return 9;
     // A shiny below the shiny minimum IV loses only the shiny rule (bit 1); every other rule still applies.
     uint32_t protect=v->protect;
-    if(iv_sum*100<pgr_transfer_shiny_min_iv(v->keep_iv)*45)protect&=~2u;
+    if(pgr_iv_percent_shown(iv_sum)<pgr_transfer_shiny_min_iv(v->keep_iv))protect&=~2u;
     for(uint32_t bit=0;bit<6;++bit)if(protect&v->flags&(1u<<bit))return 10+bit;
     // Protect bit 7 (128): keep a costumed Pokemon (facts flag bit 8).
     if(v->protect&128){

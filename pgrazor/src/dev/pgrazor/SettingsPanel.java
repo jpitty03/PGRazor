@@ -800,7 +800,7 @@ final class SettingsPanel {
         TransferKeepDialog.bindKeep(speciesEditors, transferKeepList, activity, host::refresh);
         transferOverlaySwitch = switchRow(keepC, "Keep-all overlay button"); transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());
         transferOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.transferOverlayEnabled())return; Control.setTransferOverlayEnabled(transferOverlaySwitch.isChecked()); host.refresh(); });
-        caption(keepC, "Shiny minimum IV: Keep shiny Pokemon protects only shinies at or above it; 0 keeps every shiny. Shinies below it can be transferred for good unless another keep rule applies.");
+        caption(keepC, "Shiny minimum IV: Keep shiny Pokemon protects only shinies at or above it, using the whole IV percent shown in storage (15/15/14 is 98%); 0 keeps every shiny. Shinies below it can be transferred for good unless another keep rule applies.");
         caption(keepC, "Kept species are never auto-transferred, across all forms. The floating button holds every catch (Keep All) or follows the rules above.");
 
         LinearLayout pvpC = group(transfer, "Keep for PvP");
