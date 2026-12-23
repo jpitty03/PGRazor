@@ -12,6 +12,7 @@
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
 - **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
 - Turning off **Hide the 3D world** restores the full map, even after you open other screens while the map is hidden. Thanks to @luisleineweber for [#134](https://github.com/jpitty03/PGRazor/pull/134).
+- **Pokémon storage** refreshes visible IVs when you change the IV format or hide or show the overlay. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
 
 ## v0.3.30
 

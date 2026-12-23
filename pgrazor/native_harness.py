@@ -108,6 +108,10 @@ def main(argv=None):
             if source.stem == 'friends_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/friends.cpp')
+            if source.stem == 'storage_iv_refresh_test':
+                vendor = native_build.ensure_dobby(root, download=False)
+                extra_flags = ['-rdynamic', '-fexceptions', '-I'+str(vendor/'include')]
+                entry['included_source_sha256'] = native_build.sha256(root/'native/storage_iv.cpp')
             if source.stem == 'gift_batch_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/gift_batch.cpp')
