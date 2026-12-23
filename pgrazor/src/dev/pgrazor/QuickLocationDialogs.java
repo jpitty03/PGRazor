@@ -26,7 +26,8 @@ public final class QuickLocationDialogs {
         showTeleport(activity, target, walk, false);
     }
     static void showTeleport(Activity activity, TeleportTarget target, TeleportTarget walk, boolean restoring) {
-        if (activity.isFinishing() || activity.isDestroyed() || (!restoring && !activity.hasWindowFocus())) return;
+        // The quick menu can still have focus while its popup is closing.
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         Context ctx = themed(activity);
         LinearLayout form = new LinearLayout(ctx); form.setOrientation(LinearLayout.VERTICAL);
         int p = dp(ctx, 22); form.setPadding(p, dp(ctx, 8), p, dp(ctx, 8));
@@ -53,7 +54,7 @@ public final class QuickLocationDialogs {
         if (!restoring) coordinates.setText(CoordinateClipboard.coordinates(activity));
         coordinates.setSelectAllOnFocus(true);
         form.addView(coordinates);
-        AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
+        AlertDialog dialog = Theme.builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
             Theme.style(form); Theme.chrome(dialog);
@@ -117,7 +118,7 @@ public final class QuickLocationDialogs {
         }
         labels.add("Rename\nGive this place a new name"); actions.add(rename);
         labels.add("Delete\nRemove it from your Favorites"); actions.add(() -> deletePlace(activity, entry, reopen));
-        AlertDialog dialog = new AlertDialog.Builder(themed(activity)).setTitle(entry.name)
+        AlertDialog dialog = Theme.builder(themed(activity)).setTitle(entry.name)
             .setNegativeButton("Cancel", (d, w) -> reopen.run()).create();
         show(activity, ChoiceList.attach(dialog, labels.toArray(new String[0]), which -> actions.get(which).run()));
         return dialog;
@@ -132,7 +133,7 @@ public final class QuickLocationDialogs {
         name.setText(entry.name); name.setSelection(name.getText().length());
         LinearLayout form = new LinearLayout(ctx); form.setOrientation(LinearLayout.VERTICAL);
         int p = dp(ctx, 22); form.setPadding(p, dp(ctx, 8), p, dp(ctx, 8)); form.addView(name);
-        AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Rename place").setView(form)
+        AlertDialog dialog = Theme.builder(ctx).setTitle("Rename place").setView(form)
             .setNegativeButton("Cancel", (d, w) -> reopen.run()).setPositiveButton("Save", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final String value = name.getText().toString();
@@ -154,7 +155,7 @@ public final class QuickLocationDialogs {
     }
 
     private static void deletePlace(Activity activity, SavedPlaces.Entry entry, Runnable reopen) {
-        AlertDialog confirm = new AlertDialog.Builder(themed(activity)).setTitle("Delete favorite?")
+        AlertDialog confirm = Theme.builder(themed(activity)).setTitle("Delete favorite?")
             .setMessage(entry.name + " will be removed from your Favorites. The current location stays unchanged.")
             .setNegativeButton("Cancel", (d, w) -> reopen.run()).setPositiveButton("Delete", null).create();
         confirm.setOnShowListener(d -> confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
@@ -234,7 +235,9 @@ public final class QuickLocationDialogs {
     }
 
     static void show(Activity activity,AlertDialog dialog){
-        DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        DialogLifecycle.bind(activity,dialog,null);
+        Theme.applyPanelMinimumWidth(dialog);
+        dialog.show();
         // The quick menu's panel look (centred title, rule, rounded card, pill buttons) for every dialog
         // here: Favorites, its actions, Rename, Delete and Save. Applied after show() so each dialog's own
         // show listener (button handlers) stays in place; styling twice is harmless.
@@ -257,7 +260,7 @@ public final class QuickLocationDialogs {
         name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(SavedPlaces.NAME_LIMIT)});
         form.addView(name);
-        AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Add to Favorites").setView(form)
+        AlertDialog dialog = Theme.builder(ctx).setTitle("Add to Favorites").setView(form)
             .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
         dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
             final SavedPlaces.Entry entry;

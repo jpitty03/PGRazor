@@ -5,6 +5,7 @@
 ### New features
 
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
+- **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only. Thanks to @Archit-barge for [#118](https://github.com/jpitty03/PGRazor/pull/118).
 
 ### Improvements & fixes
 

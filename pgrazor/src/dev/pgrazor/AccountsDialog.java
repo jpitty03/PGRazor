@@ -58,14 +58,14 @@ final class AccountsDialog {
             row.addView(more,new LinearLayout.LayoutParams(Theme.dp(activity,52),-2));
             more.setOnClickListener(v->{
                 java.util.ArrayList<String> options=new java.util.ArrayList<>();java.util.ArrayList<Runnable> actions=new java.util.ArrayList<>();
-                options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));editor(activity,new AlertDialog.Builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).create());});
+                options.add("Rename");actions.add(()->{EditText name=new EditText(ui);name.setSingleLine(true);name.setText(names.get(profile.id));editor(activity,Theme.builder(ui).setTitle("Account name").setView(name).setNegativeButton("Cancel",null).setPositiveButton("Save",(d,w)->{String value=name.getText().toString();AccountProfiles.rename(profile.id,value,()->{names.put(profile.id,value);label.setText(title(profile.id,value));});}).create());});
                 if(!profile.id.equals(AccountProfiles.mainId())&&AccountProfiles.canSwitch()){
                     options.add("Make main\nShares its settings and location");
                     actions.add(()->apply(activity,AccountProfiles.globalSettings(),AccountProfiles.globalLocation(),profile.id,names.get(profile.id),marks,null));
                 }
                 if(AccountProfiles.canDelete(profile.id)){
                     options.add("Delete\nRemoves it from this device only");
-                    actions.add(()->confirmation(activity,new AlertDialog.Builder(ui).setTitle("Delete "+names.get(profile.id)+"?")
+                    actions.add(()->confirmation(activity,Theme.builder(ui).setTitle("Delete "+names.get(profile.id)+"?")
                         .setMessage("Remove this saved sign-in, settings, location, favorites and routes from this device? Your Pokémon GO account will not be deleted."
                             +deleteSharedNote(profile.id,names.get(AccountProfiles.currentId())))
                         .setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->AccountProfiles.delete(activity,profile.id,()->{switches.remove(change);rows.removeView(row);rowIds.remove(row);labels.remove(profile.id);detailsMap.remove(profile.id);coordsMap.remove(profile.id);marks.run();})).create()));
@@ -85,16 +85,16 @@ final class AccountsDialog {
             CheckBox setup=new CheckBox(ui);setup.setText(NewFeatures.label("Set up new accounts"));
             TextView note=new TextView(ui);note.setText("Accepts the game's terms, picks a look and a starter, and sets the trainer name (the trainerName column, or a generated one).");
             LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);int optionPad=Theme.dp(ui,20);options.setPadding(optionPad,0,optionPad,0);options.addView(setup);options.addView(note);
-            editor(activity,new AlertDialog.Builder(ui).setTitle("Import PTC accounts").setMessage("Pick a CSV file with a username,password header. Each account is signed in once, then the game returns to this account.")
+            editor(activity,Theme.builder(ui).setTitle("Import PTC accounts").setMessage("Pick a CSV file with a username,password header. Each account is signed in once, then the game returns to this account.")
                 .setView(options).setNegativeButton("Cancel",null).setPositiveButton("Pick file",(d,w)->PtcImport.pick(activity,setup.isChecked())).create());
         });
         Button reset=new Button(ui);reset.setText("Reset sign-in choices");body.addView(reset);
-        reset.setOnClickListener(v->confirmation(activity,new AlertDialog.Builder(ui).setTitle("Reset sign-in choices?")
+        reset.setOnClickListener(v->confirmation(activity,Theme.builder(ui).setTitle("Reset sign-in choices?")
             .setMessage("The game will restart and ask for your date of birth again. Enter your own date of birth to see the sign-in methods available to you.")
             .setNegativeButton("Cancel",null).setPositiveButton("Reset",(d,w)->AccountProfiles.resetSignIn()).create()));
         add.setOnClickListener(v->{
             EditText label=new EditText(ui);label.setSingleLine(true);label.setHint("Account name");
-            editor(activity,new AlertDialog.Builder(ui).setTitle("Add account")
+            editor(activity,Theme.builder(ui).setTitle("Add account")
                 .setMessage("Create a separate profile, then sign in with Google or PTC.").setView(label)
                 .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
                     try{
@@ -103,7 +103,7 @@ final class AccountsDialog {
                     }catch(Exception error){Toast.makeText(activity,"Could not add account",Toast.LENGTH_SHORT).show();}
                 }).create());
         });
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Accounts").setView(body).setPositiveButton("Close",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Accounts").setView(body).setPositiveButton("Close",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         // This dialog belongs to the activity, not the disposable Pad. Keep the same rows
         // and scroll position beneath an open editor, even across repeated app switches.
@@ -159,7 +159,7 @@ final class AccountsDialog {
         detail.setVisibility(value.isEmpty()?android.view.View.GONE:android.view.View.VISIBLE);
     }
     private static void choose(Activity activity,String title,String[] options,java.util.function.IntConsumer pick){
-        AlertDialog d=new AlertDialog.Builder(Theme.wrap(activity)).setTitle(title).setNegativeButton("Cancel",null).create();
+        AlertDialog d=Theme.builder(Theme.wrap(activity)).setTitle(title).setNegativeButton("Cancel",null).create();
         ChoiceList.attach(d,options,pick);
         d.setOnShowListener(x->{Theme.chrome(d);Theme.card(d);});
         editor(activity,d);
@@ -205,7 +205,7 @@ final class AccountsDialog {
                 ?"The game restarts and this account uses "+mainName+"'s spoofed location. This account's own saved location is kept for when sync location is off."
                 :"The game restarts with this account's own saved location.";
         }
-        confirmation(activity,new AlertDialog.Builder(Theme.wrap(activity)).setTitle(title).setMessage(message)
+        confirmation(activity,Theme.builder(Theme.wrap(activity)).setTitle(title).setMessage(message)
             .setNegativeButton("Cancel",(d,w)->{if(cancelled!=null)cancelled.run();})
             .setOnCancelListener(d->{if(cancelled!=null)cancelled.run();})
             .setPositiveButton("Restart",(d,w)->AccountProfiles.setGlobalSettings(on,syncLocation,main,saved)).create());
@@ -214,7 +214,7 @@ final class AccountsDialog {
         String detail=AccountProfiles.globalLocation()
             ?"Movement and automation will stop. The game will restart with this account's saved sign-in at the synced location. Sign in if this account hasn't been saved yet."
             :"Movement and automation will stop. The game will restart with this account's saved sign-in and location. Sign in if this account hasn't been saved yet.";
-        confirmation(activity,new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Switch to "+profile.label+"?")
+        confirmation(activity,Theme.builder(Theme.wrap(activity)).setTitle("Switch to "+profile.label+"?")
             .setMessage(detail)
             .setNegativeButton("Cancel",null).setPositiveButton("Switch",(d,w)->AccountProfiles.switchTo(activity,profile.id)).create());
     }

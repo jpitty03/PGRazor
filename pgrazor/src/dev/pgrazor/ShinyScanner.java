@@ -317,7 +317,7 @@ public final class ShinyScanner {
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Scanner").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Shiny Scanner").setView(scroll)
             .setPositiveButton("Done", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
@@ -335,7 +335,7 @@ public final class ShinyScanner {
     private interface Choice { void pick(int index); }
     private static void choose(Activity a, String title, String[] labels, Choice choice) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, choice::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);

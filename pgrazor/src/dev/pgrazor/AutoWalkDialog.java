@@ -106,7 +106,7 @@ public final class AutoWalkDialog {
         running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
         layout.addView(running);
 
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Auto-walk")
             .setView(layout)
             .setNegativeButton("Close", null)
@@ -120,6 +120,7 @@ public final class AutoWalkDialog {
         // Keep the form, but release the nearby snapshot and stop polling in the background.
         DialogLifecycle.bind(activity, dialog, controller::close, controller::valid, controller::pause, controller::resume);
         dialog.setOnShowListener(d -> {
+            Theme.applyPanelMinimumWidth(dialog);
             Theme.style(layout); Theme.buttons(layout); Theme.chrome(dialog);
             controller.attach();
         });
@@ -350,7 +351,7 @@ public final class AutoWalkDialog {
                 walkGpx(route, points, looping, 0);
                 return true;
             }));
-            AlertDialog choose = ChoiceList.attach(new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start “" + route.name + "”")
+            AlertDialog choose = ChoiceList.attach(Theme.builder(Theme.wrap(activity)).setTitle("Start “" + route.name + "”")
                 .setNegativeButton("Cancel", null).create(), labels.toArray(new String[0]), which -> actions.get(which).run());
             DialogLifecycle.bind(activity, choose, null);
             choose.setOnShowListener(d -> Theme.chrome(choose));

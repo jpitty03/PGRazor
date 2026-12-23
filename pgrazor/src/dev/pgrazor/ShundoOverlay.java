@@ -124,7 +124,7 @@ public final class ShundoOverlay extends LinearLayout {
         setVisibility(visible && ShundoSniper.overlayShown() ? VISIBLE : GONE);
         if (getVisibility() != VISIBLE) return;
         boolean running = ShundoSniper.active();
-        setBackground(SettingsUi.rounded(activity, Theme.surface(), 12));
+        setBackground(SettingsUi.rounded(activity, SettingsUi.statusSurface(), 12));
         if (lastRunning == null || running != lastRunning) {
             lastRunning = running;
             dot.setBackground(SettingsUi.rounded(activity, running ? GREEN : 0xFF8A8F98, 4));

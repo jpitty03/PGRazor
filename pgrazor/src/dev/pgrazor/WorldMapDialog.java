@@ -222,7 +222,7 @@ public final class WorldMapDialog {
         layout.addView(status);
         RouteUi routes = route == null ? null : new RouteUi(activity,ui,map,routeMode,hint,globe,center,retry,gpx,clearRoute,loop,route,walk != null);
         if(routes!=null){routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);routes.teleport=listener;}
-        AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("World map").setView(layout)
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("World map").setView(layout)
             .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
         if (walk != null) builder.setNeutralButton("Walk here", null);
         AlertDialog dialog = builder.create();
@@ -407,7 +407,7 @@ public final class WorldMapDialog {
         void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
         void clearDraft() {draft.clear();imported=false;routeName="Route";WorldMapDialog.pendingRoute=null;refresh();}
         void showStops() {
-            AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
+            AlertDialog.Builder builder=Theme.builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
                 .setNegativeButton("Close",null).setPositiveButton("Clear route",null);
             if(draft.isEmpty())builder.setMessage("Select a destination on the map and tap Add stop. Add at least two stops before starting.");
             AlertDialog dialog=builder.create();dialogs.add(dialog);
@@ -418,6 +418,7 @@ public final class WorldMapDialog {
             }else stopList.track(dialog,null);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
             dialog.setOnShowListener(d -> {
+                Theme.chrome(dialog);
                 Button clear=dialog.getButton(AlertDialog.BUTTON_POSITIVE);clear.setEnabled(!draft.isEmpty());
                 clear.setOnClickListener(v -> {clearDraft();dialog.dismiss();});
             });
@@ -481,7 +482,7 @@ public final class WorldMapDialog {
                     walk(points,looping,0,points.length);return true;
                 });if(confirm!=null)dialogs.add(confirm);});
             }
-            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
+            AlertDialog choose=ChoiceList.attach(Theme.builder(ui).setTitle("Start “"+routeName+"”")
                 .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
             dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
             choose.setOnShowListener(d->Theme.chrome(choose));

@@ -74,7 +74,7 @@ final class RootedLogDialog {
         Runnable reload = () -> load(hint, text);
         refresh.setOnClickListener(v -> reload.run());
 
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
                 .setTitle("PGRazor · current run")
                 .setView(body)
                 .setPositiveButton("Close", null)

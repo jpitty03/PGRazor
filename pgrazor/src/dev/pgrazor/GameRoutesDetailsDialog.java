@@ -48,7 +48,7 @@ public final class GameRoutesDetailsDialog {
         note.setPadding(0, Theme.dp(ctx, 8), 0, 0);
         layout.addView(note);
 
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Route run")
             .setView(layout)
             .setNegativeButton("Close", null)

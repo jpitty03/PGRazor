@@ -234,7 +234,7 @@ final class PokemonSpeciesDialog {
                 public void afterTextChanged(Editable e) { refreshShown(); }
             });
 
-            dialog = new AlertDialog.Builder(ui)
+            dialog = Theme.builder(ui)
                 .setTitle(title)
                 .setView(body)
                 .setPositiveButton("Save", (d, w) -> commit())
@@ -339,7 +339,7 @@ final class PokemonSpeciesDialog {
         private void openCategoryPicker() { openCategoryPicker(0); }
 
         private void openCategoryPicker(int scrollY) {
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Browse by category")
+            AlertDialog d = Theme.builder(ui).setTitle("Browse by category")
                 .setNegativeButton("Cancel", null).create();
             final int offset = lineupMask >= 0 ? 1 : 0;
             String[] labels = new String[PokemonCategories.LABELS.length + offset];

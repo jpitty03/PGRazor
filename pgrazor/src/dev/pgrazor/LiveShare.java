@@ -717,7 +717,7 @@ final class LiveShare {
                 return;
             }
             share.setChecked(false);  // only the consent screen turns it on
-            AlertDialog consent = new AlertDialog.Builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
+            AlertDialog consent = Theme.builder(ui).setTitle("Share on the live map?").setMessage(CONSENT)
                 .setPositiveButton("Share", (d, w) -> {
                     // Only an explicit re-enable in Live settings retries a server pause.
                     stoppedByServer = false; serverMessage = null;
@@ -741,7 +741,7 @@ final class LiveShare {
             }, "pgrazor-live-name").start();
         });
         delete.setOnClickListener(v -> {
-            AlertDialog confirm = new AlertDialog.Builder(ui).setTitle("Delete my live map data?")
+            AlertDialog confirm = Theme.builder(ui).setTitle("Delete my live map data?")
                 .setMessage("Stops Shiny Sniper, turns sharing off and deletes your data from the server.")
                 .setPositiveButton("Delete", (d, w) -> {
                     setEnabled(false); share.setChecked(false);

@@ -94,7 +94,7 @@ final class FavoritesDialog {
         }
         placeId = null;
         String title = onMap == null ? "Favorites" : "Favorites (" + snapshot.entries.size() + "/" + SavedPlaces.LIMIT + ")";
-        AlertDialog.Builder builder = new AlertDialog.Builder(Theme.wrap(activity)).setTitle(title)
+        AlertDialog.Builder builder = Theme.builder(Theme.wrap(activity)).setTitle(title)
                 .setNegativeButton("Close", null)
                 .setNeutralButton("Import", (d,w) -> importFile());
         if (onMap != null) builder.setPositiveButton("Add selected", null);

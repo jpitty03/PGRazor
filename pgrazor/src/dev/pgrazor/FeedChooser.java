@@ -13,7 +13,7 @@ final class FeedChooser {
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "iPlateau\nWorld map and Hundo Monitor · sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in"};
-        AlertDialog choose = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Feeds")
+        AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create();
         android.widget.ScrollView scroll = ChoiceList.attachScrollable(choose, labels, which -> {
                 if (which == 0) NearbyDialog.show(activity);
@@ -26,7 +26,7 @@ final class FeedChooser {
         // The full dialog styling, not just the button colours: it is what gives the window its
         // rounded surface. Without it the chooser opened on the platform's grey dialog background,
         // alone among the map dialogs, which all sit on the app surface.
-        choose.setOnShowListener(d -> Theme.chrome(choose));
+        choose.setOnShowListener(d -> { Theme.applyPanelMinimumWidth(choose); Theme.chrome(choose); });
         choose.show();
     }
 }

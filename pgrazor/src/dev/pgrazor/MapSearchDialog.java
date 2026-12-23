@@ -100,7 +100,7 @@ public final class MapSearchDialog {
             return false;
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Find a place").setView(layout)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Find a place").setView(layout)
             .setNegativeButton("Close", null).create();
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
