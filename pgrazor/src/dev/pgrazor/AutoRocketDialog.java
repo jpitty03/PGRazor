@@ -36,7 +36,8 @@ public final class AutoRocketDialog {
             + "with its Premier Balls, then moves on to the next. Battles use the Rocket auto attack and shield, Smart battling "
             + "and Smart healing if they are on. Stops at the battle limit or after two losses in a row; Stop ends the session "
             + "after the current battle. With Pokémon to catch chosen, a grunt whose first Pokémon (the one you catch) is "
-            + "not one of them is left as soon as the battle opens, without counting, and its stop is skipped.");
+            + "not one of them is left as soon as the battle opens, without counting, and its stop is skipped. "
+            + "The reward is checked again before a ball is thrown; one that is not on the list, or cannot be read, is not caught.");
         body.addView(description);
 
         TextView status = new TextView(ui); body.addView(status);

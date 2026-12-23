@@ -37,6 +37,7 @@ extern int pgrazor_hook(void*,void*,void**);
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int);
 // auto_rocket.cpp (weak: a build without Auto Rocket has no session keeping its catches).
 extern "C" int pgr_auto_rocket_keeps_catches() __attribute__((weak));
+extern "C" int pgr_auto_rocket_may_throw(void* map_pokemon) __attribute__((weak));
 // map_catch.cpp: the encounter of a Pokemon the player held open on the map (thrown by hand). Weak: not in every build.
 extern "C" bool pgr_map_held_encounter(void* pokemon) __attribute__((weak));
 // map_catch.cpp: hands a confirmed catch to the transfer rules (1 handed off, 0 not yet, -1 kept).

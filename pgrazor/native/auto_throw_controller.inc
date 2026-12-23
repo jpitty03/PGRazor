@@ -167,6 +167,10 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     if(!manual_throw.attempts&&obj_class_name(manual_throw.pokemon.get())=="QuestMapPokemon"){
         manual_throw.blocked=true;throw_event("manual","Reward Pokemon: throw by hand; Auto Throw skips these");return;
     }
+    // Auto Rocket catching only chosen Pokemon confirms the reward first, and leaves one it does not want.
+    if(pgr_auto_rocket_may_throw&&!pgr_auto_rocket_may_throw(manual_throw.pokemon.get())){
+        throw_wait("Auto Rocket is leaving this Pokemon: not confirmed as one to catch");return;
+    }
     if(permission.config.cooldown_ms>0){throw_wait("Waiting for cooldown");return;}
     if(manual_throw.attempts>=100){throw_block("Throw limit reached; reopen encounter to continue");return;}
     if(!unbox_val<bool>(call_obj(manual_throw.state.get(),"get_EncounterStrategyReady"))||
