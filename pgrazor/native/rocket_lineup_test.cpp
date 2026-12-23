@@ -43,6 +43,9 @@ int main() {
                             "a:1.1/1.1/1.1;a:1.1/1.1/1.1", "cliff:104.5/1.1/1.1x"})
         check(!parse_lineups(bad, all) && all.empty(), bad);
 
+    // Java sends an empty list once the last one is too old: nothing of the old one may stay.
+    check(parse_lineups("cliff:104.5/143.1/248.6.17", all) && find_lineup(all, "cliff") && parse_lineups("", all) && !find_lineup(all, "cliff"), "an outdated list is dropped");
+
     // Opponent names from InvasionCharacter.
     struct { const char *name, *key; } names[] = {
         {"CharacterGiovanni", "giovanni"}, {"CharacterExecutiveCliff", "cliff"}, {"CharacterExecutiveArlo", "arlo"}, {"CharacterExecutiveSierra", "sierra"},

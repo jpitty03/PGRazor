@@ -355,7 +355,7 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,con
  void *args[]={&number,at<void*>(original,off(party_class,"<TeamName>k__BackingField")),array.get(),at<void*>(original,off(party_class,"LeagueId"))};
  invoke(method(party_class,".ctor",4),out.get(),args);
  if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
- else event(std::string("{\"phase\":\"team\",\"rocket\":")+(rocket?"true":"false")+",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ else event(std::string("{\"phase\":\"team\",\"rocket\":")+(rocket?"true":"false")+",\"lineup\":"+(foes.size()>1?"true":"false")+",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  return out.get();
 }
 
@@ -424,7 +424,7 @@ void *hook_grunt(void *self,int character,const void *m){
   // Smart battling is off, or nothing is known about this opponent. The game won't start a Rocket battle
   // with fewer than three, so keep the saved party and fill its empty or fainted slots.
   void *party=counter_party(foes,result,nullptr,slots,true);
-  if(!fill&&!known)status("no-lineup","No line-up known for this Rocket opponent; using your saved team");
+  if(!fill&&!known)status("no-lineup","No current line-up for this Rocket opponent; using your saved team");
   if(party)return party;
  }catch(const Failure &f){status("error",std::string("Rocket team pick skipped: ")+f.where);}
  catch(...){status("error","Rocket team pick skipped: native failure");}

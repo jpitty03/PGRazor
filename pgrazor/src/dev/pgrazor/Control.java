@@ -957,8 +957,8 @@ public final class Control {
         int mode=smartBattle?1:AutoRocket.running()?2:0;
         if(mode==0)return "F2|0|";
         Application app=hostApplication;
-        if(app!=null)RocketLineups.refresh(app.getCacheDir());
-        return "F2|"+mode+"|"+RocketLineups.config();
+        if(app!=null)RocketLineups.SHARED.refresh(app.getCacheDir());
+        return "F2|"+mode+"|"+RocketLineups.SHARED.config();
     }
     /** "H2|enabled|when|threshold|revive|full" for the native healer (transport slot 18). */
     public static String healConfig(){return "H2|"+(healEnabled?1:0)+"|"+healWhen+"|"+healThreshold+"|"+(healRevive?1:0)+"|"+(healFull?1:0);}
@@ -1993,7 +1993,7 @@ public final class Control {
             try{org.json.JSONObject o=new org.json.JSONObject(detail);String phase=o.optString("phase");
                 if("error".equals(phase)||"no-lineup".equals(phase))smartBattleStatus=o.optString("message","");
                 else if("ready".equals(phase))smartBattleStatus="";
-                else if("team".equals(phase)&&o.optBoolean("rocket"))smartBattleStatus="Team set to counter this Rocket line-up";
+                else if("team".equals(phase)&&o.optBoolean("rocket"))smartBattleStatus=o.optBoolean("lineup")?"Team set to counter this Rocket line-up":"No current Rocket line-up; team set to counter the grunt's type";
                 else if("team".equals(phase))smartBattleStatus="Team set to counter "+o.optInt("foes")+(o.optInt("foes")==1?" opponent":" opponents");
                 else if("filled".equals(phase))smartBattleStatus="Filled the empty party slots";
                 else if("swapped".equals(phase))smartBattleStatus="Swapped to your best counter";
