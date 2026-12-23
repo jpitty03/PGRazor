@@ -1,6 +1,8 @@
 package dev.pgrazor.root;
 
 import android.app.AlertDialog;
+import android.content.ComponentName;
+import android.content.Context;
 import android.graphics.drawable.Icon;
 import android.os.Build;
 import android.os.Handler;
@@ -9,15 +11,16 @@ import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Quick Settings tile that reflects and toggles the live {@code PGRazor: On / Off} state. */
 public final class PGRazorTileService extends TileService {
+    // Shared across TileService instances: Android can unbind and destroy the service while a confirm dialog is open.
+    private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
+    private static final AtomicBoolean TOGGLING = new AtomicBoolean(false);
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private final AtomicBoolean toggling = new AtomicBoolean(false);
     private volatile boolean listening;
+    private volatile boolean destroyed;
 
     @Override public void onTileAdded() {
         refreshTile(false);
@@ -41,71 +44,68 @@ public final class PGRazorTileService extends TileService {
     }
 
     @Override public void onDestroy() {
-        worker.shutdown();
+        destroyed = true;
         super.onDestroy();
     }
 
     private void refreshTile(boolean requireListening) {
-        if (toggling.get()) return;
-        RootTileCache.Snapshot cached = RootTileCache.load(this);
+        if (destroyed || TOGGLING.get()) return;
+        final Context app = getApplicationContext();
+        RootTileCache.Snapshot cached = RootTileCache.load(app);
         if (cached.valid) {
             applyValues(cached.rooted, cached.installed, cached.canToggle, cached.injectionOff);
             return;
         }
-        if (worker.isShutdown()) return;
-        try {
-            worker.execute(() -> {
-                if ((requireListening && !listening) || toggling.get()) return;
-                RootStatus detected = RootStatus.detect(this);
-                RootTileCache.save(this, detected);
-                handler.post(() -> {
-                    if ((!requireListening || listening) && !toggling.get()) applyStatus(detected);
-                });
+        WORKER.execute(() -> {
+            if (destroyed || (requireListening && !listening) || TOGGLING.get()) return;
+            RootStatus detected = RootStatus.detect(app);
+            RootTileCache.save(app, detected);
+            handler.post(() -> {
+                if (!destroyed && (!requireListening || listening) && !TOGGLING.get()) applyStatus(detected);
             });
-        } catch (RejectedExecutionException ignored) {}
+        });
     }
 
     private void startToggle() {
-        if (worker.isShutdown() || !toggling.compareAndSet(false, true)) return;
-        RootTileCache.Snapshot prior = RootTileCache.load(this);
+        if (destroyed || !TOGGLING.compareAndSet(false, true)) return;
+        final Context app = getApplicationContext();
+        RootTileCache.Snapshot prior = RootTileCache.load(app);
         boolean checkOnly = !prior.valid || !prior.rooted || !prior.canToggle;
         setSwitchingSubtitle(checkOnly ? "Checking\u2026" : "Switching\u2026");
-        try {
-            worker.execute(() -> {
-                try {
-                    RootStatus current = RootStatus.detect(this);
-                    RootTileCache.save(this, current);
-                    if (checkOnly || !current.canToggle()) {
-                        final RootStatus resolved = current;
-                        handler.post(() -> applyStatus(resolved));
-                        return;
-                    }
-                    boolean turnOn = current.injectionOff;
-                    if (current.gameRunning) {
-                        final RootStatus resolved = current;
-                        handler.post(() -> {
-                            applyStatus(resolved);
-                            confirmSwitch(resolved, turnOn);
-                        });
-                        return;
-                    }
-                    RootStatus resolved = runToggle(current, turnOn);
-                    handler.post(() -> applyStatus(resolved));
-                } finally {
-                    toggling.set(false);
+        WORKER.execute(() -> {
+            try {
+                RootStatus current = RootStatus.detect(app);
+                RootTileCache.save(app, current);
+                if (checkOnly || !current.canToggle()) {
+                    final RootStatus resolved = current;
+                    handler.post(() -> { if (!destroyed) applyStatus(resolved); });
+                    return;
                 }
-            });
-        } catch (RejectedExecutionException ignored) {
-            toggling.set(false);
-        }
+                boolean turnOn = current.injectionOff;
+                if (current.gameRunning) {
+                    final RootStatus resolved = current;
+                    handler.post(() -> {
+                        if (!destroyed) {
+                            applyStatus(resolved);
+                            confirmSwitch(app, resolved, turnOn);
+                        }
+                    });
+                    return;
+                }
+                RootStatus resolved = runToggle(app, current, turnOn);
+                handler.post(() -> { if (!destroyed) applyStatus(resolved); });
+            } finally {
+                TOGGLING.set(false);
+            }
+        });
     }
 
-    private void confirmSwitch(RootStatus target, boolean turnOn) {
+    private void confirmSwitch(Context app, RootStatus target, boolean turnOn) {
         try {
             AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
                 .setTitle(turnOn ? "Turn PGRazor on?" : "Turn PGRazor off?")
                 .setMessage("Pok\u00e9mon GO is running and will be closed. Turn PGRazor " + (turnOn ? "on?" : "off?"))
-                .setPositiveButton(turnOn ? "Turn on" : "Turn off", (d, w) -> performConfirmedToggle(turnOn))
+                .setPositiveButton(turnOn ? "Turn on" : "Turn off", (d, w) -> performConfirmedToggle(app, turnOn))
                 .setNegativeButton("Cancel", null)
                 .create();
             showDialog(dialog);
@@ -114,40 +114,44 @@ public final class PGRazorTileService extends TileService {
         }
     }
 
-    private void performConfirmedToggle(boolean turnOn) {
-        if (worker.isShutdown() || !toggling.compareAndSet(false, true)) return;
-        setSwitchingSubtitle("Switching\u2026");
-        try {
-            worker.execute(() -> {
-                try {
-                    // Re-read state on confirm so a dialog left open for 30+ seconds never acts on stale state.
-                    RootStatus current = RootStatus.detect(this);
-                    RootTileCache.save(this, current);
-                    RootStatus resolved = current.canToggle() && current.injectionOff == turnOn
-                        ? runToggle(current, turnOn)
-                        : current;
-                    handler.post(() -> applyStatus(resolved));
-                } finally {
-                    toggling.set(false);
-                }
-            });
-        } catch (RejectedExecutionException ignored) {
-            toggling.set(false);
-        }
+    private void performConfirmedToggle(Context app, boolean turnOn) {
+        if (!TOGGLING.compareAndSet(false, true)) return;
+        if (!destroyed) setSwitchingSubtitle("Switching\u2026");
+        WORKER.execute(() -> {
+            try {
+                // Re-read state on confirm so a dialog left open for 30+ seconds never acts on stale state.
+                RootStatus current = RootStatus.detect(app);
+                RootTileCache.save(app, current);
+                RootStatus resolved = current.canToggle() && current.injectionOff == turnOn
+                    ? runToggle(app, current, turnOn)
+                    : current;
+                requestTileRefresh(app);
+                handler.post(() -> { if (!destroyed) applyStatus(resolved); });
+            } finally {
+                TOGGLING.set(false);
+            }
+        });
     }
 
-    private RootStatus runToggle(RootStatus current, boolean turnOn) {
+    private RootStatus runToggle(Context app, RootStatus current, boolean turnOn) {
         RootStatus resolved = current;
         if (current.setInjection(turnOn).ok()) {
             resolved.injectionOff = !turnOn;
         } else {
-            resolved = RootStatus.detect(this);
+            resolved = RootStatus.detect(app);
         }
-        RootTileCache.save(this, resolved);
+        RootTileCache.save(app, resolved);
         return resolved;
     }
 
+    private static void requestTileRefresh(Context app) {
+        try {
+            TileService.requestListeningState(app, new ComponentName(app, PGRazorTileService.class));
+        } catch (RuntimeException ignored) {}
+    }
+
     private void setSwitchingSubtitle(String text) {
+        if (destroyed) return;
         Tile tile = getQsTile();
         if (tile != null && Build.VERSION.SDK_INT >= 29) {
             tile.setSubtitle(text);
@@ -160,6 +164,7 @@ public final class PGRazorTileService extends TileService {
     }
 
     private void applyValues(boolean rooted, boolean installed, boolean canToggle, boolean injectionOff) {
+        if (destroyed) return;
         Tile tile = getQsTile();
         if (tile == null) return;
         tile.setLabel("PGRazor");

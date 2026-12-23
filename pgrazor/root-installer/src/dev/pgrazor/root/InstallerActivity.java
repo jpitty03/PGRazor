@@ -49,6 +49,7 @@ public final class InstallerActivity extends Activity {
     private Button toggleButton;
     private boolean pendingLogged;
     private boolean pausedOnce;
+    private long syncedCacheAt;
 
     private volatile boolean busy;
     private RootStatus status;
@@ -150,6 +151,14 @@ public final class InstallerActivity extends Activity {
         }
     }
 
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        // Pulling down Quick Settings over the activity changes window focus without calling onPause/onResume.
+        if (hasFocus && !busy && status != null && RootTileCache.savedAt(this) > syncedCacheAt) {
+            refresh();
+        }
+    }
+
     private Button addButton(LinearLayout row, String label, View.OnClickListener onClick) {
         Button button = new Button(this);
         button.setText(label);
@@ -192,7 +201,7 @@ public final class InstallerActivity extends Activity {
                     }
                 }
                 setBusy(false);
-                RootTileCache.save(InstallerActivity.this, detected);
+                syncedCacheAt = RootTileCache.save(InstallerActivity.this, detected);
                 notifyTile();
             });
         }, "pgrazor-root-detect").start();
@@ -271,7 +280,7 @@ public final class InstallerActivity extends Activity {
                 if (!result.output.isEmpty()) log(result.output);
                 if (result.ok()) {
                     target.injectionOff = !on;
-                    RootTileCache.save(InstallerActivity.this, target);
+                    syncedCacheAt = RootTileCache.save(InstallerActivity.this, target);
                     notifyTile();
                     log("PGRazor is " + (on ? "on" : "off (module stays installed)")
                         + ". Open Pok\u00e9mon GO when ready.");

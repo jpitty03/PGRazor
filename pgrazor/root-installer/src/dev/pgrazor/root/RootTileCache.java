@@ -36,10 +36,11 @@ final class RootTileCache {
         }
     }
 
-    static void save(Context context, RootStatus status) {
-        if (context == null || status == null) return;
+    static long save(Context context, RootStatus status) {
+        if (context == null || status == null) return -1L;
         String boot = currentBootMarker(context);
-        if (boot.isEmpty()) return;
+        if (boot.isEmpty()) return -1L;
+        long savedAt = System.currentTimeMillis();
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         prefs.edit()
             .putBoolean(KEY_HAS_CACHE, true)
@@ -48,8 +49,14 @@ final class RootTileCache {
             .putBoolean(KEY_CAN_TOGGLE, status.canToggle())
             .putBoolean(KEY_INJECTION_OFF, status.injectionOff)
             .putString(KEY_BOOT_MARKER, boot)
-            .putLong(KEY_SAVED_AT, System.currentTimeMillis())
+            .putLong(KEY_SAVED_AT, savedAt)
             .apply();
+        return savedAt;
+    }
+
+    static long savedAt(Context context) {
+        if (context == null) return -1L;
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_SAVED_AT, -1L);
     }
 
     static Snapshot load(Context context) {
