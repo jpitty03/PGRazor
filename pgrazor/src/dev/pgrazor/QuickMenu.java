@@ -62,6 +62,7 @@ public final class QuickMenu {
     private static final int CARD_WIDTH = 208;
     private static final int ICON_CARD_WIDTH = 72;
     private static final int CARD_MAX_HEIGHT = 600;
+    private static final int MAX_VISIBLE_ROWS = 10;
     private final View.OnLayoutChangeListener parentLayoutListener=(v,l,t,r,b,ol,ot,or,ob)->{
         if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();
     };
@@ -69,6 +70,11 @@ public final class QuickMenu {
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.parent=parent; this.anchor = anchor; this.listener = listener;
         root = new FrameLayout(activity);
+        root.setOutlineProvider(new ViewOutlineProvider(){
+            @Override public void getOutline(View view,android.graphics.Outline outline){
+                outline.setRoundRect(0,0,view.getWidth(),view.getHeight(),dp(Theme.RADIUS_CARD));
+            }
+        });
         root.setClipToOutline(true);
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
@@ -128,7 +134,6 @@ public final class QuickMenu {
         });
         Window popupWindow=popup.getWindow();
         if(popupWindow!=null){
-            popupWindow.setBackgroundDrawable(SettingsUi.rounded(activity,0x01000000,Theme.RADIUS_CARD));
             popupWindow.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
             popupWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
             popupWindow.setDimAmount(0);popupWindow.setGravity(Gravity.TOP|Gravity.LEFT);popupWindow.setWindowAnimations(0);
@@ -347,6 +352,7 @@ public final class QuickMenu {
             View row=card.getChildAt(i);
             if(row.getVisibility()==View.GONE)continue;
             total++;
+            if(visible==MAX_VISIBLE_ROWS)break;
             int next=used+row.getMeasuredHeight()+(visible>0?divider:0);
             if(next>maxHeight)break;
             used=next;visible++;
@@ -361,9 +367,10 @@ public final class QuickMenu {
     }
 
     public void applyTheme() {
-        root.setBackground(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
+        Window window=popup.getWindow();
+        if(window!=null)window.setBackgroundDrawable(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
         root.setForeground(SettingsUi.shape(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD,Theme.border()));
-        Theme.configureAcrylicWindow(popup.getWindow(),activity);
+        Theme.configureAcrylicWindow(window,activity);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
             rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
