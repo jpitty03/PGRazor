@@ -132,9 +132,19 @@ public final class Pad {
     private long lastTick = SystemClock.elapsedRealtime(), lastLog, lastPositionCheck;
     private String lastPosition = "";
     private boolean closed, lastEnabled, launcherSpoofing;
+    private final java.util.function.Consumer<Boolean> blurListener = enabled -> {
+        if (!closed && Theme.setBlurEnabled(enabled) && Theme.lightAcrylic()) applyTheme();
+    };
     private AlertDialog stopRouteDialog;
     public Pad(Activity host) {
         activity = host;
+        // Resolve the initial palette before constructing any views. The listener below
+        // follows subsequent system changes while this panel is attached.
+        try {
+            Theme.setBlurEnabled(Build.VERSION.SDK_INT >= 31 && host.getWindowManager().isCrossWindowBlurEnabled());
+        } catch (RuntimeException unsupportedBlur) {
+            Theme.setBlurEnabled(false);
+        }
         parent = (FrameLayout)host.getWindow().getDecorView();
         // Build the settings body first (not yet attached); it calls back through the narrow host
         // interface for the few overlay/joystick/engine actions Pad still owns.
@@ -295,6 +305,11 @@ public final class Pad {
         settings.hide();refreshJoystickVisibility();applyTheme();
         unhideWatcher=new ThreeFingerWatcher(host);parent.addView(unhideWatcher,new FrameLayout.LayoutParams(-1,-1));
         proximityPocketMode=new ProximityPocketMode(host,parent);
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                host.getWindowManager().addCrossWindowBlurEnabledListener(host.getMainExecutor(), blurListener);
+            } catch (RuntimeException unsupportedListener) { /* Keep the initial palette. */ }
+        }
         refresh();parent.post(this::applyMapScale); handler.post(tick);
     }
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
@@ -812,6 +827,11 @@ public final class Pad {
         if (closed) return;
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
+        if (Build.VERSION.SDK_INT >= 31) {
+            try {
+                activity.getWindowManager().removeCrossWindowBlurEnabledListener(blurListener);
+            } catch (RuntimeException unsupportedListener) { }
+        }
         if(quickMenu!=null){quickMenu.destroy();quickMenu=null;}
         if(cooldownDrag!=null){cooldownDrag.detach();cooldownDrag=null;}if(vgpDrag!=null){vgpDrag.detach();vgpDrag=null;}if(transferDrag!=null){transferDrag.detach();transferDrag=null;}if(gameRoutesDrag!=null){gameRoutesDrag.detach();gameRoutesDrag=null;}
         if(localTimeDrag!=null){localTimeDrag.detach();localTimeDrag=null;}if(localTime!=null){localTime.close();overlays.removeView(localTime);localTime=null;}

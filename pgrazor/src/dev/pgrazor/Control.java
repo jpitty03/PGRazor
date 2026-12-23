@@ -1467,6 +1467,15 @@ public final class Control {
     }
     // Entry order as entry IDs (bit positions above), each once. Settings always stays last.
     public static final int QUICK_MENU_ENTRIES=19;
+    // The fixed Settings shortcut also occupies a row.
+    public static final int QUICK_MENU_DEFAULT_ROWS=10, QUICK_MENU_MAX_ROWS=QUICK_MENU_ENTRIES+1;
+    private static volatile int quickMenuRows=QUICK_MENU_DEFAULT_ROWS;
+    public static int quickMenuRows(){return quickMenuRows;}
+    public static void setQuickMenuRows(int value){
+        if(value<1||value>QUICK_MENU_MAX_ROWS||value==quickMenuRows)return;
+        quickMenuRows=value;
+        saveSettings();
+    }
     private static volatile int[] quickMenuOrder=parseQuickMenuOrder("");
     public static int[] quickMenuOrder(){return quickMenuOrder.clone();}
     public static void setQuickMenuOrder(int[] order){quickMenuOrder=normalQuickMenuOrder(order);saveSettings();}
@@ -1564,6 +1573,7 @@ public final class Control {
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
             quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");acrylicUi=false;quickMenuIconsOnly=false;
+            quickMenuRows=QUICK_MENU_DEFAULT_ROWS;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
             incenseBirdAuto=false; // A profile with no settings file starts with manual throws.
@@ -1599,6 +1609,8 @@ public final class Control {
                 acrylicUi=Boolean.parseBoolean(p.getProperty("acrylicUi","false"));
                 quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
+                quickMenuRows=boundedSetting(p,"quickMenuRows",QUICK_MENU_MAX_ROWS);
+                if(quickMenuRows==0)quickMenuRows=QUICK_MENU_DEFAULT_ROWS;
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
@@ -1795,6 +1807,7 @@ public final class Control {
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
+        p.setProperty("quickMenuRows",String.valueOf(quickMenuRows));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));
         p.setProperty("spawnBooster",String.valueOf(spawnBooster));

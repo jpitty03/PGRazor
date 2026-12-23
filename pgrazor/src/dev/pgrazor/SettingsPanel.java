@@ -54,6 +54,8 @@ final class SettingsPanel {
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
     private Switch darkSwitch, acrylicSwitch, iconsOnlySwitch;
+    private SeekBar menuRowLimit;
+    private boolean menuRowLimitDragging;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -118,6 +120,7 @@ final class SettingsPanel {
     private final CheckBox[] giftChoices=new CheckBox[3];
     private CheckBox pinPostcardsChoice;
     private final CheckBox[] quickMenuChoices=new CheckBox[QuickMenu.CUSTOMIZABLE.length];
+    private final MenuIcon[] quickMenuIcons=new MenuIcon[QuickMenu.CUSTOMIZABLE.length];
     private final View[] quickMenuRows=new View[QuickMenu.CUSTOMIZABLE.length];
     private final java.util.List<View> quickMenuGrips=new java.util.ArrayList<>();
     private LinearLayout quickMenuList;
@@ -1083,16 +1086,24 @@ final class SettingsPanel {
         caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
-        caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
+        caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off. Settings always stays at the bottom.");
         iconsOnlySwitch = switchRow(menu, "Icons only"); iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
         iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
+        addMenuRowLimit(menu);
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
         for(int i=0;i<QuickMenu.CUSTOMIZABLE.length;i++){
             final int bit=1<<i;
+            QuickMenu.Entry entry=QuickMenu.CUSTOMIZABLE[i];
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
-            DragReorder.Grip grip=new DragReorder.Grip(activity,QuickMenu.CUSTOMIZABLE[i]);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
-            CheckBox box=new CheckBox(activity);box.setText(QuickMenu.CUSTOMIZABLE[i]);row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            DragReorder.Grip grip=new DragReorder.Grip(activity,entry.label);row.addView(grip,new LinearLayout.LayoutParams(dp(40),dp(48)));
+            CheckBox box=new CheckBox(activity);box.setText(entry.label);box.setMinHeight(dp(48));row.addView(box,new LinearLayout.LayoutParams(0,-2,1f));
+            // Show the glyph even for hidden shortcuts. Only the checkbox indicates visibility.
+            MenuIcon icon=new MenuIcon(activity,entry.icon);
+            LinearLayout.LayoutParams slot=new LinearLayout.LayoutParams(dp(24),dp(24));
+            slot.setMarginStart(dp(8));slot.setMarginEnd(dp(12));
+            row.addView(icon,slot);quickMenuIcons[i]=icon;
+            icon.setOnClickListener(v->box.performClick());icon.setFocusable(false);
             box.setChecked(Control.quickMenuVisible(bit));quickMenuChoices[i]=box;quickMenuRows[i]=row;quickMenuGrips.add(grip);
             box.setOnClickListener(v->{Control.setQuickMenuVisible(bit,box.isChecked());host.refresh();});
         }
@@ -1102,6 +1113,38 @@ final class SettingsPanel {
     }
 
     /** Lists the quick menu entries in their saved order, unless that is already shown. */
+    private void addMenuRowLimit(LinearLayout menu){
+        LinearLayout row=new LinearLayout(activity);
+        row.setOrientation(LinearLayout.VERTICAL);
+        row.setTag(SettingsUi.TAG_SEARCH_ROW,"Quick menu visible rows");
+        TextView label=text(menuRowLimitLabel(Control.quickMenuRows()),15,ink());
+        label.setPadding(dp(10),dp(10),dp(10),0);
+        row.addView(label);
+        menuRowLimit=new SeekBar(activity);
+        menuRowLimit.setMin(1);
+        menuRowLimit.setMax(Control.QUICK_MENU_MAX_ROWS);
+        menuRowLimit.setProgress(Control.quickMenuRows());
+        menuRowLimit.setContentDescription("Maximum visible quick menu rows");
+        row.addView(menuRowLimit,new LinearLayout.LayoutParams(-1,dp(48)));
+        caption(row,"Includes Settings. Scroll for any shortcuts that don’t fit on screen.");
+        menu.addView(row);
+        menuRowLimit.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int value,boolean fromUser){
+                set(label,menuRowLimitLabel(value));
+                if(fromUser&&!menuRowLimitDragging)Control.setQuickMenuRows(value);
+            }
+            public void onStartTrackingTouch(SeekBar bar){menuRowLimitDragging=true;}
+            public void onStopTrackingTouch(SeekBar bar){
+                menuRowLimitDragging=false;
+                Control.setQuickMenuRows(bar.getProgress());
+            }
+        });
+    }
+
+    private static String menuRowLimitLabel(int value){
+        return "Maximum visible rows: "+value+(value==Control.QUICK_MENU_DEFAULT_ROWS?" (default)":"");
+    }
+
     private void arrangeQuickMenuList(){
         int[] order=Control.quickMenuOrder();
         boolean same=quickMenuList.getChildCount()==order.length;
@@ -1426,6 +1469,7 @@ final class SettingsPanel {
         if(updateRow!=null){updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,Theme.accentSoft(),12)));refreshUpdate();}
         for(RowList rows:rowLists)rows.setDividerDrawable(SettingsUi.hairline(activity));
         for(View grip:quickMenuGrips)grip.invalidate();
+        for(MenuIcon icon:quickMenuIcons)icon.invalidate();
         for(TextView name:homeNames){name.setTextColor(ink());name.setTypeface(Theme.medium());}
         for(TextView summary:pageSummaries)summary.setTextColor(muted());
         if(searchBar!=null)searchBar.setBackground(SettingsUi.fieldBackground(activity));
@@ -1492,6 +1536,7 @@ final class SettingsPanel {
         darkSwitch.setChecked(Control.darkTheme());
         acrylicSwitch.setChecked(Control.acrylicUi());
         iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
+        if(!menuRowLimitDragging)menuRowLimit.setProgress(Control.quickMenuRows());
         refreshLocationStatus();
         refreshDiagnostics();
         refreshSummaryVisibility();
@@ -1662,7 +1707,11 @@ final class SettingsPanel {
         return Control.joystickScalesWithUi()?"UI scale ("+scaledDefaultJoystickRadius()+" dp)":Control.joystickRadius()+" dp";
     }
     private void refreshLocationOptions() {
-        for(int i=0;i<quickMenuChoices.length;i++)quickMenuChoices[i].setChecked(Control.quickMenuVisible(1<<i));
+        for(int i=0;i<quickMenuChoices.length;i++){
+            int bit=1<<i;
+            quickMenuChoices[i].setChecked(Control.quickMenuVisible(bit));
+            QuickMenu.updateIconState(bit,quickMenuIcons[i]);
+        }
         if(!quickMenuDrag.dragging())arrangeQuickMenuList();
         if(joystickRadiusSlider!=null&&!joystickRadiusDragging){
             int progress=displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN;

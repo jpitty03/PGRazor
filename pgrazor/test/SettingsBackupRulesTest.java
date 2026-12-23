@@ -14,6 +14,17 @@ public class SettingsBackupRulesTest {
     }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(String count:new String[]{"1","10","15","20"}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("quickMenuRows",count);
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Lost quick menu row count");
+            SettingsBackupRules.validate(new JSONObject(backup.toString()));
+        }
+        for(String bad:new String[]{"-1","0","21","1.5","all"}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("quickMenuRows",bad);
+            rejects(backup);
+        }
         for(String acrylic:new String[]{"true","false"})for(String iconsOnly:new String[]{"true","false"}){
             JSONObject backup=valid();JSONObject settings=backup.getJSONObject("settings");
             settings.put("acrylicUi",acrylic).put("quickMenuIconsOnly",iconsOnly);
