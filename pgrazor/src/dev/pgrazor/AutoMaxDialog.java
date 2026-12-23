@@ -141,7 +141,7 @@ public final class AutoMaxDialog {
         update.run();
     }
 
-    private static String bossSummary(String bosses, org.json.JSONObject names) {
+    static String bossSummary(String bosses, org.json.JSONObject names) {
         if (bosses == null || bosses.isEmpty()) return "Any";
         String[] ids = bosses.split(",");
         StringBuilder out = new StringBuilder();

@@ -102,6 +102,8 @@ int poll_berry(void*,uint32_t,uint64_t,PgrVgpResultsResult* out){out->value_hand
 const void* pgrazor_vgp_results_api(uint32_t){static PgrVgpResultsApi api{};api.poll=poll_berry;return &api;}
 int rocket_keeps=0,transfers=0,transfer_rc=1;
 int pgr_auto_rocket_keeps_catches(){return rocket_keeps;}
+int rocket_may_throw=1;
+int pgr_auto_rocket_may_throw(void* p){assert(p==&pokemon);return rocket_may_throw;}
 void live_catch_record(void*,void*,const char* =nullptr){}
 #include "auto_throw_controller.inc"
 int map_real_transfer(void* r,uint64_t){assert(r==&response);++transfers;return transfer_rc;}
@@ -155,6 +157,10 @@ int main(){
  }
  // A reward Pokemon collected from a menu is never thrown at or completed by Auto Throw.
  reset();pokemon_class="QuestMapPokemon";tick();tick();assert(!attempts&&!completions&&manual_throw.blocked);pokemon_class="WildMapPokemon";
+ // A Rocket reward Auto Rocket refuses gets no berry and no throw; an allowed one does.
+ reset();selected=5;pokemon_class="IncidentMapPokemon";settings="C3|1|1|75|705|0|1|0";rocket_may_throw=0;
+ for(int i=0;i<3;i++){tick();assert(!attempts&&!manual_throw.promise&&!manual_throw.berry_prepared&&!manual_throw.blocked);}
+ settings="C3|1|1|75|0|0|1|0";rocket_may_throw=1;tick();assert(attempts==1);
  // A caught Pokemon is handed to the transfer rules once storage lists it (Auto Throw skips the summary).
  reset();selected=5;pokemon_class="IncidentMapPokemon";tick();poll_rc=PGR_VR_DONE;result=1;transfer_rc=0;tick();assert(completions==1&&transfers==0&&rocket_transfer_response);
  tick();assert(transfers==1);transfer_rc=1;tick();assert(transfers==2&&!rocket_transfer_response);tick();assert(transfers==2);
