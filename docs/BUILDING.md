@@ -30,7 +30,8 @@ python -B tools/prepare_native.py --download
 On macOS or Linux, set the same variables with `export` and use the SDK's `sdkmanager`; for example, with Homebrew's Android command-line tools:
 
 ```bash
-export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools ANDROID_SDK_ROOT=$ANDROID_HOME
+export ANDROID_HOME=/opt/homebrew/share/android-commandlinetools
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export PGRAZOR_ANDROID_PLATFORM=android-36 PGRAZOR_BUILD_TOOLS=36.0.0
 export ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724 PGRAZOR_ART_NDK=$ANDROID_HOME/ndk/29.0.14206865
 export PGRAZOR_NATIVE_DEPS=$PWD/pgrazor/build/native/deps
