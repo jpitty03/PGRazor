@@ -1,4 +1,5 @@
 import dev.pgrazor.SettingsBackupRules;
+import dev.pgrazor.AutoRocketPreferences;
 import dev.pgrazor.BerryPriority;
 import dev.pgrazor.MapTapSequence;
 import dev.pgrazor.GpxRoute;
@@ -16,6 +17,30 @@ public class SettingsBackupRulesTest {
     }
     private static void rejects(JSONObject value)throws Exception{
         try{SettingsBackupRules.validate(value);}catch(JSONException expected){return;}throw new AssertionError("Accepted invalid backup");
+    }
+    private static void rocketCatchFilter()throws Exception{
+        StringJoiner ids=new StringJoiner(",");
+        for(int id=1;id<=AutoRocketPreferences.MAX_SPECIES;id++)ids.add(String.valueOf(id));
+        for(String selection:new String[]{"","1,4,25",ids.toString()}){
+            AutoRocketPreferences original=new AutoRocketPreferences();
+            original.species=selection;
+            Properties saved=new Properties();
+            original.write(saved);
+            // Exercise the export allowlist too. An omitted key never reaches validation.
+            JSONObject backup=valid(), settings=backup.getJSONObject("settings");
+            for(String key:SettingsBackupRules.SETTINGS)if(saved.containsKey(key))settings.put(key,saved.getProperty(key));
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Dropped Auto Rocket setting");
+            JSONObject parsed=new JSONObject(backup.toString());
+            SettingsBackupRules.validate(parsed);
+            if(!selection.equals(parsed.getJSONObject("settings").optString("autoRocketSpecies","missing")))
+                throw new AssertionError("Lost Auto Rocket catch filter: "+selection);
+        }
+        String tooMany=ids.add(String.valueOf(AutoRocketPreferences.MAX_SPECIES+1)).toString();
+        for(String invalid:new String[]{"0","2001","1,,4","25,abc",tooMany}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("autoRocketSpecies",invalid);
+            rejects(backup);
+        }
     }
     private static JSONObject withRoutes(Object routes)throws Exception{return valid().put("gpxRoutes",routes);}
     private static JSONObject route(Object name,Object points)throws Exception{return new JSONObject().put("name",name).put("points",points);}
@@ -164,6 +189,7 @@ public class SettingsBackupRulesTest {
         trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","100001");rejects(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","200").put("vgpTriggerStopsDayOn","100001");rejects(trigger);
         JSONObject rocket=valid();rocket.getJSONObject("settings").put("autoRocketMaxBattles","999");SettingsBackupRules.validate(rocket);
+        rocketCatchFilter();
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","1000");rejects(rocket);
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","0");rejects(rocket);
         JSONObject max=valid();max.getJSONObject("settings").put("autoMaxTierMask","7").put("autoMaxBosses","6,849").put("autoMaxMaxBattles","999")
