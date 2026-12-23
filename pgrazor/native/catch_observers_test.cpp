@@ -209,7 +209,7 @@ int main(int argc, char **argv) {
     stub_owned = 0;
 
     // (D) Classification on distinct responses (fresh outcome-rate window). escape -> confirmed +
-    //     apply; flee -> confirmed, NOT applied; missed -> suppressed ambiguous; error -> suppressed
+    //     apply; flee -> confirmed + apply; missed -> suppressed ambiguous; error -> suppressed
     //     not-confirmed.
     sleep_ms(1050);
     g_next_response = &g_resp_escape;  call_btxu(&g_ball, &method_obj);
@@ -219,7 +219,7 @@ int main(int argc, char **argv) {
     api->sample(&s);
     if (s.confirmed != 3) return 12;   // success + escape + flee
     if (s.suppressed != 2) return 13;  // missed + error
-    if (s.applied != 2) return 14;     // success + escape (flee not applied)
+    if (s.applied != 3) return 14;     // success + escape + flee
 
     // (E) Unknown status -> suppressed unknown (fresh window).
     sleep_ms(1050);

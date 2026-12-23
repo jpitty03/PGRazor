@@ -23,7 +23,7 @@ public final class AutoRaidPreferences {
         {"1-star", "3-star", "5-star / Legendary", "Mega", "Shadow", "Primal", "Ultra Beast"};
 
     public static final int MAX_BOSSES = 200, MIN_BOSS_ID = 1, MAX_BOSS_ID = 2000;
-    public static final int MAX_RAIDS_DEFAULT = 5, MAX_RAIDS_MIN = 1, MAX_RAIDS_MAX = 100;
+    public static final int MAX_RAIDS_DEFAULT = 5, MAX_RAIDS_MIN = 1, MAX_RAIDS_MAX = 300;
     public static final int MIN_PLAYERS_DEFAULT = 1, MIN_PLAYERS_MIN = 1, MIN_PLAYERS_MAX = 20;
     public static final int WAIT_DEFAULT = 60, WAIT_MIN = 15, WAIT_MAX = 120;
 
@@ -37,6 +37,12 @@ public final class AutoRaidPreferences {
     public int tierMask = TIER_ANY;
     /** Canonical comma-separated National Dex IDs (sorted, unique, 1-2000); empty joins any boss. */
     public String bosses = "";
+    /**
+     * Per-boss raid limits, canonical "dex:max" entries joined by commas, dex ascending, each dex one of
+     * {@link #bosses}; empty means no per-boss limits. A boss without an entry is only bound by
+     * {@link #maxRaids}.
+     */
+    public String bossLimits = "";
     /** Stop the session once this many raids have been completed. */
     public int maxRaids = MAX_RAIDS_DEFAULT;
     /** Stop after catching a shiny. The shiny raid still counts toward {@link #maxRaids}. */
@@ -104,6 +110,51 @@ public final class AutoRaidPreferences {
         return out.toString();
     }
 
+    /**
+     * The canonical form of a per-boss limit list ("dex:max,..."): sorted by dex, one entry per dex, max
+     * 1-{@link #MAX_RAIDS_MAX}. With {@code bosses} given, entries for bosses not in that list are dropped;
+     * with null, any dex 1-2000 is accepted. Throws {@link IllegalArgumentException} when malformed.
+     */
+    public static String normalizeBossLimits(String value, String bosses) {
+        if (value == null) throw new IllegalArgumentException("Invalid boss limits.");
+        if (value.length() > 4000) throw new IllegalArgumentException("Too many boss limits.");
+        TreeSet<Integer> allowed = null;
+        if (bosses != null) {
+            allowed = new TreeSet<>();
+            for (String t : normalizeBosses(bosses).split(",")) if (!t.isEmpty()) allowed.add(Integer.parseInt(t));
+        }
+        java.util.TreeMap<Integer, Integer> limits = new java.util.TreeMap<>();
+        String trimmed = value.trim();
+        if (!trimmed.isEmpty()) for (String part : trimmed.split(",")) {
+            String[] kv = part.trim().split(":");
+            if (kv.length != 2) throw new IllegalArgumentException("Invalid boss limits.");
+            int id, n;
+            try { id = Integer.parseInt(kv[0].trim()); n = Integer.parseInt(kv[1].trim()); }
+            catch (NumberFormatException e) { throw new IllegalArgumentException("Invalid boss limits."); }
+            if (id < MIN_BOSS_ID || id > MAX_BOSS_ID || n < MAX_RAIDS_MIN || n > MAX_RAIDS_MAX || limits.containsKey(id))
+                throw new IllegalArgumentException("Invalid boss limits.");
+            if (limits.size() >= MAX_BOSSES) throw new IllegalArgumentException("Too many boss limits.");
+            if (allowed == null || allowed.contains(id)) limits.put(id, n);
+        }
+        StringBuilder out = new StringBuilder();
+        for (java.util.Map.Entry<Integer, Integer> e : limits.entrySet()) {
+            if (out.length() > 0) out.append(',');
+            out.append(e.getKey()).append(':').append(e.getValue());
+        }
+        return out.toString();
+    }
+
+    /** The per-boss limits as dex -> max. */
+    public static java.util.TreeMap<Integer, Integer> bossLimitMap(String limits) {
+        java.util.TreeMap<Integer, Integer> map = new java.util.TreeMap<>();
+        for (String part : normalizeBossLimits(limits == null ? "" : limits, null).split(",")) {
+            if (part.isEmpty()) continue;
+            String[] kv = part.split(":");
+            map.put(Integer.parseInt(kv[0]), Integer.parseInt(kv[1]));
+        }
+        return map;
+    }
+
     /** Human-readable tier filter: "Any tier" when no bits are set, else the selected labels in order. */
     public static String tierSummary(int mask) {
         if ((mask & TIER_MASK_ALL) == 0) return "Any tier";
@@ -118,6 +169,7 @@ public final class AutoRaidPreferences {
         AutoRaidPreferences c = new AutoRaidPreferences();
         c.tierMask = tierMask;
         c.bosses = bosses;            // String is immutable, so sharing the reference is safe
+        c.bossLimits = bossLimits;
         c.maxRaids = maxRaids;
         c.stopOnShiny = stopOnShiny;
         c.minPlayers = minPlayers;
@@ -137,6 +189,8 @@ public final class AutoRaidPreferences {
             throw new IllegalArgumentException("Choose raid tiers to include, or none for any tier.");
         if (bosses == null || !normalizeBosses(bosses).equals(bosses))
             throw new IllegalArgumentException("Boss list must be comma-separated Dex IDs (1-2000), sorted and unique.");
+        if (bossLimits == null || !normalizeBossLimits(bossLimits, bosses).equals(bossLimits))
+            throw new IllegalArgumentException("Boss limits must be for chosen bosses, 1-" + MAX_RAIDS_MAX + " each.");
         if (maxRaids < MAX_RAIDS_MIN || maxRaids > MAX_RAIDS_MAX)
             throw new IllegalArgumentException("Maximum raids must be " + MAX_RAIDS_MIN + "-" + MAX_RAIDS_MAX + ".");
         if (minPlayers < MIN_PLAYERS_MIN || minPlayers > MIN_PLAYERS_MAX)
@@ -163,6 +217,8 @@ public final class AutoRaidPreferences {
         tierMask = number(p, "TierMask", TIER_ANY, 0, TIER_MASK_ALL);
         try { bosses = normalizeBosses(p.getProperty("autoRaidBosses", "")); }
         catch (IllegalArgumentException e) { bosses = ""; }
+        try { bossLimits = normalizeBossLimits(p.getProperty("autoRaidBossLimits", ""), bosses); }
+        catch (IllegalArgumentException e) { bossLimits = ""; }
         maxRaids = number(p, "MaxRaids", MAX_RAIDS_DEFAULT, MAX_RAIDS_MIN, MAX_RAIDS_MAX);
         stopOnShiny = flag(p, "StopOnShiny", false);
         minPlayers = number(p, "MinPlayers", MIN_PLAYERS_DEFAULT, MIN_PLAYERS_MIN, MIN_PLAYERS_MAX);
@@ -180,6 +236,7 @@ public final class AutoRaidPreferences {
     public synchronized void write(Properties p) {
         p.setProperty("autoRaidTierMask", String.valueOf(tierMask));
         p.setProperty("autoRaidBosses", bosses == null ? "" : bosses);
+        p.setProperty("autoRaidBossLimits", bossLimits == null ? "" : bossLimits);
         p.setProperty("autoRaidMaxRaids", String.valueOf(maxRaids));
         p.setProperty("autoRaidStopOnShiny", String.valueOf(stopOnShiny));
         p.setProperty("autoRaidMinPlayers", String.valueOf(minPlayers));

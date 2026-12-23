@@ -20,7 +20,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Field research automation: auto-claim completed field research and auto-remove selected tasks.
+ * Research automation: auto-claim completed field, Special and Timed research, auto-remove selected
+ * field research tasks, and complete some tasks for the player.
  * Preferences persist with Control's other settings; the native coordinator reads {@link #config()}
  * on its transport loop and reports the observed task catalog and request results to
  * {@link #publish(String)}.
@@ -30,7 +31,7 @@ public final class ResearchSettings {
     private static final ResearchPreferences preferences = new ResearchPreferences();
     private static final Object LOCK = new Object();
     private static String message = "";
-    private static int claimed, removed, caught;
+    private static int claimed, removed, caught, snapshots;
     // Categories the player opened in the Research dialog (UI thread only); closed until opened, and
     // remembered until the game restarts.
     private static final java.util.Set<String> expanded = new java.util.HashSet<>();
@@ -38,12 +39,14 @@ public final class ResearchSettings {
     public static void read(Properties p) { preferences.read(p); }
     public static void write(Properties p) { preferences.write(p); }
     public static String config() { return preferences.config(); }
+    static boolean automating() { return preferences.automating(); }
 
     /** Native "research" events: the observed catalog, or one request result. */
     public static void publish(String detail) {
         try {
             JSONObject o = new JSONObject(detail);
             String phase = o.optString("phase", "");
+            if ("story".equals(phase) || "needs".equals(phase) || phase.endsWith("-wait")) return;  // the story research listing is for the log
             if ("catalog".equals(phase)) {
                 JSONArray tasks = o.optJSONArray("tasks");
                 boolean changed = false;
@@ -58,6 +61,7 @@ public final class ResearchSettings {
                 if ("claimed".equals(phase)) claimed++;
                 if ("removed".equals(phase)) removed++;
                 if ("caught".equals(phase)) caught++;
+                if ("snapshot".equals(phase)) snapshots++;
                 message = o.optString("message", "");
             }
         } catch (Exception ignored) {}
@@ -65,22 +69,59 @@ public final class ResearchSettings {
 
     static String status() {
         synchronized (LOCK) {
-            String counts = "This session: claimed " + claimed + ", removed " + removed + ", caught " + caught;
+            String counts = "This session: claimed " + claimed + ", removed " + removed + ", caught " + caught
+                + (snapshots > 0 ? ", snapshots " + snapshots : "");
             return message.isEmpty() ? counts : counts + "\nLast: " + message;
         }
     }
 
     public static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Context ui = MapTheme.wrap(activity);
+        Context ui = Theme.wrap(activity);
         LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
-        int pad = MapTheme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
+        int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
 
         CheckBox claim = new CheckBox(ui); claim.setText("Auto-claim completed field research");
         claim.setChecked(preferences.claim()); body.addView(claim);
         TextView claimHelp = new TextView(ui);
-        claimHelp.setText("Claims field research once its goal is met. Pokémon encounter rewards wait in the game's research view for you to catch. Special, timed and story research stay manual.");
+        claimHelp.setText("Claims field research once its goal is met. Pokémon encounter rewards wait in the game's research view for you to catch.");
         body.addView(claimHelp);
+
+        CheckBox claimSpecial = new CheckBox(ui); claimSpecial.setText(NewFeatures.label("Auto-claim Special research"));
+        claimSpecial.setChecked(preferences.claimSpecial()); body.addView(claimSpecial);
+        CheckBox claimTimed = new CheckBox(ui); claimTimed.setText(NewFeatures.label("Auto-claim Timed research"));
+        claimTimed.setChecked(preferences.claimTimed()); body.addView(claimTimed);
+        CheckBox claimOther = new CheckBox(ui); claimOther.setText(NewFeatures.label("Auto-claim weekly, pass and other tasks"));
+        claimOther.setChecked(preferences.claimOther()); body.addView(claimOther);
+        TextView storyHelp = new TextView(ui);
+        storyHelp.setText("Claims finished tasks and pages. Research with a reward choice stays manual.");
+        body.addView(storyHelp);
+
+        CheckBox doTasks = new CheckBox(ui); doTasks.setText(NewFeatures.label("Complete tasks automatically"));
+        doTasks.setChecked(preferences.tasks()); body.addView(doTasks);
+        LinearLayout kinds = new LinearLayout(ui); kinds.setOrientation(LinearLayout.VERTICAL); kinds.setPadding(pad, 0, 0, 0);
+        CheckBox taskSnapshot = new CheckBox(ui); taskSnapshot.setText("Snapshots (buddy or wild)");
+        taskSnapshot.setChecked(preferences.taskSnapshot()); kinds.addView(taskSnapshot);
+        CheckBox taskThrow = new CheckBox(ui); taskThrow.setText("Throws (Autopilot rating, curveball)");
+        taskThrow.setChecked(preferences.taskThrow()); kinds.addView(taskThrow);
+        CheckBox taskBerry = new CheckBox(ui); taskBerry.setText("Berries (Autopilot feeds one)");
+        taskBerry.setChecked(preferences.taskBerry()); kinds.addView(taskBerry);
+        CheckBox taskEvolve = new CheckBox(ui); taskEvolve.setText(NewFeatures.label("Evolve a new catch, then transfer"));
+        taskEvolve.setChecked(preferences.taskEvolve()); kinds.addView(taskEvolve);
+        TextView evolveHelp = new TextView(ui);
+        evolveHelp.setText("For tasks that accept any Pok\u00e9mon. Uses one new catch eligible for Auto Transfer and spends up to 25 candy per evolution. Requires Auto Transfer. Keep rules still apply.");
+        kinds.addView(evolveHelp);
+        body.addView(kinds);
+        Runnable kindsState = () -> { taskSnapshot.setEnabled(preferences.tasks()); taskThrow.setEnabled(preferences.tasks()); taskBerry.setEnabled(preferences.tasks()); taskEvolve.setEnabled(preferences.tasks()); kinds.setAlpha(preferences.tasks() ? 1f : 0.4f); };
+        kindsState.run();
+        claimSpecial.setOnCheckedChangeListener((v, on) -> { preferences.setClaimSpecial(on); Control.saveSettings(); });
+        claimTimed.setOnCheckedChangeListener((v, on) -> { preferences.setClaimTimed(on); Control.saveSettings(); });
+        claimOther.setOnCheckedChangeListener((v, on) -> { preferences.setClaimOther(on); Control.saveSettings(); });
+        doTasks.setOnCheckedChangeListener((v, on) -> { preferences.setTasks(on); Control.saveSettings(); kindsState.run(); });
+        taskSnapshot.setOnCheckedChangeListener((v, on) -> { preferences.setTaskSnapshot(on); Control.saveSettings(); });
+        taskThrow.setOnCheckedChangeListener((v, on) -> { preferences.setTaskThrow(on); Control.saveSettings(); });
+        taskEvolve.setOnCheckedChangeListener((v, on) -> { preferences.setTaskEvolve(on); Control.saveSettings(); });
+        taskBerry.setOnCheckedChangeListener((v, on) -> { preferences.setTaskBerry(on); Control.saveSettings(); });
 
         CheckBox remove = new CheckBox(ui); remove.setText("Auto-delete selected tasks");
         remove.setChecked(preferences.remove()); body.addView(remove);
@@ -91,7 +132,7 @@ public final class ResearchSettings {
         CheckBox catchEncounters = new CheckBox(ui); catchEncounters.setText("Auto-catch research encounters");
         catchEncounters.setChecked(preferences.catchEncounters()); body.addView(catchEncounters);
         TextView catchHelp = new TextView(ui);
-        catchHelp.setText("Catches waiting field research encounters without the encounter screen, using your VGP+ ball and throw settings. Each throw uses a ball. Caught Pokémon follow your transfer rules, including Keep All. Works alongside VGP.");
+        catchHelp.setText("Catches waiting research encounters without the encounter screen, using your Autopilot ball and throw settings. Each throw uses a ball. Caught Pokémon from field research follow your transfer rules, including Keep All; other research rewards are kept. Works alongside Autopilot.");
         body.addView(catchHelp);
 
         EditText search = new EditText(ui); search.setHint("Search tasks or rewards"); search.setSingleLine(true);
@@ -126,7 +167,7 @@ public final class ResearchSettings {
                 list.addView(categoryHeader(ui, activity, category, templates, picked, open, query.isEmpty(), refill));
                 if (open) for (String[] task : tasks) if (task[3].equals(category)) list.addView(taskRow(ui, activity, task, same, refill));
             }
-            MapTheme.style(list);
+            Theme.style(list);
         };
         claim.setOnCheckedChangeListener((v, on) -> { preferences.setClaim(on); Control.saveSettings(); });
         remove.setOnCheckedChangeListener((v, on) -> { preferences.setRemove(on); Control.saveSettings(); });
@@ -147,8 +188,8 @@ public final class ResearchSettings {
         };
         DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            MapTheme.style(body); MapTheme.styleButtons(dialog);
-            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(MapTheme.surface()));
+            Theme.style(body); Theme.chrome(dialog);
+            Theme.card(dialog);
             handler.post(refresh);
         });
         dialog.show();
@@ -169,13 +210,13 @@ public final class ResearchSettings {
         LinearLayout row = new LinearLayout(ui);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        row.setPadding(0, MapTheme.dp(ui, 12), 0, MapTheme.dp(ui, 4));
+        row.setPadding(0, Theme.dp(ui, 12), 0, Theme.dp(ui, 4));
         TextView title = new TextView(ui);
         String text = (collapsible ? (open ? "▾ " : "▸ ") : "") + categoryName(category) + " (" + templates.size() + ")";
         if (picked > 0) text += " · " + picked + " ticked";
         title.setText(text);
         title.setTypeface(title.getTypeface(), android.graphics.Typeface.BOLD);
-        title.setPadding(0, MapTheme.dp(ui, 8), 0, MapTheme.dp(ui, 8));
+        title.setPadding(0, Theme.dp(ui, 8), 0, Theme.dp(ui, 8));
         if (collapsible) title.setOnClickListener(v -> {
             if (!expanded.remove(category)) expanded.add(category);
             refill.run();

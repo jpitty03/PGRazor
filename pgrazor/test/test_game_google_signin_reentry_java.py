@@ -34,6 +34,7 @@ STUBS = {
  public static String takeResult(String requested){main();takes++;String raw=result;Runnable cb=onTake;onTake=null;if(cb!=null)cb.run();
   if(current==null||!current.equals(requested))return null;if(raw!=null){current=null;result=null;}return raw;}
  public static void cancel(String requested){main();cancels++;if(current!=null&&current.equals(requested)&&result==null)result="{\\"status\\":\\"Cancelled\\"}";}
+ public static boolean hasRenewal(){return false;} public static String renew(){return null;}
  }''',
 }
 

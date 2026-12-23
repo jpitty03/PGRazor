@@ -1,9 +1,10 @@
 #pragma once
 #include <stdint.h>
 
-// One-shot Remote Gym Feeding (Feature 2 of GALARIAN_BIRD_FEATURE.md). Feeds surplus berries to the
-// player's own remotely deployed gym defenders and terminates: it runs once per manual command, never
-// on an auto timer. Called ONLY by the existing proven Unity gameplay owner thread; it never starts a
+// Remote Gym Feeding (Feature 2 of GALARIAN_BIRD_FEATURE.md). Feeds surplus berries to the player's own
+// remotely deployed gym defenders. A manual command runs it once. While Gym automation feeds with "Feed
+// remote gyms" on (string slot 8), it also runs on its own, pass after pass, in the gaps Gym automation
+// leaves: nearby placing and feeding come first. Called ONLY by the existing proven Unity gameplay owner thread; it never starts a
 // worker thread and performs no network or threading outside the game's own RPC APIs.
 //
 // The command, permission snapshot and action events all travel over the existing runtime transport

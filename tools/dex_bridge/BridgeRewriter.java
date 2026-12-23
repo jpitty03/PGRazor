@@ -30,6 +30,7 @@ public final class BridgeRewriter {
     }
     static {
         new Spec("Lcom/nianticlabs/platform/authgooglesignin/SignInManager$Companion;","signIn","V",false,"signin",ACTIVITY,"Lcom/google/android/gms/auth/api/signin/GoogleSignInClient;","Lkotlin/jvm/functions/Function1;");
+        new Spec("Lcom/nianticlabs/platform/authgooglesignin/SignInManager$Companion;","silentSignIn","V",false,"silent",ACTIVITY,"Lcom/google/android/gms/auth/api/signin/GoogleSignInClient;","Lkotlin/jvm/functions/Function1;");
         new Spec("Lcom/unity3d/player/UnityPermissions;","hasUserAuthorizedPermission","Z",true,"permission","Landroid/content/Context;",STRING);
         new Spec("Lcom/unity3d/plugin/UnityAndroidPermissions;","IsPermissionGranted","Z",false,"permissionActivity",ACTIVITY,STRING);
         new Spec("Lcom/nianticlabs/platform/niaadvsyncpermissions/internal/InternalPermissionManager;","permissionStatus",PERMISSION,false,"status","J");
@@ -38,6 +39,7 @@ public final class BridgeRewriter {
         for(String x:new String[]{"InitialDialog","ManualPermissionDialog","FinalDialog"})
             new Spec("Lcom/nianticlabs/background/configuration/"+x+";","onCreate","V",false,x.equals("FinalDialog")?"dialogClose":"dialogCancel","Landroid/os/Bundle;");
         new Spec("Lcom/unity3d/player/X;","handleMessage","Z",false,"renderLoop","Landroid/os/Message;");
+        new Spec("Lcom/nianticlabs/webauthrunner/WebAuthRunner;","startFlow","V",false,"webAuth","I",STRING,STRING,ACTIVITY);
     }
     static void require(boolean b,String why){if(!b)throw new IllegalArgumentException(why);}
     static void invoke(MethodImplementationBuilder b,Opcode op,String owner,String name,List<? extends CharSequence> args,String ret,int...regs){
@@ -53,11 +55,31 @@ public final class BridgeRewriter {
         int words=s.statik?0:1;for(String a:s.args)words+=a.equals("J")||a.equals("D")?2:1;
         MethodImplementationBuilder b=new MethodImplementationBuilder(2+words);
         int p=s.statik?2:3;
+        if(s.kind.equals("webAuth")){
+            // this + the four arguments: exactly the five registers one invoke can carry.
+            helper(b,"webAuthStartFlow","Z",Arrays.asList(OBJECT,"I",STRING,STRING,ACTIVITY),2,3,4,5,6);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            return b.getMethodImplementation();
+        }
         if(s.kind.equals("signin")){
             helper(b,"browserSignInEnabled","Z",Collections.emptyList());
             b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
             b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
             helper(b,"signIn","V",Arrays.asList(ACTIVITY,OBJECT),p,p+2);
+            b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
+            b.addLabel("original");original(b,m,words);
+        }else if(s.kind.equals("silent")){
+            // A saved Google sign-in renews here; otherwise the game's own silent sign-in runs.
+            helper(b,"browserSignInEnabled","Z",Collections.emptyList());
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
+            helper(b,"silentSignIn","Z",Arrays.asList(ACTIVITY,OBJECT),p,p+2);
+            b.addInstruction(new BuilderInstruction11x(Opcode.MOVE_RESULT,0));
+            b.addInstruction(new BuilderInstruction21t(Opcode.IF_EQZ,0,b.getLabel("original")));
             b.addInstruction(new BuilderInstruction10x(Opcode.RETURN_VOID));
             b.addLabel("original");original(b,m,words);
         }else if(s.kind.startsWith("permission")){

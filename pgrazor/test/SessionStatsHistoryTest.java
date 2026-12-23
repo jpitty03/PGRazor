@@ -74,14 +74,22 @@ public final class SessionStatsHistoryTest {
         near(0, r.change(SessionStatsHistory.HOUR_MS).get(SessionStatsHistory.DUST), "fresh stardust");
         check(r.change(SessionStatsHistory.DAY_MS).coveredMs == 0, "nothing covered yet");
 
-        // A day later the oldest samples are dropped and the day window is full.
+        // Over a week later, samples older than 7 days + 1 hour are pruned while the full 7-day window stays intact.
         SessionStatsHistory d = new SessionStatsHistory();
-        for (int m = 0; m <= 26 * 60; m += 5) d.record(T0 + m * MIN, v(1_000_000 + 10.0 * m, 0, 0, 0, 0, 0, 10.0 * m));
-        SessionStatsHistory.Change full = d.change(SessionStatsHistory.DAY_MS);
-        near(14400, full.get(SessionStatsHistory.XP), "full day XP");
-        near(14400, full.get(SessionStatsHistory.DUST), "full day stardust");
-        check(full.coveredMs == SessionStatsHistory.DAY_MS, "day fully covered");
-        check(d.size() <= 25 * 12 + 2, "pruned to about 25 hours: " + d.size());
+        for (int m = 0; m <= 8 * 24 * 60; m += 5) d.record(T0 + m * MIN, v(1_000_000 + 10.0 * m, 0, 0, 0, 0, 0, 10.0 * m));
+        SessionStatsHistory.Change full = d.change(SessionStatsHistory.WEEK_MS);
+        near(7 * 24 * 60 * 10.0, full.get(SessionStatsHistory.XP), "full week XP");
+        near(7 * 24 * 60 * 10.0, full.get(SessionStatsHistory.DUST), "full week stardust");
+        check(full.coveredMs == SessionStatsHistory.WEEK_MS, "week fully covered");
+        check(d.size() >= 7 * 24 * 12 && d.size() <= 7 * 24 * 12 + 12 + 2, "kept within 7-day retention: " + d.size());
+        // Full 7-day history survives save/load even when longer than 80,000 characters.
+        String weekSaved = d.save();
+        check(weekSaved.length() > 80_000, "week history exceeds old 80k cap: " + weekSaved.length());
+        SessionStatsHistory weekReloaded = new SessionStatsHistory();
+        weekReloaded.load(weekSaved, T0 + 8L * 24 * 60 * MIN);
+        SessionStatsHistory.Change weekAfterLoad = weekReloaded.change(SessionStatsHistory.WEEK_MS);
+        check(weekAfterLoad != null && weekAfterLoad.coveredMs == SessionStatsHistory.WEEK_MS, "week survives reload");
+        near(7 * 24 * 60 * 10.0, weekAfterLoad.get(SessionStatsHistory.XP), "reloaded week XP");
         d.load("garbage|12:1;2|" + saved.substring(0, 20), T0);
         check(d.change(SessionStatsHistory.HOUR_MS) == null, "malformed storage is ignored");
         System.out.println("SessionStatsHistory: " + checks + " checks passed");

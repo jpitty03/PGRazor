@@ -37,9 +37,9 @@ public final class TeleportDialog {
             return null;
         }
         Handler main=new Handler(Looper.getMainLooper());
-        android.content.Context ui=MapTheme.wrap(activity);
+        android.content.Context ui=Theme.wrap(activity);
         LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,24);body.setPadding(pad,MapTheme.dp(ui,8),pad,0);
+        int pad=Theme.dp(ui,24);body.setPadding(pad,Theme.dp(ui,8),pad,0);
         TextView message=new TextView(ui);message.setText(warning(lat,lon));message.setTextSize(15);body.addView(message);
         CheckBox dontShow=new CheckBox(ui);dontShow.setText("Don't show this again");body.addView(dontShow);
         AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Teleport cooldown")
@@ -47,7 +47,7 @@ public final class TeleportDialog {
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){message.setText(warning(lat,lon));main.postDelayed(this,1000);}}};
         active=dialog;
         DialogLifecycle.bind(activity,dialog,()->{main.removeCallbacksAndMessages(null);if(active==dialog)active=null;});
-        dialog.setOnShowListener(d->{MapTheme.style(body);MapTheme.styleButtons(dialog);main.post(refresh);
+        dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);main.post(refresh);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                 if(!teleport.apply(lat,lon))return;
                 // Only a teleport that went ahead turns the confirmation off; Cancel leaves it as it was.

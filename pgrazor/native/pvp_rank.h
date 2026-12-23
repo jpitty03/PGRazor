@@ -49,6 +49,10 @@ Keep species_rank(int index, bool shadow, int league);
 // qualifying league with the lowest rank.
 bool keep(int index, bool shadow, int attack, int defense, int stamina, double multiplier, const Settings &settings, Keep *out);
 
+// The level, in half levels (2 = level 1 .. 100 = level 50), whose CP multiplier is nearest; 0 when the
+// multiplier is not a plausible one.
+int level_half(double multiplier);
+
 // "P2|great|ultra|master|meta" (ranks, 0 = off); false (and settings off) on anything else.
 bool parse(const char *text, unsigned length, Settings *out);
 

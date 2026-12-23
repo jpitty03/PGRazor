@@ -33,6 +33,7 @@ final class SettingsPanel {
         void openMap();
         /** Open the coordinates & speed editor (tied to engine/joystick state Pad owns). */
         void editLocation();
+        void overlayPositions();
     }
 
     private final Activity activity;
@@ -56,7 +57,7 @@ final class SettingsPanel {
     private EditText searchField;
     private View clearSearch;
     private String searchQuery="";
-    private boolean suppressSearch;
+    private boolean suppressSearch, shortWindow;
     private int lastContentWidth=-1;
     // Category navigation: one home row and one page per category; current is -1 on the home screen.
     private final java.util.List<LinearLayout> pages=new java.util.ArrayList<>(), homeRows=new java.util.ArrayList<>();
@@ -64,7 +65,7 @@ final class SettingsPanel {
     private final java.util.List<String> pageTitles=new java.util.ArrayList<>();
     private final java.util.List<TextView> pageSummaries=new java.util.ArrayList<>(), homeNames=new java.util.ArrayList<>();
     private final java.util.List<MenuIcon> homeIcons=new java.util.ArrayList<>();
-    private LinearLayout homeTarget;
+    private HomeList homeTarget;
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
     private Button incubatorPriority;
@@ -74,29 +75,39 @@ final class SettingsPanel {
     private Button mapTap, throwGrade, throwVariety, storageIv, ivCatchMode, ivOwnedMode, itemSettings, cameraSample, interactionCapture, transferKeepList, concealUsernameValue;
     // Evolve-before-transfer rows: enable switch, stages cycle, selection-mode cycle, selected-species picker.
     private Switch evolveTransferSwitch;
-    private Button evolveTransferStages, evolveTransferMode, evolveTransferList;
+    private Button evolveTransferStages, evolveTransferMaxCandy, evolveTransferMode, evolveTransferList;
     // Boolean settings use proper switches.
     private Switch skipTeleportSwitch;
     private Switch idleWalkSwitch, locationSwitch, vgpSwitch, joystickSwitch, cooldownSwitch, localTimeSwitch, encounterCounterSwitch, encounterOverlaySwitch, spawnSwitch, autoTransferSwitch,
-        quickSpinSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
-        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, proximityPocketSwitch;
-    private Button autoBallTarget, berryPriority;
+        quickSpinSwitch, bulkTransferSwitch, radiusSpinSwitch, showRewardsSwitch, berrySwitch, quickSummarySwitch, catchPreviewSwitch, luckyEggSwitch, starPieceSwitch, curveSwitch, alwaysHitSwitch, arSwitch, blockNonShinySwitch, transferOverlaySwitch, catchChanceSwitch, autoBallSwitch, autoThrowSwitch, autoThrowMapSwitch, skipCutscenesSwitch, friendEggSwitch, concealUsernameSwitch, routeGiftSwitch,
+        batteryResSwitch, batteryFpsSwitch, batteryQualitySwitch, batteryWorldSwitch, proximityPocketSwitch;
+    private Button autoBallTarget, berryPriority, areaCatch;
     // Transfer keep-IV cutoff: a slider and a number field that mirror each other.
     private LinearLayout transferKeepIvRow;
     private SeekBar transferKeepIvSlider;
     private EditText transferKeepIvField;
     private boolean transferKeepIvDragging;
+    private LinearLayout transferKeepLevelRow;
+    private EditText transferKeepLevelField;
+    // Joystick radius slider.
+    private LinearLayout joystickRadiusRow;
+    private SeekBar joystickRadiusSlider;
+    private TextView joystickRadiusValue;
+    private CheckBox joystickScaleCheck;
+    private boolean joystickRadiusDragging;
     private BerryPriorityPicker berryPicker;
     private TextView quickSummaryLabel, vgpStatus, cutsceneStatus, healStatus, smartBattleStatus;
-    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch;
+    private Switch healSwitch, healReviveSwitch, smartBattleSwitch, gymRepeatSwitch, raidPremiumSwitch;
     private Button healWhen, healThreshold, healItems;
-    private final CheckBox[] vgpChoices=new CheckBox[3];
-    private CheckBox vgpCooldownStop;
+    private final CheckBox[] vgpChoices=new CheckBox[4];
+    private CheckBox vgpStatusToggle, vgpCooldownStop;
+    private TextView vgpTimer;
+    private static String timerLabel(){int m=Control.vgpTimerMinutes();return "Auto-off timer: "+(m==0?"Off":m<60||m%60!=0?m+" min":m/60+" h");}
     // Status / caption lines (muted, readiness driven).
     private TextView state, steeringStatus, spawnStatus, quickSummaryStatus, transferStatus, quickSpinStatus,
         buddyStatus, giftStatus, itemStatus, rocketStatus, battleStatus, quickBallStatus, ivStatus, cameraStatus, interactionStatus;
     // Multi-option groups keep checkboxes / radios.
-    private final CheckBox[] transferProtection=new CheckBox[11];
+    private final CheckBox[] transferProtection=new CheckBox[13];
     private final Switch[] pvpKeep=new Switch[3];
     private final Button[] pvpRank=new Button[3];
     private final CheckBox[] giftChoices=new CheckBox[3];
@@ -118,12 +129,12 @@ final class SettingsPanel {
     private final java.util.List<TextView> captions=new java.util.ArrayList<>();
 
     private int dp(float x){return SettingsUi.dp(activity,x);}
-    private int ink(){return SettingsUi.ink();}
-    private int muted(){return SettingsUi.muted();}
-    private int accent(){return SettingsUi.accent();}
+    private int ink(){return Theme.ink();}
+    private int muted(){return Theme.muted();}
+    private int accent(){return Theme.accent();}
     private GradientDrawable rounded(int color,int radius){return SettingsUi.rounded(activity,color,radius);}
     private void styleTree(View view){SettingsUi.styleTree(activity,view);}
-    private Context dialogContext(){return SettingsUi.dialogContext(activity);}
+    private Context dialogContext(){return Theme.wrap(activity);}
     private TextView text(String label,int size,int color){return SettingsUi.text(activity,label,size,color);}
     private Button button(String label){return SettingsUi.button(activity,label);}
 
@@ -131,7 +142,7 @@ final class SettingsPanel {
     private static void set(TextView view,String value){
         if(view==null)return;
         String text=value==null?"":value;
-        if(!text.contentEquals(view.getText()))view.setText(text);
+        if(!text.contentEquals(NewFeatures.plain(view.getText().toString())))view.setText(text);
     }
     /** A status caption disappears when there is nothing to report instead of leaving a blank strip. */
     private static void status(TextView view,String value){
@@ -151,10 +162,61 @@ final class SettingsPanel {
         }
     }
 
+    /**
+     * Category rows on the home screen: one column on phones and two once the content is wide
+     * enough. Pairs are measured together so the two cards in a row stay the same height.
+     */
+    private final class HomeList extends ViewGroup {
+        HomeList(){super(activity);}
+        private boolean twoColumns(int width){return getChildCount()>1&&width>=dp(560);}
+        private int columnWidth(int width,boolean two){return two?(width-dp(Theme.SPACE_3))/2:width;}
+        private int measureChildAt(int index,int width){
+            View child=getChildAt(index);
+            child.measure(MeasureSpec.makeMeasureSpec(width,MeasureSpec.EXACTLY),MeasureSpec.makeMeasureSpec(0,MeasureSpec.UNSPECIFIED));
+            return child.getMeasuredHeight();
+        }
+        @Override protected void onMeasure(int widthSpec,int heightSpec){
+            int width=MeasureSpec.getSize(widthSpec);
+            if(MeasureSpec.getMode(widthSpec)==MeasureSpec.UNSPECIFIED)width=getResources().getDisplayMetrics().widthPixels;
+            boolean two=twoColumns(width);int column=columnWidth(width,two);int height=0;
+            if(two){
+                for(int i=0;i<getChildCount();i+=2){
+                    int pair=Math.max(measureChildAt(i,column),i+1<getChildCount()?measureChildAt(i+1,column):0);
+                    height+=pair;if(i+2<getChildCount())height+=dp(Theme.SPACE_2);
+                }
+            }else{
+                for(int i=0;i<getChildCount();i++){
+                    height+=measureChildAt(i,column);if(i+1<getChildCount())height+=dp(Theme.SPACE_2);
+                }
+            }
+            setMeasuredDimension(resolveSize(width,widthSpec),resolveSize(height,heightSpec));
+        }
+        @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom){
+            int width=right-left;boolean two=twoColumns(width);int column=columnWidth(width,two);int y=0;
+            if(two){
+                for(int i=0;i<getChildCount();i+=2){
+                    View first=getChildAt(i),second=i+1<getChildCount()?getChildAt(i+1):null;
+                    int height=Math.max(first.getMeasuredHeight(),second==null?0:second.getMeasuredHeight());
+                    first.layout(0,y,column,y+height);
+                    if(second!=null)second.layout(column+dp(Theme.SPACE_3),y,column+dp(Theme.SPACE_3)+column,y+height);
+                    y+=height;if(i+2<getChildCount())y+=dp(Theme.SPACE_2);
+                }
+            }else{
+                for(int i=0;i<getChildCount();i++){
+                    View child=getChildAt(i);int height=child.getMeasuredHeight();
+                    child.layout(0,y,column,y+height);y+=height;if(i+1<getChildCount())y+=dp(Theme.SPACE_2);
+                }
+            }
+        }
+        @Override protected ViewGroup.LayoutParams generateDefaultLayoutParams(){
+            return new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+    }
+
     /** One titled card of rows: a quiet label above a surface with a hairline border. */
     private LinearLayout group(LinearLayout owner,String label){
         LinearLayout root=new LinearLayout(activity);root.setOrientation(LinearLayout.VERTICAL);
-        TextView head=text(label,13,muted());head.setTypeface(SettingsUi.medium());
+        TextView head=text(label,(int)Theme.TYPE_SECTION,muted());head.setTypeface(Theme.medium());
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(20);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
         root.addView(head,headParams);
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setPadding(dp(4),dp(2),dp(4),dp(2));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
@@ -165,7 +227,7 @@ final class SettingsPanel {
     private LinearLayout plain(LinearLayout owner){LinearLayout v=new LinearLayout(activity);v.setOrientation(LinearLayout.VERTICAL);owner.addView(v);return v;}
     /** Stops what cannot run on the device location, before spoofing is switched off. */
     private void stopTravelAutomation(){
-        AutoRaid.stop();AutoRocket.stop();AutoMax.stop();StampRally.stop();
+        AutoRaid.stop();AutoRocket.stop();AutoMax.stop();AutoGym.stop();StampRally.stop();
         if(OneShotAutomation.incenseRunning())OneShotAutomation.stopIncense();
         if(ShundoSniper.active())ShundoSniper.setEnabled(activity,false);
     }
@@ -176,8 +238,8 @@ final class SettingsPanel {
     /** A collapsible card. Its header is the whole hit target, so opening it never needs a second tap target. */
     private LinearLayout section(LinearLayout owner,String label,boolean open){
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);
-        LinearLayout head=new LinearLayout(activity);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(dp(52));head.setPadding(dp(14),0,dp(10),0);
-        TextView title=text(label,14,ink());head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout head=new LinearLayout(activity);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.CENTER_VERTICAL);head.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));head.setPadding(dp(14),dp(10),dp(10),dp(10));
+        TextView title=text(label,(int)Theme.TYPE_SECTION,ink());title.setTypeface(Theme.medium());title.setLineSpacing(0,1.2f);title.setMaxLines(2);head.addView(title,new LinearLayout.LayoutParams(0,-2,1f));
         SettingsUi.Chevron chev=new SettingsUi.Chevron(activity);chev.open=open;head.addView(chev,new LinearLayout.LayoutParams(dp(24),dp(24)));
         RowList rows=new RowList();rows.setVisibility(open?View.VISIBLE:View.GONE);rows.setPadding(dp(4),0,dp(4),dp(4));
         rows.setTag(SettingsUi.TAG_SECTION_HEAD,head);
@@ -189,20 +251,20 @@ final class SettingsPanel {
     }
 
     private Switch switchRow(LinearLayout owner,String label){
-        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(52));r.setPadding(dp(10),dp(2),dp(6),dp(2));
-        TextView t=text(label,14,ink());t.setPadding(0,0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout r=new LinearLayout(activity);r.setOrientation(LinearLayout.HORIZONTAL);r.setGravity(Gravity.CENTER_VERTICAL);r.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));r.setPadding(dp(10),dp(4),dp(6),dp(4));
+        TextView t=text(label,(int)Theme.TYPE_BODY,ink());t.setLineSpacing(0,1.2f);t.setMaxLines(2);t.setPadding(0,0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1f));
         Switch sw=new Switch(activity);sw.setContentDescription(label);sw.setClickable(true);r.addView(sw,new LinearLayout.LayoutParams(-2,-2));
         owner.addView(r);return sw;
     }
     private TextView caption(LinearLayout owner,String s){
-        TextView t=text(s,12,muted());t.setLineSpacing(0,1.25f);t.setPadding(dp(8),dp(6),dp(8),dp(10));
+        TextView t=text(s,(int)Theme.TYPE_META,muted());t.setPadding(dp(8),dp(6),dp(8),dp(10));
         owner.addView(t);captions.add(t);return t;
     }
 
     /** Shows the destination theme: golden sun in dark mode, indigo moon in light mode. */
     private final class ThemeIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+        ThemeIcon(Context c){super(c);setFocusable(true);setClickable(true);setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.rippleColor()),null,rounded(0xffffffff,24)));}
         protected void onDraw(Canvas c){super.onDraw(c);float x=getWidth()/2f,y=getHeight()/2f;
             // One neutral glyph: the action changes the theme, it is not a second status colour.
             paint.setColor(muted());paint.setStyle(Paint.Style.FILL);paint.setStrokeWidth(dp(2));paint.setStrokeCap(Paint.Cap.ROUND);
@@ -219,7 +281,7 @@ final class SettingsPanel {
     private final class CloseIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         CloseIcon(Context c){super(c);setContentDescription("Close PGRazor settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.rippleColor()),null,rounded(0xffffffff,24)));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(8);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(muted());c.drawLine(cx-r,cy-r,cx+r,cy+r,paint);c.drawLine(cx-r,cy+r,cx+r,cy-r,paint);}
     }
 
@@ -227,7 +289,7 @@ final class SettingsPanel {
     private final class BackIcon extends View {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         BackIcon(Context c){super(c);setContentDescription("Back to all settings");setFocusable(true);setClickable(true);
-            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x3345e1ba),null,rounded(0xffffffff,24)));}
+            setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.rippleColor()),null,rounded(0xffffffff,24)));}
         protected void onDraw(Canvas c){super.onDraw(c);float cx=getWidth()/2f,cy=getHeight()/2f,r=dp(7);paint.setStyle(Paint.Style.STROKE);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setStrokeWidth(dp(2));paint.setColor(accent());
             Path p=new Path();p.moveTo(cx+r/2,cy-r);p.lineTo(cx-r/2,cy);p.lineTo(cx+r/2,cy+r);c.drawPath(p,paint);}
     }
@@ -238,23 +300,44 @@ final class SettingsPanel {
      */
     private LinearLayout page(int icon,String label){
         final int index=pages.size();
-        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(64));
-        row.setPadding(dp(12),dp(10),dp(10),dp(10));row.setClickable(true);row.setFocusable(true);
+        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(72));
+        row.setPadding(dp(14),dp(12),dp(10),dp(12));row.setClickable(true);row.setFocusable(true);
         row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(activity)));
-        LinearLayout tile=new LinearLayout(activity);tile.setGravity(Gravity.CENTER);tile.setBackground(SettingsUi.rounded(activity,SettingsUi.accentSoft(),10));
+        LinearLayout tile=new LinearLayout(activity);tile.setGravity(Gravity.CENTER);tile.setBackground(SettingsUi.rounded(activity,Theme.accentSoft(),10));
         MenuIcon glyph=new MenuIcon(activity,icon);glyph.accent=true;tile.addView(glyph,new LinearLayout.LayoutParams(dp(20),dp(20)));
-        row.addView(tile,new LinearLayout.LayoutParams(dp(36),dp(36)));
+        row.addView(tile,new LinearLayout.LayoutParams(dp(40),dp(40)));
         LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);texts.setPadding(dp(12),0,0,0);
-        TextView name=text(label,14,ink());name.setTypeface(SettingsUi.medium());texts.addView(name);
-        TextView summary=text("",12,muted());summary.setMaxLines(2);summary.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(summary);
+        TextView name=text(label,(int)Theme.TYPE_BODY,ink());name.setTypeface(Theme.medium());name.setLineSpacing(0,1.2f);name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(name);
+        TextView summary=text("",(int)Theme.TYPE_META,muted());summary.setLineSpacing(0,1.25f);summary.setMaxLines(2);summary.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(summary);
         row.addView(texts,new LinearLayout.LayoutParams(0,-2,1f));
         SettingsUi.Chevron chevron=new SettingsUi.Chevron(activity);row.addView(chevron,new LinearLayout.LayoutParams(dp(24),dp(24)));
-        LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);rowParams.bottomMargin=dp(8);(homeTarget==null?home:homeTarget).addView(row,rowParams);
+        LinearLayout.LayoutParams rowParams=new LinearLayout.LayoutParams(-1,-2);(homeTarget==null?home:homeTarget).addView(row,rowParams);
         row.setOnClickListener(v->open(index));
         LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);content.setVisibility(View.GONE);content.setPadding(0,0,0,dp(24));body.addView(content);
         pages.add(content);pageTitles.add(label);homeRows.add(row);homeNames.add(name);homeIcons.add(glyph);pageSummaries.add(summary);
         captions.add(summary);
         return content;
+    }
+    /** Puts the "NEW" chip on each new row, the collapsible card holding it and its home category. */
+    private void markNew(){
+        for(int i=0;i<pages.size();i++)if(markNew(pages.get(i)))addOrb(homeNames.get(i));
+    }
+    private boolean markNew(View view){
+        if(view==quickMenuList)return false; // Reordering shortcuts is separate from the features they open.
+        if(view instanceof ViewGroup){
+            boolean any=false;ViewGroup g=(ViewGroup)view;
+            for(int i=0;i<g.getChildCount();i++)any|=markNew(g.getChildAt(i));
+            Object head=view.getTag(SettingsUi.TAG_SECTION_HEAD);
+            if(any&&head instanceof ViewGroup){ViewGroup h=(ViewGroup)head;for(int i=0;i<h.getChildCount();i++)if(h.getChildAt(i) instanceof TextView){addOrb((TextView)h.getChildAt(i));break;}}
+            return any;
+        }
+        if(!(view instanceof TextView)||view instanceof EditText||view instanceof Switch||captions.contains(view))return false;
+        if(!NewFeatures.matches(((TextView)view).getText()))return false;
+        addOrb((TextView)view);return true;
+    }
+    private void addOrb(TextView t){
+        if(t instanceof SettingsUi.RowButton){((SettingsUi.RowButton)t).markNew();return;}
+        if(!NewFeatures.marked(t.getText()))t.setText(NewFeatures.withChip(t.getText()));
     }
     /** Shown at the top of a page while some of its groups are hidden because the game has not reported support. */
     private void unavailableNote(LinearLayout owner,boolean needsBall){
@@ -274,32 +357,41 @@ final class SettingsPanel {
         set(title,index<0?EncounterCounter.title():pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
         // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
-        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0?View.VISIBLE:View.GONE);
+        themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
         final int y=index<0?homeScroll:0;bodyScroll.post(()->bodyScroll.scrollTo(0,y));
     }
 
     SettingsPanel(Activity activity, Host host) {
         this.activity = activity; this.host = host;
-        panel = new LinearLayout(activity); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(dp(12), dp(8), dp(12), dp(12));
-        panel.setBackgroundColor(SettingsUi.bg());
+        android.content.res.Configuration config=activity.getResources().getConfiguration();
+        // Short windows (a phone in landscape) keep only the controls that navigate; version and
+        // the community footer move out of the way so the scrolling body keeps a usable viewport.
+        shortWindow=config.screenHeightDp>0&&config.screenHeightDp<480;
+        int gutter=dp(SettingsUi.gutter(activity));
+        panel = new LinearLayout(activity); panel.setOrientation(LinearLayout.VERTICAL); panel.setPadding(gutter, dp(8), gutter, dp(12));
+        panel.setBackgroundColor(Theme.bg());
         content = new LinearLayout(activity); content.setOrientation(LinearLayout.VERTICAL);
         panel.addView(content,new LinearLayout.LayoutParams(-1,-1));
         // Full-screen settings header: back (on a category page), title, theme and close controls.
-        LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout header = new LinearLayout(activity); header.setOrientation(LinearLayout.HORIZONTAL); header.setGravity(Gravity.CENTER_VERTICAL); header.setMinimumHeight(dp(56));
         backIcon = new BackIcon(activity); backIcon.setVisibility(View.GONE); header.addView(backIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         backIcon.setOnClickListener(v -> open(-1));
-        title = text("PGRazor", 20, ink()); title.setTypeface(SettingsUi.medium()); title.setPadding(dp(4), 0, 0, 0);
-        title.setSingleLine(true); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(Gravity.CENTER_VERTICAL);
-        header.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1f));
-        themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(44),dp(48)));
-        themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
-        versionLabel = text(BuildVersion.NAME, 11, SettingsUi.faint());
-        versionLabel.setTypeface(SettingsUi.mono());
+        // Title and version stack so the title keeps its width on small phones.
+        LinearLayout titles = new LinearLayout(activity); titles.setOrientation(LinearLayout.VERTICAL); titles.setGravity(Gravity.CENTER_VERTICAL);
+        title = text("PGRazor", (int)Theme.TYPE_TITLE, ink()); title.setTypeface(Theme.medium()); title.setPadding(dp(4), 0, 0, 0);
+        title.setMaxLines(2); title.setEllipsize(android.text.TextUtils.TruncateAt.END); title.setGravity(Gravity.CENTER_VERTICAL);
+        titles.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        versionLabel = text(BuildVersion.NAME, (int)Theme.TYPE_MICRO, Theme.faint());
+        versionLabel.setTypeface(Theme.mono());
         versionLabel.setSingleLine(true); versionLabel.setGravity(Gravity.CENTER_VERTICAL);
-        versionLabel.setPadding(dp(4), 0, dp(6), 0);
+        versionLabel.setPadding(dp(4), dp(1), dp(6), 0);
         versionLabel.setContentDescription("PGRazor version " + BuildVersion.NAME);
         captions.add(versionLabel);
-        header.addView(versionLabel, new LinearLayout.LayoutParams(-2, dp(48)));
+        titles.addView(versionLabel, new LinearLayout.LayoutParams(-2, -2));
+        if(shortWindow)versionLabel.setVisibility(View.GONE);
+        header.addView(titles, new LinearLayout.LayoutParams(0, -2, 1f));
+        themeIcon = new ThemeIcon(activity); header.addView(themeIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));
+        themeIcon.setOnClickListener(v -> {Control.setDarkTheme(!Control.darkTheme());host.applyTheme();});
         closeIcon = new CloseIcon(activity); header.addView(closeIcon, new LinearLayout.LayoutParams(dp(48), dp(48)));
         content.addView(header);
 
@@ -311,14 +403,15 @@ final class SettingsPanel {
         searchField = new EditText(activity);
         searchField.setTag(SettingsUi.TAG_PLAIN_FIELD,Boolean.TRUE);
         searchField.setBackground(null);
-        searchField.setTextSize(14); searchField.setTextColor(ink()); searchField.setHintTextColor(SettingsUi.faint());
-        searchField.setHint("Search settings"); searchField.setSingleLine(true); searchField.setPadding(0,0,0,0);
+        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, Theme.TYPE_BODY); searchField.setTextColor(ink()); searchField.setHintTextColor(Theme.faint());
+        searchField.setIncludeFontPadding(false); searchField.setGravity(Gravity.CENTER_VERTICAL);
+        searchField.setHint("Search settings"); searchField.setSingleLine(true); searchField.setPadding(0,dp(8),0,dp(8)); searchField.setMinHeight(dp(48));
         searchField.setInputType(InputType.TYPE_CLASS_TEXT);
         searchField.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
         searchField.setContentDescription("Search settings by name, description or category");
-        searchBar.addView(searchField,new LinearLayout.LayoutParams(0,dp(48),1f));
+        searchBar.addView(searchField,new LinearLayout.LayoutParams(0,-2,1f));
         clearSearch = new SettingsUi.ClearGlyph(activity); clearSearch.setVisibility(View.GONE);
-        searchBar.addView(clearSearch,new LinearLayout.LayoutParams(dp(40),dp(48)));
+        searchBar.addView(clearSearch,new LinearLayout.LayoutParams(dp(48),dp(48)));
         clearSearch.setOnClickListener(v -> searchField.setText(""));
         searchField.addTextChangedListener(new android.text.TextWatcher(){
             public void beforeTextChanged(CharSequence s,int start,int count,int after){}
@@ -332,12 +425,13 @@ final class SettingsPanel {
         bodyScroll.addView(body, new ScrollView.LayoutParams(-1,-2));
         content.addView(bodyScroll, new LinearLayout.LayoutParams(-1,0,1));
 
-        discord = text("Join our Discord", 12, accent());
-        discord.setGravity(Gravity.CENTER); discord.setMinimumHeight(dp(44));
+        discord = text("Join our Discord", (int)Theme.TYPE_META, accent());
+        discord.setGravity(Gravity.CENTER); discord.setMinimumHeight(dp(44)); discord.setPadding(dp(8),dp(8),dp(8),dp(8));
         discord.setContentDescription("Join the PGRazor Discord community");
         discord.setClickable(true); discord.setFocusable(true);
         discord.setBackground(SettingsUi.pressable(activity));
-        content.addView(discord, new LinearLayout.LayoutParams(-1,dp(44)));
+        content.addView(discord, new LinearLayout.LayoutParams(-1,-2));
+        if(shortWindow)discord.setVisibility(View.GONE);
         discord.setOnClickListener(v -> {
             try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://discord.gg/9QqfkDSQX3"))); }
             catch (android.content.ActivityNotFoundException unavailable) {
@@ -363,6 +457,7 @@ final class SettingsPanel {
         buildDisplayPage();
         buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
         homeTarget=null;
+        markNew();
         results = new LinearLayout(activity); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
 
         // Closing the full-screen settings panel simply returns to the game (or the quick menu on the next tap).
@@ -377,7 +472,7 @@ final class SettingsPanel {
     private void updateContentWidth(){
         int width=panel.getWidth()-panel.getPaddingLeft()-panel.getPaddingRight();
         if(width<=0)return;
-        int extra=Math.max(0,(width-dp(SettingsUi.CONTENT_MAX_DP))/2);
+        int extra=Math.max(0,(width-dp(SettingsUi.contentMaxDp(activity)))/2);
         if(extra==lastContentWidth)return;
         lastContentWidth=extra;content.setPadding(extra,0,extra,0);
     }
@@ -390,11 +485,11 @@ final class SettingsPanel {
         }catch(RuntimeException ignored){}
     }
 
-    private LinearLayout homeGroup(String label){
-        TextView head=text(label,12,SettingsUi.faint());head.setTypeface(SettingsUi.medium());
+    private HomeList homeGroup(String label){
+        TextView head=text(label,(int)Theme.TYPE_MICRO,Theme.faint());head.setTypeface(Theme.medium());
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(22);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
         home.addView(head,headParams);
-        LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);home.addView(list);
+        HomeList list=new HomeList();home.addView(list);
         return list;
     }
 
@@ -403,12 +498,12 @@ final class SettingsPanel {
         LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);
         card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);card.setPadding(dp(14),dp(12),dp(14),dp(12));
         LinearLayout top=new LinearLayout(activity);top.setOrientation(LinearLayout.HORIZONTAL);top.setGravity(Gravity.CENTER_VERTICAL);
-        homeDot=new SettingsUi.Dot(activity,SettingsUi.success());top.addView(homeDot,new LinearLayout.LayoutParams(dp(8),dp(8)));
-        homeStatus=text("Starting",12,muted());homeStatus.setSingleLine(true);homeStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        homeDot=new SettingsUi.Dot(activity,Theme.success());top.addView(homeDot,new LinearLayout.LayoutParams(dp(8),dp(8)));
+        homeStatus=text("Starting",(int)Theme.TYPE_META,muted());homeStatus.setSingleLine(true);homeStatus.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams statusParams=new LinearLayout.LayoutParams(0,-2,1f);statusParams.leftMargin=dp(8);top.addView(homeStatus,statusParams);
-        speedReadout=text("0.0 km/h",12,accent());speedReadout.setTypeface(SettingsUi.mono());top.addView(speedReadout);
+        speedReadout=text("0.0 km/h",(int)Theme.TYPE_META,accent());speedReadout.setTypeface(Theme.mono());top.addView(speedReadout);
         card.addView(top);
-        coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),13,ink());coords.setTypeface(SettingsUi.mono());coords.setSingleLine(true);
+        coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),(int)Theme.TYPE_META,ink());coords.setTypeface(Theme.mono());coords.setLineSpacing(0,1.15f);coords.setMaxLines(2);coords.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
         home.addView(card);
         statsCard=new SessionStatsCard(activity);
@@ -426,11 +521,42 @@ final class SettingsPanel {
         launch(core, "World map", host::openMap);
         joystickSwitch = switchRow(core, "Show joystick"); joystickSwitch.setChecked(Control.joystickVisible());
         joystickSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.joystickVisible())return; host.setJoystickVisible(checked); });
+        LinearLayout radiusRow=new LinearLayout(activity);radiusRow.setOrientation(LinearLayout.VERTICAL);radiusRow.setPadding(dp(10),dp(6),dp(6),dp(4));
+        radiusRow.setTag(SettingsUi.TAG_SEARCH_ROW,"Joystick radius");
+        LinearLayout radiusLine=new LinearLayout(activity);radiusLine.setOrientation(LinearLayout.HORIZONTAL);radiusLine.setGravity(Gravity.CENTER_VERTICAL);
+        radiusLine.addView(text("Joystick radius",14,ink()),new LinearLayout.LayoutParams(0,-2,1f));
+        joystickRadiusValue=text(joystickRadiusLabel(),13,muted());joystickRadiusValue.setTypeface(Theme.mono());
+        radiusLine.addView(joystickRadiusValue,new LinearLayout.LayoutParams(-2,-2));
+        radiusRow.addView(radiusLine);
+        joystickRadiusSlider=new SeekBar(activity);joystickRadiusSlider.setMax(Control.JOYSTICK_RADIUS_MAX-Control.JOYSTICK_RADIUS_MIN);
+        joystickRadiusSlider.setContentDescription("Joystick radius");
+        joystickRadiusSlider.setProgress(displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN);
+        LinearLayout.LayoutParams radiusBarParams=new LinearLayout.LayoutParams(-1,dp(40));radiusBarParams.topMargin=dp(2);
+        radiusRow.addView(joystickRadiusSlider,radiusBarParams);
+        CheckBox scaleCheck=new CheckBox(activity);scaleCheck.setText("Scale with UI");scaleCheck.setChecked(Control.joystickScalesWithUi());
+        joystickScaleCheck=scaleCheck;radiusRow.addView(scaleCheck);
+        joystickRadiusSlider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
+            public void onProgressChanged(SeekBar bar,int progress,boolean fromUser){
+                if(!fromUser)return;
+                int value=Control.JOYSTICK_RADIUS_MIN+progress;
+                if(joystickRadiusValue!=null)set(joystickRadiusValue,value+" dp");
+                if(joystickScaleCheck!=null&&joystickScaleCheck.isChecked())joystickScaleCheck.setChecked(false);
+                if(!joystickRadiusDragging){host.releaseJoystick(true);Control.setJoystickRadius(value);host.refresh();}
+            }
+            public void onStartTrackingTouch(SeekBar bar){joystickRadiusDragging=true;}
+            public void onStopTrackingTouch(SeekBar bar){joystickRadiusDragging=false;host.releaseJoystick(true);Control.setJoystickRadius(Control.JOYSTICK_RADIUS_MIN+bar.getProgress());host.refresh();}
+        });
+        scaleCheck.setOnClickListener(v->{
+            host.releaseJoystick(true);
+            Control.setJoystickRadius(scaleCheck.isChecked()?Control.JOYSTICK_RADIUS_AUTO:(Control.JOYSTICK_RADIUS_MIN+joystickRadiusSlider.getProgress()));
+            host.refresh();
+        });
+        joystickRadiusRow=radiusRow;core.addView(radiusRow);
         idleWalkSwitch = switchRow(core, "Idle walking");idleWalkSwitch.setChecked(Control.idleWalking());
         idleWalkSwitch.setOnCheckedChangeListener((v,checked)->{if(checked!=Control.idleWalking())Control.setIdleWalking(checked);});
         caption(core, "When idle, start walking in a circle. Speed 0 pauses it.");
         spoofGated.add(joystickSwitch); spoofGated.add(idleWalkSwitch);
-        caption(core, "With Location spoofing off the game uses your real position: walking, teleporting, Routes and the travelling automations are switched off. VGP+, catching, battle and gift features keep working.");
+        caption(core, "With Location spoofing off the game uses your real position: walking, teleporting, Routes and the travelling automations are switched off. Autopilot, catching, battle and gift features keep working.");
 
         LinearLayout map = group(loc, "Game map");
         mapTap = button("Game map tap: Do nothing"); map.addView(mapTap);
@@ -458,20 +584,20 @@ final class SettingsPanel {
     }
 
     private void buildCatchingPage() {
-        LinearLayout page = page(MenuIcon.CATCH, "Catching");
+        LinearLayout page = page(MenuIcon.CATCH, "Catch & Collect");
         unavailableNote(page, true);
 
         // ----- Quick catch (gated by catch-summary support) -----
         LinearLayout quick = group(page, "Quick catch"); summaryGated.add((View)quick.getParent());
-        LinearLayout sumRow = new LinearLayout(activity); sumRow.setOrientation(LinearLayout.HORIZONTAL); sumRow.setGravity(Gravity.CENTER_VERTICAL); sumRow.setMinimumHeight(dp(44));
-        quickSummaryLabel = new TextView(activity); quickSummaryLabel.setTextSize(14); sumRow.addView(quickSummaryLabel, new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout sumRow = new LinearLayout(activity); sumRow.setOrientation(LinearLayout.HORIZONTAL); sumRow.setGravity(Gravity.CENTER_VERTICAL); sumRow.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
+        quickSummaryLabel = text("",(int)Theme.TYPE_BODY,ink()); sumRow.addView(quickSummaryLabel, new LinearLayout.LayoutParams(0,-2,1f));
         quickSummarySwitch = new Switch(activity); quickSummarySwitch.setContentDescription("Quick catch"); sumRow.addView(quickSummarySwitch, new LinearLayout.LayoutParams(-2,-2)); quick.addView(sumRow);
         quickSummarySwitch.setChecked(Control.quickSummaryEnabled());
         quickSummarySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickSummaryEnabled())return; Control.setQuickSummaryEnabled(quickSummarySwitch.isChecked()); host.refresh(); });
         quickSummaryStatus = caption(quick, "");
         // Same row layout as Quick catch: a sibling setting, not a child of it.
-        LinearLayout previewRow = new LinearLayout(activity); previewRow.setOrientation(LinearLayout.HORIZONTAL); previewRow.setGravity(Gravity.CENTER_VERTICAL); previewRow.setMinimumHeight(dp(44));
-        TextView previewLabel = new TextView(activity); previewLabel.setTextSize(14); previewLabel.setText("Catch preview"); previewRow.addView(previewLabel, new LinearLayout.LayoutParams(0,-2,1f));
+        LinearLayout previewRow = new LinearLayout(activity); previewRow.setOrientation(LinearLayout.HORIZONTAL); previewRow.setGravity(Gravity.CENTER_VERTICAL); previewRow.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
+        TextView previewLabel = text("Catch preview",(int)Theme.TYPE_BODY,ink()); previewRow.addView(previewLabel, new LinearLayout.LayoutParams(0,-2,1f));
         catchPreviewSwitch = new Switch(activity); catchPreviewSwitch.setContentDescription("Catch preview"); previewRow.addView(catchPreviewSwitch, new LinearLayout.LayoutParams(-2,-2)); quick.addView(previewRow);
         catchPreviewSwitch.setChecked(Control.catchPreview());
         catchPreviewSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.catchPreview())return; Control.setCatchPreview(checked); host.refresh(); });
@@ -489,7 +615,8 @@ final class SettingsPanel {
         alwaysHitSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.throwAlwaysHit())return; Control.setThrowAlwaysHit(alwaysHitSwitch.isChecked()); host.refresh(); });
         arSwitch = switchRow(throwC, "AR+ throw bonus"); arSwitch.setChecked(Control.throwAr());
         arSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.throwAr())return; Control.setThrowAr(arSwitch.isChecked()); host.refresh(); });
-        caption(throwC, "Wild encounters. Combines with throw rating and curveball.");
+        blockNonShinySwitch = switchRow(throwC, "Block non-shiny"); blockNonShinySwitch.setChecked(Control.blockNonShiny());
+        blockNonShinySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.blockNonShiny())return; Control.setBlockNonShiny(checked); host.refresh(); });
 
         LinearLayout ballC = group(page, "Catch chance & ball choice"); ballGated.add((View)ballC.getParent());
         catchChanceSwitch = switchRow(ballC, "Show catch chance"); catchChanceSwitch.setChecked(Control.catchChanceShown());
@@ -509,6 +636,11 @@ final class SettingsPanel {
         autoThrowMapSwitch = switchRow(autoC, "Catch on map (tap Pokémon)");
         autoThrowMapSwitch.setChecked(Control.autoThrowOnMap());
         autoThrowMapSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoThrowOnMap())return; Control.setAutoThrowOnMap(checked); host.refresh(); });
+        areaCatch = button(areaCatchLabel()); autoC.addView(areaCatch);
+        areaCatch.setOnClickListener(v -> {
+            int[] radii=Control.AREA_CATCH_RADII;int next=radii[0];
+            for(int i=0;i<radii.length;i++)if(radii[i]==Control.areaCatch()){next=radii[(i+1)%radii.length];break;}
+            Control.setAreaCatch(next); host.refresh(); });
         quickBallStatus = caption(autoC, "");
 
         LinearLayout berryC = group(page, "Berries"); summaryGated.add((View)berryC.getParent());
@@ -517,7 +649,10 @@ final class SettingsPanel {
         berryPicker = new BerryPriorityPicker(activity, host::refresh);
         berryPriority = button("Berry priority: "+BerryPriorityPicker.summary()); berryC.addView(berryPriority);
         berryPriority.setOnClickListener(v -> berryPicker.show());
+        buildStopsAndItems(page);
     }
+
+    private static String areaCatchLabel(){int m=Control.areaCatch();return "Area catch: "+(m==0?"Off":m+" m");}
 
     /**
      * "Keep IV at or above" row: the label and a number field on one line, the 0..100 slider under
@@ -528,12 +663,13 @@ final class SettingsPanel {
         LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.VERTICAL);row.setPadding(dp(10),dp(6),dp(6),dp(4));
         row.setTag(SettingsUi.TAG_SEARCH_ROW,"Keep IV at or above");
         LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);
-        TextView label=text("Keep IV at or above",14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+        TextView label=text("Keep IV at or above",(int)Theme.TYPE_BODY,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
         EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP,Theme.TYPE_BODY);field.setIncludeFontPadding(false);
         field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(3)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
         field.setContentDescription("Keep IV at or above, percent");field.setSelectAllOnFocus(true);
-        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
-        TextView unit=text("%",14,muted());unit.setPadding(dp(6),0,dp(4),0);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
+        line.addView(field,new LinearLayout.LayoutParams(dp(80),dp(44)));
+        TextView unit=text("%",(int)Theme.TYPE_BODY,muted());unit.setPadding(dp(6),0,dp(4),0);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
         row.addView(line);
         SeekBar slider=new SeekBar(activity);slider.setMax(100);slider.setContentDescription("Keep IV at or above");
         LinearLayout.LayoutParams sliderParams=new LinearLayout.LayoutParams(-1,dp(40));sliderParams.topMargin=dp(2);row.addView(slider,sliderParams);
@@ -557,6 +693,38 @@ final class SettingsPanel {
         field.setOnFocusChangeListener((v,focused)->{if(!focused)commitKeepIvField();});
         owner.addView(row);
         showKeepIv(true);
+    }
+    /** "Keep level at or above" row: the label and a 0..50 number field (0 is off), saved on Done or when it loses focus. */
+    private void keepLevelRow(LinearLayout owner){
+        LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
+        line.setTag(SettingsUi.TAG_SEARCH_ROW,"Keep level at or above");
+        TextView label=text("Keep level at or above",14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+        EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setContentDescription("Keep level at or above, 0 is off");field.setSelectAllOnFocus(true);
+        line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
+        TextView spacer=text("%",14,muted());spacer.setPadding(dp(6),0,dp(4),0);spacer.setVisibility(View.INVISIBLE);line.addView(spacer,new LinearLayout.LayoutParams(-2,-2));
+        transferKeepLevelRow=line;transferKeepLevelField=field;
+        field.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            commitKeepLevelField();field.clearFocus();
+            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
+            return true;
+        });
+        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitKeepLevelField();});
+        owner.addView(line);
+        showKeepLevel(true);
+    }
+    private void commitKeepLevelField(){
+        if(transferKeepLevelField==null)return;
+        int value=-1;try{value=Integer.parseInt(transferKeepLevelField.getText().toString().trim());}catch(NumberFormatException ignored){}
+        if(Control.validTransferKeepLevel(value))Control.setTransferKeepLevel(value);
+        showKeepLevel(true);host.refresh();
+    }
+    private void showKeepLevel(boolean force){
+        if(transferKeepLevelField==null)return;
+        if(force||!transferKeepLevelField.hasFocus())set(transferKeepLevelField,String.valueOf(Control.transferKeepLevel()));
     }
     /** Saves a typed cutoff; an empty or out-of-range entry snaps back to the saved value. */
     private void commitKeepIvField(){
@@ -585,13 +753,14 @@ final class SettingsPanel {
         autoTransferSwitch = switchRow(txC, "Transfer new catches"); autoTransferSwitch.setChecked(Control.autoTransferEnabled());
         autoTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoTransferEnabled())return; Control.setAutoTransferEnabled(autoTransferSwitch.isChecked()); host.refresh(); });
         keepIvRow(txC);
-        caption(txC, "Catches at or above the IV cutoff are kept; the rest are transferred. Drag the slider or type a value from 0 to 100. Transfers are permanent. Favorites and unknown data are always kept.");
+        keepLevelRow(txC);
+        caption(txC, "Catches at or above the IV cutoff are kept; the rest are transferred. Drag the slider or type a value from 0 to 100. A level from 1 to 50 also keeps every catch at or above that level; 0 turns it off. Transfers are permanent. Favorites and unknown data are always kept.");
         transferStatus = caption(txC, "");
 
         LinearLayout keepC = group(transfer, "Always keep");
-        // Indexed by protection bit; costume (7), shadow (8), Dynamax (9) and Gigantamax (10) are listed next to event.
-        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon"};
-        for(int i:new int[]{0,1,2,7,8,9,10,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
+        // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11) and research (12) are listed next to event.
+        String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon"};
+        for(int i:new int[]{0,1,2,7,8,9,10,11,12,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
             box.setOnClickListener(v->Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit));}
         transferKeepList = button("Custom keep list"); keepC.addView(transferKeepList);
         transferKeepList.setOnClickListener(v -> TransferKeepDialog.show(activity, host::refresh));
@@ -602,8 +771,8 @@ final class SettingsPanel {
         LinearLayout pvpC = group(transfer, "Keep for PvP");
         // One row per league: its switch, then the rank it keeps (tap to cycle).
         for(int i=0;i<3;i++){final int league=i;
-            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(44));
-            TextView label=new TextView(activity);label.setText("Keep "+Control.PVP_LEAGUES[i]+" PvP IVs");label.setTextSize(14);row.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);row.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
+            TextView label=text("Keep "+Control.PVP_LEAGUES[i]+" PvP IVs",(int)Theme.TYPE_BODY,ink());label.setMaxLines(2);row.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
             Button rank=button("Top "+Control.pvpRank(i));pvpRank[i]=rank;row.addView(rank,new LinearLayout.LayoutParams(-2,-2));
             Switch sw=new Switch(activity);sw.setContentDescription("Keep "+Control.PVP_LEAGUES[i]+" PvP IVs");sw.setChecked(Control.pvpKeep(i));pvpKeep[i]=sw;
             LinearLayout.LayoutParams swParams=new LinearLayout.LayoutParams(-2,-2);swParams.leftMargin=dp(8);row.addView(sw,swParams);
@@ -621,11 +790,14 @@ final class SettingsPanel {
         evolveTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.evolveTransferEnabled())return; Control.setEvolveTransferEnabled(evolveTransferSwitch.isChecked()); host.refresh(); });
         evolveTransferStages = button("Evolve: once"); evolveC.addView(evolveTransferStages);
         evolveTransferStages.setOnClickListener(v -> { Control.setEvolveTransferStages(Control.evolveTransferStages()==2?1:2); host.refresh(); });
+        // Tap to cycle: No limit, 12, 25, 50, 100, 200 candy per evolution.
+        evolveTransferMaxCandy = button("Max candy per evolution: no limit"); evolveC.addView(evolveTransferMaxCandy);
+        evolveTransferMaxCandy.setOnClickListener(v -> { int[] c=Control.EVOLVE_TRANSFER_MAX_CANDY;int i=0;while(i<c.length&&c[i]!=Control.evolveTransferMaxCandy())i++;Control.setEvolveTransferMaxCandy(c[(i+1)%c.length]); host.refresh(); });
         evolveTransferMode = button("Applies to: current transfer rules"); evolveC.addView(evolveTransferMode);
         evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode(Control.evolveTransferMode()==1?0:1); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
         evolveTransferList.setOnClickListener(v -> TransferKeepDialog.show(activity, "Selected species", "species selected", Control::evolveTransferSpecies, Control::setEvolveTransferSpecies, host::refresh));
-        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable, transfer normally. Selected species mode keeps every species outside its list.");
+        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list.");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
         LinearLayout iv = group(page, "IV display");
@@ -634,37 +806,53 @@ final class SettingsPanel {
         ivCatchMode.setOnClickListener(v -> { Control.setIvCatchMode(Control.nextIvMode(Control.ivCatchMode())); host.refresh(); });
         ivOwnedMode = button(""); iv.addView(ivOwnedMode);
         ivOwnedMode.setOnClickListener(v -> { Control.setIvOwnedMode(Control.nextIvMode(Control.ivOwnedMode())); host.refresh(); });
-        storageIv = button(""); iv.addView(storageIv);
+        storageIv = button(storageIvLabel()); iv.addView(storageIv);
         storageIv.setOnClickListener(v -> { Control.setStorageIvMode(Control.nextIvMode(Control.storageIvMode())); host.refresh(); });
         ivStatus = caption(iv, "");
 
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
+        bulkTransferSwitch = switchRow(tools, "Bulk transfer any Pokémon"); bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
+        bulkTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.bulkTransferSpecials())return; Control.setBulkTransferSpecials(checked); host.refresh(); });
     }
 
     private void buildGoPlusPage() {
-        LinearLayout page = page(MenuIcon.BAG, "Go Plus, Stops & Items");
+        LinearLayout page = page(MenuIcon.BAG, "Autopilot");
         unavailableNote(page, false);
 
-        LinearLayout vgpC=group(page,"Virtual Go Plus");
-        vgpSwitch=switchRow(vgpC,"VGP overlay");vgpSwitch.setChecked(Control.vgpOverlay());
+        LinearLayout vgpC=group(page,"Autopilot");
+        vgpSwitch=switchRow(vgpC,"Autopilot button");vgpSwitch.setChecked(Control.vgpOverlay());
         vgpSwitch.setOnCheckedChangeListener((b,checked)->{if(checked!=Control.vgpOverlay())Control.setVgpOverlay(checked);host.refresh();});
-        String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications"};
-        for(int i=0;i<3;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptions()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);
-            box.setOnClickListener(v->{Control.setVgpOptions(box.isChecked()?Control.vgpOptions()|bit:Control.vgpOptions()&~bit);
+        vgpStatusToggle=new CheckBox(activity);vgpStatusToggle.setText("Autopilot status");vgpStatusToggle.setContentDescription("Show the status pill under the Autopilot button. When off, it still shows while Autopilot is paused or refused.");vgpStatusToggle.setChecked(Control.vgpStatusOverlay());vgpC.addView(vgpStatusToggle);
+        vgpStatusToggle.setOnClickListener(v->{Control.setVgpStatusOverlay(vgpStatusToggle.isChecked());host.refresh();});
+        String[] vgpLabels={"Nearby Pokémon","Nearby PokéStops","Push notifications","Nearby Power Spots (Max Particles)"};
+        for(int i=0;i<vgpChoices.length;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(vgpLabels[i]);box.setChecked((Control.vgpOptionsSetting()&bit)!=0);vgpChoices[i]=box;vgpC.addView(box);
+            box.setOnClickListener(v->{Control.setVgpOptions(box.isChecked()?Control.vgpOptionsSetting()|bit:Control.vgpOptionsSetting()&~bit);
                 if(bit==4&&box.isChecked()&&Build.VERSION.SDK_INT>=33&&activity.checkSelfPermission("android.permission.POST_NOTIFICATIONS")!=android.content.pm.PackageManager.PERMISSION_GRANTED)activity.requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"},7301);
             });
         }
-        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Virtual Go Plus during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
+        vgpCooldownStop=new CheckBox(activity);vgpCooldownStop.setText("Stop on cooldown (estimated)");vgpCooldownStop.setContentDescription("Stop Autopilot during the estimated action cooldown");vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());vgpC.addView(vgpCooldownStop);
         vgpCooldownStop.setOnClickListener(v->{if(vgpCooldownStop.isChecked()!=Control.vgpStopOnCooldown())Control.setVgpStopOnCooldown(vgpCooldownStop.isChecked());host.refresh();});
+        vgpTimer=new android.widget.Button(activity);vgpTimer.setText(timerLabel());((android.widget.Button)vgpTimer).setAllCaps(false);vgpC.addView(vgpTimer);
+        vgpTimer.setOnClickListener(v->{int[] all=Control.VGP_TIMER_MINUTES;int next=all[0];
+            for(int i=0;i<all.length;i++)if(all[i]==Control.vgpTimerMinutes()){next=all[(i+1)%all.length];break;}
+            Control.setVgpTimerMinutes(next);NewFeatures.setLabel(vgpTimer,timerLabel());host.refresh();});
         vgpStatus=caption(vgpC,Control.vgpStatus());
         smartRefresh=SmartCatchSettings.populate(activity,vgpC);
+    }
 
+    /** PokéStops, Routes, Items and Boosts: the end of the Catch & Collect page. */
+    private void buildStopsAndItems(LinearLayout page) {
         LinearLayout stops = group(page, "PokéStops"); summaryGated.add((View)stops.getParent());
         quickSpinSwitch = switchRow(stops, "Quick spin"); quickSpinSwitch.setChecked(Control.quickSpinEnabled());
         quickSpinSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickSpinEnabled())return; Control.setQuickSpinEnabled(quickSpinSwitch.isChecked()); });
         quickSpinStatus = caption(stops, "");
+        radiusSpinSwitch = switchRow(stops, "Area spin"); radiusSpinSwitch.setChecked(Control.radiusSpin());
+        radiusSpinSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.radiusSpin())return; Control.setRadiusSpin(checked); });
+        showRewardsSwitch = switchRow(stops, "Show rewards"); showRewardsSwitch.setChecked(Control.showRewards());
+        showRewardsSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.showRewards())return; Control.setShowRewards(checked); });
+        caption(stops, "After Area spin and catches on the map.");
 
         LinearLayout routesC = group(page, "Routes"); summaryGated.add((View)routesC.getParent());
         routeGiftSwitch = switchRow(routesC, "Exchange gifts with Mateo"); routeGiftSwitch.setChecked(Control.routeGiftExchange());
@@ -706,8 +894,8 @@ final class SettingsPanel {
         battleChoice(gymC,2,"Auto quick attack");
         battleChoice(gymC,3,"Auto charged attack");
         battleChoice(gymC,8,"Auto dodge");
-        gymRepeatSwitch = switchRow(gymC, "Battle until defeated"); gymRepeatSwitch.setChecked(Control.gymRepeatEnabled());
-        gymRepeatSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.gymRepeatEnabled())return; Control.setGymRepeatEnabled(checked); });
+        gymRepeatSwitch = switchRow(gymC, "Battle until defeated"); gymRepeatSwitch.setChecked(Control.gymRepeatSetting());
+        gymRepeatSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.gymRepeatSetting())return; Control.setGymRepeatEnabled(checked); });
         caption(gymC, "After you start a gym battle, automatically starts the next full round from the same gym screen until defeated. Uses your attack settings and waits for Smart healing when set to After battle or Both. Turn off or leave manually to stop.");
         launch(gymC, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
 
@@ -715,6 +903,9 @@ final class SettingsPanel {
         battleChoice(raidC,0,"Auto quick attack");
         battleChoice(raidC,1,"Auto charged attack");
         battleChoice(raidC,7,"Auto dodge");
+        raidPremiumSwitch = switchRow(raidC, "Raid premium catch"); raidPremiumSwitch.setChecked(Control.raidPremiumCatch());
+        raidPremiumSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.raidPremiumCatch())return; Control.setRaidPremiumCatch(checked); });
+        caption(raidC, "Get Excellent throws against legendary, mythical and Ultra Beast bosses in manually opened raids. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.");
         travel(raidC, "Auto-Raid", () -> AutoRaidDialog.show(activity));
 
         LinearLayout maxC = group(battleC, "Dynamax");
@@ -730,7 +921,7 @@ final class SettingsPanel {
     private void buildSmartBattle(LinearLayout owner) {
         smartBattleSwitch = switchRow(owner, "Smart battling"); smartBattleSwitch.setChecked(Control.smartBattle());
         smartBattleSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.smartBattle())return; Control.setSmartBattle(checked); refreshSmartBattle(); });
-        caption(owner, "Picks counters for the Pokémon you are fighting: fills your team before gym, raid and Rocket battles, and swaps to your best counter during gym and Rocket battles.");
+        caption(owner, "Fills your team with counters and swaps to your best one. In battle, picks the better charged attack and shields or dodges only when it helps.");
         smartBattleStatus = caption(owner, "");
         refreshSmartBattle();
     }
@@ -806,6 +997,7 @@ final class SettingsPanel {
         LinearLayout giftC = group(page, "Friend gifts"); summaryGated.add((View)giftC.getParent());
         String[] giftLabels={"Auto open gifts","Auto send gifts","Add an owned sticker"};
         for(int i=0;i<3;i++){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(giftLabels[i]);box.setChecked((Control.giftOptions()&bit)!=0);giftChoices[i]=box;giftC.addView(box);box.setOnClickListener(v->Control.setGiftOptions(box.isChecked()?Control.giftOptions()|bit:Control.giftOptions()&~bit));}
+        caption(giftC, "The sticker setting also applies to Send & Open Gifts and EZ Dailies. If you run out, gifts go out without stickers.");
         pinPostcardsChoice = new CheckBox(activity);
         pinPostcardsChoice.setText("Pin postcards for Vivillon medal");
         pinPostcardsChoice.setChecked(GiftBatchSettings.pinPostcardsDefault());
@@ -814,6 +1006,7 @@ final class SettingsPanel {
         caption(giftC, "Pins each gift's postcard, then deletes it so your book stays free. Applies to Send & Open Gifts and Mateo.");
         giftStatus = caption(giftC, "");
         launch(giftC, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
+        launch(giftC, "Friends", () -> FriendsDialog.show(activity));
     }
 
     private void buildAutomationPage() {
@@ -821,15 +1014,18 @@ final class SettingsPanel {
         LinearLayout page = page(MenuIcon.AUTOMATION, "Automation");
         LinearLayout tasks = group(page, "One-shot tasks");
         caption(tasks, "Each task runs when you start it.");
-        travel(tasks, "Shundo Sniper (Experimental)", () -> ShundoSniper.show(activity));
+        launch(tasks, "EZ Button Dailies", () -> EzDailiesDialog.show(activity));
+        travel(tasks, "Shiny Sniper", () -> ShundoSniper.show(activity));
         launch(tasks, "Shiny Scanner (Experimental)", () -> ShinyScanner.show(activity));
         travel(tasks, "Auto-Raid", () -> AutoRaidDialog.show(activity));
         travel(tasks, "Auto Rocket", () -> AutoRocketDialog.show(activity));
         travel(tasks, "Auto Max", () -> AutoMaxDialog.show(activity));
+        travel(tasks, "Auto Gym", () -> AutoGymDialog.show(activity));
         travel(tasks, "PokéStop Tour", () -> StampRallyDialog.show(activity));
-        travel(tasks, "Daily Incense Session", () -> AutomationPanel.showIncense(activity));
         launch(tasks, "Remote Gym Feeding", () -> AutomationPanel.showRemoteFeed(activity));
         launch(tasks, "Send & Open Gifts", () -> GiftBatchDialog.show(activity));
+        launch(tasks, "Friends", () -> FriendsDialog.show(activity));
+        launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
         LinearLayout research = group(page, "Field research");
         launch(research, "Research", () -> ResearchSettings.show(activity));
@@ -851,6 +1047,8 @@ final class SettingsPanel {
         uiScale=button("UI scale: "+Control.uiScalePercent()+"%");look.addView(uiScale);
         uiScale.setOnClickListener(v->{final int[] values={100,75,50,25};String[] labels={"100%","75%","50%","25%"};int selected=0;for(int i=0;i<values.length;i++)if(values[i]==Control.uiScalePercent())selected=i;
             new AlertDialog.Builder(dialogContext()).setTitle("Overlay scale").setSingleChoiceItems(labels,selected,(dialog,which)->{host.releaseJoystick(true);Control.setUiScalePercent(values[which]);host.refresh();dialog.dismiss();}).setNegativeButton("Cancel",null).show();});
+        Button positions=button("Overlay positions");look.addView(positions);
+        positions.setOnClickListener(v->host.overlayPositions());
         skipCutscenesSwitch = switchRow(look, "Skip cutscenes"); skipCutscenesSwitch.setChecked(Control.skipCutscenes());
         skipCutscenesSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.skipCutscenes())return; Control.setSkipCutscenes(checked); });
         cutsceneStatus = caption(look, "");  // shown only when the native module reports an error
@@ -867,12 +1065,15 @@ final class SettingsPanel {
         caption(battery, "Draws the map and Pokémon at half resolution. Menus and text stay sharp.");
         batteryFpsSwitch = switchRow(battery, "Limit to 20 FPS"); batteryFpsSwitch.setChecked(Control.batteryFps20());
         batteryFpsSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryFps20())Control.setBatteryFps20(checked); });
-        batteryQualitySwitch = switchRow(battery, "Low graphics quality"); batteryQualitySwitch.setChecked(Control.batteryLowQuality());
+        batteryQualitySwitch = switchRow(battery, "Minimal graphics"); batteryQualitySwitch.setChecked(Control.batteryLowQuality());
         batteryQualitySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryLowQuality())Control.setBatteryLowQuality(checked); });
-        caption(battery, "Turns off shadows, fog, water reflections, grass in encounters, HDR and anti-aliasing, and shows less far detail.");
+        caption(battery, "Hides shadows, fog, buildings, roads, water, sky and most effects. Keeps lure effects and normal view distance.");
+        batteryWorldSwitch = switchRow(battery, "Hide the 3D world"); batteryWorldSwitch.setChecked(Control.batteryNoWorld());
+        batteryWorldSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.batteryNoWorld())Control.setBatteryNoWorld(checked); });
+        caption(battery, "Menus only. For unattended runs.");
         proximityPocketSwitch = switchRow(battery, "Proximity pocket mode"); proximityPocketSwitch.setChecked(Control.proximityPocketMode());
         proximityPocketSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked!=Control.proximityPocketMode()){ Control.setProximityPocketMode(checked); host.refresh(); } });
-        caption(battery, "Turn screen off when covered by your pocket while keeping the game and automation running.");
+        caption(battery, "Turns the screen off after 5 s in your pocket. The game and automation keep running.");
 
         LinearLayout menu = group(page,"Quick menu entries");
         caption(menu,"Choose which entries appear, and drag the handle to change their order. This does not turn features on or off. Settings stays visible at the bottom.");
@@ -951,9 +1152,9 @@ final class SettingsPanel {
         updateRow=new LinearLayout(activity);updateRow.setOrientation(LinearLayout.VERTICAL);updateRow.setMinimumHeight(dp(64));
         updateRow.setPadding(dp(14),dp(10),dp(14),dp(10));updateRow.setGravity(Gravity.CENTER_VERTICAL);
         updateRow.setClickable(true);updateRow.setFocusable(true);updateRow.setVisibility(View.GONE);
-        updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,SettingsUi.accentSoft(),12)));
-        updateTitle=text("",14,accent());updateTitle.setTypeface(SettingsUi.medium());updateRow.addView(updateTitle);
-        updateDetail=text("",12,muted());updateDetail.setMaxLines(2);updateRow.addView(updateDetail);captions.add(updateDetail);
+        updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,Theme.accentSoft(),12)));
+        updateTitle=text("",(int)Theme.TYPE_BODY,accent());updateTitle.setTypeface(Theme.medium());updateRow.addView(updateTitle);
+        updateDetail=text("",(int)Theme.TYPE_META,muted());updateDetail.setMaxLines(2);updateRow.addView(updateDetail);captions.add(updateDetail);
         LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(-1,-2);params.bottomMargin=dp(12);home.addView(updateRow,params);
         updateRow.setOnClickListener(v->Updater.tap(activity));
         Updater.listen(this::refreshUpdate);
@@ -970,12 +1171,12 @@ final class SettingsPanel {
         refreshUpdate();
         if(current>=0)return;
         summary(0,active("Spoofing",Control.desiredEnabled(),"Joystick",Control.joystickVisible(),"Idle walk",Control.idleWalking(),"Cooldown",Control.cooldownOverlay(),"Local time",Control.localTimeOverlay()));
-        summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled()));
+        summary(1,active("Quick catch",Control.quickSummaryEnabled(),"Auto throw",Control.autoThrow(),"Auto ball",Control.autoBall(),"Curveball",Control.throwCurve(),"Always hit",Control.throwAlwaysHit(),"Berries",Control.encounterBerryEnabled(),"Quick spin",Control.quickSpinEnabled(),"Area spin",Control.radiusSpin(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
         summary(2,active("Auto-transfer",Control.autoTransferEnabled(),"Evolve first",Control.autoTransferEnabled()&&Control.evolveTransferEnabled(),"IVs shown",Control.ivCatchMode()!=0||Control.ivOwnedMode()!=0||Control.storageIvMode()!=0));
-        summary(3,active("Go Plus overlay",Control.vgpOverlay(),"Quick spin",Control.quickSpinEnabled(),"Item cleanup",Control.itemTransferEnabled(),"Lucky Egg",Control.autoLuckyEgg(),"Star Piece",Control.autoStarPiece()));
-        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatEnabled()));
+        summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
+        summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shundo Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Shundo, shiny scan, raids, Rocket, Max Battles, PokéStop tours, incense, gym feeding, gifts, evolve, research");
+        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
         summary(7,"Halloween · Go Wild");
         summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
@@ -984,16 +1185,38 @@ final class SettingsPanel {
     /** The root panel view; Pad owns attachment to the window and insets wiring. */
     View view(){return panel;}
     boolean isVisible(){return panel.getVisibility()==View.VISIBLE;}
-    /** Bring the full-screen panel up; Pad applies current insets immediately after. */
-    void show(){homeScroll=0;open(-1);panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();}
+    void show(){show(null);}
+    /** The page and the home list have independent scroll positions. */
+    static final class Page {
+        final int index,homeY,y;
+        final SearchDraft query;
+        Page(SettingsPanel settings){
+            index=settings.current;
+            homeY=settings.homeScroll;
+            y=settings.bodyScroll.getScrollY();
+            query=index<0 ? new SearchDraft(settings.searchField) : null;
+        }
+    }
+    Page savePage(){return isVisible()?new Page(this):null;}
+    void show(Page page){
+        homeScroll=0;
+        open(page==null || page.index>=pages.size() ? -1 : page.index);
+        panel.setVisibility(View.VISIBLE);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();
+        if(page!=null){
+            homeScroll=page.homeY;
+            if(page.query!=null)page.query.restore(searchField);
+            // open() posts its default scroll first. Restore after the selected page is laid out.
+            bodyScroll.post(()->{if(isVisible() && current==page.index)bodyScroll.scrollTo(0,page.y);});
+        }
+    }
     /**
      * Applies the bar glyphs now and once more after layout. Unity re-applies its own window
      * appearance while it is starting up, so a single call during show() can be undone before the
      * frame is drawn; the posted repeat lands after that.
      */
     private void syncSystemBars(){
-        SettingsUi.systemBars(activity,!SettingsUi.dark());
-        panel.postDelayed(()->{if(panel.getVisibility()==View.VISIBLE)SettingsUi.systemBars(activity,!SettingsUi.dark());},250);
+        SettingsUi.systemBars(activity,!Theme.dark());
+        panel.postDelayed(()->{if(panel.getVisibility()==View.VISIBLE)SettingsUi.systemBars(activity,!Theme.dark());},250);
     }
     /** Hidden state matches the original startup and the close affix: returns to the game underneath. */
     void hide(){panel.setVisibility(View.GONE);SettingsUi.systemBars(activity,false);}
@@ -1083,7 +1306,7 @@ final class SettingsPanel {
     }
 
     private void registerSearch(String raw,String group,String category,int pageIndex,View target){
-        String name=SettingsSearch.cleanName(raw);
+        String name=SettingsSearch.cleanName(NewFeatures.plain(raw).trim());
         if(name.isEmpty())return;
         String key=pageIndex+"|"+name.toLowerCase(Locale.ROOT);
         if(!searchSeen.add(key))return;
@@ -1097,15 +1320,15 @@ final class SettingsPanel {
         if(hits.isEmpty()){
             LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);
             card.setBackground(SettingsUi.cardBackground(activity));card.setTag(SettingsUi.TAG_CARD,Boolean.TRUE);card.setPadding(dp(16),dp(16),dp(16),dp(12));
-            TextView empty=text("No settings found",14,ink());empty.setTypeface(SettingsUi.medium());card.addView(empty);
-            TextView hint=text("Try a feature or keyword, for example auto ball, cooldown or IV.",12,muted());
+            TextView empty=text("No settings found",(int)Theme.TYPE_BODY,ink());empty.setTypeface(Theme.medium());card.addView(empty);
+            TextView hint=text("Try a feature or keyword, for example auto ball, cooldown or IV.",(int)Theme.TYPE_META,muted());
             hint.setPadding(0,dp(4),0,dp(10));card.addView(hint);
             Button clear=button("Clear search");clear.setOnClickListener(v->searchField.setText(""));card.addView(clear);
             results.addView(card);
             return;
         }
-        TextView count=text(hits.size()==1?"1 setting":hits.size()<=60?hits.size()+" settings":hits.size()+" settings · first 60",11,SettingsUi.faint());
-        count.setTypeface(SettingsUi.mono());
+        TextView count=text(hits.size()==1?"1 setting":hits.size()<=60?hits.size()+" settings":hits.size()+" settings · first 60",(int)Theme.TYPE_MICRO,Theme.faint());
+        count.setTypeface(Theme.mono());
         results.addView(count);
         int limit=Math.min(hits.size(),60);
         for(int i=0;i<limit;i++){
@@ -1114,11 +1337,11 @@ final class SettingsPanel {
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
             row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(activity)));
             row.setTag(SettingsUi.TAG_CARD_ROW,Boolean.TRUE);
-            row.setClickable(true);row.setFocusable(true);row.setPadding(dp(14),dp(10),dp(10),dp(10));
+            row.setClickable(true);row.setFocusable(true);row.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));row.setPadding(dp(14),dp(10),dp(10),dp(10));
             LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);
-            TextView name=text(entry.name,14,ink());name.setTypeface(SettingsUi.medium());texts.addView(name);
+            TextView name=text(entry.name,(int)Theme.TYPE_BODY,ink());name.setTypeface(Theme.medium());name.setMaxLines(2);name.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(name);
             String meta=entry.group==null||entry.group.isEmpty()?entry.category:entry.group+" · "+entry.category;
-            TextView where=text(meta,11,muted());where.setSingleLine(true);where.setEllipsize(android.text.TextUtils.TruncateAt.END);texts.addView(where);
+            TextView where=text(meta,(int)Theme.TYPE_MICRO,muted());where.setMaxLines(2);where.setLineSpacing(0,1.15f);texts.addView(where);
             row.addView(texts,new LinearLayout.LayoutParams(0,-2,1f));
             SettingsUi.Chevron chevron=new SettingsUi.Chevron(activity);row.addView(chevron,new LinearLayout.LayoutParams(dp(20),dp(20)));
             row.setOnClickListener(v->jumpTo(entry.page,target));
@@ -1152,7 +1375,7 @@ final class SettingsPanel {
         }
         if(view!=body)return;
         bodyScroll.scrollTo(0,Math.max(0,y-dp(16)));
-        target.setForeground(SettingsUi.rounded(activity,SettingsUi.accentSoft(),SettingsUi.RADIUS_CONTROL));
+        target.setForeground(SettingsUi.rounded(activity,Theme.accentSoft(),Theme.RADIUS_CONTROL));
         handler.postDelayed(()->target.setForeground(null),900);
     }
 
@@ -1169,30 +1392,31 @@ final class SettingsPanel {
             left=insets.getSystemWindowInsetLeft();right=insets.getSystemWindowInsetRight();
         }
         if(top==0){int id=activity.getResources().getIdentifier("status_bar_height","dimen","android");top=id!=0?activity.getResources().getDimensionPixelSize(id):dp(28);}
-        panel.setPadding(dp(12)+left,dp(8)+top,dp(12)+right,dp(12)+bottom);
+        int gutter=dp(SettingsUi.gutter(activity));
+        panel.setPadding(gutter+left,dp(8)+top,gutter+right,dp(12)+bottom);
         updateContentWidth();
     }
 
     void applyTheme(){
-        panel.setBackgroundColor(SettingsUi.bg());styleTree(panel);
+        panel.setBackgroundColor(Theme.bg());styleTree(panel);
         if(panel.getVisibility()==View.VISIBLE)syncSystemBars();
-        for(TextView head:groupHeads){head.setTextColor(muted());head.setTypeface(SettingsUi.medium());}
+        for(TextView head:groupHeads){head.setTextColor(muted());head.setTypeface(Theme.medium());}
         for(TextView c:captions)c.setTextColor(muted());
         if(coords!=null)coords.setTextColor(ink());
         if(speedReadout!=null)speedReadout.setTextColor(accent());
         if(statsCard!=null)statsCard.applyTheme();
         if(homeStatus!=null)homeStatus.setTextColor(muted());
         if(title!=null)title.setTextColor(ink());
-        if(versionLabel!=null)versionLabel.setTextColor(SettingsUi.faint());
+        if(versionLabel!=null)versionLabel.setTextColor(Theme.faint());
         if(discord!=null)discord.setTextColor(accent());
         for(LinearLayout row:homeRows)row.setBackground(SettingsUi.ripple(SettingsUi.cardBackground(activity)));
-        if(updateRow!=null){updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,SettingsUi.accentSoft(),12)));refreshUpdate();}
+        if(updateRow!=null){updateRow.setBackground(SettingsUi.ripple(SettingsUi.rounded(activity,Theme.accentSoft(),12)));refreshUpdate();}
         for(RowList rows:rowLists)rows.setDividerDrawable(SettingsUi.hairline(activity));
         for(View grip:quickMenuGrips)grip.invalidate();
-        for(TextView name:homeNames){name.setTextColor(ink());name.setTypeface(SettingsUi.medium());}
+        for(TextView name:homeNames){name.setTextColor(ink());name.setTypeface(Theme.medium());}
         for(TextView summary:pageSummaries)summary.setTextColor(muted());
         if(searchBar!=null)searchBar.setBackground(SettingsUi.fieldBackground(activity));
-        if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(SettingsUi.faint());}
+        if(searchField!=null){searchField.setTextColor(ink());searchField.setHintTextColor(Theme.faint());}
         if(homeDot!=null)homeDot.setColor(telemetryColor());
         for(MenuIcon icon:homeIcons)icon.invalidate();
         if(backIcon!=null)backIcon.invalidate();
@@ -1201,8 +1425,8 @@ final class SettingsPanel {
     }
 
     private static int telemetryColor(){
-        if(!Control.desiredEnabled())return SettingsUi.faint();
-        return Control.engine.enabled?SettingsUi.success():SettingsUi.warn();
+        if(!Control.desiredEnabled())return Theme.faint();
+        return Control.engine.enabled?Theme.success():Theme.warn();
     }
 
     private void showItemSettings(){
@@ -1242,7 +1466,7 @@ final class SettingsPanel {
             .setNeutralButton("Default",(d,w)->{Control.setConcealUsernameText(Control.CONCEAL_USERNAME_DEFAULT);host.refresh();})
             .setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();
         DialogLifecycle.bind(activity,dialog,null);
-        dialog.setOnShowListener(d->{MapTheme.styleButtons(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+        dialog.setOnShowListener(d->{Theme.chrome(dialog);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
             String entered=field.getText().toString().trim();
             if(!Control.validConcealUsernameText(entered)){field.setError("Use 1-"+Control.CONCEAL_USERNAME_MAX_LEN+" letters or digits (A-Z, 0-9).");return;}
             Control.setConcealUsernameText(entered);host.refresh();dialog.dismiss();
@@ -1268,9 +1492,10 @@ final class SettingsPanel {
         refreshQuickCatch();
         refreshLocationOptions();
         refreshThrows();
-        skipCutscenesSwitch.setChecked(Control.skipCutscenes());friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());concealUsernameSwitch.setChecked(Control.concealUsername());
+        skipCutscenesSwitch.setChecked(Control.skipCutscenes());friendEggSwitch.setChecked(Control.friendLevelUpLuckyEgg());concealUsernameSwitch.setChecked(Control.concealUsername());if(bulkTransferSwitch!=null)bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         if(concealUsernameValue!=null)set(concealUsernameValue,"Replacement name: "+Control.concealUsernameText());if(concealUsernameValue!=null)concealUsernameValue.setEnabled(Control.concealUsername());
         routeGiftSwitch.setChecked(Control.routeGiftExchange());
+        batteryWorldSwitch.setChecked(Control.batteryNoWorld());
         batteryResSwitch.setChecked(Control.batteryLowRes());batteryFpsSwitch.setChecked(Control.batteryFps20());batteryQualitySwitch.setChecked(Control.batteryLowQuality());proximityPocketSwitch.setChecked(Control.proximityPocketMode());
         status(cutsceneStatus,Control.cutsceneSkipStatus());
         refreshHealing();
@@ -1280,22 +1505,26 @@ final class SettingsPanel {
 
     private void refreshDependencies(){
         for(CheckBox box:vgpChoices)SettingsUi.enabled(box,Control.vgpOverlay());
-        SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());smartRefresh.run();
+        SettingsUi.enabled(vgpStatusToggle,Control.vgpOverlay());
+        SettingsUi.enabled(vgpCooldownStop,Control.vgpOverlay());SettingsUi.enabled(vgpTimer,Control.vgpOverlay());smartRefresh.run();
         for(CheckBox box:transferProtection)SettingsUi.enabled(box,Control.autoTransferEnabled());
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
+        if(transferKeepLevelRow!=null)SettingsUi.enabled(transferKeepLevelRow,Control.autoTransferEnabled());
         SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
         // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
         // the selected-species list only matters in "Selected species only" mode.
         SettingsUi.enabled((View)evolveTransferSwitch.getParent(),Control.autoTransferEnabled());
         boolean evolveOn=Control.autoTransferEnabled()&&Control.evolveTransferEnabled();
         SettingsUi.enabled(evolveTransferStages,evolveOn);
+        SettingsUi.enabled(evolveTransferMaxCandy,evolveOn);
         SettingsUi.enabled(evolveTransferMode,evolveOn);
         SettingsUi.enabled(evolveTransferList,evolveOn&&Control.evolveTransferMode()==1);
         SettingsUi.enabled(incubatorPriority,Control.autoIncubate()&&Control.incubatorAvailable());
-        SettingsUi.enabled(giftChoices[2],(Control.giftOptions()&2)!=0);
+        SettingsUi.enabled(giftChoices[2],!GiftBatchSettings.running());
         if (pinPostcardsChoice != null) SettingsUi.enabled(pinPostcardsChoice, !GiftBatchSettings.running());
         SettingsUi.enabled((View)joystickSwitch.getParent(),Control.desiredEnabled());
+        if(joystickRadiusRow!=null)SettingsUi.enabled(joystickRadiusRow,Control.desiredEnabled()&&Control.joystickVisible());
         SettingsUi.enabled(mapTap,Control.desiredEnabled()&&Control.quickBallConfigured());
         for(View v:spoofGated)SettingsUi.enabled(v,Control.desiredEnabled());
     }
@@ -1338,13 +1567,14 @@ final class SettingsPanel {
     private void refreshTransfer() {
         status(quickSummaryStatus,Control.quickSummaryStatus());
         autoTransferSwitch.setChecked(Control.autoTransferEnabled());
-        showKeepIv(false);
+        showKeepIv(false);showKeepLevel(false);
         for(int i=0;i<transferProtection.length;i++)transferProtection[i].setChecked((Control.transferProtect()&(1<<i))!=0);
         for(int i=0;i<3;i++){pvpKeep[i].setChecked(Control.pvpKeep(i));set(pvpRank[i],"Top "+Control.pvpRank(i));pvpRank[i].setEnabled(Control.pvpKeep(i));}
         if(transferKeepList!=null){String kept=Control.transferKeepSpecies();int n=kept.isEmpty()?0:kept.split(",").length;set(transferKeepList,n>0?"Custom keep list ("+n+")":"Custom keep list");}
         if(transferOverlaySwitch!=null){transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());transferOverlaySwitch.setEnabled(Control.autoTransferEnabled());transferOverlaySwitch.setAlpha(1f);}
         if(evolveTransferSwitch!=null)evolveTransferSwitch.setChecked(Control.evolveTransferEnabled());
         set(evolveTransferStages,"Evolve: "+(Control.evolveTransferStages()==2?"all available stages":"once"));
+        set(evolveTransferMaxCandy,"Max candy per evolution: "+(Control.evolveTransferMaxCandy()==0?"no limit":String.valueOf(Control.evolveTransferMaxCandy())));
         set(evolveTransferMode,"Applies to: "+(Control.evolveTransferMode()==1?"selected species only":"current transfer rules"));
         if(evolveTransferList!=null){String sel=Control.evolveTransferSpecies();int n=sel.isEmpty()?0:sel.split(",").length;set(evolveTransferList,n>0?"Selected species ("+n+")":"Selected species");}
         status(transferStatus,Control.transferStatus());
@@ -1364,8 +1594,10 @@ final class SettingsPanel {
     }
 
     private void refreshVgpOptions() {
-        for(int i=0;i<3;i++)vgpChoices[i].setChecked((Control.vgpOptions()&(1<<i))!=0);
+        for(int i=0;i<vgpChoices.length;i++)vgpChoices[i].setChecked((Control.vgpOptionsSetting()&(1<<i))!=0);
+        vgpStatusToggle.setChecked(Control.vgpStatusOverlay());
         vgpCooldownStop.setChecked(Control.vgpStopOnCooldown());
+        if(vgpTimer!=null)NewFeatures.setLabel(vgpTimer,timerLabel());
     }
 
     private void refreshBuddy() {buddyRefresh.run();status(buddyStatus,BuddyEmotionSettings.status());}
@@ -1378,7 +1610,8 @@ final class SettingsPanel {
 
     private void refreshBattles() {
         for(int i=0;i<10;i++)battleChoices[i].setChecked((Control.battleOptionsSetting()&(1<<i))!=0);status(battleStatus,Control.battleStatus());
-        gymRepeatSwitch.setChecked(Control.gymRepeatEnabled());
+        gymRepeatSwitch.setChecked(Control.gymRepeatSetting());
+        raidPremiumSwitch.setChecked(Control.raidPremiumCatch());
     }
 
     private void refreshRocket() {
@@ -1393,7 +1626,7 @@ final class SettingsPanel {
         berrySwitch.setChecked(Control.encounterBerryEnabled());
         set(berryPriority,"Berry priority: "+BerryPriorityPicker.summary());
         berryPicker.refresh();
-        quickSpinSwitch.setChecked(Control.quickSpinEnabled());status(quickSpinStatus,Control.quickSpinStatus());
+        quickSpinSwitch.setChecked(Control.quickSpinEnabled());radiusSpinSwitch.setChecked(Control.radiusSpin());showRewardsSwitch.setChecked(Control.showRewards());status(quickSpinStatus,Control.quickSpinStatus());
         luckyEggSwitch.setChecked(Control.autoLuckyEgg());starPieceSwitch.setChecked(Control.autoStarPiece());
         set(quickSummaryLabel,Control.quickSummaryAutoDismiss() ? "Quick catch" : "Faster catch summary");
         quickSummarySwitch.setChecked(Control.quickSummaryEnabled());
@@ -1403,9 +1636,25 @@ final class SettingsPanel {
         status(quickBallStatus,Control.quickBallStatus());
     }
 
+    private static int scaledDefaultJoystickRadius(){
+        return Math.round(Control.JOYSTICK_RADIUS_DEFAULT*Control.uiScalePercent()/100f);
+    }
+    private static int displayedJoystickRadius(){
+        if(!Control.joystickScalesWithUi())return Control.joystickRadius();
+        return Math.max(Control.JOYSTICK_RADIUS_MIN,Math.min(Control.JOYSTICK_RADIUS_MAX,scaledDefaultJoystickRadius()));
+    }
+    private static String joystickRadiusLabel(){
+        return Control.joystickScalesWithUi()?"UI scale ("+scaledDefaultJoystickRadius()+" dp)":Control.joystickRadius()+" dp";
+    }
     private void refreshLocationOptions() {
         for(int i=0;i<quickMenuChoices.length;i++)quickMenuChoices[i].setChecked(Control.quickMenuVisible(1<<i));
         if(!quickMenuDrag.dragging())arrangeQuickMenuList();
+        if(joystickRadiusSlider!=null&&!joystickRadiusDragging){
+            int progress=displayedJoystickRadius()-Control.JOYSTICK_RADIUS_MIN;
+            if(joystickRadiusSlider.getProgress()!=progress)joystickRadiusSlider.setProgress(progress);
+            set(joystickRadiusValue,joystickRadiusLabel());
+            if(joystickScaleCheck!=null)joystickScaleCheck.setChecked(Control.joystickScalesWithUi());
+        }
         idleWalkSwitch.setChecked(Control.idleWalking());idleWalkSwitch.setEnabled(Control.desiredEnabled());idleWalkSwitch.setAlpha(Control.desiredEnabled()?1f:.45f);
         set(mapTap,"Game map tap: "+new String[]{"Do nothing","Walk","Teleport","Walk / double tap teleport"}[Control.mapTapMode()]);
         mapTap.setEnabled(Control.quickBallConfigured());
@@ -1418,6 +1667,7 @@ final class SettingsPanel {
     }
 
     // Indexed by IV mode: 0 off, 1 level and attack/defense/stamina, 2 level and percent, 3 all three.
+    private static String storageIvLabel(){return "Pokémon storage list: "+IV_MODES[Control.storageIvMode()];}
     private static final String[] IV_MODES={"Off","Lv · 15/14/12","Lv · IV","Lv · IV · 15/14/12","Lv · IV · 15/14/12 · PvP"};
 
     private void refreshThrows() {
@@ -1428,14 +1678,16 @@ final class SettingsPanel {
         curveSwitch.setChecked(Control.throwCurve());curveSwitch.setEnabled(Control.quickBallConfigured());
         alwaysHitSwitch.setChecked(Control.throwAlwaysHit());alwaysHitSwitch.setEnabled(Control.throwAlwaysHitReady() || Control.throwAlwaysHit());
         arSwitch.setChecked(Control.throwAr());arSwitch.setEnabled(Control.throwArReady());
+        blockNonShinySwitch.setChecked(Control.blockNonShiny());
         catchChanceSwitch.setChecked(Control.catchChanceShown());autoBallSwitch.setChecked(Control.autoBall());
         set(autoBallTarget,"Auto ball target: "+Control.autoBallTarget()+"%");autoBallTarget.setEnabled(Control.autoBall());
         autoThrowSwitch.setChecked(Control.autoThrow());
         autoThrowMapSwitch.setChecked(Control.autoThrowOnMap());
         autoThrowMapSwitch.setEnabled(Control.autoThrow());
+        set(areaCatch,areaCatchLabel());areaCatch.setEnabled(Control.autoThrow()&&Control.autoThrowOnMap());
         set(ivCatchMode,"Encounter: "+IV_MODES[Control.ivCatchMode()]);ivCatchMode.setEnabled(Control.quickBallConfigured());
         set(ivOwnedMode,"Pokémon stats screen: "+IV_MODES[Control.ivOwnedMode()]);ivOwnedMode.setEnabled(Control.quickBallConfigured());
-        set(storageIv,"Pokémon storage list: "+IV_MODES[Control.storageIvMode()]);
+        set(storageIv,storageIvLabel());
         String ivText=Control.ivDisplayStatus(), storageText=Control.storageIvStatus();
         status(ivStatus,ivText.isEmpty()?storageText:storageText.isEmpty()?ivText:ivText+"\n"+storageText);
     }

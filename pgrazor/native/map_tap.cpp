@@ -31,6 +31,9 @@
 //     retired-handle list is needed. No mutex is ever held across a managed call or an
 //     original invocation.
 
+// map_catch.cpp: whether a tap now belongs to a run of quick map catches. Weak: the fixture has none.
+extern "C" bool pgr_map_catch_stray() __attribute__((weak));
+
 namespace {
 
 constexpr uint64_t kMaxLeaseMs = 2500ULL;
@@ -256,7 +259,7 @@ bool scope_still_valid(uint64_t gen, uint64_t epoch, int32_t mode) {
 // lat/lon doubles and queue the event. Runs entirely on the owner thread; the boxed
 // return is temporarily rooted before it is touched. No mutex is held across the
 // managed call. On any failure the capture is dropped (or faults on overflow).
-void capture_coordinate(const ResolvedConfig &cfg, ScopedRoot &map_root, void *out_vec3,
+void capture_coordinate(const ResolvedConfig &cfg, ScopedRoot &map_root, MapFloat2 pos, void *out_vec3,
                         uint64_t gen, uint64_t epoch, int32_t mode, uint64_t tid) {
   float raw[3];
   std::memcpy(raw, out_vec3, sizeof(raw));
@@ -344,6 +347,11 @@ void capture_coordinate(const ResolvedConfig &cfg, ScopedRoot &map_root, void *o
 
   PgrMapTapEvent ev{};
   ev.mode = mode;
+  // Preserve the point before projection. Zoom and tilt change the ground distance
+  // between neighboring pixels. Use the spare word to keep the event layout stable.
+  if (mode == 3 && pos.x >= 0 && pos.x <= 65534 && pos.y >= 0 && pos.y <= 65534) {
+    ev.screen_xy = ((uint32_t(pos.x + 0.5f) + 1) << 16) | (uint32_t(pos.y + 0.5f) + 1);
+  }
   ev.epoch = epoch;
   ev.latitude = lat;
   ev.longitude = lon;
@@ -386,6 +394,9 @@ void hook_tap(void *self, void *sender, void *event_args, const void *method) {
       }
     }
   }
+
+  // A finger that misses a Pokemon during quick map catches must not start a walk or a teleport.
+  if (eligible && pgr_map_catch_stray && pgr_map_catch_stray()) eligible = false;
 
   // The ground-class check is a managed call, so it runs with no mutex held. Opening a
   // scope for a non-Ground sender would let an unrelated GetGroundPosition capture.
@@ -461,7 +472,7 @@ uint8_t hook_position(void *self, MapFloat2 pos, void *out_vec3, const void *met
   const uint8_t result = orig(self, pos, out_vec3, method);
 
   if (want && result == 1U) {
-    capture_coordinate(cfg, map_root, out_vec3, gen, cap_epoch, cap_mode, tid);
+    capture_coordinate(cfg, map_root, pos, out_vec3, gen, cap_epoch, cap_mode, tid);
   }
   map_root.reset();
 

@@ -134,6 +134,8 @@ def rewrite_apk(source,destination,*,base=False,dex=None,assets=None,preview=Fal
                 # Niantic's other apps (Campfire) declare the same signature permission; a re-signed
                 # game redeclaring it cannot be installed next to them.
                 manifest=axml.rename_shared_login_permission(manifest)
+                # The quick menu's Mini window puts the game in a picture-in-picture window.
+                manifest=axml.add_picture_in_picture(manifest)
                 output.writestr(copy.copy(item),manifest); continue
             with original.open(item) as reader,output.open(copy.copy(item),'w') as writer: shutil.copyfileobj(reader,writer)
         if base:

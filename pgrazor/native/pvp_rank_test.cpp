@@ -66,6 +66,10 @@ int main() {
   assert(pgr_pvp::keep(find("dragonite"), false, 15, 14, 15, 0, settings(0, 0, 10, 150), &why) && why.league == 2 && why.rank == 3);
   // Already over the Great League cap at its current level: no Great League keep.
   assert(!pgr_pvp::keep(find("azumarill"), false, 0, 15, 15, pgr_pvp_data::cpm[98], settings(50, 0, 0, 150), &why));
+  // Level from the CP multiplier, in half levels.
+  assert(pgr_pvp::level_half(pgr_pvp_data::cpm[0]) == 2 && pgr_pvp::level_half(pgr_pvp_data::cpm[58]) == 60);
+  assert(pgr_pvp::level_half(pgr_pvp_data::cpm[57] + 0.0001) == 59 && pgr_pvp::level_half(pgr_pvp_data::cpm[98]) == 100);
+  assert(pgr_pvp::level_half(0.8653) == 100 && pgr_pvp::level_half(0) == 0 && pgr_pvp::level_half(1.5) == 0);
   // A species outside the meta list never keeps.
   assert(pgr_pvp_data::species[find("azumarill")].meta[0] > 1);  // Melmetal leads the Great League list
   assert(!pgr_pvp::keep(marill, false, 0, 15, 15, 0, settings(50, 0, 0, 1), &why));

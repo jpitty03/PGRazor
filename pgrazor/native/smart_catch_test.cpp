@@ -129,9 +129,38 @@ void pure_tests(){
   v=parse("10;1;2;701;1;1500;30;3;1;0;75;;;0;0;4;0;0;1");assert(v.enabled&&v.berry_count==1&&v.speed==4); // slowest speed
   v=parse("9;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==0);
   v=parse("9;1;2;706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1");assert(v.enabled&&v.berry_count==1&&v.berries[0]==706);}
+ // Version 11: legendary, mythical and Ultra Beast species get Ultra + Golden Razz on their own switch.
+ {const size_t n=sizeof(PGR_SMART_RARE_SPECIES)/sizeof(PGR_SMART_RARE_SPECIES[0]);
+  for(size_t i=1;i<n;++i)assert(PGR_SMART_RARE_SPECIES[i-1]<PGR_SMART_RARE_SPECIES[i]);
+  for(int id:{144,145,146,150,151,251,384,493,494,718,793,800,809,890,898,1007,1025})assert(pgr_smart_rare_species(id));
+  for(int id:{0,1,25,143,808,999,1009,1026,2000})assert(!pgr_smart_rare_species(id));
+  auto v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1");assert(v.enabled&&v.premium_rare==1&&!v.premium&&!v.premium_iv);
+  pgr_smart_decide(&v,false,0,false,100,20,144,&d);assert(d.ball==3&&d.berry==706);
+  assert(pgr_smart_rule_berry(&v,false,0,false,144)==706&&pgr_smart_rule_berry(&v,false,0,false,25)==0);
+  pgr_smart_decide(&v,false,0,false,100,20,808,&d);assert(d.ball==1&&d.berry==701);   // Meltan is not on the list
+  pgr_smart_decide(&v,false,0,false,100,20,25,&d);assert(d.ball==1&&d.berry==701);
+  v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;0");assert(v.enabled&&!v.premium_rare);
+  pgr_smart_decide(&v,false,0,false,100,20,144,&d);assert(d.ball==1&&d.berry==701);
+  assert(!parse("10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0").premium_rare);           // older configs: off
+  for(const std::string &bad:{"11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0","11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;2",
+     "11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;","10;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1"})assert(!parse(bad).enabled);}
+ // Version 12: Highest ball caps the fallback and auto ball of an ordinary catch; a rule's Ultra is exempt.
+ {auto v=parse("11;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1");assert(v.max_ball==3);           // older: any ball
+  v=parse("12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;2");assert(v.enabled&&v.max_ball==2&&v.premium_rare==1);
+  assert(pgr_smart_ball_cap(&v,1)==2&&pgr_smart_ball_cap(&v,3)==3);                            // rule's Ultra kept
+  v=parse("12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,1)==1);
+  v=parse("12;1;2;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,2)==2); // standard above the cap
+  v=parse("12;1;3;701;0;0;0;3;1;1;75;;;0;0;0;0;0;0;1;1");assert(pgr_smart_ball_cap(&v,1)==1); // by catch chance: standard unused
+  assert(pgr_smart_ball_cap(nullptr,1)==3);
+  for(const std::string &bad:{"12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1","12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;0",
+     "12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;4","12;1;1;701;0;0;0;3;1;0;75;;;0;0;0;0;0;0;1;2;"})assert(!parse(bad).enabled);}
  for(const std::string &bad:{"10;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;707;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,701;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
    "10;1;2;701,703,705,706;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","10;1;2;701,;1;1500;30;3;1;0;75;;;0;0;0;0;0;1","9;1;2;701,703;1;1500;30;3;1;0;75;;;0;0;0;0;0;1",
-   "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0","10;1;2;701;1;1500;30;3;1;0;75;;;0;0;5;0;0;1"})assert(!parse(bad).enabled);
+   "10;1;2;701;1;1500;30;3;1;0;75;;;0;0;0;0;0","10;1;2;701;1;1500;30;3;1;0;75;;;0;0;6;0;0;1"})assert(!parse(bad).enabled);
+ // Ludicrous (5): Fastest's throw wait in each of eight lanes and an immediate rescan; every other speed one lane.
+ {auto v=parse("10;1;2;701;1;1500;30;3;1;0;75;;;0;0;5;0;0;1");assert(v.enabled&&v.speed==5);
+  assert(pgr_smart_throw_base_ms(5)==500&&pgr_smart_throw_jitter_ms(5)==201&&pgr_smart_rescan_ms(5)==1&&pgr_smart_catch_lanes(5)==8);
+  for(int speed:{0,1,2,3,4})assert(pgr_smart_catch_lanes(speed)==1);}
  {auto list=parse("10;1;2;706,705,701;0;1500;30;3;1;0;75;25;;0;0;0;0;0;0");
   int none[3]={0,0,0},second[3]={0,4,9},first[3]={1,0,0},third[3]={0,0,2};
   assert(pgr_smart_standard_berry(&list,none)==0&&pgr_smart_standard_berry(&list,second)==705&&pgr_smart_standard_berry(&list,first)==706);
@@ -164,7 +193,7 @@ void pure_tests(){
  s=parse("5;1;2;0;1;1500;30;3;1;0;75;25;415;2;1");assert(s.enabled&&s.variety==2&&s.mighty_safari&&s.catch_count==1);
  assert(s.speed==0&&pgr_smart_throw_base_ms(s.speed)==1200&&pgr_smart_rescan_ms(s.speed)==2500);
  s=parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;4");assert(s.enabled&&s.speed==4&&pgr_smart_throw_base_ms(4)==4200&&pgr_smart_rescan_ms(4)==6000&&pgr_smart_throw_base_ms(3)==2400&&pgr_smart_rescan_ms(3)==4000);
- assert(!parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;5").enabled);
+ assert(!parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;6").enabled);
  s=parse("6;1;2;0;1;1500;30;3;1;0;75;25;415;2;1;2");assert(s.enabled&&s.mighty_safari&&s.speed==2&&s.catch_count==1);
  assert(pgr_smart_throw_base_ms(2)==500&&pgr_smart_throw_jitter_ms(2)==201&&pgr_smart_rescan_ms(2)==1000&&pgr_smart_throw_base_ms(1)==800&&pgr_smart_throw_base_ms(9)==1200);
  // Version 7: catch only shinies appended; version 6 means off.
@@ -180,7 +209,7 @@ void pure_tests(){
   r.background_only=1;assert(pgr_smart_rarity_wanted(&r,false,true)&&pgr_smart_rarity_wanted(&r,true,false)&&!pgr_smart_rarity_wanted(&r,false,false));
   r.shiny_only=0;assert(pgr_smart_rarity_wanted(&r,false,true)&&!pgr_smart_rarity_wanted(&r,true,false));}
  for(const std::string &bad:{"7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;2","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;-1","7;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1;","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;0;1"})assert(!parse(bad).enabled);
- for(const std::string &bad:{"6;1;2;0;1;1500;30;3;1;0;75;;;0;0","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;5","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;-1","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;1;","5;1;2;0;1;1500;30;3;1;0;75;;;0;0;1"})assert(!parse(bad).enabled);
+ for(const std::string &bad:{"6;1;2;0;1;1500;30;3;1;0;75;;;0;0","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;6","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;-1","6;1;2;0;1;1500;30;3;1;0;75;;;0;0;1;","5;1;2;0;1;1500;30;3;1;0;75;;;0;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"5;1;2;0;1;1500;30;3;1;0;75;;;0", "5;1;2;0;1;1500;30;3;1;0;75;;;0;2", "5;1;2;0;1;1500;30;3;1;0;75;;;0;-1", "5;1;2;0;1;1500;30;3;1;0;75;;;0;1;", "4;1;2;0;1;1500;30;3;1;0;75;;;0;1"})assert(!parse(bad).enabled);
  for(const std::string &bad:{"4;1;2;0;1;1500;30;3;1;0;75;;;4","4;1;2;0;1;1500;30;3;1;0;75;;;-1","4;1;2;0;1;1500;30;3;1;0;75;;","3;1;2;0;1;1500;30;3;1;0;75;;;1","4;1;2;0;1;1500;30;3;1;0;75;;;1;"})assert(!parse(bad).enabled);
  for(int variety=1;variety<=3;++variety){
@@ -267,6 +296,14 @@ int main(){
  incense.f_result=tag(INCENSE_STATUS);incense.f_pokemon=tag(INCENSE_POKEMON);incense.success=2;
  g_pgr_vgp_kinds[0].store(&incense);shiny=true;
  assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==0&&d.ball==3&&d.berry==706);
+ // The incense walk's bird option never changes ordinary Autopilot filters.
+ const auto previous=config;
+ config="12;1;1;;0;0;0;1;0;0;75;;;0;0;0;1;0;0;0;1";shiny=false;
+ for(int id:{144,145,146}){
+  species=id;
+  assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==PGR_SMART_SKIP_SPECIES&&!d.enabled);
+ }
+ species=25;shiny=true;config=previous;
  incense_status=0;assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==PGR_SMART_ERR_SHAPE&&!d.enabled);
  incense_status=2;shiny=false;g_pgr_vgp_kinds[0].store(nullptr);assert(roots.empty());
  // Catch-only list: an unlisted species is skipped before stock is read; a listed one is planned.

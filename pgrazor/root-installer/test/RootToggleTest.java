@@ -18,27 +18,35 @@ public final class RootToggleTest {
         }
         Map<String,String> values = new HashMap<>();
         check(!RootModuleState.parse(values,true).canToggle());
+        check(!RootModuleState.parse(values,true).isActive());
         values.put("MODPENDING","1");
         check(RootModuleState.parse(values,true).rebootNeeded);
         check(!RootModuleState.parse(values,true).canToggle());
+        check(!RootModuleState.parse(values,true).isActive());
         values.put("MODVER","v0.2.5-root-fix1");
         check(RootModuleState.parse(values,true).label.contains("update and reboot once"));
         values.put("MODTOGGLE","1");
         check(RootModuleState.parse(values,true).canToggle());
         check(!RootModuleState.parse(values,false).canToggle());
+        check(!RootModuleState.parse(values,true).isActive());
         values.put("MODLIVE","1");  // the pending update already runs from the live module
         check(!RootModuleState.parse(values,true).rebootNeeded);
+        check(RootModuleState.parse(values,true).isActive());
         check(!RootModuleState.parse(values,true).label.contains("reboot"));
         values.remove("MODPENDING");
         check(!RootModuleState.parse(values,true).rebootNeeded);
+        check(RootModuleState.parse(values,true).isActive());
         check(!RootModuleState.parse(values,true).liveApplied);  // stale marker without a staged update
         values.remove("MODLIVE");
         values.put("MODOFF","1");
         check(RootModuleState.parse(values,true).injectionOff);
+        check(!RootModuleState.parse(values,true).isActive());
         check(RootModuleState.parse(values,true).label.contains("off (module stays installed)"));
         values.put("MODDISABLED","1"); check(!RootModuleState.parse(values,true).canToggle());
+        check(!RootModuleState.parse(values,true).isActive());
         values.remove("MODDISABLED"); values.put("MODREMOVE","1");
         check(!RootModuleState.parse(values,true).canToggle());
+        check(!RootModuleState.parse(values,true).isActive());
         check(RootModuleState.parse(values,true).rebootNeeded);
         check(RootToggleCommand.confirmed(false,"PGRAZOR_TOGGLE_OK=off\r\n"));
         check(!RootToggleCommand.confirmed(true,"PGRAZOR_TOGGLE_OK=off\n"));

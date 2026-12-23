@@ -1,8 +1,3 @@
-Root invoke_auto_throw_capture(void* method,Root& target,const PgrThrowValue& requested) {
-    alignas(8) PgrThrowValue value=requested;void* args[]={&value,nullptr};
-    Root promise(invoke_method(method,target.get(),args));
-    require(bool(promise),"Capture returned no promise; outcome unknown (not retried)");return promise;
-}
 
 // Shared capture primitive, included in the encounter automation translation unit.
 // Callers own authorization, ball stock, encounter identity, berries and cadence.
@@ -25,16 +20,4 @@ Root submit_auto_throw(Root& state, Root& pokemon, const PgrThrowValue& requeste
     require(state.get()==state_owner.get() && pokemon.get()==pokemon_owner.get(),"Encounter exited while notifying throw; capture cancelled");
     // NotifyPokeballHit dispatches another capture request: never call it here.
     return invoke_auto_throw_capture(capture,overrides?strategy:pokemon_owner,value);
-}
-
-int poll_auto_throw(Root& promise,uint64_t tid,Root& value,int& status) {
-    const auto* api=static_cast<const PgrVgpResultsApi*>(pgrazor_vgp_results_api(1));
-    require(api && api->poll,"Capture promise observer unavailable");
-    PgrVgpResultsResult result{};
-    const int rc=api->poll(promise.get(),PGR_VR_PHASE_CATCH,tid,&result);
-    value.h=result.value_handle;
-    if(rc!=PGR_VR_DONE)return rc;
-    require(value && obj_class_name(value.get())=="CatchPokemonOutProto","Unexpected capture response");
-    status=read_field_val<int32_t>(value.get(),find_field_by_name_checked(obj_klass(value.get()),"Status"));
-    return rc;
 }

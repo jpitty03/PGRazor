@@ -43,6 +43,11 @@ final class GameRoutesController {
     static final long REQUEST_TIMEOUT_MS = 30_000L;
     /** A snapshot older than this is treated as unknown; we never act on stale current state. */
     static final long SNAPSHOT_STALE_MS = 20_000L;
+    /** A Route whose start is farther than this is never picked. Right after a teleport the game still lists the
+     *  previous place's Routes until its nearby request answers; this keeps Start from walking back to them. */
+    static final double MAX_START_M = 3_000;
+    /** While Start finds no near Route, the nearby list is asked for again this often. */
+    static final long REDISCOVER_MS = 15_000L;
     /** Brief endpoint settle wait for Mateo to spawn/be tapped before completing the Route. */
     static final long MATEO_DISCOVER_WAIT_MS = 8_000L;
     /** Upper bound for an active Mateo gift exchange + postcard pin/unpin (180 s encounter + 2x20 s postcard). */
@@ -83,6 +88,7 @@ final class GameRoutesController {
 
     private String rawSnapshot = "";
     private RouteInfo[] routes = new RouteInfo[0];
+    private long discoverAt;
     private CurrentRoute current;
     private boolean hasCurrent;
     private String rewardedId=""; private int rewardedSeq=-1;
@@ -162,7 +168,7 @@ final class GameRoutesController {
     /** Dialog visibility toggle; enabling queues one discovery so native starts streaming nearby routes. */
     void setPlanning(boolean value) {
         synchronized (lock) {
-            if (value && !planning && !running) queue("discover", null, null);
+            if (value && !planning && !running) { queue("discover", null, null); discoverAt = monotonic.getAsLong(); }
             planning = value;
         }
     }
@@ -274,6 +280,11 @@ final class GameRoutesController {
             pending.clear(); completions = 0; visited.clear(); running = true; selectedId = null; selectedPoints = null;
             status = "Selecting a route…";
             selectNext();
+            // Just after a teleport the list may still be the previous place's: ask the game again.
+            long now = monotonic.getAsLong();
+            if (!running && planning && status.startsWith("No Route within") && now - discoverAt >= REDISCOVER_MS) {
+                queue("discover", null, null); discoverAt = now;
+            }
         }
     }
 
@@ -304,23 +315,27 @@ final class GameRoutesController {
     private void selectNext() {
         if (completions >= maxCompletions) { finish("Done: " + completions + " route(s) completed."); return; }
         long now = wallClock.getAsLong();
-        RouteInfo best = null; boolean bestReversed = false; double bestDistance = Double.MAX_VALUE;
+        RouteInfo best = null; boolean bestReversed = false, tooFar = false; double bestDistance = Double.MAX_VALUE, bestWalk = 0, nearest = Double.MAX_VALUE;
         for (RouteInfo r : routes) {
             if (visited.contains(r.id)) continue;
             if (r.cooldownFinishMs > now) continue; // still cooling down
             double routeLength=Math.max(0,r.distanceMeters);
-            double forward = distance(r.points[0])+routeLength;
-            if (forward < bestDistance) { best = r; bestReversed = false; bestDistance = forward; }
+            double walk = distance(r.points[0]);
+            nearest = Math.min(nearest, walk);
+            if (walk > MAX_START_M) tooFar = true;
+            else if (walk + routeLength < bestDistance) { best = r; bestReversed = false; bestDistance = walk + routeLength; bestWalk = walk; }
             if (r.reversible) {
-                double reverse = distance(r.points[r.points.length - 1])+routeLength;
-                if (reverse < bestDistance) { best = r; bestReversed = true; bestDistance = reverse; }
+                walk = distance(r.points[r.points.length - 1]);
+                nearest = Math.min(nearest, walk);
+                if (walk > MAX_START_M) tooFar = true;
+                else if (walk + routeLength < bestDistance) { best = r; bestReversed = true; bestDistance = walk + routeLength; bestWalk = walk; }
             }
         }
-        if (best == null) { finish("No eligible routes available."); return; }
+        if (best == null) { finish(tooFar ? String.format(java.util.Locale.US, "No Route within %d km (nearest %.0f km).", Math.round(MAX_START_M / 1000), nearest / 1000) : "No eligible routes available."); return; }
         resetMateoState();
         selectedId = best.id; selectedReversed = bestReversed;
         selectedPoints = bestReversed ? reversed(best.points) : copy(best.points);
-        status = "Walking to the start of " + label(best) + "…";
+        status = String.format(java.util.Locale.US, "Walking %.1f km to the start of %s…", bestWalk / 1000, label(best));
         if (!issueWalk(new double[][]{selectedPoints[0]})) { halt("Could not walk to the route start."); return; }
         phase = Phase.WALK_TO_START;
     }

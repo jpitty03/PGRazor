@@ -5,6 +5,7 @@
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
+#include "transfer_policy.h"
 
 #include <android/log.h>
 #include <dlfcn.h>
@@ -221,6 +222,24 @@ extern "C" int pgr_pvp_keep(void *pokemon, int attack, int defense, int stamina,
   static const char *const tags[] = {"GL", "UL", "ML"};
   if (text && capacity)
     std::snprintf(text, capacity, "PvP %s #%d %s", tags[why.league], why.rank, pgr_pvp::species_name(why.species));
+  return 1;
+}
+
+extern "C" int pgr_level_keep(void *pokemon, uint32_t keep_iv, int species, uint64_t owner,
+                              char *text, uint32_t capacity) {
+  write(text, capacity, "");
+  const int keep_level = pgr_transfer_keep_level(keep_iv);
+  if (keep_level <= 0) return 0;
+  std::unique_lock<std::mutex> lock(g_mutex, std::try_to_lock);
+  Facts facts{};
+  const Lookup found = lock.owns_lock() ? lookup(pokemon, owner, &facts) : LOOKUP_UNAVAILABLE;
+  const int half = found == LOOKUP_UNAVAILABLE || facts.species != species ? 0 : pgr_pvp::level_half(facts.multiplier);
+  if (half <= 0) {
+    write(text, capacity, "level-check-unavailable");
+    return 2;
+  }
+  if (half < keep_level * 2) return 0;
+  if (text && capacity) std::snprintf(text, capacity, half % 2 ? "level %d.5" : "level %d", half / 2);
   return 1;
 }
 

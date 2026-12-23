@@ -15,9 +15,9 @@ public final class HotspotsDialog {
     public interface Action { boolean apply(double latitude,double longitude); }
 
     public static AlertDialog show(Activity activity,Selection selection) {
-        Context ui=MapTheme.wrap(activity);
+        Context ui=Theme.wrap(activity);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
-        int pad=MapTheme.dp(ui,12);root.setPadding(pad,pad,pad,pad);
+        int pad=Theme.dp(ui,12);root.setPadding(pad,pad,pad,pad);
         TextView note=new TextView(ui);note.setText("Choose a hotspot. Each shows its local date and time.");note.setTextSize(12);root.addView(note);
         ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -39,18 +39,18 @@ public final class HotspotsDialog {
         };
         tick[0].run();
         DialogLifecycle.bind(activity,dialog,()->root.removeCallbacks(tick[0]));
-        dialog.setOnShowListener(d->{MapTheme.fullScreen(dialog);MapTheme.style(root);MapTheme.styleButtons(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
+        dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(root);Theme.chrome(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
         dialog.show();return dialog;
     }
 
     public static void showQuick(Activity activity,Action teleport,Action walk) {
         show(activity,spot->{
-            AlertDialog actions=new AlertDialog.Builder(MapTheme.wrap(activity)).setTitle(spot.name)
+            AlertDialog actions=new AlertDialog.Builder(Theme.wrap(activity)).setTitle(spot.name)
                 .setMessage(spot.city+", "+spot.country+String.format(Locale.US,"\n%.6f, %.6f",spot.latitude,spot.longitude))
                 .setNegativeButton("Cancel",null).setNeutralButton("Walk",null).setPositiveButton("Teleport",null).create();
             DialogLifecycle.bind(activity,actions,null);
             actions.setOnShowListener(d->{
-                MapTheme.styleButtons(actions);
+                Theme.chrome(actions);
                 actions.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v->{if(walk.apply(spot.latitude,spot.longitude))actions.dismiss();});
                 actions.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
                     actions.dismiss();TeleportDialog.confirm(activity,spot.latitude,spot.longitude,teleport::apply);

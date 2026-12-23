@@ -18,19 +18,21 @@ import java.nio.charset.StandardCharsets;
 import org.json.JSONObject;
 
 /**
- * Shundo Sniper access: the sniper is for members of the PGRazor Discord server.
+ * Shiny Sniper access: the sniper is for members of the PGRazor Discord server.
  *
  * <p>The app holds no Discord secret. It asks the PGRazor Live server for a sign-in link, opens it in the
  * browser (Discord's own page), and polls with a secret only this install knows until the server has
  * checked the Discord membership and hands back a feed token. The token is kept in app-private preferences
- * (never in a settings backup), is sent only to the PGRazor Live server, and reads the sniper feed. The
- * server never links it to Live map sharing.
+ * (never in a settings backup), is sent only to the PGRazor Live server, and reads the sniper feed. Signing in
+ * means agreeing to be shown under your Discord name on the Live map: {@link LiveShare} sends the token with its
+ * Live identity, and the server shows that trainer as the Discord name. The same sign-in opens the friend code
+ * pool ({@link FriendPool}).
  */
 final class SniperAccess {
     private SniperAccess() {}
     static final String SERVER = "https://live.faustusfoundry.com";
     static final String INVITE = "https://discord.gg/9QqfkDSQX3";
-    static final String NEEDS_SIGN_IN = "Sign in with Discord first. Shundo Sniper is for PGRazor Discord members.";
+    static final String NEEDS_SIGN_IN = "Sign in with Discord first. Shiny Sniper is for PGRazor Discord members.";
     private static final String PREFS = "pgrazor-sniper-access-v1", KEY = "token";
     private static final String USER_AGENT = "PGRazor-ShundoSniper";
     private static final int MAX_BYTES = 8 * 1024 * 1024;
@@ -62,13 +64,15 @@ final class SniperAccess {
     }
 
     static boolean signedIn(Context context) { return context != null && !token(context).isEmpty(); }
+    /** The feed token ("" when signed out), for LiveShare's Discord name link. */
+    static String feedToken(Context context) { return context == null ? "" : token(context); }
     static boolean linking() { return linking; }
 
     /** One line for the sniper dialog. */
     static String status(Context context) {
         if (linking) return note.isEmpty() ? "Discord: waiting for sign-in in your browser…" : note;
         if (signedIn(context)) return "Discord: signed in as a PGRazor Discord member";
-        return note.isEmpty() ? "Discord: not signed in. Shundo Sniper is for PGRazor Discord members." : note;
+        return note.isEmpty() ? "Discord: not signed in. Shiny Sniper is for PGRazor Discord members." : note;
     }
 
     /** Opens Discord's sign-in in the browser and waits for the server to confirm the membership. */
@@ -97,9 +101,11 @@ final class SniperAccess {
                     String status = answer.optString("status");
                     if ("pending".equals(status)) continue;
                     if ("ok".equals(status) && answer.optString("token").length() >= 16) {
+                        if (run != linkRun) return;
                         store(app, answer.getString("token")); note = "";
+                        LiveShare.requestReport();
                         Control.event("shundo-sniper", "discord sign-in ok");
-                        toast(app, "Signed in. Shundo Sniper is unlocked.");
+                        toast(app, "Signed in to Discord.");
                     } else {
                         boolean outsider = "not-member".equals(answer.optString("reason"));
                         note = outsider ? "Discord: join the PGRazor Discord server, then sign in again" : "Discord: sign-in was not completed";
@@ -139,7 +145,28 @@ final class SniperAccess {
         if (t.isEmpty()) throw new Denied(false);
         try { return request(SERVER + "/v1/sniper/feed", "GET", null, t); }
         catch (Status s) {
-            if (s.code == 401 || s.code == 403) {
+            if ((s.code == 401 || s.code == 403) && t.equals(token(context))) {
+                store(context, "");
+                note = s.code == 403 ? "Discord: you are no longer in the PGRazor Discord server" : "Discord: sign in again";
+                throw new Denied(s.code == 403);
+            }
+            throw s;
+        }
+    }
+
+    /** Recent wild encounters Live map sharers reported (POST /v1/sniper/encounters), for the Shiny Sniper. Off the main thread. */
+    static String readEncounters(Context context, String body) throws IOException { return call(context, "/v1/sniper/encounters", body); }
+
+    /**
+     * A POST to the PGRazor Live server with this device's token (the friend code pool, {@link FriendPool}).
+     * Off the main thread. A refused token is forgotten and reported as {@link Denied}, as for the feed.
+     */
+    static String call(Context context, String path, String body) throws IOException {
+        String t = context == null ? "" : token(context);
+        if (t.isEmpty()) throw new Denied(false);
+        try { return request(SERVER + path, "POST", body, t); }
+        catch (Status s) {
+            if ((s.code == 401 || s.code == 403) && t.equals(token(context))) {
                 store(context, "");
                 note = s.code == 403 ? "Discord: you are no longer in the PGRazor Discord server" : "Discord: sign in again";
                 throw new Denied(s.code == 403);
@@ -150,9 +177,29 @@ final class SniperAccess {
 
     private static void toast(Context app, String text) { main.post(() -> Toast.makeText(app, text, Toast.LENGTH_SHORT).show()); }
 
-    private static final class Status extends IOException {
+    static final class Status extends IOException {
         final int code;
-        Status(int code) { super("HTTP " + code); this.code = code; }
+        final boolean shareFirst;
+        final long retryMs;
+        Status(int code, boolean shareFirst, long retryMs) {
+            super("HTTP " + code);
+            this.code = code;
+            this.shareFirst = shareFirst;
+            this.retryMs = retryMs;
+        }
+    }
+
+    // Friends has its own 409 share-first. Never apply Sniper policy to that route.
+    private static boolean shareFirst(HttpURLConnection http, String url, int code) {
+        if (code != 409 || !url.startsWith(SERVER) || !SniperSharing.sniperRoute(url.substring(SERVER.length()))) return false;
+        try (InputStream stream = http.getErrorStream()) {
+            if (stream == null) return false;
+            byte[] buf = new byte[1025];
+            int n, used = 0;
+            while (used < buf.length && (n = stream.read(buf, used, buf.length - used)) > 0) used += n;
+            return used < buf.length && "share-first".equals(new JSONObject(
+                    new String(buf, 0, used, StandardCharsets.UTF_8)).optString("detail"));
+        } catch (Exception ignored) { return false; }
     }
 
     private static String request(String url, String method, String body, String bearer) throws IOException {
@@ -170,7 +217,8 @@ final class SniperAccess {
                 try (OutputStream out = http.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }
             int code = http.getResponseCode();
-            if (code != 200) throw new Status(code);
+            if (code != 200) throw new Status(code, shareFirst(http, url, code),
+                    SniperSharing.retryAfter(http.getHeaderField("Retry-After")));
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = http.getInputStream()) {
                 byte[] buffer = new byte[16384]; int n;

@@ -80,7 +80,7 @@ final class RootModuleState {
 
     static final long TILE_CACHE_MAX_AGE_MS = 24L * 60L * 60L * 1000L;
 
-    /** Quick Settings tile state: 0 = unavailable, 1 = inactive (Off), 2 = active (On). */
+    /** Quick Settings tile state: 0 = unavailable, 1 = inactive (Off or tap-to-retry), 2 = active (On). */
     static int tileState(boolean canToggle, boolean injectionOff) {
         return !canToggle ? 0 : (injectionOff ? 1 : 2);
     }
@@ -95,6 +95,10 @@ final class RootModuleState {
     static boolean tileCacheValid(boolean hasCache, int savedBoot, int currentBoot, long savedAtMs, long nowMs) {
         if (!hasCache || savedBoot <= 0 || currentBoot != savedBoot) return false;
         return savedAtMs > 0 && nowMs >= savedAtMs && (nowMs - savedAtMs) <= TILE_CACHE_MAX_AGE_MS;
+    }
+
+    boolean isActive() {
+        return installed && !disabled && !removalPending && !injectionOff && !rebootNeeded;
     }
 
     private static String label(boolean rooted, boolean installed, String version, boolean toggleSupported,

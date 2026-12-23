@@ -42,7 +42,7 @@ Paths below are relative to `pgrazor/`.
 | GPS | `GameLocationDelivery.java`, `GameLocationPermissions.java`, `NativeLocationGetters.java` and `art/`: compiled location delivery and ART getter hooks |
 | Native contracts and coordination | `native/`: metadata validation, hook ownership, rooted managed state, catch/spin coordination, animation and presentation |
 | Native feature state | Native hosts: Routes60, shared61, quickball62, encounter63, camera64, inventory65, combat66, spin67, account68, interaction69, manager70 and spawn71; catch-wait58 |
-| Packaging | `build.py`, `native_build.py`, `art_build.py`, `dex_bridges.py`, `nonroot.py`, `release_apk.py`: compiled controls, native/ART libraries, DEX rewriting and signed APK |
+| Packaging | `build.py`, `native_build.py`, `art_build.py`, `dex_bridges.py`, `nonroot.py`, `release_apk.py`: compiled controls, native/ART libraries, DEX rewriting (14 exact Java methods, including the game's web sign-in `WebAuthRunner.startFlow` for imported PTC logins) and signed APK |
 
 `diagnostics/` and the remaining script composer serve explicitly selected research builds. Retired production JavaScript factories and transitional adapters do not define production ownership.
 
@@ -76,7 +76,9 @@ Route tracking also queries Unity's OS location-service availability. While a fr
 
 Settings setters capture a snapshot under `Control`'s state lock and submit it to `SettingsWriter`. A single drain serializes and writes snapshots off the caller thread, coalescing queued changes. The sink captures its `AtomicFile` and never takes the state lock. Export/import flush pending writes before accessing that file; a failed flush aborts a reload. Backgrounding allows a bounded one-second flush. Abrupt process death can still lose an unflushed latest change; ordinary toggle writes no longer block the UI on disk I/O.
 
-`SettingsPanel` owns settings widgets, named section construction/refresh methods, theme/inset handling, and item-dialog polling. A small host interface delegates overlay and navigation actions back to `Pad`. `Pad` owns attachment, the joystick, launcher and gameplay overlays, and closes the settings owner on detach. `SettingsUi` keeps the shared palette and styling in one place.
+`SettingsPanel` owns settings widgets, named section construction/refresh methods, theme/inset handling, and item-dialog polling. A small host interface delegates overlay and navigation actions back to `Pad`. `Pad` owns attachment, the joystick, launcher and gameplay overlays, and closes the settings owner on detach. `Control` remembers "Hide overlay" for the session. `OverlayLayerState` combines that choice with the current mini-window state. `SettingsUi` keeps the shared palette and styling in one place.
+
+On pause, `Control` saves the open quick menu, settings page and World map as plain data before closing the panel. The same activity can restore that screen once on resume. The new panel owns all callbacks. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
 
 The map view owns projection, gestures, routes and selection. `MapTileSource` owns the bounded worker, viewport generation, retries and UI delivery; `MapTileCache` owns memory/disk bounds and tile validation. `MapPoiLayer` receives projection and snapshot interfaces and owns markers, hit testing and detail-dialog refresh. Closing the map closes both sources and suppresses stale callbacks. Tile cache code has no `Control` dependency.
 
@@ -91,7 +93,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
 | Feed parsing/filtering and settings backup rules | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
-| Owned-Pokemon export rows, JSON fields and PvPoke CSV | `test/test_pokemon_dump_java.py` |
+| Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |

@@ -33,10 +33,10 @@ public final class NativeRuntimeTransport {
     private static final int[] HEALTH_FIELDS={0,3,23,25,29,36,37,38,16};
 
     // Wire constants, compiled identically in runtime_transport.h.
-    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, FRAME_VERSION = 28, FLAG_INERT = 1;
+    private static final int MAGIC_SNAPSHOT = 0x53524750, MAGIC_EVENTS = 0x45524750, FRAME_VERSION = 31, FLAG_INERT = 1;
     private static final int OFF_MAGIC = 0, OFF_VERSION = 4, OFF_FRAME_SIZE = 8, OFF_FLAGS = 12, OFF_SEQ = 16,
         OFF_WALL = 24, OFF_BOOLS = 32, OFF_INTS = 80, OFF_DOUBLES = 120, OFF_PULSES = 136, OFF_STRINGS = 160;
-    private static final int EVENT_HEADER = 32, ACTION_COUNT = 60;
+    private static final int EVENT_HEADER = 32, ACTION_COUNT = 61;
 
     // Legacy translated.js reader order, split by compiled type group. Indices here equal the native field ids.
     private static final String[] BOOL_READERS = {
@@ -47,7 +47,7 @@ public final class NativeRuntimeTransport {
         "ivDisplayAllowed", "ivOwnedEnabled", "mapPoiAllowed", "mapTapAllowed", "quickBallAllowed",
         "quickSpinAllowed", "quickSummaryAllowed", "rocketAllowed", "spawnAllowed", "spawnBooster",
         "throwAllowed", "throwAlwaysHit", "throwAlwaysHitReady", "throwAr", "throwArReady", "throwCurve",
-        "transferKeepAll", "vgpAllowed", "vgpEnabled", "vgpMapVisible", "eventBoxesAllowed", "gymRepeatEnabled"
+        "transferKeepAll", "vgpAllowed", "vgpEnabled", "vgpMapVisible", "eventBoxesAllowed", "gymRepeatEnabled", "raidPremiumCatch"
     };
     private static final String[] INT_READERS = {
         "battleOptions", "buddyBerry", "giftOptions", "itemCatalogMode", "mapTapEpoch", "mapTapMode",
@@ -83,7 +83,8 @@ public final class NativeRuntimeTransport {
         "setThrowAlwaysHitReady:boolean:void", "setThrowReady:boolean:void", "setVgpReady:boolean,String:void",
         "setVgpStatus:String:void", "setVgpTarget:boolean,double,double,boolean:void", "transferResult:String:void",
         "updateCameraHeadingAt:double,int,boolean,long:void", "vgpResult:String,boolean:void",
-        "setShinyTarget:boolean,double,double:void"
+        "setShinyTarget:boolean,double,double:void",
+        "applyMapScreenTap:double,double,int,long,int:void"
     };
 
     /** The native exchange seam. Production wraps the RegisterNatives method; tests inject a pure-Java fake. */
@@ -98,7 +99,7 @@ public final class NativeRuntimeTransport {
     private final Exchange exchange;
     private final Method[] boolReaders, intReaders, doubleReaders, stringReaders, pulseReaders, actions;
     private final Class<?>[][] actionParams;
-    private final Method snapshotReader, smartCatchReader, gymAutomationReader, buddyEmotionReader, buddyEmotionHistoryReader, batchEvolutionReader, automationReader, researchReader, storageIvReader, catchChanceReader, pvpKeepReader, cutsceneSkipReader, healReader, shundoReader, shinyScanReader, batteryReader, smartBattleReader, evolveTransferReader, routeGiftReader, transferKeepIvReader, autoBoostReader, eggPreviewReader, nearbyReader, pokemonDumpReader, concealUsernameReader, eventAction;
+    private final Method snapshotReader, smartCatchReader, gymAutomationReader, buddyEmotionReader, buddyEmotionHistoryReader, batchEvolutionReader, automationReader, researchReader, storageIvReader, catchChanceReader, pvpKeepReader, cutsceneSkipReader, healReader, shundoReader, shinyScanReader, batteryReader, smartBattleReader, evolveTransferReader, routeGiftReader, transferKeepIvReader, autoBoostReader, eggPreviewReader, nearbyReader, pokemonDumpReader, concealUsernameReader, eventAction, bulkTransferReader;
     private final long[] pulseCounts = new long[PULSE_READERS.length];
     private ByteBuffer snapshotBuffer, eventBuffer;
     // The settings strings are sent 20 times a second but rarely change: each slot keeps its last text and
@@ -158,6 +159,7 @@ public final class NativeRuntimeTransport {
         nearbyReader = reader("nearbyConfig", String.class);
         pokemonDumpReader = reader("pokemonDumpConfig", String.class);
         concealUsernameReader = reader("concealUsernameConfig", String.class);
+        bulkTransferReader = reader("bulkTransferConfig", String.class);
         actions = new Method[ACTIONS.length];
         actionParams = new Class<?>[ACTIONS.length][];
         if (ACTIONS.length != ACTION_COUNT) throw invalid();
@@ -394,6 +396,7 @@ public final class NativeRuntimeTransport {
         putString(buffer, readSnapshot(nearbyReader)); // slot 28
         putString(buffer, readSnapshot(pokemonDumpReader)); // slot 29
         putString(buffer, readSnapshot(concealUsernameReader)); // slot 30
+        putString(buffer, readSnapshot(bulkTransferReader)); // slot 31
         int frameSize = buffer.position();
         buffer.putInt(OFF_MAGIC, MAGIC_SNAPSHOT);
         buffer.putInt(OFF_VERSION, FRAME_VERSION);
@@ -518,9 +521,9 @@ public final class NativeRuntimeTransport {
         throw invalid();
     }
     private static void domain(int opcode, Object[] args) throws Exception {
-        if (opcode == 10 /*applyMapTap*/ && (Math.abs((Double) args[0]) > 90 || Math.abs((Double) args[1]) > 180 ||
-            (Integer) args[2] < 0 || (Integer) args[2] > 3 || (Double) args[4] < 0)) throw invalid();
-        if (opcode == 57 /*updateCameraHeadingAt*/ && (Long) args[3] < 0) throw invalid();
+        if ((opcode == 10 || opcode == 60) && (Math.abs((Double) args[0]) > 90 || Math.abs((Double) args[1]) > 180)) throw invalid();
+        if (opcode == 10 && ((Integer) args[2] < 0 || (Integer) args[2] > 3 || (Double) args[4] < 0)) throw invalid();
+        if ((opcode == 57 || opcode == 60) && (Long) args[3] < 0) throw invalid();
     }
 
     // --- production native seam ----------------------------------------------------

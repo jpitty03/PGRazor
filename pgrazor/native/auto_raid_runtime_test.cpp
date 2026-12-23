@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "auto_raid.cpp"
+uint64_t pgr_incense_throw_id(uint64_t){return 0;}
+void pgr_incense_throw_finished(uint64_t,uint64_t){}
 
 namespace {
 
@@ -50,6 +52,7 @@ bool t_has_coords = true;
 double t_lat = 37.7749;
 double t_lon = -122.4194;
 std::vector<std::string> t_events;
+std::vector<std::string> t_raid_lobby;  // "raid-lobby" events for the live map
 
 int fake_transport_sample(PgrRuntimeTransportSample* out) {
     *out = {};
@@ -89,6 +92,7 @@ int fake_transport_emit(uint32_t op,
                         const PgrRuntimeTransportString* strs,
                         uint32_t str_cnt) {
     assert(op == 19 && scalar_cnt == 0 && str_cnt == 2);
+    if (std::string(strs[0].ptr, strs[0].len) == "raid-lobby") { t_raid_lobby.emplace_back(strs[1].ptr, strs[1].len); return 0; }
     assert( std::string(strs[0].ptr, strs[0].len) == "auto-raid" );
     t_events.emplace_back(strs[1].ptr, strs[1].len);
     return 0;
@@ -276,6 +280,11 @@ bool fake_poll_resolve_state(Root& out_resolve_ui, int& out_battle_status, bool&
     if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_VICTORY && world.resolve_advance) {
         world.resolve_open = false;
         world.encounter_open = true;
+    }
+    // The game's adapter closes a lost raid's results as it reads them, so they are there only once.
+    if (world.resolve_status == pgr_auto_raid::BATTLE_STATUS_DEFEAT ||
+        world.resolve_status == pgr_auto_raid::BATTLE_STATUS_TIMED_OUT) {
+        world.resolve_open = false;
     }
     return true;
 }
@@ -481,8 +490,8 @@ int main() {
     auto near_raid = make_active_raid("gym-near", 444, 37.7790, -122.4194, pgr_auto_raid::RAID_LEVEL_5, 150);
     world.gyms = {egg_raid, expired_raid, far_raid, near_raid};
 
-    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=12000
-    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|12000";
+    // Command: token 200, tierMask 4 (5-star), maxRaids 3, minPlayers 2, wait 45s, free=1, premium=1, stopOnShiny=1, boss 150, cooldownMs=20000 (over the 15 s join grace)
+    t_command = "R1|200|1|4|3|2|45|0|1|1|1|150|20000";
 
     // Tick 1: starts session, scans gyms, selects "gym-near", emits travel event with travel=1
     assert(pgr_auto_raid_tick(tid, &metadata));
@@ -496,7 +505,7 @@ int main() {
     pgr_auto_raid_stop(tid + 1);
     assert(session.active && session.stage == RaidStage::Travel);
 
-    // Arrive at gym coordinates, but cooldownMs is still 12000 -> must wait in Travel and emit cooldown phase!
+    // Arrive at gym coordinates, but cooldownMs is still 20000 -> must wait in Travel and emit cooldown phase!
     t_lat = near_raid.latitude;
     t_lon = near_raid.longitude;
     test_clock_override_ms += 1000;
@@ -547,6 +556,14 @@ int main() {
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(world.modal_confirms == 1 && session.stage == RaidStage::Lobby);
 
+    // The lobby's player count goes out with the raid's gym and times for the live map.
+    t_raid_lobby.clear();
+    assert(emit_raid_lobby(3));
+    assert(t_raid_lobby.size() == 1 && t_raid_lobby[0].rfind("{\"fort\":\"" + session.target.fort_id + "\"", 0) == 0);
+    assert(t_raid_lobby[0].find("\"players\":3}") != std::string::npos && t_raid_lobby[0].find("\"end\":") != std::string::npos);
+    assert(!emit_raid_lobby(0));
+    assert(t_raid_lobby.size() == 1);
+
     // Map itemAccessReady (bool 16) drops to false during lobby/battle/rewards/catch -> must NOT abort!
     t_item_access = false;
     world.lobby_players = 3; // >= min_players (2)
@@ -590,6 +607,7 @@ int main() {
     assert(!pgr_auto_raid_tick(tid,&metadata)); // map ready -> DoneShinyCaught
     assert(!session.active && tracker.finished_token == 200);
     assert(t_events.back().find("\"phase\":\"done\"") != std::string::npos);
+    assert(t_events.back().find("\"outcome\":\"caught\"") != std::string::npos);
     assert(t_events.back().find("\"completed\":1") != std::string::npos);
     assert(test_roots.empty() && root_allocations == root_frees);
 
@@ -642,7 +660,10 @@ int main() {
     test_clock_override_ms += 100;
     assert(pgr_auto_raid_tick(tid, &metadata));
     assert(session.stage == RaidStage::ConfirmModalPass && world.join_presses == 1);
-    pgr_auto_raid_stop(tid);
+    test_clock_override_ms += kPassConfirmTimeoutMs;
+    assert(!pgr_auto_raid_tick(tid, &metadata));
+    assert(t_events.back().find("\"outcome\":\"unresolved\"") != std::string::npos);
+    assert(world.join_presses == 1 && world.modal_confirms == 0);
     assert(!session.active && test_roots.empty());
 
     // With no award, it still stops once the wait is over, without pressing join.
@@ -663,6 +684,7 @@ int main() {
     assert(!pgr_auto_raid_tick(tid, &metadata));
     assert(world.join_presses == 0 && world.exit_calls == 1);
     assert(t_events.back().find("Out of allowed raid passes") != std::string::npos);
+    assert(t_events.back().find("\"outcome\":\"none\"") != std::string::npos);
     assert(test_roots.empty());
 
     // ------------------------------------------------------------------------
@@ -689,10 +711,18 @@ int main() {
     test_clock_override_ms += 600;
     assert(pgr_auto_raid_tick(tid, &metadata)); // ConfirmModalPass -> Lobby
 
-    // In lobby with only 2/4 players; countdown drops to 4000ms (<= 5000ms safety floor) -> must LeaveLobby!
+    // Waiting in the lobby with 2/4 players and time left: stays, and reports the lobby size for the live map.
     world.lobby_players = 2;
     world.lobby_battle_started = false;
     world.lobby_has_countdown = true;
+    world.lobby_countdown_ms = 60000;
+    t_raid_lobby.clear();
+    test_clock_override_ms += 1000;
+    assert(pgr_auto_raid_tick(tid, &metadata));
+    assert(session.stage == RaidStage::Lobby && world.lobby_leaves == 0);
+    assert(t_raid_lobby.size() == 1 && t_raid_lobby[0].find("\"players\":2}") != std::string::npos);
+
+    // In lobby with only 2/4 players; countdown drops to 4000ms (<= 5000ms safety floor) -> must LeaveLobby!
     world.lobby_countdown_ms = 4000;
     test_clock_override_ms += 1000;
     assert(pgr_auto_raid_tick(tid, &metadata));
@@ -764,7 +794,8 @@ int main() {
         assert(session.stage == RaidStage::Battle);
 
         world.resolve_open = true;
-        world.resolve_status = pgr_auto_raid::BATTLE_STATUS_DEFEAT;
+        world.resolve_status = loss_num == 1 ? pgr_auto_raid::BATTLE_STATUS_TIMED_OUT
+                                             : pgr_auto_raid::BATTLE_STATUS_DEFEAT;
         test_clock_override_ms += 600;
         const bool cont = pgr_auto_raid_tick(tid, &metadata); // Battle -> Resolve -> Defeat
         if (loss_num == 1) {
@@ -773,6 +804,7 @@ int main() {
             assert(!cont && !session.active && tracker.finished_token == 400);
             assert(t_events.back().find("\"phase\":\"error\"") != std::string::npos);
             assert(t_events.back().find("2 consecutive raid losses") != std::string::npos);
+            assert(t_events.back().find("\"outcome\":\"lost\"") != std::string::npos);
         }
         world.resolve_open = false;
         world.lobby_open = false;
@@ -900,11 +932,34 @@ int main() {
         reset_fixture();g_test_adapter=&g_fake_adapter;
         t_command="R2|1000|1|0|3|1|45|0|1|0|0||0|"+std::to_string(mode);
         assert(pgr_auto_raid_tick(tid,&metadata));
-        session.stage=RaidStage::Encounter;session.last_step_ms=0;
+        transition_stage(RaidStage::Encounter,test_clock_override_ms);
         world.encounter_open=true;
     };
     auto tick=[&](){return pgr_auto_raid_tick(tid,&metadata);};
     auto later=[&](){test_clock_override_ms+=kThrowCadenceMs;return tick();};
+    // Transient control loss after a breakout. Recover once without duplicating the throw.
+    start_berry_encounter(0);
+    assert(tick() && world.throws_submitted==1);
+    world.catch_status=2;assert(tick());
+    world.encounter_open=false;
+    assert(later() && session.encounter_missing_ms && world.throws_submitted==1);
+    test_clock_override_ms+=7500;
+    world.encounter_open=true;
+    assert(tick() && !session.encounter_missing_ms && world.throws_submitted==2);
+    world.catch_status=3;assert(tick() && session.stage==RaidStage::CatchSummary);
+    assert(t_events.back().find("\"outcome\":\"fled\"")!=std::string::npos);
+    pgr_auto_raid_stop(tid);
+    start_berry_encounter(706);world.encounter_open=false;
+    assert(tick() && world.berries.empty());
+    test_clock_override_ms+=kEncounterRecoveryMs;
+    assert(!tick() && world.throws_submitted==0 && world.berries.empty() && world.summary_closed==0);
+    assert(t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos && test_roots.empty());
+    start_berry_encounter(0);
+    transition_stage(RaidStage::Resolve,test_clock_override_ms);
+    test_clock_override_ms+=kResolveTimeoutMs;
+    assert(!tick() && t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos);
+    start_berry_encounter(0);t_fresh=false;
+    assert(!tick() && t_events.back().find("\"outcome\":\"unresolved\"")!=std::string::npos);
     // Golden is sent once, confirmed before the first excellent/curve/non-missed throw.
     start_berry_encounter(706);world.berry_rc=PGR_VR_PENDING;
     assert(tick() && world.berries==std::vector<int>{706} && world.throws_submitted==0);
@@ -988,6 +1043,22 @@ int main() {
     test_clock_override_ms+=kApproachTimeoutMs;
     assert(!tick() && !session.active && world.map_ready_calls==2);
     assert(t_events.back().find("map readiness")!=std::string::npos && test_roots.empty());
+    // Raids that end before the cooldown does are waited out where the player is, not walked to.
+    reset_fixture();g_test_adapter=&g_fake_adapter;
+    {
+        auto near=make_active_raid("gym-a",1,37.7790,-122.4194,pgr_auto_raid::RAID_LEVEL_5,150);
+        auto far=make_active_raid("gym-b",2,37.7850,-122.4294,pgr_auto_raid::RAID_LEVEL_5,150);
+        world.gyms={near,far};
+        const int64_t left=std::max(near.end_ms,far.end_ms)-world.game_time_ms;
+        const std::string base="R1|1103|1|0|3|1|45|1|1|0|0||";
+        t_command=base+std::to_string(left+60000);
+        for(int i=0;i<4;++i){assert(tick() && session.stage==RaidStage::Scan);test_clock_override_ms+=kDiscoveryScanMs;}
+        for(const auto& e:t_events)assert(e.find("\"phase\":\"travel\"")==std::string::npos);
+        assert(t_events.back().find("raids here end sooner")!=std::string::npos);
+        t_command=base+"1000";
+        assert(tick() && session.stage==RaidStage::Travel && session.target.fort_id=="gym-a");
+    }
+    pgr_auto_raid_stop(tid);
     // Battle, Resolve and negative dialogue checks throttle scene probes between action intervals.
     reset_fixture();g_test_adapter=&g_fake_adapter;
     t_command="R1|1102|1|0|3|1|45|0|1|0|0||0";
