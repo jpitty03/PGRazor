@@ -61,7 +61,7 @@ public final class QuickMenu {
     private final List<Boolean> rowEnabled = new ArrayList<>();
     private static final int CARD_WIDTH = 208;
     private static final int ICON_CARD_WIDTH = 72;
-    private static final int CARD_MAX_HEIGHT = 540;
+    private static final int CARD_MAX_HEIGHT = 600;
     private final View.OnLayoutChangeListener parentLayoutListener=(v,l,t,r,b,ol,ot,or,ob)->{
         if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();
     };
@@ -69,7 +69,7 @@ public final class QuickMenu {
     public QuickMenu(Activity activity, ViewGroup parent, View anchor, Listener listener) {
         this.activity = activity; this.parent=parent; this.anchor = anchor; this.listener = listener;
         root = new FrameLayout(activity);
-        root.setClipToOutline(true);root.setElevation(dp(12));
+        root.setClipToOutline(true);
 
         card = new LinearLayout(activity); card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(0, dp(6), 0, dp(6));
@@ -250,6 +250,7 @@ public final class QuickMenu {
         updateVisibility();
         updateWalk();
         updateControls();
+        viewport.scrollTo(0,0);
         position();
         if(!popup.isShowing())popup.show();
         position();
@@ -310,6 +311,16 @@ public final class QuickMenu {
         int wantedHeight=Math.min(desiredHeight,card.getMeasuredHeight());
         int maxHeight=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale)));
         int height=fullRowHeight(maxHeight);
+        if(chosen==0){
+            int expandedMax=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,safe.height(),scale)));
+            int expandedHeight=fullRowHeight(expandedMax);
+            // When the launcher takes just enough space to hide another whole row,
+            // use the full safe height and let the open menu cover the launcher.
+            if(expandedHeight-height>=dp(Control.quickMenuIconsOnly()?56:48)){
+                space=new android.graphics.Rect(space.left,safe.top,space.right,safe.bottom);
+                height=expandedHeight;
+            }
+        }
         int viewportHeight=height;
         ViewGroup.LayoutParams vlp=viewport.getLayoutParams();
         if(vlp.width!=width||vlp.height!=viewportHeight){vlp.width=width;vlp.height=viewportHeight;viewport.setLayoutParams(vlp);}
@@ -330,16 +341,19 @@ public final class QuickMenu {
         shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
     private int fullRowHeight(int maxHeight){
-        int used=card.getPaddingTop()+card.getPaddingBottom(),last=0,visible=0;
+        int used=card.getPaddingTop(),visible=0,total=0;
         int divider=card.getDividerDrawable()==null?0:Math.max(0,card.getDividerDrawable().getIntrinsicHeight());
         for(int i=0;i<card.getChildCount();i++){
             View row=card.getChildAt(i);
             if(row.getVisibility()==View.GONE)continue;
+            total++;
             int next=used+row.getMeasuredHeight()+(visible>0?divider:0);
             if(next>maxHeight)break;
-            used=next;last=used;visible++;
+            used=next;visible++;
         }
-        return visible>0?Math.max(1,last):maxHeight;
+        // End at the last complete row. Bottom padding would reveal the divider
+        // belonging to the next row through the scroll viewport.
+        return visible>0?Math.max(1,Math.min(maxHeight,used+(visible==total?card.getPaddingBottom():0))):maxHeight;
     }
     public void destroy() {
         hide();
