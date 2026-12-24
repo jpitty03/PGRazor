@@ -347,13 +347,99 @@ void draw_over_icon(void *cell,void *cp_text){
  }
  if(to>=0&&unbox<int>(call(header,"GetSiblingIndex"))<to){void *a[]={&to};call(header,"SetSiblingIndex",1,a);}
 }
+// The favourite star sits at the top of the Pokemon picture, where the IV line now is, so the line's
+// backing covered it. While the line shows, a visible star's badge group is moved down to just under the line; it goes
+// back when the line is off. The star's place is the same in every cell (one prefab), so the first one
+// seen gives the place to go back to. The cell's field is found by name, since its name is not known
+// from the game's metadata here. A failure leaves the star where the game put it and never stops the IVs.
+struct V3f {float x,y,z;};
+bool favorite_failed=false,favorite_origin_known=false;V3f favorite_origin{};
+void *favorite_class=nullptr,*favorite_field=nullptr;
+void *favorite_transform(void *cell){
+ void *k=klass(cell);
+ if(k!=favorite_class){
+  favorite_class=k;favorite_field=nullptr;std::string seen;
+  for(void *c=k;c&&!favorite_field;c=fn<void*(*)(void*)>(exp("class_get_parent"))(c)){
+   void *iter=nullptr;
+   while(void *f=fn<void*(*)(void*,void**)>(exp("class_get_fields"))(c,&iter)){
+    const char *name=fn<const char*(*)(void*)>(exp("field_get_name"))(f);
+    if(!name||!std::strstr(name,"avorite"))continue;
+    if(fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x10)continue;
+    void *type=fn<void*(*)(void*)>(boot.meta.field_get_type)(f);
+    seen+=std::string(seen.empty()?"":", ")+name+":"+typename_of(type);
+    if(!favorite_field&&fn<int(*)(const void*)>(exp("type_get_type"))(type)==0x12)favorite_field=f;
+   }
+  }
+  status("favorite",seen.empty()?"no favorite field on the cell":seen);
+ }
+ if(!favorite_field)return nullptr;
+ void *v=nullptr;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(cell,favorite_field,&v);
+ if(!v)return nullptr;
+ void *m=optional_method(v,"get_transform",0);return m?invoke(m,v):nullptr;
+}
+// A thin dark rim so the star stands out on a location background; off with the IV line, like the move.
+// Its own failure (the game may not ship the Outline effect) only leaves the star without a rim.
+bool favorite_rim_failed=false;
+void favorite_rim(void *star,bool on){
+ if(favorite_rim_failed)return;
+ try{
+  void *type[]={class_type("UnityEngine.UI","Outline")};
+  void *rim=invoke(get_component,star,type);
+  if(!rim){
+   if(!on)return;
+   rim=call(call(star,"get_gameObject"),"AddComponent",1,type);require(rim,"star rim");
+   float color[4]={0,0,0,0.85f};void *color_args[]={color};call(rim,"set_effectColor",1,color_args);
+   set_vector(rim,"set_effectDistance",1.2f,-1.2f);
+  }
+  void *enabled[]={&on};call(rim,"set_enabled",1,enabled);
+ }catch(const Failure &f){favorite_rim_failed=true;status("warning",std::string("Favorite star rim skipped: ")+f.where);}
+}
+void place_favorite(void *cell,void *panel,bool below){
+ if(favorite_failed)return;
+ try{
+  void *star=favorite_transform(cell);if(!star)return;
+  favorite_rim(star,below&&panel);
+  // The star is laid out by its group (ModifiersAbove/RightSide), which puts it back wherever it is
+  // moved to, so the group is what moves; the cell places the group itself.
+  void *moved=call(star,"get_parent");if(!moved)return;
+  if(!favorite_origin_known){favorite_origin=unbox<V3f>(call(moved,"get_localPosition"));favorite_origin_known=true;}
+  {V3f at=favorite_origin;void *a[]={&at};call(moved,"set_localPosition",1,a);}
+  if(!below||!panel)return;
+  if(!unbox<bool>(call(call(star,"get_gameObject"),"get_activeInHierarchy")))return;  // not a favourite
+  void *strip=call(panel,"get_transform");
+  if(!optional_method(star,"get_rect",0)||!optional_method(strip,"get_rect",0))return;
+  // The strip was sized just now; its place in the header is final only after the header lays out.
+  static void *rebuild=nullptr;
+  if(!rebuild)rebuild=overload("UnityEngine.UI","LayoutRebuilder","ForceRebuildLayoutImmediate","UnityEngine.RectTransform");
+  if(void *header=call(strip,"get_parent")){void *a[]={header};invoke(rebuild,nullptr,a);}
+  struct R{float x,y,w,h;};
+  const R pr=unbox<R>(call(strip,"get_rect")),sr=unbox<R>(call(star,"get_rect"));
+  V3f strip_bottom{0,pr.y,0},star_top{0,sr.y+sr.h,0};void *pa[]={&strip_bottom},*sa[]={&star_top};
+  const float bottom=unbox<V3f>(call(strip,"TransformPoint",1,pa)).y,top=unbox<V3f>(call(star,"TransformPoint",1,sa)).y;
+  if(top>bottom){V3f at=unbox<V3f>(call(moved,"get_position"));at.y-=top-bottom;void *a[]={&at};call(moved,"set_position",1,a);}
+  static int noted=0;
+  if(noted<1){
+   noted++;
+   std::string path;int depth=0;
+   for(void *t=star;t&&depth<6;t=call(t,"get_parent"),depth++){
+    void *n=call(t,"get_name");std::string name;
+    if(n){const int len=*reinterpret_cast<int32_t*>(static_cast<char*>(n)+16);const char16_t *c=reinterpret_cast<const char16_t*>(static_cast<char*>(n)+20);for(int i=0;i<len&&i<40;i++)name+=char(c[i]<128?c[i]:'?');}
+    path=name+(path.empty()?"":"/")+path;
+   }
+   void *sa2[]={&star_top};const float after=unbox<V3f>(call(star,"TransformPoint",1,sa2)).y;
+   const V3f scale=unbox<V3f>(call(star,"get_lossyScale"));
+   status("favorite","path "+path+" star top "+std::to_string(top)+" -> "+std::to_string(after)+" strip bottom "+std::to_string(bottom)+
+          " star h "+std::to_string(sr.h)+" strip h "+std::to_string(pr.h)+" scale "+std::to_string(scale.y)+" origin y "+std::to_string(favorite_origin.y));
+  }
+ }catch(const Failure &f){favorite_failed=true;status("warning",std::string("Favorite star left in place: ")+f.where);}
+}
 void render(void *cell,void *pokemon){
  const int m=mode.load(std::memory_order_acquire);
  void *cp_text=reference_field(cell,"cpText");require(cp_text,"CP label");
  Label l=iv_label(cp_text,m!=0&&pokemon);
  if(!l.panel)return;
  bool show=m!=0&&pokemon;void *active[]={&show};call(l.panel,"SetActive",1,active);
- if(!show)return;
+ if(!show){place_favorite(cell,nullptr,false);return;}
  // The game tints some cells' CP text red, and a label copied from one then stayed red for every Pokemon the
  // reused cell showed later: always the cells' ordinary ink.
  float ink[4]={68/255.f,105/255.f,108/255.f,1.f};void *ink_args[]={ink};call(l.text,"set_color",1,ink_args);
@@ -375,6 +461,7 @@ void render(void *cell,void *pokemon){
  }
  size_label(cell,cp_text,l,m,shown);
  draw_over_icon(cell,cp_text);
+ place_favorite(cell,l.panel,true);
 }
 // Shiny sparkles behind the Pokemon: a generated sparkle sprite drawn over the Pokemon image's rect and just
 // before it, so the cell draws background -> sparkles -> Pokemon. Only while the IV label is on. A failure

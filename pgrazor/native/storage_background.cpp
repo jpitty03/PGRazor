@@ -226,8 +226,20 @@ void *new_object(const char *name,void *parent,std::initializer_list<const char*
  return call(go,"get_transform");
 }
 void set_active(void *transform,bool on){void *a[]={&on};call(call(transform,"get_gameObject"),"SetActive",1,a);}
-void hide(void *cell){
- void *bg=find_in(call(cell,"get_transform"),kName);if(!bg)return;
+// The game's small background badges, which the picture replaces. A badge this module turned off is
+// marked by an active child of the backdrop, so it can be turned on again when the picture goes.
+const char *const kBadges[]={"ModifiersAbove/LocationBackground","ModifiersAbove/SpecialBackground"};
+const char *const kMarks[]={"HidLocation","HidSpecial"};
+// restore: put back the badges the picture replaced (the overlay was turned off). Not when the game has
+// just set the cell up for a Pokemon, which sets the badges itself; the marks are only cleared then.
+void hide(void *cell,bool restore=false){
+ void *root=call(cell,"get_transform");
+ void *bg=find_in(root,kName);if(!bg)return;
+ for(int i=0;i<2;i++)if(void *mark=find_in(bg,kMarks[i])){
+  if(!unbox<bool>(call(call(mark,"get_gameObject"),"get_activeSelf")))continue;
+  set_active(mark,false);
+  if(restore)if(void *stock=find_in(root,kBadges[i]))set_active(stock,true);
+ }
  set_active(bg,false);
  void *none[]={nullptr};call(component(bg,"UnityEngine.UI","RawImage"),"set_texture",1,none);
 }
@@ -274,7 +286,13 @@ void show(void *cell,void *texture,float aspect){
  call(bg,"SetAsFirstSibling");
  // The picture says it already, so the game's small background badge goes; the game sets it again for the
  // cell's next Pokemon.
- for(const char *badge:{"ModifiersAbove/LocationBackground","ModifiersAbove/SpecialBackground"})if(void *stock=find_in(root,badge))set_active(stock,false);
+ for(int i=0;i<2;i++)if(void *stock=find_in(root,kBadges[i])){
+  if(!unbox<bool>(call(call(stock,"get_gameObject"),"get_activeSelf")))continue;
+  set_active(stock,false);
+  void *mark=find_in(bg,kMarks[i]);
+  if(!mark)mark=new_object(kMarks[i],bg,{"UnityEngine.RectTransform"});
+  set_active(mark,true);
+ }
 }
 
 // ---- Cards and cells ------------------------------------------------------------------------------
@@ -293,7 +311,7 @@ void log_card(Card &c,const char *state,const std::string &detail){
 }
 // Hides the backdrop on cells showing card (0: every card) before its picture is let go.
 void unshow(int card){
- for(Cell &c:cells)if(c.shown&&(card==0||c.wanted==card)){c.shown=false;if(void *v=target(c.view))try{hide(v);}catch(...){}}
+ for(Cell &c:cells)if(c.shown&&(card==0||c.wanted==card)){c.shown=false;if(void *v=target(c.view))try{hide(v,true);}catch(...){}}
 }
 int card_of(void *pokemon){
  void *display=field<void*>(pokemon,"pokemonDisplay_","Holoholo.Rpc.PokemonDisplayProto");if(!display)return 0;
@@ -324,7 +342,7 @@ void cell(void *view,void *pokemon){
  if(!enabled){hide(view);return;}
  if(k->state==LOADED){
   void *t=target(k->texture);
-  if(alive(t,"get_width")){show(view,t,k->aspect);c->shown=true;return;}
+  if(alive(t,"get_width")){hide(view);show(view,t,k->aspect);c->shown=true;return;}
   unshow(card);drop_card(*k);k->state=WANTED;  // unloaded meanwhile: asked for again
  }
  hide(view);
