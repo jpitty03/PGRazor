@@ -22,7 +22,7 @@
 // managed exceptions surface through runtime_invoke's exc out-param, never a C++ throw. No mutex is held
 // across a managed call.
 
-static_assert(sizeof(PgrMapPoiConfig) == 456, "config 456");
+static_assert(sizeof(PgrMapPoiConfig) == 464, "config 464");
 static_assert(offsetof(PgrMapPoiConfig, f_incDone) == 392, "config incident end");     // 8 + 48*8
 static_assert(sizeof(PgrMapPoiRequest) == 32, "request 32");
 static_assert(sizeof(PgrMapPoiPoint) == 576, "point 576");
@@ -48,7 +48,7 @@ namespace {
 
 constexpr uint64_t kMaxLeaseMs = PGR_MP_MAX_LEASE_MS;
 constexpr int kMandatoryPtrCount = 31;        // slots 0..30, all non-null
-constexpr int kTotalPtrCount = 56;            // slots 0..55
+constexpr int kTotalPtrCount = 57;            // slots 0..56
 constexpr double kMaxSafeInteger = 9007199254740991.0;  // 2^53 - 1 (JS Number.MAX_SAFE_INTEGER)
 
 using New        = uintptr_t (*)(void *, int);
@@ -79,6 +79,7 @@ bool g_has_boss = false;
 bool g_has_incident = false;
 bool g_has_character = false;
 bool g_has_lure = false;
+bool g_has_cooling = false;
 
 // Permanent Unity owner, latched once from a genuine on-thread call.
 std::atomic<uint64_t> g_owner_tid{0};
@@ -279,6 +280,23 @@ void read_optional_lure(const Root &fort, PgrMapPoiPoint *pt) {
   for (int32_t i = 0; i < count; ++i) {
     if (items[i] >= 501 && items[i] <= 599) { pt->flags |= PGR_MP_FLAG_LURE; pt->level = items[i]; return; }
   }
+}
+// Optional spin cooldown: the place's own IsCoolingDown() (the purple disc), resolved virtually so one
+// method serves stops and gyms. A throw / null / non-bool result only omits the flag.
+int read_optional_cooling(const Root &obj, PgrMapPoiPoint *pt, uint64_t deadline) {
+  if (!g_has_cooling) return PGR_MP_OK;
+  int err = PGR_MP_OK;
+  if (!within_window(deadline, &err)) return err;
+  void *self = obj.get();
+  if (!self) return PGR_MP_ERR_GCHANDLE;
+  void *vm = reinterpret_cast<VirtMethod>(g_cfg.object_get_virtual_method)(self, g_cfg.m_cooling);
+  if (!vm) return PGR_MP_OK;
+  Root box;
+  if (call(vm, &obj, nullptr, box, /*allowNull=*/true) == CALL_OK && is_exact(box.get(), g_cfg.class_bool)) {
+    uint8_t v = 0;
+    if (unbox_copy(box, &v, 1) && v != 0) pt->flags |= PGR_MP_FLAG_COOLING;
+  }
+  return PGR_MP_OK;
 }
 // The stop's own IsIncidentActive() then drops an incident the player already beat (the fort data
 // keeps it until the server refreshes; the stop marks it complete locally, as the game map shows).
@@ -512,6 +530,8 @@ int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint
       err = read_optional_incident(obj, fort, pt, request->wall_ms, deadline);
       if (err != PGR_MP_OK) return err;
     }
+    err = read_optional_cooling(obj, pt, deadline);
+    if (err != PGR_MP_OK) return err;
 
     ++(*count);
   }
@@ -607,6 +627,7 @@ int api_install(const PgrMapPoiConfig *config) {
     g_has_incident = incident;
     g_has_character = character;
     g_has_lure = lure;
+    g_has_cooling = config->m_cooling != nullptr;  // independent optional
     g_busy = false;
   }
   g_installed.store(true, std::memory_order_release);

@@ -12,13 +12,16 @@
 
 ### Improvements & fixes
 
+- **In-Game Routes** can keep walking while the nearby list refreshes. If active Route updates stop, walking pauses briefly and resumes once the game confirms the same Route and direction.
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
 - **Quick menu** customization now shows each shortcut’s icon and lets you choose how many rows to display before scrolling. Light Acrylic menus have better contrast.
 - **Smart battling** chooses counters for all three slots in Team GO Rocket battles against grunts, leaders and Giovanni. It puts a counter to the likely opener first. Thanks to @luisleineweber for [#137](https://github.com/jpitty03/PGRazor/pull/137).
 - **Auto Rocket** runs more smoothly when opening stops and leaving battles. Settings backups now restore your **Catch only** species selection.
+- **Auto-walk** has two new Nearby options. Skip spun stops picks each stop as you arrive and leaves out ones on cooldown. Lured stops first visits lured PokéStops before the rest.
 - **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
 - **Skip cutscenes** now skips Stamp Rally introductions. Auto Gym and Auto Raid wait for the weekly reward button to become available before claiming rewards.
 - Turning off **Hide the 3D world** restores the full map, even after you open other screens while the map is hidden. Thanks to @luisleineweber for [#134](https://github.com/jpitty03/PGRazor/pull/134).
+- **Shiny Sniper** now uses the map controls to tell when it can search for Pokémon with **Hide the 3D world** turned on.
 - **Pokémon storage** refreshes visible IVs when you change the IV format or hide or show the overlay. Thanks to @luisleineweber for [#143](https://github.com/jpitty03/PGRazor/pull/143).
 - Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged. Thanks to @7sarus for [#44](https://github.com/jpitty03/PGRazor/pull/44).
 - **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes. Thanks to @luisleineweber for [#139](https://github.com/jpitty03/PGRazor/pull/139).

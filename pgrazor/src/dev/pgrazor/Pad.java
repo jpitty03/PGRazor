@@ -587,7 +587,8 @@ public final class Pad {
             if (before.total>1 && after.total==before.total && after.visited>before.visited)
                 Control.event("route-progress", "visited=" + after.visited + "/" + after.total);
             if (wasWalking && !Control.engine.walking && Control.engine.enabled) {
-                Control.event(before.total>1 ? "route-completed" : "walk-arrived", String.format(Locale.US,"lat=%.7f lon=%.7f; holding destination",Control.engine.latitude,Control.engine.longitude));
+                if (after.total>0 && after.total==before.total && after.visited==after.total)
+                    Control.event(before.total>1 ? "route-completed" : "walk-arrived", String.format(Locale.US,"lat=%.7f lon=%.7f; holding destination",Control.engine.latitude,Control.engine.longitude));
                 Control.saveState();
             }
             Control.checkpoint(now);

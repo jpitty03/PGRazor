@@ -110,7 +110,15 @@ public final class Control {
         gameRoutesReadiness=reason==null||reason.isEmpty()?"Waiting for Route support":reason;
         gameRoutes.setReady(value);
     }
-    public static void setGameRoutesSnapshot(String value) { gameRoutes.acceptSnapshot(value); }
+    private static long nextRouteWarning;
+    public static void setGameRoutesSnapshot(String value) {
+        if (gameRoutes.acceptSnapshot(value)) return;
+        long now = SystemClock.elapsedRealtime();
+        if (now >= nextRouteWarning) {
+            nextRouteWarning = now + 5000;
+            event("game-routes", "Rejected update: " + gameRoutes.snapshotProblem() + ", chars=" + (value==null?0:value.length()));
+        }
+    }
     public static void gameRoutesAction(String value) { gameRoutes.acceptAction(value); }
     public static void startGameRoutes(int count) {
         if(!hostLive()||!canEnable())throw new IllegalArgumentException("Location adapter is not ready");
@@ -1530,6 +1538,7 @@ public final class Control {
         AutoRocket.tick(joystickHeld);
         AutoMax.tick(joystickHeld);
         AutoGym.tick(joystickHeld);
+        AutoWalkDynamic.tick(joystickHeld);
         StampRally.tick(joystickHeld);
         EzDailies.tick(joystickHeld);
         MultiAccount.tick();

@@ -144,6 +144,7 @@ public final class GameRoutesDetailsDialog {
     private static String phaseText(String phase) {
         switch (phase) {
             case "WALK_TO_START":  return "Walking to the start";
+            case "AWAIT_LIST":     return "Refreshing nearby Routes";
             case "AWAIT_START":    return "Starting the Route";
             case "TRAVERSE":       return "Walking the Route";
             case "AWAIT_ELIGIBLE": return "Reaching the end";

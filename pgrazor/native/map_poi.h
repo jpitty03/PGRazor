@@ -87,7 +87,8 @@ enum PgrMapPoiFlags {
   PGR_MP_FLAG_EGG   = 16,  // active raid is an unhatched egg (battle_ms > wall)
   PGR_MP_FLAG_INCIDENT = 32, // stop: active incident (incident valid; its end ms in raid_end)
   PGR_MP_FLAG_CHARACTER = 64, // stop: the incident's raw InvasionCharacter is in `boss`
-  PGR_MP_FLAG_LURE = 128     // stop: an active lure; its raw Item id (501..) is in `level`
+  PGR_MP_FLAG_LURE = 128,    // stop: an active lure; its raw Item id (501..) is in `level`
+  PGR_MP_FLAG_COOLING = 256  // stop or gym: its photo disc is on the player's spin cooldown (purple)
 };
 
 // Fixed LP64 config (328 bytes): 8-byte header + 40 pointers in the EXACT slot order below. Slots 0..30 are
@@ -175,9 +176,11 @@ struct PgrMapPoiConfig {
   void *f_modifiers;      // 53 fort -> RepeatedField<Item> ActiveFortModifier
   void *f_modArray;       // 54 that RepeatedField -> Item[] array (int32 values)
   void *f_modCount;       // 55 that RepeatedField -> int32 count
+  // OPTIONAL (independent): the place's own spin cooldown, as the purple map disc shows it.
+  void *m_cooling;        // 56 instance boxed-bool IsCoolingDown() (virtually resolved on the candidate)
 };
 
-static_assert(sizeof(PgrMapPoiConfig) == 456, "PgrMapPoiConfig must remain 456 bytes on LP64");
+static_assert(sizeof(PgrMapPoiConfig) == 464, "PgrMapPoiConfig must remain 464 bytes on LP64");
 
 // Fixed LP64 request (32 bytes). tid is the proven owner tid (nonzero and == the current OS tid). remaining_ms
 // is the residual lease (clamped to PGR_MP_MAX_LEASE_MS; 0 refuses). wall_ms is the host wall clock in ms
