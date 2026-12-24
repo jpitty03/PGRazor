@@ -150,7 +150,7 @@ public final class GymAutomationSettings {
         AlertDialog dialog=Theme.builder(ui).setTitle("Gym Slotter & Berry Feeder").setView(scroll).setPositiveButton("Done",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){if(dialog.isShowing()){update.run();handler.postDelayed(this,1000);}}};
-        DialogLifecycle.bind(activity,dialog,()->handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity,dialog,DialogNavigation.Page.GYM,scroll,()->handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);Theme.card(dialog);handler.post(refresh);});dialog.show();
     }
     /** The row that shows and changes the defender tag; Auto Gym's dialog has it too. */

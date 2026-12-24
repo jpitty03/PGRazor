@@ -135,8 +135,8 @@ bool keep_effect(void *renderer){
  }
  return false;
 }
-Knob<int> world_mask;
-bool map_held(){return !tiles_hidden.off.empty()||!disc_hidden.off.empty()||!effects_hidden.off.empty()||world_mask.applied;}
+WorldMasks world_masks;int unrestored=0;  // cameras whose mask could not be put back in the last pass
+bool map_held(){return !tiles_hidden.off.empty()||!disc_hidden.off.empty()||!effects_hidden.off.empty()||world_masks.held();}
 void *main_camera(){
  Root cams(invoke(cam_list,nullptr));const uintptr_t n=length(cams.get());
  for(uintptr_t i=0;i<n;++i){void *c=element(cams.get(),i);if(c&&lower_name(c)=="main camera")return c;}
@@ -194,17 +194,22 @@ std::string map_detail(const MapConfig &c,uint64_t now){
  }else{effects_at=0;shown+=effects_hidden.clear();}
  // Only Hide the 3D world changes the camera. A shorter far plane cuts through the ground disc.
  bool camera_changed=false;
- if(c.world||world_mask.applied){
+ auto free_root=[](uintptr_t h){fn<void(*)(uintptr_t)>(boot.runtime.gchandle_free)(h);};
+ if(c.world){
+  world_masks.prune([&](uintptr_t h){if(alive(target(h)))return false;free_root(h);return true;});
   Root cam(main_camera());
-  if(void *o=cam.get()){
-   if(c.world)camera_changed|=world_mask.on([&]{return get_int(cam_mask_get,o);},[&](int v){set_int(cam_mask_set,v,o);},[](int){return 0;});
-   else camera_changed|=world_mask.off([&](int v){set_int(cam_mask_set,v,o);});
-  }
+  if(void *o=cam.get())camera_changed=world_masks.hide(o,get_int(cam_mask_get,o),
+   [](void *p){const uintptr_t h=fn<uintptr_t(*)(void*,int)>(boot.runtime.gchandle_new)(p,0);require(h,"GC root");return h;},
+   [&](int v){set_int(cam_mask_set,v,o);});
+ }else{
+  const auto shown_cameras=world_masks.show([](uintptr_t h,int mask){void *o=target(h);if(alive(o))set_int(cam_mask_set,mask,o);},free_root);
+  camera_changed=shown_cameras.restored||shown_cameras.failed!=unrestored;unrestored=shown_cameras.failed;
+  if(unrestored&&camera_changed)event("map camera not restored ("+std::to_string(unrestored)+"), trying again");
  }
  const int off_now=int(tiles_hidden.off.size()+disc_hidden.off.size()+effects_hidden.off.size());
  if(off_now==off_before&&!shown&&!camera_changed)return {};
  char text[160];
  std::snprintf(text,sizeof(text),"map detail: %d tile parts, %d sky and skyline parts, %d effects off; world %s",
-  int(tiles_hidden.off.size()),int(disc_hidden.off.size()),int(effects_hidden.off.size()),world_mask.applied?"not drawn":"drawn");
+  int(tiles_hidden.off.size()),int(disc_hidden.off.size()),int(effects_hidden.off.size()),world_masks.held()?"not drawn":"drawn");
  return text;
 }

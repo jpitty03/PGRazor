@@ -57,7 +57,7 @@ public final class GpxRouteDialog {
     /** List saved routes; selecting one loads and delivers it. The list also offers delete. */
     public static void chooseSaved(Activity activity, Selection selection) {
         if (!alive(activity) || selection == null) return;
-        loadList(activity, selection);
+        new SavedRoutes(activity, null, selection).open(null);
     }
 
     /** Save the caller's current route under a user-entered name. */
@@ -81,17 +81,23 @@ public final class GpxRouteDialog {
 
     /** The World-map GPX menu: Save route, Import GPX, Saved routes, Export route. */
     public static void menu(Activity activity, Source source, Selection selection) {
+        menu(activity, source, selection, null, new SavedRoutes(activity, null, selection));
+    }
+
+    static void menu(Activity activity, Source source, Selection selection, DialogNavigation.ListWindow window, SavedRoutes saved) {
         if (!alive(activity)) return;
         String[] items = {"Save route", "Import GPX", "Saved routes", "Export route"};
-        AlertDialog dialog = ChoiceList.attach(Theme.builder(Theme.wrap(activity)).setTitle("GPX routes")
-            .setNegativeButton("Close", null).create(), items, which -> {
+        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle("GPX routes")
+            .setNegativeButton("Close", null).create();
+        android.widget.ScrollView scroll = ChoiceList.attachScrollable(dialog, items, which -> {
                 switch (which) {
                     case 0: saveRoute(activity, source); break;
                     case 1: importGpx(activity, "the route builder", selection); break;
-                    case 2: chooseSaved(activity, selection); break;
+                    case 2: saved.open(null); break;
                     case 3: exportRoute(activity, source); break;
                 }
             });
+        if (window != null) window.track(dialog, scroll);
         present(activity, dialog);
     }
 
@@ -158,97 +164,167 @@ public final class GpxRouteDialog {
 
     // ---- saved routes --------------------------------------------------------------------
 
-    private static void loadList(Activity activity, Selection selection) {
-        run(() -> {
-            List<GpxStore.Entry> entries = null;
-            String error = null;
-            try { entries = new GpxStore(activity).list(); }
-            catch (IOException | RuntimeException e) { error = message(e, "Could not open saved routes."); }
-            final List<GpxStore.Entry> result = entries;
-            final String err = error;
-            MAIN.post(() -> {
-                if (!alive(activity)) return;
-                if (result == null) { note(activity, err); return; }
-                showList(activity, result, selection);
-            });
-        });
-    }
+    /** Navigation only. A detail window is identified by file ID, never by its list index. */
+    static final class SavedState {
+        final int scrollY;
+        final String detailId;
 
-    private static void showList(Activity activity, List<GpxStore.Entry> entries, Selection selection) {
-        AlertDialog.Builder builder = Theme.builder(Theme.wrap(activity))
-            .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
-        if (entries.isEmpty()) { builder.setMessage("No saved routes yet. Import a GPX file, or save a route you build on the map."); present(activity, builder.create()); return; }
-        String[] rows = new String[entries.size()];
-        for (int i = 0; i < rows.length; i++) {
-            GpxStore.Entry e = entries.get(i);
-            rows[i] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
+        SavedState(int scrollY, String detailId) {
+            this.scrollY = scrollY;
+            this.detailId = detailId;
         }
-        present(activity, ChoiceList.attach(builder.create(), rows, which -> showEntry(activity, entries.get(which), selection)));
     }
 
-    private static void showEntry(Activity activity, GpxStore.Entry entry, Selection selection) {
-        AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle(entry.name)
-            .setMessage(String.format(Locale.US, "%d stops.\n\nUse this route loads it as a draft; Start it yourself afterwards.", entry.count))
-            .setNegativeButton("Cancel", null)
-            .setPositiveButton("Use this route", null)
-            .setNeutralButton("Delete", null).create();
-        dialog.setOnShowListener(d -> {
-            Theme.chrome(dialog);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> loadRoute(activity, entry, selection, dialog));
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmDelete(activity, entry, dialog, selection));
-        });
-        present(activity, dialog);
-    }
+    /** Shared by Auto-walk and the map. Each new parent supplies its own selection callback. */
+    static final class SavedRoutes {
+        private final Activity activity;
+        private final AlertDialog parent;
+        private final Selection selection;
+        private final DialogNavigation.ListWindow list = new DialogNavigation.ListWindow();
+        private AlertDialog detail;
+        private String detailId;
+        private SavedState loading;
+        private int generation;
 
-    private static void loadRoute(Activity activity, GpxStore.Entry entry, Selection selection, AlertDialog detail) {
-        detail.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-        run(() -> {
-            GpxRoute route = null;
-            String error = null;
-            try { route = new GpxStore(activity).load(entry.id); }
-            catch (IOException | RuntimeException e) { error = message(e, "Could not open that route."); }
-            final GpxRoute result = route;
-            final String err = error;
-            MAIN.post(() -> {
-                if (!alive(activity)) return;
-                if (result == null) {
-                    if (detail.isShowing()) detail.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                    note(activity, err);
-                    return;
-                }
-                selection.onRoute(result);
-                if (detail.isShowing()) detail.dismiss();
-                note(activity, String.format(Locale.US, "Selected “%s” (%d stops).", result.name, result.points().length));
-            });
-        });
-    }
+        SavedRoutes(Activity activity, AlertDialog parent, Selection selection) {
+            this.activity = activity;
+            this.parent = parent;
+            this.selection = selection;
+        }
 
-    private static void confirmDelete(Activity activity, GpxStore.Entry entry, AlertDialog detail, Selection selection) {
-        AlertDialog confirm = Theme.builder(Theme.wrap(activity)).setTitle("Delete saved route?")
-            .setMessage("“" + entry.name + "” will be removed. Any active walk is unaffected.")
-            .setNegativeButton("Cancel", null).setPositiveButton("Delete", null).create();
-        confirm.setOnShowListener(d -> confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+        SavedState save() {
+            if (loading != null) return loading;
+            if (detail != null && detail.isShowing()) return new SavedState(0, detailId);
+            int y = list.position();
+            return y < 0 ? null : new SavedState(y, null);
+        }
+
+        void close() {
+            ++generation;
+            loading = null;
+            list.close();
+            if (detail != null) detail.dismiss();
+            detail = null;
+        }
+
+        private boolean current(int request) {
+            return request == generation && alive(activity) && (parent == null || parent.isShowing());
+        }
+
+        void open(SavedState previous) {
+            if (!current(generation) || save() != null) return;
+            loading = previous == null ? new SavedState(0, null) : previous;
+            final int request = ++generation;
             run(() -> {
+                List<GpxStore.Entry> entries = null;
                 String error = null;
-                try { new GpxStore(activity).delete(entry.id); }
-                catch (IOException | RuntimeException e) { error = message(e, "Could not delete that route."); }
+                try { entries = new GpxStore(activity).list(); }
+                catch (IOException | RuntimeException e) { error = message(e, "Could not open saved routes."); }
+                final List<GpxStore.Entry> result = entries;
                 final String err = error;
                 MAIN.post(() -> {
-                    if (!alive(activity)) return;
-                    if (err != null) {
-                        if (confirm.isShowing()) confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    if (!current(request)) return;
+                    loading = null;
+                    if (result == null) { note(activity, err); return; }
+                    if (previous != null && previous.detailId != null) {
+                        for (GpxStore.Entry entry : result) {
+                            if (!previous.detailId.equals(entry.id)) continue;
+                            showEntry(entry);
+                            Control.event("dialog-restored", "SAVED_ROUTE_DETAILS");
+                            return;
+                        }
+                    }
+                    showList(result);
+                    if (previous != null) {
+                        list.restore(previous.scrollY);
+                        Control.event("dialog-restored", "SAVED_ROUTES");
+                    }
+                });
+            });
+        }
+
+        private void showList(List<GpxStore.Entry> entries) {
+            AlertDialog.Builder builder = Theme.builder(Theme.wrap(activity))
+                .setTitle("Saved routes (" + entries.size() + ")").setNegativeButton("Close", null);
+            if (entries.isEmpty()) builder.setMessage("No saved routes yet. Import a GPX file, or save a route you build on the map.");
+            AlertDialog dialog = builder.create();
+            String[] rows = new String[entries.size()];
+            for (int i = 0; i < rows.length; i++) {
+                GpxStore.Entry e = entries.get(i);
+                rows[i] = String.format(Locale.US, "%s\n%d stops", e.name, e.count);
+            }
+            list.track(dialog, entries.isEmpty() ? null : ChoiceList.attachScrollable(dialog, rows, which -> showEntry(entries.get(which))));
+            present(activity, dialog);
+        }
+
+        private void showEntry(GpxStore.Entry entry) {
+            detailId = entry.id;
+            AlertDialog dialog = Theme.builder(Theme.wrap(activity)).setTitle(entry.name)
+                .setMessage(String.format(Locale.US, "%d stops.\n\nUse this route loads it as a draft; Start it yourself afterwards.", entry.count))
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Use this route", null)
+                .setNeutralButton("Delete", null).create();
+            dialog.setOnShowListener(d -> {
+                Theme.chrome(dialog);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> loadRoute(entry, dialog));
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> confirmDelete(entry, dialog));
+            });
+            detail = dialog;
+            present(activity, dialog);
+        }
+
+        private void loadRoute(GpxStore.Entry entry, AlertDialog detail) {
+            final int request = generation;
+            detail.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+            run(() -> {
+                GpxRoute route = null;
+                String error = null;
+                try { route = new GpxStore(activity).load(entry.id); }
+                catch (IOException | RuntimeException e) { error = message(e, "Could not open that route."); }
+                final GpxRoute result = route;
+                final String err = error;
+                MAIN.post(() -> {
+                    if (!current(request) || !detail.isShowing()) return;
+                    if (result == null) {
+                        if (detail.isShowing()) detail.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
                         note(activity, err);
                         return;
                     }
-                    if (confirm.isShowing()) confirm.dismiss();
+                    selection.onRoute(result);
                     if (detail.isShowing()) detail.dismiss();
-                    note(activity, "Deleted “" + entry.name + "”.");
-                    loadList(activity, selection); // reopen the refreshed list
+                    note(activity, String.format(Locale.US, "Selected “%s” (%d stops).", result.name, result.points().length));
                 });
             });
-        }));
-        present(activity, confirm);
+        }
+
+        private void confirmDelete(GpxStore.Entry entry, AlertDialog detail) {
+            final int request = generation;
+            AlertDialog confirm = Theme.builder(Theme.wrap(activity)).setTitle("Delete saved route?")
+                .setMessage("“" + entry.name + "” will be removed. Any active walk is unaffected.")
+                .setNegativeButton("Cancel", null).setPositiveButton("Delete", null).create();
+            confirm.setOnShowListener(d -> confirm.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                run(() -> {
+                    String error = null;
+                    try { new GpxStore(activity).delete(entry.id); }
+                    catch (IOException | RuntimeException e) { error = message(e, "Could not delete that route."); }
+                    final String err = error;
+                    MAIN.post(() -> {
+                        if (!current(request) || !detail.isShowing()) return;
+                        if (err != null) {
+                            if (confirm.isShowing()) confirm.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                            note(activity, err);
+                            return;
+                        }
+                        if (confirm.isShowing()) confirm.dismiss();
+                        if (detail.isShowing()) detail.dismiss();
+                        note(activity, "Deleted “" + entry.name + "”.");
+                        open(null); // reopen the refreshed list
+                    });
+                });
+            }));
+            present(activity, confirm);
+        }
     }
 
     // ---- save ----------------------------------------------------------------------------
@@ -318,8 +394,11 @@ public final class GpxRouteDialog {
 
     private static void present(Activity activity, AlertDialog dialog) {
         if (!alive(activity)) return;
-        android.view.Window window=dialog.getWindow();
-        if(window!=null){window.setBackgroundDrawable(Theme.dialogBackground(activity));Theme.configureAcrylicWindow(window,activity);}
+        android.view.Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawable(Theme.dialogBackground(activity));
+            Theme.configureAcrylicWindow(window, activity);
+        }
         DialogLifecycle.bind(activity, dialog, null); // scoped to the foreground activity like the other map dialogs
         dialog.show();
     }

@@ -309,10 +309,11 @@ public final class ShinyScanner {
                 labels[i] = choices[i] == 0 ? "No limit" : choices[i] + " in 24 hours";
             choose(activity, "Encounter limit", labels, index -> { synchronized (LOCK) { prefs.dailyLimit = choices[index]; } Control.saveSettings(); update.run(); });
         });
-        species.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Species to check", "species", AutoRaidPreferences.MAX_BOSSES,
+        PokemonSpeciesDialog.Session editors = new PokemonSpeciesDialog.Session();
+        editors.bind(SpeciesPickerDraft.Setting.SCANNER, species, activity, "Species to check", AutoRaidPreferences.MAX_BOSSES,
             () -> { synchronized (LOCK) { return prefs.species; } },
             value -> { String list = AutoRaidPreferences.normalizeBosses(value); synchronized (LOCK) { prefs.species = list; } Control.saveSettings(); },
-            update, "Every species (no selection)", null));
+            update, "Every species (no selection)");
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
@@ -322,7 +323,7 @@ public final class ShinyScanner {
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { status.setText(status()); handler.postDelayed(this, 1000); } }
         };
-        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.SCANNER, scroll, null, editors, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);

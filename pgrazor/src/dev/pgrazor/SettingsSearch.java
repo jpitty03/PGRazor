@@ -254,7 +254,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Dark theme", "Switch the whole interface between the dark and light palette.");
         put(DESCRIPTIONS, "UI scale", "Resize the joystick and map overlays.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Use a Lucky Egg to double the friendship XP when you reach Ultra or Best Friends.");
-        put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes and hatch animations, the daily Stay Aware screen, and the speed and weather warnings.");
+        put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes, hatch animations, Stamp Rally introductions, the daily Stay Aware screen, and speed and weather warnings.");
         put(DESCRIPTIONS, "Bulk transfer any Pokémon", "Multi-select and transfer shiny, lucky, legendary and mythical Pokémon.");
         put(DESCRIPTIONS, "Conceal username", "Replace your trainer name on game screens with PGRazor or a custom alphanumeric name.");
         put(DESCRIPTIONS, "Replacement name", "Custom 1 to 24 letter or digit name shown when Conceal username is on.");
@@ -279,6 +279,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Gigantamax Pokemon", "Never auto-transfer Gigantamax Pokémon.");
         put(DESCRIPTIONS, "Keep raid Pokemon", "Never auto-transfer Pokémon caught in raids.");
         put(DESCRIPTIONS, "Keep research Pokemon", "Never auto-transfer research encounters.");
+        put(DESCRIPTIONS, "Keep Max Battle Pokemon", "Never auto-transfer Pokémon caught in Max Battles, or new Pokémon with an unknown origin.");
 
         put(SYNONYMS, "Location spoofing", "fake gps mock location teleport");
         put(SYNONYMS, "Coordinates & speed", "lat lon latitude longitude kmh walking speed");

@@ -43,24 +43,33 @@ public final class Theme {
     static boolean dark() { return Control.darkTheme(); }
     static boolean acrylic() { return Control.acrylicUi(); }
     static boolean lightAcrylic() { return acrylic() && !dark(); }
+    // Android can disable cross-window blur at runtime, for example in battery saver.
+    // Keep the user's theme selection, but use solid light surfaces until blur returns.
+    private static boolean blurEnabled;
+    static boolean setBlurEnabled(boolean enabled) {
+        if (blurEnabled == enabled) return false;
+        blurEnabled = enabled;
+        return true;
+    }
+    static boolean translucent() { return acrylic() && (dark() || blurEnabled); }
     /** Page backdrop behind cards (settings page, full-screen dialogs, feeds). */
-    static int bg()      { return lightAcrylic() ? 0x33999999 : acrylic() && dark() ? 0x66191919 : dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return translucent() ? (dark() ? 0x66191919 : 0xb3ffffff) : dark() ? 0xff0d131a : 0xfff3f6f9; }
     /** Cards, floating dialogs, menus, floating pills. */
-    static int surface() { return lightAcrylic() ? 0x66999999 : acrylic() && dark() ? 0xb5222222 : dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return translucent() ? (dark() ? 0xb5222222 : 0xccffffff) : dark() ? 0xff121a23 : 0xffffffff; }
     /** Fields, buttons and the second surface step. */
-    static int raised()  { return lightAcrylic() ? 0x55999999 : acrylic() && dark() ? 0x88383838 : dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return translucent() ? (dark() ? 0x88383838 : 0xd9ffffff) : dark() ? 0xff19222d : 0xfff7fafc; }
     /** Hairline borders on cards, fields and pills, dividers and the title rule. */
-    static int border()  { return lightAcrylic() ? 0x335e5e5e : acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
+    static int border()  { return lightAcrylic() ? 0x52334155 : acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
     /** Primary text. */
-    static int ink()     { return acrylic() ? (dark() ? 0xfff7f7f7 : 0xff20252a) : dark() ? 0xffe9eff5 : 0xff16212c; }
+    static int ink()     { return dark() ? (acrylic() ? 0xfff7f7f7 : 0xffe9eff5) : 0xff16212c; }
     /** Secondary text and captions. */
-    static int muted()   { return acrylic() ? (dark() ? 0xffd2d2d2 : 0xff4d555c) : dark() ? 0xff9aabbc : 0xff5c6d7c; }
+    static int muted()   { return acrylic() ? (dark() ? 0xffd2d2d2 : 0xff334155) : dark() ? 0xff9aabbc : 0xff5c6d7c; }
     /** Disabled text, hints and chevrons. */
-    static int faint()   { return acrylic() ? (dark() ? 0xffb8b8b8 : 0xff636b72) : dark() ? 0xff8b9cab : 0xff5f7080; }
+    static int faint()   { return acrylic() ? (dark() ? 0xffb8b8b8 : 0xff415164) : dark() ? 0xff8b9cab : 0xff5f7080; }
     /** Toggles, checked choices, links, values and secondary button text. */
-    static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
+    static int accent()  { return dark() ? 0xff45e1ba : acrylic() ? 0xff005543 : 0xff00745c; }
     /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
-    static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
+    static int accentFill() { return dark() ? 0xff0b6e58 : accent(); }
     /** Text drawn on an accent fill. */
     static int accentInk() { return dark() ? 0xff06231d : 0xffffffff; }
     /** Accent at low alpha: selected tints. */
@@ -82,11 +91,11 @@ public final class Theme {
     static ColorStateList textColors() { return states(faint(), ink()); }
     static ColorStateList switchThumb() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), dark() ? 0xff4a5a6a : 0xffb4c2ce});
+            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), dark() ? 0xff4a5a6a : acrylic() ? 0xfff7fafc : 0xffb4c2ce});
     }
     static ColorStateList switchTrack() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, dark() ? 0xff2c3742 : 0xffd7e0e7});
+            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, dark() ? 0xff2c3742 : acrylic() ? 0xff65788a : 0xffd7e0e7});
     }
     static ColorStateList choiceTint() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},

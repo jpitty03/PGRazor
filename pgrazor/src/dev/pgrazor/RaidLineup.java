@@ -120,7 +120,7 @@ final class RaidLineup {
     }
 
     // Two bounded responses plus JSON escaping and metadata.
-    private static final int CACHE_LIMIT = 4 * LIMIT;
+    static final int CACHE_LIMIT = 4 * LIMIT;
     static void writeCache(File file, byte[] payload) throws java.io.IOException {
         if (payload.length > CACHE_LIMIT) throw new java.io.IOException("lineup cache too large");
         File temporary = File.createTempFile("lineup", ".part", file.getParentFile());
@@ -140,14 +140,14 @@ final class RaidLineup {
     }
 
     /** One conditional ScrapedDuck download; a 304 answer reuses the cached body instead of re-reading it. */
-    private static final class Fetched {
+    static final class Fetched {
         final String body, etag; final boolean notModified;
         Fetched(String body, String etag, boolean notModified) {
             this.body = body; this.etag = etag == null ? "" : etag; this.notModified = notModified;
         }
     }
 
-    private static Fetched get(String address, String etag) throws Exception {
+    static Fetched get(String address, String etag) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(address).openConnection();
         try {
             http.setConnectTimeout(8000); http.setReadTimeout(8000);
@@ -163,7 +163,7 @@ final class RaidLineup {
         } finally { http.disconnect(); }
     }
 
-    private static String read(InputStream in, int limit) throws Exception {
+    static String read(InputStream in, int limit) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192]; int n;
         while ((n = in.read(buffer)) != -1) {

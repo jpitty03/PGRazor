@@ -108,9 +108,20 @@ def main(argv=None):
             if source.stem == 'friends_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/friends.cpp')
+            if source.stem == 'storage_iv_refresh_test':
+                vendor = native_build.ensure_dobby(root, download=False)
+                extra_flags = ['-rdynamic', '-fexceptions', '-I'+str(vendor/'include')]
+                entry['included_source_sha256'] = native_build.sha256(root/'native/storage_iv.cpp')
             if source.stem == 'gift_batch_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/gift_batch.cpp')
+            if source.stem in ('auto_rocket_policy_test', 'auto_rocket_runtime_test'):
+                names = ['auto_rocket_policy.h']
+                if source.stem == 'auto_rocket_runtime_test':
+                    extra_flags = ['-rdynamic', '-fexceptions']
+                    names += ['scene_cache.h', 'smart_battle_party.h', 'auto_rocket.h']
+                    entry['included_source_sha256'] = native_build.sha256(root/'native/auto_rocket.cpp')
+                entry['included_contract_sha256'] = {name: native_build.sha256(root/'native'/name) for name in names}
             if source.stem in ('stamp_rally_policy_test', 'stamp_rally_runtime_test'):
                 entry['included_contract_sha256'] = {'stamp_rally_policy.h': native_build.sha256(root/'native/stamp_rally_policy.h')}
                 if source.stem == 'stamp_rally_runtime_test':

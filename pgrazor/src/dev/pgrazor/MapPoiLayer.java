@@ -12,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.widget.FrameLayout;
 import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -288,11 +289,13 @@ final class MapPoiLayer {
     private void showPoiDetails(JSONObject initial) {
         if (closed) return;
         final String id = initial.optString("id", "");
+        final FrameLayout panel = new FrameLayout(dialogContext);
         final TextView body = new TextView(dialogContext);
         int pad = dp(18); body.setPadding(pad, pad, pad, pad); body.setTextSize(14);
+        panel.addView(body, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
         final double latitude = initial.optDouble("lat", Double.NaN), longitude = initial.optDouble("lon", Double.NaN);
         final boolean valid = Double.isFinite(latitude) && Double.isFinite(longitude) && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
-        AlertDialog.Builder builder = Theme.builder(dialogContext).setTitle(poiTitle(initial)).setView(body).setNegativeButton("Close", null);
+        AlertDialog.Builder builder = Theme.builder(dialogContext).setTitle(poiTitle(initial)).setView(panel).setNegativeButton("Close", null);
         if (walk != null) builder.setNeutralButton("Walk", null);
         if (teleport != null) builder.setPositiveButton("Teleport", null);
         final AlertDialog dialog = builder.create();
@@ -315,8 +318,30 @@ final class MapPoiLayer {
         refresh[0] = () -> {
             if (closed || !dialog.isShowing()) return;
             JSONObject live = id.isEmpty() ? null : findPoi(id);
-            dialog.setTitle(poiTitle(live != null ? live : initial));
-            body.setText(poiDetailsText(live != null ? live : initial, live == null));
+            JSONObject point = live != null ? live : initial;
+            long now = System.currentTimeMillis();
+            String rocket = rocketName(point, now);
+            // The same dialog can outlive the invasion or pick up a new one.
+            if (rocket != null) {
+                if (panel.getChildAt(0) == body) {
+                    panel.removeView(body);
+                    panel.addView(new RocketStopView(dialogContext), FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+                }
+                dialog.setTitle("Team GO Rocket");
+                int lure = Theme.lureIndex(point.optInt("lure", 0));
+                String place = (live == null ? "Last known location" : "PokéStop")
+                    + (lure >= 0 ? " · " + Theme.LURE_NAMES[lure] + " active" : "")
+                    + (valid ? String.format(Locale.US, " · %.6f, %.6f", latitude, longitude) : "");
+                ((RocketStopView) panel.getChildAt(0)).update(point.optString("rocketKey", ""), rocket,
+                    point.optLong("incidentEnd"), now, place);
+            } else {
+                if (panel.getChildAt(0) != body) {
+                    panel.removeAllViews();
+                    panel.addView(body);
+                }
+                dialog.setTitle(poiTitle(point));
+                body.setText(poiDetailsText(point, live == null));
+            }
             main.postDelayed(refresh[0], 1000);
         };
         dialog.setOnDismissListener(d -> { poiDialogs.remove(dialog); main.removeCallbacks(refresh[0]); });
@@ -342,8 +367,6 @@ final class MapPoiLayer {
             sb.append("PokéStop loaded nearby by the game.\n");
             int lure = Theme.lureIndex(p.optInt("lure", 0));
             if (lure >= 0) sb.append('\n').append(Theme.LURE_NAMES[lure]).append(" active\n");
-            String rocket = rocketName(p, now);
-            if (rocket != null) sb.append("\nTeam GO Rocket ").append(rocket).append(" — ends in ").append(countdown(p.optLong("incidentEnd") - now)).append('\n');
         }
         else {
             String team = p.optString("team", "");

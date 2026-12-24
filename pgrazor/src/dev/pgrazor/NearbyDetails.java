@@ -31,19 +31,28 @@ final class NearbyDetails {
         LinearLayout body = new LinearLayout(ui);
         body.setOrientation(LinearLayout.VERTICAL);
         int pad = Theme.dp(ui, 18); body.setPadding(pad, Theme.dp(ui, 8), pad, 0);
-        TextView text = new TextView(ui); text.setText(text(feeds, item, now)); text.setTextSize(14);
-        body.addView(text);
+        RocketStopView rocket = item.kind == NearbyItem.Kind.ROCKET ? new RocketStopView(ui) : null;
+        if (rocket != null) {
+            body.setPadding(0, 0, 0, 0);
+            body.addView(rocket, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1));
+        } else {
+            TextView text = new TextView(ui); text.setText(text(feeds, item, now)); text.setTextSize(14);
+            body.addView(text);
+        }
         LinearLayout actions = new LinearLayout(ui);
         actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
-        Button map = button(ui, "Map"), walk = button(ui, "Walk here"), teleport = button(ui, "Teleport");
+        Button map = button(ui, "Map"), walk = button(ui, rocket == null ? "Walk here" : "Walk"), teleport = button(ui, "Teleport");
         actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
         body.addView(actions);
-        AlertDialog detail = Theme.builder(ui).setTitle(feeds.title(item, now)).setView(body).setNegativeButton("Close", null).create();
+        String title = rocket == null ? feeds.title(item, now) : "Team GO Rocket";
+        AlertDialog detail = Theme.builder(ui).setTitle(title).setView(body).setNegativeButton("Close", null).create();
         track(children, detail);
         detail.setOnShowListener(d -> {
-            Theme.style(body); Theme.chrome(detail);
+            if (rocket == null) Theme.style(body); else Theme.buttons(actions);
+            Theme.chrome(detail);
             map.setOnClickListener(v -> {
                 if (!current(activity, session, item, detail)) return;
                 try {
@@ -62,6 +71,24 @@ final class NearbyDetails {
             });
         });
         detail.show();
+        if (rocket != null) {
+            new Runnable() {
+                @Override public void run() {
+                    long at = System.currentTimeMillis();
+                    if (!detail.isShowing() || activity.isDestroyed()) return;
+                    NearbyItem.Fort f = item.fort;
+                    String opponent = f.rocket(at);
+                    if (opponent == null) { detail.dismiss(); return; }
+                    String distance = NearbyFeeds.distanceTo(item);
+                    String place = (f.name.isEmpty() ? "" : f.name + " · ") + String.join(", ", f.sources)
+                        + (item.inGame() ? "" : " (not loaded on your game's map)")
+                        + (distance.isEmpty() ? "" : " · " + distance)
+                        + String.format(Locale.US, "\n%.6f, %.6f", item.lat, item.lon);
+                    rocket.update(f.rocketKey, opponent, f.incidentEnd, at, place);
+                    rocket.postDelayed(this, 1000);
+                }
+            }.run();
+        }
     }
 
     private static void track(List<AlertDialog> children, AlertDialog d) {
@@ -134,7 +161,6 @@ final class NearbyDetails {
                     sb.append("Ends in ").append(NearbyFeeds.countdown(f.raidEnd - now)).append('\n');
                     break;
                 }
-                case ROCKET: sb.append("Team GO Rocket ").append(f.rocket(now)).append(" · ends in ").append(NearbyFeeds.countdown(f.incidentEnd - now)).append('\n'); break;
                 case MAX_BATTLE:
                     if (f.battleLevel > 0) sb.append(f.battleLevel).append("★ Max Battle\n");
                     if (f.stationBoss > 0) sb.append("Boss: ").append(feeds.speciesName(f.stationBoss)).append('\n');
@@ -146,7 +172,7 @@ final class NearbyDetails {
                 if (!f.name.isEmpty() && item.kind == NearbyItem.Kind.RAID) sb.append("Gym: ").append(f.name).append('\n');
                 sb.append("Team: ").append(f.team.isEmpty() ? "unknown" : f.team).append('\n');
                 if (f.slots >= 0 && f.slots <= 6) sb.append("Defenders: ").append(6 - f.slots).append("/6 (").append(f.slots).append(" open)\n");
-            } else if (f.type == NearbyItem.Fort.Type.STOP && !f.name.isEmpty() && item.kind == NearbyItem.Kind.ROCKET) sb.append("PokéStop: ").append(f.name).append('\n');
+            }
             sb.append("From ").append(String.join(", ", f.sources)).append(item.inGame() ? "" : " (not loaded on your game's map)").append('\n');
         }
         String d = NearbyFeeds.distanceTo(item);

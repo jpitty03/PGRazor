@@ -535,21 +535,12 @@ Root open_encounter(){
  for(size_t i=0;i<n&&i<8;++i){void *o=element(arr.get(),i);if(o&&alive(o)&&unbox<bool>(call(o,"get_IsOpen")))return Root(o);}
  return Root();
 }
-// Screens that can open over a stamp stop and are closed without acting on them: the "You're going too
-// fast" warning after a teleport and the game's introduction to a stamp rally first reached
-// (NewStampCollectionGuiController), both with GuiController.Dismiss as Skip cutscenes does; a Team GO Rocket grunt
-// on the stop: its lines (NpcDialogueGuiController.ClickedToContinue) and its Battle screen, left with
-// NpcTrainerInterstitialGui.PressCancel (the X). True while one is up.
+// Pause the stop while clearing the speed warning or leaving a Rocket grunt's dialogue and battle screen.
 bool clear_blockers(){
  bool up=false;int32_t s=0;
- static void *dismiss=nullptr,*intro=nullptr;
- if(!dismiss){
-  void *gui=cls("Niantic.Holoholo.NUI","GuiController");dismiss=method(gui,"Dismiss",0);
-  intro=cls("Niantic.Holoholo.UI","NewStampCollectionGuiController");
-  require(fn<bool(*)(void*,void*)>(boot.meta.class_is_assignable_from)(gui,intro),"NewStampCollectionGuiController base");
- }
+ static void *dismiss=nullptr;
+ if(!dismiss)dismiss=method(cls("Niantic.Holoholo.NUI","GuiController"),"Dismiss",0);
  if(Root m=screen(cls("Niantic.Holoholo.Map","SpeedModal"),&s)){up=true;if(s==2)invoke(dismiss,m.get());}
- if(Root m=screen(intro,&s)){up=true;if(s==2){invoke(dismiss,m.get());diag("intro","closed the stamp rally introduction");}}
  if(Root d=screen(cls("Niantic.Holoholo.UI.Conversations","NpcDialogueGuiController"),&s)){up=true;if(s==2)call(d.get(),"ClickedToContinue");}
  if(Root g=screen(cls("Niantic.Holoholo.Combat.NpcTrainers","NpcTrainerInterstitialGui"),&s)){
   up=true;if(s==2&&!session.grunt_noted){session.grunt_noted=true;diag("rocket","a Rocket grunt is on this stop; leaving it");}

@@ -41,11 +41,36 @@ public final class QuickMenu {
         void onHideOverlays();
     }
 
-    static final int MAP = MenuIcon.MAP, WALK = MenuIcon.WALK, AUTOWALK = MenuIcon.AUTOWALK, FEEDS = MenuIcon.FEEDS, FAVORITES = MenuIcon.FAVORITES, TELEPORT = MenuIcon.TELEPORT,
-        ACCOUNTS = MenuIcon.ACCOUNTS, SETTINGS = MenuIcon.SETTINGS, EVENTS = MenuIcon.EVENTS, AUTOMATION = MenuIcon.AUTOMATION, HIDE = MenuIcon.HIDE, ROUTES = MenuIcon.ROUTES, RESEARCH = MenuIcon.RESEARCH;
+    static final class Entry {
+        final String label;
+        final int icon;
+        Entry(String label, int icon) { this.label = label; this.icon = icon; }
+    }
 
-    // Append-only order: persisted visibility bits must not follow icon IDs (some are shared).
-    static final String[] CUSTOMIZABLE = {"Map", "Walking speed", "Autowalk", "In-game Routes", "Feeds", "Favorites", "Hotspots", "Teleport", "Switch account", "Events", "Automation", "Research", "Hide overlay", "Auto throw", "Game map tap", "Send & Open Gifts", "Autopilot: shinies only", "Transfer catches", "Mini window"};
+    // Both the popup and the customizer use this append-only order. The saved bit is
+    // 1 << index, independent of the icon ID and the user's drag order.
+    static final Entry[] CUSTOMIZABLE = {
+        new Entry("Map", MenuIcon.MAP),
+        new Entry("Walking speed", MenuIcon.WALK),
+        new Entry("Autowalk", MenuIcon.AUTOWALK),
+        new Entry("In-game Routes", MenuIcon.ROUTES),
+        new Entry("Feeds", MenuIcon.FEEDS),
+        new Entry("Favorites", MenuIcon.FAVORITES),
+        new Entry("Hotspots", MenuIcon.HOTSPOTS),
+        new Entry("Teleport", MenuIcon.TELEPORT),
+        new Entry("Switch account", MenuIcon.ACCOUNTS),
+        new Entry("Events", MenuIcon.EVENTS),
+        new Entry("Automation", MenuIcon.AUTOMATION),
+        new Entry("Research", MenuIcon.RESEARCH),
+        new Entry("Hide overlay", MenuIcon.HIDE),
+        new Entry("Auto throw", MenuIcon.CATCH),
+        new Entry("Game map tap", MenuIcon.MAP_TAP),
+        new Entry("Send & Open Gifts", MenuIcon.BOX),
+        new Entry("Autopilot: shinies only", MenuIcon.SHINY),
+        new Entry("Transfer catches", MenuIcon.BAG),
+        new Entry("Mini window", MenuIcon.PIP)
+    };
+    private static final Entry SETTINGS = new Entry("Settings", MenuIcon.SETTINGS);
     private static final int AUTO_THROW_BIT = 8192, MAP_TAP_BIT = 16384, GIFTS_BIT = 32768, SHINY_ONLY_BIT = 65536, AUTO_TRANSFER_BIT = 131072, PIP_BIT = 262144;
     private static final String[] MAP_TAP_LABELS = {"Off", "Walk", "Teleport", "Walk / double tap teleport"};
     private final List<View> rows = new ArrayList<>();
@@ -70,11 +95,9 @@ public final class QuickMenu {
     private TextView walkLabel, autoThrowLabel, mapTapLabel, shinyOnlyLabel, autoTransferLabel;
     private final List<TextView> rowLabels = new ArrayList<>();
     private final List<MenuIcon> rowIcons = new ArrayList<>();
-    private final List<Boolean> rowEnabled = new ArrayList<>();
     private static final int CARD_WIDTH = 208;
     private static final int ICON_CARD_WIDTH = 72;
-    private static final int CARD_MAX_HEIGHT = 600;
-    private static final int MAX_VISIBLE_ROWS = 10;
+    private int appliedRowLimit = -1;
     private final View.OnLayoutChangeListener parentLayoutListener=(v,l,t,r,b,ol,ot,or,ob)->{
         if(isShowing()&&(r-l!=or-ol||b-t!=ob-ot))position();
     };
@@ -101,41 +124,41 @@ public final class QuickMenu {
         card.setDividerDrawable(SettingsUi.hairline(activity));
         card.setDividerPadding(dp(12));
         // Rows are made in entry-ID order (CUSTOMIZABLE), then placed by the saved order in arrange().
-        row(MAP, "Map", true, listener::onMap, 1);
-        LinearLayout walkRow = (LinearLayout) row(WALK, "Walk", true, this::onWalk, 2); walkLabel = (TextView) walkRow.getChildAt(2);
-        row(AUTOWALK, "Autowalk", true, listener::onAutoWalk, 4);
-        row(ROUTES, "In-game Routes", true, listener::onGameRoutes, 8);
-        row(FEEDS, "Feeds", true, listener::onFeeds, 16);
-        row(FAVORITES, "Favorites", true, listener::onFavorites, 32);
-        row(MenuIcon.HOTSPOTS, "Hotspots", true, listener::onHotspots, 64);
-        row(TELEPORT, "Teleport", true, listener::onTeleport, 128);
-        row(ACCOUNTS, "Switch account", true, listener::onAccounts, 256);
-        row(EVENTS, "Events", true, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()), 512);
-        row(AUTOMATION, "Automation", true, () -> AutomationPanel.show(activity), 1024);
-        row(RESEARCH, "Research", true, () -> ResearchSettings.show(activity), 2048);
-        row(HIDE, "Hide overlay", true, listener::onHideOverlays, 4096);
-        LinearLayout throwRow = (LinearLayout) row(MenuIcon.CATCH, "Auto throw", true, () -> {
+        row(1, listener::onMap);
+        LinearLayout walkRow = row(2, this::onWalk); walkLabel = (TextView) walkRow.getChildAt(2);
+        row(4, listener::onAutoWalk);
+        row(8, listener::onGameRoutes);
+        row(16, listener::onFeeds);
+        row(32, listener::onFavorites);
+        row(64, listener::onHotspots);
+        row(128, listener::onTeleport);
+        row(256, listener::onAccounts);
+        row(512, () -> dev.pgrazor.events.EventPanel.showSelector(activity, Control.darkTheme()));
+        row(1024, () -> AutomationPanel.show(activity));
+        row(2048, () -> ResearchSettings.show(activity));
+        row(4096, listener::onHideOverlays);
+        LinearLayout throwRow = row(AUTO_THROW_BIT, () -> {
             Control.setAutoThrow(!Control.autoThrow()); updateControls();
-        }, AUTO_THROW_BIT);
+        });
         autoThrowLabel = (TextView) throwRow.getChildAt(1);
-        LinearLayout tapRow = (LinearLayout) row(MenuIcon.MAP_TAP, "Game map tap", true, () -> {
+        LinearLayout tapRow = row(MAP_TAP_BIT, () -> {
             Control.setMapTapMode((Control.mapTapMode()+1)%MAP_TAP_LABELS.length); updateControls();
-        }, MAP_TAP_BIT);
+        });
         mapTapLabel = (TextView) tapRow.getChildAt(1);
-        row(MenuIcon.BOX, "Send & Open Gifts", true, () -> GiftBatchDialog.show(activity), GIFTS_BIT);
+        row(GIFTS_BIT, () -> GiftBatchDialog.show(activity));
         // Autopilot's "Catch only shinies" option (no other catching reads it); it stays open like the other toggles.
-        LinearLayout shinyRow = (LinearLayout) row(MenuIcon.SHINY, "Autopilot shinies only", true, () -> {
+        LinearLayout shinyRow = row(SHINY_ONLY_BIT, () -> {
             SmartCatchSettings.setShinyOnly(!SmartCatchSettings.shinyOnly()); updateControls();
-        }, SHINY_ONLY_BIT);
+        });
         shinyOnlyLabel = (TextView) shinyRow.getChildAt(1);
         // The Pokémon & Transfer "Transfer new catches" switch (not item cleanup); it stays open like the other toggles.
-        LinearLayout transferRow = (LinearLayout) row(MenuIcon.BAG, "Transfer catches", true, () -> {
+        LinearLayout transferRow = row(AUTO_TRANSFER_BIT, () -> {
             Control.setAutoTransferEnabled(!Control.autoTransferEnabled()); updateControls();
-        }, AUTO_TRANSFER_BIT);
+        });
         autoTransferLabel = (TextView) transferRow.getChildAt(1);
         // The game in Android's picture-in-picture window; its expand button brings it back.
-        row(MenuIcon.PIP, "Mini window", true, () -> { hide(); PipMode.enter(activity); }, PIP_BIT);
-        row(SETTINGS, "Settings", true, listener::onSettings, 0);
+        row(PIP_BIT, () -> { hide(); PipMode.enter(activity); });
+        row(0, listener::onSettings);
         arrange();
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
@@ -162,35 +185,46 @@ public final class QuickMenu {
         applyTheme();
     }
 
-    private View row(int kind, String label, boolean enabled, Runnable action, int visibilityBit) {
+    private LinearLayout row(int visibilityBit, Runnable action) {
+        Entry entry = visibilityBit == 0 ? SETTINGS : CUSTOMIZABLE[Integer.numberOfTrailingZeros(visibilityBit)];
+        boolean walk = entry.icon == MenuIcon.WALK;
         LinearLayout r = new LinearLayout(activity); r.setOrientation(LinearLayout.HORIZONTAL);
         r.setGravity(Gravity.CENTER_VERTICAL); r.setMinimumHeight(dp(48)); r.setPadding(dp(12), dp(4), dp(14), dp(4));
-        MenuIcon icon = new MenuIcon(activity, kind); icon.disabled = !enabled;
+        MenuIcon icon = new MenuIcon(activity, entry.icon);
         r.addView(icon, new LinearLayout.LayoutParams(dp(20), dp(20)));
-        TextView t = new TextView(activity); t.setText(label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
+        TextView t = new TextView(activity); t.setText(walk ? "Walk" : entry.label); t.setTextSize(14); t.setPadding(dp(12), 0, dp(8), 0);
         r.addView(t, new LinearLayout.LayoutParams(0, -2, 1f));
-        if (kind == WALK) {
+        if (walk) {
             TextView speed = new TextView(activity); speed.setTextSize(12); speed.setTypeface(Theme.mono()); speed.setGravity(Gravity.CENTER_VERTICAL);
             r.addView(speed, new LinearLayout.LayoutParams(-2, -2));
         }
-        if (enabled && action != null) {
-            r.setClickable(true); r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
-            r.setOnClickListener(v -> {
-                if(requiresSpoofing(visibilityBit)&&!Control.desiredEnabled()){
-                    Toast.makeText(activity,"Turn on Location spoofing to use this.",Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                boolean closesMenu=kind!=WALK&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT;
-                // Dismiss synchronously, then invoke the action in this click. Deferring through
-                // the popup's OnDismiss callback can race activity/dialog lifecycle transitions.
-                if(closesMenu&&popup.isShowing())hide();
-                action.run();
-            });
-        }
+        r.setClickable(true); r.setFocusable(true);
+        r.setBackground(new RippleDrawable(ColorStateList.valueOf(Theme.rippleColor()), null, SettingsUi.rounded(activity, 0xffffffff, 8)));
+        r.setOnClickListener(v -> {
+            if(requiresSpoofing(visibilityBit)&&!Control.desiredEnabled()){
+                Toast.makeText(activity,"Turn on Location spoofing to use this.",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            boolean closesMenu=!walk&&visibilityBit!=AUTO_THROW_BIT&&visibilityBit!=MAP_TAP_BIT&&visibilityBit!=SHINY_ONLY_BIT&&visibilityBit!=AUTO_TRANSFER_BIT;
+            // Dismiss synchronously, then invoke the action in this click. Deferring through
+            // the popup's OnDismiss callback can race activity/dialog lifecycle transitions.
+            if(closesMenu&&popup.isShowing())hide();
+            action.run();
+        });
         rows.add(r); visibilityBits.add(visibilityBit);
-        rowIcons.add(icon); rowLabels.add(t); rowEnabled.add(enabled);
+        rowIcons.add(icon); rowLabels.add(t);
         return r;
+    }
+
+    // Match the live shortcut even when its row is hidden, especially Map vs. Game map tap.
+    static void updateIconState(int bit, MenuIcon icon) {
+        if (bit == AUTO_THROW_BIT) icon.setOff(!Control.autoThrow());
+        else if (bit == MAP_TAP_BIT) {
+            int mode = Control.mapTapMode();
+            icon.setMode(mode);
+            icon.setOff(mode == 0);
+        } else if (bit == SHINY_ONLY_BIT) icon.setOff(!SmartCatchSettings.shinyOnly());
+        else if (bit == AUTO_TRANSFER_BIT) icon.setOff(!Control.autoTransferEnabled());
     }
 
     private static boolean requiresSpoofing(int bit) {
@@ -230,10 +264,7 @@ public final class QuickMenu {
             if(icon.disabled!=blocked){icon.disabled=blocked;icon.invalidate();}
             int labelColor=blocked?Theme.muted():Theme.ink();
             if(rowLabels.get(i).getCurrentTextColor()!=labelColor)rowLabels.get(i).setTextColor(labelColor);
-            if(bit==AUTO_THROW_BIT)icon.setOff(!Control.autoThrow());
-            else if(bit==MAP_TAP_BIT){icon.setMode(Control.mapTapMode());icon.setOff(Control.mapTapMode()==0);}
-            else if(bit==SHINY_ONLY_BIT)icon.setOff(!SmartCatchSettings.shinyOnly());
-            else if(bit==AUTO_TRANSFER_BIT)icon.setOff(!Control.autoTransferEnabled());
+            updateIconState(bit,icon);
             if(compact){
                 String description=bit==MAP_TAP_BIT?"Map tap, "+MAP_TAP_LABELS[Control.mapTapMode()]
                     :bit==AUTO_THROW_BIT?"Auto throw, "+(Control.autoThrow()?"On":"Off")
@@ -286,8 +317,10 @@ public final class QuickMenu {
     private void updateIconMode() {
         boolean compact=Control.quickMenuIconsOnly();
         int mode=compact?1:0;
-        if(appliedIconMode==mode)return;
+        int limit=Control.quickMenuRows();
+        if(appliedIconMode==mode&&appliedRowLimit==limit)return;
         appliedIconMode=mode;
+        appliedRowLimit=limit;
         int width=dp(compact?ICON_CARD_WIDTH:CARD_WIDTH);
         ViewGroup.LayoutParams params=viewport.getLayoutParams();
         if(params.width!=width){params.width=width;viewport.setLayoutParams(params);}
@@ -296,7 +329,7 @@ public final class QuickMenu {
             row.setOrientation(compact&&speed?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
             row.setGravity(compact?Gravity.CENTER:Gravity.CENTER_VERTICAL);
             row.setMinimumWidth(dp(compact?ICON_CARD_WIDTH:0));
-            row.setMinimumHeight(dp(56));
+            row.setMinimumHeight(dp(limit>Control.QUICK_MENU_DEFAULT_ROWS?48:56));
             row.setPadding(compact?0:dp(12),dp(4),compact?0:dp(14),dp(4));
             View icon=rowIcons.get(i);ViewGroup.LayoutParams ip=icon.getLayoutParams();ip.width=ip.height=dp(compact?24:20);icon.setLayoutParams(ip);
             for(int child=1;child<((ViewGroup)row).getChildCount();child++){
@@ -317,7 +350,11 @@ public final class QuickMenu {
         int[] anchorPos=new int[2],parentPos=new int[2];anchor.getLocationOnScreen(anchorPos);parent.getLocationOnScreen(parentPos);
         int ax=anchorPos[0]-parentPos[0],ay=anchorPos[1]-parentPos[1];
         android.graphics.Rect anchorRect=new android.graphics.Rect(ax,ay,ax+OverlayDrag.visualWidth(anchor),ay+OverlayDrag.visualHeight(anchor));
-        int gap=dp(8),desiredWidth=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH),desiredHeight=dp(CARD_MAX_HEIGHT);
+        int gap=dp(8),desiredWidth=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH);
+        // Measure the enabled shortcuts in their saved order. Wrapped labels can take
+        // more than one line, so a fixed pixel cap cannot reliably fit the requested rows.
+        measureCard(desiredWidth);
+        int desiredHeight=fullRowHeight(card.getMeasuredHeight());
         android.graphics.Rect[] spaces={
             new android.graphics.Rect(safe.left,Math.min(safe.bottom,anchorRect.bottom+gap),safe.right,safe.bottom),
             new android.graphics.Rect(safe.left,safe.top,safe.right,Math.max(safe.top,anchorRect.top-gap)),
@@ -334,16 +371,16 @@ public final class QuickMenu {
         if(chosen<0)return;
         android.graphics.Rect space=spaces[chosen];
         int width=Math.max(1,Math.min(desiredWidth,UiViewportPolicy.menuExtent(desiredWidth,space.width(),scale)));
-        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
-        int wantedHeight=Math.min(desiredHeight,card.getMeasuredHeight());
-        int maxHeight=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale)));
+        if(width!=desiredWidth)measureCard(width);
+        int wantedHeight=card.getMeasuredHeight();
+        int maxHeight=UiViewportPolicy.menuExtent(wantedHeight,space.height(),scale);
         int height=fullRowHeight(maxHeight);
-        if(chosen==0){
-            int expandedMax=Math.max(1,Math.min(wantedHeight,UiViewportPolicy.menuExtent(wantedHeight,safe.height(),scale)));
+        if(chosen==0||chosen==1){
+            int expandedMax=UiViewportPolicy.menuExtent(wantedHeight,safe.height(),scale);
             int expandedHeight=fullRowHeight(expandedMax);
             // When the launcher takes just enough space to hide another whole row,
             // use the full safe height and let the open menu cover the launcher.
-            if(expandedHeight-height>=dp(Control.quickMenuIconsOnly()?56:48)){
+            if(expandedHeight-height>=dp(48)){
                 space=new android.graphics.Rect(space.left,safe.top,space.right,safe.bottom);
                 height=expandedHeight;
             }
@@ -367,6 +404,10 @@ public final class QuickMenu {
         }
         shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
+    private void measureCard(int width){
+        card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+    }
     private int fullRowHeight(int maxHeight){
         int used=card.getPaddingTop(),visible=0,total=0;
         int divider=card.getDividerDrawable()==null?0:Math.max(0,card.getDividerDrawable().getIntrinsicHeight());
@@ -374,7 +415,7 @@ public final class QuickMenu {
             View row=card.getChildAt(i);
             if(row.getVisibility()==View.GONE)continue;
             total++;
-            if(visible==MAX_VISIBLE_ROWS)break;
+            if(visible==appliedRowLimit)break;
             int next=used+row.getMeasuredHeight()+(visible>0?divider:0);
             if(next>maxHeight)break;
             used=next;visible++;
@@ -392,12 +433,12 @@ public final class QuickMenu {
         Window window=popup.getWindow();
         if(window!=null)window.setBackgroundDrawable(SettingsUi.rounded(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD));
         tint.setBackground(SettingsUi.rounded(activity,Theme.surface(),Theme.RADIUS_CARD));
-        backdrop.setVisibility(Theme.acrylic()&&Build.VERSION.SDK_INT>=31?View.VISIBLE:View.GONE);
+        backdrop.setVisibility(Theme.translucent()&&Build.VERSION.SDK_INT>=31?View.VISIBLE:View.GONE);
         root.setForeground(SettingsUi.shape(activity,android.graphics.Color.TRANSPARENT,Theme.RADIUS_CARD,Theme.border()));
         configureWindow(window);
         card.setDividerDrawable(SettingsUi.hairline(activity));
         for (int i = 0; i < rowLabels.size(); i++) {
-            rowLabels.get(i).setTextColor(rowEnabled.get(i) ? Theme.ink() : Theme.muted());
+            rowLabels.get(i).setTextColor(Theme.ink());
             rowIcons.get(i).invalidate();
         }
         if (walkLabel != null) walkLabel.setTextColor(Theme.accent());

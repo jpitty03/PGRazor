@@ -82,7 +82,7 @@ public final class AutomationPanel {
         AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(scroll)
             .setPositiveButton("Close", null).create();
         holder[0] = dialog;
-        DialogLifecycle.bind(activity, dialog, null);
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, null);
         dialog.setOnShowListener(d -> {
             Theme.style(body);
             for (Runnable r : recolor) r.run();  // after style(), which inks every label alike

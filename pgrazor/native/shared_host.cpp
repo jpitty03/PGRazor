@@ -127,7 +127,7 @@ void poll_transport(){if(!(cfg.transport_flags&1))return;PgrRuntimeTransportSamp
  if(fresh&&transport->get_string(25,text,sizeof(text),&len)==0&&len<sizeof(text))keep_iv=pgr_transfer_keep_iv_parse(text,len);
  if(fresh)fresh=transport->sample(&end)==0&&end.snapshot_fresh&&!end.fault&&end.snapshot_seq==start.snapshot_seq&&end.generation==start.generation;
  if(!fresh){dismiss=allow_transfer=keep_all=0;count=0;keep_iv=0;protect=2047;valid_keep=true;transport_sequence=transport_generation=0;}else {transport_sequence=start.snapshot_seq;transport_generation=start.generation;}
- if(protect<0||protect>8191)protect=2047;
+ if(protect<0||protect>16383)protect=2047;
  // The overlay's Keep All flag gates manual catches below, not the VGP broker.
  const bool enabled=allow_transfer&&valid_keep&&(capabilities&PGR_SHH_TRANSFER);
  const uint32_t flags=(dismiss||allow_transfer?PGR_SHH_ALLOWED:0)|(dismiss?PGR_SHH_DISMISS:0)|(enabled?PGR_SHH_TRANSFER_ENABLED:0)|(keep_all?PGR_SHH_KEEP_ALL:0);
@@ -269,7 +269,7 @@ bool install_max_fact(void *display){
 // Keep raid Pokemon: the Pokemon's originDetail_ field and, in its class, the oneof-case field whose enum has
 // a RaidDetail literal (that field's own name is obfuscated). Any miss leaves the raid fact unset, so a
 // transfer with that protection on is kept (unknown).
-bool g_research_fact=false;
+bool g_research_fact=false,g_max_battle_fact=false;
 bool install_raid_fact(void *pokemon){
  if(!pokemon||!exports.class_get_field_from_name||!exports.field_get_type||!exports.class_from_type||!exports.class_is_enum||
     !exports.field_get_flags||!extra.field_static_get_value||!extra.class_get_fields)return false;
@@ -298,6 +298,10 @@ bool install_raid_fact(void *pokemon){
  // Keep research Pokemon: the same oneof's QuestDetail case (research encounters). A miss leaves it unknown.
  const int32_t research=literal_value(found_enum,"QuestDetail");
  if(research>0&&research!=raid){pgr_transfer_facts_set_research(origin,found,research);g_research_fact=true;}
+ // Keep Max Battle Pokemon: the same oneof's BreadBattleDetail case. StationDetail is not used: its
+ // message carries caught_in_wild, so it is not specific to battles. A miss leaves it unknown.
+ const int32_t max_battle=literal_value(found_enum,"BreadBattleDetail");
+ if(max_battle>0&&max_battle!=raid&&max_battle!=research){pgr_transfer_facts_set_max_battle(origin,found,max_battle);g_max_battle_fact=true;}
  return true;
 }
 // Keep costume for costume forms: the display's Form field (form_costume.cpp answers per form).
@@ -333,7 +337,7 @@ int install_leaves(){
     // Which optional transfer facts are known; a protection whose fact is missing keeps every catch.
     const bool shadow=install_shadow_fact(k(OC_DISPLAY)),max=install_max_fact(k(OC_DISPLAY)),raid=install_raid_fact(k(OC_PK));
     const bool form_costume=install_form_costume_fact(k(OC_DISPLAY));
-    char json[176];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s,\"research\":%s,\"formCostume\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false",g_research_fact?"true":"false",form_costume?"true":"false");
+    char json[176];const int n=std::snprintf(json,sizeof(json),"{\"kind\":\"transfer-facts\",\"shadow\":%s,\"max\":%s,\"raid\":%s,\"research\":%s,\"maxBattle\":%s,\"formCostume\":%s}",shadow?"true":"false",max?"true":"false",raid?"true":"false",g_research_fact?"true":"false",g_max_battle_fact?"true":"false",form_costume?"true":"false");
     PgrRuntimeTransportString strings[]={{"quick-close",11},{json,uint32_t(n>0?n:0)}};
     if(n>0&&size_t(n)<sizeof(json))transport->emit(19,nullptr,0,strings,2);
    }
@@ -709,7 +713,7 @@ int configure(const PgrSharedHostConfig *input){
  int rc=table<PgrSharedMetadataApi>(pgrazor_shared_metadata_api(2))->resolve(&cfg.metadata,&md);if(rc)return rc;
  owner=tid();rc=install_leaves();if(rc){failed=true;return rc;}rc=install_hooks();if(rc){failed=true;return rc;}installed=true;accepted_config=*input;ready=true;emit(9);return 0;
 }
-int update(const PgrSharedHostOptions *input){if(!input||input->version!=1||input->size!=sizeof(*input)||input->flags&~15u||input->protect&~8191u||pgr_transfer_keep_iv_percent(input->keep_iv)<0||input->keep_count>keep.size()||(input->keep_count&&!input->keep_ids)||!input->epoch)return -1;
+int update(const PgrSharedHostOptions *input){if(!input||input->version!=1||input->size!=sizeof(*input)||input->flags&~15u||input->protect&~16383u||pgr_transfer_keep_iv_percent(input->keep_iv)<0||input->keep_count>keep.size()||(input->keep_count&&!input->keep_ids)||!input->epoch)return -1;
  for(uint32_t i=0;i<input->keep_count;++i)if(input->keep_ids[i]<1||input->keep_ids[i]>2000)return -1;
  {std::lock_guard<std::mutex> lock(options_mutex);if(input->epoch<options.epoch)return -2;options=*input;options.keep_ids=nullptr;if(input->keep_count)std::copy_n(input->keep_ids,input->keep_count,keep.begin());const auto n=now();deadline=n&&(input->flags&1)?n+std::min<uint64_t>(2500,input->remaining_ms):0;}
  if(!(input->flags&1)){sh->update(0,0,input->epoch,0);sc->update(0,0,input->epoch,0);dc->update(0,0,input->epoch,0);cv->update(0,0,input->epoch,0);tx->update(0,0,input->epoch,0);cc->update(0,0,input->epoch,0);}return 0;
