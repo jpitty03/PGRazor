@@ -421,7 +421,7 @@ export const featureGuides = [
       'Unreleased — For iPlateau, sign in through Quick Menu > Feeds > iPlateau first. Select iPlateau (100% IV only) to check Hundo Monitor sightings with encounter IDs. Your species and distance limits still apply. World map markers stay in the map.',
       'Set Min IV, and optionally limit it with Shiny Sniper species and Max distance from start. Adjust LivePokeMap refresh and Extra wait after cooldown (2 minutes by default).',
       'Unreleased — If you switch apps while picking species, Shiny Sniper reopens with your search and selections intact. Tap Save to apply them or Cancel to keep the previous list.',
-      'Unreleased: Use Exclude species to skip Pokémon you do not want, with all species or your own selection. Turn on Exclude a species after catching it to add each catch and its whole evolution family to that list.',
+      'Unreleased — Use Exclude species to skip Pokémon you do not want, with all species or your own selection. Turn on Exclude a species after catching it to add each catch and its whole evolution family to that list.',
       'Turn on Walk to each Pokémon to use your selected speed. The sniper skips targets it expects to miss and checks each one on arrival. Leave it off to use Time between teleports.',
       'Optionally turn on Catch non-shiny too (needed for Zorua) to catch every match, or Backgrounds only to catch only shinies with a location or special background.',
       'Tap Start Shiny Sniper. Its card on the map shows progress; tap the moon button to black out the screen and save battery, and tap the screen to bring the game back. Tap Stop Shiny Sniper to end it.',

@@ -19,6 +19,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.json.JSONObject;
@@ -51,20 +52,20 @@ final class PokemonSpeciesDialog {
     static void show(Activity activity, String title, String noun, int max, Supplier<String> load,
                      Consumer<String> save, Runnable onSaved, String emptyLabel, Consumer<AlertDialog> track) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, false, track).open();
+        new Picker(activity, title, noun, max, load, (opened, saved) -> save.accept(saved), onSaved, emptyLabel, false, track).open();
     }
 
     static void showRaid(Activity activity, String title, String noun, int max, Supplier<String> load,
                          Consumer<String> save, Runnable onSaved, String emptyLabel) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null).open();
+        new Picker(activity, title, noun, max, load, (opened, saved) -> save.accept(saved), onSaved, emptyLabel, true, null).open();
     }
 
     /** Raid picker that opens on the live raid lineup (now + next days) for the given tiers (0 = any). */
     static void showRaidLineup(Activity activity, String title, String noun, int max, int tierMask, Supplier<String> load,
                                Consumer<String> save, Runnable onSaved, String emptyLabel) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Picker picker = new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null);
+        Picker picker = new Picker(activity, title, noun, max, load, (opened, saved) -> save.accept(saved), onSaved, emptyLabel, true, null);
         picker.lineupMask = tierMask; picker.category = LINEUP;
         picker.open();
     }
@@ -86,6 +87,12 @@ final class PokemonSpeciesDialog {
 
         void bind(Setting key, View button, Activity activity, String title, int max, Supplier<String> load,
                   Consumer<String> save, Runnable onSaved, String emptyLabel) {
+            bindEdits(key, button, activity, title, max, load, (opened, saved) -> save.accept(saved), onSaved, emptyLabel);
+        }
+
+        /** For a list that can change while the picker is open: Save gets the list it opened with and the new one. */
+        void bindEdits(Setting key, View button, Activity activity, String title, int max, Supplier<String> load,
+                       BiConsumer<String, String> save, Runnable onSaved, String emptyLabel) {
             Consumer<SpeciesPickerDraft> open = draft -> {
                 if (activity.isFinishing() || activity.isDestroyed() || isOpen()) return;
                 active = new Picker(activity, title, "species", max, load, save, onSaved, emptyLabel, false, null);
@@ -124,7 +131,8 @@ final class PokemonSpeciesDialog {
         private final java.util.function.Consumer<AlertDialog> track;
         private final int max;
         private final java.util.function.Supplier<String> load;
-        private final java.util.function.Consumer<String> save;
+        private final BiConsumer<String, String> save;
+        private String opened;   // the list Save compares against; survives an app switch
         private final TreeSet<Integer> selected = new TreeSet<>();
         private final List<Integer> all = new ArrayList<>();
         private final List<Integer> shown = new ArrayList<>();
@@ -146,7 +154,7 @@ final class PokemonSpeciesDialog {
         private boolean closed;
 
         Picker(Activity activity, String title, String noun, int max, java.util.function.Supplier<String> load,
-               java.util.function.Consumer<String> save, Runnable onSaved, String emptyLabel, boolean raid, java.util.function.Consumer<AlertDialog> track) {
+               BiConsumer<String, String> save, Runnable onSaved, String emptyLabel, boolean raid, java.util.function.Consumer<AlertDialog> track) {
             this.activity = activity; this.ui = Theme.wrap(activity); this.onSaved = onSaved;
             this.title = title; this.noun = noun; this.max = max; this.load = load; this.save = save;
             this.emptyLabel = emptyLabel; this.raid = raid; this.track = track;
@@ -158,7 +166,7 @@ final class PokemonSpeciesDialog {
             View row = list.getChildAt(0);
             int offset = row == null ? 0 : row.getTop() - list.getListPaddingTop();
             int categoryY = categoryDialog != null && categoryDialog.isShowing() ? categoryScroll.getScrollY() : -1;
-            return new SpeciesPickerDraft(setting, selected, new SearchDraft(search), category,
+            return new SpeciesPickerDraft(setting, opened, selected, new SearchDraft(search), category,
                     list.getFirstVisiblePosition(), offset, categoryY);
         }
 
@@ -167,6 +175,7 @@ final class PokemonSpeciesDialog {
         void open(SpeciesPickerDraft draft) {
             // Seed from the saved canonical list (already validated and bounded by Control).
             String saved = load.get();
+            opened = SpeciesPickerDraft.opened(draft, saved);
             if (!saved.isEmpty()) for (String token : saved.split(",")) {
                 try { int id = Integer.parseInt(token.trim()); if (id >= 1 && id <= 2000) selected.add(id); }
                 catch (NumberFormatException ignored) {}
@@ -373,7 +382,7 @@ final class PokemonSpeciesDialog {
         private void commit() {
             StringBuilder sb = new StringBuilder();
             for (int id : selected) { if (sb.length() > 0) sb.append(','); sb.append(id); }
-            save.accept(sb.toString());
+            save.accept(opened, sb.toString());
             if (onSaved != null) onSaved.run();
         }
 
