@@ -304,7 +304,7 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (!filter.editExcluded(parseSpecies(opened), parseSpecies(saved))) return false;
             count = excluded.size();
-            liveNote = feedNote = pogoNote = "";
+            liveNote = feedNote = pogoNote = plateauNote = "";
             candidates.values().removeIf(t -> excluded.contains(t.dex));
             if (walk != null && destination != null && excluded.contains(destination.dex)) {
                 walk.cancel(Control.engine); walk = null; destination = null;
@@ -1521,13 +1521,11 @@ public final class ShundoSniper {
             }, "All species (no selection)");
         android.widget.Button excludeButton = new android.widget.Button(ui); excludeButton.setAllCaps(false);
         excludeButton.setText(excludedLabel()); body.addView(excludeButton);
-        excludeButton.setOnClickListener(v -> {
-            String opened = excludedList();
-            PokemonSpeciesDialog.show(activity, "Species to exclude", "species", MAX_SPECIES, () -> opened, saved -> {
+        editors.bindEdits(SpeciesPickerDraft.Setting.SNIPER_EXCLUDE, excludeButton, activity, "Species to exclude", MAX_SPECIES,
+            ShundoSniper::excludedList, (opened, saved) -> {
                 if (!editExcluded(opened, saved)) Toast.makeText(activity, "Not saved: a catch filled the exclude list. Choose at most "
                     + MAX_SPECIES + " species.", Toast.LENGTH_LONG).show();
-            }, () -> { excludeButton.setText(excludedLabel()); updateCoverage.run(); }, "None excluded", null);
-        });
+            }, () -> { excludeButton.setText(excludedLabel()); updateCoverage.run(); }, "None excluded");
         CheckBox excludeCaughtBox = new CheckBox(ui); excludeCaughtBox.setText("Exclude a species after catching it");
         synchronized (LOCK) { excludeCaughtBox.setChecked(excludeCaught); }
         body.addView(excludeCaughtBox);
