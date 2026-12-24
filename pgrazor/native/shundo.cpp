@@ -7,7 +7,7 @@
 #include "runtime_transport.h"
 #include "vgp_results.h"
 // Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
-extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
+#include "wild_sighting.h"
 #include <cstdio>
 #include <cmath>
 #include <atomic>
@@ -296,7 +296,7 @@ void read_encounter(){
  try{
   const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
   const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
-  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),wild.get(),st.target.get(),lat,lon,"sniper");
  }catch(const Failure&){}
  Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
  const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
@@ -481,7 +481,7 @@ bool probe_read(void *response,uint64_t now){
  try{
   const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
   const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
-  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),wild.get(),nullptr,lat,lon,"direct");
  }catch(const Failure&){}
  Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
  const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;

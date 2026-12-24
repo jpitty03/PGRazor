@@ -58,7 +58,7 @@ public final class ShundoSniper {
     static final String[] MIN_IV_LABELS = {"100% only", "90% or more", "80% or more", "Any IV"};
     // The PGRazor feed also takes the wild encounters Live map sharers reported in the last 12 minutes (any IV at or above the
     // floor). Shininess is rolled per player, so a spawn someone else saw as not shiny may be shiny here. The
-    // list carries no despawn time: a spawn is taken to last SHARED_LIFE_MS from when it was first reported.
+    // optional last column is an absolute despawn time. Older rows use first report + 15 minutes.
     static final long SHARED_MS = 60_000, SHARED_LIFE_MS = 15 * 60_000L;
     static final int SHARED_MAX_AGE_S = 720;
     // The PGRazor feed: one server polls LivePokeMap's whole-map 100% IV list and publishes it as a compact
@@ -73,7 +73,7 @@ public final class ShundoSniper {
      * native finds it by species and place, then checks its IVs.
      */
     static final class Target {
-        final String key, encounter, name, source, revealCode; final int dex; final long expiresAt; final boolean spot; double lat, lon;
+        final String key, encounter, name, source, revealCode; final int dex; long expiresAt; boolean timedWild; final boolean spot; double lat, lon;
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
             this(key, encounter, dex, name, source, lat, lon, expiresAt, revealCode, false);
         }
@@ -1014,11 +1014,12 @@ public final class ShundoSniper {
             JSONArray r = rows.optJSONArray(i);
             if (r == null || r.length() < 9) continue;
             int dex = r.optInt(1, 0), sum = r.optInt(6, -1) + r.optInt(7, -1) + r.optInt(8, -1);
-            long expires = r.optLong(5, 0) * 1000 + SHARED_LIFE_MS;
+            long reported = r.optLong(9, 0);
+            long expires = reported > 0 ? reported : r.optLong(5, 0) * 1000 + SHARED_LIFE_MS;
             if (sum < 0 || expires <= now) continue;
             boolean ok; synchronized (LOCK) { ok = ivOk(true, sum * 100.0 / 45); }
             if (ok) added += add(run, "pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
-                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null);
+                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null, reported > 0);
         }
         return added;
     }
@@ -1095,6 +1096,10 @@ public final class ShundoSniper {
         catch (NumberFormatException e) { return null; }
     }
     private static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
+        return add(run, id, dex, name, source, lat, lon, expiresAt, revealCode, false);
+    }
+    private static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon,
+                           long expiresAt, String revealCode, boolean timedWild) {
         String encounter = encounterId(id);
         if (encounter == null) return 0;
         synchronized (LOCK) {
@@ -1103,6 +1108,10 @@ public final class ShundoSniper {
             if (!wanted(dex)) return 0;
             Target known = candidates.get(encounter);
             if (known != null) {
+                if (timedWild) {
+                    known.expiresAt = known.timedWild ? Math.min(known.expiresAt, expiresAt) : expiresAt;
+                    known.timedWild = true;
+                }
                 if (!known.located() && CooldownState.valid(lat, lon)) { known.lat = lat; known.lon = lon; }
                 if (known.located() && outOfRange(known.lat, known.lon)) { candidates.remove(encounter); return 0; }
                 return 1;
@@ -1110,6 +1119,7 @@ public final class ShundoSniper {
             if (outOfRange(lat, lon)) return 0;  // neither queued nor counted: the sniper won't go there
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target added = new Target(id, encounter, dex, name == null || name.isEmpty() ? "Pokémon" : name, source, lat, lon, expiresAt, revealCode);
+            added.timedWild = timedWild;
             if (added.located()) {
                 if (triedHere(added)) return 0;  // checked already as a spot
                 candidates.values().removeIf(t -> t.spot && sameSpawn(t, added));  // the id is the better lead
@@ -1258,7 +1268,15 @@ public final class ShundoSniper {
         } else saveTried();
         status = String.format(Locale.US, "Checking %s (%s, %.1f km)", target.name, target.source, targetKm);
     }
-    // Under LOCK: drops spawns that can no longer be used and returns the nearest located one, its distance
+    // Give confirmed wild deadlines under five minutes priority after all travel checks.
+    private static boolean prefer(Target t, double km, Target best, double bestKm, long now) {
+        if (best == null) return true;
+        long urgent = now + 5 * 60_000L;
+        long a = t.timedWild && t.expiresAt <= urgent ? t.expiresAt : Long.MAX_VALUE;
+        long b = best.timedWild && best.expiresAt <= urgent ? best.expiresAt : Long.MAX_VALUE;
+        return a == b ? km < bestKm : a < b;
+    }
+    // Under LOCK: drops spawns that can no longer be used and returns the preferred target, its distance
     // in km[0]. reveal, when given, gets the first PoGoCoordinates row whose location is still hidden.
     private static Target nearest(long now, double lat, double lon, double[] km, Target[] reveal) {
         Target best = null, spot = null; double bestKm = Double.MAX_VALUE, spotKm = Double.MAX_VALUE;
@@ -1272,13 +1290,13 @@ public final class ShundoSniper {
             if (walkToTargets) {
                 if (!ShundoWalk.reachable(d, Control.engine.speedKmh, now, t.expiresAt, MIN_LEFT_MS)) continue;
                 // Walking time dominates the extra map wait for a spot without an encounter ID.
-                if (d < bestKm) { bestKm = d; best = t; }
+                if (prefer(t, d, best, bestKm, now)) { bestKm = d; best = t; }
                 continue;
             }
             // A spawn listed with its encounter id is checked in about 2 s wherever it is; a spot has to wait
             // about 30 s for the map. So the nearest one with an id goes before any spot.
             if (t.spot) { if (d < spotKm) { spotKm = d; spot = t; } }
-            else if (d < bestKm) { bestKm = d; best = t; }
+            else if (prefer(t, d, best, bestKm, now)) { bestKm = d; best = t; }
         }
         if (best == null) { best = spot; bestKm = spotKm; }
         km[0] = bestKm;
