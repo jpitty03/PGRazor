@@ -169,7 +169,7 @@ public final class SmartCatchSettings {
         TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While Autopilot is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
         TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
-        editors.bind(SpeciesPickerDraft.Setting.CANDY, candy, activity, "Candy species (Pinap)", 200,
+        editors.bind(SpeciesPickerDraft.Setting.CANDY, candy, activity, "Candy species (Pinap)", SmartCatchPreferences.MAX_CANDY_SPECIES,
             SmartCatchSettings::candySpecies, SmartCatchSettings::setCandySpecies,
             ()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None")), "None (no candy species selected)");
         CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
@@ -180,7 +180,7 @@ public final class SmartCatchSettings {
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
-        editors.bind(SpeciesPickerDraft.Setting.CATCH_ONLY, only, activity, "Catch only these species", 200,
+        editors.bind(SpeciesPickerDraft.Setting.CATCH_ONLY, only, activity, "Catch only these species", SmartCatchPreferences.MAX_CATCH_SPECIES,
             SmartCatchSettings::catchSpecies, SmartCatchSettings::setCatchSpecies,
             ()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species")), "All species (no selection)");
         CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);

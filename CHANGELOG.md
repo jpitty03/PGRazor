@@ -9,6 +9,7 @@
 - **Keep Max Battle Pokémon** protects Max Battle catches and Pokémon with an unknown catch origin from auto-transfer. Turn it on under Pokémon & Transfer → Always keep. Thanks to @luisleineweber for [#140](https://github.com/jpitty03/PGRazor/pull/140).
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball. Thanks to @yijian0905 for [#120](https://github.com/jpitty03/PGRazor/pull/120).
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names. A ✨ marks Pokémon that can be shiny, and the date shows when the lineup was last retrieved. Thanks to @luisleineweber for [#144](https://github.com/jpitty03/PGRazor/pull/144).
+- **Invert shown** in the species pickers swaps ticked and unticked Pokémon in the list, so you can tick the few you don't want and invert. Autopilot's **Catch only** list now holds every species.
 
 ### Improvements & fixes
 
@@ -23,6 +24,7 @@
 - Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged. Thanks to @7sarus for [#44](https://github.com/jpitty03/PGRazor/pull/44).
 - **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes. Thanks to @luisleineweber for [#139](https://github.com/jpitty03/PGRazor/pull/139).
 - The new [security policy](SECURITY.md) explains how to report vulnerabilities privately. Thanks to @HarryHicks for [#127](https://github.com/jpitty03/PGRazor/pull/127).
+- **Field research** encounters use Autopilot's standard ball, throw rating and curveball setting again instead of always throwing Excellent curveballs with Poké Balls.
 
 ## v0.3.30
 

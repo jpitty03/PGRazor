@@ -115,8 +115,8 @@ public final class SettingsBackupRules {
         if(key.equals("shundoLiveInterval")){require(value.equals("30")||value.equals("60")||value.equals("180")||value.equals("300")||value.equals("600"),"Invalid Shiny Sniper LivePokeMap refresh");return;}
         if(key.equals("shundoLiveArea")){require(value.equals("world")||value.matches("(na|sa|eu|af|as|oc)(,(na|sa|eu|af|as|oc)){0,4}"),"Invalid Shiny Sniper LivePokeMap area");return;}
         if(key.equals("shundoSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=500,"Too many Shiny Sniper species");return;}
-        if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many candy species");return;}
-        if(key.equals("smartCatchCatchSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many catch-only species");return;}
+        if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=SmartCatchPreferences.MAX_CANDY_SPECIES,"Too many candy species");return;}
+        if(key.equals("smartCatchCatchSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=SmartCatchPreferences.MAX_CATCH_SPECIES,"Too many catch-only species");return;}
         if(key.equals("quickMenuOrder")){quickMenuOrder(value);return;}
         if(key.equals("ezBuddyTag")){try{require(GymAutomationPreferences.normalizedTag(value).equals(value),"Invalid buddy tag");}catch(IllegalArgumentException invalid){throw new JSONException("Invalid buddy tag");}return;}
         if(key.equals("gymAutomationTag")){try{require(GymAutomationPreferences.normalizedTag(value).equals(value),"Invalid defender tag");}catch(IllegalArgumentException invalid){throw new JSONException("Invalid defender tag");}return;}

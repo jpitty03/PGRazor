@@ -2,6 +2,7 @@
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "research_policy.h"
+#include "research_throw.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
 #include "runtime_transport.h"
@@ -117,24 +118,13 @@ pgr_research::Config config(){
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return c;
  pgr_research::Config parsed;if(n&&pgr_research::parse(s,n,parsed))c=parsed;return c;
 }
-// VGP+ ball, throw rating and curveball (transport slot 7: <version>;enabled;ball;berry;premium;cp;level;grade;curve;...).
-// The first nine fields are the same in versions 1 to 6 (see smart_catch.h); later fields such as VGP+
-// auto ball are not applied here. An unknown version keeps the defaults.
-struct Throw {int ball=1,grade=3;bool curve=true;};
-Throw throw_settings(){
- Throw t;auto tr=transport();char s[4097];uint32_t n=0;if(!tr||tr->get_string(7,s,sizeof(s),&n)||n>=sizeof(s))return t;
- std::vector<int> v;std::string part;
- for(uint32_t i=0;i<=n&&v.size()<9;i++){if(i==n||s[i]==';'){v.push_back(part.empty()||part.size()>6?-1:std::atoi(part.c_str()));part.clear();}else part+=s[i];}
- if(v.size()==9&&v[0]>=1&&v[0]<=6){if(v[2]>=1&&v[2]<=3)t.ball=v[2];if(v[7]>=0&&v[7]<=3)t.grade=v[7];if(v[8]==0||v[8]==1)t.curve=v[8]==1;}
- return t;
-}
 bool keep_all(){auto tr=transport();int v=0;return tr&&tr->get_bool(35,&v)==0&&v==1;}
 enum Encounter {E_IDLE,E_BEGIN,E_CATCH,E_TRANSFER};
 constexpr int kMaxThrows=12;constexpr uint64_t kTransferMs=20000;
 struct State {
  Root quests,rpc,i18n,player;std::string account;
  Encounter enc=E_IDLE;Root encounter,catch_response,pokemon_bag,send_reflection;void *send_method=nullptr;
- std::string enc_id;uint64_t enc_pokemon=0;int throws=0;Throw ball;
+ std::string enc_id;uint64_t enc_pokemon=0;int throws=0;pgr_research::Throw ball;
  std::set<std::string> blocked;bool enc_story=false;  // claims refused until a reward encounter is caught
  std::set<std::string> enc_handled;  // waiting encounters already attempted; never attempted twice
  int challenge=-1,active=-1,completed=-1;
@@ -609,7 +599,7 @@ bool begin_encounter(bool field_rewards,bool story_rewards){
   if(of_story){if(!story_rewards||literal_name(k,type)=="TutorialEncounter")continue;}
   else if(!field_rewards)continue;
   Root pokemon(object_field(e.get(),"Pokemon","Holoholo.Rpc.PokemonProto"));require(bool(pokemon),"Encounter Pokemon");
-  st.ball=throw_settings();if(!available_ball(st.ball.ball)){status("error","No Poké, Great or Ultra Balls left; encounters wait");st.next_action=clock_ms()+kRetryMs*6;return false;}
+  st.ball=pgr_research::throw_settings(transport());if(!available_ball(st.ball.ball)){status("error","No Poké, Great or Ultra Balls left; encounters wait");st.next_action=clock_ms()+kRetryMs*6;return false;}
   st.enc_handled.insert(id);st.enc_id=id;st.enc_pokemon=field<uint64_t>(pokemon.get(),PGR_GAME_SHARED_METADATA_CPP_H_DET_ID_NAME,"System.UInt64");require(st.enc_pokemon!=0,"Encounter id");
   st.encounter=std::move(e);st.throws=0;st.enc_story=of_story;
   void *args[]={st.encounter.get()};st.promise=Root(call(st.rpc.get(),"BeginQuestEncounter",1,args));require(bool(st.promise),"Encounter outcome unknown; not retried");

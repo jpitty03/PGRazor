@@ -129,6 +129,26 @@ class DialogInputTests(unittest.TestCase):
                             .restoreSelection(restored);
                         check(restored.isEmpty() && saved.size()==22);
                     }
+                    /** Invert shown works on the unsaved selection an app switch brought back, not on the saved one. */
+                    static void invertRestoredDraft(){
+                        java.util.List<Integer> dex=new java.util.ArrayList<>();
+                        for(int id=1;id<=1025;id++)dex.add(id);
+                        android.widget.EditText field=new android.widget.EditText();
+                        java.util.Set<Integer> selected=new java.util.TreeSet<>(java.util.Arrays.asList(150));
+                        SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,
+                            java.util.Set.of(16,19),new SearchDraft(field),0,0,0,-1);
+                        draft.restoreSelection(selected);
+                        check(SpeciesInversion.apply(selected,dex,2000,draft.setting.emptyMeansAll)==SpeciesInversion.Outcome.APPLIED);
+                        check(selected.size()==1023 && !selected.contains(16) && !selected.contains(19) && selected.contains(150));
+                        // The inverted list survives another switch, and a full filter still cannot become empty.
+                        java.util.Set<Integer> again=new java.util.TreeSet<>();
+                        draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,selected,new SearchDraft(field),0,0,0,-1);
+                        draft.restoreSelection(again);
+                        check(again.equals(selected));
+                        again.addAll(dex);
+                        check(SpeciesInversion.apply(again,dex,2000,draft.setting.emptyMeansAll)==SpeciesInversion.Outcome.EMPTY_MEANS_ALL);
+                        check(again.size()==1025);
+                    }
                     static void navigation(){
                         Activity owner=new Activity();
                         Pad old=Control.pad=new Pad(owner);
@@ -201,6 +221,7 @@ class DialogInputTests(unittest.TestCase):
                         retainedWindows();
                         navigation();
                         speciesDraft();
+                        invertRestoredDraft();
                         for(String text:new String[]{"42.647372, 23.337947","42.647372,23.337947"," 42.647372 , 23.337947 ","42.647372 23.337947","  42.647372   23.337947 "}){
                             double[] p=CoordinateInput.parse(text);check(p[0]==42.647372&&p[1]==23.337947);
                         }
@@ -251,7 +272,7 @@ class DialogInputTests(unittest.TestCase):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(source, encoding='utf-8')
                 paths.append(p)
-            paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
+            paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SpeciesInversion.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
             paths += [ROOT / 'src/dev/pgrazor/DialogNavigation.java']
             paths += [ROOT / 'src/dev/pgrazor/CoordinateInput.java', ROOT / 'src/dev/pgrazor/CoordinateClipboard.java', ROOT / 'src/dev/pgrazor/DialogLifecycle.java']
             result = subprocess.run([str(javac), '-d', str(work), *map(str, paths)], capture_output=True, text=True)

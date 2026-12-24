@@ -331,6 +331,10 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("transferKeepAll","true").put("transferOverlay","false").put("transferKeepSpecies","1,4,25,2000");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","1,129,2000");SettingsBackupRules.validate(v);
+        // An inverted catch-only list (all but a few) stays importable; the candy list keeps its own cap.
+        StringBuilder inverted=new StringBuilder("1");for(int n=2;n<=1025;n++)if(n!=16)inverted.append(',').append(n);
+        v=valid();v.getJSONObject("settings").put("smartCatchCatchSpecies",inverted.toString());SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("smartCatchCandySpecies",inverted.toString());rejects(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","129,129");rejects(v);           // duplicate dex id
         v=valid();v.getJSONObject("settings").put("shundoGap","60");SettingsBackupRules.validate(v);

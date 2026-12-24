@@ -51,20 +51,28 @@ final class PokemonSpeciesDialog {
     static void show(Activity activity, String title, String noun, int max, Supplier<String> load,
                      Consumer<String> save, Runnable onSaved, String emptyLabel, Consumer<AlertDialog> track) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, false, track).open();
+        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, false, false, track).open();
     }
 
+    /** Picker for a filter where an empty selection means every species. */
+    static void showFilter(Activity activity, String title, String noun, int max, Supplier<String> load,
+                           Consumer<String> save, Runnable onSaved, String emptyLabel, Consumer<AlertDialog> track) {
+        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
+        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, false, track).open();
+    }
+
+    /** Raid boss picker; like {@link #showFilter}, an empty selection means any boss. */
     static void showRaid(Activity activity, String title, String noun, int max, Supplier<String> load,
                          Consumer<String> save, Runnable onSaved, String emptyLabel) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null).open();
+        new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, true, null).open();
     }
 
     /** Raid picker that opens on the live raid lineup (now + next days) for the given tiers (0 = any). */
     static void showRaidLineup(Activity activity, String title, String noun, int max, int tierMask, Supplier<String> load,
                                Consumer<String> save, Runnable onSaved, String emptyLabel) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
-        Picker picker = new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, null);
+        Picker picker = new Picker(activity, title, noun, max, load, save, onSaved, emptyLabel, true, true, null);
         picker.lineupMask = tierMask; picker.category = LINEUP;
         picker.open();
     }
@@ -76,7 +84,7 @@ final class PokemonSpeciesDialog {
         if (category == PokemonCategories.STAGE_2 || category == PokemonCategories.STAGE_3)
             return "Stages count from the first species, including babies. Stage 2: evolved once; Stage 3: evolved twice.";
         return raid ? "Groups can include unreleased forms, not today's raid lineup. Use Raid tiers to require Mega/Primal raids."
-            : "Choose a group, then select Pokemon individually or use Select shown. Groups can include unreleased forms.";
+            : "Choose a group, then select Pokemon individually or use Select shown. Invert shown swaps ticked and unticked Pokemon in the list. Groups can include unreleased forms.";
     }
 
     /** Each parent window registers its own editors. Restoring opens a draft without saving it. */
@@ -88,7 +96,7 @@ final class PokemonSpeciesDialog {
                   Consumer<String> save, Runnable onSaved, String emptyLabel) {
             Consumer<SpeciesPickerDraft> open = draft -> {
                 if (activity.isFinishing() || activity.isDestroyed() || isOpen()) return;
-                active = new Picker(activity, title, "species", max, load, save, onSaved, emptyLabel, false, null);
+                active = new Picker(activity, title, "species", max, load, save, onSaved, emptyLabel, key.emptyMeansAll, false, null);
                 active.setting = key;
                 active.session = this;
                 active.open(draft);
@@ -120,7 +128,7 @@ final class PokemonSpeciesDialog {
         private final Context ui;
         private final Runnable onSaved;
         private final String title, noun, emptyLabel;
-        private final boolean raid;
+        private final boolean emptyMeansAll, raid;
         private final java.util.function.Consumer<AlertDialog> track;
         private final int max;
         private final java.util.function.Supplier<String> load;
@@ -146,10 +154,10 @@ final class PokemonSpeciesDialog {
         private boolean closed;
 
         Picker(Activity activity, String title, String noun, int max, java.util.function.Supplier<String> load,
-               java.util.function.Consumer<String> save, Runnable onSaved, String emptyLabel, boolean raid, java.util.function.Consumer<AlertDialog> track) {
+               java.util.function.Consumer<String> save, Runnable onSaved, String emptyLabel, boolean emptyMeansAll, boolean raid, java.util.function.Consumer<AlertDialog> track) {
             this.activity = activity; this.ui = Theme.wrap(activity); this.onSaved = onSaved;
             this.title = title; this.noun = noun; this.max = max; this.load = load; this.save = save;
-            this.emptyLabel = emptyLabel; this.raid = raid; this.track = track;
+            this.emptyLabel = emptyLabel; this.emptyMeansAll = emptyMeansAll; this.raid = raid; this.track = track;
         }
 
         private int dp(float v) { return Theme.dp(ui, v); }
@@ -207,6 +215,9 @@ final class PokemonSpeciesDialog {
             clearBtn.setText("Clear shown"); clearBtn.setOnClickListener(v -> clearShown());
             bulk.addView(selectBtn, new LinearLayout.LayoutParams(0, -2, 1f));
             bulk.addView(clearBtn, new LinearLayout.LayoutParams(0, -2, 1f));
+            android.widget.Button invertButton = new android.widget.Button(ui); invertButton.setAllCaps(false);
+            invertButton.setText("Invert shown"); invertButton.setOnClickListener(v -> invertShown());
+            bulk.addView(invertButton, new LinearLayout.LayoutParams(0, -2, 1f));
             body.addView(bulk);
 
             list = new ListView(ui);
@@ -323,8 +334,7 @@ final class PokemonSpeciesDialog {
         private void selectShown() {
             TreeSet<Integer> union = new TreeSet<>(selected); union.addAll(shown);
             if (union.size() > max) {
-                android.widget.Toast.makeText(activity, "That would exceed " + max + " " + noun
-                    + "; narrow the list first.", android.widget.Toast.LENGTH_SHORT).show();
+                toast("That would exceed " + max + " " + noun + "; narrow the list first.");
                 return;
             }
             selected.clear(); selected.addAll(union);
@@ -334,6 +344,20 @@ final class PokemonSpeciesDialog {
         /** Removes only the visible rows, leaving any selection the category or search hides intact. */
         private void clearShown() {
             if (selected.removeAll(shown)) onSelectionChanged();
+        }
+
+        /** Swaps ticked and unticked among the visible rows only, so the category and search bound it. */
+        private void invertShown() {
+            switch (SpeciesInversion.apply(selected, shown, max, emptyMeansAll)) {
+                case APPLIED: onSelectionChanged(); break;
+                case OVER_LIMIT: toast("That would exceed " + max + " " + noun + "; narrow the list first."); break;
+                case EMPTY_MEANS_ALL: toast("Can't invert: no " + noun + " would be left, and an empty list means all."); break;
+                case NOTHING_SHOWN: break;
+            }
+        }
+
+        private void toast(String text) {
+            android.widget.Toast.makeText(activity, text, android.widget.Toast.LENGTH_SHORT).show();
         }
 
         private void openCategoryPicker() { openCategoryPicker(0); }

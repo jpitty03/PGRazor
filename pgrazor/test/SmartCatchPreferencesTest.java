@@ -64,6 +64,13 @@ public final class SmartCatchPreferencesTest {
         StringBuilder ids=new StringBuilder();for(int n=1;n<=200;n++){if(n>1)ids.append(',');ids.append(n);}
         eq(ids.toString(),SmartCatchPreferences.normalizeSpecies(ids.toString()));
         reject(()->SmartCatchPreferences.normalizeSpecies(ids+",201"));
+        // Catch-only holds every dex id, so an inverted list survives set, save and restore; candy stays at 200.
+        StringBuilder every=new StringBuilder(ids);for(int n=201;n<=2000;n++)every.append(',').append(n);
+        SmartCatchPreferences full=new SmartCatchPreferences();full.set("CatchSpecies",every.toString());eq(every.toString(),full.catchSpecies());
+        full.set("CandySpecies",ids.toString());eq(true,full.config().length()<12288-64); // PGR_SMART_CONFIG_MAX, less Control's suffix
+        Properties fullSaved=new Properties();full.write(fullSaved);
+        SmartCatchPreferences fullRestored=new SmartCatchPreferences();fullRestored.read(fullSaved);eq(full.config(),fullRestored.config());
+        reject(()->full.set("CatchSpecies",every+",1"));reject(()->full.set("CandySpecies",ids+",201"));eq(every.toString(),full.catchSpecies());
         for(String berries:new String[]{"","701","703,705","706,708,701"}){p.set("Berry",berries);eq(berries,p.berries());}
         for(String invalidBerries:new String[]{"0","707","701,701","701,703,705,706","701,"," 701"})reject(()->p.set("Berry",invalidBerries));
         Properties single=new Properties();single.setProperty("smartCatchBerry","0");p.read(single);eq("",p.berries()); // single-berry off
