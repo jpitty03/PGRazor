@@ -803,10 +803,10 @@ final class SettingsPanel {
         evolveTransferMaxCandy = button("Max candy per evolution: no limit"); evolveC.addView(evolveTransferMaxCandy);
         evolveTransferMaxCandy.setOnClickListener(v -> { int[] c=Control.EVOLVE_TRANSFER_MAX_CANDY;int i=0;while(i<c.length&&c[i]!=Control.evolveTransferMaxCandy())i++;Control.setEvolveTransferMaxCandy(c[(i+1)%c.length]); host.refresh(); });
         evolveTransferMode = button("Applies to: current transfer rules"); evolveC.addView(evolveTransferMode);
-        evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode(Control.evolveTransferMode()==1?0:1); host.refresh(); });
+        evolveTransferMode.setOnClickListener(v -> { Control.setEvolveTransferMode((Control.evolveTransferMode()+1)%3); host.refresh(); });
         evolveTransferList = button("Selected species"); evolveC.addView(evolveTransferList);
         TransferKeepDialog.bindEvolve(speciesEditors, evolveTransferList, activity, host::refresh);
-        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list.");
+        caption(evolveC, "New catches only; requires Transfer above. Uses candy for ordinary evolutions, without items or special conditions. Keep rules always apply. If evolution is unavailable or costs more than the candy limit, transfer normally. Selected species mode keeps every species outside its list. New Pokédex entries mode evolves only into a species you haven't registered (forms share an entry) and transfers the rest normally; if the Pokédex can't be read, the catch is kept. Field Research evolutions follow their own switch and aren't limited to new entries.");
 
         // ----- IV display: the encounter, Pokemon details and storage list IV overlays -----
         LinearLayout iv = group(page, "IV display");
@@ -1636,7 +1636,7 @@ final class SettingsPanel {
         if(evolveTransferSwitch!=null)evolveTransferSwitch.setChecked(Control.evolveTransferEnabled());
         set(evolveTransferStages,"Evolve: "+(Control.evolveTransferStages()==2?"all available stages":"once"));
         set(evolveTransferMaxCandy,"Max candy per evolution: "+(Control.evolveTransferMaxCandy()==0?"no limit":String.valueOf(Control.evolveTransferMaxCandy())));
-        set(evolveTransferMode,"Applies to: "+(Control.evolveTransferMode()==1?"selected species only":"current transfer rules"));
+        set(evolveTransferMode,"Applies to: "+(Control.evolveTransferMode()==1?"selected species only":Control.evolveTransferMode()==2?"new Pokédex entries only":"current transfer rules"));
         if(evolveTransferList!=null){String sel=Control.evolveTransferSpecies();int n=sel.isEmpty()?0:sel.split(",").length;set(evolveTransferList,n>0?"Selected species ("+n+")":"Selected species");}
         status(transferStatus,Control.transferStatus());
     }

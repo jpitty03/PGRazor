@@ -57,6 +57,9 @@ public final class ControlWildEventTest {
         Control.setEvolveTransferMaxCandy(25);check(Control.evolveTransferConfig().startsWith("2|0|0|1|25|"));
         Control.setEvolveTransferMaxCandy(30);check(Control.evolveTransferMaxCandy()==25);
         Control.setEvolveTransferMaxCandy(0);
+        Control.setEvolveTransferMode(2);check(Control.evolveTransferConfig().startsWith("2|0|2|1|0|"));
+        Control.setEvolveTransferMode(3);Control.setEvolveTransferMode(-1);check(Control.evolveTransferMode()==2);
+        Control.setEvolveTransferMode(0);
         int[] defaultOrder={0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18};
         check(java.util.Arrays.equals(Control.quickMenuOrder(),defaultOrder));
         Control.setQuickMenuOrder(new int[]{14,3,3,99,-1,0});
