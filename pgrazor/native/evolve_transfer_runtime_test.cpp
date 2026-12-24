@@ -30,7 +30,7 @@ int research_spends=0;
 int iv_attack=1,iv_defense=2,iv_stamina=3;
 bool not_evolvable=false,special=false,synchronous=true,cancel_during_check=false,change_account=false;
 int protect=127,stock=100,cost=12,evolution_calls=0,release_calls=0,next_target=2,result_status=1;
-std::map<int,int> pokedex;int pokedex_reads=0;
+std::map<int,int> pokedex;int pokedex_reads=0;uint32_t origin_flags=0;
 uint64_t returned_id=10;int returned_species=2;std::vector<std::string> messages;
 K *type(const std::string &n){auto [it,newone]=classes.emplace(n,K{n});return &it->second;}
 O *object(const std::string &n){objects.emplace_back(new O{type(n),{}, {}, {}});return objects.back().get();}
@@ -104,7 +104,7 @@ int transport_string(uint32_t id,char*out,uint32_t cap,uint32_t*len){std::string
 int transport_bool(uint32_t id,int*out){*out=id==5?allowed:id==35?keep_all:1;return 0;}
 int transport_int(uint32_t,int32_t*out){*out=protect;return 0;}
 int transport_emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*s,uint32_t n){if(n)messages.emplace_back(s[0].ptr,s[0].len);return 0;}
-int inspect(const PgrTransferFactsRequest*q,PgrTransferFactsOut*out){auto*p=static_cast<O*>(q->pokemon);*out={1,sizeof(*out),iv_attack,iv_defense,iv_stamina,int32_t(p->data["pokemonId_"]),255,uint32_t(p->data["favorite_"]?64:0),q->caught_id};return 1;}
+int inspect(const PgrTransferFactsRequest*q,PgrTransferFactsOut*out){auto*p=static_cast<O*>(q->pokemon);*out={1,sizeof(*out),iv_attack,iv_defense,iv_stamina,int32_t(p->data["pokemonId_"]),255,uint32_t(p->data["favorite_"]?64:0)|origin_flags,q->caught_id};return 1;}
 int ready(){return 1;}
 int submit(const PgrTransferExecRequest*q,uint64_t*token){assert(pgrazor_transfer_policy_api(1));assert(q->captured_id==job.id);assert(q->pokemon==inventory.at(job.id));++release_calls;*token=100+release_calls;
  if(synchronous){inventory.erase(job.id);PgrTransferExecEvent e{PGR_TX_EVENT_COMPLETE,0,*token,1,0};assert(pgr_evolve_transfer_event(&e));}return 1;
@@ -117,7 +117,7 @@ PgrRuntimeTransportApi transport_api{};PgrMetaApi meta_api{};PgrBootApi boot_api
 void fixture(){
  queue.clear();job=Job{};assert(handles.empty());seen.clear();seen_order.clear();objects.clear();inventory.clear();messages.clear();initialized=false;busy=false;owner=0;boot={};md=nullptr;
  research_enabled=research_pending=research_live=false;research_spends=0;
- requested_entries.clear();entries_next=0;pokedex={{1,1},{2,0},{3,0}};pokedex_reads=0;
+ requested_entries.clear();entries_next=0;origin_flags=0;pokedex={{1,1},{2,0},{3,0}};pokedex_reads=0;
  move_on_root=false;iv_attack=1;iv_defense=2;iv_stamina=3;config="1|1|0|1|";keep_config="";pvp_config="P2|0|0|0|150";allowed=fresh=true;keep_all=pvp_protected=response_ready=poll_error=foreign_bag=batch_busy=not_evolvable=special=cancel_during_check=change_account=false;synchronous=true;protect=127;stock=100;cost=12;evolution_calls=release_calls=0;next_target=2;returned_id=10;returned_species=2;result_status=1;
  for(auto n:{"System.Int32","System.UInt64","System.Boolean","System.Single","Test.Enum"})type(n)->value=true;type("Test.Enum")->enumeration=true;
  bag=object("Bag");gm=object("IGameMasterData");bag->data[PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME]=reinterpret_cast<uint64_t>(gm);
@@ -282,6 +282,12 @@ int main(){
  fixture();config="2|1|2|1|25|";cost=50;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
  fixture();config="2|1|2|1|0|";stock=0;assert(offer()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
  fixture();config="2|1|2|1|0|";keep_config="1";assert(offer()==1);tick();assert(!job.id&&evolution_calls==0&&release_calls==0);
+ // Keep Max Battle Pokemon also covers a missing entry: a Max Battle catch or an unknown origin is neither
+ // evolved nor transferred. Another origin is, and the rule is checked again before the transfer.
+ for(uint32_t flags:{0u,uint32_t(PGR_TF_FLAG_MAX_BATTLE_KNOWN|PGR_TF_FLAG_MAX_BATTLE)}){fixture();config="2|1|2|1|0|";protect=127|8192;origin_flags=flags;
+  assert(offer()==1);tick();assert(!job.id&&evolution_calls==0&&release_calls==0&&pokedex_reads==0);}
+ fixture();config="2|1|2|1|0|";protect=127|8192;origin_flags=PGR_TF_FLAG_MAX_BATTLE_KNOWN;assert(offer()==1);tick();assert(evolution_calls==1);
+ accept();reconcile();origin_flags|=PGR_TF_FLAG_MAX_BATTLE;tick();assert(!job.id&&release_calls==0);
  // Field Research has its own switch: its one evolution does not depend on the Pokedex.
  research();config="2|1|2|1|0|";pokedex[2]=1;assert(caught()==1);tick();assert(evolution_calls==1&&pokedex_reads==0);pgr_evolve_transfer_stop(gettid());
  assert(!pgr_evolve_transfer::another_stage(c,8));
