@@ -3,6 +3,7 @@
 #include "transfer_facts.h"
 #include "pgrazor_native_api.h"
 #include <dlfcn.h>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <algorithm>
@@ -52,6 +53,42 @@ int main(int argc,char **argv) {
  // The keep-level does not change decide: a 0% Pokemon with the level set still transfers by these rules.
  v.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16);v.attack=v.defense=v.stamina=1;v.flags=0;v.protect=0;if(api->decide(&v)!=0)return 21;
  v.keep_iv=0;
+ // "K3|<percent>|<level>|<shiny percent>" adds the shiny minimum IV in bits 22..28.
+ struct {const char *s;uint32_t want;} shinies[]={{"K3|90|0|80",PGR_TRANSFER_KEEP_IV_SET|90|(80u<<22)},{"K3|100|50|100",PGR_TRANSFER_KEEP_IV_SET|100|(50u<<16)|(100u<<22)},
+  {"K3|90|30|0",PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16)},{"K3|90|30|101",0},{"K3|90|30|",0},{"K3|90|30",0},{"K3|90||80",0},{"K3|90|51|80",0},{"K3|90|30|080",0},{"K3|90|30|80|",0},{"K2|90|30|80",0},{"K3",0},{"K3|90|",0}};
+ for(auto &c:shinies)if(pgr_transfer_keep_iv_parse(c.s,uint32_t(std::strlen(c.s)))!=c.want)return 47;
+ if(pgr_transfer_shiny_min_iv(0)!=0||pgr_transfer_shiny_min_iv(PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16)|(80u<<22))!=80||
+    pgr_transfer_keep_level(PGR_TRANSFER_KEEP_IV_SET|90|(30u<<16)|(80u<<22))!=30||
+    pgr_transfer_keep_iv_percent(PGR_TRANSFER_KEEP_IV_SET|90|(101u<<22))!=-1)return 48;
+ // The shiny rule keeps a shiny whose percent, rounded as storage shows it, is at or above the minimum.
+ {auto input=v;input.known=255;input.protect=2;input.flags=PGR_TF_FLAG_SHINY|1024|8192|32768|131072;
+  const auto decide=[&](int a,int d,int s,unsigned minimum){input.attack=a;input.defense=d;input.stamina=s;
+   input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|100|(minimum<<22);return api->decide(&input);};
+  if(decide(15,15,14,98)!=11)return 58; // 44/45 is 97.78%, shown as 98%
+  if(decide(15,15,14,99)!=0)return 59;
+  if(decide(15,15,13,98)!=0)return 60;  // 43/45 is 95.56%, shown as 96%
+  if(decide(15,15,13,96)!=11)return 61;
+  if(decide(15,15,13,97)!=0)return 62;
+  if(decide(15,13,13,91)!=11||decide(15,13,13,92)!=0)return 63;} // 41/45 is 91.11%, shown as 91%
+ // Below the minimum only the shiny rule is lost.
+ {auto input=v;input.known=255;const uint32_t facts=1024|8192|32768|131072|PGR_TF_FLAG_MAX_BATTLE_KNOWN;
+  for(int pct=0;pct<=100;++pct)for(int sum=0;sum<=44;++sum){
+   input.attack=std::min(sum,15);input.defense=std::min(sum-input.attack,15);input.stamina=sum-input.attack-input.defense;
+   input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|100|(unsigned(pct)<<22);
+   input.protect=2;input.flags=facts|PGR_TF_FLAG_SHINY;if(api->decide(&input)!=(std::lround(sum*100/45.0)>=pct?11:0))return 49;
+   input.protect=0;if(api->decide(&input)!=0)return 50;
+  }
+  input.attack=input.defense=input.stamina=1;input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(80u<<22);input.protect=16383;
+  struct {uint32_t flag;int reason;} others[]={{1,10},{4,12},{8,13},{16,14},{32,15},{64,8},{128,8},{PGR_TF_FLAG_COSTUME,20},{512,21},{2048,22},{4096,23},{16384,24},{65536,25},{PGR_TF_FLAG_MAX_BATTLE,27}};
+  for(auto &o:others){input.flags=facts|PGR_TF_FLAG_SHINY|o.flag;if(api->decide(&input)!=o.reason)return 51;}
+  input.flags=facts|PGR_TF_FLAG_SHINY;if(api->decide(&input)!=0)return 52;
+  input.flags=(facts&~PGR_TF_FLAG_MAX_BATTLE_KNOWN)|PGR_TF_FLAG_SHINY;if(api->decide(&input)!=6)return 64;input.flags=facts|PGR_TF_FLAG_SHINY;
+  // Unknown data stays kept: a missing IV, a missing shiny fact, or a malformed shiny minimum.
+  input.attack=-1;if(api->decide(&input)!=5)return 53;input.attack=1;
+  input.known=255^2;if(api->decide(&input)!=6)return 54;input.known=255;
+  input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(101u<<22);if(api->decide(&input)!=17)return 55;
+  input.keep_iv=PGR_TRANSFER_KEEP_IV_SET|90|(80u<<22);input.attack=input.defense=input.stamina=0;if(api->decide(&input)!=19)return 56;
+  int32_t keep[]{25};input.keep_ids=keep;input.keep_count=1;if(api->decide(&input)!=4)return 57;}
  v.attack=v.defense=v.stamina=0;
  for(unsigned flags=0;flags<16384;++flags)for(unsigned protect=0;protect<2048;protect+=(protect<512?1:3)){
   v.flags=flags;v.protect=protect;int reason=0;
@@ -104,6 +141,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research and Max Battle keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), shiny minimum IV, 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research and Max Battle keep, category masks, unknown data and custom keep priority");
  return 0;
 }

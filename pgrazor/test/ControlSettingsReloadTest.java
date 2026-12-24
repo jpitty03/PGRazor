@@ -83,6 +83,19 @@ public final class ControlSettingsReloadTest {
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         load.invoke(null,app);
         if(Control.transferProtect()!=4)throw new AssertionError("Event-only protection was not preserved");
+        // Shiny minimum IV: saved values survive a reload; a corrupt value falls back to keeping every shiny.
+        for(String[] shiny:new String[][]{{"80","80"},{"100","100"},{"0","0"},{"101","0"},{"-1","0"},{"abc","0"}}){
+            java.util.Properties shinyProps=new java.util.Properties(); shinyProps.setProperty("transferShinyMinIv",shiny[0]);
+            Control.setTransferShinyMinIv(55);
+            Control.importSettings(app,shinyProps,9.3); Control.flushSettings(5000);
+            load.invoke(null,app);
+            if(Control.transferShinyMinIv()!=Integer.parseInt(shiny[1]))throw new AssertionError("Shiny minimum IV did not reload: "+shiny[0]);
+        }
+        Control.setTransferShinyMinIv(90);
+        java.util.Properties beforeShinyMin=new java.util.Properties(); beforeShinyMin.setProperty("transferProtect","1");
+        Control.importSettings(app,beforeShinyMin,9.3); Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferShinyMinIv()!=0)throw new AssertionError("A backup without a shiny minimum IV must keep every shiny");
         // Importing an old single-trigger backup on top of current settings must convert the old limit and activate it.
         java.util.Properties oldTrigger=new java.util.Properties();
         oldTrigger.setProperty("vgpTriggerEnabled","true");

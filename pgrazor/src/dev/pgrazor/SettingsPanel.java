@@ -96,6 +96,8 @@ final class SettingsPanel {
     private boolean transferKeepIvDragging;
     private LinearLayout transferKeepLevelRow;
     private EditText transferKeepLevelField;
+    private LinearLayout transferShinyMinIvRow;
+    private EditText transferShinyMinIvField;
     // Joystick radius slider.
     private LinearLayout joystickRadiusRow;
     private SeekBar joystickRadiusSlider;
@@ -702,27 +704,38 @@ final class SettingsPanel {
         owner.addView(row);
         showKeepIv(true);
     }
-    /** "Keep level at or above" row: the label and a 0..50 number field (0 is off), saved on Done or when it loses focus. */
+    /** "Keep level at or above" row: 0..50, 0 is off. */
     private void keepLevelRow(LinearLayout owner){
+        transferKeepLevelField=numberRow(owner,"Keep level at or above","Keep level at or above, 0 is off",2,false,this::commitKeepLevelField);
+        transferKeepLevelRow=(LinearLayout)transferKeepLevelField.getParent();
+        showKeepLevel(true);
+    }
+    /** "Shiny minimum IV" row under Keep shiny Pokemon: 0..100, 0 keeps every shiny. */
+    private void shinyMinIvRow(LinearLayout owner){
+        transferShinyMinIvField=numberRow(owner,"Shiny minimum IV","Shiny minimum IV, percent, 0 keeps every shiny",3,true,this::commitShinyMinIvField);
+        transferShinyMinIvRow=(LinearLayout)transferShinyMinIvField.getParent();
+        showShinyMinIv(true);
+    }
+    /** One labelled number field, committed on Done or when it loses focus. */
+    private EditText numberRow(LinearLayout owner,String title,String description,int digits,boolean percent,Runnable commit){
         LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
-        line.setTag(SettingsUi.TAG_SEARCH_ROW,"Keep level at or above");
-        TextView label=text("Keep level at or above",14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
+        line.setTag(SettingsUi.TAG_SEARCH_ROW,title);
+        TextView label=text(title,14,ink());line.addView(label,new LinearLayout.LayoutParams(0,-2,1f));
         EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
-        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(2)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
-        field.setContentDescription("Keep level at or above, 0 is off");field.setSelectAllOnFocus(true);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(digits)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setContentDescription(description);field.setSelectAllOnFocus(true);
         line.addView(field,new LinearLayout.LayoutParams(dp(72),dp(44)));
-        TextView spacer=text("%",14,muted());spacer.setPadding(dp(6),0,dp(4),0);spacer.setVisibility(View.INVISIBLE);line.addView(spacer,new LinearLayout.LayoutParams(-2,-2));
-        transferKeepLevelRow=line;transferKeepLevelField=field;
+        TextView unit=text("%",14,muted());unit.setPadding(dp(6),0,dp(4),0);if(!percent)unit.setVisibility(View.INVISIBLE);line.addView(unit,new LinearLayout.LayoutParams(-2,-2));
         field.setOnEditorActionListener((v,action,event)->{
             if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
-            commitKeepLevelField();field.clearFocus();
+            commit.run();field.clearFocus();
             android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
             if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
             return true;
         });
-        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitKeepLevelField();});
+        field.setOnFocusChangeListener((v,focused)->{if(!focused)commit.run();});
         owner.addView(line);
-        showKeepLevel(true);
+        return field;
     }
     private void commitKeepLevelField(){
         if(transferKeepLevelField==null)return;
@@ -733,6 +746,17 @@ final class SettingsPanel {
     private void showKeepLevel(boolean force){
         if(transferKeepLevelField==null)return;
         if(force||!transferKeepLevelField.hasFocus())set(transferKeepLevelField,String.valueOf(Control.transferKeepLevel()));
+    }
+    /** Saves a typed shiny minimum; an empty or out-of-range entry snaps back to the saved value. */
+    private void commitShinyMinIvField(){
+        if(transferShinyMinIvField==null)return;
+        int value=-1;try{value=Integer.parseInt(transferShinyMinIvField.getText().toString().trim());}catch(NumberFormatException ignored){}
+        if(Control.validTransferShinyMinIv(value))Control.setTransferShinyMinIv(value);
+        showShinyMinIv(true);host.refresh();
+    }
+    private void showShinyMinIv(boolean force){
+        if(transferShinyMinIvField==null)return;
+        if(force||!transferShinyMinIvField.hasFocus())set(transferShinyMinIvField,String.valueOf(Control.transferShinyMinIv()));
     }
     /** Saves a typed cutoff; an empty or out-of-range entry snaps back to the saved value. */
     private void commitKeepIvField(){
@@ -769,12 +793,14 @@ final class SettingsPanel {
         // Indexed by protection bit; costume (7), shadow (8), Dynamax (9), Gigantamax (10), raid (11), research (12) and Max Battle (13) are listed next to event.
         String[] protections={"Keep legendary / mythical / Ultra Beasts","Keep shiny Pokemon","Keep event Pokemon","Keep background Pokemon","Keep XXS","Keep XXL","Keep 0% IV (0/0/0)","Keep costume Pokemon","Keep shadow Pokemon","Keep Dynamax Pokemon","Keep Gigantamax Pokemon","Keep raid Pokemon","Keep research Pokemon","Keep Max Battle Pokemon"};
         for(int i:new int[]{0,1,2,7,8,9,10,11,13,12,3,4,5,6}){final int bit=1<<i;CheckBox box=new CheckBox(activity);box.setText(protections[i]);box.setChecked((Control.transferProtect()&bit)!=0);transferProtection[i]=box;keepC.addView(box);
-            box.setOnClickListener(v->Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit));
+            box.setOnClickListener(v->{Control.setTransferProtect(box.isChecked()?Control.transferProtect()|bit:Control.transferProtect()&~bit);host.refresh();});
+            if(i==1)shinyMinIvRow(keepC);
             if(i==13)caption(keepC,"Also keeps new Pokémon when the game doesn't say where they came from. Auto-transfer never touches Pokémon already in your storage.");}
         transferKeepList = button("Custom keep list"); keepC.addView(transferKeepList);
         TransferKeepDialog.bindKeep(speciesEditors, transferKeepList, activity, host::refresh);
         transferOverlaySwitch = switchRow(keepC, "Keep-all overlay button"); transferOverlaySwitch.setChecked(Control.transferOverlayEnabled());
         transferOverlaySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.transferOverlayEnabled())return; Control.setTransferOverlayEnabled(transferOverlaySwitch.isChecked()); host.refresh(); });
+        caption(keepC, "Shiny minimum IV: Keep shiny Pokemon protects only shinies at or above it, using the whole IV percent shown in storage (15/15/14 is 98%); 0 keeps every shiny. Shinies below it can be transferred for good unless another keep rule applies.");
         caption(keepC, "Kept species are never auto-transferred, across all forms. The floating button holds every catch (Keep All) or follows the rules above.");
 
         LinearLayout pvpC = group(transfer, "Keep for PvP");
@@ -1572,6 +1598,7 @@ final class SettingsPanel {
         SettingsUi.enabled(transferKeepList,Control.autoTransferEnabled());
         if(transferKeepIvRow!=null)SettingsUi.enabled(transferKeepIvRow,Control.autoTransferEnabled());
         if(transferKeepLevelRow!=null)SettingsUi.enabled(transferKeepLevelRow,Control.autoTransferEnabled());
+        if(transferShinyMinIvRow!=null)SettingsUi.enabled(transferShinyMinIvRow,Control.autoTransferEnabled()&&(Control.transferProtect()&2)!=0);
         SettingsUi.enabled((View)transferOverlaySwitch.getParent(),Control.autoTransferEnabled());
         // Evolve before transferring needs the auto-transfer master; its options need the feature on, and
         // the selected-species list only matters in "Selected species only" mode.
@@ -1628,7 +1655,7 @@ final class SettingsPanel {
     private void refreshTransfer() {
         status(quickSummaryStatus,Control.quickSummaryStatus());
         autoTransferSwitch.setChecked(Control.autoTransferEnabled());
-        showKeepIv(false);showKeepLevel(false);
+        showKeepIv(false);showKeepLevel(false);showShinyMinIv(false);
         for(int i=0;i<transferProtection.length;i++)transferProtection[i].setChecked((Control.transferProtect()&(1<<i))!=0);
         for(int i=0;i<3;i++){pvpKeep[i].setChecked(Control.pvpKeep(i));set(pvpRank[i],"Top "+Control.pvpRank(i));pvpRank[i].setEnabled(Control.pvpKeep(i));}
         if(transferKeepList!=null){String kept=Control.transferKeepSpecies();int n=kept.isEmpty()?0:kept.split(",").length;set(transferKeepList,n>0?"Custom keep list ("+n+")":"Custom keep list");}
