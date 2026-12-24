@@ -28,10 +28,11 @@
 // hides the panel; the game's own label text is never changed. Cells already on screen are drawn again when
 // the mode changes (the setting, or "Hide overlay"), because the game does not initialize them again. The hook is installed once the runtime
 // is ready, whether or not the setting is on, and stays for the process, like every other code hook:
-// it also drives storage_background.cpp (location backgrounds behind the Pokemon), which has no setting
-// of its own. Its entry points are weak so fixtures that do not link it still build.
+// it also drives storage_background.cpp (location backgrounds behind the Pokemon), which is shown only
+// while this overlay is on. Its entry points are weak so fixtures that do not link it still build.
 void pgr_storage_background_cell(void *cell,void *pokemon) __attribute__((weak));
 void pgr_storage_background_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata) __attribute__((weak));
+void pgr_storage_background_allow(bool on) __attribute__((weak));
 namespace {
 struct Failure {const char *where;};
 void require(bool ok,const char *where){if(!ok)throw Failure{where};}
@@ -611,6 +612,8 @@ void pgr_storage_iv_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
     catch(...){faulted.store(true,std::memory_order_release);status("error","Storage IVs stopped: native failure");}
    }
   }
+  // Backgrounds follow the overlay: off with Storage IVs off or overlays hidden. Unknown mode keeps the last answer.
+  if(configured!=kModeUnknown&&pgr_storage_background_allow)pgr_storage_background_allow(m!=0);
   if(pgr_storage_background_tick)pgr_storage_background_tick(tid,metadata);
   return;
  }

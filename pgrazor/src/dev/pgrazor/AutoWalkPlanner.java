@@ -135,6 +135,60 @@ public final class AutoWalkPlanner {
         return best;
     }
 
+    /** Above this many stops the circuit keeps the given order; the improvement pass is quadratic. */
+    static final int CIRCUIT_OPTIMIZE_LIMIT = 1000;
+    private static final int CIRCUIT_PASSES = 30;
+
+    /**
+     * Reorders visited stops into a closed circuit for looping, so the last stop leads back to the
+     * first without a long return leg. Duplicates are dropped, then crossing legs are uncrossed
+     * (2-opt) until none improve; the result is a good circuit, not a guaranteed shortest one.
+     * The route begins with the stop after the one nearest ({@code lat}, {@code lon}) and ends on it,
+     * so a walker standing on its last stop carries straight on.
+     */
+    public static double[][] circuit(double[][] points, double lat, double lon) {
+        double[][] tour = filter(points);
+        int n = tour.length;
+        if (n < 2) return tour;
+        if (n >= 4 && n <= CIRCUIT_OPTIMIZE_LIMIT) {
+            // Flat metres around the first stop: exact enough to order stops a walk apart.
+            double scale = Math.cos(Math.toRadians(tour[0][0])) * EARTH_RADIUS_METERS, lon0 = tour[0][1];
+            double[] x = new double[n], y = new double[n];
+            for (int i = 0; i < n; i++) {
+                double dLon = tour[i][1] - lon0;
+                if (dLon > 180) dLon -= 360; else if (dLon < -180) dLon += 360;
+                x[i] = Math.toRadians(dLon) * scale; y[i] = Math.toRadians(tour[i][0]) * EARTH_RADIUS_METERS;
+            }
+            int[] order = new int[n];
+            for (int i = 0; i < n; i++) order[i] = i;
+            boolean improved = true;
+            for (int pass = 0; improved && pass < CIRCUIT_PASSES; pass++) {
+                improved = false;
+                for (int i = 0; i < n - 1; i++) for (int j = i + 2; j < n; j++) {
+                    if (i == 0 && j == n - 1) continue; // the same two legs
+                    int a = order[i], b = order[i + 1], c = order[j], d = order[(j + 1) % n];
+                    double before = Math.hypot(x[a] - x[b], y[a] - y[b]) + Math.hypot(x[c] - x[d], y[c] - y[d]);
+                    double after = Math.hypot(x[a] - x[c], y[a] - y[c]) + Math.hypot(x[b] - x[d], y[b] - y[d]);
+                    if (after < before - 1e-6) {
+                        for (int lo = i + 1, hi = j; lo < hi; lo++, hi--) { int t = order[lo]; order[lo] = order[hi]; order[hi] = t; }
+                        improved = true;
+                    }
+                }
+            }
+            double[][] sorted = new double[n][];
+            for (int i = 0; i < n; i++) sorted[i] = tour[order[i]];
+            tour = sorted;
+        }
+        int here = 0;
+        if (valid(lat, lon)) {
+            double best = Double.POSITIVE_INFINITY;
+            for (int i = 0; i < n; i++) { double d = meters(lat, lon, tour[i][0], tour[i][1]); if (d < best) { best = d; here = i; } }
+        } else here = n - 1;
+        double[][] route = new double[n][];
+        for (int i = 0; i < n; i++) route[i] = tour[(here + 1 + i) % n];
+        return route;
+    }
+
     /**
      * Build a nearest-neighbour route of up to {@code count} unique POIs, starting from the avatar.
      * Ties break on first-seen (filtered) order, so identical inputs always yield the same route.

@@ -165,6 +165,10 @@ void release_request(uintptr_t &h){
 bool alive(void *unity_object,const char *probe){if(!unity_object)return false;try{call(unity_object,probe);return true;}catch(const Failure&){return false;}}
 // The game's own "location card backgrounds" preference (on when it cannot be read).
 bool player_enabled=true;uint64_t next_preference=0;
+// PGRazor's own switch: off while the Storage IV overlay is off or overlays are hidden.
+bool overlay_allowed=true;
+// What the cells show now: both of the above. Changed only in pass(), which redraws the cells.
+bool enabled=true;
 bool read_preference(){
  try{void *svc=service("Niantic.Holoholo.Buddy","ILocationCardBackgroundService");if(!svc)return true;
   void *m=optional_method(svc,"get_PlayerEnabledLocationCardBackground",0);if(!m)return true;return unbox<bool>(invoke(m,svc));}
@@ -317,7 +321,7 @@ void cell(void *view,void *pokemon){
  Card *k=find_card(card);
  if(!k){cards.push_back(Card{});k=&cards.back();k->card=card;}
  k->used=now;
- if(!player_enabled){hide(view);return;}
+ if(!enabled){hide(view);return;}
  if(k->state==LOADED){
   void *t=target(k->texture);
   if(alive(t,"get_width")){show(view,t,k->aspect);c->shown=true;return;}
@@ -347,12 +351,16 @@ void pass(){
  const uint64_t now=clock_ms();if(now<next_pass)return;next_pass=now+100;
  if(now>=next_preference){
   next_preference=now+5000;const bool on=read_preference();
-  if(on!=player_enabled){player_enabled=on;status("preference",on?"Location backgrounds on":"Location backgrounds off in game settings");if(!on){unshow(0);for(Cell &c:cells)c.shown=false;}else show_waiting();}
+  if(on!=player_enabled){player_enabled=on;status("preference",on?"Location backgrounds on":"Location backgrounds off in game settings");}
+ }
+ if(const bool on=player_enabled&&overlay_allowed;on!=enabled){
+  enabled=on;
+  if(!on){unshow(0);for(Cell &c:cells)c.shown=false;}else show_waiting();
  }
  int loading=0;for(const Card &k:cards)if(k.state==LOADING)loading++;
  for(Card &k:cards){
   if(k.state==FAILED&&now>=k.retry&&now-k.used<10000)k.state=WANTED;
-  if(player_enabled&&k.state==WANTED&&loading<kMaxRequests&&now-k.used<10000&&now>=k.retry){
+  if(enabled&&k.state==WANTED&&loading<kMaxRequests&&now-k.used<10000&&now>=k.retry){
    try{
     void *settings=card_settings(k.card);
     if(!settings){k.retry=now+2000;continue;}  // game master not ready yet
@@ -373,7 +381,7 @@ void pass(){
    for(auto it=cells.begin();it!=cells.end();){
     void *v=target(it->view);
     if(!v){free_handle(it->view);it=cells.erase(it);continue;}
-    if(player_enabled&&it->wanted==k.card&&!it->shown){try{show(v,t,k.aspect);it->shown=true;}catch(const Failure&){free_handle(it->view);it=cells.erase(it);continue;}}
+    if(enabled&&it->wanted==k.card&&!it->shown){try{show(v,t,k.aspect);it->shown=true;}catch(const Failure&){free_handle(it->view);it=cells.erase(it);continue;}}
     ++it;
    }
   }
@@ -437,6 +445,7 @@ void pgr_storage_background_cell(void *view,void *pokemon){
  }
  catch(...){try{hide(view);}catch(...){}given_up=true;shutdown();status("error","Location backgrounds stopped: native failure");}
 }
+void pgr_storage_background_allow(bool on){overlay_allowed=on;}
 void pgr_storage_background_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
  if(busy||given_up||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;owner=tid;md=metadata;

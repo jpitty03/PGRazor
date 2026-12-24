@@ -175,6 +175,7 @@ public final class AutoWalkDialog {
             nearbyBtn.setOnClickListener(v -> returnToNearby());
             skipSpun.setOnCheckedChangeListener((v, on) -> { skipSpunChoice = on; applyMode(); });
             lureFirst.setOnCheckedChangeListener((v, on) -> lureFirstChoice = on);
+            loop.setOnCheckedChangeListener((v, on) -> updateAvailability());
             saveGpx.setOnClickListener(v -> GpxRouteDialog.saveRoute(activity,()->selectedGpx));
             setSelected(pendingGpx); // restore a route picked while the picker (or a prior session) was open
             poll(); // begins the snapshot request and first UI update immediately
@@ -238,8 +239,6 @@ public final class AutoWalkDialog {
             nearbyBtn.setVisibility(gpx ? View.VISIBLE : View.GONE);
             skipSpun.setVisibility(gpx ? View.GONE : View.VISIBLE);
             lureFirst.setVisibility(gpx ? View.GONE : View.VISIBLE);
-            // A walk that picks each stop on arrival has no fixed route to repeat.
-            loop.setVisibility(!gpx && skipSpun.isChecked() ? View.GONE : View.VISIBLE);
             if (gpx) Control.setAutoWalkPlanning(false); // GPX mode needs no POI snapshot; poll() renews it again in Nearby mode
             updateAvailability();
         }
@@ -281,14 +280,14 @@ public final class AutoWalkDialog {
                     int unique = AutoWalkPlanner.filter(points).length;
                     int maximum = Math.min(unique, NEARBY_LIMIT);
                     boolean dynamic = skipSpun.isChecked();
-                    countLabel.setText(maximum == 0 ? "Stops (none nearby):" : dynamic ? "Stops (blank = no limit):" : "Stops (1–" + maximum + "; blank = all):");
+                    countLabel.setText(maximum == 0 ? "Stops (none nearby):" : dynamic ? (loop.isChecked() ? "Stops per lap:" : "Stops (blank = no limit):") : "Stops (1–" + maximum + "; blank = all):");
                     if (unique == 0) {
                         message = "No nearby locations loaded yet. Move around in-game to load some.";
                     } else {
                         int requested=maximum;
                         try{requested=Integer.parseInt(countField.getText().toString().trim());}catch(NumberFormatException ignored){}
                         int selected=Math.min(Math.max(1,requested),maximum);
-                        message = dynamic ? unique+" nearby; next stop picked on arrival." : selected+" stops in route ("+unique+" nearby).";
+                        message = dynamic ? unique+" nearby; next stop picked on arrival."+(loop.isChecked() ? " Then loops those stops." : "") : selected+" stops in route ("+unique+" nearby).";
                         canStart = true;
                     }
                 }
@@ -396,17 +395,22 @@ public final class AutoWalkDialog {
             dialog.dismiss();
         }
 
-        /** Picks each stop on arrival; the count is how many to visit, blank for no limit. */
+        /**
+         * Picks each stop on arrival; the count is how many to visit, blank for no limit. With Loop
+         * route the count is the lap: those stops are then walked as a fixed circuit, repeating.
+         */
         private void startDynamic() {
             int limit = 0;
+            boolean looping = loop.isChecked();
             String text = countField.getText().toString().trim();
             if (!text.isEmpty()) {
                 try { limit = Integer.parseInt(text); } catch (NumberFormatException e) { limit = -1; }
                 if (limit < 1) { countField.setError("Enter 1 or more, or leave blank"); return; }
             }
-            try { AutoWalkDynamic.start(limit, lureFirst.isChecked()); }
+            if (looping && (limit < 2 || limit > NEARBY_LIMIT)) { countField.setError("Enter 2–" + NEARBY_LIMIT + " to loop"); return; }
+            try { AutoWalkDynamic.start(limit, lureFirst.isChecked(), looping); }
             catch (IllegalArgumentException e) { toast(e.getMessage()); return; }
-            toast("Auto-walking, skipping spun stops.");
+            toast(looping ? "Auto-walking; loops after " + limit + " stops." : "Auto-walking, skipping spun stops.");
             dialog.dismiss();
         }
 

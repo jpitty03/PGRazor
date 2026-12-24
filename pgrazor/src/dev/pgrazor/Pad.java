@@ -129,8 +129,7 @@ public final class Pad {
             c.restore();}
     }
 
-    private long lastTick = SystemClock.elapsedRealtime(), lastLog, lastPositionCheck;
-    private String lastPosition = "";
+    private final MotionLoop motion = new MotionLoop();
     private boolean closed, lastEnabled, launcherSpoofing;
     private final java.util.function.Consumer<Boolean> blurListener = enabled -> {
         if (!closed && Theme.setBlurEnabled(enabled) && Theme.lightAcrylic()) applyTheme();
@@ -311,6 +310,7 @@ public final class Pad {
             } catch (RuntimeException unsupportedListener) { /* Keep the initial palette. */ }
         }
         refresh();parent.post(this::applyMapScale); handler.post(tick);
+        motion.start();
     }
     /** Decode a bundled map-icon once; returns null (never throws, never hits the network) if unavailable. */
     private Bitmap decodeMapIcon(String name){
@@ -567,7 +567,6 @@ public final class Pad {
     private final Runnable tick = new Runnable() {
         public void run() {
             if (closed) return;
-            Control.checkLease();
             boolean small = PipMode.active(activity);
             if (small != layer.pip()) {
                 layer.setPip(small);
@@ -579,29 +578,10 @@ public final class Pad {
             long now = SystemClock.elapsedRealtime();
             refreshJoystickVisibility();
             stick.applyMotion(now);
-            boolean wasWalking = Control.engine.walking;
-            MotionEngine.RouteProgress before=Control.engine.routeProgress();
-            Control.stepMotion((now-lastTick)/1000.0,stick.isHeld()); lastTick = now;
+            Control.tickAutomations(stick.isHeld());
             Control.tickGameRoutes();
-            MotionEngine.RouteProgress after=Control.engine.routeProgress();
-            if (before.total>1 && after.total==before.total && after.visited>before.visited)
-                Control.event("route-progress", "visited=" + after.visited + "/" + after.total);
-            if (wasWalking && !Control.engine.walking && Control.engine.enabled) {
-                if (after.total>0 && after.total==before.total && after.visited==after.total)
-                    Control.event(before.total>1 ? "route-completed" : "walk-arrived", String.format(Locale.US,"lat=%.7f lon=%.7f; holding destination",Control.engine.latitude,Control.engine.longitude));
-                Control.saveState();
-            }
-            Control.checkpoint(now);
+            motion.uiUpdated();
             refresh();
-            if (now-lastPositionCheck >= 5000 && Control.engine.enabled) {
-                lastPositionCheck = now;
-                // Sample movement every five seconds, stationary once a minute; preserve room for failure evidence.
-                String where = String.format(Locale.US, "lat=%.7f lon=%.7f speed=%.3f walking=%s idleWalking=%s", Control.engine.latitude, Control.engine.longitude, Control.engine.metersPerSecond(), Control.engine.walking, Control.engine.idleWalkingActive());
-                if (!where.equals(lastPosition) || now-lastLog >= 60000) {
-                    lastLog = now; lastPosition = where;
-                    Control.event("position", where + String.format(Locale.US, " reads=%d/%d", Control.latitudeReads, Control.longitudeReads));
-                }
-            }
             handler.postDelayed(this, 100);
         }
     };
@@ -786,7 +766,7 @@ public final class Pad {
         }, (waypoints, loop) -> {
             if (!Control.canEnable()) { Toast.makeText(activity,"Location adapter is not ready",Toast.LENGTH_SHORT).show(); return false; }
             try {
-                stick.release(true); Control.walkRoute(waypoints, loop);
+                stick.release(true); Control.startAutoWalkLeg(waypoints, loop);
                 MotionEngine.RouteProgress progress=Control.engine.routeProgress();
                 Control.event("route-started", String.format(Locale.US,"stops=%d visited=%d remainingMeters=%.2f speedKmh=%.2f loop=%s",progress.total,progress.visited,progress.remainingMeters,Control.engine.speedKmh,loop));
                 refresh(); return true;
@@ -831,6 +811,7 @@ public final class Pad {
     }
     public void close() {
         if (closed) return;
+        motion.close();
         closed = true;if(stopRouteDialog!=null)stopRouteDialog.dismiss(); stick.release(false); Control.suspendForBackground();  // leaving the game ends any walk, as before
         handler.removeCallbacks(tick);
         if (Build.VERSION.SDK_INT >= 31) {

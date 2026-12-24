@@ -12,12 +12,14 @@
 
 ### Improvements & fixes
 
+- **EZ Dailies** can walk to a nearby raid gym for the free pass and continue from there. Set a maximum distance in metres under Free Raid Pass. Walking is off by default.
 - **In-Game Routes** can keep walking while the nearby list refreshes. If active Route updates stop, walking pauses briefly and resumes once the game confirms the same Route and direction.
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
 - **Quick menu** customization now shows each shortcut’s icon and lets you choose how many rows to display before scrolling. Light Acrylic menus have better contrast.
 - **Smart battling** chooses counters for all three slots in Team GO Rocket battles against grunts, leaders and Giovanni. It puts a counter to the likely opener first. Thanks to @luisleineweber for [#137](https://github.com/jpitty03/PGRazor/pull/137).
 - **Auto Rocket** runs more smoothly when opening stops and leaving battles. Settings backups now restore your **Catch only** species selection.
-- **Auto-walk** has two new Nearby options. Skip spun stops picks each stop as you arrive and leaves out ones on cooldown. Lured stops first visits lured PokéStops before the rest.
+- **Auto-walk** keeps moving along a planned route if the overlay freezes. Two new Nearby options let you skip stops on cooldown and visit lured PokéStops first. With Loop route, skipping picks the first lap as it goes, then repeats those stops as a circuit.
+- **Location backgrounds in storage** now follow the Storage IV overlay: they hide when it is off or when Hide overlay is on.
 - **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
 - **Skip cutscenes** now skips Stamp Rally introductions. Auto Gym and Auto Raid wait for the weekly reward button to become available before claiming rewards.
 - Turning off **Hide the 3D world** restores the full map, even after you open other screens while the map is hidden. Thanks to @luisleineweber for [#134](https://github.com/jpitty03/PGRazor/pull/134).

@@ -541,10 +541,13 @@ public final class AutoRaidControllerTest {
         MultiAccount.setSwitchedOn(daily,true);
         AccountSwitcher.switches=0;
         Control.birdAuto=true;
-        MultiAccount.start(daily,MultiAccount.dailies(256));
+        EzDailies.selectedMeters=250;
+        MultiAccount.start(daily,MultiAccount.dailies(256 | 16));
+        EzDailies.selectedMeters=0;
         Control.birdAuto=false;
         pollRun();
         require(EzDailies.active&&EzDailies.birds,"bird setting belongs to the run");
+        require(EzDailies.runMeters==250,"pass walking limit belongs to the run");
         pollRun();
         require(AccountSwitcher.switches==0,"no account switch while Auto Throw owns the walk");
         EzDailies.active=false;OneShotAutomation.bird=true;
@@ -552,9 +555,10 @@ public final class AutoRaidControllerTest {
         require(AccountSwitcher.switches==0,"manual bird blocks rotation");
         OneShotAutomation.bird=false;pollRun();pollRun();
         require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
-        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;
+        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;
         pollRun();pollRun();
         require(EzDailies.active&&EzDailies.birds&&!Control.birdAuto,"second account inherits run choice only");
+        require(EzDailies.runMeters==250&&EzDailies.selectedMeters==0,"same walking limit without changing account settings");
         MultiAccount.stop(daily);
     }
 

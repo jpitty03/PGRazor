@@ -170,6 +170,37 @@ public class AutoWalkTest {
         check(AutoWalkPlanner.filter(null).length == 0, "Null POI input filters to nothing");
     }
 
+    static double closed(double[][] r) {
+        double total = 0;
+        for (int i = 0; i < r.length; i++) total += meters(r[i][0], r[i][1], r[(i + 1) % r.length][0], r[(i + 1) % r.length][1]);
+        return total;
+    }
+
+    static void testCircuit() {
+        final double M = 1 / 111195.0;
+        // Two rows of five stops visited in a zigzag that ends far from the start, plus one repeat.
+        double[][] lap = new double[11][];
+        for (int i = 0; i < 5; i++) { lap[i] = new double[]{0, i * 100 * M}; lap[5 + i] = new double[]{100 * M, i * 100 * M}; }
+        lap[10] = new double[]{0, 0};
+        double[][] circuit = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        check(circuit.length == 10, "Circuit drops the repeated stop");
+        for (int i = 0; i < 10; i++) {
+            int found = 0;
+            for (double[] p : circuit) if (meters(p[0], p[1], lap[i][0], lap[i][1]) < 0.5) found++;
+            check(found == 1, "Circuit holds every stop once");
+        }
+        near(closed(circuit), 1000, 1, "Circuit is the 1 km ring, with no return leg across it");
+        check(closed(circuit) < closed(java.util.Arrays.copyOf(lap, 10)) - 100, "Circuit is shorter than replaying the lap and walking back");
+        check(meters(circuit[9][0], circuit[9][1], lap[9][0], lap[9][1]) < 0.5, "Circuit ends on the stop the walker stands on");
+        check(meters(circuit[0][0], circuit[0][1], lap[9][0], lap[9][1]) < 101, "Circuit begins with a neighbouring stop");
+        double[][] same = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        for (int i = 0; i < 10; i++) check(same[i][0] == circuit[i][0] && same[i][1] == circuit[i][1], "Circuit is deterministic");
+        check(AutoWalkPlanner.circuit(null, 0, 0).length == 0, "Circuit of nothing is empty");
+        check(AutoWalkPlanner.circuit(new double[][]{{0, 0}}, 0, 0).length == 1, "Circuit of one stop is that stop");
+        double[][] pair = AutoWalkPlanner.circuit(new double[][]{{0, 0}, {0, 50 * M}}, 0, 50 * M);
+        check(pair.length == 2 && pair[0][1] == 0, "Two stops: begins with the other stop");
+    }
+
     static void testLuredFirstAndNextStop() {
         final double DEG = 1 / 111195.0; // about one metre of longitude at the equator
         double[][] pts = {{0, 100 * DEG}, {0, 200 * DEG}, {0, 300 * DEG}, {0, 450 * DEG}};
@@ -225,7 +256,8 @@ public class AutoWalkTest {
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
         testLuredFirstAndNextStop();
+        testCircuit();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "
-            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice");
+            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice, loop circuit");
     }
 }
