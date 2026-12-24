@@ -53,6 +53,21 @@ class PokemonCategoriesTests(unittest.TestCase):
         self.assertEqual({26}, groups['STAGE_3'])
         self.assertEqual({150}, groups['MEGA'])
 
+    def test_families_collapse_forms_and_skip_single_species(self):
+        rows = [row('V0172_POKEMON_PICHU', familyId='FAMILY_PIKACHU'),
+                row('V0025_POKEMON_PIKACHU', familyId='FAMILY_PIKACHU'),
+                row('V0026_POKEMON_RAICHU', familyId='FAMILY_PIKACHU'),
+                row('V0026_POKEMON_RAICHU_ALOLA', pokemonId='RAICHU', familyId='FAMILY_PIKACHU'),
+                row('V0150_POKEMON_MEWTWO', familyId='FAMILY_MEWTWO')]
+        self.assertEqual([[25, 26, 172]], generator.families(rows))
+
+    def test_missing_or_conflicting_family_is_rejected(self):
+        for rows in ([row('V0001_POKEMON_BULBASAUR')],
+                     [row('V0052_POKEMON_MEOWTH', familyId='FAMILY_MEOWTH'),
+                      row('V0052_POKEMON_MEOWTH_GALARIAN', pokemonId='MEOWTH', familyId='FAMILY_OTHER')]):
+            with self.subTest(rows=rows), self.assertRaises(ValueError):
+                generator.families(rows)
+
     def test_broken_evolution_graph_is_rejected(self):
         cases = [
             [row('V0002_POKEMON_IVYSAUR', parentPokemonId='MISSING')],

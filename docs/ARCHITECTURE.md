@@ -80,7 +80,7 @@ Settings setters capture a snapshot under `Control`'s state lock and submit it t
 
 On pause, `Control` saves the open quick menu, Settings page, World map and Shiny Sniper window as plain data before closing the panel. The same activity can restore that screen once on resume. Sniper can be the only open window because the quick menu and Automation hub close when launching it. Its scroll position and optional species draft belong to `Pad.Screen` independently of Settings.
 
-For species editors in Settings, Shiny Sniper and Shiny Scanner, `SpeciesPickerDraft` captures the editor key, unsaved selection, filter, search, list position and nested category chooser. The new parent window binds its own Save handler. Resuming never applies the draft. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
+For species editors in Settings, Shiny Sniper and Shiny Scanner, `SpeciesPickerDraft` captures the editor key, unsaved selection, filter, search, list position and nested category chooser. The new parent window binds its own Save handler. The draft also keeps the list the picker first opened with: a Sniper catch can extend **Exclude species** meanwhile, so its Save (`Session.bindEdits`) applies only the difference. Resuming never applies the draft. Search fields recover their text and selection without submitting a request. Closing the screen or destroying the activity discards the draft.
 
 `DialogNavigation.bind` opts a browsing window into resume. Register a page and a side-effect-free opener in `DialogNavigation.restore`. Attach the scroll view, draft input or species picker session to the current panel. The old dialog still dismisses on pause and its cleanup stops any polling. Leave confirmations, account flows and operations that start work on `DialogLifecycle.bind` alone.
 
@@ -107,6 +107,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Feed parsing/filtering, iPlateau encounter IDs and navigation links (`IPlateauDataTest`), settings backup rules, raid and Rocket lineups, and possible Rocket catches | `test/test_live_feed_java.py` |
 | GPX parsing, validation, round-trips and saved route storage | `test/test_gpx_java.py` |
 | Owned-Pokemon export rows, JSON fields, tag list and PvPoke CSV | `test/test_pokemon_dump_java.py` |
+| Shiny Sniper species filter and family exclusion | `build.py --test-only` |
 | Manifest, packaging, release assembly, private input, script bundles | Remaining `test/test_*.py` files |
 | Runtime behavior and bridge fixtures | Every `test/*-test.cjs` file |
 | Android compilation and saved-place validation | Full `build.py` (also run by CI) |
