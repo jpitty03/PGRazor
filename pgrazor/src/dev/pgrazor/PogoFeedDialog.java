@@ -124,6 +124,9 @@ public final class PogoFeedDialog {
         private final ExecutorService net = Executors.newSingleThreadExecutor(task -> {
             Thread t = new Thread(task, "pgrazor-pogofeed"); t.setDaemon(true); return t;
         });
+        private final ExecutorService statsWorker = Executors.newSingleThreadExecutor(task -> {
+            Thread t = new Thread(task, "pgrazor-pogoapi"); t.setDaemon(true); return t;
+        });
         private final PogoFeedClient client;
         private final PogoFeedIcons icons;
         private volatile org.json.JSONObject speciesNames;
@@ -186,6 +189,13 @@ public final class PogoFeedDialog {
             client = new PogoFeedClient(LiveFeedSession.pogoCoordinates(activity));
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
+            // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
+            statsWorker.execute(() -> {
+                try {
+                    PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
+                    PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
+                } catch (Exception ignored) { }
+            });
             net.execute(() -> {
                 try (java.io.InputStream in = PgAssets.open(activity, "pgrazor/map-icons/pokemon-names.json")) {
                     java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
@@ -1488,6 +1498,17 @@ public final class PogoFeedDialog {
                 long remaining = e.expiresAt - now;
                 sb.append(remaining > 0 ? "Expires in " + countdown(remaining) : "Expired").append('\n');
             }
+            if (e.kind == PogoFeedData.Kind.POKEMON && e.dexId > 0) {
+                int form = e.attrs != null && e.attrs.form > 0 ? e.attrs.form : 0;
+                PogoApiStats.Stats st = PogoApiStats.cachedStatsFor(e.dexId, form);
+                if (st != null) sb.append("Base stats: ").append(st.attack).append('/')
+                    .append(st.defense).append('/').append(st.stamina).append('\n');
+                int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
+                if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
+                String[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                if (knownMoves != null && knownMoves.length > 0)
+                    sb.append("Known moves: ").append(String.join(", ", knownMoves)).append('\n');
+            }
             return sb.toString().trim();
         }
 
@@ -1548,6 +1569,7 @@ public final class PogoFeedDialog {
             for (AlertDialog d : new ArrayList<>(children)) { try { d.dismiss(); } catch (RuntimeException ignored) {} }
             children.clear();
             try { client.cancel(); } catch (RuntimeException ignored) {} // disconnect any live connection off the UI
+            statsWorker.shutdownNow();
             net.shutdownNow();
             try { android.webkit.CookieManager.getInstance().flush(); } catch (RuntimeException ignored) {}
             if (feedWebView != null) { try { feedWebView.destroy(); } catch (RuntimeException ignored) {} feedWebView = null; }
