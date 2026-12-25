@@ -699,6 +699,7 @@ export const featureGuides = [
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Nearby alerts you when the live feed reports Kecleon on a PokéStop. Tap the stop in the game to check it.",
       "Unreleased: Reopen PoGoCoordinates to refresh the filter choices for bosses, tasks and rewards.",
       "Unreleased: A missing despawn time stays unknown. Starting another search drops sightings with no known expiry.",
       "Unreleased: Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.",

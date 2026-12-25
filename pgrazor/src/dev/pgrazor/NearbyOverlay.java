@@ -160,6 +160,7 @@ final class NearbyOverlay extends LinearLayout {
         long now = System.currentTimeMillis();
         NearbyController.View view = feeds.view();
         List<NearbyItem> shown = feeds.shown(view);
+        feeds.notifyKecleon(shown);
         List<NearbyItem> top = shown.subList(0, Math.min(cols * rows, shown.size()));
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')
             .append(Math.round(cellH)).append('/').append(Math.round(iconSize)).append('/').append(Math.round(textSize * 2)).append('|');

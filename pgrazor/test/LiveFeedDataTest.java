@@ -64,6 +64,19 @@ public final class LiveFeedDataTest {
             .contains("100% IV"),"Wide-span tier explains the 100%-only results");
         check(LiveFeedData.parse(new JSONObject().put("data",new JSONObject().put("span_tier","size")),now).note
             .isEmpty(),"Nearby tier adds no note");
+        JSONArray kecForts=new JSONArray();
+        kecForts.put(new JSONObject().put("fort_id","kec-live").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",true).put("kecleon_expire_ms",now+300000));
+        kecForts.put(new JSONObject().put("fort_id","kec-off").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",false).put("kecleon_expire_ms",now+300000));
+        kecForts.put(new JSONObject().put("fort_id","kec-stale").put("fort_type","POKESTOP").put("lat",37.5).put("lon",-122.4)
+            .put("has_kecleon",true).put("kecleon_expire_ms",now-1));
+        for(LiveFeedData.Entry e:LiveFeedData.parse(new JSONObject().put("data",new JSONObject().put("forts",kecForts)),now).entries) {
+            if(e.id.equals("stop:kec-live")){check(e.kecleonUntil==now+300000,"Live Kecleon keeps structured expiry");check(e.details.contains("Kecleon"),"Live Kecleon labelled");}
+            else if(e.id.equals("stop:kec-off"))check(e.kecleonUntil==0&&!e.details.contains("Kecleon"),"Unflagged Kecleon expiry is not surfaced");
+            else if(e.id.equals("stop:kec-stale"))check(e.kecleonUntil==0&&!e.details.contains("Kecleon"),"Expired Kecleon is not surfaced");
+            else check(false,"Unexpected kecleon test entry "+e.id);
+        }
         System.out.println("PASS: live feed fort types, expiry, unknown stats, coordinates and 64-bit IDs");
     }
 }

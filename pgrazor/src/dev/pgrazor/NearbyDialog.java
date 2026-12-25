@@ -231,6 +231,7 @@ final class NearbyDialog {
             if (closed || gameStatus == null) return;
             NearbyController.View view = feeds.view();
             items = feeds.shown(view);
+            feeds.notifyKecleon(items);
             adapter.notifyDataSetChanged();
             gameStatus.setText(feeds.gameStatus(view));
             feedStatus.setText(feeds.feedStatus(view));

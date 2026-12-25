@@ -59,6 +59,7 @@ final class NearbyLivePokeMap {
             case STOP: {
                 NearbyItem.Fort f = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, e.lat, e.lon, NAME);
                 f.id = e.id == null ? "" : e.id; f.name = name;
+                f.kecleonUntil = e.kecleonUntil;
                 return f;
             }
             case GYM: {

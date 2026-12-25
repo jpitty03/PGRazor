@@ -44,6 +44,16 @@ final class NearbyFeeds {
     private static final int OVERLAY_RETIRED_VERTICAL = 1;
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
+    private final NearbyItem.KecleonSeen kecleonSeen=new NearbyItem.KecleonSeen();
+    void notifyKecleon(List<NearbyItem> shown){
+        if(!Control.nearbyLive())return;
+        List<NearbyItem> fresh=kecleonSeen.fresh(shown,System.currentTimeMillis());
+        if(fresh.isEmpty())return;
+        NearbyItem first=fresh.get(0);
+        String name=!first.fort.name.isEmpty()?first.fort.name:"PokéStop";
+        android.widget.Toast.makeText(app,"Kecleon · "+name+" · "+distanceTo(first)+(fresh.size()>1?"  +"+(fresh.size()-1):""),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
     private static NearbyFeeds instance;
 
     static synchronized NearbyFeeds get(Context context) {
@@ -400,7 +410,10 @@ final class NearbyFeeds {
                 if (f.slots >= 0 && f.slots <= 6) sb.append(" · ").append(f.slots).append(f.slots == 1 ? " spot open" : " spots open");
                 if (item.inGame() && !f.raidActive(now)) sb.append(" · no raid");  // the game's map knows every raid at the gyms it loaded
                 break;
-            default: sb.append("PokéStop"); break;
+            default:
+                sb.append("PokéStop");
+                if (f.kecleonActive(now)) sb.append(" · Kecleon here (ends in ").append(countdown(f.kecleonUntil - now)).append(")");
+                break;
         }
         appendDistance(sb, item);
         long end = item.endsAt(now);
@@ -442,7 +455,12 @@ final class NearbyFeeds {
                 return compact || f.stationEnd <= now ? level : level + " · " + countdown(f.stationEnd - now);
             }
             case GYM: return f.slots >= 0 && f.slots <= 6 ? f.slots + " open" : f.team;
-            default: return compact ? "" : "Stop";
+            default:
+                if (f.kecleonActive(now)) {
+                    String time = countdown(f.kecleonUntil - now);
+                    return compact ? time : "Kecleon · " + time;
+                }
+                return compact ? "" : "Stop";
         }
     }
 
