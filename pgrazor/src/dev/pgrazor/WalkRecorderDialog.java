@@ -36,14 +36,15 @@ final class WalkRecorderDialog {
         stats=SettingsUi.text(ui,"",16,Theme.ink());stats.setTypeface(Theme.medium());body.addView(stats);
         note=SettingsUi.caption(ui,"");note.setPadding(0,dp(6),0,dp(12));body.addView(note);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        dialog=new AlertDialog.Builder(ui).setTitle("Walk recorder").setView(scroll).setNegativeButton("Close",null).create();
+        dialog=Theme.builder(ui).setTitle("Walk recorder").setView(scroll).setNegativeButton("Close",null).create();
         start=button(body,"Start recording",v->{
-            if(!Control.canEnable()){message("Location adapter is not ready.");return;}
+            if(!Control.motionAllowed()){message("Location adapter is not ready.");return;}
             synchronized(Control.engine){
                 if(recorder.present()){refresh();return;}
                 if(!AutoWalkPlanner.valid(Control.engine.latitude,Control.engine.longitude)){
                     message("Waiting for a valid position.");return;
                 }
+                Control.engine.setIdleWalkingAllowed(false);
                 recorder.start(Control.engine.latitude,Control.engine.longitude);
             }
             dialog.dismiss();
@@ -74,7 +75,7 @@ final class WalkRecorderDialog {
         boolean active=recorder.active(),has=recorder.present(),ready=has&&!active&&recorder.size()>1;
         String marks=recorder.marks()+" marked";
         stats.setText(has?RouteStart.distance(recorder.distance())+" · "+recorder.size()+" points · "+marks:"Turn your walk into a GPX");
-        String detail=!has?"Record your in-game path on this device. Walk with the joystick or follow a route. Tap the recording overlay to mark a stop or finish. Teleporting or leaving the app ends recording."
+        String detail=!has?"Record your in-game path on this device. Walk with the joystick or follow a route. Tap the recording status or reopen Auto-walk to mark a stop or finish. Teleporting or leaving the app ends recording."
             :active?"Recording continues when you close this panel. Mark the places you want to revisit. Finishing the recording leaves any active walk running."
             :!ready?"No movement recorded. Discard to try again."
             :marked.isChecked()?"Only marked stops will be used. The route will connect them directly."
@@ -101,7 +102,7 @@ final class WalkRecorderDialog {
     }
     private void confirmDiscard(){
         long session=recorder.session();
-        AlertDialog prompt=new AlertDialog.Builder(ui).setTitle("Discard recording?")
+        AlertDialog prompt=Theme.builder(ui).setTitle("Discard recording?")
             .setMessage("This removes the temporary path. Saved routes and exported GPX files stay intact.")
             .setNegativeButton("Cancel",null).setPositiveButton("Discard",(d,i)->{
                 recorder.clearSaved(session);dialog.dismiss();

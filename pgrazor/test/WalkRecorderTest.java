@@ -29,6 +29,18 @@ public final class WalkRecorderTest {
         check(marked.size()==2&&marked.pointName(0).equals("Stop 2"),"marks only");
         GpxRoute back=GpxCodec.read(new ByteArrayInputStream(GpxCodec.encode(reverse)),"return").get(0);
         check(back.size()==4&&back.pointName(1).equals("Stop 2"),"GPX round trip");
+        GpxRoute saved=reverse.renamed("Evening walk");
+        check(saved.pointName(3).equals("Stop 1")&&saved.pointName(1).equals("Stop 2"),"rename keeps marks");
+        java.util.List<GpxRoute.Stop> draft=marked.stops();
+        draft.add(new GpxRoute.Stop(0,0,""));
+        draft.add(new GpxRoute.Stop(0,0,"Last & first"));
+        draft.remove(2);
+        GpxRoute edited=GpxRoute.fromStops("Edited",draft);
+        draft.clear();
+        back=GpxCodec.read(new ByteArrayInputStream(GpxCodec.encode(edited)),"edited").get(0);
+        check(back.size()==3&&back.pointName(0).equals("Stop 2")&&back.pointName(1).equals("Stop 1")
+            &&back.pointName(2).equals("Last & first"),"map preview edits and repeated positions preserve marks");
+        check(marked.size()==2&&marked.pointName(1).equals("Stop 1"),"map edits leave recording intact");
         r.clearSaved(session);r.start(0,0);line(r,100);r.sample(0,deg(100),24,52);
         check(!r.active()&&r.size()<=6&&r.distance()<101,"jump excluded");
         check(r.route(false,false).points()[r.size()-1][1]==deg(100),"last real endpoint");

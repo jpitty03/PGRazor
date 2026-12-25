@@ -5,7 +5,9 @@ import java.util.List;
 
 /** One explicit recording, scoped to this process and profile. Only integrated movement is sampled. */
 final class WalkRecorder {
-    private static final double SPACING_M=20, MIN_LEG_M=1, MAX_FRAME_M=3;
+    private static final double SPACING_M=20, MIN_LEG_M=1;
+    // MotionEngine integrates at most a quarter second, even after a delayed tick.
+    private static final double MAX_FRAME_M=Math.ceil(MotionEngine.MAX_SPEED_KMH/3.6*.25);
     private static final double TURN_COSINE=Math.cos(Math.toRadians(25));
     private static final class Point {
         final double lat,lon;

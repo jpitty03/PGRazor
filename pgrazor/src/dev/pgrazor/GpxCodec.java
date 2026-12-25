@@ -60,12 +60,6 @@ public final class GpxCodec {
         if (in == null) throw new IOException("No GPX input was provided.");
         byte[] data = readBounded(in);
         Handler handler = new Handler(fallbackName);
-        parse(data,handler);
-        return handler.finish();
-    }
-
-    static void parse(byte[] data, DefaultHandler2 handler) throws IOException {
-        if (data.length > MAX_BYTES) throw new IOException("GPX file is too large.");
         // Primary defence is the parser configuration below; this guaranteed net covers parsers
         // (notably some Android builds) that quietly ignore the disallow-doctype feature.
         if (containsDoctype(data)) throw new IOException("GPX files with a DOCTYPE are not supported.");
@@ -89,6 +83,7 @@ public final class GpxCodec {
                 @Override public void fatalError(SAXParseException e) throws SAXException { throw e; }
             });
             reader.parse(new InputSource(new ByteArrayInputStream(data)));
+            return handler.finish();
         } catch (ParserConfigurationException e) {
             throw new IOException("No XML parser is available.", e);
         } catch (SAXException e) {
@@ -125,7 +120,7 @@ public final class GpxCodec {
         return data;
     }
 
-    static byte[] readBounded(InputStream in) throws IOException {
+    private static byte[] readBounded(InputStream in) throws IOException {
         ByteArrayOutputStream buffer = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         long total = 0;
@@ -152,7 +147,7 @@ public final class GpxCodec {
         return text == null ? e.toString() : text;
     }
 
-    private static String coord(double value) {
+    static String coord(double value) {
         // GPX coordinates are xsd:decimal, which excludes scientific notation.
         return BigDecimal.valueOf(value).toPlainString();
     }
@@ -339,7 +334,7 @@ public final class GpxCodec {
         }
     }
 
-    static double[] coordinate(String latText, String lonText) throws IOException {
+    private static double[] coordinate(String latText, String lonText) throws IOException {
         if (latText == null || lonText == null) throw new IOException("A point is missing its latitude or longitude.");
         double lat, lon;
         try {

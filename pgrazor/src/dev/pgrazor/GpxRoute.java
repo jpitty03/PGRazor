@@ -1,5 +1,8 @@
 package dev.pgrazor;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * An immutable, validated walking route: an ordered list of [latitude, longitude] points.
  *
@@ -62,9 +65,37 @@ public final class GpxRoute {
         return out.toString().trim();
     }
 
+    boolean hasPointNames() {
+        for(String label:labels)if(!label.isEmpty())return true;
+        return false;
+    }
     String[] pointNames() { return labels.clone(); }
     public String pointName(int i) { return labels[i]; }
     GpxRoute renamed(String value) { return new GpxRoute(value,points,labels); }
+
+    /** Keep a mark attached to its visit even when the same coordinates occur more than once. */
+    static final class Stop {
+        final double lat,lon;
+        final String label;
+        Stop(double lat,double lon,String label){this.lat=lat;this.lon=lon;this.label=label;}
+    }
+
+    List<Stop> stops() {
+        List<Stop> result=new ArrayList<>(size());
+        for(int i=0;i<size();i++)result.add(new Stop(points[i][0],points[i][1],labels[i]));
+        return result;
+    }
+
+    static GpxRoute fromStops(String name,List<Stop> stops) {
+        double[][] points=new double[stops.size()][];
+        String[] labels=new String[stops.size()];
+        for(int i=0;i<points.length;i++){
+            Stop stop=stops.get(i);
+            points[i]=new double[]{stop.lat,stop.lon};
+            labels[i]=stop.label;
+        }
+        return new GpxRoute(name,points,labels);
+    }
 
     /** Number of points in the route. */
     public int size() { return points.length; }

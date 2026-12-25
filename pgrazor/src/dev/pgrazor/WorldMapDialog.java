@@ -15,8 +15,6 @@ import org.json.JSONObject;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Html;
-import android.text.InputFilter;
-import android.text.InputType;
 import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -24,19 +22,14 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewConfiguration;
 import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 import java.io.File;
-import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.LinkedBlockingQueue;
-import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 
 /** In-activity map picker. Merely browsing/selecting does not change location. */
 public final class WorldMapDialog {
@@ -48,24 +41,20 @@ public final class WorldMapDialog {
     static volatile GpxRoute pendingRoute;
     static AlertDialog showGpx(Activity activity,GpxRoute incoming) {
         double lat=Control.engine.latitude, lon=Control.engine.longitude;
-        GpxRoute previous=pendingRoute;
-        pendingRoute=incoming;
-        try {
-            return show(activity, lat, lon, (x,y) -> {
-                if (!ready(activity)) return false;
-                Control.teleport(x,y); return true;
-            }, (x,y) -> {
-                if (!ready(activity)) return false;
-                Control.walkTo(x,y); return true;
-            }, (points,loop) -> {
-                if (!ready(activity)) return false;
-                try {
-                    Control.startAutoWalk(points,loop);
-                    return true;
-                }
-                catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
-            });
-        } finally { pendingRoute=previous; }
+        return show(null,null,activity,lat,lon, (x,y) -> {
+            if (!ready(activity)) return false;
+            Control.teleport(x,y); return true;
+        }, (x,y) -> {
+            if (!ready(activity)) return false;
+            Control.walkTo(x,y); return true;
+        }, (points,loop) -> {
+            if (!ready(activity)) return false;
+            try {
+                Control.startAutoWalk(points,loop);
+                return true;
+            }
+            catch (IllegalArgumentException e) { Toast.makeText(activity,e.getMessage(),Toast.LENGTH_SHORT).show(); return false; }
+        },incoming);
     }
 
     private static boolean ready(Activity activity) {
@@ -110,7 +99,55 @@ public final class WorldMapDialog {
         return show(activity,latitude,longitude,listener,walk,null);
     }
 
+    /** Only the Pad-owned map participates in resume. Other pickers have their own parent dialogs. */
+    static final class Session {
+        private AlertDialog dialog;
+        private java.util.function.Supplier<State> capture;
+        private Runnable favorites;
+        boolean openFavorites(){
+            if(dialog==null || !dialog.isShowing() || favorites==null)return false;
+            favorites.run();
+            return true;
+        }
+        State save(){return dialog!=null && dialog.isShowing() ? capture.get() : null;}
+    }
+
+    /** A browsing position, independent of the player position and any pending destination action. */
+    static final class State {
+        final double latitude,longitude,centerX,centerY,zoomScale;
+        final int zoom;
+        final SearchDraft search;
+        final boolean editing,imported,loop;
+        final String routeName;
+        final List<GpxRoute.Stop> points;
+        final FavoritesDialog.State favorites;
+        final GpxRouteDialog.SavedState savedRoutes;
+        final int hotspotsY,stopsY,gpxY;
+        State(MapView map,MapSearchDialog.Controller lookup,RouteUi routes,
+              FavoritesDialog places,DialogNavigation.ListWindow hotspots){
+            latitude=map.latitude;longitude=map.longitude;
+            centerX=map.centerX;centerY=map.centerY;zoom=map.zoom;zoomScale=map.zoomScale;
+            search=lookup!=null && lookup.dialog.isShowing() ? new SearchDraft(lookup.input) : null;
+            editing=routes.editing;imported=routes.imported;loop=routes.loop.isChecked();
+            routeName=routes.routeName;points=new ArrayList<>(routes.draft);
+            favorites=places==null?null:places.save();
+            hotspotsY=hotspots.position();
+            stopsY=routes.stopList.position();
+            gpxY=routes.gpxMenu.position();
+            savedRoutes=routes.savedRoutes==null?null:routes.savedRoutes.save();
+        }
+    }
     public static AlertDialog show(Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
+        return show(null,null,activity,latitude,longitude,listener,walk,route);
+    }
+
+    static AlertDialog show(Session session, State previous, Activity activity, double latitude, double longitude, DestinationListener listener, DestinationListener walk, RouteListener route) {
+        return show(session,previous,activity,latitude,longitude,listener,walk,route,null);
+    }
+
+    private static AlertDialog show(Session session, State previous, Activity activity, double latitude, double longitude,
+                                    DestinationListener listener, DestinationListener walk, RouteListener route, GpxRoute preview) {
+        if(previous!=null){latitude=previous.latitude;longitude=previous.longitude;}
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
         Context ui = Theme.wrap(activity); // themed chrome; the map view itself keeps the real Activity
@@ -141,19 +178,26 @@ public final class WorldMapDialog {
         layout.addView(attribution);
         TextView status = label(ui, "Loading map…", 12);
         MapView map = new MapView(activity, latitude, longitude, selected, status);
-        final AlertDialog[] hotspotsDialog = {null}, cooldownDialog = {null};
-        hotspots.setOnClickListener(v -> {
-            if(hotspotsDialog[0]!=null && hotspotsDialog[0].isShowing())return;
-            hotspotsDialog[0]=HotspotsDialog.show(activity,spot->{map.select(spot.latitude,spot.longitude);});
-        });
+        if(previous!=null){
+            map.centerX=previous.centerX;map.centerY=previous.centerY;
+            map.zoom=previous.zoom;map.zoomScale=previous.zoomScale;
+        }
+        final AlertDialog[] cooldownDialog = {null};
+        DialogNavigation.ListWindow hotspotsDialog = new DialogNavigation.ListWindow();
+        Runnable openHotspots = () -> {
+            if(!hotspotsDialog.showing()) HotspotsDialog.show(activity,
+                    spot -> map.select(spot.latitude,spot.longitude), hotspotsDialog, false);
+        };
+        hotspots.setOnClickListener(v -> openHotspots.run());
         Button search = button(ui, "Search places, addresses or coordinates");
         layout.addView(search, new LinearLayout.LayoutParams(-1, dp(activity, 48)));
-        final AlertDialog[] searchDialog = {null};
-        search.setOnClickListener(v -> {
-            if(searchDialog[0]!=null && searchDialog[0].isShowing()) return;
-            searchDialog[0]=MapSearchDialog.show(activity, MapProjection.latitude(map.centerY),
-                MapProjection.longitude(map.centerX), (lat,lon) -> map.select(lat,lon));
-        });
+        final MapSearchDialog.Controller[] lookup = {null};
+        java.util.function.Consumer<SearchDraft> openSearch=draft->{
+            if(lookup[0]!=null && lookup[0].dialog.isShowing())return;
+            lookup[0]=MapSearchDialog.open(activity, MapProjection.latitude(map.centerY),
+                MapProjection.longitude(map.centerX), map::select, draft);
+        };
+        search.setOnClickListener(v -> openSearch.accept(null));
         LinearLayout layers=new LinearLayout(ui);
         SharedPreferences preferences=AccountProfiles.preferences(activity,"pgrazor-map");
         String[] names={"Stops","Gyms","Raids"};
@@ -166,8 +210,7 @@ public final class WorldMapDialog {
         layout.addView(layers);
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
-        PlaceUi places = new PlaceUi(activity, ui, map, saved);
-        saved.setOnClickListener(v -> places.openLibrary());
+
         layout.map = map;
         // The map fills the space left by the controls (see ResponsiveLayout); this is only a baseline height.
         layout.addView(map, new LinearLayout.LayoutParams(-1, dp(activity, 240)));
@@ -207,12 +250,24 @@ public final class WorldMapDialog {
         layout.addView(status);
         RouteUi routes = route == null ? null : new RouteUi(activity,ui,map,routeMode,hint,globe,center,retry,gpx,clearRoute,loop,route,walk != null);
         if(routes!=null){routes.reopen=()->WorldMapDialog.show(activity,Control.engine.latitude,Control.engine.longitude,listener,walk,route);routes.teleport=listener;}
-        AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("World map").setView(layout)
+        AlertDialog.Builder builder = Theme.builder(ui).setTitle("World map").setView(layout)
             .setNegativeButton("Cancel", null).setPositiveButton("Teleport", null);
         if (walk != null) builder.setNeutralButton("Walk here", null);
         AlertDialog dialog = builder.create();
-        places.teleport = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
-        if (walk != null) places.walk = (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
+        QuickLocationDialogs.TeleportTarget teleportTarget = (lat, lon) -> { if (!listener.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
+        QuickLocationDialogs.TeleportTarget walkTarget = walk == null ? null : (lat, lon) -> { if (!walk.onDestination(lat, lon)) return false; dialog.dismiss(); return true; };
+        final FavoritesDialog[] places = {null};
+        java.util.function.Consumer<FavoritesDialog.State> openPlaces = state -> {
+            if (!dialog.isShowing()) return;
+            if (places[0] != null) {
+                if (places[0].save() != null) return;
+                places[0].close();
+            }
+            places[0] = new FavoritesDialog(activity, dialog, teleportTarget, walkTarget,
+                    entry -> map.select(entry.latitude, entry.longitude), map.latitude, map.longitude);
+            places[0].open(state);
+        };
+        saved.setOnClickListener(v -> openPlaces.accept(null));
         map.poiLayer.setDestinationActions(walk == null ? null : (lat, lon) -> {
             if (!walk.onDestination(lat, lon)) return false;
             dialog.dismiss(); return true;
@@ -224,10 +279,35 @@ public final class WorldMapDialog {
             });
             return false; // Keep details visible if the cooldown confirmation is cancelled.
         });
-        DialogLifecycle.bind(activity, dialog, () -> { if(hotspotsDialog[0]!=null)hotspotsDialog[0].dismiss(); if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss(); if(searchDialog[0]!=null)searchDialog[0].dismiss(); if(routes!=null)routes.close(); places.close(); map.close(); });
+        if(session!=null && routes!=null){
+            session.dialog=dialog;
+            session.favorites=()->openPlaces.accept(null);
+            session.capture=()->routes.editing && GpxDocuments.picking(activity) ? null :
+                    new State(map,lookup[0],routes,places[0],hotspotsDialog);
+        }
+        DialogLifecycle.bind(activity, dialog, () -> {
+            if(session!=null && session.dialog==dialog){session.dialog=null;session.capture=null;session.favorites=null;}
+            hotspotsDialog.close();
+            if(cooldownDialog[0]!=null)cooldownDialog[0].dismiss();
+            if(lookup[0]!=null)lookup[0].dialog.dismiss();
+            if(routes!=null)routes.close();
+            if(places[0]!=null)places[0].close();
+            map.close();
+        });
         dialog.setOnShowListener(d -> {
             Theme.fullScreen(dialog); Theme.style(layout); Theme.chrome(dialog);
-            if(routes!=null)routes.attach(dialog);
+            if(routes!=null){
+                routes.attach(dialog,previous,preview);
+                if(previous!=null && previous.savedRoutes!=null && routes.editing){
+                    routes.savedRoutes.open(previous.savedRoutes);
+                }else if(previous!=null && previous.stopsY>=0 && routes.editing){
+                    routes.showStops();
+                    routes.stopList.restore(previous.stopsY);
+                }else if(previous!=null && previous.gpxY>=0 && routes.editing){
+                    routes.showGpx();
+                    routes.gpxMenu.restore(previous.gpxY);
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 if(routes!=null && routes.editing) { routes.start(); return; }
                 if(cooldownDialog[0]!=null && cooldownDialog[0].isShowing())return;
@@ -241,6 +321,11 @@ public final class WorldMapDialog {
             });
         });
         dialog.show();
+        if(previous!=null){
+            if(previous.search!=null)openSearch.accept(previous.search);
+            else if(previous.favorites!=null)openPlaces.accept(previous.favorites);
+            else if(previous.hotspotsY>=0){openHotspots.run();hotspotsDialog.restore(previous.hotspotsY);}
+        }
         return dialog;
     }
 
@@ -261,12 +346,15 @@ public final class WorldMapDialog {
         final CheckBox loop;
         final RouteListener listener;
         final boolean hasWalk;
-        final List<double[]> draft=new ArrayList<>();
+        final List<GpxRoute.Stop> draft=new ArrayList<>();
         final List<AlertDialog> dialogs=new ArrayList<>();
+        final DialogNavigation.ListWindow stopList=new DialogNavigation.ListWindow();
+        final DialogNavigation.ListWindow gpxMenu=new DialogNavigation.ListWindow();
+        GpxRouteDialog.SavedRoutes savedRoutes;
         AlertDialog parent;
         boolean editing;
         /** The current draft came from a GPX import/selection, so it may exceed the manual LIMIT. */
-        boolean imported;
+        boolean imported,recordingPreview;
         String routeName="Route";
         Runnable reopen;
         /** The map's own teleport, used by "Teleport to the beginning". */
@@ -283,11 +371,23 @@ public final class WorldMapDialog {
             add.setOnClickListener(v -> {if(editing)addStop();else map.worldView();});
             undo.setOnClickListener(v -> {if(editing)undo();else map.centerSelection();});
             stops.setOnClickListener(v -> {if(editing)showStops();else map.retry();});
-            gpx.setOnClickListener(v -> {if(editing)GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen);});
+            gpx.setOnClickListener(v -> {if(editing)showGpx();});
         }
-        void attach(AlertDialog parent) {
-            this.parent=parent;if(pendingRoute!=null){editing=true;maybeLoadPending();}refresh();
+        void showGpx(){GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen,gpxMenu,savedRoutes);}
+        void attach(AlertDialog parent,State previous,GpxRoute preview) {
+            this.parent=parent;
+            savedRoutes=new GpxRouteDialog.SavedRoutes(activity,parent,this::onGpxChosen);
+            if(previous!=null){
+                editing=previous.editing;imported=previous.imported;routeName=previous.routeName;
+                loop.setChecked(previous.loop);draft.addAll(previous.points);
+            }else if(preview!=null){
+                editing=true;recordingPreview=true;
+                apply(preview);
+                map.select(draft.get(0).lat,draft.get(0).lon);
+            }else if(pendingRoute!=null){editing=true;maybeLoadPending();}
+            refresh();
             ticker.postDelayed(progress,2000);
+            if(previous!=null)return;
             // A route being walked is brought into view when the map opens on it.
             MotionEngine.RouteSnapshot walked=editing?null:Control.engine.routeSnapshot();
             if(walked!=null){double[] next=walked.points[Math.min(walked.visited,walked.points.length-1)];map.select(next[0],next[1]);}
@@ -334,22 +434,27 @@ public final class WorldMapDialog {
             if(!Double.isFinite(lat) || !Double.isFinite(lon) || Math.abs(lat)>90 || Math.abs(lon)>180) {
                 Toast.makeText(activity,"Select valid coordinates for this stop.",Toast.LENGTH_SHORT).show();return;
             }
-            draft.add(new double[]{lat,lon});refresh();
+            draft.add(new GpxRoute.Stop(lat,lon,""));refresh();
         }
         void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
-        void clearDraft() {draft.clear();imported=false;routeName="Route";WorldMapDialog.pendingRoute=null;refresh();}
+        void clearDraft() {draft.clear();imported=false;routeName="Route";if(!recordingPreview)WorldMapDialog.pendingRoute=null;refresh();}
         void showStops() {
-            AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
+            AlertDialog.Builder builder=Theme.builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
                 .setNegativeButton("Close",null).setPositiveButton("Clear route",null);
             if(draft.isEmpty())builder.setMessage("Select a destination on the map and tap Add stop. Add at least two stops before starting.");
             AlertDialog dialog=builder.create();dialogs.add(dialog);
             if(!draft.isEmpty()){
                 String[] rows=new String[draft.size()];
-                for(int i=0;i<rows.length;i++)rows[i]=String.format(Locale.US,"Stop %d\n%.6f, %.6f",i+1,draft.get(i)[0],draft.get(i)[1]);
-                ChoiceList.attach(dialog,rows,index -> {double[] stop=draft.get(index);map.select(stop[0],stop[1]);});
-            }
+                for(int i=0;i<rows.length;i++){
+                    GpxRoute.Stop stop=draft.get(i);
+                    String title=stop.label.isEmpty()?"Stop "+(i+1):(i+1)+". "+stop.label;
+                    rows[i]=String.format(Locale.US,"%s\n%.6f, %.6f",title,stop.lat,stop.lon);
+                }
+                stopList.track(dialog,ChoiceList.attachScrollable(dialog,rows,index -> {GpxRoute.Stop stop=draft.get(index);map.select(stop.lat,stop.lon);}));
+            }else stopList.track(dialog,null);
             dialog.setOnDismissListener(d -> dialogs.remove(dialog));
             dialog.setOnShowListener(d -> {
+                Theme.chrome(dialog);
                 Button clear=dialog.getButton(AlertDialog.BUTTON_POSITIVE);clear.setEnabled(!draft.isEmpty());
                 clear.setOnClickListener(v -> {clearDraft();dialog.dismiss();});
             });
@@ -357,34 +462,35 @@ public final class WorldMapDialog {
         }
         /** Load a chosen GPX route as the current draft; it stays an explicit Start, never auto-walks. */
         void onGpxChosen(GpxRoute route) {
+            recordingPreview=false;
             WorldMapDialog.pendingRoute=route; // survive the picker round-trip / dialog dismissal
             if(route==null)return;
             if(closed){if(reopen!=null)GpxRouteDialog.whenResumed(activity,reopen);return;}
-            routeName=route.name;
-            if(!editing)editing=true;
-            apply(route.points());
+            editing=true;
+            apply(route);
             refresh();
-            if(!draft.isEmpty())map.select(draft.get(0)[0],draft.get(0)[1]); // bring the route into view
+            if(!draft.isEmpty())map.select(draft.get(0).lat,draft.get(0).lon); // bring the route into view
         }
         /** Restore an imported/selected route when the builder is reopened, without clobbering a manual draft. */
         void maybeLoadPending() {
-            GpxRoute pending=WorldMapDialog.pendingRoute;
-            if(pending!=null && draft.isEmpty()){routeName=pending.name;apply(pending.points());if(!draft.isEmpty())map.select(draft.get(0)[0],draft.get(0)[1]);}
+            GpxRoute pending=recordingPreview?null:WorldMapDialog.pendingRoute;
+            if(pending!=null && draft.isEmpty()){apply(pending);if(!draft.isEmpty())map.select(draft.get(0).lat,draft.get(0).lon);}
         }
-        private void apply(double[][] points) {
+        private void apply(GpxRoute route) {
+            routeName=route.name;
             draft.clear();
-            for(double[] p:points)draft.add(new double[]{p[0],p[1]});
+            draft.addAll(route.stops());
             imported=true;
         }
         /** The current draft offered to the GPX menu for Save/Export; a placeholder name is renamed on Save. */
         GpxRoute sourceRoute() {
             if(draft.isEmpty())return null;
-            try {GpxRoute current=new GpxRoute(routeName,toArray());WorldMapDialog.pendingRoute=current;return current;}
+            try {GpxRoute current=GpxRoute.fromStops(routeName,draft);if(!recordingPreview)WorldMapDialog.pendingRoute=current;return current;}
             catch(IllegalArgumentException invalid){return null;}
         }
         private double[][] toArray() {
             double[][] points=new double[draft.size()][2];
-            for(int i=0;i<points.length;i++) {points[i][0]=draft.get(i)[0];points[i][1]=draft.get(i)[1];}
+            for(int i=0;i<points.length;i++) {points[i][0]=draft.get(i).lat;points[i][1]=draft.get(i).lon;}
             return points;
         }
         /**
@@ -413,7 +519,7 @@ public final class WorldMapDialog {
                     walk(points,looping,0,points.length);return true;
                 });if(confirm!=null)dialogs.add(confirm);});
             }
-            AlertDialog choose=ChoiceList.attach(new AlertDialog.Builder(ui).setTitle("Start “"+routeName+"”")
+            AlertDialog choose=ChoiceList.attach(Theme.builder(ui).setTitle("Start “"+routeName+"”")
                 .setNegativeButton("Cancel",null).create(),labels.toArray(new String[0]),which->actions.get(which).run());
             dialogs.add(choose);choose.setOnDismissListener(d->dialogs.remove(choose));
             choose.setOnShowListener(d->Theme.chrome(choose));
@@ -422,101 +528,15 @@ public final class WorldMapDialog {
         /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
         private void walk(double[][] points,boolean looping,int first,int total) {
             if(closed)return;
-            if(listener.onRoute(points,looping)){noteRouteStart(first,total);WorldMapDialog.pendingRoute=null;parent.dismiss();}
-        }
-        void close() {closed=true;ticker.removeCallbacks(progress);for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();draft.clear();}
-    }
-
-    /** Favorites on the World map: the same options as the quick menu's, plus Show on map. */
-    private static final class PlaceUi {
-        final Activity activity;
-        final Context ui;
-        final MapView map;
-        final Button opener;
-        final Handler main = new Handler(Looper.getMainLooper());
-        final ThreadPoolExecutor storage = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS, new LinkedBlockingQueue<Runnable>(8));
-        final List<AlertDialog> dialogs = new ArrayList<>();
-        SavedPlaces places;
-        boolean closed;
-        // Set once the map dialog exists: they apply a favorite and close the map, like its own buttons.
-        QuickLocationDialogs.TeleportTarget teleport, walk;
-        PlaceUi(Activity activity, Context ui, MapView map, Button opener) { this.activity = activity; this.ui = ui; this.map = map; this.opener = opener; }
-        private SavedPlaces store() { if (places == null) places = new SavedPlaces(activity); return places; }
-        private void show(AlertDialog dialog) {
-            if (closed) return;
-            dialogs.add(dialog);
-            dialog.setOnDismissListener(d -> dialogs.remove(dialog));
-            Theme.prepare(dialog);
-            dialog.show();
-        }
-        void openLibrary() {
-            if (closed) return;
-            opener.setEnabled(false);
-            storage.execute(() -> {
-                try {
-                    SavedPlaces.Snapshot snapshot = store().read();
-                    main.post(() -> { if (!closed) { opener.setEnabled(true); showLibrary(snapshot); } });
-                } catch (RuntimeException e) {
-                    main.post(() -> { if (!closed) { opener.setEnabled(true); Toast.makeText(activity, "Favorites could not be opened.", Toast.LENGTH_LONG).show(); } });
-                }
-            });
-        }
-        private void showLibrary(SavedPlaces.Snapshot snapshot) {
-            AlertDialog.Builder builder = new AlertDialog.Builder(ui).setTitle("Favorites (" + snapshot.entries.size() + "/50)")
-                .setNegativeButton("Close", null).setPositiveButton("Add selected", null)
-                // The file picker usually closes the map (the game pauses); then the Favorites list opens on its own.
-                .setNeutralButton("Import", (d, w) -> QuickLocationDialogs.importFavorites(activity, () -> {
-                    if (!closed) openLibrary();
-                    else if (teleport != null && !activity.isFinishing() && !activity.isDestroyed()) QuickLocationDialogs.listFavorites(activity, teleport, walk);
-                }));
-            final AlertDialog[] holder = new AlertDialog[1];
-            if (snapshot.entries.isEmpty()) builder.setMessage(snapshot.damaged ? "Favorites could not be read. You can add new places here." : "No favorites yet. Add the selected map destination to find it again later.");
-            else {
-                ChoiceList.attach(holder[0] = builder.create(), QuickLocationDialogs.favoriteLabels(activity, snapshot), which ->
-                    QuickLocationDialogs.favoriteActions(activity, snapshot.entries.get(which), teleport, walk,
-                        entry -> map.select(entry.latitude, entry.longitude), () -> { if (!closed) openLibrary(); }));
-            }
-            if (holder[0] == null) holder[0] = builder.create();
-            holder[0].setOnShowListener(d -> holder[0].getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> showSave(holder[0])));
-            show(holder[0]);
-            if (snapshot.damaged && !snapshot.entries.isEmpty()) Toast.makeText(activity, "Some favorites could not be read. Valid entries are shown.", Toast.LENGTH_LONG).show();
-        }
-        private void showSave(AlertDialog library) {
-            final double latitude = map.latitude, longitude = map.longitude;
-            LinearLayout form = new LinearLayout(ui); form.setOrientation(LinearLayout.VERTICAL);
-            int pad = dp(activity, 20); form.setPadding(pad, 0, pad, 0);
-            form.addView(label(ui, String.format(Locale.US, "%.6f, %.6f", latitude, longitude), 14));
-            EditText name = new EditText(ui); name.setHint("Place name (up to 40 characters)"); name.setSingleLine(true);
-            name.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            name.setFilters(new InputFilter[] {new InputFilter.LengthFilter(SavedPlaces.NAME_LIMIT)});
-            form.addView(name);
-            AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Add to Favorites").setView(form)
-                .setNegativeButton("Cancel", null).setPositiveButton("Save", null).create();
-            dialog.setOnShowListener(d -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                final SavedPlaces.Entry entry;
-                try { entry = new SavedPlaces.Entry(name.getText().toString(), latitude, longitude); }
-                catch (IllegalArgumentException e) { name.setError(e.getMessage()); return; }
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                storage.execute(() -> {
-                    try {
-                        store().add(entry);
-                        main.post(() -> {
-                            if (!closed && dialog.isShowing()) {
-                                dialog.dismiss(); library.dismiss(); Toast.makeText(activity, "Added " + entry.name + " to Favorites", Toast.LENGTH_SHORT).show(); openLibrary();
-                            }
-                        });
-                    } catch (IOException | RuntimeException e) {
-                        main.post(() -> { if (!closed && dialog.isShowing()) { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true); name.setError(e.getMessage()); } });
-                    }
-                });
-            }));
-            show(dialog);
+            if(listener.onRoute(points,looping)){noteRouteStart(first,total);if(!recordingPreview)WorldMapDialog.pendingRoute=null;parent.dismiss();}
         }
         void close() {
-            closed = true;
-            for (AlertDialog dialog : new ArrayList<>(dialogs)) dialog.dismiss();
-            main.removeCallbacksAndMessages(null);
-            storage.shutdown(); // Finish any explicitly requested persistence write; callbacks ignore the closed UI.
+            closed=true;
+            ticker.removeCallbacks(progress);
+            gpxMenu.close();
+            if(savedRoutes!=null)savedRoutes.close();
+            for(AlertDialog dialog:new ArrayList<>(dialogs))dialog.dismiss();
+            draft.clear();
         }
     }
 
@@ -635,9 +655,9 @@ public final class WorldMapDialog {
             updateSelection(); viewportChanged();
         }
         void retry() { tiles.clearFailures(); viewportChanged(); }
-        void setRoute(List<double[]> points) {
+        void setRoute(List<GpxRoute.Stop> points) {
             List<double[]> copy=new ArrayList<>(points.size());
-            for(double[] point:points)copy.add(new double[]{point[0],point[1]});
+            for(GpxRoute.Stop point:points)copy.add(new double[]{point.lat,point.lon});
             route=copy;routeVisited=-1;routeLabels=null;invalidate();
         }
         /** The route being walked: done stops in gray, the next one in green, with its own stop numbers. */

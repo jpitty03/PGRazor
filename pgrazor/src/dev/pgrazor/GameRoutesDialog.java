@@ -63,7 +63,7 @@ public final class GameRoutesDialog {
         nearby.setPadding(0, Theme.dp(ctx, 8), 0, Theme.dp(ctx, 4));
         layout.addView(nearby);
 
-        AlertDialog dialog = new AlertDialog.Builder(ctx)
+        AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Walk Routes")
             .setView(layout)
             .setNegativeButton("Close", null)
@@ -72,8 +72,8 @@ public final class GameRoutesDialog {
             .create();
 
         Controller controller = new Controller(activity, dialog, countField, status, nearby);
-        DialogLifecycle.bind(activity, dialog, controller::close);
-        dialog.setOnShowListener(d -> { Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
+        DialogLifecycle.bindRetained(activity, dialog, controller::pause, controller::resume);
+        dialog.setOnShowListener(d -> { Theme.applyPanelMinimumWidth(dialog); Theme.style(layout); Theme.chrome(dialog); controller.attach(); });
         dialog.show();
         return dialog;
     }
@@ -83,7 +83,7 @@ public final class GameRoutesDialog {
         private final EditText countField; private final TextView status, nearby;
         private final Handler main = new Handler(Looper.getMainLooper());
         private final Runnable poll = this::poll;
-        private boolean closed;
+        private boolean paused;
 
         Controller(Activity a, AlertDialog d, EditText countField, TextView status, TextView nearby) {
             this.activity = a; this.dialog = d; this.countField = countField; this.status = status; this.nearby = nearby;
@@ -95,9 +95,23 @@ public final class GameRoutesDialog {
             poll();
         }
 
+        void pause() {
+            if (paused) return;
+            paused = true;
+            main.removeCallbacks(poll);
+            Control.setGameRoutesPlanning(false);
+        }
+
+        void resume() {
+            if (!paused) return;
+            paused = false;
+            poll();
+            Control.event("dialog-restored", "GAME_ROUTES");
+        }
+
         private void poll() {
-            if (closed) return;
-            if (activity.isFinishing() || activity.isDestroyed()) { if (dialog.isShowing()) dialog.dismiss(); else close(); return; }
+            if (paused || !dialog.isShowing()) return;
+            if (activity.isFinishing() || activity.isDestroyed()) { dialog.dismiss(); return; }
             Control.setGameRoutesPlanning(true); // renew the native discovery stream while visible
             boolean ready = Control.gameRoutesReady(), running = Control.gameRoutesRunning();
             String reward=Control.gameRoutesLastReward();
@@ -112,7 +126,7 @@ public final class GameRoutesDialog {
         }
 
         private void start() {
-            if (closed) return;
+            if (paused || !dialog.isShowing()) return;
             int count;
             try { count = Integer.parseInt(countField.getText().toString().trim()); }
             catch (NumberFormatException e) { countField.setError("Enter 1–" + MAX_COMPLETIONS); return; }
@@ -125,17 +139,10 @@ public final class GameRoutesDialog {
         }
 
         private void stop() {
-            if (closed) return;
+            if (paused || !dialog.isShowing()) return;
             Control.stopGameRoutes();
             Toast.makeText(activity, "Route automation stopped.", Toast.LENGTH_SHORT).show();
             poll();
-        }
-
-        void close() {
-            if (closed) return;
-            closed = true;
-            main.removeCallbacksAndMessages(null);
-            Control.setGameRoutesPlanning(false);
         }
     }
 
