@@ -40,6 +40,7 @@ public final class WorldMapDialog {
      */
     static volatile GpxRoute pendingRoute;
     static AlertDialog showGpx(Activity activity,GpxRoute incoming) {
+        releaseJoystick(activity);
         double lat=Control.engine.latitude, lon=Control.engine.longitude;
         return show(null,null,activity,lat,lon, (x,y) -> {
             if (!ready(activity)) return false;
@@ -57,8 +58,13 @@ public final class WorldMapDialog {
         },incoming);
     }
 
+    private static void releaseJoystick(Activity activity) {
+        Pad pad=Control.panelFor(activity);
+        if(pad!=null)pad.releaseMapJoystick();
+    }
+
     private static boolean ready(Activity activity) {
-        if (Control.canEnable()) return true;
+        if (Control.canEnable()) { releaseJoystick(activity);return true; }
         Toast.makeText(activity,"Location adapter is not ready.",Toast.LENGTH_SHORT).show();
         return false;
     }

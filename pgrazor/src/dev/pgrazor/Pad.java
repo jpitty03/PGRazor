@@ -747,6 +747,7 @@ public final class Pad {
         refreshJoystickVisibility();
     }
     /** Shared World map handler for both the settings list and the quick menu Map row. */
+    void releaseMapJoystick() { stick.release(true); }
     private void openWorldMap() { openWorldMap(null); }
     private void openWorldMap(WorldMapDialog.State previous) {
         if(quickMenu!=null)quickMenu.hide();
