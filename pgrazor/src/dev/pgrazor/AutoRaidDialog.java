@@ -40,10 +40,11 @@ public final class AutoRaidDialog {
         TextView description = new TextView(ui);
         description.setText("Finds the nearest matching raid the game has loaded, travels there, waits for enough players, "
             + "then battles using your raid auto-attack settings and catches the boss. Stops at the raid limit (or when every boss limit is met), after a shiny "
-            + "is caught if selected, or after two consecutive losses. Stop ends the session after its current raid.");
+            + "or 100% IV boss is caught if selected, or after two consecutive losses. Stop ends the session after its current raid.");
         body.addView(description);
 
         TextView status = new TextView(ui); body.addView(status);
+        final TextView caught = button(body, "");
 
         final TextView tiers = button(body, "");
         final TextView bosses = button(body, "");
@@ -56,6 +57,8 @@ public final class AutoRaidDialog {
 
         final CheckBox stopShiny = new CheckBox(ui);
         stopShiny.setText("Stop after catching a shiny (it still counts toward the maximum)"); body.addView(stopShiny);
+        final CheckBox stopHundo = new CheckBox(ui);
+        stopHundo.setText("Stop after catching a 100% IV boss (it still counts toward the maximum)"); body.addView(stopHundo);
         final CheckBox freePass = new CheckBox(ui);
         freePass.setText("Use the free daily raid pass"); body.addView(freePass);
         final CheckBox premiumPass = new CheckBox(ui);
@@ -80,12 +83,13 @@ public final class AutoRaidDialog {
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
         final boolean[] refreshing = {false};
-        final View[] config = {tiers, bosses, bossLimits, maxRaids, minPlayers, waitSeconds, travel, distance, stopShiny, freePass, premiumPass, razzBerry, goldenRazzBerry};
+        final View[] config = {tiers, bosses, bossLimits, maxRaids, minPlayers, waitSeconds, travel, distance, stopShiny, stopHundo, freePass, premiumPass, razzBerry, goldenRazzBerry};
         final Runnable update = () -> {
             refreshing[0] = true;
             boolean running = AutoRaid.running() || multi.running();
             status.setText(multi.status(AutoRaid.status()));
             multi.refresh(running);
+            caught.setText("Latest run: " + RaidCatches.summary(RaidCatches.list()));
             tiers.setText("Raid tiers: " + AutoRaidPreferences.tierSummary(draft.tierMask));
             bosses.setText("Raid bosses: " + bossSummary(draft.bosses, names[0]));
             int limited = AutoRaidPreferences.bossLimitMap(draft.bossLimits).size();
@@ -97,6 +101,7 @@ public final class AutoRaidDialog {
             travel.setText("Travel to raids: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRaidPreferences.distanceSummary(draft.maxDistanceKm));
             stopShiny.setChecked(draft.stopOnShiny);
+            stopHundo.setChecked(draft.stopOnHundo);
             freePass.setChecked(draft.freePass);
             premiumPass.setChecked(draft.premiumPass);
             razzBerry.setChecked(draft.razzBerry);
@@ -108,6 +113,7 @@ public final class AutoRaidDialog {
             refreshing[0] = false;
         };
 
+        caught.setOnClickListener(v -> RaidCatchesDialog.show(activity, names[0]));
         tiers.setOnClickListener(v -> tierPicker(activity, draft, update));
         bosses.setOnClickListener(v -> bossInput(activity, draft, update));
         bossLimits.setOnClickListener(v -> bossLimitsInput(activity, draft, update, names[0]));
@@ -123,6 +129,7 @@ public final class AutoRaidDialog {
         travel.setOnClickListener(v -> travelPicker(activity, draft, update));
         distance.setOnClickListener(v -> distancePicker(activity, draft, update));
         stopShiny.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.stopOnShiny = on; apply(activity, draft, update); } });
+        stopHundo.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.stopOnHundo = on; apply(activity, draft, update); } });
         freePass.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.freePass = on; apply(activity, draft, update); } });
         premiumPass.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.premiumPass = on; apply(activity, draft, update); } });
         razzBerry.setOnCheckedChangeListener((v, on) -> { if (!refreshing[0]) { draft.razzBerry = on; apply(activity, draft, update); } });

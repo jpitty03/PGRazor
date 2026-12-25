@@ -252,8 +252,10 @@ struct ActiveSession {
     int throws_made = 0;
     bool resolve_confirmed = false;
     bool boss_shiny = false;
+    int boss_iv[3] = {-1, -1, -1};  // attack, defense, stamina of the bonus encounter; -1 = not read
     bool uncertain_action = false;
     bool completion_shiny = false;
+    bool completion_hundo = false;
     std::string completion_message;
     std::string leave_message;
     std::string last_phase;
@@ -270,6 +272,7 @@ struct ActiveSession {
         pending_promise.reset();
         coord_encounter.reset();
         raid_map_pokemon.reset();
+        std::fill(std::begin(boss_iv), std::end(boss_iv), -1);
         resolve_ui.reset();
         lobby_ui.reset();
         ticket_modal.reset();
@@ -310,6 +313,7 @@ struct ActiveSession {
         boss_shiny = false;
         uncertain_action = false;
         completion_shiny = false;
+        completion_hundo = false;
         completion_message.clear();
         leave_message.clear();
         last_phase.clear();
@@ -452,6 +456,8 @@ struct RuntimeAdapter {
     // Taps a Team GO Rocket dialogue screen (IncidentInvasionDialogGui) open over the raid screens once;
     // true when it tapped. Optional: a null entry does nothing.
     bool (*press_invasion_dialogue)() = nullptr;
+    // The bonus encounter's IVs (attack, defense, stamina); false when they cannot be read.
+    bool (*read_raid_boss_iv)(void* raid_pokemon, int (&out_iv)[3]) = nullptr;
 };
 
 RuntimeAdapter* g_test_adapter = nullptr;
@@ -545,6 +551,7 @@ RuntimeAdapter kRealAdapter = {
     real_poll_berry_promise,
     real_clear_raid_berry,
     real_press_invasion_dialogue,
+    real_read_raid_boss_iv,
 };
 
 RuntimeAdapter& adapter() {
@@ -568,9 +575,9 @@ void transition_stage(RaidStage next_stage, int64_t now_ms, const char* phase = 
     }
 }
 
-void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, int64_t now_ms) {
+void handle_raid_completion(bool caught_shiny, bool caught_hundo, const std::string& summary_msg, int64_t now_ms) {
     const auto cont = tracker.record_completion(session.command, session.target_key, caught_shiny,
-                                                session.target.boss_pokemon_id);
+                                                session.target.boss_pokemon_id, caught_hundo);
     session.release_roots();
     session.target = pgr_auto_raid::RaidCandidate{};
     session.target_key.clear();
@@ -582,6 +589,10 @@ void handle_raid_completion(bool caught_shiny, const std::string& summary_msg, i
 
     if (cont == pgr_auto_raid::SessionContinuation::DoneShinyCaught) {
         finish_session("done", "Shiny raid boss caught; Auto-Raid complete");
+        return;
+    }
+    if (cont == pgr_auto_raid::SessionContinuation::DoneHundoCaught) {
+        finish_session("done", "100% IV raid boss caught; Auto-Raid complete");
         return;
     }
     if (cont == pgr_auto_raid::SessionContinuation::DoneMaxRaids) {
@@ -1195,8 +1206,17 @@ void step_resolve(int64_t now_ms) {
     maybe_emit_heartbeat(now_ms);
 }
 
-void await_catch_summary(bool shiny,const std::string& message,int64_t now_ms){
-    session.completion_shiny=shiny;session.completion_message=message;
+// One row for the run's list in Java (RaidCatches): the boss, its IVs and whether it was caught.
+void emit_boss_result(const char* phase){
+    const int (&iv)[3]=session.boss_iv;
+    emit_raw_event("{\"token\":"+json_quote(std::to_string(session.command.token))+
+        ",\"phase\":"+json_quote(phase)+",\"dex\":"+std::to_string(session.target.boss_pokemon_id)+
+        ",\"attack\":"+std::to_string(iv[0])+",\"defense\":"+std::to_string(iv[1])+
+        ",\"stamina\":"+std::to_string(iv[2])+",\"shiny\":"+std::to_string(session.boss_shiny)+"}");
+}
+
+void await_catch_summary(bool shiny,bool hundo,const std::string& message,int64_t now_ms){
+    session.completion_shiny=shiny;session.completion_hundo=hundo;session.completion_message=message;
     transition_stage(RaidStage::CatchSummary,now_ms,"summary",message+"; waiting for the map");
 }
 
@@ -1212,7 +1232,7 @@ void step_catch_summary(const TransportPermission& perm,int64_t now_ms){
     }
     session.last_step_ms=now_ms;
     if(now_ms-session.stage_started_ms>=kMapSettleMs && perm.item_access && adapter().map_ready()){
-        handle_raid_completion(session.completion_shiny,session.completion_message,now_ms);
+        handle_raid_completion(session.completion_shiny,session.completion_hundo,session.completion_message,now_ms);
         return;
     }
     adapter().close_encounter_summary();
@@ -1270,14 +1290,19 @@ void step_encounter(uint64_t tid, int64_t now_ms) {
         // CatchPokemonOutProto.Types.Status: 1=CatchSuccess, 2=CatchEscape, 3=CatchFlee, 4=CatchMissed
         if (catch_status == 1) {
             session.outcome = "caught";
-            await_catch_summary(session.boss_shiny,
-                                   session.boss_shiny ? "Caught shiny raid boss!" : "Caught raid boss",
-                                   now_ms);
+            const int (&iv)[3] = session.boss_iv;
+            const std::string iv_text = iv[0] < 0 ? " (IV unknown)" :
+                " (" + std::to_string(iv[0]) + "/" + std::to_string(iv[1]) + "/" + std::to_string(iv[2]) + ")";
+            emit_boss_result("caught");
+            await_catch_summary(session.boss_shiny, iv[0] == 15 && iv[1] == 15 && iv[2] == 15,
+                                (session.boss_shiny ? "Caught shiny raid boss" : "Caught raid boss") + iv_text,
+                                now_ms);
             return;
         }
         if (catch_status == 3) {
             session.outcome = "fled";
-            await_catch_summary(false, "Raid boss fled after bonus challenge; raid completed", now_ms);
+            emit_boss_result("got-away");
+            await_catch_summary(false, false, "Raid boss fled after bonus challenge; raid completed", now_ms);
             return;
         }
         if ((catch_status == 2 || catch_status == 4) && session.throws_made < kMaxRaidThrows) {
@@ -1321,6 +1346,11 @@ void step_encounter(uint64_t tid, int64_t now_ms) {
     }
     session.encounter_missing_ms = 0;
     if (shiny) session.boss_shiny = true;
+    if (session.boss_iv[0] < 0) {
+        int iv[3] = {-1, -1, -1};
+        if (adapter().read_raid_boss_iv(session.raid_map_pokemon.get(), iv))
+            std::copy(std::begin(iv), std::end(iv), std::begin(session.boss_iv));
+    }
 
     if (session.command.berry_mode && !session.berry_prepared) {
         RaidBerrySnapshot stock{};

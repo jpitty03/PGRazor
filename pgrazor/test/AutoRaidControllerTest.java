@@ -145,6 +145,7 @@ public final class AutoRaidControllerTest {
         caller.walk = false;
         caller.premiumPass = true;
         caller.stopOnShiny = true;
+        caller.stopOnHundo = true;
         caller.bosses = "150,151";
         caller.bossLimits = "150:2";
         caller.goldenRazzBerry = true; // Golden preferred -> berry mode 706 frozen into the session
@@ -157,8 +158,9 @@ public final class AutoRaidControllerTest {
         require(Control.lastEvent.equals("auto-raid-session"), "start event tag");
 
         String[] f = config();
-        require(f[0].equals("R4"), "config header");
-        require(f.length == 16, "R4 carries sixteen fields");
+        require(f[0].equals("R5"), "config header");
+        require(f.length == 17, "R5 carries seventeen fields");
+        require(f[16].equals("1"), "stop-on-100% IV frozen into session");
         require(f[15].equals("150:2"), "per-boss limits frozen into session");
         require(f[14].equals("0"), "no distance limit by default");
         require(f[2].equals("1"), "running flag in config");
@@ -271,6 +273,40 @@ public final class AutoRaidControllerTest {
         require(AutoRaid.config() == null, "config() is null once stopping is acknowledged");
         require(AutoRaid.status().contains("2/5 raids"), "a stop acknowledgement records completed raids");
         require(AutoRaid.status().startsWith("Stopped by controller"), "a stop acknowledgement adopts its message");
+    }
+
+    private static void testCatchList() {
+        setup();
+        AutoRaid.start(prefs());
+        require(RaidCatches.list().isEmpty() && RaidCatches.summary(RaidCatches.list()).equals("None yet"), "a new run starts empty");
+        long tok = token();
+        String row = ",\"phase\":\"caught\",\"dex\":384,\"attack\":";
+        AutoRaid.publish("{\"token\":" + (tok + 1) + row + "1,\"defense\":2,\"stamina\":3,\"shiny\":0}");
+        require(RaidCatches.list().isEmpty(), "another session's catch is not listed");
+        AutoRaid.publish("{\"token\":" + tok + row + "15,\"defense\":14,\"stamina\":13,\"shiny\":1}");
+        AutoRaid.stop();  // the raid in progress still finishes
+        AutoRaid.publish("{\"token\":" + tok + row + "15,\"defense\":15,\"stamina\":15,\"shiny\":0}");
+        AutoRaid.publish("{\"token\":" + tok + row + "-1,\"defense\":-1,\"stamina\":-1,\"shiny\":0}");
+        require(AutoRaid.status().startsWith("Stopping"), "a catch keeps the status text");
+        AutoRaid.publish("{\"token\":" + tok + row.replace("caught", "got-away") + "15,\"defense\":15,\"stamina\":15,\"shiny\":1}");
+        AutoRaid.publish(phaseEvent(tok, "stopped", 3, "Stopped"));
+        AutoRaid.reset();
+        java.util.List<RaidCatches.Entry> rows = RaidCatches.list();  // read back from the saved text
+        require(rows.size() == 4, "the list outlives the session");
+        require(rows.get(0).dex == 384 && rows.get(0).shiny && rows.get(0).ivs().equals("15/14/13 · 93%"), "first catch");
+        require(rows.get(1).hundo() && rows.get(1).ivs().equals("15/15/15 · 100%"), "100% IV catch");
+        require(!rows.get(2).hundo() && rows.get(2).ivs().equals("IV unknown"), "unreadable IVs");
+        require(rows.get(0).account.isEmpty(), "no account outside a multi-account run");
+        require(RaidCatches.summary(rows).equals("3 caught · 1 at 100% · 1 shiny · 1 got away"), "a boss that got away counts apart");
+        require(rows.get(3).fled && rows.get(3).hundo() && !rows.get(0).fled, "only the boss that got away is marked");
+        // A multi-account run starts each account with save=false and keeps one list.
+        AutoRaid.start(prefs(), false);
+        require(RaidCatches.list().size() == 4, "the next account keeps the run's list");
+        AutoRaid.reset();
+        for (int i = 0; i < RaidCatches.MAX_ROWS; i++) RaidCatches.add(new RaidCatches.Entry(i, 1, 0, 0, 0, false, "second", false));
+        require(RaidCatches.list().size() == RaidCatches.MAX_ROWS && RaidCatches.list().get(0).at == 0, "the oldest rows go first");
+        AutoRaid.start(prefs());
+        require(RaidCatches.list().isEmpty(), "a new run clears the list");
     }
 
     /** No events for too long trips the watchdog on the next tick; the boundary is strict. */
@@ -483,6 +519,8 @@ public final class AutoRaidControllerTest {
             TrainerTeam.publish(TrainerTeam.pending().token+"|RED");pollRun();
             require(AutoRaid.running(),"first account started");
             long id=token();
+            AutoRaid.publish("{\"token\":"+id+",\"phase\":\"caught\",\"dex\":150,\"attack\":1,\"defense\":2,\"stamina\":3,\"shiny\":0}");
+            require(RaidCatches.list().size()==1&&RaidCatches.list().get(0).account.equals("first"),"a multi-account run lists only its own catches, with the account");
             AutoRaid.publish(phaseEvent(id,"catching"));
             if(outcome.equals("reset")){
                 AutoRaid.reset();
@@ -571,6 +609,7 @@ public final class AutoRaidControllerTest {
         testQueuedTravelAfterReset();
         testStopAck();
         testWatchdog();
+        testCatchList();
         testManualMovement();
         testNormalRouteArrival();
         testAbandonedRaidStopsWalk();

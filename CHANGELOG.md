@@ -9,6 +9,7 @@
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.
+- **Auto-Raid** can stop after catching a 100% IV boss. **Latest run** lists the bosses it caught, and those that got away, with their IVs.
 
 ### Improvements & fixes
 

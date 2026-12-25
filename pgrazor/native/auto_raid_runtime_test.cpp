@@ -168,6 +168,8 @@ struct FakeWorld {
 
     bool encounter_open = false;
     bool encounter_shiny = false;
+    int boss_iv[3] = {1, 2, 3};
+    bool boss_iv_readable = true;
     int encounter_ball = 5;
     unsigned throws_submitted = 0;
     unsigned catch_polls = 0;
@@ -318,6 +320,11 @@ void fake_close_encounter_summary() {
     world.encounter_open = false;
 }
 bool fake_map_ready(){++world.map_ready_calls;return world.map_ready;}
+bool fake_read_boss_iv(void* pokemon,int (&iv)[3]){
+    assert(pokemon==&dummy_raid_pokemon_obj);
+    std::copy(std::begin(world.boss_iv),std::end(world.boss_iv),std::begin(iv));
+    return world.boss_iv_readable;
+}
 bool fake_press_dialogue(){++world.dialogue_calls;return world.dialogue_open;}
 bool fake_ensure_berry_ready(){return world.berry_bindings;}
 bool fake_inspect_berry(void*,void*,RaidBerrySnapshot& out){
@@ -364,6 +371,7 @@ RuntimeAdapter g_fake_adapter = {
     fake_poll_berry,
     fake_clear_berry,
     fake_press_dialogue,
+    fake_read_boss_iv,
 };
 
 pgr_auto_raid::RaidCandidate make_active_raid(const std::string& fort_id,
@@ -847,6 +855,30 @@ int main() {
     t_command="R1|599|1|0|3|1|45|0|1|0|0||0";
     assert(!pgr_auto_raid_tick(tid,&metadata)); // Older token cannot restart a completed session.
     assert(test_roots.empty()&&root_allocations==root_frees);
+    // Stop after a 100% IV catch (R5): only a caught, readable 15/15/15 ends the session, and only when asked.
+    for(int c=0;c<5;++c){
+        reset_fixture();g_test_adapter=&g_fake_adapter;
+        t_command=std::string("R5|650|1|0|3|1|45|0|1|0|0||0|0|0||")+(c==1?"0":"1");
+        assert(pgr_auto_raid_tick(tid,&metadata));
+        session.stage=RaidStage::Encounter;session.target_key="gym#1";session.target.boss_pokemon_id=384;
+        world.encounter_open=true;world.boss_iv[0]=world.boss_iv[1]=15;world.boss_iv[2]=c==2?14:15;
+        world.boss_iv_readable=c!=3;
+        world.poll_rc=PGR_VR_DONE;world.catch_status=c==4?3:1; // c==4: it fled
+        test_clock_override_ms+=1500;assert(pgr_auto_raid_tick(tid,&metadata)); // throw
+        test_clock_override_ms+=500;assert(pgr_auto_raid_tick(tid,&metadata));  // result
+        assert(session.stage==RaidStage::CatchSummary);
+        // One event per boss feeds the run's list, with its own phase when it got away.
+        const std::string row=std::string("\"phase\":\"")+(c==4?"got-away":"caught")+std::string("\",\"dex\":384,\"attack\":")+(c==2?"15,\"defense\":15,\"stamina\":14":
+            c==3?"-1,\"defense\":-1,\"stamina\":-1":"15,\"defense\":15,\"stamina\":15")+",\"shiny\":0}";
+        assert(std::count_if(t_events.begin(),t_events.end(),[&](const std::string& e){return e.find(row)!=std::string::npos;})==1);
+        const char* text=c==2?"Caught raid boss (15/15/14)":c==3?"Caught raid boss (IV unknown)":c==4?"fled":"Caught raid boss (15/15/15)";
+        assert(t_events.back().find(text)!=std::string::npos);
+        test_clock_override_ms+=kMapSettleMs+kActionStepMs;
+        const bool running=pgr_auto_raid_tick(tid,&metadata);
+        assert(running==(c!=0)&&t_events.back().find("\"completed\":1")!=std::string::npos);
+        if(c==0)assert(t_events.back().find("100% IV raid boss caught")!=std::string::npos);
+        else assert(session.stage==RaidStage::Scan&&session.boss_iv[0]==-1); // the next boss is read afresh
+    }
     reset_fixture();g_test_adapter=&g_fake_adapter;
     t_command="R1|700|1|0|3|1|45|0|1|0|0||0";
     assert(pgr_auto_raid_tick(tid,&metadata));
@@ -921,7 +953,7 @@ int main() {
     // Java item access stays true in gym/encounter screens. It is insufficient
     // to start another trip or count the completed raid before map restoration.
     session.target_key="owned#900";
-    await_catch_summary(false,"Caught raid boss",test_clock_override_ms);
+    await_catch_summary(false,false,"Caught raid boss",test_clock_override_ms);
     assert(pgr_auto_raid_tick(tid,&metadata));
     assert(tracker.completed_raids==0 && session.active);
     world.map_ready=true;
