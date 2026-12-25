@@ -138,6 +138,13 @@ final class FavoritesDialog {
                 () -> open(null), () -> rename(entry, null));
     }
 
+    void addSelected(String label) {
+        QuickLocationDialogs.saveFavorite(activity, latitude, longitude, () -> {}, (dialog,input) -> {
+            if(label!=null)input.setText(label);
+            track(dialog,input,null);
+        });
+    }
+
     private void add(SearchDraft draft) {
         QuickLocationDialogs.saveFavorite(activity, latitude, longitude, () -> {
             list.dismiss();

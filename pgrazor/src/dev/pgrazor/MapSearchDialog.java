@@ -38,7 +38,7 @@ public final class MapSearchDialog {
     private MapSearchDialog() {}
 
     /** Reports a chosen result's coordinates; the caller decides how to use them. */
-    public interface Selection { void select(double latitude, double longitude); }
+    public interface Selection { void select(double latitude, double longitude); default void select(double lat,double lon,String name){select(lat,lon);} }
 
     private static final int QUERY_LIMIT = 200;
 
@@ -219,7 +219,7 @@ public final class MapSearchDialog {
             final double lat = place.latitude, lon = place.longitude;
             row.setContentDescription("Show " + (place.name == null ? "place" : place.name) + " on the map");
             // Selecting only reports coordinates; the world-map integration decides to centre the map.
-            row.setOnClickListener(w -> { if(closed)return; callback.select(lat, lon); if (dialog != null) dialog.dismiss(); });
+            row.setOnClickListener(w -> { if(closed)return; callback.select(lat, lon, place.name); if (dialog != null) dialog.dismiss(); });
             return row;
         }
 
