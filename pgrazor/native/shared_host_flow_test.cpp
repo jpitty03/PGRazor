@@ -29,10 +29,11 @@
 #include <string>
 
 int evolve_offer_result=0,evolve_offer_calls=0,evolve_events=0;bool consume_evolve_events=false;
-int pgr_evolve_transfer_offer(const PgrTransferExecRequest*,bool manual){assert(manual);++evolve_offer_calls;return evolve_offer_result;}
+int pgr_evolve_transfer_offer(const PgrTransferExecRequest*,bool manual,bool automated_catch){assert(manual&&!automated_catch);++evolve_offer_calls;return evolve_offer_result;}
 bool pgr_evolve_transfer_event(const PgrTransferExecEvent*){if(consume_evolve_events){++evolve_events;return true;}return false;}
 bool pgr_hatch_transfer_event(const PgrTransferExecEvent*){return false;}
 extern "C" void pgr_transfer_facts_set_raid(void*,void*,int32_t){}
+extern "C" void pgr_transfer_facts_set_research(void*,void*,int32_t){}
 extern "C" void pgr_transfer_facts_set_form_costume(void*){}
 PgrSharedCatchApi fixture_sh{};PgrSummaryCompletionApi fixture_sc{};PgrDetailsCompletionApi fixture_dc{};
 PgrDetailsRecoveryApi fixture_dr{};PgrCatchDiscoveryApi fixture_cd{};PgrCatchCanvasApi fixture_cv{};

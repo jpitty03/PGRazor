@@ -80,7 +80,7 @@ def main(argv=None):
             if source.stem == 'safari_vgp_actions_test':
                 entry['included_source_sha256'] = native_build.sha256(root/'native/vgp_actions.cpp')
                 entry['fixture_base_sha256'] = native_build.sha256(root/'native/vgp_actions_test.cpp')
-            if source.stem in ('safari_always_hit_test','safari_throws_test'):
+            if source.stem in ('safari_always_hit_test','safari_throws_test','raid_premium_throws_test'):
                 vendor = native_build.ensure_dobby(root, download=False)
                 extra_flags = ['-I'+str(vendor/'include'), '-llog']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/('always_hit.cpp' if source.stem=='safari_always_hit_test' else 'throws.cpp'))
@@ -97,6 +97,10 @@ def main(argv=None):
             if source.stem == 'auto_throw_controller_test':
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/auto_throw_controller.inc')
+            if source.stem == 'raid_premium_berries_test':
+                extra_flags = [root/'native/encounter_berries.cpp']
+                entry['included_source_sha256'] = native_build.sha256(root/'native/encounter_berries_test.cpp')
+                entry['berry_controller_sha256'] = native_build.sha256(extra_flags[0])
             if source.stem == 'map_auto_throw_controller_test':
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/map_auto_throw_controller.inc')
@@ -104,9 +108,25 @@ def main(argv=None):
             if source.stem == 'friends_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/friends.cpp')
+            if source.stem == 'storage_iv_refresh_test':
+                vendor = native_build.ensure_dobby(root, download=False)
+                extra_flags = ['-rdynamic', '-fexceptions', '-I'+str(vendor/'include')]
+                entry['included_source_sha256'] = native_build.sha256(root/'native/storage_iv.cpp')
             if source.stem == 'gift_batch_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/gift_batch.cpp')
+            if source.stem in ('auto_rocket_policy_test', 'auto_rocket_runtime_test'):
+                names = ['auto_rocket_policy.h']
+                if source.stem == 'auto_rocket_runtime_test':
+                    extra_flags = ['-rdynamic', '-fexceptions']
+                    names += ['scene_cache.h', 'smart_battle_party.h', 'auto_rocket.h']
+                    entry['included_source_sha256'] = native_build.sha256(root/'native/auto_rocket.cpp')
+                entry['included_contract_sha256'] = {name: native_build.sha256(root/'native'/name) for name in names}
+            if source.stem in ('stamp_rally_policy_test', 'stamp_rally_runtime_test'):
+                entry['included_contract_sha256'] = {'stamp_rally_policy.h': native_build.sha256(root/'native/stamp_rally_policy.h')}
+                if source.stem == 'stamp_rally_runtime_test':
+                    extra_flags = ['-rdynamic', '-fexceptions']
+                    entry['included_source_sha256'] = native_build.sha256(root/'native/stamp_rally.cpp')
             if source.stem in ('auto_raid_runtime_test','evolve_transfer_runtime_test','batch_evolution_runtime_test','gym_repeat_runtime_test','heal_runtime_test'):
                 extra_flags = ['-fexceptions','-llog']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/source.name.replace('_runtime_test.cpp','.cpp'))
@@ -120,6 +140,11 @@ def main(argv=None):
             if source.stem in ('gym_automation_test', 'gym_runtime_test', 'remote_gym_runtime_test'):
                 policy = root / 'native/gym_automation.cpp'
                 extra_flags = [policy, '-fexceptions', '-rdynamic', '-llog']
+                entry['owner_sha256'] = native_build.sha256(policy)
+            if source.stem == 'auto_gym_runtime_test':
+                policy = root / 'native/gym_automation.cpp'
+                extra_flags = [policy, '-fexceptions', '-ffunction-sections', '-fdata-sections', '-Wl,--gc-sections']
+                entry['included_source_sha256'] = native_build.sha256(root/'native/auto_gym.cpp')
                 entry['owner_sha256'] = native_build.sha256(policy)
             if source.stem in ('max_orbs_test', 'catch_chance_runtime_test'):
                 extra_flags = ['-fexceptions']
@@ -173,7 +198,7 @@ def main(argv=None):
                 extra_flags = ['-fexceptions', '-I'+str(vendor/'include'), dobby, '-llog']
                 entry['dobby_sha256'] = native_build.sha256(dobby)
                 if source.stem == 'encounter_host_test':
-                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'map_catch.cpp', 'trade.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp',
+                    dependencies = ('hook_engine.cpp', 'throws.cpp', 'auto_raid.cpp', 'map_catch.cpp', 'trade.cpp', 'incense_guard.cpp', 'gift_batch.cpp', 'friends.cpp', 'dailies.cpp', 'remote_gym.cpp', 'onboarding.cpp',
                                     'gym_runtime.cpp', 'gym_automation.cpp', 'batch_evolution.cpp', 'evolve_transfer.cpp',
                                     'buddy_emotion.cpp', 'profile_scroll.cpp', 'menu_visibility.cpp', 'vgp_controller.cpp', 'smart_catch.cpp',
                                     'smart_catch_binding.cpp', 'vgp_discovery.cpp', 'research.cpp', 'session_stats.cpp', 'scene_cache.cpp', 'route_gift.cpp', 'storage_iv.cpp',

@@ -101,9 +101,11 @@ final class SniperAccess {
                     String status = answer.optString("status");
                     if ("pending".equals(status)) continue;
                     if ("ok".equals(status) && answer.optString("token").length() >= 16) {
+                        if (run != linkRun) return;
                         store(app, answer.getString("token")); note = "";
+                        LiveShare.requestReport();
                         Control.event("shundo-sniper", "discord sign-in ok");
-                        toast(app, "Signed in. Shiny Sniper is unlocked.");
+                        toast(app, "Signed in to Discord.");
                     } else {
                         boolean outsider = "not-member".equals(answer.optString("reason"));
                         note = outsider ? "Discord: join the PGRazor Discord server, then sign in again" : "Discord: sign-in was not completed";
@@ -143,7 +145,7 @@ final class SniperAccess {
         if (t.isEmpty()) throw new Denied(false);
         try { return request(SERVER + "/v1/sniper/feed", "GET", null, t); }
         catch (Status s) {
-            if (s.code == 401 || s.code == 403) {
+            if ((s.code == 401 || s.code == 403) && t.equals(token(context))) {
                 store(context, "");
                 note = s.code == 403 ? "Discord: you are no longer in the PGRazor Discord server" : "Discord: sign in again";
                 throw new Denied(s.code == 403);
@@ -164,7 +166,7 @@ final class SniperAccess {
         if (t.isEmpty()) throw new Denied(false);
         try { return request(SERVER + path, "POST", body, t); }
         catch (Status s) {
-            if (s.code == 401 || s.code == 403) {
+            if ((s.code == 401 || s.code == 403) && t.equals(token(context))) {
                 store(context, "");
                 note = s.code == 403 ? "Discord: you are no longer in the PGRazor Discord server" : "Discord: sign in again";
                 throw new Denied(s.code == 403);
@@ -177,7 +179,27 @@ final class SniperAccess {
 
     static final class Status extends IOException {
         final int code;
-        Status(int code) { super("HTTP " + code); this.code = code; }
+        final boolean shareFirst;
+        final long retryMs;
+        Status(int code, boolean shareFirst, long retryMs) {
+            super("HTTP " + code);
+            this.code = code;
+            this.shareFirst = shareFirst;
+            this.retryMs = retryMs;
+        }
+    }
+
+    // Friends has its own 409 share-first. Never apply Sniper policy to that route.
+    private static boolean shareFirst(HttpURLConnection http, String url, int code) {
+        if (code != 409 || !url.startsWith(SERVER) || !SniperSharing.sniperRoute(url.substring(SERVER.length()))) return false;
+        try (InputStream stream = http.getErrorStream()) {
+            if (stream == null) return false;
+            byte[] buf = new byte[1025];
+            int n, used = 0;
+            while (used < buf.length && (n = stream.read(buf, used, buf.length - used)) > 0) used += n;
+            return used < buf.length && "share-first".equals(new JSONObject(
+                    new String(buf, 0, used, StandardCharsets.UTF_8)).optString("detail"));
+        } catch (Exception ignored) { return false; }
     }
 
     private static String request(String url, String method, String body, String bearer) throws IOException {
@@ -195,7 +217,8 @@ final class SniperAccess {
                 try (OutputStream out = http.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
             }
             int code = http.getResponseCode();
-            if (code != 200) throw new Status(code);
+            if (code != 200) throw new Status(code, shareFirst(http, url, code),
+                    SniperSharing.retryAfter(http.getHeaderField("Retry-After")));
             ByteArrayOutputStream bytes = new ByteArrayOutputStream();
             try (InputStream in = http.getInputStream()) {
                 byte[] buffer = new byte[16384]; int n;

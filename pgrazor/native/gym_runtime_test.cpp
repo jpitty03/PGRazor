@@ -204,6 +204,29 @@ int main() {
  assert(!permission().allowed);
  test_map = true;
  assert(permission().allowed);
+ // A selection miss is local to this roster. It never consumes a deployment attempt.
+ auto check_miss=[](bool tag_found,bool fallback,std::vector<Defender> candidates,const char *reason){
+  auto p=test_setup(4);pending.promise.reset();p.settings.feed=false;inspected.clear();
+  if(tag_found)pending.tags.push_back(10);
+  p.settings.fallback=fallback;
+  pending.candidates=std::move(candidates);
+  assert(!choose(pending.candidates,{242},fallback));
+  no_match(p,10000);
+  test_cleared(0,1);
+  assert(status==reason);
+  assert(inspected.size()==1&&inspected.at("gym-fixture")==10000+kNoMatchMs);
+  assert(next_scan==11500&&history.gyms.empty());
+  assert(deploy_note.fort=="gym-fixture"&&deploy_note.outcome==-2);
+ };
+ check_miss(false,false,{},"Defender tag not found");
+ check_miss(true,false,{},"No eligible defender in storage for this gym");
+ const char *blocked="No eligible defender: matching species already in this gym";
+ check_miss(true,false,{{42,242,100,true,true,false}},blocked);
+ check_miss(false,true,{{43,242,10,true,false,false}},blocked);
+ inspected.clear();
+ pending.defender_tagged=true;pending.defender_species=143;
+ assert(placement_source()==" (tagged) #143");
+ clear_pending();assert(placement_source()==" (lowest CP fallback)");
  // A revoked pre-send gate after deployment must not latch the entire engine.
  for(const char *reason:{"map readiness changed","settings changed","gym eligibility changed"}){
   test_setup(3);pending.promise.reset();

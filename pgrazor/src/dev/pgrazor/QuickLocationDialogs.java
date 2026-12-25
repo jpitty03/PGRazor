@@ -22,7 +22,11 @@ public final class QuickLocationDialogs {
 
     /** A simple latitude/longitude modal (no speed field): Teleport there, or Walk there at the current speed. */
     public static void showTeleport(Activity activity, TeleportTarget target, TeleportTarget walk) {
-        if (activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) return;
+        showTeleport(activity, target, walk, false);
+    }
+    static void showTeleport(Activity activity, TeleportTarget target, TeleportTarget walk, boolean restoring) {
+        // The quick menu can still have focus while its popup is closing.
+        if (activity.isFinishing() || activity.isDestroyed()) return;
         Context ctx = themed(activity);
         LinearLayout form = new LinearLayout(ctx); form.setOrientation(LinearLayout.VERTICAL);
         int p = dp(ctx, 22); form.setPadding(p, dp(ctx, 8), p, dp(ctx, 8));
@@ -46,10 +50,10 @@ public final class QuickLocationDialogs {
         LinearLayout.LayoutParams hereLp = new LinearLayout.LayoutParams(-1, -2); hereLp.bottomMargin = dp(ctx, 8);
         form.addView(here, hereLp);
         EditText coordinates = input(ctx, "Latitude, longitude");
-        coordinates.setText(CoordinateClipboard.coordinates(activity));
+        if (!restoring) coordinates.setText(CoordinateClipboard.coordinates(activity));
         coordinates.setSelectAllOnFocus(true);
         form.addView(coordinates);
-        AlertDialog dialog = new AlertDialog.Builder(ctx).setTitle("Go to coordinates").setView(form)
+        AlertDialog dialog = Theme.builder(ctx).setTitle("Go to coordinates").setView(form)
             .setNegativeButton("Cancel", null).setNeutralButton("Walk", null).setPositiveButton("Teleport", null).create();
         dialog.setOnShowListener(d -> {
             Theme.style(form); Theme.chrome(dialog);
@@ -73,12 +77,12 @@ public final class QuickLocationDialogs {
                 }
             });
         });
-        DialogLifecycle.bind(activity,dialog,null);dialog.show();
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.COORDINATES, null, coordinates, null, null);
+        dialog.show();
     }
 
-    public static void showFavorites(Activity activity, TeleportTarget target, TeleportTarget walk) {
-        if (!activity.hasWindowFocus()) return;
-        new FavoritesDialog(activity,target,walk,null).open(Control.engine.latitude,Control.engine.longitude,null);
+    static void saveFavorite(Activity activity,double lat,double lon){
+        new FavoritesDialog(activity,null,null,null).save(lat,lon,null);
     }
 
     private static EditText input(Context ctx, String hint) {
