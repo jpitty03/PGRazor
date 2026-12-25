@@ -41,24 +41,35 @@ public final class Theme {
     // Palette.
     // ---------------------------------------------------------------------------------------
     static boolean dark() { return Control.darkTheme(); }
+    static boolean acrylic() { return Control.acrylicUi(); }
+    static boolean lightAcrylic() { return acrylic() && !dark(); }
+    // Android can disable cross-window blur at runtime, for example in battery saver.
+    // Keep the user's theme selection, but use solid light surfaces until blur returns.
+    private static boolean blurEnabled;
+    static boolean setBlurEnabled(boolean enabled) {
+        if (blurEnabled == enabled) return false;
+        blurEnabled = enabled;
+        return true;
+    }
+    static boolean translucent() { return acrylic() && (dark() || blurEnabled); }
     /** Page backdrop behind cards (settings page, full-screen dialogs, feeds). */
-    static int bg()      { return dark() ? 0xff0d131a : 0xfff3f6f9; }
+    static int bg()      { return translucent() ? (dark() ? 0x66191919 : 0xb3ffffff) : dark() ? 0xff0d131a : 0xfff3f6f9; }
     /** Cards, floating dialogs, menus, floating pills. */
-    static int surface() { return dark() ? 0xff121a23 : 0xffffffff; }
+    static int surface() { return translucent() ? (dark() ? 0xb5222222 : 0xccffffff) : dark() ? 0xff121a23 : 0xffffffff; }
     /** Fields, buttons and the second surface step. */
-    static int raised()  { return dark() ? 0xff19222d : 0xfff7fafc; }
+    static int raised()  { return translucent() ? (dark() ? 0x88383838 : 0xd9ffffff) : dark() ? 0xff19222d : 0xfff7fafc; }
     /** Hairline borders on cards, fields and pills, dividers and the title rule. */
-    static int border()  { return dark() ? 0xff25303c : 0xffdce4ec; }
+    static int border()  { return lightAcrylic() ? 0x52334155 : acrylic() && dark() ? 0x55ffffff : dark() ? 0xff25303c : 0xffdce4ec; }
     /** Primary text. */
-    static int ink()     { return dark() ? 0xffe9eff5 : 0xff16212c; }
+    static int ink()     { return dark() ? (acrylic() ? 0xfff7f7f7 : 0xffe9eff5) : 0xff16212c; }
     /** Secondary text and captions. */
-    static int muted()   { return dark() ? 0xff9aabbc : 0xff5c6d7c; }
+    static int muted()   { return acrylic() ? (dark() ? 0xffd2d2d2 : 0xff334155) : dark() ? 0xff9aabbc : 0xff5c6d7c; }
     /** Disabled text, hints and chevrons. */
-    static int faint()   { return dark() ? 0xff8b9cab : 0xff5f7080; }
+    static int faint()   { return acrylic() ? (dark() ? 0xffb8b8b8 : 0xff415164) : dark() ? 0xff8b9cab : 0xff5f7080; }
     /** Toggles, checked choices, links, values and secondary button text. */
-    static int accent()  { return dark() ? 0xff45e1ba : 0xff00745c; }
+    static int accent()  { return dark() ? 0xff45e1ba : acrylic() ? 0xff005543 : 0xff00745c; }
     /** A solid accent fill dark enough for white text in both themes (primary buttons, close discs). */
-    static int accentFill() { return dark() ? 0xff0b6e58 : 0xff00745c; }
+    static int accentFill() { return dark() ? 0xff0b6e58 : accent(); }
     /** Text drawn on an accent fill. */
     static int accentInk() { return dark() ? 0xff06231d : 0xffffffff; }
     /** Accent at low alpha: selected tints. */
@@ -70,17 +81,21 @@ public final class Theme {
     static int rippleColor() { return (accent() & 0x00ffffff) | 0x33000000; }
 
     /** Map marker colours, one hue per kind (Live map, Nearby, Hot raids), the same in both themes. */
+    /** Lure module colours by item: 501 normal, 502 glacial, 503 mossy, 504 magnetic, 505 rainy, 506 golden. */
+    static final int[] LURE = {0xffff5fa8, 0xff5cc8f2, 0xff6cc24a, 0xff8f9bb0, 0xff3f7fe0, 0xfff2b830};
+    static final String[] LURE_NAMES = {"Lure", "Glacial Lure", "Mossy Lure", "Magnetic Lure", "Rainy Lure", "Golden Lure"};
+    static int lureIndex(int item) { return item >= 501 && item <= 506 ? item - 501 : item > 506 && item <= 599 ? 0 : -1; }
     static final int MARK_POKEMON = 0xff2ea064, MARK_STOP = 0xff1d78e6, MARK_GYM = 0xffdf7c23, MARK_RAID = 0xff9741cd,
         MARK_STATION = 0xff0096a0, MARK_ROCKET = 0xff202020, MARK_ROCKET_FEED = 0xffc8323c, MARK_WEATHER = 0xff5aa0dc, MARK_MAX = 0xffc2185b, MARK_OTHER = 0xff787878;
 
     static ColorStateList textColors() { return states(faint(), ink()); }
     static ColorStateList switchThumb() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), dark() ? 0xff4a5a6a : 0xffb4c2ce});
+            new int[]{dark() ? 0xff3a4652 : 0xffc7d2dc, accent(), dark() ? 0xff4a5a6a : acrylic() ? 0xfff7fafc : 0xffb4c2ce});
     }
     static ColorStateList switchTrack() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
-            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, dark() ? 0xff2c3742 : 0xffd7e0e7});
+            new int[]{dark() ? 0xff232c35 : 0xffeef2f5, (accent() & 0x00ffffff) | 0x66000000, dark() ? 0xff2c3742 : acrylic() ? 0xff65788a : 0xffd7e0e7});
     }
     static ColorStateList choiceTint() {
         return new ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled}, new int[]{android.R.attr.state_checked}, new int[]{}},
@@ -125,13 +140,62 @@ public final class Theme {
 
     static int dp(Context c, float value) { return Math.round(value * c.getResources().getDisplayMetrics().density); }
 
+    /** Applies Acrylic compositor blur to this floating window, leaving the Activity behind it alone. */
+    static boolean configureAcrylicWindow(Window window, Context context) {
+        return configureAcrylicWindow(window,context,false);
+    }
+
+    /** Full-screen Acrylic surfaces blur the scene below; floating cards blur only their own bounds. */
+    static boolean configureAcrylicWindow(Window window, Context context, boolean blurBehind) {
+        if (window == null || Build.VERSION.SDK_INT < 31) return false;
+        try {
+            android.view.WindowManager manager = context.getSystemService(android.view.WindowManager.class);
+            boolean available = acrylic() && manager != null && manager.isCrossWindowBlurEnabled();
+            window.setFormat(android.graphics.PixelFormat.TRANSLUCENT);
+            android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+            if(blurBehind){
+                window.setBackgroundBlurRadius(0);
+                if(available){
+                    window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND|android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                    window.setDimAmount(0.08f);
+                    attributes.setBlurBehindRadius(dp(context,36));
+                }else{
+                    window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND|android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                    window.setDimAmount(0f);
+                    attributes.setBlurBehindRadius(0);
+                }
+            }else{
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND);
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0f);
+                attributes.setBlurBehindRadius(0);
+                window.setBackgroundBlurRadius(available ? dp(context, 36) : 0);
+            }
+            window.setAttributes(attributes);
+            return available;
+        } catch (RuntimeException unsupportedWindowBlur) {
+            // Some Android builds reject blur attributes on particular window types. Keep the
+            // dialog usable and translucent instead of letting a visual effect crash its caller.
+            try {
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    | android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(0f);
+                window.setBackgroundBlurRadius(0);
+                android.view.WindowManager.LayoutParams attributes = window.getAttributes();
+                attributes.setBlurBehindRadius(0);
+                window.setAttributes(attributes);
+            } catch (RuntimeException ignored) { }
+            return false;
+        }
+    }
+
     // ---------------------------------------------------------------------------------------
     // Drawables.
     // ---------------------------------------------------------------------------------------
-    /** Rounded fill with an optional 1dp outline (pass 0 for none). */
+    /** Rounded fill with an optional outline (2dp in light Acrylic, 1dp otherwise). */
     static GradientDrawable shape(Context c, int fill, int stroke, float radius) {
         GradientDrawable d = new GradientDrawable(); d.setColor(fill); d.setCornerRadius(dp(c, radius));
-        if (stroke != 0) d.setStroke(Math.max(1, dp(c, 1)), stroke);
+        if (stroke != 0) d.setStroke(Math.max(1, dp(c, lightAcrylic() ? 2 : 1)), stroke);
         return d;
     }
     /** The page backdrop. */
@@ -242,13 +306,54 @@ public final class Theme {
     // ---------------------------------------------------------------------------------------
     /** The context every dialog is built on; {@link DialogWindow} fades it in and catches unstyled dialogs. */
     public static Context wrap(Context context) {
-        return new DialogWindow(context, dark() ? android.R.style.Theme_Material_Dialog_Alert : android.R.style.Theme_Material_Light_Dialog_Alert);
+        return new DialogWindow(context, dark() ? android.R.style.Theme_Material_Panel : android.R.style.Theme_Material_Light_Panel);
+    }
+
+    /**
+     * AlertDialog.Builder otherwise replaces the supplied context theme with alertDialogTheme,
+     * whose standard window is opaque. Explicitly use Android's translucent floating panel theme
+     * so setBackgroundBlurRadius can actually show the frosted surface.
+     */
+    public static AlertDialog.Builder builder(Context context) {
+        int panelTheme = dark() ? android.R.style.Theme_Material_Panel : android.R.style.Theme_Material_Light_Panel;
+        return new AlertDialog.Builder(context, panelTheme);
+    }
+
+    /** Applies the shared width used by every floating PGRazor dialog. */
+    public static void applyPanelMinimumWidth(AlertDialog dialog) {
+        if (dialog == null || dialog.getWindow() == null) return;
+        applyDialogWidth(dialog.getWindow(), dialog.getContext());
+    }
+
+    /** A uniform, screen-aware width for floating dialogs, independent of their content. */
+    private static void applyDialogWidth(Window window, Context context) {
+        if (window == null || context == null) return;
+        android.util.DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+        int available = metrics.widthPixels;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            WindowInsets insets = window.getDecorView().getRootWindowInsets();
+            if (insets != null) {
+                android.graphics.Insets safe = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                available -= safe.left + safe.right;
+            }
+        }
+        int margin = dp(context, 24);
+        int width = Math.max(dp(context, 1), available - 2 * margin);
+        window.setLayout(width, window.getAttributes().height);
     }
 
     /** Content and chrome in one call, for code outside this package. */
     public static void apply(AlertDialog dialog, View content) {
         if (content != null) style(content);
         chrome(dialog);
+    }
+
+    /** Shows a one-off AlertDialog with the shared chrome and component-local Acrylic blur. */
+    static AlertDialog show(AlertDialog.Builder builder) {
+        AlertDialog dialog=builder.create();
+        dialog.setOnShowListener(d->chrome(dialog));
+        dialog.show();
+        return dialog;
     }
 
     /**
@@ -281,7 +386,20 @@ public final class Theme {
     /** Removes the platform scale-in from a dialog shown outside {@link #wrap}. Idempotent. */
     static void prepare(android.app.Dialog dialog) {
         Window w = dialog == null ? null : dialog.getWindow();
-        if (w != null) w.setWindowAnimations(0);
+        if (w == null) return;
+        w.setWindowAnimations(0);
+        View decor=w.getDecorView();
+        decor.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View view){
+                view.removeOnAttachStateChangeListener(this);
+                view.post(()->{
+                    if(!dialog.isShowing())return;
+                    if(dialog instanceof AlertDialog)chrome((AlertDialog)dialog);
+                    else card(dialog);
+                });
+            }
+            public void onViewDetachedFromWindow(View view){}
+        });
     }
 
     /** The window background: the rounded card for floating dialogs, the page for full-screen ones. */
@@ -290,6 +408,7 @@ public final class Theme {
         if (w == null) return;
         boolean full = w.getAttributes().width == ViewGroup.LayoutParams.MATCH_PARENT;
         w.setBackgroundDrawable(full ? pageBackground(dialog.getContext()) : dialogBackground(dialog.getContext()));
+        if (!full) configureAcrylicWindow(w, dialog.getContext());
     }
 
     /** Gives a whole Activity the page backdrop and matching system bars. */
@@ -340,7 +459,12 @@ public final class Theme {
         ViewGroup.LayoutParams params = decor.getLayoutParams();
         int width = w != null ? w.getAttributes().width : params != null ? params.width : ViewGroup.LayoutParams.WRAP_CONTENT;
         boolean full = width == ViewGroup.LayoutParams.MATCH_PARENT;
+        if (w != null && !full) {
+            applyDialogWidth(w, c);
+            width = w.getAttributes().width;
+        }
         if (!full) { if (w != null) w.setBackgroundDrawable(dialogBackground(c)); else decor.setBackground(dialogBackground(c)); }
+        if(w!=null&&!full)configureAcrylicWindow(w,c);
         int titleId = c.getResources().getIdentifier("alertTitle", "id", "android");
         View title = titleId == 0 ? null : decor.findViewById(titleId);
         if (title instanceof TextView) {
@@ -447,6 +571,7 @@ public final class Theme {
         Window w = dialog.getWindow();
         if (w == null) return;
         w.setBackgroundDrawable(pageBackground(dialog.getContext()));
+        configureAcrylicWindow(w,dialog.getContext(),true);
         systemBars(w);
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
@@ -502,7 +627,7 @@ public final class Theme {
         list.setOrientation(LinearLayout.VERTICAL);
         scroll.addView(list, new ScrollView.LayoutParams(-1, -2));
         layout.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(context).setTitle(title).setView(layout).setNegativeButton("Close", null).create();
+        AlertDialog dialog = builder(context).setTitle(title).setView(layout).setNegativeButton("Close", null).create();
         list.setBackground(mintBlock(context));
         list.setPadding(dp(context, 12), dp(context, 2), dp(context, 12), dp(context, 2));
         java.util.List<TextView> rows = new java.util.ArrayList<>();

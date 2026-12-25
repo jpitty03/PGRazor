@@ -1,4 +1,5 @@
 #include "transfer_policy.h"
+#include "transfer_facts.h"
 namespace {
 // 0 authorizes the existing transfer orchestration. Every other result keeps it.
 int decide(const PgrTransferInput *v) {
@@ -24,7 +25,10 @@ int decide(const PgrTransferInput *v) {
     if((v->attack+v->defense+v->stamina)*100>=keep_iv*45)return 9;
     for(uint32_t bit=0;bit<6;++bit)if(v->protect&v->flags&(1u<<bit))return 10+bit;
     // Protect bit 7 (128): keep a costumed Pokemon (facts flag bit 8).
-    if((v->protect&128)&&(v->flags&256))return 20;
+    if(v->protect&128){
+        if(v->flags&PGR_TF_FLAG_COSTUME)return 20;
+        if(v->flags&PGR_TF_FLAG_FORM_UNKNOWN)return 26;
+    }
     // Protect bit 8 (256): keep a shadow Pokemon (facts flag bit 9); unknown when bit 10 is missing.
     if((v->protect&256)&&!(v->flags&1024))return 6;
     if((v->protect&256)&&(v->flags&512))return 21;
@@ -39,6 +43,9 @@ int decide(const PgrTransferInput *v) {
     // Protect bit 12 (4096): keep a research catch (facts flag 65536); unknown when that fact (131072) is missing.
     if((v->protect&4096)&&!(v->flags&131072))return 6;
     if((v->protect&4096)&&(v->flags&65536))return 25;
+    // Protect bit 13 (8192): keep a Max Battle catch; unknown when that fact is missing.
+    if((v->protect&8192)&&!(v->flags&PGR_TF_FLAG_MAX_BATTLE_KNOWN))return 6;
+    if((v->protect&8192)&&(v->flags&PGR_TF_FLAG_MAX_BATTLE))return 27;
     // Protect bit 6 (64): keep a 0/0/0 Pokemon.
     if((v->protect&64)&&v->attack==0&&v->defense==0&&v->stamina==0)return 19;
     return 0;

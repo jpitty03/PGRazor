@@ -347,12 +347,12 @@ public final class NearbyTest {
 
         // The game's map snapshot.
         String game = "{\"points\":[{\"kind\":\"gym\",\"id\":\"g1\",\"lat\":" + LAT + ",\"lon\":" + LON + ",\"team\":\"Team Valor\",\"slots\":3,\"tier\":\"_5\",\"egg\":true,"
-            + "\"raidStart\":" + (now + 60_000) + ",\"raidEnd\":" + (now + 2_000_000) + "},{\"kind\":\"stop\",\"lat\":1,\"lon\":2,\"incident\":3,\"incidentEnd\":" + (now + 5000) + "},"
+            + "\"raidStart\":" + (now + 60_000) + ",\"raidEnd\":" + (now + 2_000_000) + "},{\"kind\":\"stop\",\"lat\":1,\"lon\":2,\"incident\":3,\"rocketKey\":\"giovanni\",\"incidentEnd\":" + (now + 5000) + "},"
             + "{\"kind\":\"station\",\"id\":\"st1\",\"name\":\"Ferry Spot\",\"lat\":3,\"lon\":4,\"level\":3,\"boss\":9,\"stationEnd\":" + (now + 600_000) + "},"
             + "{\"kind\":\"gym\",\"lat\":91,\"lon\":0},{\"kind\":\"route\",\"lat\":1,\"lon\":1}]}";
         List<NearbyItem.Fort> parsed = NearbyItem.parseGame(game);
         check(parsed.size() == 3 && parsed.get(0).team.equals("Valor") && parsed.get(0).egg(now) && parsed.get(0).tierLabel().equals("Tier 5")
-            && "Giovanni".equals(parsed.get(1).rocket(now))
+            && "Giovanni".equals(parsed.get(1).rocket(now)) && "giovanni".equals(parsed.get(1).rocketKey) && "giovanni".equals(parsed.get(1).copy().rocketKey)
             && parsed.get(2).kind(now) == NearbyItem.Kind.MAX_BATTLE && parsed.get(2).battleLevel == 3 && parsed.get(2).stationBoss == 9
             && parsed.get(2).name.equals("Ferry Spot") && parsed.get(2).sources.equals(Arrays.asList("Game")),
             "Game snapshot parsed including Max Battle stations; bad points skipped");

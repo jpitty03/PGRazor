@@ -40,7 +40,7 @@ final class NearbyDialog {
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Nearby").setView(root).setNegativeButton("Close", null).create();
+        AlertDialog dialog = Theme.builder(ui).setTitle("Nearby").setView(root).setNegativeButton("Close", null).create();
         Screen screen = new Screen(activity, ui, dialog, root);
         DialogLifecycle.bind(activity, dialog, screen::close);
         dialog.setOnShowListener(d -> screen.attach());
@@ -168,7 +168,7 @@ final class NearbyDialog {
                 int v = NearbyFeeds.MIN_IV_CHOICES[i];
                 labels[i] = v == 0 ? "Any\nPokémon with unknown IVs are listed too" : v + "% or better\nPokémon with unknown IVs are hidden";
             }
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Minimum IV").setNegativeButton("Cancel", null).create();
+            AlertDialog d = Theme.builder(ui).setTitle("Minimum IV").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, i -> { if (closed) return; feeds.setMinIv(NearbyFeeds.MIN_IV_CHOICES[i]); highlight(); render(); });
             children.add(d); d.setOnDismissListener(x -> children.remove(d));
             d.show();
@@ -209,7 +209,7 @@ final class NearbyDialog {
             body.addView(value);
             body.addView(slider, new LinearLayout.LayoutParams(-1, dp(48)));
             body.addView(label("0% shows only the icons and text over the map; 100% is a solid background.", 12));
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Overlay background").setView(body)
+            AlertDialog d = Theme.builder(ui).setTitle("Overlay background").setView(body)
                 .setPositiveButton("Save", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(slider.getProgress() * 5); highlight(); } })
                 .setNeutralButton("Default", (x, w) -> { if (!closed) { feeds.setOverlayAlpha(NearbyFeeds.OVERLAY_ALPHA_DEFAULT); highlight(); } })
                 .setNegativeButton("Cancel", null).create();
