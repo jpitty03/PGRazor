@@ -155,10 +155,13 @@ final class NearbyOverlay extends LinearLayout {
     private void shadow(TextView t) {
         if (Theme.dark() && alpha < 80) t.setShadowLayer(dp(2), 0, dp(0.5f), 0xC0000000); else t.setShadowLayer(0, 0, 0, 0);
     }
+    private long renderedSession;
+
 
     private void render() {
         long now = System.currentTimeMillis();
         NearbyController.View view = feeds.view();
+        renderedSession = view.session;
         List<NearbyItem> shown = feeds.shown(view);
         List<NearbyItem> top = shown.subList(0, Math.min(cols * rows, shown.size()));
         StringBuilder keys = new StringBuilder().append(cols).append('x').append(rows).append('/')
@@ -240,8 +243,8 @@ final class NearbyOverlay extends LinearLayout {
     /** One tap walks or teleports there (Nearby's "Tap" setting); a long press shows the details. */
     private void tap(NearbyItem item, boolean details) {
         if (item == null) return;
-        if (details) NearbyDetails.show(activity, item, children, null);
-        else NearbyDetails.act(activity, item, feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT);
+        if (details) NearbyDetails.show(activity, item, renderedSession, children, null);
+        else NearbyDetails.act(activity, item, renderedSession, feeds.overlayTap() == NearbyFeeds.TAP_TELEPORT);
     }
 
     private void update(View view, NearbyItem item, long now) {

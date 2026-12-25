@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Nearby search** (Nearby): Search by name and check a result before moving. If the sighting expired or the session changed, pick a fresh result.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.

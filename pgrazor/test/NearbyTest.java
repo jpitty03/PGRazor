@@ -49,6 +49,7 @@ public final class NearbyTest {
         iflow();
         combined();
         controller();
+        results();
         System.out.println("NearbyTest: " + checks + " checks passed");
     }
 
@@ -441,5 +442,66 @@ public final class NearbyTest {
         rows.add(new NearbyData.Row(nat("100", 1, n20[0], n20[1], null), NearbyData.Match.NONE, null, false));
         NearbyController.sort(rows, LAT, LON);
         check(rows.get(0).base.encounterId.equals("100") && rows.get(1).base.encounterId.equals("200") && rows.get(2).base.encounterId.equals("30"), "Distance step then ID order");
+    }
+    static void results() throws Exception {
+        FakeClock clock = new FakeClock();
+        NearbyController c = new NearbyController(clock);
+        c.touch();
+        long session = c.beginFetch();
+        check(c.current(session), "Latest request is current");
+        check(c.accept(json(session, 1, "ready", one("1", 415, LAT, LON))), "Combee loaded");
+        NearbyItem.Fort gym = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, LAT + .001, LON, NearbyItem.GAME);
+        gym.id = "g"; gym.name = "Café Garden"; gym.raidEnd = NOW + 100_000; gym.raidBoss = 25;
+        NearbyItem.Fort stop = new NearbyItem.Fort(NearbyItem.Fort.Type.STOP, LAT + .002, LON, NearbyItem.GAME);
+        stop.incident = 1; stop.incidentEnd = NOW + 50_000;
+        NearbyController.View view = c.view(LAT, LON, Arrays.asList(stop, gym));
+        List<NearbyItem> all = view.items;
+        NearbyItem bee = all.get(0), raid = all.get(1), rocket = all.get(2);
+        java.util.function.IntFunction<String> names = id -> id == 415 ? "Combee" : "Pikachu";
+        check(new NearbyResults(" coMB ", false).select(all, names, NOW).equals(Arrays.asList(bee)), "Species substring");
+        check(new NearbyResults("#0415", false).select(all, names, NOW).equals(Arrays.asList(bee)), "Dex exact, leading zeros");
+        check(new NearbyResults("41", false).select(all, names, NOW).isEmpty(), "No partial dex");
+        check(new NearbyResults("99999999999999", false).select(all, names, NOW).isEmpty(), "Invalid dex never selects a place");
+        check(new NearbyResults("CAFE", false).select(all, names, NOW).equals(Arrays.asList(raid)), "Gym name ignores diacritics during raid");
+        check(new NearbyResults("25", false).select(all, names, NOW).equals(Arrays.asList(raid)), "Hatched boss dex");
+        NearbyResults ending = new NearbyResults("", true);
+        check(ending.select(all, names, NOW).equals(Arrays.asList(rocket, raid, bee)), "Known endings before unknown");
+        check(all.equals(Arrays.asList(bee, raid, rocket)), "No reordering the overlay");
+        check(ending.select(all, names, stop.incidentEnd).equals(Arrays.asList(raid, bee)), "Drops expired exactly at boundary");
+        check(NearbyItem.filter(rocket, NearbyItem.SHOW_ALL, 0, stop.incidentEnd) == null, "Expired overlay entries hidden");
+        stop.incidentEnd = gym.raidEnd;
+        gym.raidStart = NOW + 20_000;
+        NearbyController.View eggs = c.view(LAT, LON, Arrays.asList(stop, gym));
+        check(ending.select(eggs.items, names, NOW).get(0).kind == NearbyItem.Kind.RAID, "Equal endings retain distance order");
+        check(new NearbyResults("25", false).select(eggs.items, names, NOW).isEmpty(), "Egg does not leak a boss");
+        NearbyItem plain = NearbyItem.filter(eggs.items.get(1), NearbyItem.SHOW_GYMS, 0, NOW);
+        check(NearbyResults.resolve(eggs, session, plain, NearbyItem.SHOW_GYMS, 0, NOW) != null, "Egg as plain gym remains usable");
+        check(NearbyResults.resolve(eggs, session, plain, NearbyItem.SHOW_GYMS, 0, gym.raidStart) == null, "Plain gym invalid after hatch");
+        check(NearbyResults.resolve(view, session, bee, NearbyItem.SHOW_ALL, 0, NOW) == bee, "Current target usable");
+        check(NearbyResults.resolve(view, session, bee, NearbyItem.SHOW_ALL, 80, NOW) == null, "New filter invalidates hidden row");
+        check(NearbyResults.resolve(view, session + 1, rocket, NearbyItem.SHOW_ALL, 0, NOW) == null, "Wrong session rejects a place");
+        check(c.accept(json(session, 2, "unavailable", null)), "Unavailable while detail open");
+        check(NearbyResults.resolve(c.view(LAT, LON), session, bee, NearbyItem.SHOW_ALL, 0, NOW) == null, "Stale loaded row blocks action");
+        check(c.accept(json(session, 3, "ready", one("2", 415, LAT, LON))), "Replacement at same coordinates");
+        check(NearbyResults.resolve(c.view(LAT, LON), session, bee, NearbyItem.SHOW_ALL, 0, NOW) == null, "Changed encounter rejected");
+        NearbyData.ProviderRecord r = rec("10", 1, LAT + .003, LON, 55, null);
+        check(c.acceptProvider(new NearbyData.ProviderSnapshot("P", session, clock.mono, LAT, LON, 2,
+            new NearbyData.Capabilities(false, false), Arrays.asList(r))), "Fresh feed");
+        NearbyController.View fed = c.view(LAT, LON);
+        NearbyItem remote = fed.items.get(1);
+        check(NearbyResults.resolve(fed, session, remote, NearbyItem.SHOW_ALL, 0, NOW) == remote, "Feed target usable");
+        c.clearProvider("P");
+        check(NearbyResults.resolve(c.view(LAT, LON), session, remote, NearbyItem.SHOW_ALL, 0, NOW) == null, "Removed feed target blocked");
+        NearbyItem.Fort east = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, 80, 179.9999, NearbyItem.GAME);
+        NearbyItem.Fort west = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, 80, -179.9999, "P");
+        NearbyItem.Fort north = new NearbyItem.Fort(NearbyItem.Fort.Type.GYM, 80.001, 179.9999, "P");
+        List<NearbyItem.Fort> merged = NearbyCombiner.places(Arrays.asList(east),
+            Arrays.asList(feedSnap("P", Collections.emptyList(), Arrays.asList(west, north))), NOW);
+        check(merged.size() == 2 && merged.get(0).sources.contains("P"), "Fort prefilter keeps date-line matches and rejects distant latitudes");
+        c.invalidate();
+        check(!c.current(session), "Superseded fetch cannot set error state");
+        long latest = c.beginFetch();
+        clock.advance(NearbyController.LEASE_MS + 1);
+        check(!c.current(latest), "Lapsed fetch cannot set error state");
     }
 }

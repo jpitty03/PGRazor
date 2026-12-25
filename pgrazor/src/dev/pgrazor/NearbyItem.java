@@ -145,7 +145,12 @@ final class NearbyItem {
         }
     }
     /** Stable identity across refreshes, for the overlay and for sorting ties. */
+    private String stableKey;
     String key() {
+        if (stableKey == null) stableKey = makeKey();
+        return stableKey;
+    }
+    private String makeKey() {
         if (row != null) return "p:" + (row.base.encounterId == null ? row.base.speciesId + "@" + row.base.lat + "," + row.base.lon : row.base.encounterId);
         if (feed != null) return "f:" + feed.speciesId + "@" + String.format(Locale.ROOT, "%.5f,%.5f", feed.lat, feed.lon);
         return "s:" + fort.type + "@" + String.format(Locale.ROOT, "%.5f,%.5f", fort.lat, fort.lon);
@@ -176,7 +181,8 @@ final class NearbyItem {
      * plain {@link Kind#GYM} so the list and overlay show its team and open defender slots rather than the egg.
      */
     static NearbyItem filter(NearbyItem item, int show, int minIv, long now) {
-        if (!shown(item, show, minIv, now)) return null;
+        long end = item.endsAt(now);
+        if (end > 0 && end <= now || !shown(item, show, minIv, now)) return null;
         if (item.kind == Kind.RAID && (show & SHOW_RAIDS) == 0 && (show & SHOW_GYMS) != 0
             && item.fort != null && item.fort.type == Fort.Type.GYM && item.fort.egg(now)) {
             return new NearbyItem(Kind.GYM, item.lat, item.lon, null, null, null, item.fort);

@@ -699,6 +699,7 @@ export const featureGuides = [
       'Browse remote sightings from LivePokeMap (your own paid subscription) or PoGoCoordinates (Discord sign-in or guest).',
     where: 'Quick Menu > Feeds.',
     steps: [
+      "Unreleased: Search Nearby by name and check a result before moving. If the sighting has expired or the session changed, choose a fresh result.",
       "Unreleased: Reopen PoGoCoordinates to refresh the filter choices for bosses, tasks and rewards.",
       "Unreleased: A missing despawn time stays unknown. Starting another search drops sightings with no known expiry.",
       "Unreleased: Live feed refreshes stay between five seconds and ten minutes, with a fallback when the interval is missing.",
