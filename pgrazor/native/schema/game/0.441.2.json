@@ -9885,6 +9885,43 @@
         "purpose": "Encounter.DenseGroundCoverRenderer.RenderDenseGroundCover prologue"
       }
     },
+    "research_cpp": {
+      "load_reward_rva": {
+        "kind": "rva",
+        "value": "171534640",
+        "purpose": "QuestRewardInteractionService.LoadRewardInteraction method address"
+      },
+      "load_reward_fingerprint": {
+        "kind": "bytes",
+        "value": [
+          "0xfe",
+          "0x0f",
+          "0x1a",
+          "0xf8",
+          "0xfc",
+          "0x6f",
+          "0x01",
+          "0xa9",
+          "0xfa",
+          "0x67",
+          "0x02",
+          "0xa9",
+          "0xf8",
+          "0x5f",
+          "0x03",
+          "0xa9",
+          "0xf6",
+          "0x57",
+          "0x04",
+          "0xa9",
+          "0xf4",
+          "0x4f",
+          "0x05",
+          "0xa9"
+        ],
+        "purpose": "QuestRewardInteractionService.LoadRewardInteraction arm64 entry"
+      }
+    },
     "cutscene_skip_cpp": {
       "evolve_rva": {
         "kind": "rva",

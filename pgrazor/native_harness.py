@@ -105,6 +105,10 @@ def main(argv=None):
                 extra_flags = ['-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/map_auto_throw_controller.inc')
                 entry['safari_policy_sha256'] = native_build.sha256(root/'native/safari_ball_policy.h')
+            if source.stem == 'research_runtime_test':
+                vendor = native_build.ensure_dobby(root, download=False)
+                extra_flags = ['-fexceptions', '-I'+str(vendor/'include')]
+                entry['included_source_sha256'] = native_build.sha256(root/'native/research.cpp')
             if source.stem == 'friends_test':
                 extra_flags = ['-rdynamic', '-fexceptions']
                 entry['included_source_sha256'] = native_build.sha256(root/'native/friends.cpp')
@@ -127,7 +131,7 @@ def main(argv=None):
                 if source.stem == 'stamp_rally_runtime_test':
                     extra_flags = ['-rdynamic', '-fexceptions']
                     entry['included_source_sha256'] = native_build.sha256(root/'native/stamp_rally.cpp')
-            if source.stem in ('auto_raid_runtime_test','evolve_transfer_runtime_test','batch_evolution_runtime_test','gym_repeat_runtime_test','heal_runtime_test','research_runtime_test'):
+            if source.stem in ('auto_raid_runtime_test','evolve_transfer_runtime_test','batch_evolution_runtime_test','gym_repeat_runtime_test','heal_runtime_test'):
                 extra_flags = ['-fexceptions','-llog']
                 entry['included_source_sha256'] = native_build.sha256(root/'native'/source.name.replace('_runtime_test.cpp','.cpp'))
             if source.stem in ('auto_raid_runtime_test','auto_raid_policy_test'):

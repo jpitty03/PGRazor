@@ -1,43 +1,42 @@
-#include "encounter_berries.h"
 #include "research.cpp"
 #include <cassert>
 #include <cstdio>
 
-static bool screen_open=true;
-extern "C" const void *pgrazor_encounter_berries_api(uint32_t version){
- assert(version==PGR_BERRY_API_VERSION);
- static pgr_berry_api_v1 api{};
- api.sample=[](pgr_berry_sample_v1 *out)->int{out->overlay_active=screen_open;return PGR_BERRY_OK;};
- return &api;
-}
+static PgrRuntimeTransportApi wire{};
+static bool enabled=true,fresh=true;
+static int opened=0;
+int pgrazor_hook(void*,void*,void**){return -1;}
 extern "C" const void *pgrazor_runtime_bootstrap_api(uint32_t){return nullptr;}
 extern "C" const void *pgrazor_runtime_metadata_api(uint32_t){return nullptr;}
-extern "C" const void *pgrazor_runtime_transport_api(uint32_t){return nullptr;}
+extern "C" const void *pgrazor_runtime_transport_api(uint32_t){return &wire;}
 extern "C" const void *pgrazor_vgp_results_api(uint32_t){return nullptr;}
 extern "C" const void *pgrazor_vgp_aux_api(uint32_t){return nullptr;}
 extern "C" int pgr_research_transfer_caught(uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,uint64_t,int){return 0;}
 
 int main(){
- try{
-  assert(!begin_encounter(true,false));
-  assert(!begin_encounter(false,true));
-  for(auto phase:{E_BEGIN,E_CATCH}){
-   st.enc=phase;
-   st.enc_id="reward";
-   st.enc_handled.insert(st.enc_id);
-   st.throws=phase==E_BEGIN?0:1;
-   throw_ball();
-   assert(st.enc==E_IDLE&&!st.enc_handled.count("reward"));
-  }
- }catch(const Failure &e){
-  printf("FAIL research accessed game services during manual catch: %s\n",e.where);
-  return 1;
- }
- screen_open=false;
- struct QuestAccess{};
- boot.runtime.gchandle_get_target=reinterpret_cast<void*>(+[](uintptr_t)->void*{throw QuestAccess{};});
- st.quests.h=1;
- try{begin_encounter(true,false);return 1;}
- catch(const QuestAccess &){st.quests.h=0;}
- puts("PASS research defers field and story encounters, first throws and retries until exit");
+ wire.sample=[](PgrRuntimeTransportSample *s){s->snapshot_fresh=fresh;return 0;};
+ wire.get_string=[](uint32_t slot,char *out,uint32_t cap,uint32_t *n){
+  assert(slot==13&&cap>=14);
+  *n=snprintf(out,cap,"R3|0|0|%d|0|0|",int(enabled));
+  return 0;
+ };
+ wire.emit=[](uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;};
+ owner=gettid();pokemon_reward=7;tutorial_encounter=42;
+ original_load=[](void*,void*,int32_t,NullableEncounterType,int32_t origin,const void*){
+  assert(origin==3);++opened;return true;
+ };
+ auto load=[](int reward,NullableEncounterType encounter={}){
+  return load_reward(nullptr,nullptr,reward,encounter,3,nullptr);
+ };
+ st.next_scan=5000;
+ assert(!load(pokemon_reward)&&!st.next_scan);
+ assert(!load(pokemon_reward,{true,1}));
+ assert(!opened&&config().catch_encounters);
+ assert(load(pokemon_reward,{true,tutorial_encounter}));
+ assert(load(13));
+ enabled=false;assert(load(pokemon_reward));
+ enabled=true;fresh=false;assert(load(pokemon_reward));
+ fresh=true;pgr_research_stop();assert(load(pokemon_reward));
+ assert(opened==5);
+ puts("PASS research rewards stay in the background, tutorial and other interactions pass through");
 }
