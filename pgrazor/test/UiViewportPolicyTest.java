@@ -3,6 +3,7 @@ package dev.pgrazor;
 public final class UiViewportPolicyTest {
     public static void main(String[] args){
         testLauncherAndJoystick();
+        testSavedPositions();
         int cases=0;
         for(int widthDp:new int[]{240,280,320,360,412,600,840})
         for(int heightDp:new int[]{240,320,480,640,960})
@@ -28,12 +29,32 @@ public final class UiViewportPolicyTest {
                 int rotatedWidth=ah,rotatedHeight=aw;
                 float rs=UiViewportPolicy.fit(requested,vw,vh,rotatedWidth,rotatedHeight);
                 int rw=Math.round(vw*rs),rh=Math.round(vh*rs);
-                float x=fraction*Math.max(0,rotatedWidth-rw),y=fraction*Math.max(0,rotatedHeight-rh);
+                float x=UiViewportPolicy.restore(fraction,0,rotatedWidth,rw);
+                float y=UiViewportPolicy.restore(fraction,0,rotatedHeight,rh);
                 if(x<0||x+rw>rotatedWidth||y<0||y+rh>rotatedHeight)throw new AssertionError("rotation restore");
             }
             cases++;
         }
         System.out.println("PASS UiViewportPolicy: "+cases+" combinations; 240-840dp, portrait/landscape, density .75-4, font scale 1-3, UI scale .5-2, cutout/system bars, scrolling viewport and rotation");
+    }
+    private static void testSavedPositions(){
+        for(float bad:new float[]{Float.NaN,Float.NEGATIVE_INFINITY,Float.POSITIVE_INFINITY,-1f}){
+            near(UiViewportPolicy.restore(bad,17,217,40),17);
+            near(UiViewportPolicy.clamp(bad,17,217,40),17);
+        }
+        near(UiViewportPolicy.restore(2f,17,217,40),177);
+        near(UiViewportPolicy.positionFraction(300,17,217,40,0),1);
+        for(float original:new float[]{0,.25f,.5f,.875f,1}){
+            float x=UiViewportPolicy.restore(original,17,217,40);
+            float saved=UiViewportPolicy.positionFraction(x,17,217,40,0);
+            near(saved,original);
+            for(int width:new int[]{160,220}){
+                float locked=UiViewportPolicy.restore(saved,32,192,width);
+                near(locked,32);
+                saved=UiViewportPolicy.positionFraction(locked,32,192,width,saved);
+                near(UiViewportPolicy.restore(saved,51,451,80),51+original*320);
+            }
+        }
     }
     private static void testLauncherAndJoystick(){
         // Nonzero left/top insets, asymmetric bars, and both independent Pad controls.
@@ -65,6 +86,6 @@ public final class UiViewportPolicyTest {
         }
     }
     private static void near(float actual,float expected){
-        if(Math.abs(actual-expected)>.001f)throw new AssertionError("safe control position: "+actual+" != "+expected);
+        if(!Float.isFinite(actual)||Math.abs(actual-expected)>.001f)throw new AssertionError("safe control position: "+actual+" != "+expected);
     }
 }

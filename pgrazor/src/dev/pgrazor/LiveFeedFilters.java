@@ -159,6 +159,9 @@ public final class LiveFeedFilters {
     /** True when "PvP only" is on and at least one league is ticked. */
     public boolean pvpOnlyActive() { return pvpOnly && (showPvpGreat || showPvpUltra || showPvpLittle); }
 
+    // PvP-only requests open the IV range before ranking locally (see toRequestJson).
+    boolean requestsPerfectOnly() { return minIv == IV_MAX && !pvpOnlyActive(); }
+
     /** The settings as saved and edited: the 21 service keys plus PGRazor's own "pvp_only". */
     public JSONObject toStoredJson() throws JSONException {
         return toViewportJson().put("pvp_only", pvpOnly);

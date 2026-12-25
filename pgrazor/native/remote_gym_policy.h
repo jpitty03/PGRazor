@@ -72,7 +72,7 @@ inline bool parse(const char* data, size_t size, Command& out) {
     if (f[0] != 1) return false;                              // version
     if (f[2] > 2) return false;                               // mode 0|1|2
     if (f[3] > 1000 || f[4] > 1000 || f[6] > 1000) return false; // reserves
-    if (f[5] > 1 || f[7] > 1) return false;                   // pinap enabled, incense active (ignored)
+    if (f[5] > 1 || f[7] > 3) return false;                   // pinap enabled, incense off/manual/auto/retry (ignored)
     if (f[2] != 0 && f[1] == 0) return false;                 // a run must carry a nonzero token
     Command parsed;
     parsed.token = f[1];

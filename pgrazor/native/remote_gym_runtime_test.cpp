@@ -49,7 +49,8 @@ int main(){
  coordinates=false;assert(permission().valid&&!permission().allowed);coordinates=true;
  latitude=91;assert(!permission().allowed);latitude=37;longitude=181;assert(!permission().allowed);longitude=-122;
  active_flag=false;assert(!permission().allowed);active_flag=true;ready_flag=false;assert(!permission().allowed);ready_flag=true;
- config="1|123|1|0|0|0|0|2";assert(!permission().valid);config="1|123|1|10|20|1|30|0";
+ config="1|123|1|0|0|0|0|3";assert(permission().valid);
+ config="1|123|1|0|0|0|0|4";assert(!permission().valid);config="1|123|1|10|20|1|30|0";
  pending_setup();session.canceled=true;poll(shared_history);
  assert(session.active&&session.promise&&polls==1&&events==0&&session.berries==0); // cancellation cannot replay/drop submitted work
  poll_result=PGR_VR_REJECTED;poll(shared_history);cleared();assert(polls==2&&last_event.find("\"berries\":0")!=std::string::npos);

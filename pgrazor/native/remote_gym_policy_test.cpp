@@ -7,7 +7,9 @@ int main(){using namespace pgr_remote_gym;Command c;
  assert(parse_text("1|9223372036854775807|1|0|1000|1|50|0"));
  assert(c.token==9223372036854775807ULL&&c.razz_reserve==1000&&c.pinap_enabled);
  assert(parse_text("1|1|2|0|0|0|0|0")&&c.mode==2);
- for(const char *s:{"1|9223372036854775808|1|0|0|0|0|0","1|0|1|0|0|0|0|0","1|1|3|0|0|0|0|0","1|1|1|-1|0|0|0|0","1|1|1|1001|0|0|0|0","1|1|1|0|0|2|0|0","1|1|1|0|0|0|0|2","1|1|1|0|0|0|0","1|1|1|0|0|0|0|0|0","1|1|1|0|0|0|0|0\n"})assert(!parse_text(s));
+ assert(parse_text("1|1|1|0|0|0|0|2"));  // incense auto-catch mode is accepted and ignored
+ assert(parse_text("1|1|1|0|0|0|0|3"));  // same-bird retry
+ for(const char *s:{"1|9223372036854775808|1|0|0|0|0|0","1|0|1|0|0|0|0|0","1|1|3|0|0|0|0|0","1|1|1|-1|0|0|0|0","1|1|1|1001|0|0|0|0","1|1|1|0|0|2|0|0","1|1|1|0|0|0|0|4","1|1|1|0|0|0|0","1|1|1|0|0|0|0|0|0","1|1|1|0|0|0|0|0\n"})assert(!parse_text(s));
  assert(parse_text("1|0|0|0|0|0|0|0"));
  assert(parse_text("1|123|1|10|20|0|30|0"));
  assert(select_berry(c,11,21,31)==703);assert(select_berry(c,10,21,31)==701);

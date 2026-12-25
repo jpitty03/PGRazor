@@ -16,7 +16,7 @@ public final class SmartCatchSettings {
     private SmartCatchSettings() {}
     private static final SmartCatchPreferences preferences=new SmartCatchPreferences();
     private static final VgpTriggerPreferences triggers=new VgpTriggerPreferences();
-    /** Auto off/on state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
+    /** Auto on/off state: re-checked at most every CHECK_MS, and only while VGP is on with VGP+ and the trigger. */
     private static final Object TRIGGER_LOCK=new Object();
     private static final long CHECK_MS=2000, FRESH_MS=120_000;
     private static final VgpTriggerPreferences.HoldTracker holdTracker=new VgpTriggerPreferences.HoldTracker();
@@ -128,6 +128,9 @@ public final class SmartCatchSettings {
     private static void set(String key,Object value){preferences.set(key,String.valueOf(value));persist();}
     private static void persist(){Control.saveSettings();}
     public static Runnable populate(Activity activity,LinearLayout body){
+        return populate(activity,body,new PokemonSpeciesDialog.Session());
+    }
+    static Runnable populate(Activity activity,LinearLayout body,PokemonSpeciesDialog.Session editors){
         Context ui=body.getContext();
         LinearLayout options=new LinearLayout(ui);options.setOrientation(LinearLayout.VERTICAL);body.addView(options);
         TextView description=new TextView(ui);description.setText("Tap the Autopilot button on the map to start or stop. High CP/level targets use Ultra Balls; 0 turns a threshold off.");options.addView(description);
@@ -166,7 +169,9 @@ public final class SmartCatchSettings {
         TextView gymSpinHelp=new TextView(ui);gymSpinHelp.setText("While Autopilot is running on the map, spin nearby Gym discs of any team within 80 m when the item bag has room.");options.addView(gymSpinHelp);
         gymSpin.setOnCheckedChangeListener((v,on)->{if(on!=preferences.spinGyms())set("SpinGyms",on);});
         TextView candy=button(options,"Candy species (Pinap): "+count(preferences.candySpecies(),"None"));
-        candy.setOnClickListener(v->SmartCatchSpeciesDialog.show(activity,()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None"))));
+        editors.bind(SpeciesPickerDraft.Setting.CANDY, candy, activity, "Candy species (Pinap)", 200,
+            SmartCatchSettings::candySpecies, SmartCatchSettings::setCandySpecies,
+            ()->candy.setText("Candy species (Pinap): "+count(preferences.candySpecies(),"None")), "None (no candy species selected)");
         CheckBox shinyOnly=new CheckBox(ui);shinyOnly.setText("Catch only shinies");shinyOnly.setChecked(preferences.shinyOnly());options.addView(shinyOnly);
         TextView shinyOnlyHelp=new TextView(ui);shinyOnlyHelp.setText("Autopilot still opens every Pokémon to check, but throws only at shinies. Each one it opens counts as an encounter.");options.addView(shinyOnlyHelp);
         shinyOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.shinyOnly())set("ShinyOnly",on);});
@@ -175,8 +180,10 @@ public final class SmartCatchSettings {
         backgroundOnly.setOnCheckedChangeListener((v,on)->{if(on!=preferences.backgroundOnly())set("BackgroundOnly",on);});
         TextView only=button(options,"Catch only: "+count(preferences.catchSpecies(),"All species"));
         TextView onlyHelp=new TextView(ui);onlyHelp.setText("When species are selected, Autopilot catches only those and leaves every other Pokémon on the map, shiny or not. With \"Catch only shinies\" on as well, it catches only shinies of those species.");options.addView(onlyHelp);
-        only.setOnClickListener(v->SmartCatchSpeciesDialog.showCatchOnly(activity,()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species"))));
-        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto off/on triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
+        editors.bind(SpeciesPickerDraft.Setting.CATCH_ONLY, only, activity, "Catch only these species", 200,
+            SmartCatchSettings::catchSpecies, SmartCatchSettings::setCatchSpecies,
+            ()->only.setText("Catch only: "+count(preferences.catchSpecies(),"All species")), "All species (no selection)");
+        CheckBox trigger=new CheckBox(ui);trigger.setText("Auto on/off triggers");trigger.setChecked(triggers.enabled());options.addView(trigger);
         LinearLayout triggerOptions=new LinearLayout(ui);triggerOptions.setOrientation(LinearLayout.VERTICAL);options.addView(triggerOptions);
         TextView triggerHelp=new TextView(ui);triggerHelp.setText("Catch and encounter limits pause catching; PokéStop limits pause spinning. Each resumes once its counts fall below the on values (0 keeps it paused). The counts are the game's own, the same as Session stats, so they include raids, research, Rocket battles and play on other devices. The counts update about once a minute, so Autopilot can go slightly past the off value. You choose the limits; PGRazor does not know the game's caps.");triggerOptions.addView(triggerHelp);
         CheckBox[][] metricChecks=new CheckBox[VgpTriggerPreferences.METRICS][VgpTriggerPreferences.WINDOWS];
@@ -245,7 +252,7 @@ public final class SmartCatchSettings {
         Context ui=Theme.wrap(activity);LinearLayout body=new LinearLayout(ui);body.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);Runnable refresh=populate(activity,body);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Autopilot").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Autopilot").setView(scroll).setPositiveButton("Done",null).create();
         DialogLifecycle.bind(activity,dialog,null);dialog.setOnShowListener(d->{Theme.style(body);Theme.chrome(dialog);refresh.run();});dialog.show();
     }
     private interface Choice {void set(int index);}
@@ -260,7 +267,7 @@ public final class SmartCatchSettings {
     private static TextView row(Activity a,LinearLayout body,String title,String[] names,int selected,Choice save){
         TextView button=button(body,title+": "+names[selected]);final int[] current={selected};
         button.setOnClickListener(v->{
-            AlertDialog d=new AlertDialog.Builder(Theme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;button.setText(title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
+            AlertDialog d=Theme.builder(Theme.wrap(a)).setTitle(title).setSingleChoiceItems(names,current[0],(dialog,index)->{save.set(index);current[0]=index;NewFeatures.setLabel(button,title+": "+names[index]);dialog.dismiss();}).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->Theme.chrome(d));d.show();
         });
         return button;
@@ -271,7 +278,7 @@ public final class SmartCatchSettings {
         button.setOnClickListener(v->{
             Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(String.valueOf(get.getAsInt()));
             edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-            AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+            AlertDialog d=Theme.builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{save.set(edit.getText().toString());show.run();d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
@@ -284,30 +291,11 @@ public final class SmartCatchSettings {
         button.setOnClickListener(v->{
             Context ui=Theme.wrap(a);EditText edit=new EditText(ui);edit.setSingleLine(true);edit.setText(current[0]);
             edit.setInputType(numeric?InputType.TYPE_CLASS_NUMBER:InputType.TYPE_CLASS_TEXT);
-            AlertDialog d=new AlertDialog.Builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
+            AlertDialog d=Theme.builder(ui).setTitle(title).setView(edit).setPositiveButton("Save",null).setNegativeButton("Cancel",null).create();
             DialogLifecycle.bind(a,d,null);d.setOnShowListener(x->{Theme.style(edit);Theme.chrome(d);d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
                 try{String value=edit.getText().toString();save.set(value);current[0]=numeric?value.trim():normalizeSpecies(value);button.setText(title+": "+(current[0].isEmpty()?"None":current[0]));d.dismiss();}
                 catch(IllegalArgumentException e){edit.setError(e.getMessage());}
             });});d.show();
         });
-    }
-}
-
-/** Feature-specific entry points; all species lists share PokemonSpeciesDialog. */
-final class SmartCatchSpeciesDialog {
-    private SmartCatchSpeciesDialog() {}
-    static void show(Activity activity, Runnable onSaved) {
-        PokemonSpeciesDialog.show(activity, "Candy species (Pinap)", "species", 200,
-            SmartCatchSettings::candySpecies, SmartCatchSettings::setCandySpecies, onSaved,
-            "None (no candy species selected)", null);
-    }
-    static void showCatchOnly(Activity activity, Runnable onSaved) {
-        PokemonSpeciesDialog.show(activity, "Catch only these species", "species", 200,
-            SmartCatchSettings::catchSpecies, SmartCatchSettings::setCatchSpecies, onSaved,
-            "All species (no selection)", null);
-    }
-    static void show(Activity activity, String title, String noun, int max,
-                     java.util.function.Supplier<String> load, java.util.function.Consumer<String> save, Runnable onSaved) {
-        PokemonSpeciesDialog.show(activity, title, noun, max, load, save, onSaved, "All species (no selection)", null);
     }
 }

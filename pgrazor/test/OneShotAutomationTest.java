@@ -12,7 +12,7 @@ public final class OneShotAutomationTest {
         OneShotAutomation.reset();Control.engine=new MotionEngine();Control.ready=true;
         Control.gameRoute=Control.planning=false;Control.vgp=true;Control.saves=Control.walks=0;
         AutoRaid.active=BatchEvolutionSettings.active=GymAutomationSettings.active=SmartCatchSettings.active=false;
-        SystemClock.now=1000;
+        Control.covered=Control.birdAuto=Control.catchScreen=false;Control.mapShown=true;SystemClock.now=1000;
     }
     private static String token(){return OneShotAutomation.config().split("\\|")[1];}
     private static void event(String kind,String id,String phase,String message){
@@ -65,10 +65,80 @@ public final class OneShotAutomationTest {
         OneShotAutomation.startIncense(0);String second=token();
         event("incense-bird",first,"","old");require(OneShotAutomation.incenseRunning()&&Control.vgp,"stale bird ignored");
         event("incense-bird",second,"","bird");
-        require(!OneShotAutomation.incenseRunning()&&!Control.vgp&&!Control.engine.walking&&OneShotAutomation.idleBlocked(),"bird stops route and VGP with idle hold");
+        require(OneShotAutomation.incenseRunning()&&!Control.vgp&&Control.engine.walking&&OneShotAutomation.birdPausesWalk(),"manual bird pauses route and stops VGP");
         require(android.widget.Toast.count>0,"bird notification requested");
-        event("incense-open",second,"opened","Opening requested");require(OneShotAutomation.incenseStatus().equals("Opening requested"),"open handoff status");
+        require(OneShotAutomation.birdPending(),"bird pending before its encounter opens");
+        Control.catchScreen=true;require(OneShotAutomation.birdPending(),"bird pending on the catch screen");
+        Control.catchScreen=false;Control.mapShown=false;SystemClock.now+=600000;require(OneShotAutomation.birdPending(),"bird pending until the map is back");
+        Control.mapShown=true;require(OneShotAutomation.birdPending(),"map just back");SystemClock.now+=9999;require(OneShotAutomation.birdPending(),"map back under 10 s");
+        SystemClock.now++;require(!OneShotAutomation.birdPending()&&!OneShotAutomation.birdPending(),"bird handled");
+        OneShotAutomation.tick(false);require(!OneShotAutomation.birdPausesWalk()&&OneShotAutomation.incenseRunning(),"manual catch resumes remaining walk");
+        clean();OneShotAutomation.startIncense(0);String third=token();event("incense-bird",third,"","bird");OneShotAutomation.reset();require(!OneShotAutomation.birdPending(),"reset clears the bird");
+        OneShotAutomation.startIncense(0);second=token();event("incense-bird",second,"","bird");
+        event("incense-open",second,"requested","Opening requested");require(OneShotAutomation.birdPausesWalk(),"tap alone does not finish the walk");
         OneShotAutomation.reset();require(!OneShotAutomation.idleBlocked(),"reset clears hold");
+        // Run-scoped Auto Throw does not depend on Autopilot or this profile's saved choice.
+        clean();Control.vgp=false;OneShotAutomation.startDailiesIncense(0,60000,true);String auto=token();
+        require(OneShotAutomation.config().endsWith("|2"),"auto mode with Autopilot off");
+        OneShotAutomation.publish("incense-bird","{\"token\":\""+auto+"\",\"auto\":true}");
+        require(OneShotAutomation.birdPausesWalk()&&!Control.vgp&&Control.engine.walking,"pause route in place");
+        Control.catchScreen=true;Control.mapShown=false;OneShotAutomation.tick(false);
+        event("incense-open",auto,"resolved","Done");
+        SystemClock.now+=20000;OneShotAutomation.tick(false);
+        require(OneShotAutomation.birdPausesWalk(),"wait for encounter exit");
+        Control.catchScreen=false;Control.mapShown=true;OneShotAutomation.tick(false);
+        SystemClock.now+=9999;OneShotAutomation.tick(false);require(OneShotAutomation.birdPausesWalk(),"map not stable");
+        SystemClock.now++;OneShotAutomation.tick(false);
+        require(!OneShotAutomation.birdPausesWalk()&&OneShotAutomation.incenseRunning()&&!auto.equals(token())&&!Control.vgp,"resume without Autopilot");
+        event("incense-bird",auto,"","late");require(!OneShotAutomation.birdPausesWalk()&&OneShotAutomation.incenseRunning(),"old event ignored");
+        auto=token();OneShotAutomation.publish("incense-bird","{\"token\":\""+auto+"\",\"auto\":true}");
+        Control.catchScreen=true;SystemClock.now+=90000;OneShotAutomation.tick(false);
+        require(OneShotAutomation.incenseRunning()&&OneShotAutomation.birdPausesWalk(),"incense expiry waits for second bird");
+        Control.catchScreen=false;OneShotAutomation.tick(false);SystemClock.now+=10000;OneShotAutomation.tick(false);
+        require(!OneShotAutomation.incenseRunning()&&!Control.engine.walking,"expired session finishes on map");
+        clean();Control.birdAuto=true;OneShotAutomation.startIncense(0);
+        OneShotAutomation.publish("incense-bird","{\"token\":\""+token()+"\",\"auto\":true}");
+        event("incense-open",token(),"error","Cannot open");
+        require(OneShotAutomation.birdPausesWalk()&&OneShotAutomation.birdPending(),"failed open waits for map");
+        SystemClock.now+=3000;OneShotAutomation.tick(false);
+        require(OneShotAutomation.incenseRunning()&&!OneShotAutomation.birdPausesWalk(),"failed managed call is not replayed");
+        for(boolean on:new boolean[]{false,true}){
+            // MuMu: 899 s of incense, 74 s elapsed, tap accepted but a game error replaces the catch screen.
+            clean();Control.vgp=false;OneShotAutomation.startDailiesIncense(90,899000,on);
+            long end=SystemClock.now+899000;
+            SystemClock.now+=73751;String id=token();
+            OneShotAutomation.publish("incense-bird","{\"token\":\""+id+"\",\"auto\":"+on+"}");
+            event("incense-open",id,"requested","Opening requested");
+            Control.mapShown=false;OneShotAutomation.birdGameError();
+            SystemClock.now+=9000;OneShotAutomation.tick(false);
+            require(OneShotAutomation.birdPausesWalk()&&!OneShotAutomation.config().endsWith("|3"),"no retry off map");
+            Control.mapShown=true;Control.covered=true;OneShotAutomation.tick(false);SystemClock.now+=10000;
+            require(OneShotAutomation.birdPausesWalk()&&!OneShotAutomation.config().endsWith("|3"),"recap covers a visible map");
+            Control.covered=false;OneShotAutomation.tick(false);SystemClock.now+=2999;
+            require(!OneShotAutomation.config().endsWith("|3"),"wait for stable map");
+            SystemClock.now++;require(OneShotAutomation.config().endsWith("|3"),"one recheck on game error");
+            event("incense-open",id,"missing","Bird gone");
+            OneShotAutomation.tick(false);SystemClock.now+=3000;OneShotAutomation.tick(false);
+            require(!OneShotAutomation.birdPausesWalk()&&Control.engine.walking&&!Control.vgp&&!token().equals(id),"resume after bird disappears");
+            event("incense-open",id,"error","stale");
+            require(OneShotAutomation.config().endsWith(on?"|2":"|1"),"preserve run mode");
+            SystemClock.now=end-1;OneShotAutomation.tick(false);require(OneShotAutomation.incenseRunning(),"not early");
+            SystemClock.now=end;OneShotAutomation.tick(false);require(!OneShotAutomation.incenseRunning(),"original deadline");
+        }
+        clean();OneShotAutomation.startDailiesIncense(0,60000,true);
+        String delayed=token();OneShotAutomation.publish("incense-bird","{\"token\":\""+delayed+"\",\"auto\":true}");
+        event("incense-open",delayed,"requested","Opening");OneShotAutomation.tick(false);
+        SystemClock.now+=8000;require(OneShotAutomation.config().endsWith("|3"),"silent failure rechecked");
+        event("incense-open",delayed,"requested","Retry requested");OneShotAutomation.tick(false);
+        SystemClock.now+=8000;require(OneShotAutomation.config().endsWith("|2")&&!OneShotAutomation.birdPausesWalk(),"never a second retry");
+        delayed=token();OneShotAutomation.publish("incense-bird","{\"token\":\""+delayed+"\",\"auto\":true}");
+        event("incense-open",delayed,"requested","Opening");OneShotAutomation.tick(false);
+        Control.catchScreen=true;SystemClock.now+=9000;
+        require(OneShotAutomation.config().endsWith("|2")&&OneShotAutomation.birdPausesWalk(),"late catch screen cancels retry");
+        Control.catchScreen=false;Control.mapShown=false;SystemClock.now+=180001;OneShotAutomation.tick(false);
+        require(OneShotAutomation.birdPending()&&OneShotAutomation.incenseRunning(),"no switch with unknown screen after expiry");
+        clean();Control.birdAuto=true;OneShotAutomation.startDailiesIncense(0,60000,false);
+        require(OneShotAutomation.config().endsWith("|1"),"manual run overrides profile");
         clean();OneShotAutomation.startIncense(0);Control.ready=false;OneShotAutomation.tick(false);
         require(!OneShotAutomation.incenseRunning()&&!Control.engine.walking&&OneShotAutomation.idleBlocked(),"readiness loss stops own route");
         clean();OneShotAutomation.startIncense(0);event("incense-session",token(),"error","Detector unavailable");

@@ -68,7 +68,9 @@ void *invoke(void *m,void *o,void **args=nullptr){
 }
 void *call(void *o,const char *name,int n=0,void **args=nullptr){return invoke(method(klass(o),name,n),o,args);}
 template<class T>T boxed(void *o,const char *type){require(o&&typename_of(fn<void*(*)(void*)>(boot.meta.class_get_type)(klass(o)))==type,type);T v{};auto p=fn<void*(*)(void*)>(boot.runtime.object_unbox)(o);require(p,"boxed value");memcpy(&v,p,sizeof(v));return v;}
-std::string string(void *o){if(!o)return {};require(klass(o)==cls("System","String"),"string identity");int n=fn<int(*)(void*)>(exp("string_length"))(o);require(n>=0&&n<=512,"string bound");auto p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(o);std::string s;for(int i=0;i<n;i++){if(p[i]>127)return "<non-ascii>";s+=char(p[i]);}return s;}
+// A player ID read during a scan must also fit in a removal command, including its E: prefix.
+constexpr int kMaxFriendString=512;
+std::string string(void *o){if(!o)return {};require(klass(o)==cls("System","String"),"string identity");int n=fn<int(*)(void*)>(exp("string_length"))(o);require(n>=0&&n<=kMaxFriendString,"string bound");auto p=fn<const uint16_t*(*)(void*)>(boot.runtime.string_chars)(o);std::string s;for(int i=0;i<n;i++){if(p[i]>127)return "<non-ascii>";s+=char(p[i]);}return s;}
 Root text(const std::string &s){return Root(fn<void*(*)(const char*)>(boot.runtime.string_new)(s.c_str()));}
 void *h(unsigned id){return const_cast<void*>(md->opt_handles[id]);}
 Root type_object(void *k){return Root(fn<void*(*)(void*)>(exp("type_get_object"))(fn<void*(*)(void*)>(boot.meta.class_get_type)(k)));}
@@ -106,6 +108,7 @@ Root current(Root &it){return Root(virtual_call(it,h(H_INC_M_CURRENT)));}
 // 12-digit code in arg. op 3: accept up to arg (1..100) incoming friend requests. op 4: list friends with
 // their details, for Prune (arg empty). op 5: remove the friend whose player id is arg.
 enum Op {MY_CODE=1,ADD=2,ACCEPT_ALL=3,LIST=4,REMOVE=5};
+constexpr size_t kMaxTokenDigits=18;
 struct Command {uint64_t token=0;bool enabled=false;int op=0;std::string arg;};
 bool digits(const char *s,size_t n){if(!n)return false;for(size_t i=0;i<n;i++)if(s[i]<'0'||s[i]>'9')return false;return true;}
 bool parse(const char *s,size_t n,Command &out){
@@ -115,13 +118,13 @@ bool parse(const char *s,size_t n,Command &out){
  if(parts.size()!=4)return false;
  auto part=[&](int i){return std::string(s+parts[i].first,parts[i].second);};
  std::string token=part(0),enabled=part(1),op=part(2),arg=part(3);
- if(!digits(token.data(),token.size())||token.size()>18||token[0]=='0')return false;
+ if(!digits(token.data(),token.size())||token.size()>kMaxTokenDigits||token[0]=='0')return false;
  if(enabled!="0"&&enabled!="1")return false;
  if(op.size()!=1||op[0]<'1'||op[0]>'5')return false;
  Command c;c.token=std::stoull(token);c.enabled=enabled=="1";c.op=op[0]-'0';c.arg=arg;
  if((c.op==MY_CODE||c.op==LIST)&&!arg.empty())return false;
  if(c.op==REMOVE){
-  if(arg.empty()||arg.size()>64)return false;
+  if(arg.empty()||arg.size()>kMaxFriendString)return false;
   // Player ids are prefixed base64 ("E:y4mf…+…="): letters, digits and :+/=-_ only.
   for(char ch:arg)if(!((ch>='0'&&ch<='9')||(ch>='a'&&ch<='z')||(ch>='A'&&ch<='Z')||(ch&&strchr(":+/=-_",ch))))return false;
  }
@@ -133,7 +136,8 @@ struct Permission {Command command;bool valid=false,allowed=false;};
 Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
  PgrRuntimeTransportSample a{},z{};if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
- char s[96]{};uint32_t n=0;int ready=0;
+ char s[sizeof("F1||1|5|")+kMaxTokenDigits+kMaxFriendString]{}; // sizeof includes the terminator
+ uint32_t n=0;int ready=0;
  if(tr->get_string(12,s,sizeof(s),&n)||n>=sizeof(s)||!parse(s,n,p.command))return p;
  tr->get_bool(12,&ready);
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
