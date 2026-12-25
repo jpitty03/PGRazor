@@ -53,6 +53,7 @@ String settingsOwner(String id){return id;}String locationOwner(String id){retur
 static void deleteProfile(android.content.Context c,AccountProfileStore s,String id){}
 static String appliedTarget(){return "";} static void clearApplied(){} static void discardWrong(String id,String label){}
 static String takeNotice(){return "";} static void toast(android.app.Activity a,String t){}}''',
+    'dev/pgrazor/PtcImport.java': 'package dev.pgrazor; class PtcImport {static void startup(android.app.Application a,AccountProfileStore s){} static boolean imported(String id){return false;} static boolean leavable(AccountProfileStore s,String id){return false;} static void forgetDeleted(String id){}}',
     'dev/pgrazor/AccountRestartActivity.java': '''package dev.pgrazor; class AccountRestartActivity {
 static int launches; static boolean result=true,lastSwitch;
 static boolean launch(android.app.Activity a,boolean s){launches++;lastSwitch=s;return result;}}''',

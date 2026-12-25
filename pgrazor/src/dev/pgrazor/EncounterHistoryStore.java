@@ -64,6 +64,7 @@ public final class EncounterHistoryStore {
         if (entry == null) return false;
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
+            if (!AccountProfiles.allowed()) return false;
             follow(now);
             if (!history.record(entry)) return false;
             dirty = true;
@@ -83,7 +84,13 @@ public final class EncounterHistoryStore {
     /** Kept encounters for the signed-in account, oldest first. */
     static List<EncounterHistory.Entry> entries() {
         synchronized (LOCK) {
-            follow(System.currentTimeMillis());
+            if (!AccountProfiles.allowed()) return java.util.Collections.emptyList();
+            long now = System.currentTimeMillis();
+            follow(now);
+            if (history.prune(now)) {
+                dirty = true;
+                savePending();
+            }
             return history.entries();
         }
     }
@@ -91,6 +98,7 @@ public final class EncounterHistoryStore {
     /** Deletes the signed-in account's encounter history. */
     static void clear() {
         synchronized (LOCK) {
+            if (!AccountProfiles.allowed()) return;
             follow(System.currentTimeMillis());
             history.clear();
             if (store != null) store.edit().putString(account, "").apply();

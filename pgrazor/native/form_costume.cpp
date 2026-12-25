@@ -1,7 +1,7 @@
 // Keep costume for costume forms: event Pokemon such as the anniversary or balloon Pikachu are separate
 // forms (their Costume value is none), and the Game Master marks those forms FormProto.IsCostume. This
 // reads that flag from GameMasterData's per-proto table (Type -> key -> message), the same data the game
-// itself loads, and caches the answer per species. transfer_facts asks it once per inspected Pokemon.
+// itself loads, and caches the answer per species for forms outside the bundled table.
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 
@@ -23,7 +23,7 @@ template <class F> F fn(const void *p) { require(p, "missing runtime export"); r
 PgrBootBinding boot{};
 std::mutex g_mutex;
 int g_state = 0;  // 0 not bound, 1 bound, -1 unavailable for this process
-uint64_t g_retry_ms = 0;
+std::unordered_map<int32_t, uint64_t> g_retry_ms;  // A missing species must not block other species.
 void *g_table_field = nullptr, *g_type_object = nullptr, *g_species_class = nullptr, *g_int_class = nullptr;
 void *g_forms = nullptr, *g_form_of = nullptr, *g_is_costume = nullptr, *g_array = nullptr, *g_count = nullptr;  // fields (proto getters are stripped)
 uintptr_t g_type_root = 0;
@@ -112,14 +112,16 @@ bool load(void *gm, int32_t species) {
   require(n >= 0 && n <= 512 && (n == 0 || items), "forms list");
   const uint64_t capacity = n ? *reinterpret_cast<uint64_t *>(items + 0x18) : 0;  // Il2CppArray max_length
   require(uint64_t(n) <= capacity || n == 0, "forms bounds");
-  auto &known = g_species[species];
+  std::unordered_map<int32_t, bool> known;
   for (int32_t i = 0; i < n; ++i) {
     void *entry = *reinterpret_cast<void **>(items + 0x20 + size_t(i) * sizeof(void *)); if (!entry) continue;
     known[field_value<int32_t>(entry, g_form_of)] = field_value<uint8_t>(entry, g_is_costume) == 1;
   }
+  if (known.empty()) return false;
   int costumes = 0;
   for (const auto &f : known) costumes += f.second ? 1 : 0;
   __android_log_print(ANDROID_LOG_INFO, "PGRazor", "[form-costume] species %d: %d forms, %d costume", species, n, costumes);
+  g_species[species].swap(known);
   return true;
 }
 }  // namespace
@@ -133,21 +135,23 @@ extern "C" int pgr_form_is_costume(void *gm, int32_t species, int32_t form) {
   auto known = g_species.find(species);
   if (known != g_species.end()) {
     auto f = known->second.find(form);
-    return f == known->second.end() ? 0 : (f->second ? 1 : 0);
+    if (f != known->second.end()) return f->second ? 1 : 0;
   }
   const uint64_t now = now_ms();
-  if (now < g_retry_ms) return -1;
+  auto &retry = g_retry_ms[species];
+  if (now < retry) return -1;
+  retry = now + 30000;  // Retry absent entries on later catches, never revisit an earlier catch.
   try {
     if (g_state == 0) {
       bind(gm); g_state = 1;
       __android_log_print(ANDROID_LOG_INFO, "PGRazor", "[form-costume] ready");
     }
-    if (!load(gm, species)) { g_retry_ms = now + 30000; return -1; }
+    if (!load(gm, species)) return -1;
     auto &forms = g_species[species];
     auto f = forms.find(form);
-    return f == forms.end() ? 0 : (f->second ? 1 : 0);
+    return f == forms.end() ? -1 : (f->second ? 1 : 0);
   } catch (const Failure &failure) {
-    if (g_state == 0) g_state = -1; else g_retry_ms = now + 30000;
+    if (g_state == 0) g_state = -1;
     __android_log_print(ANDROID_LOG_WARN, "PGRazor", "[form-costume] unavailable (%s)", failure.where);
     return -1;
   }

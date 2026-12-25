@@ -73,10 +73,12 @@ public final class EncounterHistory {
             && Math.round(a.lon * 100000) == Math.round(b.lon * 100000);
     }
 
-    private void prune(long now) {
+    synchronized boolean prune(long now) {
+        int before = entries.size();
         long cutoff = now - KEEP_MS;
         Iterator<Entry> it = entries.iterator();
         while (it.hasNext()) if (it.next().atMs < cutoff) it.remove();
+        return before != entries.size();
     }
 
     /** Kept encounters, oldest first. */

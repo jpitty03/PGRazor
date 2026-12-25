@@ -12,6 +12,10 @@ public final class EncounterHistoryTest {
     }
 
     public static void main(String[] args) {
+        EncounterHistory active = new EncounterHistory();
+        active.record(entry(1000, 25, "old"));
+        check(!active.prune(1000 + EncounterHistory.KEEP_MS), "keep cutoff");
+        check(active.prune(1001 + EncounterHistory.KEEP_MS) && active.entries().isEmpty(), "expire while active");
         EncounterHistory history = new EncounterHistory();
         check(history.record(entry(1000, 25, "e1")), "first encounter recorded");
         check(!history.record(entry(2000, 25, "e1")), "same encounter id is a duplicate");
