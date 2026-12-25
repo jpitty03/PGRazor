@@ -127,7 +127,7 @@ public final class AutoWalkDialog {
             .setTitle("Auto-walk")
             .setView(scroll)
             .setNegativeButton("Close", null)
-            .setNeutralButton("Stop auto-walk", null)
+            .setNeutralButton("Stop", null)
             .setPositiveButton("Start", null)
             .create();
 
@@ -175,6 +175,7 @@ public final class AutoWalkDialog {
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setContentDescription("Stop auto-walk");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk", this::onGpxChosen));
             savedBtn.setOnClickListener(v -> saved.open(null));

@@ -232,9 +232,10 @@ public final class Pad {
         overlays.addView(gymAutomationStatus,new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.LEFT));
         gymFeedDrag=OverlayDrag.attach(overlays,gymFeedOverlay,gymAutomationStatus,"gym-feed");
         automationStatus=text("",11,ink());automationStatus.setPadding(dp(8),dp(5),dp(8),dp(5));automationStatus.setMaxLines(3);
-        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);automationLayout.topMargin=dp(440);
+        FrameLayout.LayoutParams automationLayout=new FrameLayout.LayoutParams(dp(220),-2,Gravity.TOP|Gravity.LEFT);automationLayout.leftMargin=dp(12);
         overlays.addView(automationStatus,automationLayout);automationStatus.setVisibility(View.GONE);
         automationStatus.setOnClickListener(v->AutomationPanel.showRunning(activity));automationDrag=OverlayDrag.attach(overlays,automationStatus,"automation");
+        automationDrag.placeDefault=()->placeBesideJoystick(automationStatus,UiViewport.bounds(overlays),dp(440));
         // Catch chance for the open encounter, above the game's nameplate (the native IV card with the candy
         // row hangs under the nameplate, where this pill used to sit); drag to move it.
         catchChance=text("",12,ink());catchChance.setPadding(dp(10),dp(6),dp(10),dp(6));catchChance.setMaxLines(2);catchChance.setGravity(Gravity.CENTER);
@@ -416,9 +417,12 @@ public final class Pad {
     }
     private void placeLauncher(Rect safe){
         if(launcherMoved||launcher==null||launcher.getWidth()==0||safe.isEmpty())return;
-        int w=OverlayDrag.visualWidth(launcher),h=OverlayDrag.visualHeight(launcher),gap=dp(8);
-        float x=UiViewportPolicy.clamp(launcher.getLeft(),safe.left,safe.right,w);
-        float y=UiViewportPolicy.clamp(launcher.getTop(),safe.top,safe.bottom,h);
+        placeBesideJoystick(launcher,safe,0);
+    }
+    private void placeBesideJoystick(View target,Rect safe,int offset){
+        int w=OverlayDrag.visualWidth(target),h=OverlayDrag.visualHeight(target),gap=dp(8);
+        float x=UiViewportPolicy.clamp(target.getLeft(),safe.left,safe.right,w);
+        float y=UiViewportPolicy.clamp(target.getTop()+offset,safe.top,safe.bottom,h);
         if(joystickOverlay.getVisibility()==View.VISIBLE){
             float left=joystickOverlay.getX(),top=joystickOverlay.getY();
             float right=left+OverlayDrag.visualWidth(joystickOverlay),bottom=top+OverlayDrag.visualHeight(joystickOverlay);
@@ -428,7 +432,7 @@ public final class Pad {
                 else if(bottom+gap+h<=safe.bottom)y=bottom+gap;
             }
         }
-        launcher.setX(x);launcher.setY(y);
+        target.setX(x);target.setY(y);
     }
     private void fitAndClampJoystick(Rect safe){
         if(joystickOverlay.getWidth()==0||joystickOverlay.getHeight()==0||safe.width()<=0||safe.height()<=0)return;
