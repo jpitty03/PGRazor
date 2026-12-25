@@ -268,7 +268,7 @@ int main(int argc, char **argv) {
   std::printf("ABI sizes: config=%zu request=%zu point=%zu output=%zu table=%zu\n",
               sizeof(PgrMapPoiConfig), sizeof(PgrMapPoiRequest), sizeof(PgrMapPoiPoint),
               sizeof(PgrMapPoiOutput), sizeof(PgrMapPoiApi));
-  assert(sizeof(PgrMapPoiConfig) == 432 && sizeof(PgrMapPoiRequest) == 32 &&
+  assert(sizeof(PgrMapPoiConfig) == 464 && sizeof(PgrMapPoiRequest) == 32 &&
          sizeof(PgrMapPoiPoint) == 576 && sizeof(PgrMapPoiOutput) == 294928 &&
          sizeof(PgrMapPoiApi) == 24);
   assert(offsetof(PgrMapPoiConfig, f_bossId) == 320 && offsetof(PgrMapPoiConfig, f_incDone) == 392);

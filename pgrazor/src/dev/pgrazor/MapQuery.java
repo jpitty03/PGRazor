@@ -9,6 +9,8 @@ final class MapQuery {
     private static final Pattern PARAMETER = Pattern.compile("[?&](?:q|query|destination)=" + PAIR + "(?=$|[&#(])", Pattern.CASE_INSENSITIVE);
     private static final Pattern LOCATION = Pattern.compile("[?&]ll=" + PAIR + "(?=$|[&#(])", Pattern.CASE_INSENSITIVE);
     private static final Pattern MARKER = Pattern.compile("!3d" + NUMBER + "!4d" + NUMBER + "(?=$|[!&#])");
+    private static final Pattern PLACE = Pattern.compile("/maps/place/" + PAIR + "(?=$|[/?#])", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GEO_QUERY = Pattern.compile("[?&]q=", Pattern.CASE_INSENSITIVE);
     private static final Pattern CENTER = Pattern.compile("(?:@|^geo:)" + PAIR + "(?=$|[,;?&#])", Pattern.CASE_INSENSITIVE);
     private static final Pattern OSM_PIN = Pattern.compile("[?&]mlat=" + NUMBER + "&mlon=" + NUMBER + "(?=$|[&#])");
     private static final Pattern OSM = Pattern.compile("#map=[0-9.]+/" + NUMBER + "/" + NUMBER + "(?=$|[&#])");
@@ -22,9 +24,9 @@ final class MapQuery {
         if (NUMERIC.matcher(text).matches() && (text.contains(",") || text.contains(";") || text.matches(".*\\s.*")))
             return CoordinateInput.parse(text.replace(';', ','));
         if (!text.regionMatches(true, 0, "geo:", 0, 4) && !text.contains("://")) return null;
-        String link = text.replaceAll("(?i)%2c", ",").replaceAll("(?i)%20", " ").replaceAll("(?i)%2b", "+").replace(",+", ",");
-        for (Pattern pattern : new Pattern[]{MARKER, PARAMETER, OSM_PIN, LOCATION, OSM, CENTER}) {
-            if (pattern == CENTER && link.regionMatches(true, 0, "geo:", 0, 4) && link.toLowerCase(java.util.Locale.US).contains("?q=")) break;
+        String link = text.replaceAll("(?i)%2c", ",").replaceAll("(?i)%20", " ").replaceAll("(?i)%2b", "+").replace("%28", "(").replace("%29", ")").replace(",+", ",");
+        for (Pattern pattern : new Pattern[]{MARKER, PARAMETER, PLACE, OSM_PIN, LOCATION, OSM, CENTER}) {
+            if (pattern == CENTER && link.regionMatches(true, 0, "geo:", 0, 4) && GEO_QUERY.matcher(link).find()) break;
             Matcher match = pattern.matcher(link);
             if (match.find()) return CoordinateInput.parse(match.group(1) + "," + match.group(2));
         }

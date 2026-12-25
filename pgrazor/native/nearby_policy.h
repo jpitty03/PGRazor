@@ -52,6 +52,7 @@ inline bool valid_position(double lat, double lon) {
 // When the spawn leaves the map, from the map proto: last modified + time till hidden. 0 = unknown.
 inline int64_t expiry_ms(int64_t last_modified_ms, int32_t time_till_hidden_ms) {
   return last_modified_ms > 0 && time_till_hidden_ms > 0 && time_till_hidden_ms < 3600000
+             && last_modified_ms <= INT64_MAX - time_till_hidden_ms
              ? last_modified_ms + time_till_hidden_ms : 0;
 }
 

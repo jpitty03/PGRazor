@@ -10,6 +10,10 @@ bool pgr_auto_rocket_tick(uint64_t tid, const PgrSharedMetadataOutput* metadata)
 void pgr_auto_rocket_stop(uint64_t tid);
 // 1 while an Auto Rocket session is set to keep every catch (no transfer rules).
 extern "C" int pgr_auto_rocket_keeps_catches();
+// Asked by Auto throw before each berry or throw, with the encounter's MapPokemon. False when a session has a
+// species list and this Rocket reward is not on it or cannot be read; it stays refused after the session ends
+// (the player can still throw by hand).
+extern "C" int pgr_auto_rocket_may_throw(void* map_pokemon);
 // True while a session is only looking for or walking to its next stop.
 bool pgr_auto_rocket_between_battles();
 // True while a walking session is between stops and VGP+ may catch and spin; it closes when the next
