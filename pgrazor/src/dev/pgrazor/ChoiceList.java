@@ -25,6 +25,11 @@ public final class ChoiceList {
     private ChoiceList() {}
 
     public static AlertDialog attach(AlertDialog dialog, String[] labels, IntConsumer pick) {
+        attachScrollable(dialog, labels, pick);
+        return dialog;
+    }
+
+    static ScrollView attachScrollable(AlertDialog dialog, String[] labels, IntConsumer pick) {
         Context c = dialog.getContext();
         LinearLayout list = new LinearLayout(c); list.setOrientation(LinearLayout.VERTICAL);
         list.setPadding(dp(c, 20), dp(c, 8), dp(c, 20), dp(c, 4));
@@ -46,7 +51,7 @@ public final class ChoiceList {
         }
         ScrollView scroll = new ScrollView(c); scroll.addView(list);
         dialog.setView(scroll);
-        return dialog;
+        return scroll;
     }
 
     /** First line in the ink color, the rest smaller and muted. */

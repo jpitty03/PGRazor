@@ -81,7 +81,7 @@ public final class PogoFeedDialog {
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
             .setTitle("PoGoCoordinates")
             .setView(root)
             .setNegativeButton("Close", null)
@@ -119,9 +119,13 @@ public final class PogoFeedDialog {
         private final AlertDialog dialog;
         private final LinearLayout root;
         private final SharedPreferences prefs;
+        private final HashMap<String,org.json.JSONObject> catalogs = new HashMap<>();
         private final Handler main = new Handler(Looper.getMainLooper());
         private final ExecutorService net = Executors.newSingleThreadExecutor(task -> {
             Thread t = new Thread(task, "pgrazor-pogofeed"); t.setDaemon(true); return t;
+        });
+        private final ExecutorService statsWorker = Executors.newSingleThreadExecutor(task -> {
+            Thread t = new Thread(task, "pgrazor-pogoapi"); t.setDaemon(true); return t;
         });
         private final PogoFeedClient client;
         private final PogoFeedIcons icons;
@@ -186,7 +190,7 @@ public final class PogoFeedDialog {
             icons = new PogoFeedIcons(activity);
             showingLogin = !client.signedIn();
             // Warm the PoGoAPI caches off the main thread so detail rows can read them instantly.
-            net.execute(() -> {
+            statsWorker.execute(() -> {
                 try {
                     PogoApiStats.install(new java.io.File(activity.getCacheDir(), "pgrazor-pogoapi"));
                     PogoApiStats.stats(); PogoApiStats.moves(); PogoApiStats.maxCp();
@@ -434,7 +438,7 @@ public final class PogoFeedDialog {
             input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
             noAutofill(input);
             box.addView(input);
-            AlertDialog ask = new AlertDialog.Builder(ui)
+            AlertDialog ask = Theme.builder(ui)
                 .setTitle("Sign in with a token")
                 .setView(box)
                 .setPositiveButton("Use token", null)
@@ -764,7 +768,7 @@ public final class PogoFeedDialog {
             TextView hint = label("Up to " + formatKm(MAX_RADIUS_KM) + " km around your current location. Global searches worldwide.", 12);
             hint.setPadding(0, dp(8), 0, 0);
             body.addView(hint);
-            AlertDialog d = new AlertDialog.Builder(ui)
+            AlertDialog d = Theme.builder(ui)
                 .setTitle("Search radius")
                 .setView(body)
                 .setPositiveButton("Set", (x, w) -> applyRadiusInput())
@@ -836,7 +840,7 @@ public final class PogoFeedDialog {
         /** Filters of the other modes: loads the mode's option catalog (cached) and opens its dialog. */
         private void openModeFilters(PogoFeedModes.Mode m) {
             final String catalog = PogoFeedModeFilterDialog.catalogPath(m);
-            if (catalog != null && PogoFeedModeFilterDialog.cached(catalog) == null) {
+            if (catalog != null && !catalogs.containsKey(catalog)) {
                 toast("Loading " + m.label + " options…");
                 net.execute(() -> {
                     org.json.JSONObject data = null;
@@ -844,7 +848,7 @@ public final class PogoFeedDialog {
                     final org.json.JSONObject got = data;
                     main.post(() -> {
                         if (closed || mode != m) return;
-                        if (got != null) PogoFeedModeFilterDialog.cache(catalog, got);
+                        if (got != null) catalogs.put(catalog, got);
                         showModeFilters(m);
                     });
                 });
@@ -855,7 +859,7 @@ public final class PogoFeedDialog {
 
         private void showModeFilters(PogoFeedModes.Mode m) {
             org.json.JSONObject working = PogoFeedModes.load(prefs, m);
-            PogoFeedModeFilterDialog.show(activity, ui, m, working, this::trackOwn, edited -> {
+            PogoFeedModeFilterDialog.show(activity, ui, m, working, catalogs.get(PogoFeedModeFilterDialog.catalogPath(m)), this::trackOwn, edited -> {
                 if (closed) return;
                 PogoFeedModes.save(prefs, m, edited);
                 if (mode != m) return;
@@ -957,11 +961,11 @@ public final class PogoFeedDialog {
             net.execute(() -> {
                 for (int i = 0; i < runs.size(); i++) {
                     final String league = runs.get(i);
-                    final boolean last = i == runs.size() - 1;
+                    final boolean first = i == 0, last = i == runs.size() - 1;
                     try {
                         if (i > 0) Thread.sleep(SEARCH_GAP_MS); // 10 s between IV / GL / UL searches
                         PogoFeedData.Snapshot snap = client.fetchLeague(lat, lon, radiusKm, f, league);
-                        main.post(() -> onSnapshot(g, snap, last, multi ? (league == null ? "iv" : league) : null));
+                        main.post(() -> onSnapshot(g, snap, first, last, multi ? (league == null ? "iv" : league) : null));
                     } catch (InterruptedException ie) {
                         return; // dialog closed
                     } catch (PogoFeedClient.FeedException fe) {
@@ -1025,7 +1029,7 @@ public final class PogoFeedDialog {
          * Merges one search result into the feed. Rows accumulate across refreshes (and across PvP
          * leagues) until their despawn timer hits 0; a row already revealed keeps its coordinates.
          */
-        private void onSnapshot(int g, PogoFeedData.Snapshot snap, boolean last, String league) {
+        private void onSnapshot(int g, PogoFeedData.Snapshot snap, boolean first, boolean last, String league) {
             if (last) fetchInFlight = false;
             if (closed || showingLogin) return;
             // Results of a search started before a parameter change are still real spawns: add them
@@ -1036,6 +1040,8 @@ public final class PogoFeedDialog {
             int added = 0;
             final List<PogoFeedData.Entry> store = STORE; // Pokémon rows, even if another mode is showing
             if (snap != null && snap.entries != null) {
+                // Unknown timers belong only to the current search, never to a later session.
+                store.removeIf(e -> e==null || e.expired(now) || (e.expiresAt==0 && first));
                 HashMap<String, Integer> index = new HashMap<>();
                 for (int i = 0; i < store.size(); i++) index.put(store.get(i).id, i);
                 for (PogoFeedData.Entry in : snap.entries) {
@@ -1047,7 +1053,11 @@ public final class PogoFeedDialog {
                     store.set(at, old.hasCoords() && !merged.hasCoords() ? merged.withCoords(old.lat, old.lon) : merged);
                 }
             }
-            pruneExpired(now);
+            int excess=store.size()-PogoFeedData.MAX_ENTRIES;
+            if(excess>0){
+                for(int i=0;i<excess;i++)NEW_IDS.remove(store.get(i).id);
+                store.subList(0,excess).clear();
+            }
             saveStore();
             MODE_UPDATED.put(PogoFeedModes.Mode.POKEMON, snap != null && snap.fetchedAt > 0 ? snap.fetchedAt : now);
             if (mode != PogoFeedModes.Mode.POKEMON) return;
@@ -1082,7 +1092,7 @@ public final class PogoFeedDialog {
                 for (int i = 0; i < arr.length() && STORE.size() < PogoFeedData.MAX_ENTRIES; i++) {
                     org.json.JSONObject o = arr.optJSONObject(i);
                     PogoFeedData.Entry e = o == null ? null : PogoFeedData.Entry.fromJson(o);
-                    if (e != null && !e.expired(now)) STORE.add(e);
+                    if (e != null && e.expiresAt > now) STORE.add(e);
                 }
             } catch (Exception ignored) { }
         }
@@ -1091,7 +1101,7 @@ public final class PogoFeedDialog {
         private void saveStore() {
             try {
                 org.json.JSONArray arr = new org.json.JSONArray();
-                for (PogoFeedData.Entry e : STORE) if (e != null) arr.put(e.toJson());
+                for (PogoFeedData.Entry e : STORE) if (e != null && e.expiresAt > 0) arr.put(e.toJson());
                 prefs.edit().putString(STORE_KEY, arr.toString()).apply();
             } catch (Exception ignored) { }
         }
@@ -1376,7 +1386,7 @@ public final class PogoFeedDialog {
             actions.addView(walk, new LinearLayout.LayoutParams(0, dp(48), 1));
             actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(48), 1));
             body.addView(actions);
-            AlertDialog detail = new AlertDialog.Builder(ui)
+            AlertDialog detail = Theme.builder(ui)
                 .setTitle(displayName(e))
                 .setView(body)
                 .setNegativeButton("Close", null)
@@ -1405,7 +1415,7 @@ public final class PogoFeedDialog {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(48));
             lp.topMargin = dp(14);
             body.addView(get, lp);
-            AlertDialog detail = new AlertDialog.Builder(ui)
+            AlertDialog detail = Theme.builder(ui)
                 .setTitle(displayName(e))
                 .setView(body)
                 .setNegativeButton("Close", null)
@@ -1495,9 +1505,9 @@ public final class PogoFeedDialog {
                     .append(st.defense).append('/').append(st.stamina).append('\n');
                 int maxCp = PogoApiStats.cachedMaxCpFor(e.dexId, form);
                 if (maxCp > 0) sb.append("Max CP: ").append(maxCp).append('\n');
-                int[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
+                String[] knownMoves = PogoApiStats.cachedMovesFor(e.dexId, form);
                 if (knownMoves != null && knownMoves.length > 0)
-                    sb.append("Known moves: ").append(knownMoves.length).append('\n');
+                    sb.append("Known moves: ").append(String.join(", ", knownMoves)).append('\n');
             }
             return sb.toString().trim();
         }
@@ -1559,6 +1569,7 @@ public final class PogoFeedDialog {
             for (AlertDialog d : new ArrayList<>(children)) { try { d.dismiss(); } catch (RuntimeException ignored) {} }
             children.clear();
             try { client.cancel(); } catch (RuntimeException ignored) {} // disconnect any live connection off the UI
+            statsWorker.shutdownNow();
             net.shutdownNow();
             try { android.webkit.CookieManager.getInstance().flush(); } catch (RuntimeException ignored) {}
             if (feedWebView != null) { try { feedWebView.destroy(); } catch (RuntimeException ignored) {} feedWebView = null; }

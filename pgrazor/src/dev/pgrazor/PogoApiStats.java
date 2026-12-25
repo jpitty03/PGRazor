@@ -153,17 +153,17 @@ public final class PogoApiStats {
         return statsFor(dex, 0);
     }
 
-    /** Current move ids by species/form key; empty when unavailable. */
+    /** Current moves by species/form key; empty when unavailable. */
     @SuppressWarnings("unchecked")
-    public static Map<Long, int[]> moves() {
+    public static Map<Long, String[]> moves() {
         Object value = load(Kind.MOVES);
-        return value == null ? Collections.emptyMap() : (Map<Long, int[]>) value;
+        return value == null ? Collections.emptyMap() : (Map<Long, String[]>) value;
     }
 
-    /** Current move ids for one species/form; an empty array when unavailable. */
-    public static int[] movesFor(int dex, int form) {
-        int[] moves = moves().get(key(dex, form));
-        return moves == null ? new int[0] : moves;
+    /** Current moves for one species/form; an empty array when unavailable. */
+    public static String[] movesFor(int dex, int form) {
+        String[] moves = moves().get(key(dex, form));
+        return moves == null ? new String[0] : moves;
     }
 
     /** Maximum CP by species/form key; empty when unavailable. */
@@ -189,11 +189,11 @@ public final class PogoApiStats {
 
     /** Cached-only current moves for UI display: never triggers a download. */
     @SuppressWarnings("unchecked")
-    public static int[] cachedMovesFor(int dex, int form) {
+    public static String[] cachedMovesFor(int dex, int form) {
         Object value = MEMORY.get(Kind.MOVES);
-        if (value == null) return new int[0];
-        int[] moves = ((Map<Long, int[]>) value).get(key(dex, form));
-        return moves == null ? new int[0] : moves;
+        if (value == null) return new String[0];
+        String[] moves = ((Map<Long, String[]>) value).get(key(dex, form));
+        return moves == null ? new String[0] : moves;
     }
 
     /** Cached-only maximum CP for UI display: never triggers a download. */
@@ -314,11 +314,21 @@ public final class PogoApiStats {
         return out;
     }
 
+    private static int formOf(JSONObject row, int fallback) {
+        int id = firstInt(row, -1, "form_id", "form");
+        if (id >= 0) return id;
+        Object value = row.opt("form");
+        if (value == null || value == JSONObject.NULL) return firstInt(row, fallback, "default_form");
+        // A name alone cannot establish an alternate form's game id.
+        return "Normal".equalsIgnoreCase(value.toString().trim()) ? 0 : -1;
+    }
+
     private static void addStats(Map<Long, Stats> out, JSONObject o, int keyDex, int keyForm) {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
         int attack = firstInt(o, 0, "base_attack", "attack");
         int defense = firstInt(o, 0, "base_defense", "defense");
         int stamina = firstInt(o, 0, "base_stamina", "stamina");
@@ -329,11 +339,10 @@ public final class PogoApiStats {
     /**
      * Reads PoGoAPI's {@code current_pokemon_moves.json}: entries keyed by {@code pokemon_id} and
      * {@code form} with {@code quick_moves}/{@code charge_moves} (also {@code fast_moves},
-     * {@code moves}) arrays of move ids or {@code {move_id}} objects. Name-only moves are ignored
-     * rather than guessed at.
+     * {@code moves}) arrays of names, move ids or {@code {move_id}} objects.
      */
-    static Map<Long, int[]> parseMoves(String json) {
-        Map<Long, int[]> out = new HashMap<>();
+    static Map<Long, String[]> parseMoves(String json) {
+        Map<Long, String[]> out = new HashMap<>();
         JSONArray array = rootArray(json, "pokemon_moves", "moves", "data", "pokemon");
         if (array != null) {
             int limit = Math.min(array.length(), MAX_ENTRIES);
@@ -356,13 +365,14 @@ public final class PogoApiStats {
         return out;
     }
 
-    private static void addMoves(Map<Long, int[]> out, JSONObject o, int keyDex, int keyForm) {
+    private static void addMoves(Map<Long, String[]> out, JSONObject o, int keyDex, int keyForm) {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
-        List<Integer> moves = new ArrayList<>();
-        String[] groups = {"quick_moves", "fast_moves", "charge_moves", "moves", "current_moves"};
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
+        List<String> moves = new ArrayList<>();
+        String[] groups = {"quick_moves", "fast_moves", "charge_moves", "charged_moves", "moves", "current_moves"};
         for (String group : groups) {
             JSONArray list = o.optJSONArray(group);
             if (list == null) continue;
@@ -379,18 +389,20 @@ public final class PogoApiStats {
                     try {
                         moveId = Integer.parseInt(((String) item).trim());
                     } catch (NumberFormatException ignored) {
-                        // A move name carries no id to store.
+                        String name = ((String)item).trim();
+                        if (!name.isEmpty() && name.length() <= 80 && !name.matches(".*[\\p{Cntrl}].*")
+                                && !moves.contains(name)) moves.add(name);
                     }
                 }
-                if (moveId > 0 && !moves.contains(moveId)) moves.add(moveId);
+                if (moveId > 0 && !moves.contains(String.valueOf(moveId))) moves.add(String.valueOf(moveId));
             }
         }
         if (moves.isEmpty()) {
             int single = firstInt(o, 0, "move_id");
-            if (single > 0) moves.add(single);
+            if (single > 0) moves.add(String.valueOf(single));
         }
         if (moves.isEmpty()) return;
-        int[] ids = new int[moves.size()];
+        String[] ids = new String[moves.size()];
         for (int i = 0; i < ids.length; i++) ids[i] = moves.get(i);
         out.put(key(dex, form), ids);
     }
@@ -433,7 +445,8 @@ public final class PogoApiStats {
         int dex = firstInt(o, 0, "pokemon_id", "pokeapi_id", "id", "dex");
         if (dex <= 0) dex = keyDex;
         if (dex <= 0 || dex > MAX_DEX) return;
-        int form = firstInt(o, keyForm, "form", "form_id", "default_form");
+        int form = formOf(o,keyForm);
+        if (form < 0) return;
         int cp = firstInt(o, 0, "max_cp", "maxCp", "maximum_cp", "cp");
         if (cp > 0) out.put(key(dex, form), cp);
     }

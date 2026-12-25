@@ -111,6 +111,18 @@ int run(){
   "F1|0|1|1|","F1|42|2|1|","F1|42|1|1|5","F1|42|1|2|12345678901","F1|42|1|2|1234567890123","F1|42|1|2|12345678901a",
   "F1|42|1|3|0","F1|42|1|3|101","F1|42|1|3|","F1|42|1|2","F2|42|1|1|","F1|42|1|2|123456789012|1","F1|-1|1|1|","F1|042|1|1|"})assert(!parse(s,strlen(s),c));
  assert(permission().valid&&permission().allowed);fresh=false;assert(!permission().valid);fresh=true;ready=false;assert(permission().valid&&!permission().allowed);ready=true;
+ // Prune: preserve both observed ID formats and the longest scan result through the reply.
+ const std::string prefix="F1|123456789012345678|1|5|";
+ for(const auto &id:{"E:"+std::string(43,'A')+"=","E:"+std::string(62,'B')+"+/","E:"+std::string(kMaxFriendString-2,'C')}){
+  const auto wire=prefix+id;
+  fixture(REMOVE_WAIT,wire.c_str());
+  auto p=permission();
+  assert(p.valid&&p.allowed&&p.command.op==REMOVE&&p.command.arg==id);
+  response_name="RemoveFriendOutProto";poll();
+  assert(!session.active&&has("\"result\":\"Success\"")&&has("\"code\":\""+id+"\""));clean();
+ }
+ const auto oversized=prefix+std::string(kMaxFriendString+1,'X');
+ assert(!parse(oversized.data(),oversized.size(),c));
  // Own code: a successful read reports the 12-digit code.
  fixture(MY_CODE_WAIT,"F1|42|1|1|");response_name="GetFriendCodeOutProto";poll();
  assert(!session.active&&finished_token==42&&has("\"code\":\"123456789012\"")&&has("\"result\":\"Success\"")&&has("\"phase\":\"done\""));clean();

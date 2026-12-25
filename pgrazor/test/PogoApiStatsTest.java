@@ -26,6 +26,10 @@ public final class PogoApiStatsTest {
     public static void main(String[] args) throws Exception {
         check(args.length == 3, "Pass the stats, moves and max-CP fixture paths.");
         String statsJson = read(args[0]);
+        String forms = "[{\"pokemon_id\":386,\"form\":\"Normal\",\"max_cp\":2000},{\"pokemon_id\":386,\"form\":\"Speed\",\"max_cp\":2300}]";
+        check(PogoApiStats.parseMaxCp(forms).get(PogoApiStats.key(386,0))==2000,"alternate form must not overwrite Normal");
+        String named = "[{\"pokemon_id\":1,\"form\":\"Normal\",\"fast_moves\":[\"Vine Whip\"],\"charged_moves\":[\"Power Whip\"]}]";
+        check(Arrays.equals(PogoApiStats.parseMoves(named).get(PogoApiStats.key(1,0)),new String[]{"Vine Whip","Power Whip"}),"named moves");
         String movesJson = read(args[1]);
         String maxCpJson = read(args[2]);
 
@@ -39,11 +43,11 @@ public final class PogoApiStatsTest {
         check(pikachuForm != null && pikachuForm.attack == 200, "alternate form stats are read");
         check(stats.containsKey(PogoApiStats.key(16, 0)), "string dex ids are read");
 
-        Map<Long, int[]> moves = PogoApiStats.parseMoves(movesJson);
-        check(moves.size() == 2, "moves fixture yields two valid entries");
-        check(Arrays.equals(moves.get(PogoApiStats.key(25, 0)), new int[] {221, 219, 340, 236}),
+        Map<Long, String[]> moves = PogoApiStats.parseMoves(movesJson);
+        check(moves.size() == 3, "numeric and named moves");
+        check(Arrays.equals(moves.get(PogoApiStats.key(25, 0)), new String[] {"221", "219", "340", "236"}),
             "quick and charge move ids are merged without duplicates");
-        check(Arrays.equals(moves.get(PogoApiStats.key(16, 0)), new int[] {219}),
+        check(Arrays.equals(moves.get(PogoApiStats.key(16, 0)), new String[] {"219"}),
             "a single quick move is read");
 
         Map<Long, Integer> maxCp = PogoApiStats.parseMaxCp(maxCpJson);
@@ -77,7 +81,7 @@ public final class PogoApiStatsTest {
                 "fresh stats disk entry is used");
             check(PogoApiStats.statsFor(25) != null && PogoApiStats.statsFor(25).stamina == 155,
                 "default-form stats lookup works");
-            check(Arrays.equals(PogoApiStats.movesFor(25, 0), new int[] {221, 219, 340, 236}),
+            check(Arrays.equals(PogoApiStats.movesFor(25, 0), new String[] {"221", "219", "340", "236"}),
                 "fresh moves disk entry is used");
             check(PogoApiStats.maxCpFor(25, 1) == 2600, "fresh max-CP disk entry is used");
             check(PogoApiStats.maxCpFor(999, 0) == 0, "an unknown species reports zero max CP");

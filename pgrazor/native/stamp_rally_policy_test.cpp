@@ -12,6 +12,30 @@ static bool parse(const char* s, Command& c) { return parse_command(s, std::strl
 static bool near(double a, double b) { return std::fabs(a - b) < 1e-6; }
 
 int main() {
+    Poll poll;
+    check(poll.ready(0) && poll.next == Probe::Screens, "first frame discovers screens");
+    poll.screens_ready(0, false);
+    check(poll.next == Probe::Encounter, "encounter on separate frame");
+    poll.encounter_ready(40);
+    check(poll.ready(1000) && poll.next == Probe::Action, "slow frame still reaches action");
+    poll.complete(1000, false);
+    check(!poll.ready(1099) && poll.ready(1100), "throttle next poll");
+    poll.screens_ready(1100, false);
+    poll.encounter_ready(1140);
+    poll.complete(1180, false);
+    poll.screens_ready(1280, false);
+    check(poll.next == Probe::Action, "reuse recent encounter probe");
+    poll.complete(1320, true);
+    poll.screens_ready(1520, true);
+    check(poll.next == Probe::Encounter, "claimed rewards always recheck");
+    check(spin_decision(true, 300, true, 0, 1) == SpinDecision::Success, "confirmed immediately");
+    check(spin_decision(true, 200, false, 0, 1) == SpinDecision::Wait, "wait for result");
+    check(spin_decision(true, 4000, false, 0, 1) == SpinDecision::Success, "counter unavailable");
+    check(spin_decision(false, 400, true, 100, 1) == SpinDecision::Wait, "cooldown still updating");
+    check(spin_decision(false, 2000, true, 1500, 1) == SpinDecision::Failed, "unrelated result");
+    check(spin_decision(false, 10000, false, 0, 1) == SpinDecision::Wait, "keep reply timeout");
+    check(spin_decision(false, 10001, false, 0, 1) == SpinDecision::Retry, "retry once");
+    check(spin_decision(false, 10001, false, 0, 2) == SpinDecision::Failed, "no third request");
     Command c;
     check(parse("S1|42|1|7|132635755|321610090|1|0|1", c), "valid");
     check(c.token == 42 && c.running && c.job == 7 && c.catch_reward && !c.spin, "fields");

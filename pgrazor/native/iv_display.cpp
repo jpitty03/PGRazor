@@ -54,7 +54,7 @@ using StringLen = int (*)(void *str);
 using StringChars = uint16_t *(*)(void *str);
 
 // Live map encounter record (auto_raid.cpp); weak so standalone IV harnesses still link.
-extern "C" void pgr_encounter_record(uint64_t encounter_id, void *pokemon, const char *kind, int placed, double lat, double lon) __attribute__((weak));
+#include "wild_sighting.h"
 extern "C" void pgr_encounter_record_map(void *target, void *pokemon) __attribute__((weak));
 
 // EncounterNameplate.SetPokemonUI(self, IMapPokemon, WeatherCondition enum, MethodInfo*).
@@ -1205,7 +1205,7 @@ void capture_catch(void *plate, void *map, uint64_t tid) {
     return;
   }
   if (wild_eid != 0) {
-    if (pgr_encounter_record) pgr_encounter_record(wild_eid, pokemon_root.target(), "wild", 1, wild_lat, wild_lon);
+    if (pgr_encounter_record) pgr_encounter_record(wild_eid, pokemon_root.target(), wh_root.target(), map, wild_lat, wild_lon, "manual");
   } else if (!exact_wild) {
     if (pgr_encounter_record_map) pgr_encounter_record_map(map, pokemon_root.target());
   }

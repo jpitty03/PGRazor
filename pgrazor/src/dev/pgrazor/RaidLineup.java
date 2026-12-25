@@ -4,6 +4,9 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -23,8 +26,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Current and upcoming raid bosses from ScrapedDuck (a public LeekDuck mirror on GitHub). Fetched when the
- * Auto-Raid boss picker opens; nothing about the user is sent. The last good copy is kept for offline use.
+ * Current and upcoming raid bosses from ScrapedDuck (a public LeekDuck mirror on GitHub).
+ * Fetched when the Auto-Raid boss picker opens; nothing about the user is sent. The last good copy is kept for offline use.
  */
 final class RaidLineup {
     private RaidLineup() {}
@@ -38,8 +41,11 @@ final class RaidLineup {
     /** One boss in one tier; {@code from} is 0 when it is in raids now, else when it starts. */
     static final class Boss {
         final int dex, tierMask; final String name; final long from;
-        Boss(int dex, int tierMask, String name, long from) {
+        final boolean shiny; final int[] cpNormal, cpBoosted;
+        Boss(int dex, int tierMask, String name, long from, boolean shiny, int[] cpNormal, int[] cpBoosted) {
             this.dex = dex; this.tierMask = tierMask; this.name = name; this.from = from;
+            this.shiny = shiny;
+            this.cpNormal = cpNormal; this.cpBoosted = cpBoosted;
         }
     }
 
@@ -55,7 +61,7 @@ final class RaidLineup {
             for (Boss b : bosses) {
                 if (mask != 0 && (b.tierMask & mask) == 0) continue;
                 Boss had = out.get(b.dex);
-                if (had == null || b.from < had.from) out.put(b.dex, b);
+                out.put(b.dex, had == null ? b : combine(had, b));
             }
             List<Boss> list = new ArrayList<>(out.values());
             list.sort((x, y) -> x.from != y.from ? Long.compare(x.from, y.from) : x.name.compareTo(y.name));
@@ -63,42 +69,105 @@ final class RaidLineup {
         }
     }
 
+    /** The earlier of two entries for one Dex id, with shiny/CP metadata from either. */
+    private static Boss combine(Boss a, Boss b) {
+        Boss first = b.from < a.from ? b : a, other = first == b ? a : b;
+        String name = first.name == null || first.name.isEmpty() ? other.name : first.name;
+        int tier = first.tierMask != 0 ? first.tierMask : other.tierMask;
+        return new Boss(first.dex, tier, name == null ? "" : name, first.from, a.shiny || b.shiny,
+            a.cpNormal != null ? a.cpNormal : b.cpNormal, a.cpBoosted != null ? a.cpBoosted : b.cpBoosted);
+    }
+
+    /** A compact suffix for the picker: shiny availability and the weather-boosted catch-CP range. */
+    static String detail(Boss boss) {
+        StringBuilder out = new StringBuilder();
+        if (boss.shiny) out.append("shiny");
+        if (boss.cpNormal != null) {
+            if (out.length() > 0) out.append(", ");
+            out.append("CP ").append(boss.cpNormal[0]).append("–").append(boss.cpNormal[1]);
+            if (boss.cpBoosted != null) out.append(" (").append(boss.cpBoosted[0]).append("–")
+                .append(boss.cpBoosted[1]).append(" boosted)");
+        }
+        return out.toString();
+    }
+
     /** Worker thread only: downloads the lineup, falling back to the cached copy. Null when neither works. */
     static Result load(File cacheDir, Function<String, Integer> dexByName) {
         long now = System.currentTimeMillis();
         File cache = new File(cacheDir, CACHE);
+        JSONObject saved = null;
+        try (InputStream in = new FileInputStream(cache)) { saved = new JSONObject(read(in, CACHE_LIMIT)); }
+        catch (Exception ignored) {}
         try {
-            String raids = get(RAIDS_URL), events = get(EVENTS_URL);
+            Fetched fetchedRaids = get(RAIDS_URL, saved == null ? "" : saved.optString("raidsEtag", ""));
+            Fetched fetchedEvents = get(EVENTS_URL, saved == null ? "" : saved.optString("eventsEtag", ""));
+            String raids = fetchedRaids.notModified ? saved.getString("raids") : fetchedRaids.body;
+            String events = fetchedEvents.notModified ? saved.getString("events") : fetchedEvents.body;
             List<Boss> parsed = parse(raids, events, now, TimeZone.getDefault(), dexByName);
-            try (FileOutputStream out = new FileOutputStream(cache)) {
-                out.write(new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
-                    .toString().getBytes("UTF-8"));
+            try {
+                JSONObject data = new JSONObject().put("fetched", now).put("raids", raids).put("events", events)
+                    .put("raidsEtag", fetchedRaids.etag).put("eventsEtag", fetchedEvents.etag);
+                writeCache(cache, data.toString().getBytes("UTF-8"));
             } catch (Exception ignored) {}
             return new Result(parsed, now, true);
         } catch (Exception offline) {
-            try (InputStream in = new FileInputStream(cache)) {
-                JSONObject saved = new JSONObject(read(in));
+            if (saved == null) return null;
+            try {
                 return new Result(parse(saved.getString("raids"), saved.getString("events"), now,
                     TimeZone.getDefault(), dexByName), saved.getLong("fetched"), false);
             } catch (Exception ignored) { return null; }
         }
     }
 
-    private static String get(String address) throws Exception {
+    // Two bounded responses plus JSON escaping and metadata.
+    static final int CACHE_LIMIT = 4 * LIMIT;
+    static void writeCache(File file, byte[] payload) throws java.io.IOException {
+        if (payload.length > CACHE_LIMIT) throw new java.io.IOException("lineup cache too large");
+        File temporary = File.createTempFile("lineup", ".part", file.getParentFile());
+        try {
+            try (FileOutputStream out = new FileOutputStream(temporary)) {
+                out.write(payload);
+                out.getFD().sync();
+            }
+            try {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            temporary.delete();
+        }
+    }
+
+    /** One conditional ScrapedDuck download; a 304 answer reuses the cached body instead of re-reading it. */
+    static final class Fetched {
+        final String body, etag; final boolean notModified;
+        Fetched(String body, String etag, boolean notModified) {
+            this.body = body; this.etag = etag == null ? "" : etag; this.notModified = notModified;
+        }
+    }
+
+    static Fetched get(String address, String etag) throws Exception {
         HttpURLConnection http = (HttpURLConnection) new URL(address).openConnection();
         try {
             http.setConnectTimeout(8000); http.setReadTimeout(8000);
             http.setRequestProperty("User-Agent", "PGRazor");
-            if (http.getResponseCode() != 200) throw new java.io.IOException("HTTP " + http.getResponseCode());
-            try (InputStream in = http.getInputStream()) { return read(in); }
+            if (etag != null && !etag.isEmpty()) http.setRequestProperty("If-None-Match", etag);
+            int code = http.getResponseCode();
+            String freshEtag = http.getHeaderField("ETag");
+            if (code == 304 && etag != null && !etag.isEmpty()) return new Fetched(null, etag, true);
+            if (code != 200) throw new java.io.IOException("HTTP " + code);
+            try (InputStream in = http.getInputStream()) {
+                return new Fetched(read(in, LIMIT), freshEtag == null ? "" : freshEtag, false);
+            }
         } finally { http.disconnect(); }
     }
 
-    private static String read(InputStream in) throws Exception {
+    static String read(InputStream in, int limit) throws Exception {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] buffer = new byte[8192]; int n;
         while ((n = in.read(buffer)) != -1) {
-            if (bytes.size() + n > LIMIT) throw new java.io.IOException("too large");
+            if (bytes.size() + n > limit) throw new java.io.IOException("too large");
             bytes.write(buffer, 0, n);
         }
         return bytes.toString("UTF-8");
@@ -118,7 +187,8 @@ final class RaidLineup {
             String name = r.optString("name", "");
             int tier = tier(r.optString("tier", ""), name);
             int dex = dex(name, r.optString("image", ""), dexByName);
-            if (tier != 0 && dex > 0) out.add(new Boss(dex, tier, name, 0));
+            if (tier != 0 && dex > 0) out.add(new Boss(dex, tier, name, 0, r.optBoolean("canBeShiny", false),
+                cp(r, "normal"), cp(r, "boosted")));
         }
         JSONArray events = new JSONArray(eventsJson);
         SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
@@ -144,10 +214,20 @@ final class RaidLineup {
                 int tier = tier(title, name);
                 int dex = dex(name, b.optString("image", ""), dexByName);
                 if (tier != 0 && dex > 0) out.add(new Boss(dex, tier, title.toLowerCase(Locale.US).contains("shadow")
-                    && !name.startsWith("Shadow ") ? "Shadow " + name : name, start <= now ? 0 : start));
+                    && !name.startsWith("Shadow ") ? "Shadow " + name : name, start <= now ? 0 : start,
+                    b.optBoolean("canBeShiny", false), cp(b, "normal"), cp(b, "boosted")));
             }
         }
         return out;
+    }
+
+    /** ScrapedDuck catch-CP range for one weather state, or null when the source does not list it. */
+    private static int[] cp(JSONObject boss, String state) {
+        JSONObject combat = boss.optJSONObject("combatPower");
+        JSONObject range = combat == null ? null : combat.optJSONObject(state);
+        if (range == null) return null;
+        int min = range.optInt("min", 0), max = range.optInt("max", 0);
+        return min > 0 && max >= min ? new int[] {min, max} : null;
     }
 
     /** Auto-Raid tier bit for a ScrapedDuck tier or event title plus the boss name; 0 when unknown. */

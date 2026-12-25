@@ -129,8 +129,23 @@ public final class VgpControllerTest {
         check(Control.vgpTargetX()==0.25f,"Out-of-range marker leaves prior coordinates intact");
 
         // The option mask is a saved preference, independent of the runtime flag.
-        Control.setVgpOptions(5);
-        check(Control.vgpOptions()==5,"Option mask stored");
+        Control.setVgpOptions(3);
+        check(Control.vgpOptions()==3,"Option mask stored");
+        // Mode cycle: Pokémon & PokéStops (3) -> Pokémon only (1) -> PokéStops only (2) -> 3,
+        // preserving notification (4) and Power Spot (8) bits.
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==1,"Cycle from 3 -> Pokémon only (1)");
+        check(Control.cycleVgpMode()==2 && Control.vgpOptionsSetting()==2,"Cycle from 1 -> PokéStops only (2)");
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==3,"Cycle from 2 -> Pokémon & PokéStops (3)");
+        Control.setVgpOptions(15); // bits 1+2+4+8 (notifications + Power Spots)
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==13,"Cycle from 15 keeps bits 4 and 8 (13)");
+        check(Control.cycleVgpMode()==2 && Control.vgpOptionsSetting()==14,"Cycle from 13 keeps bits 4 and 8 (14)");
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==15,"Cycle from 14 restores 15");
+        // Neither bit (0, or Power Spots only = 8) cycles cleanly into Pokémon & PokéStops while keeping bit 8.
+        Control.setVgpOptions(8);
+        check(Control.cycleVgpMode()==3 && Control.vgpOptionsSetting()==11,"Cycle from 8 -> 11 (keeps Power Spots)");
+        Control.setVgpOptions(-1);
+        check(Control.vgpOptionsSetting()==15,"Negative options mask clamped to 0..15");
+        check(Control.cycleVgpMode()==1 && Control.vgpOptionsSetting()==13,"Cycle from clamped 15 switches to 13");
 
         // Exercise the actual Java permission boundary, not a source slice evaluated as JS.
         Control.configureQuickSummary(true); Control.setQuickSummaryReady(true,"Ready");

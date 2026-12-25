@@ -41,6 +41,8 @@ public final class GameBridgeDispatch {
  public static void afterStart(Object x){log+="afterStart;";} public static void afterResume(Object x){log+="afterResume;";}
  public static void beforeStop(Object x){log+="beforeStop;";} public static void beforePause(Object x){log+="beforePause;";}
  public static void dismissDialog(Object x,String action){log+=action+";";}
+ public static boolean web=true;
+ public static boolean webAuthStartFlow(Object r,int id,String url,String scheme,android.app.Activity a){log+="web:"+id+":"+url+":"+scheme+";";return web&&r!=null;}
 }''',
     'kotlin/jvm/functions/Function1.java': 'package kotlin.jvm.functions; public interface Function1 { Object invoke(Object x); }',
     'com/google/android/gms/auth/api/signin/GoogleSignInClient.java': 'package com.google.android.gms.auth.api.signin; public class GoogleSignInClient {}',
@@ -49,6 +51,8 @@ public class SignInManager { public static class Companion {
  public final void signIn(android.app.Activity a,com.google.android.gms.auth.api.signin.GoogleSignInClient c,kotlin.jvm.functions.Function1 f){dev.pgrazor.GameBridgeDispatch.log+="originalSignIn;";}
  public final void silentSignIn(android.app.Activity a,com.google.android.gms.auth.api.signin.GoogleSignInClient c,kotlin.jvm.functions.Function1 f){dev.pgrazor.GameBridgeDispatch.log+="originalSilent;";}
 }}''',
+    'com/nianticlabs/webauthrunner/WebAuthRunner.java': '''package com.nianticlabs.webauthrunner;
+public class WebAuthRunner {public void startFlow(int id,String url,String scheme,android.app.Activity a){dev.pgrazor.GameBridgeDispatch.log+="originalFlow:"+id+";";}}''',
     'com/unity3d/player/UnityPermissions.java': '''package com.unity3d.player;
 public class UnityPermissions { public static boolean hasUserAuthorizedPermission(android.content.Context c,String p){dev.pgrazor.GameBridgeDispatch.log+="permission-original;";return false;} }''',
     'com/unity3d/plugin/UnityAndroidPermissions.java': '''package com.unity3d.plugin;
@@ -98,6 +102,11 @@ public class BridgeFixture {
   check(GameBridgeDispatch.log.equals("silent;silent;originalSilent;"));
   GameBridgeDispatch.browser=false;new com.nianticlabs.platform.authgooglesignin.SignInManager.Companion().silentSignIn(null,null,g);
   check(GameBridgeDispatch.log.equals("silent;silent;originalSilent;originalSilent;"));GameBridgeDispatch.browser=true;GameBridgeDispatch.saved=true;
+  GameBridgeDispatch.log="";
+  new com.nianticlabs.webauthrunner.WebAuthRunner().startFlow(7,"u","s",null);
+  check(GameBridgeDispatch.log.equals("web:7:u:s;"));
+  GameBridgeDispatch.web=false;new com.nianticlabs.webauthrunner.WebAuthRunner().startFlow(8,"u","s",null);
+  check(GameBridgeDispatch.log.equals("web:7:u:s;web:8:u:s;originalFlow:8;"));GameBridgeDispatch.web=true;
   GameBridgeDispatch.log="";
   check(com.unity3d.player.UnityPermissions.hasUserAuthorizedPermission(null,"location"));
   check(!com.unity3d.player.UnityPermissions.hasUserAuthorizedPermission(null,"camera"));

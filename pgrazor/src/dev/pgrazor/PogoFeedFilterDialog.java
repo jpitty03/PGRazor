@@ -90,7 +90,7 @@ public final class PogoFeedFilterDialog {
             scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
             populate();
 
-            dialog = new AlertDialog.Builder(ui)
+            dialog = Theme.builder(ui)
                 .setTitle(myShinies ? "My Shinies filters" : "Filters")
                 .setView(scroll)
                 .setPositiveButton("Apply", null)   // overridden so invalid input does not dismiss
@@ -364,7 +364,7 @@ public final class PogoFeedFilterDialog {
             sv.addView(listCol);
             body.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
-            AlertDialog manager = new AlertDialog.Builder(ui)
+            AlertDialog manager = Theme.builder(ui)
                 .setTitle("Filter presets")
                 .setView(body)
                 .setNegativeButton("Close", null)
@@ -409,7 +409,7 @@ public final class PogoFeedFilterDialog {
                     rename.setOnClickListener(v -> {
                         final EditText field = new EditText(ui);
                         field.setSingleLine(true); field.setText(n); field.setSelection(n.length());
-                        AlertDialog ask = new AlertDialog.Builder(ui)
+                        AlertDialog ask = Theme.builder(ui)
                             .setTitle("Rename preset")
                             .setView(field)
                             .setPositiveButton("Rename", null)
