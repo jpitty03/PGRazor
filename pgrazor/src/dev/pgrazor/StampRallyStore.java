@@ -68,7 +68,7 @@ public final class StampRallyStore {
     /** Also spin the PokéStop at each point, waiting out the cooldown first. */
     public boolean spinStops() { synchronized (LOCK) { return spinStops; } }
     public void setSpinStops(boolean value) throws IOException { synchronized (LOCK) { spinStops = value; save(); } }
-    /** Only go to each point: no stamps, spins or reward catches, and no change to the tour's progress. */
+    /** Visit every point with its own count, independent of stamps, spins and rewards. */
     public boolean visitOnly() { synchronized (LOCK) { return visitOnly; } }
     public void setVisitOnly(boolean value) throws IOException { synchronized (LOCK) { visitOnly = value; save(); } }
 
@@ -82,7 +82,16 @@ public final class StampRallyStore {
         }
     }
     public void rename(String id, String name) throws IOException { synchronized (LOCK) { StampRallyData r = need(id); r.rename(name); save(); } }
-    public void reset(String id) throws IOException { synchronized (LOCK) { need(id).reset(); save(); } }
+    public void reset(String id, boolean visitOnly) throws IOException {
+        synchronized (LOCK) {
+            StampRallyData r = need(id);
+            if (visitOnly) r.setVisitOnlyCount(0);
+            else r.reset();
+            save();
+        }
+    }
+    /** Flush once on stop or finish, without rewriting every GPX on each arrival. */
+    void saveVisits() throws IOException { synchronized (LOCK) { save(); } }
     public void delete(String id) throws IOException { synchronized (LOCK) { rallies.remove(need(id)); save(); } }
     public void setState(String id, int point, char state) throws IOException {
         synchronized (LOCK) { StampRallyData r = find(id); if (r == null) return; r.setState(point, state, System.currentTimeMillis()); save(); }
@@ -117,7 +126,9 @@ public final class StampRallyStore {
                     JSONArray flat = o.getJSONArray("points");
                     double[][] points = new double[flat.length() / 2][];
                     for (int j = 0; j < points.length; j++) points[j] = new double[]{flat.getDouble(2 * j), flat.getDouble(2 * j + 1)};
-                    rallies.add(new StampRallyData(o.getString("id"), o.getString("name"), points, o.optString("states", ""), o.optLong("completedAt", 0)));
+                    StampRallyData r = new StampRallyData(o.getString("id"), o.getString("name"), points, o.optString("states", ""), o.optLong("completedAt", 0));
+                    r.setVisitOnlyCount(o.optInt("visitOnlyCount", 0));
+                    rallies.add(r);
                 } catch (JSONException | IllegalArgumentException skipped) {
                     Control.event("stamp-rally", "Skipped an unreadable tour: " + skipped.getMessage());
                 }
@@ -147,6 +158,7 @@ public final class StampRallyStore {
                 o.put("points", flat);
                 o.put("states", r.statesText());
                 o.put("completedAt", r.completedAt());
+                o.put("visitOnlyCount", r.visitOnlyCount());
                 list.put(o);
             }
             root.put("rallies", list);

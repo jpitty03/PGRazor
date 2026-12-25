@@ -38,11 +38,15 @@ public final class MapSearchDialog {
     private MapSearchDialog() {}
 
     /** Reports a chosen result's coordinates; the caller decides how to use them. */
-    public interface Selection { void select(double latitude, double longitude); }
+    public interface Selection { void select(double latitude, double longitude); default void select(double lat,double lon,String name){select(lat,lon);} }
 
     private static final int QUERY_LIMIT = 200;
 
     public static AlertDialog show(Activity activity, double biasLat, double biasLon, Selection callback) {
+        return open(activity,biasLat,biasLon,callback,null).dialog;
+    }
+
+    static Controller open(Activity activity, double biasLat, double biasLon, Selection callback, SearchDraft draft) {
         if (callback == null) throw new IllegalArgumentException("callback required");
         // The bias only ranks results, so an out-of-range value falls back to the prime meridian
         // rather than refusing to open the search dialog.
@@ -64,6 +68,7 @@ public final class MapSearchDialog {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(QUERY_LIMIT) });
+        if(draft!=null)draft.restore(input);
 
         Button searchButton = button(ui, "Search");
         LinearLayout inputRow = new LinearLayout(ui);
@@ -95,7 +100,7 @@ public final class MapSearchDialog {
             return false;
         });
 
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Find a place").setView(layout)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Find a place").setView(layout)
             .setNegativeButton("Close", null).create();
         controller.dialog = dialog;
         DialogLifecycle.bind(activity, dialog, controller::close);
@@ -110,11 +115,11 @@ public final class MapSearchDialog {
             input.requestFocus();
         });
         dialog.show();
-        return dialog;
+        return controller;
     }
 
     /** Owns the per-dialog client, executor and result rendering; nothing here touches teleport/walk/control. */
-    private static final class Controller {
+    static final class Controller {
         final Activity activity;
         final Context ui;
         final double biasLat, biasLon;
@@ -214,7 +219,7 @@ public final class MapSearchDialog {
             final double lat = place.latitude, lon = place.longitude;
             row.setContentDescription("Show " + (place.name == null ? "place" : place.name) + " on the map");
             // Selecting only reports coordinates; the world-map integration decides to centre the map.
-            row.setOnClickListener(w -> { if(closed)return; callback.select(lat, lon); if (dialog != null) dialog.dismiss(); });
+            row.setOnClickListener(w -> { if(closed)return; callback.select(lat, lon, place.name); if (dialog != null) dialog.dismiss(); });
             return row;
         }
 

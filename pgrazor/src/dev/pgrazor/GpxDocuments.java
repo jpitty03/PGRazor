@@ -30,6 +30,11 @@ public final class GpxDocuments extends Fragment {
     private static final int REQUEST = 0x6778; // android.app.Fragment allows only the lower 16 bits
     private Intent intent;
     private Callback callback;
+    /** The file result has its own route-builder reopen path. */
+    static boolean picking(Activity activity) {
+        android.app.Fragment owner=activity.getFragmentManager().findFragmentByTag(TAG);
+        return owner instanceof GpxDocuments && ((GpxDocuments)owner).callback!=null;
+    }
 
     /** Opens the system picker to choose a readable document (import). */
     public static void open(Activity activity, Callback callback) {

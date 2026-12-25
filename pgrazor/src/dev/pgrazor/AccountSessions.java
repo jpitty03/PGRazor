@@ -43,11 +43,14 @@ final class AccountSessions {
                 java.nio.file.Files.deleteIfExists(appliedFile(context).toPath());
                 try{if(vault.read(target)==null)target="";}catch(IOException unreadable){target="";}
             }
-            if(action==1){transaction.switchPending();markApplied(context,target);}else if(action==2)transaction.cancel();else {
+            // An imported PTC account may be left before it was ever verified (see PtcImport).
+            boolean importing=false;
+            try{importing=PtcLogins.holds(vault.read(AccountSessionVault.PTC_ID),new AccountProfileStore(context.getFilesDir()).selected().id);}catch(Exception unreadable){}
+            if(action==1){transaction.switchPending(importing);markApplied(context,target);}else if(action==2)transaction.cancel();else {
                 try{
                     // A leftover journal is a crash mid-swap to replay. Without one on PGRazor Root,
                     // switchPending() applies a pending switch (and is a no-op when none is queued).
-                    if(journal)transaction.recover();else transaction.switchPending();
+                    if(journal)transaction.recover();else transaction.switchPending(importing);
                     markApplied(context,target);
                 }
                 catch(IOException damagedJournal){
@@ -109,6 +112,9 @@ final class AccountSessions {
         googleVault(vault->{vault.save(AccountSessionTransaction.GOOGLE,buffer.toByteArray());return null;});
     }
     static void clearGoogle(){try{googleVault(vault->{vault.delete(AccountSessionTransaction.GOOGLE);return null;});}catch(Exception ignored){}}
+    /** The imported PTC logins blob (see PtcLogins), or null. Encrypted in the session vault; never logged. */
+    static byte[] readPtc() throws IOException {return googleVault(vault->vault.read(AccountSessionVault.PTC_ID));}
+    static void savePtc(byte[] plain) throws IOException {googleVault(vault->{vault.save(AccountSessionVault.PTC_ID,plain);return null;});}
     private interface VaultStep{byte[] run(AccountSessionVault vault) throws IOException;}
     private static byte[] googleVault(VaultStep step) throws IOException {
         Context context=Control.application();
