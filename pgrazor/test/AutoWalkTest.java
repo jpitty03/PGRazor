@@ -71,7 +71,10 @@ public class AutoWalkTest {
         // Zero is the only sub-0.5 value allowed.
         rejects(() -> at(0, 0).speed(0.3), "Rejects speed between 0 and 0.5");
         rejects(() -> at(0, 0).speed(-1), "Rejects negative speed");
-        rejects(() -> at(0, 0).speed(31), "Rejects speed above 30");
+        e.speed(100);
+        check(Math.abs(e.metersPerSecond() - 100 / 3.6) < 1e-9, "100 km/h reaches the motion engine");
+        rejects(() -> e.speed(100.01), "Rejects speed above 100");
+        check(e.speedKmh == 100, "Invalid entry leaves the current speed intact");
         rejects(() -> at(0, 0).speed(Double.NaN), "Rejects NaN speed");
     }
 
@@ -167,6 +170,74 @@ public class AutoWalkTest {
         check(AutoWalkPlanner.filter(null).length == 0, "Null POI input filters to nothing");
     }
 
+    static double closed(double[][] r) {
+        double total = 0;
+        for (int i = 0; i < r.length; i++) total += meters(r[i][0], r[i][1], r[(i + 1) % r.length][0], r[(i + 1) % r.length][1]);
+        return total;
+    }
+
+    static void testCircuit() {
+        final double M = 1 / 111195.0;
+        // Two rows of five stops visited in a zigzag that ends far from the start, plus one repeat.
+        double[][] lap = new double[11][];
+        for (int i = 0; i < 5; i++) { lap[i] = new double[]{0, i * 100 * M}; lap[5 + i] = new double[]{100 * M, i * 100 * M}; }
+        lap[10] = new double[]{0, 0};
+        double[][] circuit = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        check(circuit.length == 10, "Circuit drops the repeated stop");
+        for (int i = 0; i < 10; i++) {
+            int found = 0;
+            for (double[] p : circuit) if (meters(p[0], p[1], lap[i][0], lap[i][1]) < 0.5) found++;
+            check(found == 1, "Circuit holds every stop once");
+        }
+        near(closed(circuit), 1000, 1, "Circuit is the 1 km ring, with no return leg across it");
+        check(closed(circuit) < closed(java.util.Arrays.copyOf(lap, 10)) - 100, "Circuit is shorter than replaying the lap and walking back");
+        check(meters(circuit[9][0], circuit[9][1], lap[9][0], lap[9][1]) < 0.5, "Circuit ends on the stop the walker stands on");
+        check(meters(circuit[0][0], circuit[0][1], lap[9][0], lap[9][1]) < 101, "Circuit begins with a neighbouring stop");
+        double[][] same = AutoWalkPlanner.circuit(lap, lap[9][0], lap[9][1]);
+        for (int i = 0; i < 10; i++) check(same[i][0] == circuit[i][0] && same[i][1] == circuit[i][1], "Circuit is deterministic");
+        check(AutoWalkPlanner.circuit(null, 0, 0).length == 0, "Circuit of nothing is empty");
+        check(AutoWalkPlanner.circuit(new double[][]{{0, 0}}, 0, 0).length == 1, "Circuit of one stop is that stop");
+        double[][] pair = AutoWalkPlanner.circuit(new double[][]{{0, 0}, {0, 50 * M}}, 0, 50 * M);
+        check(pair.length == 2 && pair[0][1] == 0, "Two stops: begins with the other stop");
+    }
+
+    static void testLuredFirstAndNextStop() {
+        final double DEG = 1 / 111195.0; // about one metre of longitude at the equator
+        double[][] pts = {{0, 100 * DEG}, {0, 200 * DEG}, {0, 300 * DEG}, {0, 450 * DEG}};
+        boolean[] none = new boolean[4];
+        boolean[] lured = {false, false, true, false};
+        // Fixed plan: the lured stop comes first, then the rest nearest-first from there.
+        AutoWalkPlanner.Plan plan = AutoWalkPlanner.plan(0, 0, pts, lured, 4);
+        check(plan.selected() == 4, "Lured-first plan keeps every stop");
+        near(plan.route[0][1], 300 * DEG, 1e-12, "Lured stop is first");
+        near(plan.route[1][1], 200 * DEG, 1e-12, "Then nearest to the lured stop");
+        near(plan.route[2][1], 100 * DEG, 1e-12, "Then nearest to that one");
+        near(plan.route[3][1], 450 * DEG, 1e-12, "Farthest last");
+        AutoWalkPlanner.Plan plain = AutoWalkPlanner.plan(0, 0, pts, null, 4);
+        for (int i = 0; i < 4; i++) near(plain.route[i][1], pts[i][1], 1e-12, "No flags gives the plain nearest-first route");
+        check(AutoWalkPlanner.plan(0, 0, pts, lured, 1).route[0][1] == pts[2][1], "A one-stop lured-first plan picks the lured stop");
+
+        // Next stop: nearest, skipping spun and visited stops.
+        check(AutoWalkPlanner.next(0, 0, pts, none, none, null, true, false) == 0, "Nearest stop when nothing is spun");
+        boolean[] spun = {true, true, false, false};
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, null, true, false) == 2, "Spun stops are skipped");
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, null, false, false) == 0, "Spun stops count when skipping is off");
+        double[][] visited = {{0, 300 * DEG + 2 * DEG, 0}};
+        check(AutoWalkPlanner.next(0, 0, pts, spun, none, visited, true, false) == 3, "A stop visited lately is not chosen again");
+        check(AutoWalkPlanner.next(0, 0, pts, new boolean[]{true, true, true, true}, none, null, true, false) == -1, "Nothing left when every stop is spun");
+        check(AutoWalkPlanner.next(0, 0, pts, none, none, new double[][]{pts[0], pts[1], pts[2], pts[3]}, true, false) == -1, "Nothing left when every stop was visited");
+        // Lured first: a farther lured stop beats a nearer plain one, unless it is spun.
+        boolean[] farLured = {false, false, false, true};
+        check(AutoWalkPlanner.next(0, 0, pts, none, farLured, null, true, true) == 3, "Lured stop first");
+        check(AutoWalkPlanner.next(0, 0, pts, none, farLured, null, true, false) == 0, "Lure ignored when the option is off");
+        check(AutoWalkPlanner.next(0, 0, pts, new boolean[]{false, false, false, true}, farLured, null, true, true) == 0, "A spun lured stop is skipped");
+        check(AutoWalkPlanner.next(0, 0, pts, none, new boolean[]{false, true, false, true}, null, true, true) == 1, "Nearest of two lured stops");
+        // Bad input never throws and never selects an invalid point.
+        check(AutoWalkPlanner.next(0, 0, null, null, null, null, true, true) == -1, "No stops");
+        check(AutoWalkPlanner.next(Double.NaN, 0, pts, none, none, null, true, false) == -1, "Invalid position");
+        check(AutoWalkPlanner.next(0, 0, new double[][]{null, {Double.NaN, 0}, {0, 5 * DEG}}, null, null, null, true, true) == 2, "Invalid points and missing flags are tolerated");
+    }
+
     public static void main(String[] args) {
         MotionEngine tiny=at(0,0);tiny.speed(30);tiny.walkRoute(new double[][]{{0,0},{0,0.000001*DEG}},true);
         tiny.step(.25);check(tiny.walking&&Double.isFinite(tiny.longitude),"Tiny nonzero loop returns within bounded frame work");
@@ -184,7 +255,9 @@ public class AutoWalkTest {
         check(full.routeProgress().total == nearby.length, "Engine accepts the full nearby route");
         testPlannerNearestNeighbourDeterminism();
         testPlannerFilterAndDedupe();
+        testLuredFirstAndNextStop();
+        testCircuit();
         System.out.println("PASS: autowalk loop end and frame budget, zero-speed resume, bounded coincident/duplicate loops, "
-            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe");
+            + "loop cancellation clears looping, planner count/validation, deterministic nearest-neighbour and filter/dedupe, lured-first plan and next-stop choice, loop circuit");
     }
 }

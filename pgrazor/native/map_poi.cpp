@@ -22,7 +22,7 @@
 // managed exceptions surface through runtime_invoke's exc out-param, never a C++ throw. No mutex is held
 // across a managed call.
 
-static_assert(sizeof(PgrMapPoiConfig) == 432, "config 432");
+static_assert(sizeof(PgrMapPoiConfig) == 464, "config 464");
 static_assert(offsetof(PgrMapPoiConfig, f_incDone) == 392, "config incident end");     // 8 + 48*8
 static_assert(sizeof(PgrMapPoiRequest) == 32, "request 32");
 static_assert(sizeof(PgrMapPoiPoint) == 576, "point 576");
@@ -48,7 +48,7 @@ namespace {
 
 constexpr uint64_t kMaxLeaseMs = PGR_MP_MAX_LEASE_MS;
 constexpr int kMandatoryPtrCount = 31;        // slots 0..30, all non-null
-constexpr int kTotalPtrCount = 53;            // slots 0..52
+constexpr int kTotalPtrCount = 57;            // slots 0..56
 constexpr double kMaxSafeInteger = 9007199254740991.0;  // 2^53 - 1 (JS Number.MAX_SAFE_INTEGER)
 
 using New        = uintptr_t (*)(void *, int);
@@ -78,6 +78,8 @@ bool g_has_level = false;
 bool g_has_boss = false;
 bool g_has_incident = false;
 bool g_has_character = false;
+bool g_has_lure = false;
+bool g_has_cooling = false;
 
 // Permanent Unity owner, latched once from a genuine on-thread call.
 std::atomic<uint64_t> g_owner_tid{0};
@@ -259,6 +261,42 @@ void read_optional_incident_data(const Root &fort, PgrMapPoiPoint *pt, uint64_t 
   }
   void *single = nullptr;
   if (field_ptr(fort, g_cfg.f_display, &single) && single) read_display(single, wall, pt);
+}
+// Optional stop lure: the first lure module item (ITEM_TROY_DISK 501 and its variants, 501..599) among the
+// fort's active modifiers sets FLAG_LURE with the item in `level`. Pure field reads (no managed call);
+// anything unexpected only omits the lure.
+void read_optional_lure(const Root &fort, PgrMapPoiPoint *pt) {
+  if (!g_has_lure) return;
+  void *list = nullptr;
+  if (!field_ptr(fort, g_cfg.f_modifiers, &list) || !list) return;
+  void *array = nullptr; int32_t count = 0;
+  reinterpret_cast<FieldGet>(g_cfg.field_get_value)(list, g_cfg.f_modArray, &array);
+  reinterpret_cast<FieldGet>(g_cfg.field_get_value)(list, g_cfg.f_modCount, &count);
+  if (!array || count <= 0) return;
+  const uintptr_t length = reinterpret_cast<ArrayLen>(g_cfg.array_length)(array);
+  if (static_cast<uintptr_t>(count) > length) count = static_cast<int32_t>(length);
+  if (count > 16) count = 16;
+  const int32_t *items = reinterpret_cast<const int32_t *>(static_cast<const char *>(array) + 0x20);  // Il2CppArray vector
+  for (int32_t i = 0; i < count; ++i) {
+    if (items[i] >= 501 && items[i] <= 599) { pt->flags |= PGR_MP_FLAG_LURE; pt->level = items[i]; return; }
+  }
+}
+// Optional spin cooldown: the place's own IsCoolingDown() (the purple disc), resolved virtually so one
+// method serves stops and gyms. A throw / null / non-bool result only omits the flag.
+int read_optional_cooling(const Root &obj, PgrMapPoiPoint *pt, uint64_t deadline) {
+  if (!g_has_cooling) return PGR_MP_OK;
+  int err = PGR_MP_OK;
+  if (!within_window(deadline, &err)) return err;
+  void *self = obj.get();
+  if (!self) return PGR_MP_ERR_GCHANDLE;
+  void *vm = reinterpret_cast<VirtMethod>(g_cfg.object_get_virtual_method)(self, g_cfg.m_cooling);
+  if (!vm) return PGR_MP_OK;
+  Root box;
+  if (call(vm, &obj, nullptr, box, /*allowNull=*/true) == CALL_OK && is_exact(box.get(), g_cfg.class_bool)) {
+    uint8_t v = 0;
+    if (unbox_copy(box, &v, 1) && v != 0) pt->flags |= PGR_MP_FLAG_COOLING;
+  }
+  return PGR_MP_OK;
 }
 // The stop's own IsIncidentActive() then drops an incident the player already beat (the fort data
 // keeps it until the server refreshes; the stop marks it complete locally, as the game map shows).
@@ -488,9 +526,12 @@ int scan_class(void *klass, uint32_t kind, const PgrMapPoiRequest *request, uint
       err = read_optional_gym(obj, fort, pt, request->wall_ms, deadline);
       if (err != PGR_MP_OK) return err;
     } else {
+      read_optional_lure(fort, pt);
       err = read_optional_incident(obj, fort, pt, request->wall_ms, deadline);
       if (err != PGR_MP_OK) return err;
     }
+    err = read_optional_cooling(obj, pt, deadline);
+    if (err != PGR_MP_OK) return err;
 
     ++(*count);
   }
@@ -535,7 +576,7 @@ bool group_ok(void *const *ptrs, const int *slots, int n, bool *enabled) {
 }
 
 bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots, bool *level, bool *boss,
-                     bool *incident, bool *character) {
+                     bool *incident, bool *character, bool *lure) {
   if (c == nullptr) { *rc = PGR_MP_ERR_NULL_ARG; return false; }
   if (c->version != PGR_MP_CONFIG_VERSION) { *rc = PGR_MP_ERR_BAD_VERSION; return false; }
   if (c->size != sizeof(PgrMapPoiConfig)) { *rc = PGR_MP_ERR_BAD_SIZE; return false; }
@@ -551,9 +592,11 @@ bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots,
   const int boss_slots[] = {37, 38, 39};
   const int incident_slots[] = {40, 41, 42, 43, 44, 45, 46, 47, 48, 49};
   const int character_slots[] = {50, 51, 52};
+  const int lure_slots[] = {53, 54, 55};
   if (!group_ok(ptrs, team_slots, 2, team) || !group_ok(ptrs, slot_slots, 3, slots) ||
       !group_ok(ptrs, boss_slots, 3, boss) || !group_ok(ptrs, incident_slots, 10, incident) ||
-      !group_ok(ptrs, character_slots, 3, character) || (*character && !*incident)) {
+      !group_ok(ptrs, character_slots, 3, character) || !group_ok(ptrs, lure_slots, 3, lure) ||
+      (*character && !*incident)) {
     *rc = PGR_MP_ERR_BAD_CONFIG;
     return false;
   }
@@ -564,8 +607,8 @@ bool validate_config(const PgrMapPoiConfig *c, int *rc, bool *team, bool *slots,
 
 int api_install(const PgrMapPoiConfig *config) {
   int rc = PGR_MP_OK;
-  bool team = false, slots = false, level = false, boss = false, incident = false, character = false;
-  if (!validate_config(config, &rc, &team, &slots, &level, &boss, &incident, &character)) return rc;
+  bool team = false, slots = false, level = false, boss = false, incident = false, character = false, lure = false;
+  if (!validate_config(config, &rc, &team, &slots, &level, &boss, &incident, &character, &lure)) return rc;
   uint64_t probe = 0;
   if (!read_boottime_ms(&probe)) return PGR_MP_ERR_CLOCK;
 
@@ -583,6 +626,8 @@ int api_install(const PgrMapPoiConfig *config) {
     g_has_boss = boss;
     g_has_incident = incident;
     g_has_character = character;
+    g_has_lure = lure;
+    g_has_cooling = config->m_cooling != nullptr;  // independent optional
     g_busy = false;
   }
   g_installed.store(true, std::memory_order_release);

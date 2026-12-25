@@ -1,4 +1,5 @@
 #include "shundo.h"
+#include "shundo_map_policy.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
@@ -7,7 +8,7 @@
 #include "runtime_transport.h"
 #include "vgp_results.h"
 // Live map encounter record (auto_raid.cpp); weak so harnesses without it still link.
-extern "C" void pgr_encounter_record(uint64_t encounter_id,void *pokemon,const char *kind,int placed,double lat,double lon) __attribute__((weak));
+#include "wild_sighting.h"
 #include <cstdio>
 #include <cmath>
 #include <atomic>
@@ -296,7 +297,7 @@ void read_encounter(){
  try{
   const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
   const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
-  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),wild.get(),st.target.get(),lat,lon,"sniper");
  }catch(const Failure&){}
  Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
  const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
@@ -481,7 +482,7 @@ bool probe_read(void *response,uint64_t now){
  try{
   const uint64_t eid=field<uint64_t>(wild.get(),"EncounterId","System.UInt64");
   const double lat=field<double>(wild.get(),"Latitude","System.Double"),lon=field<double>(wild.get(),"Longitude","System.Double");
-  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),"wild",1,lat,lon);
+  if(pgr_encounter_record&&eid)pgr_encounter_record(eid,pokemon.get(),wild.get(),nullptr,lat,lon,"direct");
  }catch(const Failure&){}
  Root display(call(pokemon.get(),"get_PokemonDisplay"));require(bool(display),"Pokemon display");
  const bool shiny=field<uint8_t>(display.get(),"Shiny","System.Boolean")!=0;
@@ -535,9 +536,9 @@ void step(const Config &c,uint64_t now){
  if(st.step==FIND&&probe_step(now))return;
  if(st.step==FIND){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
-  if(now-st.started>kFindMs){finish("missing","Not on the map here; it may have despawned",facts);return;}
+  if(now-st.started>kFindMs){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
   if(st.fresh_at&&now-st.fresh_at>=kAfterOthersMs){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
-  if(!c.map||now<st.next)return;
+  if(now<st.next||!shundo_map_ready(c.active,c.map))return;
   {const uint64_t elapsed=now-st.started;st.next=now+(elapsed>=kFindSlowFromMs&&elapsed<kFindSlowToMs?kFindSlowMs:kFindFastMs);}
   // After a jump the server leaves wild Pokemon out of map objects for about 30 s however often the game
   // asks (measured: found at 31-33 s with refreshes every 3 s or every 10 s). So one refresh 2 s after the

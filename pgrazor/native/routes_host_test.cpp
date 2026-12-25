@@ -11,6 +11,7 @@
 //   * Feature 52 (runtime_transport) direct event/snapshot/action emission (opcodes 7, 8, 9, 19)
 //   * Feature 48 (unity_scheduler) on_unity_pulse subscriber callback + stop(tid) root drain
 #include "routes_host.h"
+#include "game_bindings.h"
 #include "pgrazor_native_api.h"
 #include "routes_metadata.h"
 #include "runtime_transport.h"
@@ -35,25 +36,25 @@ namespace {
 
 using namespace pgr_routes_schema;
 
-// --- RVA & prologue constants (must match routes.js / routes_host.cpp) -------------
-constexpr uint64_t kRvaDismissGui       = 0x957a1c8ULL;
-constexpr uint64_t kRvaConfirmComplete  = 174674884ULL;
-constexpr uint64_t kRvaRequestNearby    = 174925052ULL;
-constexpr uint64_t kRvaInRangeOfEnd     = 174614264ULL;
-constexpr uint64_t kRvaRewardInit       = 175162920ULL;
-constexpr uint64_t kRvaRatingInit       = 175176628ULL;
-constexpr uint64_t kRvaCompletionResp   = 174689928ULL;
-constexpr uint64_t kRvaTrackingStatus   = 174796788ULL;
-constexpr uint64_t kRvaTrackingWaypoint = 174801000ULL;
+// Build the synthetic game from the same versioned bindings as the native host.
+constexpr uint64_t kRvaDismissGui       = PGR_GAME_ROUTES_METADATA_CPP_GUICONTROLLER_DISMISS_RVA;
+constexpr uint64_t kRvaConfirmComplete  = PGR_GAME_ROUTES_METADATA_CPP_ROUTECONSUMPTIONSERVICE_BIYU_RVA;
+constexpr uint64_t kRvaRequestNearby    = PGR_GAME_ROUTES_HOST_CPP_KRVAREQUESTNEARBY_RVA;
+constexpr uint64_t kRvaInRangeOfEnd     = PGR_GAME_ROUTES_HOST_CPP_KRVAINRANGEOFEND_RVA;
+constexpr uint64_t kRvaRewardInit       = PGR_GAME_ROUTES_HOST_CPP_KRVAREWARDINIT_RVA;
+constexpr uint64_t kRvaRatingInit       = PGR_GAME_ROUTES_HOST_CPP_KRVARATINGINIT_RVA;
+constexpr uint64_t kRvaCompletionResp   = PGR_GAME_ROUTES_HOST_CPP_KRVACOMPLETIONRESP_RVA;
+constexpr uint64_t kRvaTrackingStatus   = PGR_GAME_ROUTES_HOST_CPP_KRVATRACKINGSTATUS_RVA;
+constexpr uint64_t kRvaTrackingWaypoint = PGR_GAME_ROUTES_HOST_CPP_KRVATRACKINGWAYPOINT_RVA;
 
-constexpr unsigned char kPrefixConfirmComplete[] = {0xfe,0x5f,0xbd,0xa9,0xf6,0x57,0x1,0xa9,0xf4,0x4f,0x2,0xa9,0x94,0x5c,0x2,0xb0,0xf3,0x3,0x0,0xaa,0x88,0x92,0x66,0x39};
-constexpr unsigned char kPrefixRequestNearby[] = {0xfe,0x67,0xbc,0xa9,0xf8,0x5f,0x1,0xa9,0xf6,0x57,0x2,0xa9,0xf4,0x4f,0x3,0xa9,0xb3,0x5a,0x2,0x90,0xf4,0x3,0x0,0xaa};
-constexpr unsigned char kPrefixInRangeOfEnd[] = {0xeb,0x2b,0xbc,0x6d,0xe9,0x23,0x1,0x6d,0xfe,0x57,0x2,0xa9,0xf4,0x4f,0x3,0xa9,0x14,0x5d,0x2,0x90,0xf3,0x3,0x0,0xaa};
-constexpr unsigned char kPrefixRewardInit[] = {0xff,0x43,0x3,0xd1,0xea,0x2b,0x0,0xfd,0xe9,0x23,0x6,0x6d,0xfd,0x7b,0x7,0xa9,0xfc,0x6f,0x8,0xa9,0xfa,0x67,0x9,0xa9};
-constexpr unsigned char kPrefixRatingInit[] = {0xff,0x83,0x1,0xd1,0xfe,0x6f,0x1,0xa9,0xfa,0x67,0x2,0xa9,0xf8,0x5f,0x3,0xa9,0xf6,0x57,0x4,0xa9,0xf4,0x4f,0x5,0xa9};
-constexpr unsigned char kPrefixCompletionResp[] = {0xfe,0x67,0xbc,0xa9,0xf8,0x5f,0x1,0xa9,0xf6,0x57,0x2,0xa9,0xf4,0x4f,0x3,0xa9,0x75,0x5c,0x2,0xd0,0xf4,0x3,0x1,0xaa};
-constexpr unsigned char kPrefixTrackingStatus[] = {0xff,0x83,0x1,0xd1,0xfe,0x6f,0x1,0xa9,0xfa,0x67,0x2,0xa9,0xf8,0x5f,0x3,0xa9,0xf6,0x57,0x4,0xa9,0xf4,0x4f,0x5,0xa9};
-constexpr unsigned char kPrefixTrackingWaypoint[] = {0xfe,0xf,0x1d,0xf8,0xf6,0x57,0x1,0xa9,0xf4,0x4f,0x2,0xa9,0x95,0x5b,0x2,0xf0,0xf4,0x3,0x1,0xaa,0xf3,0x3,0x0,0xaa};
+constexpr unsigned char kPrefixConfirmComplete[] = PGR_GAME_ROUTES_METADATA_CPP_CONFIRM_PREFIX_FINGERPRINT;
+constexpr unsigned char kPrefixRequestNearby[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXREQUESTNEARBY_FINGERPRINT;
+constexpr unsigned char kPrefixInRangeOfEnd[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXINRANGEOFEND_FINGERPRINT;
+constexpr unsigned char kPrefixRewardInit[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXREWARDINIT_FINGERPRINT;
+constexpr unsigned char kPrefixRatingInit[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXRATINGINIT_FINGERPRINT;
+constexpr unsigned char kPrefixCompletionResp[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXCOMPLETIONRESP_FINGERPRINT;
+constexpr unsigned char kPrefixTrackingStatus[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXTRACKINGSTATUS_FINGERPRINT;
+constexpr unsigned char kPrefixTrackingWaypoint[] = PGR_GAME_ROUTES_HOST_CPP_KPREFIXTRACKINGWAYPOINT_FINGERPRINT;
 
 uint64_t self_tid() { return static_cast<uint64_t>(static_cast<pid_t>(gettid())); }
 
@@ -114,6 +115,7 @@ Type *g_generic_ref_type = nullptr;
 
 Method *g_extra_methods[5]{};
 Method *g_reward_init_method = nullptr;
+Method *g_confirm_complete_method = nullptr;
 Method *g_rating_init_method = nullptr;
 
 int g_domain_token = 1, g_image_a = 1, g_thread_token = 1;
@@ -513,7 +515,7 @@ void *fake_runtime_invoke(const void *method_raw, void *obj, void **args, void *
     ++g_start_route_invokes;
     return nullptr;
   }
-  if (m->name == "blit") {  // confirmComplete
+  if (m == g_confirm_complete_method) {
     ++g_confirm_complete_invokes;
     if (g_trigger_bjan_on_complete) {
       call_bjan(obj, &g_progress_ok, nullptr);
@@ -646,7 +648,10 @@ void setup_fixture_world() {
     else if (std::strcmp(s.key, "trackingWaypoint") == 0) m->code = g_module_base + kRvaTrackingWaypoint;
     else if (std::strcmp(s.key, "dismissGui") == 0) m->code = g_module_base + kRvaDismissGui;
     else if (std::strcmp(s.key, "inRangeOfEnd") == 0) m->code = g_module_base + kRvaInRangeOfEnd;
-    else if (std::strcmp(s.key, "confirmComplete") == 0) m->code = g_module_base + kRvaConfirmComplete;
+    else if (std::strcmp(s.key, "confirmComplete") == 0) {
+      g_confirm_complete_method = m;
+      m->code = g_module_base + kRvaConfirmComplete;
+    }
     else if (std::strcmp(s.key, "completionResponse") == 0) m->code = g_module_base + kRvaCompletionResp;
     else if (std::strcmp(s.key, "requestNearby") == 0) m->code = g_module_base + kRvaRequestNearby;
   }
@@ -930,6 +935,7 @@ int main(int argc, char **argv) {
     const Popped *meta_ev = find_ev(evs, PGR_RH_EV_METADATA_READY);
     const Popped *rdy_ev = find_ev(evs, PGR_RH_EV_READY);
     const Popped *act_ev = find_ev(evs, PGR_RH_EV_ACTION);
+    if (!loc_ev) for (const auto &ev : evs) std::fprintf(stderr, "Route setup: %s\n",ev.json.c_str());
     assert(loc_ev && loc_ev->json == "{\"backend\":\"native\"}");
     assert(meta_ev && meta_ev->json.find("\"actionsBackend\":\"native\"") != std::string::npos);
     assert(rdy_ev && rdy_ev->json == "{\"available\":false,\"reason\":\"awaiting-service\"}");
@@ -1078,7 +1084,7 @@ int main(int argc, char **argv) {
 
   // --- Phase 9: Transport 52 emission verification + Feature 48 pulse + stop ---------
   {
-    bool saw_op7 = false, saw_op8 = false, saw_op9 = false, saw_op19 = false;
+    bool saw_op7 = false, saw_op8 = false, saw_op9 = false, saw_op19 = false, saw_state = false;
     std::thread host_drain([&]{
       std::vector<uint8_t> frame(PGR_TRANSPORT_MAX_FRAME);
       auto u32=[&](uint32_t offset)->uint32_t{
@@ -1108,7 +1114,17 @@ int main(int argc, char **argv) {
             assert(bytes<=length-offset);text.emplace_back(reinterpret_cast<const char *>(frame.data()+offset),bytes);offset+=bytes;
           }
           if(opcode==7){assert(scalars==1&&strings==1&&(scalar_values[0]==0||scalar_values[0]==1));saw_op7=true;}
-          if(opcode==8){assert(scalars==0&&strings==1&&text[0].find("routes-snapshot")!=std::string::npos);saw_op8=true;}
+          if(opcode==8){
+            assert(scalars==0&&strings==1&&text[0].find("routes-snapshot")!=std::string::npos);
+            assert(text[0].find("\"current\":")!=std::string::npos && text[0].find("\"completion\":")!=std::string::npos);
+            if(text[0].find("\"stateOnly\":true")!=std::string::npos){
+              assert(text[0].find("\"routes\":")==std::string::npos);
+              saw_state=true;
+            }else {
+              assert(saw_state && text[0].find("\"routes\":[")!=std::string::npos);
+              saw_op8=true;
+            }
+          }
           if(opcode==9){assert(scalars==0&&strings==1&&text[0].find("routes-action")!=std::string::npos);saw_op9=true;}
           if(opcode==19){assert(scalars==0&&strings==2&&text[0]=="quick-close"&&text[1].find("routes-")!=std::string::npos);saw_op19=true;}
         }

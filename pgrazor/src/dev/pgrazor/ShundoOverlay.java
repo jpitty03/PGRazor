@@ -17,7 +17,7 @@ import android.widget.TextView;
  * been started; the close button stops the sniper and hides it.
  */
 public final class ShundoOverlay extends LinearLayout {
-    private static final String[] LABELS = {"Jumps", "Checked", "Shiny", "Caught", "Missed"};
+    private static final String[] LABELS = {"Visits", "Checked", "Shiny", "Caught", "Missed"};
     private static final int GREEN = Color.rgb(56, 181, 112), GOLD = Color.rgb(240, 190, 60);
 
     private final Activity activity;
@@ -124,7 +124,7 @@ public final class ShundoOverlay extends LinearLayout {
         setVisibility(visible && ShundoSniper.overlayShown() ? VISIBLE : GONE);
         if (getVisibility() != VISIBLE) return;
         boolean running = ShundoSniper.active();
-        setBackground(SettingsUi.rounded(activity, Theme.surface(), 12));
+        setBackground(SettingsUi.rounded(activity, SettingsUi.statusSurface(), 12));
         if (lastRunning == null || running != lastRunning) {
             lastRunning = running;
             dot.setBackground(SettingsUi.rounded(activity, running ? GREEN : 0xFF8A8F98, 4));

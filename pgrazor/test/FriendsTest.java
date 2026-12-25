@@ -181,16 +181,21 @@ public final class FriendsTest {
         Friends.startScan();
         c = cmd();
         check(c != null && c[3].equals("4") && c[4].isEmpty(), "scan command");
-        Friends.publish("{\"kind\":\"friends\",\"token\":\"" + c[1] + "\",\"phase\":\"running\",\"op\":4,\"result\":\"Details\",\"message\":\"2/2\",\"rows\":\"a1,Ash," + old
-            + ",FriendshipLevel1,MoreThan30DaysAgo,0,0,1;b2,Brock," + old + ",FriendshipLevel4,MoreThan30DaysAgo,0,0,1\"}");
+        String longId = "E:" + "A".repeat(62) + "+/", shortId = "E:" + "B".repeat(43) + "=";
+        Friends.publish("{\"kind\":\"friends\",\"token\":\"" + c[1] + "\",\"phase\":\"running\",\"op\":4,\"result\":\"Details\",\"message\":\"3/3\",\"rows\":\""
+            + longId + ",Ash," + old + ",FriendshipLevel1,MoreThan30DaysAgo,0,0,1;"
+            + shortId + ",Misty," + old + ",FriendshipLevel1,MoreThan30DaysAgo,0,0,1;"
+            + "b2,Brock," + old + ",FriendshipLevel4,MoreThan30DaysAgo,0,0,1\"}");
         answer(c, "done", "Success", "");
-        check(!Friends.running() && Friends.scanned() && Friends.candidates().size() == 1 && Friends.status().contains("2 friends, 1 to remove"), Friends.status());
+        check(!Friends.running() && Friends.scanned() && Friends.candidates().size() == 2 && Friends.status().contains("3 friends, 2 to remove"), Friends.status());
         Friends.startRemove(Friends.candidates());
-        c = cmd();
-        check(c != null && c[3].equals("5") && c[4].equals("a1"), "remove command");
-        answer(c, "done", "Success", "a1");
-        later(4001);
-        check(cmd() == null && !Friends.running() && Friends.status().contains("1 removed") && Friends.candidates().isEmpty(), Friends.status());
+        for (String id : Arrays.asList(longId, shortId)) {
+            c = cmd();
+            check(c != null && c[3].equals("5") && c[4].equals(id), "remove command for " + id.length() + "-character ID");
+            answer(c, "done", "Success", id);
+            later(4001);
+        }
+        check(cmd() == null && !Friends.running() && Friends.status().contains("2 removed") && Friends.candidates().isEmpty(), Friends.status());
         refuses(() -> Friends.startRemove(java.util.Collections.emptyList()), IllegalArgumentException.class, "empty removal");
         System.out.println("PASS Friends: code parsing, pacing, skips, stop, limits, errors, lost commands, pool gating, own-code exclusion, full lists, re-share, unshare, accept, prune rules, scan and removal");
     }

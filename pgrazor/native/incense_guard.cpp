@@ -1,5 +1,6 @@
 #include "incense_guard.h"
 #include "incense_guard_policy.h"
+#include "menu_visibility.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
 #include "runtime_transport.h"
@@ -17,7 +18,7 @@ void require(bool ok,const char *message){if(!ok)throw Failure{message};}
 template<class F>F fn(void *p){require(p,"missing IL2CPP export");return reinterpret_cast<F>(p);}
 PgrBootBinding boot{};
 uint64_t owner=0;
-bool active=false,blocked=false;
+bool active=false,blocked=false,auto_catch=false;
 // The settings ride a transport that Java rewrites while the session runs, so a single unreadable
 // sample is normal. The session only stops once they stay unreadable this long.
 constexpr uint64_t kUnreadableGraceMs=3000;
@@ -36,7 +37,9 @@ struct Root {
  void *get()const{return handle?fn<void*(*)(uintptr_t)>(boot.runtime.gchandle_get_target)(handle):nullptr;}
 };
 std::unique_ptr<Root> pending;
-uint64_t pending_id=0;
+uint64_t pending_id=0,opened_id=0;
+bool retry_used=false;
+uint64_t waiting_since=0;
 int pending_species=0,pending_form=0;
 void *klass(void *o){require(o,"missing managed object");return fn<void*(*)(void*)>(boot.runtime.object_get_class)(o);}
 std::string type_name(void *t){char *p=fn<char*(*)(void*)>(boot.meta.type_get_name)(t);require(p,"missing managed type name");std::string s=p;fn<void(*)(void*)>(boot.meta.mem_free)(p);return s;}
@@ -62,7 +65,13 @@ template<class T>T value(void *v,const char *type){Root box(v);require(box.get()
 bool emit(const std::string &kind,const std::string &json){auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return false;PgrRuntimeTransportString s[]={{kind.c_str(),uint32_t(kind.size())},{json.c_str(),uint32_t(json.size())}};return tr->emit(19,nullptr,0,s,2)==0;}
 void status(const char *message,bool error=true){std::string key=std::string(error?"error:":"ready:")+message;if(last_status==key)return;if(emit("incense-session",std::string("{\"kind\":\"incense-session\",\"token\":\"")+token+"\",\"phase\":\""+(error?"error":"ready")+"\",\"message\":\""+message+"\"}"))last_status=key;}
 int literal(void *k,const char *name){void *f=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(k,name);require(f,name);require((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)==0x8050,"Galarian form is not enum literal");int v=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&v);return v;}
-void scan(){
+void report_open(const char *phase,const char *message){
+ emit("incense-open",std::string("{\"kind\":\"incense-open\",\"token\":\"")+token+"\",\"phase\":\""+phase+"\",\"message\":\""+message+"\"}");
+}
+bool same_bird(uint64_t id,int species,int form){
+ return id&&id==pending_id&&species==pending_species&&form==pending_form;
+}
+void scan(bool retry=false){
  void *display_class=cls("Holoholo.Rpc","PokemonDisplayProto");
  void *form_field=fn<void*(*)(void*,const char*)>(boot.meta.class_get_field_from_name)(display_class,"Form");require(form_field,"PokemonDisplayProto.Form unavailable");
  void *form_type=fn<void*(*)(void*)>(boot.meta.field_get_type)(form_field);
@@ -87,10 +96,16 @@ void scan(){
    Root display(call(pokemon.get(),"get_PokemonDisplay","Holoholo.Rpc.PokemonDisplayProto"));require(display.get(),"visible bird display not loaded");require(klass(display.get())==display_class,"bird display class mismatch");
    int form=0;fn<void(*)(void*,void*,void*)>(boot.runtime.field_get_value)(display.get(),form_field,&form);
    if(!pgr_incense_guard::bird(species,form,a,z,m))continue;
-   blocked=true;
    uint64_t id=value<uint64_t>(call(pokemon.get(),"get_EncounterId","System.UInt64"),"System.UInt64");require(id!=0,"visible Galarian bird encounter ID unavailable");
+   if(retry){
+    // Reacquire a live object instead of retaining a stale scene reference across the error.
+    if(!same_bird(id,species,form))continue;
+    pending.reset(new Root(pokemon.get()));require(pending->get(),"Bird retry target unavailable");
+    return;
+   }
    if(seen.count(id))continue;require(seen.size()<512,"bird session dedup capacity reached");
-   std::string json="{\"kind\":\"incense-bird\",\"token\":\""+token+"\",\"encounterId\":\""+std::to_string(id)+"\",\"species\":"+std::to_string(species)+",\"form\":"+std::to_string(form)+"}";
+   blocked=true;
+   std::string json="{\"kind\":\"incense-bird\",\"token\":\""+token+"\",\"encounterId\":\""+std::to_string(id)+"\",\"species\":"+std::to_string(species)+",\"form\":"+std::to_string(form)+",\"auto\":"+(auto_catch?"true":"false")+"}";
    require(emit("incense-bird",json),"bird event delivery unavailable");seen.insert(id);
    if(!pending){pending.reset(new Root(pokemon.get()));require(pending->get(),"bird UI candidate root unavailable");pending_id=id;pending_species=species;pending_form=form;}
    return;
@@ -113,21 +128,52 @@ bool pgr_incense_guard_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata
  }
  unreadable_since=0;
  if(!settings.active){pgr_incense_guard_stop(tid);return false;}
- if(!active||token!=settings.token){pending.reset();seen.clear();last_status.clear();blocked=false;token=settings.token;}
+ if(settings.retry){
+  // A repeated transport sample, a late command or a failed call must never replay a tap.
+  if(active&&blocked&&settings.token==token&&!retry_used&&opened_id&&opened_id==pending_id&&!pending){
+   retry_used=true;
+   try{
+    scan(true);
+    if(!pending)report_open("missing","Bird no longer on the map");
+   }catch(const Failure &f){pending.reset();report_open("error",f.message);}
+   catch(...){pending.reset();report_open("error","Could not recheck the bird");}
+  }
+  return true;
+ }
+ if(!active||token!=settings.token){
+  // Java advances the token after the map returns. A lingering spawn must not reopen.
+  if(!active)seen.clear();
+  pending.reset();opened_id=waiting_since=0;retry_used=false;last_status.clear();blocked=false;token=settings.token;
+ }
  active=true;owner=tid;
+ if(blocked)return true;
+ auto_catch=settings.auto_catch;
  try{
   require(tid!=0,"incense observer owner unavailable");
   auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);require(api&&api->snapshot(&boot)==0,"incense observer runtime bootstrap unavailable");
   md=metadata;require(md,"incense observer shared metadata unavailable");
-  scan();if(!blocked)status("Manual incense session observer active",false);
+  scan();if(!blocked)status("Incense session observer active",false);
  }catch(const Failure &f){blocked=true;status(f.message);}catch(...){blocked=true;status("Incense observer failed; automatic catches paused");}
  return blocked;
 }
 void pgr_incense_guard_open(uint64_t tid){
- if(!active||!blocked||!tid||owner!=tid||!pending)return;
+ if(!active||!blocked||!tid||owner!=tid||!pending||unreadable_since)return;
+ // The map camera is live underneath the previous day's recap. Keep the original
+ // candidate while it closes, then revalidate it before spending the first tap.
+ const int64_t clear=pgr_menu_map_clear_ms();
+ const uint64_t now=clock_ms();
+ if(waiting_since&&now-waiting_since>=10000){
+  pending.reset();waiting_since=0;
+  report_open("error","Map remained covered. Open the bird manually if available");
+  return;
+ }
+ if(clear>=0&&clear<350){
+  if(!waiting_since){waiting_since=now;report_open("waiting","Waiting for the map controls");}
+  return;
+ }
+ waiting_since=0;
  // Consume before any managed work: a throwing/no-op request is never replayed.
  std::unique_ptr<Root> target=std::move(pending);
- auto report=[](const char *phase,const char *message){emit("incense-open",std::string("{\"kind\":\"incense-open\",\"token\":\"")+token+"\",\"phase\":\""+phase+"\",\"message\":\""+message+"\"}");};
  try{
   void *base=cls("Niantic.Holoholo.Map","MapPokemon");
   require(target->get(),"Bird no longer loaded; open encounter manually");
@@ -149,7 +195,16 @@ void pgr_incense_guard_open(uint64_t tid){
   require(type_name(fn<void*(*)(void*,uint32_t)>(boot.meta.method_get_param)(tap,0))=="System.Object"&&type_name(fn<void*(*)(void*,uint32_t)>(boot.meta.method_get_param)(tap,1))=="System.EventArgs","MapPokemon.OnTap parameter mismatch");
   // The verified normal tap body ignores sender/e and preserves allowHidden=false.
   void *args[]={nullptr,nullptr};invoke(tap,target->get(),args);
-  report("opened","Encounter opening requested; catch manually when the game presents it");
- }catch(const Failure &f){report("error",f.message);}catch(...){report("error","Encounter opening request failed; open it manually");}
+  opened_id=pending_id;
+  report_open("requested",retry_used?"Retry requested for the same bird":"Bird encounter requested");
+ }catch(const Failure &f){report_open("error",f.message);}catch(...){report_open("error","Encounter opening request failed");}
 }
-void pgr_incense_guard_stop(uint64_t tid){if(owner&&owner!=tid)return;pending.reset();active=false;blocked=false;unreadable_since=0;owner=0;token.clear();seen.clear();last_status.clear();md=nullptr;}
+uint64_t pgr_incense_throw_id(uint64_t tid){
+ return tid&&tid==owner&&active&&blocked&&auto_catch&&!unreadable_since?opened_id:0;
+}
+void pgr_incense_throw_finished(uint64_t tid,uint64_t id){
+ if(!id||id!=pgr_incense_throw_id(tid))return;
+ auto_catch=false;retry_used=true;
+ emit("incense-open",std::string("{\"kind\":\"incense-open\",\"token\":\"")+token+"\",\"phase\":\"resolved\",\"message\":\"Bird encounter complete. Waiting for the map.\"}");
+}
+void pgr_incense_guard_stop(uint64_t tid){if(owner&&owner!=tid)return;pending.reset();opened_id=0;active=false;blocked=false;auto_catch=false;unreadable_since=0;owner=0;token.clear();seen.clear();last_status.clear();md=nullptr;}
