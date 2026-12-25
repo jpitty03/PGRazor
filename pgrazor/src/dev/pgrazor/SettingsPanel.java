@@ -356,17 +356,17 @@ final class SettingsPanel {
     private void open(int index){
         hideKeyboard();
         if(current<0&&index>=0)homeScroll=bodyScroll.getScrollY();
-        clearQuery();
+        boolean searching=index<0&&!searchQuery.isEmpty();
         current=index;refreshHome();
-        results.setVisibility(View.GONE);
-        home.setVisibility(index<0?View.VISIBLE:View.GONE);
+        results.setVisibility(searching?View.VISIBLE:View.GONE);
+        home.setVisibility(index<0&&!searching?View.VISIBLE:View.GONE);
         for(int i=0;i<pages.size();i++)pages.get(i).setVisibility(i==index?View.VISIBLE:View.GONE);
         searchBar.setVisibility(index<0?View.VISIBLE:View.GONE);
         set(title,index<0?EncounterCounter.title():pageTitles.get(index));
         backIcon.setVisibility(index<0?View.GONE:View.VISIBLE);
         // The theme toggle and version make room for the longer page titles; theme is also under Display & Performance.
         themeIcon.setVisibility(index<0?View.VISIBLE:View.GONE);versionLabel.setVisibility(index<0&&!shortWindow?View.VISIBLE:View.GONE);
-        final int y=index<0?homeScroll:0;bodyScroll.post(()->bodyScroll.scrollTo(0,y));
+        final int y=index<0?homeScroll:0;bodyScroll.post(()->{if(current==index)bodyScroll.scrollTo(0,y);});
     }
 
     SettingsPanel(Activity activity, Host host) {
@@ -438,8 +438,6 @@ final class SettingsPanel {
         discord.setContentDescription("Join the PGRazor Discord community");
         discord.setClickable(true); discord.setFocusable(true);
         discord.setBackground(SettingsUi.pressable(activity));
-        content.addView(discord, new LinearLayout.LayoutParams(-1,-2));
-        if(shortWindow)discord.setVisibility(View.GONE);
         discord.setOnClickListener(v -> {
             try { activity.startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://discord.gg/9QqfkDSQX3"))); }
             catch (android.content.ActivityNotFoundException unavailable) {
@@ -466,6 +464,7 @@ final class SettingsPanel {
         buildAccountsPage();   // last: its Diagnostics group collects status lines created by the pages above
         homeTarget=null;
         markNew();
+        home.addView(discord,new LinearLayout.LayoutParams(-1,dp(48)));
         results = new LinearLayout(activity); results.setOrientation(LinearLayout.VERTICAL); results.setVisibility(View.GONE); body.addView(results);
 
         // Closing the full-screen settings panel simply returns to the game (or the quick menu on the next tap).
@@ -494,7 +493,7 @@ final class SettingsPanel {
     }
 
     private HomeList homeGroup(String label){
-        TextView head=text(label,(int)Theme.TYPE_MICRO,Theme.faint());head.setTypeface(Theme.medium());
+        TextView head=text(label,(int)Theme.TYPE_MICRO,Theme.faint());head.setTypeface(Theme.medium());groupHeads.add(head);
         LinearLayout.LayoutParams headParams=new LinearLayout.LayoutParams(-1,-2);headParams.topMargin=dp(22);headParams.bottomMargin=dp(8);headParams.leftMargin=dp(2);
         home.addView(head,headParams);
         HomeList list=new HomeList();home.addView(list);
@@ -1254,7 +1253,7 @@ final class SettingsPanel {
     }
     Page savePage(){return isVisible()?new Page(this):null;}
     void show(Page page){
-        homeScroll=0;
+        homeScroll=0;clearQuery();
         open(page==null || page.index>=pages.size() ? -1 : page.index);
         panel.setVisibility(View.VISIBLE);host.onSettingsVisibilityChanged(true);panel.bringToFront();panel.requestApplyInsets();syncSystemBars();
         if(page!=null){
@@ -1292,6 +1291,7 @@ final class SettingsPanel {
         searchQuery=query;
         clearSearch.setVisibility(query.isEmpty()?View.GONE:View.VISIBLE);
         if(query.isEmpty()){
+            bodyScroll.scrollTo(0,0);
             results.setVisibility(View.GONE);
             if(current<0)home.setVisibility(View.VISIBLE);
             else pages.get(current).setVisibility(View.VISIBLE);
