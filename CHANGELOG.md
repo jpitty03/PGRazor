@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Encounter history** (Nearby): Open History in Nearby to see recent confirmed encounters stored on this device for the current account.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
