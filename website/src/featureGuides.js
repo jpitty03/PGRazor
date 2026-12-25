@@ -34,6 +34,7 @@ export const featureGuides = [
       'A full-screen map with place search, loaded nearby layers, a live location dot, and per-pin Walk or Teleport.',
     where: 'Quick Menu > Map, or Settings > Location & Map > Location & movement > World map (full screen, in your chosen PGRazor theme).',
     steps: [
+      "Unreleased: Switch level 14 and level 17 grid lines on or off independently on the World Map.",
       'Open the Quick Menu and tap Map.',
       'Search for a business, park, landmark, or address; results are biased toward the area you are viewing and selecting one centers the red destination pin.',
       'Toggle the nearby layers to show the stops, gyms, and raids the game has already loaded around your avatar.',

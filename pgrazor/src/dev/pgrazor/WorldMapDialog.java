@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.AlertDialog;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Path;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.RectF;
@@ -172,14 +173,15 @@ public final class WorldMapDialog {
         search.setOnClickListener(v -> openSearch.accept(null));
         LinearLayout layers=new LinearLayout(ui);
         SharedPreferences preferences=AccountProfiles.preferences(activity,"pgrazor-map");
-        String[] names={"Stops","Gyms","Raids"};
+        String[] names={"Stops","Gyms","Raids","S2 L14","S2 L17"};
         for(int i=0;i<names.length;i++){
-            final int bit=1<<i;CheckBox toggle=new CheckBox(ui);toggle.setText(names[i]);toggle.setTextSize(13);
-            boolean enabled=preferences.getBoolean(names[i],false);if(enabled)map.setPoiLayer(bit,true);toggle.setChecked(enabled);
-            final String key=names[i];toggle.setOnCheckedChangeListener((b,on)->{map.setPoiLayer(bit,on);preferences.edit().putBoolean(key,on).apply();map.refreshPois();});
-            layers.addView(toggle,new LinearLayout.LayoutParams(0,-2,1));
+            final int bit=i;CheckBox toggle=new CheckBox(ui);toggle.setText(names[i]);toggle.setTextSize(13);
+            boolean enabled=preferences.getBoolean(names[i],false);if(enabled)map.setLayer(bit,true);toggle.setChecked(enabled);
+            final String key=names[i];toggle.setOnCheckedChangeListener((b,on)->{map.setLayer(bit,on);preferences.edit().putBoolean(key,on).apply();map.refreshPois();});
+            layers.addView(toggle,new LinearLayout.LayoutParams(-2,-2,1));
         }
-        layout.addView(layers);
+        android.widget.HorizontalScrollView strip=new android.widget.HorizontalScrollView(ui);
+        strip.setFillViewport(true);strip.addView(layers);layout.addView(strip);
         TextView coverage=label(ui,"Nearby locations loaded by the game",12);layout.addView(coverage);map.setPoiStatus(coverage);
         map.refreshPois();
 
@@ -594,7 +596,98 @@ public final class WorldMapDialog {
             updateSelection();
         }
 
-        void setPoiLayer(int bit, boolean on) { poiLayer.setLayer(bit, on); }
+        private boolean s2Layer14, s2Layer17, gridLoading;
+        private final java.util.concurrent.ExecutorService gridWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        private final Runnable gridRequest = this::loadGrid;
+        private int gridRevision;
+        private Grid grid;
+        void setLayer(int index, boolean on) {
+            if (index < 3) { poiLayer.setLayer(1 << index, on); return; }
+            if (index == 3) s2Layer14 = on; else s2Layer17 = on;
+            grid = null;
+            scheduleGrid();
+            invalidate();
+        }
+        // Build both paths off the UI thread, relative to a nearby origin to preserve float precision.
+        // While panning, the last paths follow the viewport until the replacement is ready.
+        private static final class Grid {
+            final double x, y, pixels;
+            final Path coarse, fine;
+            Grid(double x, double y, double pixels, double[] bounds, boolean l14, boolean l17) {
+                this.x=x; this.y=y; this.pixels=pixels;
+                coarse=l14 ? path(14,bounds) : null;
+                fine=l17 ? path(17,bounds) : null;
+            }
+            private Path path(int level, double[] bounds) {
+                Path path = new Path();
+                for (long cell : S2CellGrid.cells(level,bounds[0],bounds[1],bounds[2],bounds[3])) {
+                    double[][] ring = S2CellGrid.polygon(cell);
+                    for (int i=0;i<ring.length;i++) {
+                        float px=(float)(MapProjection.deltaX(MapProjection.x(ring[i][1]),x)*pixels);
+                        float py=(float)((MapProjection.y(ring[i][0])-y)*pixels);
+                        if (i==0) path.moveTo(px,py); else path.lineTo(px,py);
+                    }
+                    path.close();
+                }
+                return path;
+            }
+        }
+        private void scheduleGrid() {
+            gridRevision++;
+            removeCallbacks(gridRequest);
+            if (!gridLoading && (s2Layer14 || s2Layer17)) postDelayed(gridRequest, 75);
+        }
+        private void loadGrid() {
+            double[] bounds = bounds();
+            if (closed || bounds == null || (!s2Layer14 && !s2Layer17)) return;
+            int revision = gridRevision;
+            boolean coarse = s2Layer14, fine = s2Layer17;
+            double x = centerX, y = centerY, pixels = world();
+            gridLoading = true;
+            gridWorker.execute(() -> {
+                Grid result = new Grid(x,y,pixels,bounds,coarse,fine);
+                post(() -> {
+                    gridLoading = false;
+                    if (closed) return;
+                    if (revision == gridRevision) { grid=result; invalidate(); }
+                    else scheduleGrid();
+                });
+            });
+        }
+
+        /** Viewport in {south, west, north, east}; west/east may cross the antimeridian. */
+        private double[] bounds() {
+            if (getWidth() <= 0 || getHeight() <= 0) return null;
+            double pixels = world();
+            double west = MapProjection.longitude(MapProjection.offsetX(centerX, -getWidth() / 2.0, pixels));
+            double east = MapProjection.longitude(MapProjection.offsetX(centerX, getWidth() / 2.0, pixels));
+            double north = MapProjection.latitude(MapProjection.offsetY(centerY, -getHeight() / 2.0, pixels));
+            double south = MapProjection.latitude(MapProjection.offsetY(centerY, getHeight() / 2.0, pixels));
+            if (!(south < north)) return null;
+            return getWidth() >= pixels ? new double[]{south,-180,north,180} : new double[]{south,west,north,east};
+        }
+
+        private void drawGrid(Canvas canvas) {
+            if (grid == null) return;
+            int saved = canvas.save();
+            float scale = (float)(world()/grid.pixels);
+            canvas.translate((float)(getWidth()/2.0+MapProjection.deltaX(grid.x,centerX)*world()),
+                (float)(getHeight()/2.0+(grid.y-centerY)*world()));
+            canvas.scale(scale,scale);
+            paint.setStyle(Paint.Style.STROKE);
+            if (grid.coarse!=null) {
+                paint.setStrokeWidth(Math.max(1.5f,tileSize/150f)/scale); paint.setColor(0x994a90d9);
+                canvas.drawPath(grid.coarse,paint);
+            }
+            if (grid.fine!=null) {
+                paint.setStrokeWidth(Math.max(1f,tileSize/260f)/scale); paint.setColor(0x774a90d9);
+                canvas.drawPath(grid.fine,paint);
+            }
+            canvas.restoreToCount(saved);
+            paint.setStyle(Paint.Style.FILL);
+        }
+
+
         void setPoiStatus(TextView view) { poiLayer.setStatusView(view); }
         void refreshPois() { poiLayer.refresh(); }
 
@@ -647,6 +740,7 @@ public final class WorldMapDialog {
                 }
             }
             tiles.setViewport(placed);
+            if (s2Layer14 || s2Layer17) scheduleGrid();
             invalidate();
         }
 
@@ -663,6 +757,7 @@ public final class WorldMapDialog {
                 }
             }
             poiLayer.draw(canvas);
+            drawGrid(canvas);
             drawRoute(canvas,false);
             float markerX = (float)(getWidth() / 2.0 + MapProjection.deltaX(MapProjection.x(longitude), centerX) * world());
             float markerY = (float)(getHeight() / 2.0 + (MapProjection.y(latitude) - centerY) * world());
@@ -780,6 +875,7 @@ public final class WorldMapDialog {
             if (closed) return;
             closed = true;
             poiLayer.close();
+            removeCallbacks(gridRequest); gridWorker.shutdownNow();
             tiles.close();
         }
         protected void onDetachedFromWindow() { close(); super.onDetachedFromWindow(); }
