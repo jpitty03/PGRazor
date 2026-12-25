@@ -44,6 +44,28 @@ final class NearbyFeeds {
     private static final int OVERLAY_RETIRED_VERTICAL = 1;
     static final int[] MIN_IV_CHOICES = {0, 50, 66, 80, 90, 100};
 
+    private static final String KEY_TARGETS = "nearbyTargets";
+    private final java.util.BitSet targets = new java.util.BitSet();
+    private boolean focused;
+    private final Hunt.Alerts alerts=new Hunt.Alerts();
+    private String huntProfile;
+
+    void hunt(int rules){
+        Control.nearbyHunt=rules;
+        alerts.clear();
+    }
+
+    void notifyMatches(NearbyController.View current,List<NearbyItem> shown){
+        if((Control.nearbyHunt&Hunt.ALERT)==0||!Control.nearbyLive())return;
+        List<NearbyItem> fresh=alerts.fresh(shown,System.currentTimeMillis(),current.state==NearbyController.NativeState.READY);
+        if(fresh.isEmpty())return;
+        NearbyItem first=fresh.get(0);
+        String name=speciesName(first.dexId())+" · "+distanceTo(first);
+        android.widget.Toast.makeText(app,"Hunt · "+name+(fresh.size()>1?"  +"+(fresh.size()-1):""),
+            android.widget.Toast.LENGTH_SHORT).show();
+    }
+    private String lastSelection;
+
     private static NearbyFeeds instance;
 
     static synchronized NearbyFeeds get(Context context) {
@@ -104,6 +126,42 @@ final class NearbyFeeds {
         try { return prefs().getInt(key, fallback); } catch (ClassCastException e) { return fallback; }
     }
 
+    void reloadTargets() {
+        String id=AccountProfiles.currentId();
+        if(!java.util.Objects.equals(huntProfile,id)){
+            huntProfile=id;lastSelection=null;hunt(0);
+        }
+        String value;
+        try { value = prefs().getString(KEY_TARGETS, ""); }
+        catch (ClassCastException damaged) { value = ""; }
+        if (value.equals(lastSelection)) return;
+        loadTargets(value);
+        focus(false);
+    }
+
+    private void loadTargets(String value) {
+        lastSelection = value;
+        Control.setNearbyTargets(value);
+        targets.clear();
+        if (!Control.nearbyTargets.isEmpty())
+            for (String id : Control.nearbyTargets.split(",")) targets.set(Integer.parseInt(id));
+    }
+
+    void saveTargets(String value) {
+        loadTargets(value);
+        prefs().edit().putString(KEY_TARGETS, Control.nearbyTargets).apply();
+        focus(true);
+    }
+
+    void focus(boolean enabled) { focused = enabled && !targets.isEmpty(); }
+    boolean focused() { return focused; }
+    int targetCount() { return targets.cardinality(); }
+    boolean matches(int dex) { return !focused || dex > 0 && targets.get(dex); }
+    boolean includes(NearbyItem item) {
+        return (!focused||item.isPokemon()&&matches(item.dexId()))&&
+            Hunt.matches(Control.nearbyHunt,item,PokemonDumpSettings.inventory());
+    }
+
     int show() { return readInt(KEY_SHOW, NearbyItem.SHOW_DEFAULT) & NearbyItem.SHOW_ALL; }
     int minIv() { return Math.max(0, Math.min(100, readInt(KEY_MIN_IV, 0))); }
     int overlay() { int m = readInt(KEY_OVERLAY, OVERLAY_OFF); return m == OVERLAY_ON || m == OVERLAY_RETIRED_VERTICAL ? OVERLAY_ON : OVERLAY_OFF; }
@@ -134,6 +192,7 @@ final class NearbyFeeds {
 
     /** Renews the leases and starts due feed requests. Main thread; cheap when called more than once a second. */
     void tick() {
+        reloadTargets();
         long now = SystemClock.elapsedRealtime();
         if (lastTickAt != 0 && now - lastTickAt < 900) return;
         lastTickAt = now;
@@ -152,6 +211,7 @@ final class NearbyFeeds {
         if (overlay() != OVERLAY_OFF) return;
         for (Feed f : feeds) f.stop();
         Control.nearby.close();
+        hunt(0);focus(false);
         lastTickAt = 0; view = null;
     }
 
@@ -210,7 +270,7 @@ final class NearbyFeeds {
         List<NearbyItem> out = new ArrayList<>();
         for (NearbyItem item : v.items) {
             NearbyItem kept = NearbyItem.filter(item, show, minIv, now);
-            if (kept != null) out.add(kept);
+            if (kept != null && includes(kept)) out.add(kept);
         }
         return out;
     }
@@ -284,7 +344,7 @@ final class NearbyFeeds {
     }
 
     /** A species sprite cropped to a square around its drawn pixels (small margin kept), so it fills its icon. */
-    private Bitmap sprite(int dex) {
+    Bitmap sprite(int dex) {
         if (dex <= 0) return null;
         Bitmap cached = trimmedSprites.get(dex);
         if (cached != null) return cached;

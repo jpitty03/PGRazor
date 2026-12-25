@@ -85,11 +85,13 @@ class LiveFeedJavaTests(unittest.TestCase):
                 sources.append(target)
             sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in
                         ('NearbyData', 'NearbyMerger', 'NearbyProvider', 'NearbyController', 'IflowNearbyClient',
-                         'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData')]
+                         'CatchDust', 'Hunt', 'NearbyItem', 'NearbyCombiner', 'PokemonTypes', 'NearbyLivePokeMap', 'LiveFeedData')]
             sources.append(ROOT / 'test/NearbyFixtureProvider.java')  # test-only provider
             sources.append(ROOT / 'test/NearbyTest.java')
+            sources.append(ROOT / 'test/HuntTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.HuntTest'], check=True, timeout=30)
             result = subprocess.run([str(runtime), '-cp', str(work), 'dev.pgrazor.NearbyTest'], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

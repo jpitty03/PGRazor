@@ -87,6 +87,12 @@ final class NearbyDialog {
             root.addView(row("Show", showButtons, 0, 3));
             root.addView(row("", showButtons, 3, 6));
 
+            Button hunt = button("Smart Hunt");
+            hunt.setOnClickListener(v -> {
+                feeds.reloadTargets();
+                new HuntDialog(activity,ui,feeds,children,this::render).show();
+            });
+            root.addView(hunt);
             minIvButton = button("");
             minIvButton.setOnClickListener(v -> pickMinIv());
             overlayButton = button("");
@@ -231,6 +237,7 @@ final class NearbyDialog {
             if (closed || gameStatus == null) return;
             NearbyController.View view = feeds.view();
             items = feeds.shown(view);
+            feeds.notifyMatches(view,items);
             adapter.notifyDataSetChanged();
             gameStatus.setText(feeds.gameStatus(view));
             feedStatus.setText(feeds.feedStatus(view));
