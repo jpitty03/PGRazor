@@ -21,6 +21,7 @@ final class WalkRecorderDialog {
     private final TextView stats,note;
     private final CheckBox reverse,marked;
     private final Button start,mark,finish,open,save,export,discard;
+    private boolean showingActive;
     private final Handler main=new Handler(Looper.getMainLooper());
 
     static String label(){return recorder.active()?"Recording · "+RouteStart.distance(recorder.distance()):
@@ -63,22 +64,27 @@ final class WalkRecorderDialog {
         discard=button(body,"Discard recording",v->confirmDiscard());
 
         DialogLifecycle.bind(a,dialog,()->main.removeCallbacksAndMessages(null));
+        refresh();
         dialog.setOnShowListener(d->{
             Theme.style(body);Theme.chrome(dialog);
             note.setTextColor(Theme.muted());mark.setTextColor(Theme.accent());discard.setTextColor(Theme.warn());
-            refresh();
         });
     }
 
     private void refresh(){
         main.removeCallbacksAndMessages(null);
         boolean active=recorder.active(),has=recorder.present(),ready=has&&!active&&recorder.size()>1;
+        // Open review at its final size instead of resizing the active window under the tap.
+        if(showingActive&&!active&&has&&dialog.isShowing()){
+            dialog.dismiss();show(activity);return;
+        }
+        showingActive=active;
         String marks=recorder.marks()+" marked";
         stats.setText(has?RouteStart.distance(recorder.distance())+" · "+recorder.size()+" points · "+marks:"Turn your walk into a GPX");
         String detail=!has?"Record your in-game path on this device. Walk with the joystick or follow a route. Tap the recording status or reopen Auto-walk to mark a stop or finish. Teleporting or leaving the app ends recording."
             :active?"Recording continues when you close this panel. Mark the places you want to revisit. Finishing the recording leaves any active walk running."
             :!ready?"No movement recorded. Discard to try again."
-            :marked.isChecked()?"Only marked stops will be used. The route will connect them directly."
+            :recorder.marks()>=2?"The full path keeps turns. Using only marked stops connects them directly."
             :"The full path keeps turns and marked stops. Preview lets you edit the route before walking.";
         if(has&&!recorder.reason().isEmpty())detail=recorder.reason()+"\n"+detail;
         if(has&&!active)detail+="\nSave before closing the app or switching profiles.";
@@ -115,7 +121,7 @@ final class WalkRecorderDialog {
     }
     private CheckBox choice(LinearLayout body,String text){
         CheckBox c=new CheckBox(ui);c.setText(text);c.setTextSize(14);body.addView(c,-1,dp(48));
-        c.setOnCheckedChangeListener((v,on)->refresh());return c;
+        return c;
     }
     private int dp(int n){return Theme.dp(ui,n);}
     private void message(String s){Toast.makeText(activity,s,Toast.LENGTH_SHORT).show();}
