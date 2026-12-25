@@ -8,7 +8,10 @@ public final class OneShotAutomation {
     private OneShotAutomation() {}
     private static long token=System.currentTimeMillis(),route,deadline,remoteDeadline;
     private static double previousSpeed,incenseMeters=2625;
-    private static boolean incense,remote,hold;
+    private static boolean remote,hold;
+    // The movement clock must see a bird immediately, even when the UI is busy. It reads
+    // these flags with the engine locked, so it must never take the automation lock.
+    private static volatile boolean incense,awaitingBird;
     private static int nanab,razz,pinapReserve;
     private static boolean pinap;
     private static String incenseMessage="Not running",remoteMessage="Ready";
@@ -18,7 +21,7 @@ public final class OneShotAutomation {
     // The game can reject a tap after returning the Pokémon's CP. A tap is never a confirmed open.
     private static final long OPEN_WAIT=8000, ERROR_WAIT=3000, RETURN_WAIT=10000;
     private static long birdAt,birdMapAt;
-    private static boolean birdSeen,autoBird,awaitingBird,openRequested,openFailed,gameError,retried,retryCommand;
+    private static boolean birdSeen,autoBird,openRequested,openFailed,gameError,retried,retryCommand;
     private static void birdScreenSeen(){
         if(!birdSeen)Control.event("incense-walk","Catch screen confirmed");
         birdSeen=true;birdMapAt=0;retryCommand=false;
@@ -50,7 +53,7 @@ public final class OneShotAutomation {
         }
         birdAt=0;retryCommand=false;return false;
     }
-    public static synchronized boolean birdPausesWalk(){return incense&&awaitingBird;}
+    public static boolean birdPausesWalk(){return incense&&awaitingBird;}
     public static synchronized boolean enabled(){return incense||remote;}
     public static synchronized boolean overlayVisible(){return incense||remote||hold;}
     public static synchronized String overlayStatus(){

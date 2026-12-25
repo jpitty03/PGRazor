@@ -1,4 +1,10 @@
 #include "auto_raid.h"
+#include "nearby_policy.h"
+#include "wild_sighting.h"
+#ifdef __ANDROID__
+#include <android/log.h>
+#include <sys/system_properties.h>
+#endif
 #include "pulse_perf.h"
 #include "scene_cache.h"
 #include "auto_throw.h"
@@ -1532,7 +1538,7 @@ namespace {  // same unnamed namespace as the helpers and the forward declaratio
 // Where the Pokemon was: the caught MapPokemon's own location (get_Location, a Niantic.LatLng), not the
 // player's. Hand throws are reported from inside the ball hook, where no managed call is made, so their
 // encounter's MapPokemon is looked up on the next tick instead (need_encounter).
-struct CatchRecordPending{Root response;std::string kind;uint64_t id=0,encounter_id=0;int64_t since=0;bool placed=false,need_encounter=false;double lat=0,lon=0;};
+struct CatchRecordPending{Root response;std::string kind;uint64_t id=0,encounter_id=0;int64_t since=0,despawn_ms=0;bool placed=false,need_encounter=false;double lat=0,lon=0;};
 std::vector<CatchRecordPending> catch_records;
 uint64_t catch_record_sent[64]{};
 int catch_record_next=0;
@@ -1561,6 +1567,60 @@ uint64_t map_pokemon_encounter_id(void* target){
     if(!target)return 0;
     try{return unbox_val<uint64_t>(call_obj(target,"get_EncounterId"));}
     catch(...){return 0;}
+}
+
+// Missing timers are normal. Never add TimeTillHiddenMs to the report time.
+struct WildTimer {
+    int64_t modified=0;
+    int32_t left=0;
+    const char* status="absent";
+};
+int64_t wild_proto_expiry(void* proto,uint64_t id,WildTimer& raw){
+    if(!proto||!id)return 0;
+    try{
+        void* k=obj_klass(proto);
+        raw.status="unreadable";
+        raw.modified=read_field_val<int64_t>(proto,find_field_by_name_checked(k,"LastModifiedMs","System.Int64"));
+        raw.left=read_field_val<int32_t>(proto,find_field_by_name_checked(k,"TimeTillHiddenMs","System.Int32"));
+        const auto eid=read_field_val<uint64_t>(proto,find_field_by_name_checked(k,"EncounterId","System.UInt64"));
+        raw.status=eid==id?"match":"mismatch";
+        return eid==id?pgr_nearby::expiry_ms(raw.modified,raw.left):0;
+    }catch(...){return 0;}
+}
+
+int64_t wild_expiry(uint64_t id,void* proto,void* target,const char* source){
+    if(!id)return 0;
+    timespec ts{};clock_gettime(CLOCK_REALTIME,&ts);
+    const int64_t now=int64_t(ts.tv_sec)*1000+ts.tv_nsec/1000000;
+    auto valid=[&](int64_t v){return pgr_nearby::plausible_expiry(v,now)?v:int64_t(0);};
+    WildTimer response,map;
+    int64_t encounter=valid(wild_proto_expiry(proto,id,response)),mapped=0,despawn=0;
+    bool log=false;
+#ifdef __ANDROID__
+    constexpr const char* tag="PGRazorExpiry";
+    char setting[PROP_VALUE_MAX]{};
+    log=__system_property_get("log.tag.PGRazorExpiry",setting)>0&&std::strcmp(setting,"DEBUG")==0;
+#endif
+    if(target&&(!encounter||log)&&map_pokemon_encounter_id(target)==id){
+        try{
+            auto f=find_field_by_type_and_offset(obj_klass(target),"Holoholo.Rpc.WildPokemonProto");
+            Root map_proto(read_field_val<void*>(target,f));
+            mapped=valid(wild_proto_expiry(map_proto.get(),id,map));
+        }catch(...){}
+        if(!mapped||log)try{
+            void* value=call_obj(target,"get_DespawnTime");
+            if(value&&obj_class_name(value)=="Int64")despawn=valid(unbox_val<int64_t>(value));
+        }catch(...){}
+    }
+#ifdef __ANDROID__
+    if(log)__android_log_print(ANDROID_LOG_DEBUG,tag,
+        "%s response=%lld map=%lld getter=%lld now=%lld reply_fields=%s,%lld,%d map_fields=%s,%lld,%d",
+        source,(long long)encounter,(long long)mapped,(long long)despawn,(long long)now,
+        response.status,(long long)response.modified,response.left,map.status,(long long)map.modified,map.left);
+#else
+    (void)source;
+#endif
+    return encounter?encounter:(mapped?mapped:despawn);
 }
 
 bool map_pokemon_place(void* target,double& lat,double& lon){
@@ -1597,12 +1657,13 @@ void catch_record_queue(void* response,const std::string& kind,void* target=null
     if(catch_records.size()>=16)catch_records.erase(catch_records.begin());  // oldest gives way
     CatchRecordPending pending;pending.response=Root(response);pending.kind=kind;pending.id=id;pending.since=clock_ms();
     pending.encounter_id=map_pokemon_encounter_id(target);
+    if(kind=="wild")pending.despawn_ms=wild_expiry(pending.encounter_id,nullptr,target,"catch");
     pending.placed=map_pokemon_place(target,pending.lat,pending.lon);
     pending.need_encounter=!target&&need_encounter;
     catch_records.push_back(std::move(pending));
 }
 
-bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind,uint64_t encounter_id,bool placed,double lat,double lon){
+bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind,uint64_t encounter_id,bool placed,double lat,double lon,int64_t despawn_ms){
     if(!pk)return false;
     auto i32=[&](const char* getter){return unbox_val<int32_t>(call_obj(pk,getter));};
     const int dex=i32("get_PokemonId"),cp=i32("get_Cp");
@@ -1623,9 +1684,11 @@ bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind
     char place[80]="";
     if(placed&&std::isfinite(lat)&&std::isfinite(lon)&&std::fabs(lat)<=90&&std::fabs(lon)<=180&&!(lat==0&&lon==0))
         std::snprintf(place,sizeof(place),",\"lat\":%.7f,\"lon\":%.7f",lat,lon);
+    char expiry[48]="";
+    if(despawn_ms>0)std::snprintf(expiry,sizeof(expiry),",\"despawn_ms\":%lld",(long long)despawn_ms);
     char json[480];
-    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s%s}",
-        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),eid_part,place);
+    std::snprintf(json,sizeof(json),"{\"dex\":%d,\"form\":%d,\"costume\":%d,\"shiny\":%s,\"iv\":[%d,%d,%d],\"cp\":%d,\"cpm\":%.8f,\"kind\":%s%s%s%s}",
+        dex,form,costume,shiny?"true":"false",atk,def,sta,cp,double(cpm)+double(extra),json_quote(kind).c_str(),eid_part,place,expiry);
     auto tr=transport();if(!tr||!tr->emit)return false;
     PgrRuntimeTransportString strings[]={{event_kind,uint32_t(std::strlen(event_kind))},{json,uint32_t(std::strlen(json))}};
     tr->emit(19,nullptr,0,strings,2);
@@ -1636,11 +1699,11 @@ bool emit_pokemon_record(const char* event_kind,void* pk,const std::string& kind
 void emit_catch_record(void* pk,uint64_t id,const CatchRecordPending& p){
     if(!pk||!id||catch_record_was_sent(id))return;
     catch_record_sent[catch_record_next]=id;catch_record_next=(catch_record_next+1)%64;
-    emit_pokemon_record("catch-record",pk,p.kind,p.encounter_id,p.placed,p.lat,p.lon);
+    emit_pokemon_record("catch-record",pk,p.kind,p.encounter_id,p.placed,p.lat,p.lon,p.despawn_ms);
 }
 
 // Extracts the confirmed PokemonProto from a map Pokemon's stored *EncounterOutProto (never preview data).
-Root extract_confirmed_encounter(void* target,bool& placed,double& lat,double& lon){
+Root extract_confirmed_encounter(void* target,bool& placed,double& lat,double& lon,Root& proto){
     void* k=obj_klass(target);
     void* iter=nullptr;
     while(void* f=fn<void*(*)(void*,void**)>(exp_sym("class_get_fields"))(k,&iter)){
@@ -1661,6 +1724,7 @@ Root extract_confirmed_encounter(void* target,bool& placed,double& lat,double& l
             const double wlat=read_field_val<double>(wild.get(),find_field_by_name_checked(wk,"Latitude","System.Double"));
             const double wlon=read_field_val<double>(wild.get(),find_field_by_name_checked(wk,"Longitude","System.Double"));
             if(std::isfinite(wlat)&&std::isfinite(wlon)&&std::fabs(wlat)<=90&&std::fabs(wlon)<=180&&!(wlat==0&&wlon==0)){lat=wlat;lon=wlon;placed=true;}
+            proto=Root(wild.get());
             return Root(read_field_val<void*>(wild.get(),find_field_by_name_checked(wk,"Pokemon","Holoholo.Rpc.PokemonProto")));
         }
         void* rf=find_field_by_name_checked(rk,"Result");
@@ -1673,9 +1737,11 @@ Root extract_confirmed_encounter(void* target,bool& placed,double& lat,double& l
     return Root();
 }
 
-void emit_encounter_record(uint64_t encounter_id,void* pk,const std::string& kind,bool placed,double lat,double lon){
+void emit_encounter_record(uint64_t encounter_id,void* pk,const std::string& kind,bool placed,double lat,double lon,
+                           void* proto,void* target,const char* source){
     if(!pk||!encounter_id||!is_wild_encounter_kind(kind)||encounter_record_was_sent(encounter_id))return;
-    if(emit_pokemon_record("encounter-record",pk,kind,encounter_id,placed,lat,lon)){
+    const auto expiry=kind=="wild"?wild_expiry(encounter_id,proto,target,source):0;
+    if(emit_pokemon_record("encounter-record",pk,kind,encounter_id,placed,lat,lon,expiry)){
         encounter_record_sent[encounter_record_next]=encounter_id;
         encounter_record_next=(encounter_record_next+1)%256;
     }
@@ -1695,6 +1761,7 @@ void pump_catch_records(uint64_t tid){
         if(p.kind=="encounter"||from_class=="research")p.kind=from_class;  // a Max ball keeps "max" unless it is a reward
         if(!p.encounter_id)p.encounter_id=map_pokemon_encounter_id(found.get());
         p.placed=map_pokemon_place(found.get(),p.lat,p.lon);
+        if(p.kind=="wild")p.despawn_ms=wild_expiry(p.encounter_id,nullptr,found.get(),"catch");
     }
     Root bag=resolve_di_service("Niantic.Holoholo","IPokemonBag");if(!bag)return;
     auto aux=static_cast<const PgrVgpAuxApi*>(pgrazor_vgp_aux_api(1));if(!aux||!aux->transfer)return;
@@ -1742,9 +1809,9 @@ extern "C" void pgr_catch_record_pokemon(uint64_t caught_id,void* pokemon){
     try{catch_record_pokemon(caught_id,pokemon);}catch(...){}
 }
 // Called by wild/scanned encounter paths (shiny_scan, shundo, iv_display) on the Unity owner thread.
-extern "C" void pgr_encounter_record(uint64_t encounter_id,void* pokemon,const char* kind,int placed,double lat,double lon){
+extern "C" void pgr_encounter_record(uint64_t encounter_id,void* pokemon,void* proto,void* target,double lat,double lon,const char* source){
     if(!boot_ready||!pokemon||!encounter_id||owner!=static_cast<uint64_t>(gettid()))return;
-    try{emit_encounter_record(encounter_id,pokemon,kind?kind:"wild",placed!=0,lat,lon);}catch(...){}
+    try{emit_encounter_record(encounter_id,pokemon,"wild",true,lat,lon,proto,target,source);}catch(...){}
 }
 // Called by VGP+ and non-wild map encounter paths with a MapPokemon target (and optional confirmed PokemonProto).
 extern "C" void pgr_encounter_record_map(void* target,void* pokemon){
@@ -1755,12 +1822,12 @@ extern "C" void pgr_encounter_record_map(void* target,void* pokemon){
         const uint64_t eid=map_pokemon_encounter_id(target);
         if(!eid||encounter_record_was_sent(eid))return;
         double lat=0,lon=0;bool placed=false;
-        Root extracted;
+        Root extracted,proto;
         void* pk=pokemon;
-        if(!pk){extracted=extract_confirmed_encounter(target,placed,lat,lon);pk=extracted.get();}
+        if(!pk){extracted=extract_confirmed_encounter(target,placed,lat,lon,proto);pk=extracted.get();}
         if(!pk)return;
         if(!placed)placed=map_pokemon_place(target,lat,lon);
-        emit_encounter_record(eid,pk,kind,placed,lat,lon);
+        emit_encounter_record(eid,pk,kind,placed,lat,lon,proto.get(),target,"map");
     }catch(...){}
 }
 

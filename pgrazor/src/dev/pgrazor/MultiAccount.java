@@ -495,7 +495,7 @@ public final class MultiAccount {
             case ROCKET: { AutoRocketPreferences v = new AutoRocketPreferences(); v.read(p); AutoRocket.start(v, false); break; }
             case MAX: { AutoMaxPreferences v = new AutoMaxPreferences(); v.read(p); AutoMax.start(v, false); break; }
             default: EzDailies.start(Integer.parseInt(p.getProperty("steps", "0")),
-                Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false"))); break;
+                Boolean.parseBoolean(p.getProperty("incenseBirdAuto", "false")), EzDailies.readPassMeters(p)); break;
         }
     }
 
@@ -514,6 +514,7 @@ public final class MultiAccount {
         Properties p = new Properties();
         p.setProperty("steps", Integer.toString(mask));
         p.setProperty("incenseBirdAuto", Boolean.toString(Control.incenseBirdAuto()));
+        p.setProperty("ezPassMeters", Integer.toString(EzDailies.passMeters()));
         return p;
     }
 

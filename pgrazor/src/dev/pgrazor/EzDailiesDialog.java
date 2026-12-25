@@ -50,6 +50,7 @@ public final class EzDailiesDialog {
         TextView[] lines = new TextView[steps.length];
         int saved = EzDailies.steps();
         CheckBox cycle = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
+        Button pass = new Button(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
@@ -65,6 +66,15 @@ public final class EzDailiesDialog {
                 tag.setAllCaps(false); tag.setText("Buddy tag: #" + EzDailies.buddyTag());
                 tag.setOnClickListener(v -> editTag(activity, tag));
                 body.addView(tag, new LinearLayout.LayoutParams(indent));
+            }
+            if (step == EzDailies.Step.RAID) {
+                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                indent.leftMargin = Theme.dp(ui, 32);
+                pass.setAllCaps(false);
+                pass.setText(passLabel());
+                pass.setOnClickListener(v -> editPassDistance(activity, pass));
+                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(pass, on && !EzDailies.running()));
+                body.addView(pass, indent);
             }
             if (step == EzDailies.Step.INCENSE) {
                 // Off: pause for a manual catch, then resume the remaining walk.
@@ -97,6 +107,7 @@ public final class EzDailiesDialog {
             }
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
             SettingsUi.enabled(bird, !busy);
+            SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());
             start.setEnabled(!busy); stop.setEnabled(busy);
             reset.setEnabled(!busy && EzDailies.canResetProgress());
             status.setText(multi.status(EzDailies.status()));
@@ -156,6 +167,37 @@ public final class EzDailiesDialog {
             });
         });
         d.show();
+    }
+
+    private static String passLabel() {
+        int meters = EzDailies.passMeters();
+        return "Max walk for free pass: " + (meters == 0 ? "Off" : meters + " m");
+    }
+
+    private static void editPassDistance(Activity activity, Button row) {
+        Context ui = Theme.wrap(activity);
+        EditText edit = new EditText(ui);
+        edit.setInputType(InputType.TYPE_CLASS_NUMBER);
+        edit.setHint("Distance in metres");
+        edit.setText(Integer.toString(EzDailies.passMeters()));
+        edit.selectAll();
+        AlertDialog dialog = Theme.builder(ui).setTitle("Max walk for free pass")
+            .setMessage("If the nearest raid is out of range, walk to its gym and try once more. Dailies continue from there. Enter 1–5,000 metres or 0 to stay put.")
+            .setView(edit).setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
+        DialogLifecycle.bind(activity, dialog, null);
+        dialog.setOnShowListener(d -> {
+            Theme.style(edit); Theme.chrome(dialog); Theme.card(dialog);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    EzDailies.setPassMeters(Integer.parseInt(edit.getText().toString().trim()));
+                    row.setText(passLabel());
+                    dialog.dismiss();
+                } catch (IllegalArgumentException invalid) {
+                    edit.setError("Enter 0 to " + EzDailies.MAX_PASS_METERS + " metres");
+                }
+            });
+        });
+        dialog.show();
     }
 
     private static void toast(Activity activity, String message) {

@@ -404,6 +404,8 @@ public class SettingsBackupRulesTest {
         for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
+        for(String meters:new String[]{"0","250","5000"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);SettingsBackupRules.validate(v);}
+        for(String meters:new String[]{"-1","5001","1.5"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
         // The seen-task list travels too, so imported picks still show up (issue #117).

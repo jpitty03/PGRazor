@@ -213,7 +213,7 @@ final class LiveShare {
         return SystemClock.elapsedRealtime() - throwAt < 30_000 ? throwClass : "";
     }
 
-    /** The native "catch-record" event: {dex, form, costume, shiny, iv:[a,d,s], cp, cpm, kind, eid?, lat?, lon?}. */
+    /** The native "catch-record" event: {dex, form, costume, shiny, iv:[a,d,s], cp, cpm, kind, eid?, lat?, lon?, despawn_ms?}. */
     static void recordCatchJson(String json) { recordPokemonJson(json, true); }
 
     /** The native "encounter-record" event for wild/scanned encounters: same fields as catch-record. */
@@ -246,7 +246,7 @@ final class LiveShare {
             for (String k : KINDS) if (k.equals(kind)) known = true;
             recordPokemon(caught, o.getInt("dex"), o.optInt("form", 0), o.optInt("costume", 0), o.optBoolean("shiny", false),
                 iv.getInt(0), iv.getInt(1), iv.getInt(2), o.getInt("cp"), levelOf(o.optDouble("cpm", 0)), known ? kind : "other",
-                o.optDouble("lat", Double.NaN), o.optDouble("lon", Double.NaN), o.optString("eid", ""));
+                o.optDouble("lat", Double.NaN), o.optDouble("lon", Double.NaN), o.optString("eid", ""), o.optLong("despawn_ms", 0));
         } catch (Exception ignored) {}
     }
 
@@ -257,11 +257,11 @@ final class LiveShare {
      */
     static void recordCatch(int dex, int form, int costume, boolean shiny, int atk, int def, int sta, int cp, double level, String kind,
                             double lat, double lon) {
-        recordPokemon(true, dex, form, costume, shiny, atk, def, sta, cp, level, kind, lat, lon, "");
+        recordPokemon(true, dex, form, costume, shiny, atk, def, sta, cp, level, kind, lat, lon, "", 0);
     }
 
     private static void recordPokemon(boolean caught, int dex, int form, int costume, boolean shiny, int atk, int def, int sta, int cp,
-                                      double level, String kind, double lat, double lon, String encounterId) {
+                                      double level, String kind, double lat, double lon, String encounterId, long despawnMs) {
         if (!enabled || !noticed || stoppedByServer || !spoofing()) return;
         if (dex < 1 || dex > 1025 || atk < 0 || atk > 15 || def < 0 || def > 15 || sta < 0 || sta > 15) return;
         try {
@@ -277,6 +277,7 @@ final class LiveShare {
             e.put("kind", kind == null ? "other" : kind);
             if (encounterId != null && !encounterId.isEmpty() && encounterId.length() <= 32) {
                 e.put("encounter_id", encounterId);
+                if ("wild".equals(kind) && despawnMs > 0) e.put("despawn_ms", despawnMs);
             }
             enqueue(e);
             Control.event("live-map", (caught ? "catch" : "encounter") + " queued dex=" + dex + " form=" + form + " costume=" + costume + " shiny=" + shiny

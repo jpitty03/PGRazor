@@ -18,3 +18,5 @@
 // and put back when the setting is turned off, the config goes stale, or the module stops.
 void pgr_battery_tick(uint64_t tid, const PgrSharedMetadataOutput *metadata);
 void pgr_battery_stop(uint64_t tid);
+// Unity thread only. True while Hide the 3D world holds a camera mask, including during restoration.
+bool pgr_battery_world_hidden();

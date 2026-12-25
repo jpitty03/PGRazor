@@ -320,6 +320,8 @@ void apply(const Config &c){
 
 }
 
+bool pgr_battery_world_hidden(){return world_masks.held();}
+
 void pgr_battery_tick(uint64_t tid,const PgrSharedMetadataOutput *){
  if(busy||faulted||!tid||tid!=uint64_t(gettid())||(owner&&owner!=tid))return;
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;

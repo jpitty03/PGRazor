@@ -1523,6 +1523,10 @@ static void tick_map_poi(uint64_t tid, uint64_t now_ms, uint64_t lease_ms) {
             pt.boss, t == g_grunt_types.end() ? 0 : t->second, k == g_rocket_keys.end() ? "" : k->second.c_str()));
       }
     }
+    if (pt.flags & PGR_MP_FLAG_COOLING) {
+      // The player's own spin cooldown on this disc (about 5 minutes after a spin).
+      pos += static_cast<size_t>(snprintf(s_poi_json + pos, sizeof(s_poi_json) - pos, ",\"spun\":true"));
+    }
     s_poi_json[pos++] = '}';
   }
   static PgrNearbyStation s_stations[128];
@@ -1872,6 +1876,7 @@ static int install_map_poi_leaf(bool *out_has_extra) {
   mcfg.m_find = pgr_scene_find_all_method() ? pgr_scene_find_all_method() : md_h(H_VGP_M_FIND_ALL);
   mcfg.m_alive = md_m(5);
   mcfg.m_fort = md_h(H_VGP_M_FORT);
+  mcfg.m_cooling = md_h(H_VGP_M_COOLING);  // optional: null only omits the spun flag
 
   mcfg.f_fortId = md_h(H_VGP_F_FORT_ID);
   mcfg.f_lat = md_h(H_VGP_F_FORT_LAT);
