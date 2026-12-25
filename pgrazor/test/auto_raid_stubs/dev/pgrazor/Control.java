@@ -12,12 +12,20 @@ package dev.pgrazor;
  * so it defaults to 1 here and a test clears it to exercise that refusal.
  */
 public class Control {
+    public static boolean birdAuto;
+    public static boolean incenseBirdAuto(){return birdAuto;}
     public static MotionEngine engine = new MotionEngine();
     public static boolean ready = true, gameRoute, planning, vgp = true, walkUnavailable;
     public static int saves, walks, teleports, events, battle = 1;
     public static String lastEvent = "";
 
     public static boolean automationReady() { return ready; }
+    static boolean encounter, map = true;
+    static boolean mapShown() { return map; }
+    static boolean vgpMapVisible() { return map; }
+    static boolean catchScreenVisible() { return encounter; }
+    static Object accountActivity() { return null; }
+    static java.io.File currentLog() { return new java.io.File("test.txt").getAbsoluteFile(); }
     public static boolean desiredEnabled() { return true; }
     public static final String NEEDS_SPOOFING = "Turn on Location spoofing to use this.";
     public static int battleOptions() { return battle; }

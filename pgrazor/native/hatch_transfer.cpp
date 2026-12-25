@@ -102,7 +102,7 @@ Settings settings(bool lists){
  Settings s;auto tr=transport();if(!tr)return s;
  PgrRuntimeTransportSample a{},z{};static char text[10001];uint32_t n=0;int allowed=0,keep_all=0,active=0,ready=0,map=0;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return s;
- if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&s.protect)||s.protect<0||s.protect>8191)return s;
+ if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&s.protect)||s.protect<0||s.protect>16383)return s;
  tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(lists){
  std::set<int> keep;if(tr->get_string(4,text,sizeof(text)-1,&n)||n>=sizeof(text)||!pgr_evolve_transfer::species_list(text,n,keep))return s;
@@ -121,7 +121,7 @@ std::string kept_label(int code,uint32_t keep_iv){
   case 9:return "IV "+std::to_string(pgr_transfer_keep_iv_percent(keep_iv))+"%+";case 10:return "legendary / mythical";case 11:return "shiny";
   case 12:return "event";case 13:return "background";case 14:return "XXS";case 15:return "XXL";
   case 19:return "0% IV";case 20:return "costume";case 21:return "shadow";case 22:return "Dynamax";case 23:return "Gigantamax";
-  case 24:return "raid";case 25:return "research";
+  case 24:return "raid";case 25:return "research";case 26:return "unverified form";case 27:return "Max Battle";
   default:return "could not be checked ("+std::to_string(code)+")";
  }
 }

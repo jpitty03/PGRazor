@@ -38,7 +38,7 @@ export const settingGroups = [
       { name: 'Autopilot', detail: 'Catches nearby wild and incense Pokémon and spins nearby stops for you, with ball, berry, throw, candy, and catch-chance rules, and can spin nearby gym discs. It starts off and stops when the app is backgrounded.' },
       { name: 'Battles', detail: 'All battles holds Smart battling, which fills your team with counters and swaps during gym and Rocket battles, and Smart healing, which uses the potion and revive mix that wastes the least. Team Rocket, Gyms, Raids, and Dynamax each have their own attack options. Gyms adds Gym Slotter & Berry Feeder, Battle until defeated, and Remote Gym Feeding; Raids adds Auto-Raid.' },
       { name: 'Buddy, Eggs & Friends', detail: 'The Buddy Emotion Engine builds buddy mood with snapshots, petting, and reserve-aware berry feeding. Eggs auto-incubates with the unlimited incubator only, by shortest or longest distance. Friend gifts opens and sends gifts, with optional stickers, and starts Send & Open Gifts.' },
-      { name: 'Quick Menu', detail: 'Tap the R icon for Map, Walk, Autowalk, In-game Routes, Feeds, Favorites, Hotspots, Teleport, Switch account, Events, Automation, Research, Hide overlay, and Settings. The map adds place search, nearby layers, and 15 curated hotspots, each teleport with a cooldown estimate first. Feeds shows remote sightings from LivePokeMap (your own separate subscription) or PoGoCoordinates.' },
+      { name: 'Quick Menu', detail: 'Tap the R icon for Map, Walk, Autowalk, In-game Routes, Feeds, Favorites, Hotspots, Teleport, Switch account, Events, Automation, Research, Hide overlay, and Settings. The map adds place search, nearby layers, and 15 curated hotspots, each teleport with a cooldown estimate first. Feeds shows remote sightings from LivePokeMap (your own separate subscription) or PoGoCoordinates. Unreleased builds also offer the iPlateau World map and Hundo Monitor through Discord sign-in.' },
     ],
   },
   {
@@ -46,7 +46,7 @@ export const settingGroups = [
     label: 'Automation',
     intro: 'The Automation and Events pages. Each one-shot task runs only when you start it; most are also in Quick Menu > Automation.',
     items: [
-      { name: 'Shiny Sniper (Experimental)', detail: 'Teleports to high-IV Pokémon and checks each for shiny, holding a shiny until your cooldown ends. Constant teleporting raises the risk of a warning or ban; use an alt account.' },
+      { name: 'Shiny Sniper', detail: 'Teleports to high-IV Pokémon and checks each for shiny, holding a shiny until your cooldown ends. Constant teleporting raises the risk of a warning or ban; use an alt account.' },
       { name: 'Shiny Scanner (Experimental)', detail: 'Checks wild Pokémon within 80 m for shinies without catching them. Each check uses one encounter; speed, species, and a 24-hour encounter limit are adjustable. It pauses while Autopilot, Shiny Sniper, or Auto-Raid runs.' },
       { name: 'Auto-Raid', detail: 'Finds the nearest matching raid the game has loaded, travels there, waits for enough players, battles with your raid auto-attack settings, and attempts the bonus catch. Remote Raid Passes are never used.' },
       { name: 'Daily Incense Session', detail: 'A manually started walk for up to 15 minutes, or 30 when an event doubles the incense. Loaded Galarian bird detection stops walking and Autopilot, attempts to open the encounter, and alerts you to catch manually. The live bird handoff is not yet verified.' },
@@ -67,7 +67,7 @@ export const settingGroups = [
       { name: 'Skip cutscenes', detail: 'Bypass evolution, hatch, new-species, power-up, level-up, feature-unlock, medal, and Team GO Rocket cutscenes and result screens so they are never drawn. Battles still start only when you press Battle.' },
       { name: 'Battery usage', detail: 'Lower resolution, a 20 FPS limit, or low graphics quality to save battery and keep the phone cooler.' },
       { name: 'Quick menu entries', detail: 'Hide Quick Menu entries you don’t use. This changes visibility only, not whether a feature is on; Settings always stays visible.' },
-      { name: 'Account & data', detail: 'Accounts switches between remembered accounts with separate settings. Export / import settings saves a JSON backup without tokens, location, or routes. Run log / export opens the log.' },
+      { name: 'Account & data', detail: 'Accounts switches between remembered accounts with separate settings. Export / import settings saves a JSON backup without tokens, location, or active routes. Run log / export opens the log.' },
       { name: 'Reposition overlays', detail: 'Drag the cooldown timer, local time clock, Autopilot button, and Keep All toggle anywhere.' },
       { name: 'Hide overlay', detail: 'From the Quick Menu, make the game look stock: hide every PGRazor button, status, and IV text; tap with three fingers to bring them back.' },
     ],
@@ -138,7 +138,7 @@ export const faqs = [
   },
   {
     q: 'Is LivePokeMap included?',
-    a: 'No. The remote feeds need your own active LivePokeMap subscription, purchased separately from their service.',
+    a: 'No. LivePokeMap requires its own active subscription. Other feeds have separate sign-in options.',
   },
   {
     q: 'Does it guarantee catches or prevent bans?',

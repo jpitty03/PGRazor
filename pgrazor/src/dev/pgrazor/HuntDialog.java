@@ -78,9 +78,13 @@ final class HuntDialog {
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
         AlertDialog.Builder builder=new AlertDialog.Builder(ui).setTitle("Smart hunt").setView(scroll)
             .setPositiveButton(active?"Apply":"Start hunt",null).setNegativeButton("Cancel",null);
-        if(active)builder.setNeutralButton("End hunt",(d,w)->{if(sameProfile()){feeds.hunt(0);changed.run();}});
+        if(active)builder.setNeutralButton("End hunt",(d,w)->{if(sameProfile()){feeds.focus(false);feeds.hunt(0);changed.run();}});
         dialog=builder.create();
-        dialog.setOnDismissListener(d->handler.removeCallbacksAndMessages(null));
+        if(children!=null)children.add(dialog);
+        dialog.setOnDismissListener(d->{
+            handler.removeCallbacksAndMessages(null);
+            if(children!=null)children.remove(dialog);
+        });
         dialog.setOnShowListener(d->{
             dialog.getWindow().setBackgroundDrawable(SettingsUi.shape(ui,Theme.surface(),12,Theme.border()));
             Theme.style(body);Theme.chrome(dialog);
@@ -88,12 +92,13 @@ final class HuntDialog {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->start());
             refresh();
         });
-        NearbyDetails.track(children,dialog);dialog.show();
+        dialog.show();
     }
 
     private boolean sameProfile(){return Objects.equals(profile,AccountProfiles.currentId());}
     private void refresh(){
         handler.removeCallbacksAndMessages(null);
+        if(!dialog.isShowing())return;
         if(!sameProfile()){dialog.dismiss();return;}
         String message=PokemonDumpSettings.scanStatus();
         Hunt.Inventory bag=PokemonDumpSettings.inventory();

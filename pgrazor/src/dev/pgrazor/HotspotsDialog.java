@@ -15,13 +15,16 @@ public final class HotspotsDialog {
     public interface Action { boolean apply(double latitude,double longitude); }
 
     public static AlertDialog show(Activity activity,Selection selection) {
+        return show(activity, selection, null, false);
+    }
+    static AlertDialog show(Activity activity,Selection selection, DialogNavigation.ListWindow window, boolean quick) {
         Context ui=Theme.wrap(activity);
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
         int pad=Theme.dp(ui,12);root.setPadding(pad,pad,pad,pad);
         TextView note=new TextView(ui);note.setText("Choose a hotspot. Each shows its local date and time.");note.setTextSize(12);root.addView(note);
         ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(LinearLayout.VERTICAL);scroll.addView(rows);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Hotspots").setView(root).setNegativeButton("Close",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Hotspots").setView(root).setNegativeButton("Close",null).create();
         java.util.List<TextView> labels=new java.util.ArrayList<>();
         for(Hotspots.Spot spot:Hotspots.ALL) {
             TextView row=new TextView(ui);row.setTextSize(15);row.setPadding(pad,pad,pad,pad);
@@ -38,14 +41,16 @@ public final class HotspotsDialog {
             if(dialog.isShowing())root.postDelayed(tick[0],30000);
         };
         tick[0].run();
-        DialogLifecycle.bind(activity,dialog,()->root.removeCallbacks(tick[0]));
+        if(quick)DialogNavigation.bind(activity,dialog,DialogNavigation.Page.HOTSPOTS,scroll,()->root.removeCallbacks(tick[0]));
+        else DialogLifecycle.bind(activity,dialog,()->root.removeCallbacks(tick[0]));
+        if(window!=null)window.track(dialog,scroll);
         dialog.setOnShowListener(d->{Theme.fullScreen(dialog);Theme.style(root);Theme.chrome(dialog);root.removeCallbacks(tick[0]);root.postDelayed(tick[0],30000);});
         dialog.show();return dialog;
     }
 
     public static void showQuick(Activity activity,Action teleport,Action walk) {
         show(activity,spot->{
-            AlertDialog actions=new AlertDialog.Builder(Theme.wrap(activity)).setTitle(spot.name)
+            AlertDialog actions=Theme.builder(Theme.wrap(activity)).setTitle(spot.name)
                 .setMessage(spot.city+", "+spot.country+String.format(Locale.US,"\n%.6f, %.6f",spot.latitude,spot.longitude))
                 .setNegativeButton("Cancel",null).setNeutralButton("Walk",null).setPositiveButton("Teleport",null).create();
             DialogLifecycle.bind(activity,actions,null);
@@ -56,7 +61,7 @@ public final class HotspotsDialog {
                     actions.dismiss();TeleportDialog.confirm(activity,spot.latitude,spot.longitude,teleport::apply);
                 });
             });actions.show();
-        });
+        }, null, true);
     }
 
 }

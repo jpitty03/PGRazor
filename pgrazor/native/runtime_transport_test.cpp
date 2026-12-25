@@ -326,14 +326,19 @@ int main(int argc, char **argv) {
     // updateCameraHeadingAt: double,int,boolean,long with a large exact long.
     int64_t heading[4] = {bits(20.0), 7, 1, 9007199254740991LL};
     assert(g_api->emit(57, heading, 4, nullptr, 0) == PGR_TRANSPORT_OK);
+    int64_t screen[5] = {bits(37.5), bits(-122.25), 7, 12345678901LL, (751 << 16) | 1202};
+    assert(g_api->emit(60, screen, 5, nullptr, 0) == PGR_TRANSPORT_OK);
+    screen[3] = -1;
+    assert(g_api->emit(60, screen, 5, nullptr, 0) == PGR_TRANSPORT_ERR_DOMAIN);
 
     auto evs = drain(4096);
-    assert(evs.size() == 3);
+    assert(evs.size() == 4);
     assert(evs[0].opcode == 10 && evs[0].scalars.size() == 5);
     double lat; uint64_t lb = static_cast<uint64_t>(evs[0].scalars[0]); std::memcpy(&lat, &lb, 8);
     assert(lat == 37.5 && evs[0].scalars[2] == 2 && evs[0].scalars[3] == 7);
     assert(evs[1].opcode == 0 && evs[1].strings.size() == 2 && evs[1].strings[0] == "idv" && evs[1].strings[1] == "name");
     assert(evs[2].opcode == 57 && evs[2].scalars[3] == 9007199254740991LL);
+    assert(evs[3].opcode == 60 && evs[3].scalars[3] == 12345678901LL && evs[3].scalars[4] == screen[4]);
   }
 
   // 8. Drain cap of 128: 130 events -> 128 then 2; consume-before-dispatch means no replay.

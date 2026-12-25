@@ -109,11 +109,15 @@ final class Hunt {
                 long end=item.endsAt(now);
                 if(end>0&&end<=now)continue;
                 String id=item.row!=null?item.row.base.encounterId:item.feed.encounterId;
-                String key=id!=null&&!id.isEmpty()?"e:"+id:item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
+                String location=item.dexId()+"@"+Math.round(item.lat*100000)+","+Math.round(item.lon*100000);
+                boolean identified=id!=null&&!id.isEmpty();
+                String key=identified?"e:"+id:location;
                 Long previous=seen.get(key);
                 if(previous!=null&&previous>now)continue;
+                Long report=identified?seen.remove(location):null;
                 if(seen.size()>=MAX_ALERTS)seen.remove(seen.keySet().iterator().next());
                 seen.put(key,end>0?end:Long.MAX_VALUE);
+                if(report!=null&&report>now)continue;
                 fresh.add(item);
             }
             if(!fresh.isEmpty())next=now+QUIET_MS;

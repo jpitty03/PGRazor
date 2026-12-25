@@ -29,17 +29,25 @@ final class AccountSessionTransaction {
         if(!packageName.matches("[A-Za-z0-9_.]+"))throw new IOException("Invalid game package");
         preferenceFiles=new String[]{packageName+".v2.playerprefs.xml",packageName+".playerprefs.xml"};
     }
-    void switchPending() throws IOException {
+    void switchPending() throws IOException {switchPending(false);}
+    /**
+     * importing: the outgoing profile is an imported PTC account that may not have been verified yet
+     * (a new account has no trainer until its first steps are done). Its sign-in is saved when there is
+     * one, and the switch goes ahead either way.
+     */
+    void switchPending(boolean importing) throws IOException {
         recover();
         AccountProfileStore profiles=new AccountProfileStore(files);
         String from=profiles.selected().id,to=profiles.pendingId();
         if(to.isEmpty())return; // A recreated helper can retry a completed transaction.
-        if(from.equals(to)||!profiles.selected().bound())throw new IOException("No verified account switch pending");
+        if(from.equals(to)||!importing&&!profiles.selected().bound())throw new IOException("No verified account switch pending");
         profiles.get(to);
-        byte[] before=capture(),after=vault.read(to);
+        byte[] before;
+        try{before=capture();}catch(IOException noSession){if(!importing||profiles.selected().bound())throw noSession;before=null;}
+        byte[] after=vault.read(to);
         if(after==null)after=empty();
         decode(after); // Validate destination before changing live auth files.
-        vault.save(from,before);
+        if(before!=null)vault.save(from,before);
         ByteArrayOutputStream buffer=new ByteArrayOutputStream();
         try(DataOutputStream out=new DataOutputStream(buffer)){out.writeInt(1);out.writeUTF(from);out.writeUTF(to);writeBytes(out,after);}
         vault.save(JOURNAL,buffer.toByteArray());

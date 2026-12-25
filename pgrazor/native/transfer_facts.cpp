@@ -1,4 +1,5 @@
 #include "transfer_facts.h"
+#include "transfer_forms.h"
 
 #include <atomic>
 #include <cstddef>
@@ -51,6 +52,14 @@ extern "C" void pgr_transfer_facts_set_research(void *origin_field, void *case_f
   g_research_value.store(research_value, std::memory_order_relaxed);
   g_research_case.store(case_field, std::memory_order_relaxed);
   g_research_origin.store(origin_field, std::memory_order_release);
+}
+static std::atomic<int32_t> g_max_battle_value{0};
+static std::atomic<void *> g_max_battle_case{nullptr};
+static std::atomic<void *> g_max_battle_origin{nullptr};  // published after the value and case field
+extern "C" void pgr_transfer_facts_set_max_battle(void *origin_field, void *case_field, int32_t max_battle_value) {
+  g_max_battle_value.store(max_battle_value, std::memory_order_relaxed);
+  g_max_battle_case.store(case_field, std::memory_order_relaxed);
+  g_max_battle_origin.store(origin_field, std::memory_order_release);
 }
 static std::atomic<void *> g_form_field{nullptr};
 extern "C" void pgr_transfer_facts_set_form_costume(void *form_field) {
@@ -321,6 +330,12 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
       void *origin = field_ptr(pk, research_origin);
       research = origin && field_i32(origin, g_research_case.load(std::memory_order_relaxed)) == g_research_value.load(std::memory_order_relaxed);
     }
+    void *max_battle_origin = g_max_battle_origin.load(std::memory_order_acquire);
+    int32_t origin_case = 0;  // 0: the game named no origin for this Pokemon
+    if (max_battle_origin) {
+      void *origin = field_ptr(pk, max_battle_origin);
+      if (origin) origin_case = field_i32(origin, g_max_battle_case.load(std::memory_order_relaxed));
+    }
 
     void *display = gc_get(display_root);
     int32_t costume = field_i32(display, g_cfg.f_costume);
@@ -355,10 +370,12 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     }
 
     bool event = count > 0 || limited_event;
-    bool costumed = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none;
-    // An event form the game counts as a costume (its Costume value is none), asked after every display read.
-    // A failed ask leaves it uncounted, as before this check existed.
-    if (!costumed && form > 0 && form_field && pgr_form_is_costume(gc_get(gm_root), species, form) == 1) costumed = true;
+    using pgr_transfer_forms::Classification;
+    const auto outfit = costume != g_cfg.costume_none || original_costume != g_cfg.costume_none
+        ? Classification::Costume
+        : pgr_transfer_forms::classify(species, form, form_field != nullptr, [&] {
+            return pgr_form_is_costume(gc_get(gm_root), species, form);
+          });
     bool has_background =
         background != nullptr || art != g_cfg.art_none || art_asset != g_cfg.asset_none;
 
@@ -375,7 +392,8 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (rare) flags |= PGR_TF_FLAG_RARE;
     if (shiny) flags |= PGR_TF_FLAG_SHINY;
     if (event) flags |= PGR_TF_FLAG_EVENT;
-    if (costumed) flags |= PGR_TF_FLAG_COSTUME;
+    if (outfit == Classification::Costume) flags |= PGR_TF_FLAG_COSTUME;
+    if (outfit == Classification::Unknown) flags |= PGR_TF_FLAG_FORM_UNKNOWN;
     if (has_background) flags |= PGR_TF_FLAG_BACKGROUND;
     if (xxs) flags |= PGR_TF_FLAG_XXS;
     if (xxl) flags |= PGR_TF_FLAG_XXL;
@@ -390,6 +408,10 @@ int do_inspect(const PgrTransferFactsRequest *req, uint64_t deadline, PgrTransfe
     if (raid_origin) flags |= PGR_TF_FLAG_RAID_KNOWN;
     if (research) flags |= PGR_TF_FLAG_RESEARCH;
     if (research_origin) flags |= PGR_TF_FLAG_RESEARCH_KNOWN;
+    if (origin_case > 0) {
+      flags |= PGR_TF_FLAG_MAX_BATTLE_KNOWN;
+      if (origin_case == g_max_battle_value.load(std::memory_order_relaxed)) flags |= PGR_TF_FLAG_MAX_BATTLE;
+    }
 
     out->version = PGR_TF_OUT_VERSION;
     out->size = sizeof(PgrTransferFactsOut);

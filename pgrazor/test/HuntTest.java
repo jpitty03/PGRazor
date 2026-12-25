@@ -56,6 +56,12 @@ public final class HuntTest {
             null,50000,0,details),Arrays.asList("feed"));
         for(int flag:new int[]{LOADED,SHINY,PERFECT})check(!matches(ACTIVE|flag,report,null),"feed precision");
         Alerts alerts=new Alerts();
+        NearbyItem anonymous=NearbyItem.reported(new NearbyData.ProviderRecord("feed","record",null,415,null,null,1,2,
+            null,50000,0,details),Arrays.asList("feed"));
+        check(alerts.fresh(Arrays.asList(anonymous),1000,true).size()==1,"initial report");
+        check(alerts.fresh(Arrays.asList(bee),12000,true).isEmpty(),"same spawn loaded");
+        check(alerts.fresh(Arrays.asList(item(415,"4",15,true,4)),23000,true).size()==1,"distinct encounter");
+        alerts.clear();
         List<NearbyItem> all=Arrays.asList(bee,report,plain);
         check(alerts.fresh(all,1000,true).size()==2,"one alert per encounter");
         check(alerts.fresh(all,12000,true).isEmpty(),"repeat");
