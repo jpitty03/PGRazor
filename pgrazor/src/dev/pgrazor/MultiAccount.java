@@ -54,6 +54,9 @@ public final class MultiAccount {
     private static int raidAccounts;
     private static volatile RaidRunLog raidLog;
     private static volatile int raidSlot = -1;
+    private static volatile String raidAccount = "";
+    /** Saved-account id of the account raiding now, "" outside a multi-account raid run. Takes no lock. */
+    static String raidAccount() { return raidAccount; }
     static RaidRunLog lastRaidLog() { synchronized (LOCK) { load(); return raidLog; } }
     // Called with the AutoRaid lock held. Never take the multi-account lock here.
     static void recordRaidEvent(org.json.JSONObject event) {
@@ -103,6 +106,7 @@ public final class MultiAccount {
         busyFlag = running; busyKind = running ? kind : null;
         raidManual = running && kind == Kind.RAID && "manual".equals(phase);
         raidSlot = running && kind == Kind.RAID && "active".equals(phase) ? index : -1;
+        raidAccount = raidSlot >= 0 && raidSlot < ids.size() ? ids.get(raidSlot) : "";
     }
 
     private static void save() {
@@ -237,6 +241,7 @@ public final class MultiAccount {
             if (kind == Kind.RAID) {
                 raidStarted = System.currentTimeMillis();
                 raidAccounts = order.size();
+                RaidCatches.clear();
                 openRaidLog();
             }
             index = 0; cooldownMode = cooldownMode(k); running = true; endedAt = 0; AccountSwitcher.cancel(OWNER);

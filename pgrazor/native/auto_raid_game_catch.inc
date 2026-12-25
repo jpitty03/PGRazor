@@ -127,6 +127,19 @@ bool real_poll_raid_encounter(Root& io_state, Root& io_pokemon, bool& shiny, int
     return true;
 }
 
+// The boss's IVs from its own encounter data. A failed read never stops the catch: the IVs stay unknown.
+bool real_read_raid_boss_iv(void* pokemon, int (&iv)[3]) {
+    try {
+        Root pk(call_obj(pokemon,"get_Pokemon",0));
+        if(!pk)return false;
+        iv[0]=unbox_val<int32_t>(call_obj(pk.get(),"get_IndividualAttack"));
+        iv[1]=unbox_val<int32_t>(call_obj(pk.get(),"get_IndividualDefense"));
+        iv[2]=unbox_val<int32_t>(call_obj(pk.get(),"get_IndividualStamina"));
+        for(int v:iv)if(v<0||v>15)return false;
+        return true;
+    } catch(...) {return false;}
+}
+
 Root real_submit_raid_throw(void* state, void* pokemon, int ball) {
     PGR_SCOPE("raid_throw");
     require(state && state==session.coord_encounter.get() && pokemon==session.raid_map_pokemon.get()
