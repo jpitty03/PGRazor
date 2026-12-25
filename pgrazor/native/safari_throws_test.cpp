@@ -1,6 +1,7 @@
 #include <cassert>
 #include <cstdio>
 #include "throws.cpp"
+bool pgr_manual_raid_premium(void*,void*,void*,int){return false;}
 int pgrazor_hook(void*,void*,void**){return -1;}
 int pgrazor_unhook(void*){return -1;}
 int pgrazor_instrument(void*,dobby_instrument_callback_t){return -1;}

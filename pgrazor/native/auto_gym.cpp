@@ -178,7 +178,7 @@ constexpr int64_t kOpenTimeoutMs=30000,kApproachTimeoutMs=45000,kPrepTimeoutMs=3
 // alone for kSlowGymSkipMs.
 constexpr int64_t kGymTimeMs=900000,kSlowGymSkipMs=1800000,kMaxLockoutWaitMs=300000;
 constexpr int64_t kPrepStuckMs=12000,kRoundSettleMs=2500,kGoneMs=4000,kLeaveTimeoutMs=45000,kSettleMs=2500,kHealWaitMs=30000;
-constexpr int64_t kDeployWaitMs=45000,kNoDefenderMs=600000,kLongTravelSlackMs=180000,kVgpFinishMs=15000,kCheckMs=3000;
+constexpr int64_t kDeployWaitMs=45000,kLongTravelSlackMs=180000,kVgpFinishMs=15000,kCheckMs=3000;
 constexpr int64_t kArriveCloseM=10,kArriveMaxWaitMs=12000,kArriveSettleMs=1000,kDefenderRescanMs=600000;
 constexpr int kMaxStarts=12;
 
@@ -195,7 +195,7 @@ struct Session {
  int starts=0,restarts=0,rounds=0,refusals_in_row=0;bool battled=false,repeat_armed=false;uint64_t repeat_sessions=0;
  int64_t battle_ms=0,blocked_ms=0,gym_ms=0;
  Why why=Why::Failed;std::string leave_message;
- int64_t deploy_from=0,deploy_started=0,no_defender_until=0,lockout_end=0,winner_lock=0;bool won=false;
+ int64_t deploy_from=0,deploy_started=0,lockout_end=0,winner_lock=0;bool won=false;
  Tally tally;
  std::string phase,message,last_modal;
 };
@@ -409,7 +409,7 @@ bool step_defenders(int64_t now){
 std::string travel_extra(double lat,double lon){
  char buf[96];std::snprintf(buf,sizeof(buf),",\"travel\":%llu,\"latitude\":%.7f,\"longitude\":%.7f",(unsigned long long)session.travel_seq,lat,lon);return buf;
 }
-bool deploy_possible(int64_t now){return session.command.deploy&&defenders_known()&&now>=session.no_defender_until;}
+bool deploy_possible(){return session.command.deploy&&defenders_known();}
 std::string target_text(){return session.kind==Kind::Battle?"a gym to battle":"a gym to fill";}
 void begin_leave(int64_t now,Why why,const std::string &message){
  if(session.repeat_armed&&why!=Why::Defeated){repeat_stop();session.repeat_armed=false;diag("repeat","stopped to leave");}
@@ -423,7 +423,7 @@ void raid_took(int64_t now,int64_t raid_end){
 void after_clear(int64_t now,bool ours){
  if(ours){on_defeated(session.tally);diag("defeated",session.target.fort_id);}
  session.won=ours;pgr_gym_battle_won(ours?session.target.fort_id.c_str():"");
- if(deploy_possible(now)){
+ if(deploy_possible()){
   session.deploy_from=now;session.deploy_started=0;enter(Stage::Deploy,now);
   status("deploying",ours?"Gym defeated; placing a defender":"Placing a defender");return;
  }
@@ -442,7 +442,7 @@ void step_scan(const Permission &p,int64_t now){
  for(auto it=quarantine.begin();it!=quarantine.end();)if(it->second<=now)it=quarantine.erase(it);else ++it;
  const int64_t wall=wall_ms();
  Kind kind=Kind::Skip;
- const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall,session.anchor_lat,session.anchor_lon,deploy_possible(now),&kind);
+ const int pick=select_target(found,p.lat,p.lon,session.command,quarantine,now,wall,session.anchor_lat,session.anchor_lon,deploy_possible(),&kind);
  if(pick<0){
   if(!session.returned_to_anchor&&distance_m(p.lat,p.lon,session.anchor_lat,session.anchor_lon)>200){
    session.returned_to_anchor=true;session.target=Gym{};session.target.lat=session.anchor_lat;session.target.lon=session.anchor_lon;
@@ -491,7 +491,7 @@ void step_travel(const Permission &p,int64_t now){
   if(scan_gyms(nullptr,&session.target.fort_id,&g)){
    const int64_t wall=wall_ms();
    if(raid_boss_active(g,wall)){skip(g.fort_id,now+raid_skip_ms(g.raid_end_ms,wall));next(now,"Raid boss took the gym; looking again");return;}
-   if(classify(g,wall,deploy_possible(now))!=session.kind){next(now,"That gym changed; looking again");return;}
+   if(classify(g,wall,deploy_possible())!=session.kind){next(now,"That gym changed; looking again");return;}
    session.target=g;
   }else if(d<=400){skip(session.target.fort_id,now+kFailSkipMs);next(now,"That gym is gone; looking again");return;}
  }
@@ -552,7 +552,7 @@ void step_approach(int64_t now){
  if(raid_boss_active(r.raid_battle,r.raid_end,wall_ms())){raid_took(now,r.raid_end);return;}
  if(r.neutral||r.friendly){
   if(session.battled){begin_leave(now,Why::Defeated,"Gym defeated; leaving");return;}
-  if(deploy_possible(now)){begin_leave(now,Why::Cleared,"Gym already cleared; leaving");return;}
+  if(deploy_possible()){begin_leave(now,Why::Cleared,"Gym already cleared; leaving");return;}
   skip(session.target.fort_id,now+kFailSkipMs);begin_leave(now,Why::Failed,"Gym already cleared; leaving");return;
  }
  PgrGymRepeatSample s{};
@@ -731,21 +731,21 @@ void step_deploy(const Permission &p,int64_t now){
   if(now-session.last_heartbeat>=kHeartbeatMs||session.message.rfind("Gym locked",0)!=0)status("deploying",m);
  }else if(!session.deploy_started){session.deploy_started=now;if(session.message!="Placing a defender")status("deploying","Placing a defender");}
  const PgrGymDeployNote note=pgr_gym_last_deploy();
- if(note.outcome!=0&&int64_t(note.at)>=session.deploy_from){
+ // The slotter may have inspected a different nearby gym during this window.
+ if(note.outcome!=0&&note.fort==session.target.fort_id&&int64_t(note.at)>=session.deploy_from){
   const std::string &id=session.target.fort_id;
   if(note.outcome==-2){
-   session.no_defender_until=now+kNoDefenderMs;skip(id,now+kDeployDeclinedSkipMs);
-   next(now,"No #Gym Pokémon to place; battling only");return;
+   // A species already defending here may still be a valid choice at the next gym.
+   skip(id,now+pgr_gym::kNoMatchMs);
+   next(now,"No eligible defender for this gym; moving on");return;
   }
-  if(note.fort==id&&note.outcome!=1&&session.won&&session.winner_lock>wall){
+  if(note.outcome!=1&&session.won&&session.winner_lock>wall){
    // Refused inside the winner window: it is a lock for this player too after all; wait it out.
    session.won=false;pgr_gym_battle_won("");session.lockout_end=std::max(session.lockout_end,session.winner_lock);
    session.deploy_from=now;session.deploy_started=0;diag("deploy","refused during the winner lock; waiting for it");return;
   }
-  if(note.fort==id){
-   if(note.outcome==1){++session.tally.deployed;defenders.forts.insert(id);next(now,"Defender placed ("+std::to_string(session.tally.deployed)+")");return;}
-   skip(id,now+kDeployDeclinedSkipMs);next(now,"Defender not accepted; moving on");return;
-  }
+  if(note.outcome==1){++session.tally.deployed;defenders.forts.insert(id);next(now,"Defender placed ("+std::to_string(session.tally.deployed)+")");return;}
+  skip(id,now+kDeployDeclinedSkipMs);next(now,"Defender not accepted; moving on");return;
  }
  if(session.deploy_started&&now-session.deploy_started>=kDeployWaitMs){
   // A gym won here is still empty: come back once its lock is over rather than in 30 minutes.

@@ -124,7 +124,7 @@ final class NearbyCombiner {
                        && Math.abs(into.raidEnd - from.raidEnd) <= SAME_RAID_MS) {
                 into.raidBoss = from.raidBoss;  // one feed saw the hatched boss
             }
-            if (into.rocket(now) == null && from.rocket(now) != null) { into.incident = from.incident; into.incidentEnd = from.incidentEnd; into.rocketType = from.rocketType; }
+            if (into.rocket(now) == null && from.rocket(now) != null) { into.incident = from.incident; into.incidentEnd = from.incidentEnd; into.rocketType = from.rocketType; into.rocketKey = from.rocketKey; }
         }
         if (into.type == NearbyItem.Fort.Type.STATION && into.battleLevel <= 0) {
             into.battleLevel = from.battleLevel; into.stationBoss = from.stationBoss; into.stationEnd = from.stationEnd;

@@ -45,7 +45,7 @@ public final class AutoRocket {
         AutoRocketPreferences copy=value.copy();copy.validate();
         if(save)configure(copy);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for Team GO Rocket stops";}
-        Control.event("auto-rocket-session","Started; "+AutoRocketPreferences.TARGET_LABELS[value.targets]+", "+(value.useTransferRules?"transfer rules":"keep all"));
+        Control.event("auto-rocket-session","Started; "+AutoRocketPreferences.TARGET_LABELS[value.targets]+", "+(value.useTransferRules?"transfer rules":"keep all")+(value.species.isEmpty()?"":", catch only "+value.species));
     }
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping after the current battle";stopMovement();}}
     private static void stopMovement(){if(route!=0){Control.engine.stopRoute(route);route=0;}}
@@ -64,7 +64,7 @@ public final class AutoRocket {
         synchronized(LOCK){
             if((!running&&!stopping)||session==null)return null;
             AutoRocketPreferences p=session;
-            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.gruntTypes;
+            return "T1|"+token+"|"+(running?1:0)+"|"+p.targets+"|"+p.maxBattles+"|"+(p.walk?1:0)+"|"+(p.useTransferRules?1:0)+"|"+cooldown+"|"+p.maxDistanceKm*1000+"|"+p.gruntTypes+(p.species.isEmpty()?"":"|"+p.species);
         }
     }
     public static void publish(String detail){
@@ -76,6 +76,8 @@ public final class AutoRocket {
                 String phase=event.optString("phase","");
                 if(phase.isEmpty())throw new IllegalArgumentException("Missing phase");
                 lastEvent=SystemClock.elapsedRealtime();
+                // Controller diagnostics (rocket-lead, rocket-leave, radar-prompt, ...) go to the PGRazor log.
+                if(event.has("detail"))Control.event("auto-rocket-"+phase,event.optString("detail",""));
                 if("diagnostic".equals(phase))return;
                 long serial=0;double lat=0,lon=0;
                 if("travel".equals(phase)){

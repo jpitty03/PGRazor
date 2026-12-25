@@ -156,7 +156,7 @@ final class HotRaidsDialog {
     static void show(Activity activity) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
         if (!SniperAccess.signedIn(activity)) {
-            AlertDialog ask = new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Hot raids")
+            AlertDialog ask = Theme.builder(Theme.wrap(activity)).setTitle("Hot raids")
                 .setMessage("Sign in to Shiny Sniper with Discord first.")
                 .setNegativeButton("Cancel", null).setPositiveButton("Sign in", (d, w) -> SniperAccess.signIn(activity)).create();
             DialogLifecycle.bind(activity, ask, null);
@@ -166,7 +166,7 @@ final class HotRaidsDialog {
         }
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui); root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Hot raids").setView(root)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Hot raids").setView(root)
             .setNegativeButton("Close", null).setPositiveButton("Refresh", null).create();
         Screen screen = new Screen(activity, ui, dialog, root);
         DialogLifecycle.bind(activity, dialog, screen::close);
@@ -312,7 +312,7 @@ final class HotRaidsDialog {
             long now = System.currentTimeMillis();
             double km = CooldownState.distance(Control.engine.latitude, Control.engine.longitude, r.lat, r.lon);
             String walk = walkTime(km, Control.engine.speedKmh), away = distance(km);
-            AlertDialog ask = new AlertDialog.Builder(ui).setTitle(r.name + " · " + tier(r.kind, r.level))
+            AlertDialog ask = Theme.builder(ui).setTitle(r.name + " · " + tier(r.kind, r.level))
                 .setMessage("Raid " + when(r, now) + (away == null ? "" : "\n" + away + " away" + (walk == null ? "" : ", " + walk + " walk")))
                 .setNegativeButton("Cancel", null).setNeutralButton("Walk here", (d, w) -> go(r, false))
                 .setPositiveButton("Teleport", (d, w) -> {

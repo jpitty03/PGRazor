@@ -61,7 +61,7 @@ public final class LiveFeedDialog {
         Context ui = Theme.wrap(activity);
         LinearLayout root = new LinearLayout(ui);
         root.setOrientation(LinearLayout.VERTICAL);
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
             .setTitle("LivePokeMap")
             .setView(root)
             .setNegativeButton("Close", null)
@@ -99,11 +99,12 @@ public final class LiveFeedDialog {
         private boolean showingLogin;
         private boolean loginPaused, renderOnResume;
         private int generation;               // bumped on radius/min-IV change, logout and close
-        private boolean fetchInFlight, loginInFlight;
+        private boolean fetchInFlight, loginInFlight, refreshDeferred;
         private long lastFetchStartedElapsed; // SystemClock.elapsedRealtime
         private long lastUpdated;             // System.currentTimeMillis of last applied snapshot
         private long backoffUntilElapsed;
         private int refreshSeconds = DEFAULT_REFRESH_SECONDS;
+        private double effectiveKm = LiveFeedClient.GLOBAL;
         private String note = "", lastError;
         private int categoryIndex, radiusIndex = 1;
         private LiveFeedFilters filters;      // immutable; replaced wholesale on Apply
@@ -361,6 +362,7 @@ public final class LiveFeedDialog {
         private void selectRadius(int index) {
             if (index == radiusIndex) return;
             radiusIndex = index; prefs.edit().putInt("radius", index).apply();
+            effectiveKm = RADII[index]; note = "";
             generation++; highlightAll();
             rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
             requestFetch();
@@ -385,6 +387,7 @@ public final class LiveFeedDialog {
             } catch (org.json.JSONException e) { return false; }
             filters = next;
             entries.clear(); visible.clear(); distCache = new HashMap<>();
+            note = ""; lastUpdated = 0;
             saveFilters();
             generation++;
             rebuildVisible(); adapter.notifyDataSetChanged();
@@ -428,6 +431,7 @@ public final class LiveFeedDialog {
 
         private void logout() {
             generation++;                 // reject any in-flight login/fetch result
+            refreshDeferred = false;
             backoffUntilElapsed = 0; lastError = null; note = ""; lastUpdated = 0;
             entries.clear(); visible.clear(); distCache = new HashMap<>();
             showingLogin = true;
@@ -443,6 +447,11 @@ public final class LiveFeedDialog {
             if (closed || showingLogin || fetchInFlight) return;
             long nowE = SystemClock.elapsedRealtime();
             if (nowE < backoffUntilElapsed) { updateStatus(); return; }
+            refreshDeferred = RADII[radiusIndex] == 5 && !filters.requestsPerfectOnly() && client.localWaitMs() > 0;
+            if (refreshDeferred) {
+                updateStatus();
+                return; // tick() will fetch once the provider's refresh interval has elapsed.
+            }
             fetchInFlight = true;
             lastFetchStartedElapsed = nowE;
             final int g = generation;
@@ -471,12 +480,20 @@ public final class LiveFeedDialog {
             if (closed || showingLogin) return;
             if (g != generation) { requestFetch(); return; } // filters changed under this request
             entries.clear();
-            if (snap != null && snap.entries != null) entries.addAll(snap.entries);
-            refreshSeconds = snap != null && snap.refreshSeconds > 0 ? snap.refreshSeconds : DEFAULT_REFRESH_SECONDS;
-            note = snap != null && snap.note != null ? snap.note : "";
-            lastUpdated = snap != null && snap.fetchedAt > 0 ? snap.fetchedAt : System.currentTimeMillis();
+            entries.addAll(snap.entries);
+            refreshSeconds = snap.refreshSeconds;
+            effectiveKm = snap.effectiveKm;
+            note = snap.note;
+            if (snap.requestedKm == 5 && !filters.requestsPerfectOnly() && (effectiveKm < 5 || snap.restricted()))
+                note = "Searching " + snap.radiusLabel() + (note.isEmpty() ? "" : "\n" + note);
+            lastUpdated = snap.fetchedAt;
             lastError = null;
             rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
+            if (snap.requestedKm == 5) {
+                int pokemon = 0;
+                for (LiveFeedData.Entry e : visible) if (e.kind == LiveFeedData.Kind.POKEMON) pokemon++;
+                Control.event("feed-local", snap.diagnostics() + " visiblePokemon=" + pokemon + " category=" + categoryIndex);
+            }
         }
 
         private void onFetchError(int g, int status, long retryAfterMs, String message) {
@@ -512,7 +529,7 @@ public final class LiveFeedDialog {
                 rebuildVisible(); adapter.notifyDataSetChanged(); updateStatus();
                 long nowE = SystemClock.elapsedRealtime();
                 if (!isGlobalRadius() && !fetchInFlight && nowE >= backoffUntilElapsed
-                    && nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L) requestFetch();
+                    && (refreshDeferred || nowE - lastFetchStartedElapsed >= refreshSeconds * 1000L)) requestFetch();
             }
             main.postDelayed(tick, 1000);
         }
@@ -536,6 +553,7 @@ public final class LiveFeedDialog {
                 if (fetchInFlight) sb.append(" · refreshing…");
                 else if (isGlobalRadius()) sb.append(" · auto-refresh paused on Global");
             }
+            if (refreshDeferred) sb.append(" · refreshing in ").append((client.localWaitMs() + 999) / 1000).append("s");
             if (note != null && !note.isEmpty()) sb.append('\n').append(note);
             feedStatus.setText(sb.toString());
         }
@@ -557,7 +575,7 @@ public final class LiveFeedDialog {
                     continue;
                 if (!Double.isFinite(e.lat) || !Double.isFinite(e.lon)) continue;
                 double meters = distanceMeters(elat, elon, e.lat, e.lon);
-                if (meters > RADII[radiusIndex] * 1000) continue;
+                if (meters > Math.min(RADII[radiusIndex], effectiveKm) * 1000) continue;
                 dist.put(e, meters);
                 list.add(e);
             }
@@ -682,7 +700,7 @@ public final class LiveFeedDialog {
             actions.addView(walk, new LinearLayout.LayoutParams(0, dp(48), 1));
             actions.addView(teleport, new LinearLayout.LayoutParams(0, dp(48), 1));
             body.addView(actions);
-            AlertDialog detail = new AlertDialog.Builder(ui)
+            AlertDialog detail = Theme.builder(ui)
                 .setTitle(displayName(e))
                 .setView(body)
                 .setNegativeButton("Close", null)
