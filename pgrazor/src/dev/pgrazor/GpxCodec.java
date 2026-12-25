@@ -136,7 +136,7 @@ public final class GpxCodec {
         return text == null ? e.toString() : text;
     }
 
-    private static String coord(double value) {
+    static String coord(double value) {
         // GPX coordinates are xsd:decimal, which excludes scientific notation.
         return BigDecimal.valueOf(value).toPlainString();
     }

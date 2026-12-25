@@ -12,15 +12,15 @@ struct Obj {
  void *method=nullptr,*cls=nullptr;
  Obj *confirm=nullptr,*rowroot=nullptr,*button=nullptr,*summary=nullptr,*rewards=nullptr,*visibility=nullptr;
  Obj *egg=nullptr,*tabs=nullptr,*content=nullptr,*page_transform=nullptr,*selected=nullptr,*completion=nullptr;
- int context=0,index=2,children=3;bool dragging=false,top=true,visible=true;float distance=0;
+ int context=0,index=2,children=3;bool dragging=false,top=true,visible=true,appraising=false;float distance=0;
 };
 int egg_ids[17];
-enum{E_PAGE,E_TABS,E_CONTEXT,E_CLOSE,E_TRANSFORM,E_CONTENT,E_INDEX,E_DRAG,E_DISTANCE,E_COUNT,E_CHILD,E_IS_CHILD,E_TOP,E_VISIBLE,E_SERVICE,E_CURRENT,E_COMPLETE};
+enum{E_PAGE,E_TABS,E_CONTEXT,E_CLOSE,E_TRANSFORM,E_CONTENT,E_INDEX,E_DRAG,E_DISTANCE,E_COUNT,E_CHILD,E_IS_CHILD,E_TOP,E_VISIBLE,E_SERVICE,E_CURRENT,E_COMPLETE,E_APPRAISAL};
 Obj gui,canvas,base,anim,action,confirm,rowroot,button;
 int ids[40];
 enum{ALIVE,ROOT,ALPHA,RAY_GET,RAY_SET,SPEED_GET,SPEED_SET,TAP,LEADER,METHOD,TARGET,INVOKE,
  STATE,RESULT,CANVAS,ANIM,ACTION,CONFIRM,ROWROOT,ACTIVE,COMPONENT,BUTTON_ACTIVE,INTERACTABLE,PRESS,TYPE,
- SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS};
+ SUMMARY,REWARDS,VISIBILITY,ALPHA_GET,CLAIM,REWARD_CLICK,GUI_DISMISS,WEEKLY_CLAIM,WEEKLY_CONTINUE};
 std::map<uintptr_t,void*> roots;uintptr_t serial=0;int allocations=0,frees=0;
 std::vector<std::string> events;
 std::string policy_text;
@@ -41,7 +41,7 @@ void *fixture_hatch(void*,void*,float,void*,const void*){++hatch_calls;return &o
 void *fixture_evolve(void*,void*,void*,const void*){++evolve_calls;return &original_result;}
 void fixture_result(void*,void *callback,const void*){result_bypassed=bypass_show_info(nullptr,nullptr,nullptr,callback);}
 void *fail_method=nullptr;void *fail_object=nullptr;int failures=0;
-bool fail_reveal=false;
+bool fail_reveal=false,research_on_top=false;
 uintptr_t new_root(void *o,int){++allocations;roots[++serial]=o;return serial;}
 void *get_root(uintptr_t h){auto it=roots.find(h);return it==roots.end()?nullptr:it->second;}
 void free_root(uintptr_t h){assert(roots.erase(h)==1);++frees;}
@@ -93,6 +93,7 @@ void *call(void *m,void *o,void **args,void **ex){
  if(m==&ids[PRESS]){assert(x->active&&x->interactable);++x->taps;return nullptr;}
  if(m==&ids[ALPHA_GET])return &x->alpha;
  if(m==&ids[CLAIM]||m==&ids[REWARD_CLICK]){++x->taps;return nullptr;}
+ if(m==&ids[WEEKLY_CLAIM]||m==&ids[WEEKLY_CONTINUE]){x->method=m;++x->taps;return nullptr;}
  if(m==&ids[GUI_DISMISS]){++x->taps;return nullptr;}  // base GuiController.Dismiss()
  if(m==&egg_ids[E_CONTEXT])return &x->context;
  if(m==&egg_ids[E_TOP])return &x->top;
@@ -107,6 +108,7 @@ void *call(void *m,void *o,void **args,void **ex){
  if(m==&egg_ids[E_CHILD]){assert(*static_cast<int*>(args[0])>=0);return x->selected;}
  if(m==&egg_ids[E_IS_CHILD]){boxed=x->base==args[0];return &boxed;}
  if(m==&egg_ids[E_SERVICE]||m==&egg_ids[E_CURRENT])return x->target;
+ if(m==&egg_ids[E_APPRAISAL]){boxed=x->appraising;return &boxed;}
  assert(false);return nullptr;
 }
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString *s,uint32_t n){
@@ -158,6 +160,9 @@ const void *pgrazor_runtime_transport_api(uint32_t){return &transport_mock;}
 const void *pgrazor_runtime_bootstrap_api(uint32_t){return nullptr;}
 const void *pgrazor_runtime_metadata_api(uint32_t){return nullptr;}
 int pgrazor_hook(void*,void*,void**){return -1;}
+static Obj *top_prompt=nullptr;
+void *pgr_menu_open_top_gui(){return top_prompt;}
+bool pgr_menu_research_toast_on_top(void *self){assert(self==&gui&&!gui.top);return research_on_top;}
 bool pgr_catch_presentation_attached(const void*){return false;}
 int pgr_catch_presentation_set_bypass(PgrCatchBypass,void*){return -1;}
 
@@ -237,6 +242,7 @@ int main(){
  Obj summary,rewards,summary_canvas,rewards_canvas,summary_visibility,rewards_visibility;
  gui.summary=&summary;gui.rewards=&rewards;summary.canvas=&summary_canvas;rewards.canvas=&rewards_canvas;
  summary.visibility=&summary_visibility;rewards.visibility=&rewards_visibility;
+ levelup_top=&egg_ids[E_TOP];
  levelup_summary=&ids[SUMMARY];levelup_rewards=&ids[REWARDS];levelup_claim=&ids[CLAIM];levelup_click=&ids[REWARD_CLICK];
  levelup_summary_canvas=levelup_rewards_canvas=&ids[CANVAS];
  levelup_summary_visibility=levelup_rewards_visibility=&ids[VISIBILITY];
@@ -257,13 +263,45 @@ int main(){
  rewards_canvas.alpha=1;p.next=0;advance_levelup(p,&gui);assert(rewards.taps==2);
  gui.state=3;p.next=0;advance_levelup(p,&gui);assert(rewards.taps==2);
  gui.state=0;assert(advance_levelup(p,&gui)&&contains("\"kind\":\"level-up\""));
+ // A stream of quest notifications can outlast the entire watch. No taps while
+ // covered, no action until a child is interactive, and no repeat of Claim.
+ const uint64_t start=100000;
+ p={0,1,start,0,0};gui.state=2;gui.top=false;research_on_top=true;
+ summary.taps=rewards.taps=0;rewards_visibility.active=false;
+ for(uint64_t t=0;t<=40000;t+=1000)assert(!advance_levelup(p,&gui,start+t));
+ assert(p.research_wait_ms==40000&&summary.taps==0&&rewards.taps==0&&base.alpha==0);
+ gui.top=true;research_on_top=false;summary_canvas.interactable=false;
+ assert(!advance_levelup(p,&gui,start+40100)&&summary.taps==0);
+ summary_canvas.interactable=true;
+ assert(!advance_levelup(p,&gui,start+40400)&&summary.taps==1);
+ gui.top=false;research_on_top=true;rewards_visibility.active=true;
+ assert(!advance_levelup(p,&gui,start+40500));
+ assert(!advance_levelup(p,&gui,start+72500)&&rewards.taps==0);
+ gui.top=true;research_on_top=false;
+ assert(!advance_levelup(p,&gui,start+73000)&&summary.taps==1&&rewards.taps==1);
+ gui.state=0;assert(advance_levelup(p,&gui,start+73500)&&contains("\"researchWaitMs\":72600"));
+ // A toast pauses only the time it covers. A different overlay consumes the
+ // remaining budget, including time the level-up already spent waiting before it.
+ p={0,1,start,0,0};gui.state=2;gui.top=false;
+ assert(!advance_levelup(p,&gui,start));
+ research_on_top=true;assert(!advance_levelup(p,&gui,start+20000));
+ research_on_top=false;assert(!advance_levelup(p,&gui,start+60000));
+ assert(!advance_levelup(p,&gui,start+70000));
+ assert(advance_levelup(p,&gui,start+70001)&&base.alpha==1&&p.steps==0);
+ // A genuinely stalled button still has its 10 s fallback after the toast clears.
+ p={0,1,start,0,0};research_on_top=true;summary_canvas.interactable=false;rewards_visibility.active=false;
+ assert(!advance_levelup(p,&gui,start));
+ gui.top=true;research_on_top=false;
+ assert(!advance_levelup(p,&gui,start+45000));
+ assert(advance_levelup(p,&gui,start+45000+kLevelUpStallMs+1)&&base.alpha==1&&p.steps==0);
+ summary_canvas.interactable=true;rewards_visibility.active=true;
  // An unready screen times out visibly, and readiness failures use the same visible fallback.
  p={0,1,clock_ms()-kLevelUpWatchMs-1,0,0};gui.state=1;base.alpha=0;
  assert(advance_levelup(p,&gui)&&base.alpha==1);
  p={new_root(&gui,0),1,clock_ms(),0,0};gui.state=2;base.alpha=0;
  // A failed step shows the screen again and keeps watching it until it closes (closing state).
  fail_method=&ids[ACTIVE];failures=1;assert(!advance_popup(p)&&base.alpha==1&&p.closing);free_root(p.handle);cleared();
- std::puts("PASS level-up readiness: opening, hidden/inactive/fading/noninteractable children, one action per step, reward transition, completion and visible recovery");
+ std::puts("PASS level-up readiness: research toast pause/resume and unrelated timeout, opening, hidden/inactive/fading/noninteractable children, one action per step, reward transition, completion and visible recovery");
  // Gym badge "Share / Save" modal (Niantic.Holoholo.GymBadges.GymBadgeAwardGuiController): classified
  // by its class as it opens and dismissed once through the inherited GuiController.Dismiss, like the
  // medal pop-ups. The badge is awarded server-side so no step sequence is needed; the modal's own
@@ -316,6 +354,112 @@ int main(){
  assert(gym_open_calls==1&&pending_popup_count==0&&plain_canvas.alpha==1&&plain.taps==0);
  cleared();
  std::puts("PASS gym badge modal: classified and dismissed once, delayed open waits, disabled preserves original, other GUI untouched");
+ // A regional Stamp Rally introduction can be open before either setting becomes active.
+ auto session_tick=[&](const char *config,bool gym_or_raid=false){
+  transport_mock.sample=policy_sample;transport_mock.get_string=policy_string;
+  tried=true;faulted.store(false);next_prompt_check=0;policy_text=config;
+  pgr_cutscene_skip_tick(gettid(),nullptr,gym_or_raid);
+ };
+ int rally_kinds=0;
+ for(auto &kind:dismiss_kinds){
+  if(kind.scope!=PopupScope::CutscenesOrAutomation)continue;
+  ++rally_kinds;
+  assert(std::string(kind.ns)=="Niantic.Holoholo.UI"&&std::string(kind.name)=="NewStampCollectionGuiController");
+  assert(std::string(kind.event)=="stamp-rally-intro"&&!kind.button&&!kind.step);
+  int rally_class=0;kind.klass=&rally_class;
+  for(const char *config:{"K3|1|0|0","K6|0|0|0|0|1","K6|1|0|0|0|1"}){
+   wire_gym();
+   Obj intro,layer;intro.cls=&rally_class;intro.base=&layer;
+   top_prompt=&intro;session_tick("K3|0|0|0");
+   hook_gui_open(&intro,nullptr);session_tick("K3|0|0|0");
+   assert(!pending_popup_count&&!intro.taps&&layer.alpha==1);
+   intro.state=1;session_tick(config);assert(!intro.taps);
+   intro.state=2;session_tick(config);session_tick(config);
+   assert(intro.taps==1&&pending_popup_count==1&&contains(kind.event));
+   top_prompt=nullptr;intro.state=0;session_tick(config);cleared();
+  }
+  wire_gym();
+  Obj intro,layer;intro.cls=&rally_class;intro.base=&layer;intro.state=1;
+  session_tick("K3|1|0|0");hook_gui_open(&intro,nullptr);
+  assert(pending_popup_count==1&&layer.alpha==0&&!intro.taps);
+  top_prompt=&intro;intro.state=2;session_tick("K6|1|0|0|0|1");session_tick("K3|1|0|0");
+  assert(pending_popup_count==1&&intro.taps==1);
+  top_prompt=nullptr;intro.state=0;session_tick("K3|0|0|0");cleared();
+  kind.klass=nullptr;
+ }
+ assert(rally_kinds==1);
+ std::puts("PASS Stamp Rally intro: general Skip cutscenes, automation, late enable, disabled manual play and one dismissal across both paths");
+ // A startup or lobby prompt may already be open. Only an active automation
+ // may dismiss it, even if Skip cutscenes is on when it first opens.
+ int prompts=0,weekly_actions=0;
+ for(auto &kind:dismiss_kinds){
+  if(kind.scope==PopupScope::Cutscenes||kind.scope==PopupScope::CutscenesOrAutomation)continue;
+  ++prompts;
+  assert(!kind.step);
+  const bool claim=std::string(kind.name)=="ChallengeCompleteGuiController";
+  const bool friends=std::string(kind.name)=="AddFriendFromRewardsGuiController";
+  assert((kind.scope==PopupScope::GymOrRaid)==(claim||friends));
+  assert(bool(kind.button)==(claim||friends));
+  assert((std::string(kind.ns)=="Niantic.Holoholo.UI.News"&&std::string(kind.name)=="NewsStartupEntryGuiController")||
+         (claim&&std::string(kind.ns)=="Niantic.Holoholo.Parties"&&std::string(kind.button)=="ClaimRewards")||
+         (friends&&std::string(kind.ns)=="Niantic.Holoholo.Social.UI"&&std::string(kind.button)=="SkipButtonPressed")||
+         (std::string(kind.ns).empty()&&std::string(kind.name)=="NewChallengeModal")||
+         (std::string(kind.ns)=="Niantic.Holoholo.Parties"&&std::string(kind.name)=="ChallengeMilestoneGuiController"&&
+          std::string(kind.event)=="weekly-challenge-progress")||
+         (std::string(kind.ns)=="Items.PlayerBuffs.Incense"&&std::string(kind.name)=="DailyIncenseRecapGuiController"&&
+          std::string(kind.event)=="daily-incense-recap")||
+         (std::string(kind.ns).empty()&&std::string(kind.name)=="LargePlayerWarningModal"&&
+          std::string(kind.event)=="raid-courtesy"));
+  wire_gym();
+  int prompt_class=0;
+  kind.klass=&prompt_class;
+  Obj prompt,screen,group;prompt.cls=&prompt_class;screen.cls=&other_class;
+  top_prompt=&prompt;hook_gui_open(&prompt,nullptr);
+  uint64_t now=clock_ms();next_prompt_check=0;
+  auto tick=[&](bool run,bool gym=true){SkipPolicy policy;policy.automation=run;check_open_prompt(policy,now,gym);advance_popups();now+=250;};
+  session_tick("K3|1|0|0");assert(!pending_popup_count&&!prompt.taps);
+  tick(false);assert(!pending_popup_count&&!prompt.taps);
+  enabled.store(false);top_prompt=&screen;
+  tick(true);assert(!pending_popup_count&&!screen.taps);
+  top_prompt=&prompt;prompt.state=1;
+  tick(true);assert(!pending_popup_count&&!prompt.taps);
+  prompt.state=2;
+  if(kind.button){
+   ++weekly_actions;
+   tick(true);assert(!pending_popup_count&&!prompt.taps); // missing callback never falls back to Dismiss
+   kind.action=&ids[claim?WEEKLY_CLAIM:WEEKLY_CONTINUE];
+   if(claim){
+    weekly_buttons=&ids[CANVAS];weekly_alpha=&ids[ALPHA_GET];weekly_interactable=&ids[INTERACTABLE];
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    prompt.canvas=&group;group.alpha=0.5f;
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    group.alpha=1;group.interactable=false;
+    tick(true);assert(!pending_popup_count&&!prompt.taps);
+    group.interactable=true;
+   }
+  }
+  if(kind.scope==PopupScope::GymOrRaid){
+   tick(false);tick(true,false);assert(!pending_popup_count&&!prompt.taps);
+   // Reproduce an already-open screen when the current account starts Auto-Raid.
+   session_tick("K3|1|0|0",true);
+   session_tick("K6|1|0|0|0|1",false);
+   assert(!pending_popup_count&&!prompt.taps);
+   session_tick("K6|1|0|0|0|1",true);
+   assert(pending_popup_count==1&&prompt.taps==1);
+  }
+  tick(true);tick(true);
+  assert(pending_popup_count==1&&prompt.taps==1&&contains(kind.event));
+  if(kind.button){
+   assert(prompt.method==kind.action);
+   pending_popups[0].closing_since=clock_ms()-kClosingWatchMs-1;
+   tick(true);tick(true);assert(pending_popup_count==1&&prompt.taps==1);
+   kind.action=nullptr;
+  }
+  top_prompt=nullptr;prompt.state=0;tick(false);
+  assert(!pending_popup_count&&prompt.taps==1);kind.klass=nullptr;cleared();
+ }
+ assert(prompts==7&&weekly_actions==2);enabled.store(true);
+ std::puts("PASS automation prompts: news, weekly invitation and progress, gym/raid-only weekly claim and friend skip, readiness, no repeated claim, incense recap and raid courtesy, manual screens preserved");
  // Either setting enables hatch cleanup, never a blanket inventory dismiss.
  assert(parse_policy("K1|1",4).cutscenes&&parse_policy("K1|1",4).inventory);
  assert(!parse_policy("K2|0|1",6).cutscenes&&parse_policy("K2|0|1",6).inventory);
@@ -325,7 +469,16 @@ int main(){
  assert(!parse_policy("K2|1|1",6).friend_egg);
  {const auto k=parse_policy("K3|1|0|1",8);assert(k.cutscenes&&k.inventory&&k.friend_egg);}
  {const auto k=parse_policy("K3|0|0|1",8);assert(!k.cutscenes&&!k.inventory&&k.friend_egg);}
- {const auto k=parse_policy("K3|0|1|0",8);assert(!k.cutscenes&&k.inventory&&!k.friend_egg);}
+ {const auto k=parse_policy("K3|0|1|0",8);assert(!k.cutscenes&&k.inventory&&!k.friend_egg&&!k.login);}
+ {const auto k=parse_policy("K4|0|0|0|1",10);assert(!k.cutscenes&&!k.inventory&&!k.friend_egg&&k.login==1);}
+ {const auto k=parse_policy("K4|0|0|0|2",10);assert(k.login==2);}
+ {const auto k=parse_policy("K5|1|0|0|2|Ash123",17);assert(k.cutscenes&&k.login==2);}
+ {const auto k=parse_policy("K6|0|0|0|0|1",12);assert(k.automation&&!k.cutscenes&&!k.inventory&&!k.friend_egg&&!k.login);}
+ {const auto k=parse_policy("K6|1|0|1|2|1",12);assert(k.automation&&k.cutscenes&&k.inventory&&k.friend_egg&&k.login==2);}
+ for(const char *bad:{"K6|1|1|1|1","K6|1|1|1|1|2","K6|1|1|1|1|1|"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).automation);
+ assert(!parse_policy("K5|1|0|0|2",10).cutscenes);
+ {const auto k=parse_policy("K4|1|0|1|0",10);assert(k.cutscenes&&k.friend_egg&&!k.login);}
+ for(const char *bad:{"K4|1|1|1","K4|1|1|1|3","K4|1|1|1|11"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).login);
  for(const char *bad:{"K3|1|1","K3|1|1|2","K3|1|1|1|","K3|1|11"})assert(!parse_policy(bad,uint32_t(std::strlen(bad))).cutscenes&&!parse_policy(bad,uint32_t(std::strlen(bad))).friend_egg);
  Obj inv,egg,tab,content,page_transform,selected,other,hatch_state,inventory_service;int inventory_type;
  auto wire_inventory=[&](bool automatic=true){
@@ -472,5 +625,57 @@ int main(){
  wire_inventory();pgr_cutscene_skip_stop(gettid());cleared();assert(inv.taps==0);
  inventory_class=nullptr;egg_inventory_enabled.store(false);
  std::puts("PASS post-hatch Eggs: manual access preserved, exact new-controller provenance, no-open/error/off/stale/thread branches, delayed open, expiry, user control, normal close and root cleanup");
+ {
+  setup();release_raid();cleared();
+  enabled.store(true);
+  gui_open_original.store(reinterpret_cast<void*>(fixture_gui_open),std::memory_order_release);
+  boot.runtime.object_get_class=reinterpret_cast<void*>(fixture_class);
+  Obj pk_cls,convo_cls,pk_gui,convo;
+  pk_gui.cls=&pk_cls;pk_gui.state=2;convo.cls=&convo_cls;convo.state=2;
+  pokemon_info_class=&pk_cls;appraisal_active_getter=&egg_ids[E_APPRAISAL];
+  tap_kinds[1].klass=&convo_cls;tap_kinds[1].method=&ids[TAP];
+  // Active appraisal blocks ConversationLayoutGui queueing and tapping.
+  pk_gui.appraising=true;
+  hook_gui_open(&pk_gui,nullptr);
+  hook_gui_open(&convo,nullptr);
+  assert(pending_tap_count==0&&convo.taps==0);
+  // Inactive appraisal lets normal dialogue run.
+  pk_gui.appraising=false;
+  hook_gui_open(&convo,nullptr);
+  assert(pending_tap_count==1);
+  pending_taps[0].next=clock_ms()-1;
+  advance_taps();
+  assert(convo.taps==1);
+  // Appraisal becoming active before the next tap cancels tapping immediately.
+  pk_gui.appraising=true;
+  pending_taps[0].next=clock_ms()-1;
+  advance_taps();
+  assert(pending_tap_count==0&&convo.taps==1);
+  // A tick releases a closed PokemonInfoGuiController before another dialogue opens.
+  pk_gui.state=0;
+  policy_text="K2|1|0";transport_mock.sample=policy_sample;transport_mock.get_string=policy_string;
+  tried=true;faulted.store(false);pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
+  hook_gui_open(&convo,nullptr);
+  assert(pending_pokemon_info==0&&pending_tap_count==1);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  // Stop frees an active Pokemon screen handle and prevents creating another one.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  pk_gui.state=2;pk_gui.appraising=true;
+  hook_gui_open(&pk_gui,nullptr);
+  assert(pending_pokemon_info!=0);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  hook_gui_open(&pk_gui,nullptr);
+  assert(pending_pokemon_info==0);
+  // Turning the setting off on a tick releases an already-open Pokemon screen.
+  policy_text="K2|1|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  hook_gui_open(&pk_gui,nullptr);assert(pending_pokemon_info!=0);
+  policy_text="K2|0|0";pgr_cutscene_skip_tick(gettid(),nullptr);
+  assert(pending_pokemon_info==0);
+  pgr_cutscene_skip_stop(gettid());cleared();
+  pokemon_info_class=appraisal_active_getter=nullptr;tap_kinds[1].klass=tap_kinds[1].method=nullptr;
+  gui_open_original.store(nullptr,std::memory_order_release);
+ }
+ std::puts("PASS appraisal exemption: active blocks open/tap, inactive/closed allows dialogue, stop frees root");
  std::puts("PASS raid lifecycle: normal actions, dialogue/settle gates, real dismissal/destruction, failures, recovery, foreground stop, loss, timeout, shared canvases, repeated raids");
 }

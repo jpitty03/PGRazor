@@ -58,7 +58,6 @@ final class NearbyOverlay extends LinearLayout {
     /** Cells are reused across rebuilds (a resize re-flows them; it does not recreate them). */
     private final List<LinearLayout> pool = new ArrayList<>();
     private TextView empty;
-    private boolean placed;
 
     NearbyOverlay(Activity activity) {
         super(activity);
@@ -295,18 +294,15 @@ final class NearbyOverlay extends LinearLayout {
 
     @Override protected void onLayout(boolean changed, int l, int t, int r, int b) {
         super.onLayout(changed, l, t, r, b);
-        // Anchored top-left in the overlay layer; until the user drags it, it starts down the left side.
-        if (!placed && getWidth() > 0 && getParent() instanceof ViewGroup) {
-            placed = true;
-            if (!(drag instanceof OverlayDrag) || !((OverlayDrag) drag).hasSaved()) {
-                Rect safe = UiViewport.bounds((ViewGroup) getParent());
-                setX(safe.left);
-                setY(Math.max(safe.top, Math.min(safe.top + dp(DEFAULT_TOP), safe.bottom - getHeight() * getScaleY())));
-            }
-        }
         // The drag helper saves the spot relative to the laid-out size, so it is released once the last size is
         // laid out (posted: after its own layout listener, which stays held until then).
         if (releaseAfterLayout && !resizing) { releaseAfterLayout = false; post(this::releaseDrag); }
+    }
+    void placeDefault(){
+        if(!(getParent() instanceof ViewGroup))return;
+        Rect safe=UiViewport.bounds((ViewGroup)getParent());
+        setX(safe.left);
+        setY(UiViewportPolicy.clamp(safe.top+dp(DEFAULT_TOP),safe.top,safe.bottom,OverlayDrag.visualHeight(this)));
     }
     private boolean releaseAfterLayout;
 
@@ -328,6 +324,15 @@ final class NearbyOverlay extends LinearLayout {
             if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) touching = false;
             return handled;
         }
+        if (action == MotionEvent.ACTION_CANCEL || e.getPointerCount() != 1) {
+            resizing = false; releaseAfterLayout = false;
+            setSize(resizeW, resizeH);
+            if (renderedKeys.isEmpty()) render();
+            if (drag instanceof OverlayDrag) ((OverlayDrag) drag).cancelResize();
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+            renderedAt = 0;
+            return true;
+        }
         if (action == MotionEvent.ACTION_MOVE) {
             float perDp = getResources().getDisplayMetrics().density * Math.max(0.1f, getScaleX());
             int w = Math.round(resizeW + (e.getRawX() - resizeX) / perDp), h = Math.round(resizeH + (e.getRawY() - resizeY) / perDp);
@@ -339,8 +344,9 @@ final class NearbyOverlay extends LinearLayout {
             }
             setSize(w, h);
             if (renderedKeys.isEmpty()) render();  // the layout (and icon size) follows the finger
-        } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+        } else if (action == MotionEvent.ACTION_UP) {
             resizing = false;
+            if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
             feeds.setOverlaySize(widthDp, heightDp);
             if (isLayoutRequested()) releaseAfterLayout = true; else releaseDrag();
             renderedAt = 0;

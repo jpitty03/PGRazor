@@ -25,6 +25,8 @@ PgrSharedMetadataOutput fixture_md{};PgrBootBinding fixture_boot{};
 std::string config="1|1|0|1|",keep_config,pvp_config="P2|0|0|0|150";
 bool allowed=true,fresh=true,keep_all=false,pvp_protected=false,response_ready=false,poll_error=false,foreign_bag=false,batch_busy=false;
 bool move_on_root=false;
+bool research_enabled=false,research_pending=false,research_live=false;
+int research_spends=0;
 int iv_attack=1,iv_defense=2,iv_stamina=3;
 bool not_evolvable=false,special=false,synchronous=true,cancel_during_check=false,change_account=false;
 int protect=127,stock=100,cost=12,evolution_calls=0,release_calls=0,next_target=2,result_status=1;
@@ -113,6 +115,7 @@ int poll_response(void*,uint32_t,uint64_t,PgrVgpResultsResult*out){*out={};if(po
 PgrRuntimeTransportApi transport_api{};PgrMetaApi meta_api{};PgrBootApi boot_api{};PgrSharedHostApi host_api{};PgrSharedHostTransferApi broker_api{};PgrTransferFactsApi facts_api{};PgrVgpResultsApi result_api{};
 void fixture(){
  queue.clear();job=Job{};assert(handles.empty());seen.clear();seen_order.clear();objects.clear();inventory.clear();messages.clear();initialized=false;busy=false;owner=0;boot={};md=nullptr;
+ research_enabled=research_pending=research_live=false;research_spends=0;
  move_on_root=false;iv_attack=1;iv_defense=2;iv_stamina=3;config="1|1|0|1|";keep_config="";pvp_config="P2|0|0|0|150";allowed=fresh=true;keep_all=pvp_protected=response_ready=poll_error=foreign_bag=batch_busy=not_evolvable=special=cancel_during_check=change_account=false;synchronous=true;protect=127;stock=100;cost=12;evolution_calls=release_calls=0;next_target=2;returned_id=10;returned_species=2;result_status=1;
  for(auto n:{"System.Int32","System.UInt64","System.Boolean","System.Single","Test.Enum"})type(n)->value=true;type("Test.Enum")->enumeration=true;
  bag=object("Bag");gm=object("IGameMasterData");bag->data[PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME]=reinterpret_cast<uint64_t>(gm);
@@ -130,7 +133,7 @@ void fixture(){
  transport_api.sample=transport_sample;transport_api.get_string=transport_string;transport_api.get_bool=transport_bool;transport_api.get_int=transport_int;transport_api.emit=transport_emit;
  facts_api.inspect=inspect;broker_api.ready=ready;broker_api.submit=submit;result_api.poll=poll_response;
 }
-int offer(bool manual=true){PgrTransferExecRequest q{1,sizeof(q),10,1,uint64_t(gettid()),bag,pk,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,manual);}
+int offer(bool manual=true,bool automated=false){PgrTransferExecRequest q{1,sizeof(q),10,1,uint64_t(gettid()),bag,pk,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,manual,automated);}
 void tick(){job.next=0;pgr_evolve_transfer_tick(gettid(),&fixture_md);}
 int offer_id(uint64_t id){O *p=object("Holoholo.Rpc.PokemonProto");p->data["id_"]=id;p->data["pokemonId_"]=1;inventory[id]=p;
  PgrTransferExecRequest q{1,sizeof(q),id,1,uint64_t(gettid()),bag,p,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,true);}
@@ -144,9 +147,44 @@ extern "C" const void *pgrazor_shared_host_api(uint32_t v){return v==2?static_ca
 const void *pgrazor_transfer_facts_api(uint32_t){return &facts_api;}const void *pgrazor_vgp_results_api(uint32_t){return &result_api;}
 extern "C" int pgr_pvp_keep(void*,int,int,int,int,uint64_t,char*,uint32_t){return pvp_protected?1:0;}
 bool pgr_evolution_busy(){return batch_busy;}
+bool pgr_research_evolve_pending(){return research_pending;}
+bool pgr_research_evolve_enabled(){return research_enabled;}
+bool pgr_research_begin_evolution(const char *id){
+ if(!research_enabled||!research_pending||!research_live||strcmp(id,"account"))return false;
+ ++research_spends;research_pending=false;return true;
+}
 // The map lookup goes through the scene cache (scene_cache.h); answer it with the fixture's own "find".
 int pgr_scene_cache_map(void*,void *find,void **out){void *ex=nullptr;*out=invoke_fixture(find,nullptr,nullptr,&ex);return 1;}
 int main(){
+ auto research=[](){fixture();config="2|0|1|2|12|99";research_enabled=research_pending=research_live=true;};
+ auto caught=[](){return offer(false,true);};
+ // No storage scan, no manual catch or hatch, no dependence on the separate Evolve First switch.
+ research();tick();assert(offer()==0&&evolution_calls==0&&release_calls==0);
+ research();research_enabled=false;assert(caught()==0);
+ research();research_pending=false;assert(caught()==0);
+ research();keep_all=true;assert(caught()==0);
+ research();allowed=false;assert(caught()==2);
+ research();cost=25;assert(caught()==1&&caught()==2);tick();
+ assert(research_spends==1&&evolution_calls==1&&release_calls==0&&caught()==2);
+ accept();reconcile();next_target=3;tick();assert(evolution_calls==1&&release_calls==1);tick();assert(!job.id&&handles.empty());
+ // These would already have been transferred. No candy spent, goal remains available.
+ for(int reason=0;reason<4;++reason){
+  research();if(reason==0)cost=26;if(reason==1)stock=0;if(reason==2)special=true;if(reason==3)branch->data["EvolutionItemRequirement"]=1;
+  assert(caught()==1);tick();assert(research_pending&&research_spends==0&&evolution_calls==0&&release_calls==1);tick();
+ }
+ research();config="2|1|0|2|12|";cost=25;assert(caught()==1);tick();assert(evolution_calls==0&&release_calls==1);tick();
+ research();config="2|1|0|2|0|";cost=12;assert(caught()==1);tick();accept();reconcile();next_target=3;tick();assert(evolution_calls==1&&release_calls==1);tick();
+ research();assert(caught()==1);queue.front().caught_at-=kResearchCatchLifetimeMs;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);inventory.at(10)->data["pokemonId_"]=8;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);tick();accept();reconcile();inventory.at(10)->data["pokemonId_"]=9;tick();assert(!job.id&&!release_calls);
+ research();assert(caught()==1);research_live=false;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);research_enabled=false;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);change_account=true;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);iv_attack=iv_defense=iv_stamina=15;tick();assert(!job.id&&!evolution_calls&&!release_calls);
+ research();assert(caught()==1);tick();poll_error=true;tick();assert(!job.id&&!release_calls&&research_spends==1);
+ research();assert(caught()==1);tick();accept();reconcile();keep_config="2";tick();assert(!job.id&&!release_calls);
+ research();assert(caught()==1);tick();accept();reconcile();keep_all=true;tick();assert(!job.id&&!release_calls);
+
  // Blocked for a moment (a menu covers the map): the queue waits; switched off: it is dropped.
  fixture();batch_busy=true;assert(offer_id(200)==1&&offer_id(201)==1);allowed=false;tick();assert(queue.size()==2);
  allowed=true;config="1|0|0|1|";tick();assert(queue.empty());pgr_evolve_transfer_stop(gettid());assert(handles.empty());
@@ -200,5 +238,5 @@ int main(){
  fixture();config="2|1|0|2|25|";cost=25;assert(offer()==1);tick();accept();reconcile();cost=100;next_target=3;tick();assert(evolution_calls==1&&release_calls==1);tick();
  cost=12;
  assert(!pgr_evolve_transfer::another_stage(c,8));
- queue.clear();job=Job{};assert(handles.empty());puts("PASS evolve/transfer: confirmed inventory, once/all stages, insufficient candy, special conditions, independent list, replacement IDs, favorites/keep/PvP, settings/account changes, failures/timeouts, Keep All, duplicate quarantine, batch exclusion and root cleanup");
+ queue.clear();job=Job{};assert(handles.empty());puts("PASS evolve/transfer: research one-stage 25-candy limit, new catch and goal checks, confirmed inventory, once/all stages, insufficient candy, special conditions, independent list, replacement IDs, favorites/keep/PvP, settings/account changes, failures/timeouts, Keep All, duplicate quarantine, batch exclusion and root cleanup");
 }
