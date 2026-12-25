@@ -86,7 +86,7 @@ public final class LiveFeedFilterDialog {
             scroll.addView(content, new ScrollView.LayoutParams(-1, -2));
             populate();
 
-            dialog = new AlertDialog.Builder(ui)
+            dialog = Theme.builder(ui)
                 .setTitle("Filters")
                 .setView(scroll)
                 .setPositiveButton("Apply", null)   // overridden so invalid input does not dismiss
@@ -318,7 +318,7 @@ public final class LiveFeedFilterDialog {
             sv.addView(listCol);
             body.addView(sv, new LinearLayout.LayoutParams(-1, 0, 1));
 
-            AlertDialog manager = new AlertDialog.Builder(ui)
+            AlertDialog manager = Theme.builder(ui)
                 .setTitle("Filter presets")
                 .setView(body)
                 .setNegativeButton("Close", null)

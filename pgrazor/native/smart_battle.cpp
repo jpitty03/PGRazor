@@ -7,6 +7,7 @@
 #include "game_bindings.h"
 #include "hook_engine.h"
 #include "rocket_combat.h"
+#include "rocket_lineup.h"
 #include "runtime_bootstrap.h"
 #include "runtime_metadata.h"
 #include "runtime_transport.h"
@@ -26,8 +27,9 @@
 
 // Before battle: BattlePartyService.ConstructPartyAgainst (gyms, raids) and FindGruntParty (Rocket) are
 // the game's own "which team" answers, so their result is swapped for one built from battle_counter.h.
-// Typed Rocket grunts reveal their type through the InvasionCharacter name; other grunts and leaders
-// keep the game's team because nothing about their line-up is known in advance.
+// A Rocket opponent is known by its InvasionCharacter name, and its possible line-up comes from the published
+// list Java sends (rocket_lineup.h). Without one, a typed grunt is countered by its type and anyone else
+// meets the saved party, which the status then says.
 //
 // In battle: every 250 ms the opponent and active Pokemon are read. When either changes, the choice is
 // made once after a short settle, and a swap goes through the game's own swap menu (Open, then the
@@ -109,12 +111,20 @@ const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTra
 void event(const std::string &json){auto tr=transport();if(!tr)return;PgrRuntimeTransportString s[]={{"smart-battle",12},{json.c_str(),uint32_t(json.size())}};tr->emit(19,nullptr,0,s,2);}
 void status(const char *phase,const std::string &message){event(std::string("{\"phase\":\"")+phase+"\",\"message\":\""+message+"\"}");}
 
-// "F1|mode": 1 = Smart battling, 2 = only fill short Rocket parties (Auto Rocket with Smart battling
-// off); anything else (or a stale snapshot) means off. Returns the mode, 0 when off.
+// "F2|mode|lineups": 1 = Smart battling, 2 = only fill short Rocket parties (Auto Rocket with Smart battling
+// off); anything else (or a stale snapshot) means off. Returns the mode, 0 when off. lineups is empty until
+// Java has them.
+pgr_rocket_lineup::Lineups lineups;std::string lineups_text;
 int configured(){
- auto tr=transport();PgrRuntimeTransportSample a{};char s[16]{};uint32_t n=0;
- if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s)-1,&n)||n!=4||std::memcmp(s,"F1|",3)!=0)return 0;
+ static char s[16384];
+ auto tr=transport();PgrRuntimeTransportSample a{};uint32_t n=0;
+ if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(21,s,sizeof(s),&n)||n<5||std::memcmp(s,"F2|",3)!=0||s[4]!='|')return 0;
  const int mode=s[3]=='1'?1:s[3]=='2'?2:0;
+ if(lineups_text.compare(0,std::string::npos,s+5,n-5)!=0){
+  lineups_text.assign(s+5,n-5);
+  if(!pgr_rocket_lineup::parse_lineups(lineups_text,lineups))status("error","Rocket line-ups could not be read");
+  else event("{\"phase\":\"lineups\",\"count\":"+std::to_string(lineups.size())+"}");
+ }
  int active=0,ready=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);return active&&ready?mode:0;
 }
 pgr_smart_party::HealingPolicy healing_policy(){
@@ -283,9 +293,11 @@ std::vector<void*> storage(Root &hold){
 
 // ---- Before battle ---------------------------------------------------------------------------
 // The party to use instead of original, or null to keep it. filter is the game's own eligibility check.
+// slots (Rocket only): which of the opponent's slots each foe may appear in.
 // keep_saved keeps the saved party's healthy members and only fills its empty or fainted slots.
-void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,bool rocket=false,bool keep_saved=false){
- if(foes.empty()||!original)return nullptr;
+void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,const std::vector<int> &slots={},bool keep_saved=false){
+ const bool rocket=!slots.empty();
+ if(foes.empty()||!original||(rocket&&slots.size()!=foes.size()))return nullptr;
  void *party_class=klass(original);const size_t team_at=off(party_class,"TeamProtos");
  void *old_team=at<void*>(original,team_at);
  const uint64_t old_length=old_team?at<uint64_t>(old_team,0x18):0;if(old_length>6)return nullptr;
@@ -304,10 +316,14 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   if(at<bool>(p,pf.egg)||has_text(p,pf.fort)||has_text(p,pf.station)||at<int32_t>(p,pf.hp)<=0||is_kept(p)||fused_in(p))continue;
   Fighter f;if(!fighter_of(p,f))continue;
   f.hp=pgr_smart_party::selection_hp(at<int32_t>(p,pf.hp),at<int32_t>(p,pf.max_hp),healing);
-  Rated r{p,{},0};for(const Foe &e:foes){const double s=matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}
+  Rated r{p,{},0};for(const Foe &e:foes){const double s=rocket?duel(f,e):matchup(f,e);r.scores.push_back(s);r.best=std::max(r.best,s);}
   if(r.best>0)rated.push_back(std::move(r));
  }
- std::sort(rated.begin(),rated.end(),[](const Rated &a,const Rated &b){return a.best>b.best;});
+ if(rocket){
+  std::vector<std::vector<double>> all_scores;for(const Rated &r:rated)all_scores.push_back(r.scores);
+  std::vector<Rated> ordered;for(int i:pgr_rocket_lineup::candidate_order(all_scores))ordered.push_back(std::move(rated[size_t(i)]));
+  rated.swap(ordered);
+ }else std::sort(rated.begin(),rated.end(),[](const Rated &a,const Rated &b){return a.best>b.best;});
  // The game's filter is a managed call, so only ask it about the strongest candidates.
  std::vector<Rated> eligible;void *invoke_method=filter?method(klass(filter),"Invoke",1):nullptr;
  for(Rated &r:rated){
@@ -315,8 +331,14 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   if(filter){void *args[]={r.p};if(!unbox<bool>(invoke(invoke_method,filter,args)))continue;}
   eligible.push_back(std::move(r));
  }
- std::vector<std::vector<double>> scores;for(const Rated &r:eligible)scores.push_back(r.scores);
- const std::vector<int> picks=pick_team(scores,int(foes.size()),size-int(kept.size()));
+ std::vector<std::vector<double>> scores;
+ for(void *p:kept){  // The new ones have to cover what these cannot.
+  std::vector<double> row(foes.size(),0);Fighter f;if(fighter_of(p,f))for(size_t i=0;i<foes.size();++i)row[i]=duel(f,foes[i]);
+  scores.push_back(std::move(row));
+ }
+ for(const Rated &r:eligible)scores.push_back(r.scores);
+ std::vector<int> picks=rocket?pgr_rocket_lineup::pick_team(scores,slots,size,int(kept.size())):pick_team(scores,int(foes.size()),size);
+ for(int &i:picks)i-=int(kept.size());
  if(picks.empty())return nullptr;
  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pf.k,uintptr_t(size)));require(bool(array),"team array");
  std::vector<void*> team=kept;for(int i:picks)team.push_back(eligible[size_t(i)].p);
@@ -326,14 +348,14 @@ void *counter_party(const std::vector<Foe> &foes,void *original,void *filter,boo
   const uint64_t id=at<uint64_t>(p,pf.id);bool dup=false;for(void *t:team)dup=dup||at<uint64_t>(t,pf.id)==id;
   if(!dup)team.push_back(p);
  }
- auto *slots=reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20);
- for(size_t i=0;i<team.size();++i)slots[i]=team[i];
+ auto *members=reinterpret_cast<void**>(static_cast<char*>(array.get())+0x20);
+ for(size_t i=0;i<team.size();++i)members[i]=team[i];
  Root out(fn<void*(*)(void*)>(exp("object_new"))(party_class));require(bool(out),"new party");
  int number=at<int32_t>(original,off(party_class,"<TeamNumber>k__BackingField"));
  void *args[]={&number,at<void*>(original,off(party_class,"<TeamName>k__BackingField")),array.get(),at<void*>(original,off(party_class,"LeagueId"))};
  invoke(method(party_class,".ctor",4),out.get(),args);
  if(keep_saved)event("{\"phase\":\"filled\",\"kept\":"+std::to_string(kept.size())+",\"added\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
- else event("{\"phase\":\"team\",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
+ else event(std::string("{\"phase\":\"team\",\"rocket\":")+(rocket?"true":"false")+",\"lineup\":"+(foes.size()>1?"true":"false")+",\"foes\":"+std::to_string(foes.size())+",\"size\":"+std::to_string(picks.size())+",\"candidates\":"+std::to_string(rated.size())+"}");
  return out.get();
 }
 
@@ -359,9 +381,10 @@ void *hook_construct(void *self,void *enemies,int number,void *conditions,float 
  return result;
 }
 
-// InvasionCharacter value -> the type its managed name announces (CharacterFireGruntMale).
-std::unordered_map<int,int> grunt_types;
-void load_grunt_types(void *hook_method){
+// InvasionCharacter value -> what its managed name (CharacterFireGruntMale) says about it.
+struct Opponent {int type=0;std::string key;};  // type 0: not announced; key: rocket_lineup.h's
+std::unordered_map<int,Opponent> opponents;
+void load_opponents(void *hook_method){
  void *type=const_cast<void*>(fn<const void*(*)(void*,uint32_t)>(exp("method_get_param"))(hook_method,0));require(type,"grunt parameter");
  void *k=fn<void*(*)(void*)>(exp("class_from_type"))(type);require(k,"grunt enum");
  void *iter=nullptr;
@@ -369,10 +392,19 @@ void load_grunt_types(void *hook_method){
   if((fn<int(*)(void*)>(boot.meta.field_get_flags)(f)&0x8050)!=0x8050)continue;
   const char *name=fn<const char*(*)(void*)>(exp("field_get_name"))(f);if(!name)continue;
   int value=0;fn<void(*)(void*,void*)>(boot.runtime.field_static_get_value)(f,&value);
-  const int type_id=pgr_smart_party::grunt_type(name);if(type_id)grunt_types[value]=type_id;
+  Opponent o{pgr_smart_party::grunt_type(name),pgr_rocket_lineup::character_key(name)};if(!o.key.empty())opponents[value]=o;
  }
- require(!grunt_types.empty(),"No typed Rocket grunts recognized");
- event("{\"phase\":\"grunt-types\",\"count\":"+std::to_string(grunt_types.size())+"}");
+ require(!opponents.empty(),"No Rocket opponents recognized");
+ event("{\"phase\":\"rocket-opponents\",\"count\":"+std::to_string(opponents.size())+"}");
+}
+// Every Pokemon a line-up may bring, as shadows at typical stats. The published types are used because
+// the list names forms (Alolan, Galarian) that the Dex number alone does not.
+void lineup_foes(const pgr_rocket_lineup::Lineup &lineup,std::vector<Foe> &foes,std::vector<int> &slots){
+ for(int s=0;s<pgr_rocket_lineup::kSlots;++s)for(const auto &o:lineup.slot[s]){
+  Foe e;e.type[0]=o.type[0];e.type[1]=o.type[1];
+  if(const Species *sp=species_of(o.dex,0)){e.attack=(sp->attack+15)*0.7*1.2;e.defense=(sp->defense+15)*0.7/1.2;}
+  foes.push_back(e);slots.push_back(s);
+ }
 }
 using FindGrunt=void*(*)(void*,int,const void*);
 std::atomic<FindGrunt> grunt_original{nullptr};
@@ -380,17 +412,20 @@ void *hook_grunt(void *self,int character,const void *m){
  void *result=grunt_original.load(std::memory_order_acquire)(self,character,m);
  if(!gate()||!tables_ready())return result;
  try{
-  auto it=grunt_types.find(character);
-  event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"type\":"+std::to_string(it==grunt_types.end()?0:it->second)+",\"saved\":"+(result?"true":"false")+"}");
+  auto it=opponents.find(character);const Opponent who=it==opponents.end()?Opponent{}:it->second;
+  const auto *lineup=pgr_rocket_lineup::find_lineup(lineups,who.key);
+  event("{\"phase\":\"grunt-party\",\"character\":"+std::to_string(character)+",\"key\":\""+who.key+"\",\"type\":"+std::to_string(who.type)+",\"lineup\":"+(lineup?"true":"false")+",\"saved\":"+(result?"true":"false")+"}");
   if(!result)return result;
-  if(it!=grunt_types.end()&&!fill_only.load(std::memory_order_acquire)){
-   Foe e;e.type[0]=it->second;
-   if(void *party=counter_party({e},result,nullptr,true))return party;
-  }
-  // A leader, Giovanni or untyped grunt has no type to counter (and with Smart battling off nothing is
-  // countered), but the game won't start a Rocket battle with fewer than three: keep the saved party
-  // and fill its empty or fainted slots with the strongest healthy Pokemon against a neutral foe.
-  if(void *party=counter_party({Foe{}},result,nullptr,true,true))return party;
+  std::vector<Foe> foes;std::vector<int> slots;
+  if(lineup)lineup_foes(*lineup,foes,slots);
+  else{Foe e;e.type[0]=who.type;foes.push_back(e);slots.push_back(0);}  // type 0 is a neutral foe
+  const bool fill=fill_only.load(std::memory_order_acquire),known=lineup||who.type;
+  if(!fill&&known)if(void *party=counter_party(foes,result,nullptr,slots))return party;
+  // Smart battling is off, or nothing is known about this opponent. The game won't start a Rocket battle
+  // with fewer than three, so keep the saved party and fill its empty or fainted slots.
+  void *party=counter_party(foes,result,nullptr,slots,true);
+  if(!fill&&!known)status("no-lineup","No current line-up for this Rocket opponent; using your saved team");
+  if(party)return party;
  }catch(const Failure &f){status("error",std::string("Rocket team pick skipped: ")+f.where);}
  catch(...){status("error","Rocket team pick skipped: native failure");}
  return result;
@@ -549,7 +584,7 @@ std::unordered_map<uint64_t,void*> storage_index(Root &hold){
 double vnext_score(const std::unordered_map<uint64_t,void*> &bag,void *pokemon_state,uint64_t id,const Foe &foe){
  auto it=bag.find(id);if(it==bag.end()||!pokemon_state)return 0;
  const int health=at<int32_t>(pokemon_state,off(klass(pokemon_state),"CurrentHealth"));
- Fighter f;return health>0&&fighter_of(it->second,f,health)?matchup(f,foe):0;
+ Fighter f;return health>0&&fighter_of(it->second,f,health)?duel(f,foe):0;
 }
 
 void step_rocket(uint64_t now){
@@ -608,7 +643,7 @@ void install(){
  void *find_grunt=nullptr;
  install_hook<Construct>(service,"ConstructPartyAgainst",5,"Niantic.Holoholo.Battle.BattleParty",PGR_GAME_SMART_BATTLE_CPP_CONSTRUCT_PARTY_RVA,construct,hook_construct,construct_original);
  install_hook<FindGrunt>(service,"FindGruntParty",1,"Niantic.Holoholo.Battle.BattleParty",PGR_GAME_SMART_BATTLE_CPP_FIND_GRUNT_PARTY_RVA,grunt,hook_grunt,grunt_original,&find_grunt);
- load_grunt_types(find_grunt);
+ load_opponents(find_grunt);
  install_hook<Start>(cls("Niantic.Holoholo.Battle","SwapUI"),"Start",0,"System.Void",PGR_GAME_SMART_BATTLE_CPP_SWAP_UI_START_RVA,gym,hook_gym_start,gym_start_original);
  install_hook<Start>(cls("Niantic.Holoholo.VNext","SwapUIVNext"),"Start",0,"System.Void",PGR_GAME_SMART_BATTLE_CPP_SWAP_UI_VNEXT_START_RVA,vnext,hook_vnext_start,vnext_start_original);
  hooks_ready.store(true,std::memory_order_release);

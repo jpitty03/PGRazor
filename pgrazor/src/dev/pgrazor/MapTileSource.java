@@ -164,7 +164,7 @@ final class MapTileSource {
             disk.execute(() -> readDisk(reads));
         }
         if (next != Long.MAX_VALUE) schedule(next - now);
-        status.setVisibility(loading || blocked ? View.VISIBLE : View.GONE);
+        status.setVisibility(loading || blocked ? View.VISIBLE : View.INVISIBLE);
         status.setEnabled(blocked && !paused);
         String message = paused ? "Map service busy · retries paused"
             : blocked ? (cached ? "Showing cached tiles" : "Some tiles unavailable") + " · Tap to retry"
@@ -197,6 +197,20 @@ final class MapTileSource {
                 schedule(0);
             });
         }
+        // Children are larger in aggregate than the viewport. Keep them in the bounded LRU.
+        boolean childrenLoaded = false;
+        for (Tile tile : missing) {
+            for (String key : tile.children) {
+                if (closed) return;
+                if (!wanted.contains(tile.key)) break;
+                if (cache.memory(key) != null) continue;
+                MapTileCache.DiskTile child = cachedTile(key);
+                if (child == null || child.stale) continue;
+                cache.remember(key, child.bitmap);
+                childrenLoaded = true;
+            }
+        }
+        final boolean redraw = childrenLoaded;
         Map<String,Bitmap> found = new HashMap<>();
         Set<String> checkedParents = new HashSet<>();
         for (Tile tile : missing) {
@@ -215,7 +229,7 @@ final class MapTileSource {
         main.post(() -> {
             if (closed) return;
             reading = false;
-            if (!found.isEmpty()) {
+            if (redraw || !found.isEmpty()) {
                 for (Tile tile : visible) for (String key : tile.parents)
                     if (found.containsKey(key)) parents.put(key,found.get(key));
                 host.onTilesChanged();

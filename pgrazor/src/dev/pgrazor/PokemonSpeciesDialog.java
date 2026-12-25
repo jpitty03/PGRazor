@@ -14,6 +14,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ListView;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,6 +22,7 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import org.json.JSONObject;
+import dev.pgrazor.SpeciesPickerDraft.Setting;
 
 /** Shared offline species picker. Filters only change the view; Save commits a detached selection. */
 final class PokemonSpeciesDialog {
@@ -77,6 +79,42 @@ final class PokemonSpeciesDialog {
             : "Choose a group, then select Pokemon individually or use Select shown. Groups can include unreleased forms.";
     }
 
+    /** Each parent window registers its own editors. Restoring opens a draft without saving it. */
+    static final class Session {
+        private final java.util.EnumMap<Setting, Consumer<SpeciesPickerDraft>> editors = new java.util.EnumMap<>(Setting.class);
+        private Picker active;
+
+        void bind(Setting key, View button, Activity activity, String title, int max, Supplier<String> load,
+                  Consumer<String> save, Runnable onSaved, String emptyLabel) {
+            Consumer<SpeciesPickerDraft> open = draft -> {
+                if (activity.isFinishing() || activity.isDestroyed() || isOpen()) return;
+                active = new Picker(activity, title, "species", max, load, save, onSaved, emptyLabel, false, null);
+                active.setting = key;
+                active.session = this;
+                active.open(draft);
+            };
+            editors.put(key, open);
+            button.setOnClickListener(v -> open.accept(null));
+        }
+
+        private boolean isOpen() { return active != null && active.dialog != null && active.dialog.isShowing(); }
+        SpeciesPickerDraft snapshot() { return isOpen() ? active.snapshot() : null; }
+        void restore(SpeciesPickerDraft draft) {
+            if (draft == null) return;
+            Consumer<SpeciesPickerDraft> open = editors.get(draft.setting);
+            if (open != null) open.accept(draft);
+            if (isOpen() && active.setting == draft.setting) {
+                Control.event("species-picker-restored", draft.setting + " selected=" + active.selected.size());
+            } else {
+                Control.event("species-picker-missing", draft.setting.name());
+            }
+        }
+        void close() {
+            if (isOpen()) active.dialog.dismiss();
+            active = null;
+        }
+    }
+
     private static final class Picker {
         private final Activity activity;
         private final Context ui;
@@ -99,6 +137,10 @@ final class PokemonSpeciesDialog {
         private int lineupMask = -1;                    // tiers for the raid lineup; -1 = no lineup
         private volatile java.util.Map<Integer, RaidLineup.Boss> lineup;   // dex -> boss, in lineup order
         private String lineupNote = "Loading raid lineup…";
+        private Setting setting;
+        private Session session;
+        private ListView list;
+        private ScrollView categoryScroll;
         private EditText search;
         private AlertDialog dialog, categoryDialog;
         private boolean closed;
@@ -112,7 +154,17 @@ final class PokemonSpeciesDialog {
 
         private int dp(float v) { return Theme.dp(ui, v); }
 
-        void open() {
+        SpeciesPickerDraft snapshot() {
+            View row = list.getChildAt(0);
+            int offset = row == null ? 0 : row.getTop() - list.getListPaddingTop();
+            int categoryY = categoryDialog != null && categoryDialog.isShowing() ? categoryScroll.getScrollY() : -1;
+            return new SpeciesPickerDraft(setting, selected, new SearchDraft(search), category,
+                    list.getFirstVisiblePosition(), offset, categoryY);
+        }
+
+        void open() { open(null); }
+
+        void open(SpeciesPickerDraft draft) {
             // Seed from the saved canonical list (already validated and bounded by Control).
             String saved = load.get();
             if (!saved.isEmpty()) for (String token : saved.split(",")) {
@@ -123,6 +175,12 @@ final class PokemonSpeciesDialog {
             TreeSet<Integer> ids = new TreeSet<>();
             for (int id = DISPLAY_MIN; id <= DISPLAY_MAX; id++) ids.add(id);
             ids.addAll(selected);
+            if (draft != null) {
+                draft.restoreSelection(selected);
+                ids.addAll(selected);
+                category = draft.category;
+            }
+            names = cachedNames;
             all.addAll(ids); shown.addAll(ids);
 
             LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
@@ -151,7 +209,7 @@ final class PokemonSpeciesDialog {
             bulk.addView(clearBtn, new LinearLayout.LayoutParams(0, -2, 1f));
             body.addView(bulk);
 
-            ListView list = new ListView(ui);
+            list = new ListView(ui);
             adapter = new Adapter();
             list.setAdapter(adapter);
             list.setOnItemClickListener((parent, view, position, rowId) -> {
@@ -176,7 +234,7 @@ final class PokemonSpeciesDialog {
                 public void afterTextChanged(Editable e) { refreshShown(); }
             });
 
-            dialog = new AlertDialog.Builder(ui)
+            dialog = Theme.builder(ui)
                 .setTitle(title)
                 .setView(body)
                 .setPositiveButton("Save", (d, w) -> commit())
@@ -185,6 +243,7 @@ final class PokemonSpeciesDialog {
                 .create();
             DialogLifecycle.bind(activity, dialog, () -> {
                 closed = true;
+                if (session != null && session.active == this) session.active = null;
                 if (categoryDialog != null) categoryDialog.dismiss();
             });
             if (track != null) track.accept(dialog);
@@ -196,8 +255,13 @@ final class PokemonSpeciesDialog {
                     selected.clear(); onSelectionChanged();
                 });
             });
+            if (draft != null) draft.search.restore(search); // TextWatcher also reapplies the category.
             dialog.show();
-            loadNames();
+            if (draft != null) {
+                list.setSelectionFromTop(draft.first, draft.offset);
+                if (draft.categoryScroll >= 0) openCategoryPicker(draft.categoryScroll);
+            }
+            if (names == null) loadNames();
             if (lineupMask >= 0) { refreshShown(); loadLineup(); }
         }
 
@@ -272,14 +336,16 @@ final class PokemonSpeciesDialog {
             if (selected.removeAll(shown)) onSelectionChanged();
         }
 
-        private void openCategoryPicker() {
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Browse by category")
+        private void openCategoryPicker() { openCategoryPicker(0); }
+
+        private void openCategoryPicker(int scrollY) {
+            AlertDialog d = Theme.builder(ui).setTitle("Browse by category")
                 .setNegativeButton("Cancel", null).create();
             final int offset = lineupMask >= 0 ? 1 : 0;
             String[] labels = new String[PokemonCategories.LABELS.length + offset];
             if (offset == 1) labels[0] = label(LINEUP);
             System.arraycopy(PokemonCategories.LABELS, 0, labels, offset, PokemonCategories.LABELS.length);
-            ChoiceList.attach(d, labels, index -> {
+            categoryScroll = ChoiceList.attachScrollable(d, labels, index -> {
                 category = index - offset;
                 categoryButton.setText("Category: " + label(category));
                 categoryHelp.setText(help(category));
@@ -291,6 +357,10 @@ final class PokemonSpeciesDialog {
             d.setOnShowListener(x -> { Theme.chrome(d);
                 Theme.card(d); });
             d.show();
+            if (scrollY > 0) {
+                ScrollView scroll = categoryScroll;
+                scroll.post(() -> scroll.scrollTo(0, scrollY));
+            }
         }
 
         private void updateCount() {

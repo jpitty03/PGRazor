@@ -239,6 +239,12 @@ extern "C" int pgr_smart_bind(const PgrSmartBinding *value){
  if(bound.load())return std::memcmp(&b,value,sizeof(b))==0?0:PGR_SMART_ERR_RECONFIG;
  b=*value;bound.store(true);return 0;
 }
+// Research (research.cpp) takes an open wild snapshot task's snapshot before the throw; weak so harnesses
+// without it still link.
+extern "C" void pgr_research_wild_seen(void *map_pokemon) __attribute__((weak));
+// What open research tasks need from a catch (research.cpp): bits 0-1 the lowest throw rating that counts,
+// bit 2 a curveball, bits 8+ a berry (1 any standard berry, else its item id). 0 when nothing is needed.
+extern "C" int pgr_research_catch_needs() __attribute__((weak));
 extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmartDecision *out){
  if(!out)return PGR_SMART_ERR_NULL_ARG;*out={};Operation op(owner);if(!op.ok)return 0;
  PgrSmartSettings settings{};std::string config;if(!read_config(config,settings))return 0;
@@ -257,6 +263,7 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  if(!exact(pokemon.get(),b.class_pokemon_proto))return PGR_SMART_ERR_IDENTITY;
  const int atk=field<int>(pokemon.get(),b.f_proto_atk),def=field<int>(pokemon.get(),b.f_proto_def),sta=field<int>(pokemon.get(),b.f_proto_sta);
  const int cp=field<int>(pokemon.get(),b.f_proto_cp),species=field<int>(pokemon.get(),b.f_proto_id);
+ if(!incense&&pgr_research_wild_seen)pgr_research_wild_seen(map.get());
  if(!pgr_smart_catch_wanted(&settings,species))return PGR_SMART_SKIP_SPECIES;
  const float multiplier=field<float>(pokemon.get(),b.f_proto_cpmul)+field<float>(pokemon.get(),b.f_proto_addcpmul);
  bool shiny=false;void *display=field<void*>(pokemon.get(),b.f_proto_display);
@@ -282,6 +289,9 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
  pgr_smart_decide(&settings,shiny,atk+def+sta,iv_valid,cp,level_half,species,out);
  // Throw variety: this throw's rating, picked before auto ball so its chance uses the same one.
  if(settings.variety)out->grade=pgr_smart_variety_grade(settings.variety,random32());
+ const int research=pgr_research_catch_needs?pgr_research_catch_needs():0;
+ if((research&3)>out->grade)out->grade=research&3;
+ if(research&4)out->curve=true;
  bool use_safari=false,offered=false;int safari_stock=-1;
  const char *safari_reason=!mighty_known?"metadata-unavailable":!mighty?"not-mighty":"not-offered";
  if(settings.mighty_safari&&mighty){
@@ -313,6 +323,15 @@ extern "C" int pgr_smart_plan(void *target,void *itemBag,uint64_t owner,PgrSmart
   int stock[PGR_SMART_MAX_BERRIES]={};
   for(uint32_t i=0;i<settings.berry_count;++i){int rc=quantity(bag,settings.berries[i],stock[i]);if(rc)return rc;if(stock[i]>0)break;}
   out->berry=pgr_smart_standard_berry(&settings,stock);
+ }
+ // A research berry task: one berry per catch when none was chosen, the cheapest in stock unless the
+ // task names one.
+ if(!out->berry&&(research>>8)){
+  const int named=research>>8;const int any[]={703,701,705},one[]={named};
+  for(int item:named>1?std::vector<int>(one,one+1):std::vector<int>(any,any+3)){
+   if(item!=701&&item!=703&&item!=705)continue;int count=0;int rc=quantity(bag,item,count);if(rc)return rc;
+   if(count>0){out->berry=item;break;}
+  }
  }
  // Auto ball: start from the cheapest ball (or the Ultra Ball a rule asked for) and move up only
  // while the chance is below the target.

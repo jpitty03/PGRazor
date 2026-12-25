@@ -74,6 +74,8 @@ final class AccountSessionVault {
     private static final String SWITCH_JOURNAL_ID = "switch-journal";
     /** The live account's saved Google renewal (see AccountSessions#saveGoogle). Mirrors AccountSessionTransaction#GOOGLE. */
     private static final String GOOGLE_ID = "google-signin";
+    /** Imported PTC usernames and passwords for every profile (see PtcLogins). Not a real profile. */
+    static final String PTC_ID = "ptc-logins";
     /** Canonical, lower-case UUID only — matches the ids {@link AccountProfileStore} mints. */
     private static final Pattern UUID_LOWER_RE = Pattern.compile(
             "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}");
@@ -209,6 +211,7 @@ final class AccountSessionVault {
         return DEFAULT_ID.equals(id)
                 || SWITCH_JOURNAL_ID.equals(id)
                 || GOOGLE_ID.equals(id)
+                || PTC_ID.equals(id)
                 || UUID_LOWER_RE.matcher(id).matches();
     }
 

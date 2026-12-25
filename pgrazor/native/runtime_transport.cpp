@@ -88,7 +88,8 @@ constexpr ActionSchema kActions[PGR_TRANSPORT_ACTIONS] = {
   {0, 1, {}},                       // 56 transferResult(String)
   {4, 0, {ST_D, ST_I, ST_B, ST_L}}, // 57 updateCameraHeadingAt(double,int,boolean,long)
   {1, 1, {ST_B}},                   // 58 vgpResult(String,boolean)
-  {3, 0, {ST_B, ST_D, ST_D}}        // 59 setShinyTarget(boolean,double,double)
+  {3, 0, {ST_B, ST_D, ST_D}},       // 59 setShinyTarget(boolean,double,double)
+  {5, 0, {ST_D, ST_D, ST_I, ST_L, ST_I}} // 60 applyMapScreenTap(double,double,int,long,int)
 };
 
 // Validate one scalar against its compiled type. Returns PGR_TRANSPORT_OK or PGR_TRANSPORT_ERR_DOMAIN. Longs are NOT bounded
@@ -118,13 +119,15 @@ double scalar_as_double(int64_t v) {
 
 // Per-opcode value domain, mirroring the Java host drain exactly. Scalars already passed validate_scalar.
 int validate_domain(uint32_t opcode, const int64_t *s) {
-  if (opcode == 10) {  // applyMapTap: |lat|<=90, |lon|<=180, mode 0..3, sampledAt>=0
+  if (opcode == 10 || opcode == 60) {
     if (std::fabs(scalar_as_double(s[0])) > 90.0) return PGR_TRANSPORT_ERR_DOMAIN;
     if (std::fabs(scalar_as_double(s[1])) > 180.0) return PGR_TRANSPORT_ERR_DOMAIN;
+  }
+  if (opcode == 10) {
     int32_t mode = static_cast<int32_t>(s[2]);
     if (mode < 0 || mode > 3) return PGR_TRANSPORT_ERR_DOMAIN;
     if (scalar_as_double(s[4]) < 0.0) return PGR_TRANSPORT_ERR_DOMAIN;
-  } else if (opcode == 57) {  // updateCameraHeadingAt: timestamp (long arg3) >= 0
+  } else if (opcode == 57 || opcode == 60) {  // timestamp (long arg3) >= 0
     if (s[3] < 0) return PGR_TRANSPORT_ERR_DOMAIN;
   }
   return PGR_TRANSPORT_OK;
@@ -138,6 +141,7 @@ constexpr bool kGuardedBool[PGR_TRANSPORT_BOOLS] = {
   false, true,  true,  true,  true,  true,  true,  true,  false, true,  // 20..29
   false, false, false, false, false, false, true,  true,  false, true, // 30..39 (eventBoxesAllowed)
   false,                                                                // 40 (gymRepeatEnabled: user setting, not a guarded readiness flag)
+  false,                                                                // 41 (raidPremiumCatch: user setting, not a guarded readiness flag)
 };
 
 // --- little-endian frame accessors (the wire is LE; ARM64 is LE, so these are plain loads/stores) ---------

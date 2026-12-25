@@ -11,6 +11,7 @@ namespace {
 std::string smart_text="1;1;3;0;1;1500;30;3;1;";
 int selected_calls=0,berry_calls=0,berry_confirmations=0,plans=0;
 int desired_berry=705;
+int berry_result=PGR_SMART_ISSUED;
 int encounter_accepted=1;
 int plan_status=0;
 // Ludicrous fixtures: several distinct Pokemon, each with its own key.
@@ -79,7 +80,7 @@ extern "C" int pgr_smart_berry(void *target,void *bag,int32_t berry,uint64_t own
  assert((any_target||target==candObj.p())&&bag==ibagObj.p()&&berry==705&&owner==tid&&lease>0);assert(admission&&admission(admission_context));
  ++berry_calls;*promise=gcNew(promiseObj.p(),0);*reflection=gcNew(reflObj.p(),0);return 1;
 }
-extern "C" int pgr_smart_berry_success(void *response,uint64_t owner){assert(response==respObj.p()&&owner==tid);++berry_confirmations;return 1;}
+extern "C" int pgr_smart_berry_success(void *response,uint64_t owner){assert(response==respObj.p()&&owner==tid);++berry_confirmations;return berry_result;}
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t version){return version==1?&smart_transport:nullptr;}
 extern "C" const void *pgrazor_vgp_actions_api(uint32_t version){return version==2?&selected_api:nullptr;}
 extern "C" void pgr_vgp_smart_escape_status(int32_t);
@@ -137,6 +138,15 @@ int main(){
  {plan_status=PGR_SMART_SKIP_SPECIES;const int plans_before=plans;uint64_t entered=begin_wait();
   auto skipped=await_phase(PGR_VGC_PH_NONE,entered+2200);
   assert(plans==plans_before+1&&skipped.status==PGR_VGC_ST_WATCHING&&selected_calls==4&&berry_calls==4);assert_clean();plan_status=0;}
+ // A refused wild berry used to pause both lanes with -41 on v0.3.26.
+ {const auto started=begin_wait();
+  await_phase(PGR_VGC_PH_SMART_BERRY,started+2200);
+  berry_result=PGR_SMART_NOT_SUCCESS;
+  next_poll();auto refused=step();
+  assert(refused.phase==PGR_VGC_PH_SMART_WAIT && refused.error==0 && !(refused.flags&PGR_VGC_EV_SMART_BERRY));
+  next_poll();assert(step().phase==PGR_VGC_PH_CATCH && berry_calls==5 && selected_calls==5);
+  berry_result=PGR_SMART_ISSUED;g_due=false;g_pollRc=PGR_VR_DONE;g_statusKnown=true;g_catchStatus=1;g_success=true;
+  next_poll();step();assert_clean();}
  // Ludicrous: five Pokemon from one scan are encountered together, each lane waits Fastest's time, then
  // the five balls go out one at a time (never two unanswered) and all resolve well inside the 3 s or
  // more five Fastest catches in a row would take.

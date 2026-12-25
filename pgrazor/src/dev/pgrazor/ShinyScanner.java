@@ -309,20 +309,21 @@ public final class ShinyScanner {
                 labels[i] = choices[i] == 0 ? "No limit" : choices[i] + " in 24 hours";
             choose(activity, "Encounter limit", labels, index -> { synchronized (LOCK) { prefs.dailyLimit = choices[index]; } Control.saveSettings(); update.run(); });
         });
-        species.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Species to check", "species", AutoRaidPreferences.MAX_BOSSES,
+        PokemonSpeciesDialog.Session editors = new PokemonSpeciesDialog.Session();
+        editors.bind(SpeciesPickerDraft.Setting.SCANNER, species, activity, "Species to check", AutoRaidPreferences.MAX_BOSSES,
             () -> { synchronized (LOCK) { return prefs.species; } },
             value -> { String list = AutoRaidPreferences.normalizeBosses(value); synchronized (LOCK) { prefs.species = list; } Control.saveSettings(); },
-            update, "Every species (no selection)", null));
+            update, "Every species (no selection)");
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Shiny Scanner").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Shiny Scanner").setView(scroll)
             .setPositiveButton("Done", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
             public void run() { if (dialog.isShowing()) { status.setText(status()); handler.postDelayed(this, 1000); } }
         };
-        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.SCANNER, scroll, null, editors, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);
@@ -334,7 +335,7 @@ public final class ShinyScanner {
     private interface Choice { void pick(int index); }
     private static void choose(Activity a, String title, String[] labels, Choice choice) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, choice::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);

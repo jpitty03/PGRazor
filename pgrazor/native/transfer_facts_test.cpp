@@ -1,4 +1,5 @@
 #include "transfer_facts.h"
+#include "transfer_forms.h"
 #include "pgrazor_native_api.h"
 
 #include <cassert>
@@ -288,7 +289,7 @@ int main(int argc, char **argv) {
     assert(api->install(&bad) == PGR_TF_ERR_RECONFIG);
   }
 
-  // 2. VALID baseline: no protect, no markers -> flags 0, known 0xFF, full-64 id echoed, NO roots left.
+  // 2. The fixture has no display Form field. An unreadable form is not an explicit Unset.
   { reset_flags();
     FakeDisplay d = make_display(); FakePokemon pk = make_pokemon(&d);
     PgrTransferFactsRequest r = make_request(&pk, 0);
@@ -296,12 +297,36 @@ int main(int argc, char **argv) {
     assert(api->inspect(&r, &out) == PGR_TF_VALID);
     assert(out.version == 1 && out.size == sizeof(out));
     assert(out.attack == 5 && out.defense == 10 && out.stamina == 15 && out.species == 25);
-    assert(out.known == 0xFF && out.flags == 0);
+    assert(out.known == 0xFF && out.flags == PGR_TF_FLAG_FORM_UNKNOWN);
     assert(out.caught_id == 0xABCDEF0123456789ULL);
     assert(g_size_calls == 0 && g_rare_calls == 1 && g_shiny_calls == 1 && g_count_calls == 1);
     assert(g_handles.empty());  // reader transfers nothing
   }
 
+  {
+    using namespace pgr_transfer_forms;
+    int calls = 0;
+    auto unavailable = [&] { ++calls; return -1; };
+    assert(classify(333, 0, true, unavailable) == Classification::Ordinary);
+    assert(classify(333, 0, false, unavailable) == Classification::Unknown);
+    assert(classify(293, 1442, true, unavailable) == Classification::Ordinary);
+    assert(classify(263, 946, true, unavailable) == Classification::Ordinary);
+    assert(classify(29, 776, true, unavailable) == Classification::Ordinary);
+    assert(classify(32, 776, true, unavailable) == Classification::Ordinary);
+    assert(classify(9, 187, true, unavailable) == Classification::Ordinary);
+    assert(classify(197, 1235, true, unavailable) == Classification::Ordinary);
+    assert(classify(197, 2848, true, unavailable) == Classification::Costume);
+    assert(classify(25, 949, true, unavailable) == Classification::Costume);
+    assert(classify(3, 950, true, unavailable) == Classification::Costume);
+    assert(classify(6, 951, true, unavailable) == Classification::Costume);
+    assert(classify(9, 952, true, unavailable) == Classification::Costume);
+    assert(classify(9, 1442, true, unavailable) == Classification::Unknown);
+    assert(classify(9, -1, true, unavailable) == Classification::Unknown);
+    assert(calls == 0);
+    assert(classify(9, 5000, true, unavailable) == Classification::Unknown && calls == 1);
+    assert(classify(9, 5000, true, [] { return 1; }) == Classification::Costume);
+    assert(classify(9, 5000, true, [] { return 0; }) == Classification::Ordinary);
+  }
   // 3. Non-size flags: rare, shiny, event (count), background (LocationCard), favorite, egg.
   { reset_flags();
     FakeDisplay d = make_display(); d.background = &g_gm;  // any non-null marks a background
@@ -310,7 +335,7 @@ int main(int argc, char **argv) {
     PgrTransferFactsRequest r = make_request(&pk, 0);
     assert(api->inspect(&r, &out) == PGR_TF_VALID);
     uint32_t expect = PGR_TF_FLAG_RARE | PGR_TF_FLAG_SHINY | PGR_TF_FLAG_EVENT |
-                      PGR_TF_FLAG_BACKGROUND | PGR_TF_FLAG_FAVORITE | PGR_TF_FLAG_EGG;
+                      PGR_TF_FLAG_BACKGROUND | PGR_TF_FLAG_FAVORITE | PGR_TF_FLAG_EGG | PGR_TF_FLAG_FORM_UNKNOWN;
     assert(out.flags == expect && out.known == 0xFF);
     assert((out.flags & (PGR_TF_FLAG_XXS | PGR_TF_FLAG_XXL)) == 0);  // no size requested
     assert(g_handles.empty());
@@ -586,7 +611,7 @@ int main(int argc, char **argv) {
   }
 
   std::printf("transfer_facts_test passed: ABI/validation/idempotence/reconfig/bad-config, VALID baseline "
-              "(flags 0, known 0xFF, full-64 id, no roots), rare/shiny/event/background/favorite/egg flags, "
+              "(unknown form, known 0xFF, full-64 id, no roots), ordinary/region/clone/costume/live fallback, rare/shiny/event/background/favorite/egg flags, "
               "costume/limited event, every CharacterSize value + protect gating + unknown-size reject, "
               "non-canonical bool reject, wrong pokemon/display/events/box/string classes, managed throws, "
               "zero/high-bit/mid-inspection id mismatch, partial root failures, PK+display+GM relocation "

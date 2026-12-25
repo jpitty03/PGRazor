@@ -11,7 +11,14 @@ public final class ControlItemCatalogTest {
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Closed settings demand expires");
         Control.requestBerryCatalog();check(Control.itemCatalogMode()==1,"Buddy controls request only berry quantities");
         android.os.SystemClock.now+=5001;Control.renewLease();check(Control.itemCatalogMode()==0,"Berry UI demand expires");
-        Control.setEncounterBerryEnabled(true);Control.setEncounterBerry(true,false);
+        Control.setBerryReady(true);Control.setRaidPremiumCatch(true);Control.setAutoBerry(0);
+        Control.setEncounterBerryEnabled(false);
+        check(!Control.berriesAllowed(),"Raid premium catch respects the berry master switch");
+        Control.setEncounterBerryEnabled(true);
+        check(Control.berriesAllowed()&&Control.autoBerry()==0&&Control.effectiveBerryPriority().isEmpty(),
+                "Premium raids can use berries without changing the empty regular priority");
+        Control.setBerryReady(false);check(!Control.berriesAllowed(),"Inventory readiness still required");
+        Control.setRaidPremiumCatch(false);Control.setEncounterBerry(true,false);
         check(Control.itemCatalogMode()==1,"Visible catch overlay requests only berry quantities");
         Control.setEncounterBerry(false,false);check(Control.itemCatalogMode()==0,"Leaving encounter stops berry sampling");
         Control.requestItemCatalog();flag("foreground",false);check(Control.itemCatalogMode()==0,"Background cannot request a catalog");
