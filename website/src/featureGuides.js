@@ -344,6 +344,20 @@ export const featureGuides = [
     ],
   },
   {
+    id: 'my-gym-defenders',
+    title: 'My gym defenders',
+    category: 'Automation',
+    summary: 'Unreleased: See your defenders and estimated coins on return.',
+    where: 'Settings > Battles > Gyms, Settings > Automation > One-shot tasks, or Quick Menu > Automation.',
+    steps: [
+      'Open My gym defenders to read your local Pokémon inventory once. Tap Refresh to check for returns.',
+      'Timers use confirmed placements. Missing times and placements before installation show as unknown.',
+    ],
+    notes: [
+      'Each estimate counts one coin per 10 minutes. The 50-coin daily limit includes all gyms and earlier payouts.',
+    ],
+  },
+  {
     id: 'remote-gym-feeding',
     title: 'Remote Gym Feeding',
     category: 'Automation',

@@ -162,6 +162,26 @@ public final class OneShotAutomationTest {
         OneShotAutomation.startRemoteFeed(0,0,false,0);Control.ready=false;OneShotAutomation.tick(false);require(!OneShotAutomation.remoteFeedRunning(),"remote readiness loss");
         Control.ready=true;OneShotAutomation.startRemoteFeed(0,0,false,0);event("remote-gym",token(),"done","Complete");
         require(!OneShotAutomation.remoteFeedRunning()&&OneShotAutomation.remoteFeedStatus().equals("Complete"),"remote completion");
+        clean();AutoRaid.active=true;
+        rejects(IllegalStateException.class,OneShotAutomation::readDefenders);
+        AutoRaid.active=false;GymAutomationSettings.active=true;
+        rejects(IllegalStateException.class,OneShotAutomation::readDefenders);
+        GymAutomationSettings.active=false;OneShotAutomation.readDefenders();
+        String scan=token();
+        require(OneShotAutomation.config().startsWith("1|"+scan+"|2|")&&!OneShotAutomation.remoteFeedRunning(),"local read only");
+        rejects(IllegalStateException.class,OneShotAutomation::readDefenders);
+        event("gym-inventory","old","","");event("gym-inventory",scan,"","");
+        event("remote-gym","old","done","");require(OneShotAutomation.readingDefenders(),"stale end ignored");
+        event("remote-gym",scan,"done","");event("remote-gym",scan,"done","");
+        require(DefenderStore.rows==1&&DefenderStore.commits==1&&!OneShotAutomation.enabled(),"commit once and release");
+        OneShotAutomation.publish("gym-placement","{}");require(DefenderStore.placements==1,"placement independent of scan");
+        SystemClock.now+=120000;OneShotAutomation.tick(false);
+        require(token().equals(scan)&&!OneShotAutomation.enabled(),"no periodic restart");
+        OneShotAutomation.readDefenders();event("remote-gym",token(),"error","");
+        require(DefenderStore.commits==1&&!OneShotAutomation.enabled(),"failed read discarded");
+        OneShotAutomation.readDefenders();SystemClock.now+=60000;OneShotAutomation.tick(false);
+        event("remote-gym",token(),"done","");
+        require(DefenderStore.commits==1&&!OneShotAutomation.enabled(),"late completion discarded");
         OneShotAutomation.reset();require(!OneShotAutomation.enabled(),"final reset");
         System.out.println("PASS OneShotAutomation: lifecycle, route ownership, token gates, remote bounds, idle hold");
     }
