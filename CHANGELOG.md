@@ -12,6 +12,7 @@
 
 ### Improvements & fixes
 
+- **Auto-catch research encounters** keeps the catch screen closed while catching research rewards in the background.
 - **Friends** can now prune accounts with longer player IDs without stalling the queue.
 - **EZ Dailies** can walk to a nearby raid gym for the free pass and continue from there. Set a maximum distance in metres under Free Raid Pass. Walking is off by default.
 - **In-Game Routes** can keep walking while the nearby list refreshes. If active Route updates stop, walking pauses briefly and resumes once the game confirms the same Route and direction.
