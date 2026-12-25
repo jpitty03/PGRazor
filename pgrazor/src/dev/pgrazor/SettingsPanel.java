@@ -75,6 +75,11 @@ final class SettingsPanel {
     private HomeList homeTarget;
     private int current=-1, homeScroll;
     private Switch incubatorSwitch, eggPreviewSwitch;
+    // Auto-purify rows: master and protection switches, plus Stardust/Candy reserve fields.
+    private Switch autoPurifySwitch, autoPurifyHighIvSwitch, autoPurifyPvpSwitch;
+    private LinearLayout autoPurifyDustRow, autoPurifyCandyRow;
+    private EditText autoPurifyDustField, autoPurifyCandyField;
+    private TextView autoPurifyStatus;
     private Button incubatorPriority;
     private Button uiScale;
     private TextView incubatorStatus, eggPreviewStatus;
@@ -751,6 +756,46 @@ final class SettingsPanel {
         if(force||(!transferKeepIvDragging&&!transferKeepIvField.hasFocus()))set(transferKeepIvField,String.valueOf(value));
     }
 
+    /** A non-negative reserve field; invalid entries snap back to the saved value. */
+    private LinearLayout reserveRow(LinearLayout owner,String label,boolean dust){
+        LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(10),dp(6),dp(6),dp(4));
+        line.setTag(SettingsUi.TAG_SEARCH_ROW,label);
+        line.addView(text(label,14,ink()),new LinearLayout.LayoutParams(0,-2,1f));
+        EditText field=new EditText(activity);field.setInputType(InputType.TYPE_CLASS_NUMBER);field.setSingleLine(true);field.setGravity(Gravity.CENTER);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(10)});field.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_DONE);
+        field.setContentDescription(label+" reserve");field.setSelectAllOnFocus(true);
+        line.addView(field,new LinearLayout.LayoutParams(dp(110),dp(44)));
+        if(dust)autoPurifyDustField=field;else autoPurifyCandyField=field;
+        field.setOnEditorActionListener((v,action,event)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_DONE)return false;
+            commitReserveField(dust);field.clearFocus();
+            android.view.inputmethod.InputMethodManager ime=(android.view.inputmethod.InputMethodManager)activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if(ime!=null)ime.hideSoftInputFromWindow(field.getWindowToken(),0);
+            return true;
+        });
+        field.setOnFocusChangeListener((v,focused)->{if(!focused)commitReserveField(dust);});
+        owner.addView(line);
+        return line;
+    }
+    private void commitReserveField(boolean dust){
+        EditText field=dust?autoPurifyDustField:autoPurifyCandyField;
+        if(field==null)return;
+        long value=-1;try{value=Long.parseLong(field.getText().toString().trim());}catch(NumberFormatException ignored){}
+        if(Control.validAutoPurifyReserve(value)){if(dust)Control.setAutoPurifyDustReserve(value);else Control.setAutoPurifyCandyReserve(value);}
+        refreshAutoPurify(true);host.refresh();
+    }
+    private void refreshAutoPurify(boolean force){
+        if(autoPurifySwitch==null)return;
+        autoPurifySwitch.setChecked(Control.autoPurifyEnabled());
+        autoPurifyHighIvSwitch.setChecked(Control.autoPurifySkipHighIv());
+        autoPurifyPvpSwitch.setChecked(Control.autoPurifySkipPvp());
+        if(force||!autoPurifyDustField.hasFocus())set(autoPurifyDustField,String.valueOf(Control.autoPurifyDustReserve()));
+        if(force||!autoPurifyCandyField.hasFocus())set(autoPurifyCandyField,String.valueOf(Control.autoPurifyCandyReserve()));
+        String state=Control.autoPurifyStatus();
+        if(Control.autoPurifyEnabled()&&!Control.autoPurifyReady())state="Waiting for the game to be ready";
+        status(autoPurifyStatus,state);
+    }
+
     private void buildPokemonPage() {
         LinearLayout page = page(MenuIcon.BOX, "Pokémon & Transfer");
         unavailableNote(page, false);
@@ -819,8 +864,22 @@ final class SettingsPanel {
         storageIv.setOnClickListener(v -> { Control.setStorageIvMode(Control.nextIvMode(Control.storageIvMode())); host.refresh(); });
         ivStatus = caption(iv, "");
 
+        LinearLayout purify = group(page, "Auto-purify");
+        autoPurifySwitch = switchRow(purify, "Purify Shadow Pokémon automatically");
+        autoPurifySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifyEnabled())return; Control.setAutoPurifyEnabled(checked); host.refresh(); });
+        autoPurifyHighIvSwitch = switchRow(purify, "Skip high-IV Pokémon");
+        autoPurifyHighIvSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifySkipHighIv())return; Control.setAutoPurifySkipHighIv(checked); host.refresh(); });
+        autoPurifyPvpSwitch = switchRow(purify, "Skip PvP-relevant Pokémon");
+        autoPurifyPvpSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.autoPurifySkipPvp())return; Control.setAutoPurifySkipPvp(checked); host.refresh(); });
+        autoPurifyDustRow = reserveRow(purify, "Keep Stardust", true);
+        autoPurifyCandyRow = reserveRow(purify, "Keep Candy", false);
+        autoPurifyStatus = caption(purify, "");
+        caption(purify, "Purifies Shadow Pokémon one at a time, only while Stardust and Candy stay above the reserves. Favorites, your buddy and deployed Pokémon are never purified.");
+        refreshAutoPurify(true);
+
         LinearLayout tools = group(page, "Tools");
         launch(tools, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tools, "Mass Purify", () -> BatchPurifySettings.show(activity));
         launch(tools, "Export owned Pokemon", () -> PokemonDumpSettings.request(activity));
         bulkTransferSwitch = switchRow(tools, "Bulk transfer any Pokémon"); bulkTransferSwitch.setChecked(Control.bulkTransferSpecials());
         bulkTransferSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.bulkTransferSpecials())return; Control.setBulkTransferSpecials(checked); host.refresh(); });
@@ -1036,6 +1095,7 @@ final class SettingsPanel {
         launch(tasks, "Friends", () -> FriendsDialog.show(activity));
         launch(tasks, "Trade", () -> TradeDialog.show(activity));
         launch(tasks, "Mass Evolve", () -> BatchEvolutionSettings.show(activity));
+        launch(tasks, "Mass Purify", () -> BatchPurifySettings.show(activity));
         LinearLayout research = group(page, "Field research");
         launch(research, "Research", () -> ResearchSettings.show(activity));
     }
@@ -1542,6 +1602,7 @@ final class SettingsPanel {
         refreshDiagnostics();
         refreshSummaryVisibility();
         refreshTransfer();
+        refreshAutoPurify(false);
         refreshVgpStatus();
         refreshIncubation();
         refreshVgpOptions();
@@ -1587,6 +1648,11 @@ final class SettingsPanel {
         SettingsUi.enabled((View)joystickSwitch.getParent(),Control.desiredEnabled());
         if(joystickRadiusRow!=null)SettingsUi.enabled(joystickRadiusRow,Control.desiredEnabled()&&Control.joystickVisible());
         SettingsUi.enabled(mapTap,Control.desiredEnabled()&&Control.quickBallConfigured());
+        boolean autoPurifyOn=Control.autoPurifyEnabled();
+        SettingsUi.enabled((View)autoPurifyHighIvSwitch.getParent(),autoPurifyOn);
+        SettingsUi.enabled((View)autoPurifyPvpSwitch.getParent(),autoPurifyOn);
+        SettingsUi.enabled(autoPurifyDustRow,autoPurifyOn);
+        SettingsUi.enabled(autoPurifyCandyRow,autoPurifyOn);
         for(View v:spoofGated)SettingsUi.enabled(v,Control.desiredEnabled());
     }
 
