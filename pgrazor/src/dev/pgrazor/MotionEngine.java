@@ -109,6 +109,7 @@ public final class MotionEngine {
             this.total=total; this.visited=visited; this.active=active; this.remainingMeters=remainingMeters;
         }
     }
+    synchronized boolean walkingLoop() { return walking&&looping; }
     public synchronized RouteProgress routeProgress() {
         // Only the current leg changes each tick; GPX routes can have thousands of points.
         double remaining=0;

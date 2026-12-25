@@ -107,6 +107,19 @@ public final class SessionStatsHistory {
         for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - base[i]);
         return new Change(out, Math.max(0, covered), latestAt);
     }
+    /** Use only samples captured inside this run. Never attribute pre-run earnings. */
+    public synchronized Change during(long start, long end) {
+        if (latest == null || latestAt <= start || latestAt > end) return null;
+        for (double[] first : samples.tailMap(start / SLOT_MS).values()) {
+            if (first[0] < start) continue;
+            if (first[0] >= latestAt) return null;
+            double[] out = new double[DUST_SPENT + 1];
+            for (int i = 0; i < out.length; i++) out[i] = Math.max(0, latest[i] - first[i + 1]);
+            return new Change(out, latestAt - (long)first[0], latestAt);
+        }
+        return null;
+    }
+
     /** {@code at:v0;v1;...|...} for storage, oldest first, with the newest reading last. */
     public synchronized String save() {
         StringBuilder out = new StringBuilder();

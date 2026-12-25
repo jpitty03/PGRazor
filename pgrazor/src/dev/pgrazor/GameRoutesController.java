@@ -118,6 +118,10 @@ final class GameRoutesController {
     void setReady(boolean value) { synchronized(lock) { ready=value; if(!value) { halt("Waiting for Route support."); currentAt=listAt=-1; } } }
     boolean ready() { return ready; }
     boolean running() { synchronized (lock) { return running; } }
+    /** Routes confirmed completed in the current/last run. */
+    int completions() { synchronized (lock) { return completions; } }
+    /** The completion target of the current/last run. */
+    int maxCompletions() { synchronized (lock) { return maxCompletions; } }
     String status() { synchronized (lock) { return status; } }
     String lastReward() { synchronized(lock) { return lastReward; } }
     String takeRewardNotice() { synchronized(lock) { String value=pendingReward; pendingReward=""; return value; } }

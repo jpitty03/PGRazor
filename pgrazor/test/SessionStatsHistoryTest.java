@@ -13,6 +13,14 @@ public final class SessionStatsHistoryTest {
 
     public static void main(String[] args) {
         final long MIN = 60_000L, T0 = 1_795_000_000_000L;
+        SessionStatsHistory run = new SessionStatsHistory();
+        run.record(T0, v(100, 0, 0, 0, 0, 0));
+        run.record(T0 + MIN, v(200, 1, 1, 0, 0, 0));
+        check(run.during(T0+2*MIN,T0+3*MIN)==null,"no pre-run samples");
+        run.record(T0 + 6*MIN, v(300, 2, 2, 0, 0, 0));
+        run.record(T0 + 7*MIN, v(350, 3, 3, 0, 0, 0));
+        SessionStatsHistory.Change measured=run.during(T0+2*MIN,T0+8*MIN);
+        check(measured.coveredMs==MIN&&measured.get(SessionStatsHistory.XP)==50,"only measured interval");
         SessionStatsHistory h = new SessionStatsHistory();
         check(h.change(SessionStatsHistory.HOUR_MS) == null, "no reading yet");
         check(!h.record(T0, v(0, 0, 0, 0, 0, 0)), "an empty proto is not a reading");

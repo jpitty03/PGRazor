@@ -14,7 +14,7 @@ public SharedPreferences getSharedPreferences(String n,int m){return null;}
 public Context getApplicationContext(){return this;}}''',
     'android/content/Intent.java': 'package android.content; public class Intent {}',
     'android/content/SharedPreferences.java': '''package android.content;
-public interface SharedPreferences {Editor edit(); String getString(String k,String d); interface Editor {boolean commit(); Editor putString(String k,String v); Editor remove(String k);}}''',
+public interface SharedPreferences {Editor edit(); String getString(String k,String d); interface Editor {void apply(); boolean commit(); Editor putString(String k,String v); Editor remove(String k);}}''',
     'android/app/Application.java': 'package android.app; public class Application extends android.content.Context {}',
     'android/app/Activity.java': '''package android.app; public class Activity extends android.content.Context {
 public boolean finishing,destroyed; public boolean isFinishing(){return finishing;}
@@ -64,7 +64,30 @@ static void require(boolean ok){if(!ok)throw new AssertionError();}
 static void field(String name,boolean value)throws Exception{Field f=AccountProfiles.class.getDeclaredField(name);f.setAccessible(true);f.set(null,value);}
 static void restart(boolean session)throws Exception{Method m=AccountProfiles.class.getDeclaredMethod("restart",boolean.class);m.setAccessible(true);m.invoke(null,session);}
 static void reset()throws Exception{field("initialized",true);field("verified",false);field("switching",true);field("restarting",false);Handler.queue.clear();Control.activity=null;Control.events.clear();AccountRestartActivity.launches=0;AccountRestartActivity.result=true;}
+static class Prefs extends android.content.Context implements android.content.SharedPreferences, android.content.SharedPreferences.Editor {
+    String queued="",memory="",disk=""; boolean fail;
+    public Prefs getSharedPreferences(String n,int mode){return this;}
+    public Prefs edit(){return this;}
+    public String getString(String key,String fallback){return memory;}
+    public Prefs putString(String key,String value){require("default".equals(key));queued=value;return this;}
+    public Prefs remove(String key){queued="";return this;}
+    public void apply(){memory=queued;}
+    public boolean commit(){if(fail)return false;disk=memory;return true;}
+}
+static void checkHistory()throws Exception{
+    Method flush=AccountProfiles.class.getDeclaredMethod("flush");flush.setAccessible(true);
+    flush.invoke(null);
+    long now=System.currentTimeMillis();
+    Prefs routes=new Prefs();RoutePerformanceStore.prepare(routes);
+    require(RoutePerformanceStore.record(RoutePerformance.make(now-60000,now,true,1,RoutePerformance.MODE_ROUTE,null)));
+    require(routes.disk.isEmpty());flush.invoke(null);
+    require(!routes.disk.isEmpty()&&routes.disk.equals(routes.memory));
+    routes.fail=true;
+    try{flush.invoke(null);throw new AssertionError("restart after failed history write");}
+    catch(InvocationTargetException e){require(e.getCause() instanceof java.io.IOException);}
+}
 public static void main(String[] args)throws Exception{
+checkHistory();
 reset();restart(true);require(!AccountProfiles.allowed()&&AccountRestartActivity.launches==0&&Handler.queue.size()==1);
 restart(false);require(Handler.queue.size()==1); // duplicate request cannot replace session intent
 Control.activity=new Activity();Handler.next();require(AccountRestartActivity.launches==1&&AccountRestartActivity.lastSwitch&&Handler.queue.isEmpty());
@@ -108,6 +131,7 @@ class AccountRestartLifecycleTests(unittest.TestCase):
                 path.write_text(content, encoding='utf-8')
                 sources.append(path)
             sources += [ROOT / 'src/dev/pgrazor/AccountProfiles.java', ROOT / 'src/dev/pgrazor/AccountCommandState.java']
+            sources += [ROOT / 'src/dev/pgrazor' / (name + '.java') for name in ['SessionStatsHistory', 'RoutePerformance', 'RoutePerformanceStore']]
             result = subprocess.run([str(javac), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             result = subprocess.run([str(java), '-cp', directory, 'dev.pgrazor.RestartLifecycleTest'], capture_output=True, text=True, timeout=20)
