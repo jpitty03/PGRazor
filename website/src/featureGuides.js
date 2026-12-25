@@ -58,6 +58,7 @@ export const featureGuides = [
       'Jump to 14 curated hotspots or your own saved places, with a cooldown estimate before any teleport.',
     where: 'Quick Menu > Hotspots or Favorites, and the World Map. Hotspots offers 14 curated destinations.',
     steps: [
+      "Unreleased: Use the same Favorites list in the quick menu and World Map. Review imported places before saving them.",
       'Save a place from the World Map so it appears under Favorites (Favorites shares the map’s saved places).',
       'Open Favorites or the hotspot list from the Quick Menu.',
       'Unreleased — When you switch apps, Favorites and Hotspots reopen where you left off. The World map also keeps unfinished names when you add or rename a favorite.',
