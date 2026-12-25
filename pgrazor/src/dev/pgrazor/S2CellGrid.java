@@ -209,14 +209,17 @@ public final class S2CellGrid {
     private static boolean intersects(long cell, double south, double north,
                                       List<double[]> longitudes) {
         double[][] ring = boundary(cell);
-        double minLat = 90, maxLat = -90, minLng = 180, maxLng = -180;
+        double minLat = 90, maxLat = -90, minLng = Double.POSITIVE_INFINITY, maxLng = Double.NEGATIVE_INFINITY;
+        // Compare samples in one continuous longitude interval around the first vertex.
+        double origin = ring[0][1];
         double[] point = new double[3];
         double[][] vectors = new double[4][];
         for (int k = 0; k < 4; k++) {
             minLat = Math.min(minLat, ring[k][0]);
             maxLat = Math.max(maxLat, ring[k][0]);
-            minLng = Math.min(minLng, ring[k][1]);
-            maxLng = Math.max(maxLng, ring[k][1]);
+            double lng = origin + Math.IEEEremainder(ring[k][1] - origin, 360);
+            minLng = Math.min(minLng, lng);
+            maxLng = Math.max(maxLng, lng);
             toVector(ring[k][0], ring[k][1], point);
             vectors[k] = point.clone();
         }
@@ -227,8 +230,8 @@ public final class S2CellGrid {
             if (sample(a, b, point)) {
                 minLat = Math.min(minLat, point[0]);
                 maxLat = Math.max(maxLat, point[0]);
-                minLng = Math.min(minLng, point[1]);
-                maxLng = Math.max(maxLng, point[1]);
+                minLng = Math.min(minLng, origin + Math.IEEEremainder(point[1] - origin, 360));
+                maxLng = Math.max(maxLng, origin + Math.IEEEremainder(point[1] - origin, 360));
             }
         }
         double cx = 0, cy = 0, cz = 0;
@@ -236,10 +239,11 @@ public final class S2CellGrid {
         if (sample(new double[] {cx, cy, cz}, null, point)) {
             minLat = Math.min(minLat, point[0]);
             maxLat = Math.max(maxLat, point[0]);
-            minLng = Math.min(minLng, point[1]);
-            maxLng = Math.max(maxLng, point[1]);
+            minLng = Math.min(minLng, origin + Math.IEEEremainder(point[1] - origin, 360));
+            maxLng = Math.max(maxLng, origin + Math.IEEEremainder(point[1] - origin, 360));
         }
         if (maxLat < south || minLat > north) return false;
+        if (maxLat >= 90 || minLat <= -90) return true;
         List<double[]> cellLongitudes = longitudeIntervals(minLng, maxLng);
         for (double[] a : cellLongitudes) {
             for (double[] b : longitudes) {

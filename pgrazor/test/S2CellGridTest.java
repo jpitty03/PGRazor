@@ -70,6 +70,11 @@ public final class S2CellGridTest {
 
         // The cover includes the cell of every sampled point in a normal viewport.
         Random random = new Random(20261211L);
+        for (double[] pair : new double[][]{{10,170},{10,-170},{-36.85,174.76},{0,179.9999}}) {
+            double y = pair[0], x = pair[1];
+            check(S2CellGrid.cells(17,y-.0001,x-.0001,y+.0001,x+.0001,4096)
+                    .contains(S2CellGrid.cellId(17,y,x)), "cover at " + x);
+        }
         List<Long> london = S2CellGrid.cells(14, 51.45, -0.20, 51.55, -0.05, 4096);
         check(!london.isEmpty(), "London level-14 cover");
         for (Long id : london) check(S2CellGrid.level(id) == 14, "cover uses level 14");

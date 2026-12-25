@@ -76,6 +76,9 @@ public final class SettingsSearchTest {
         eq("1", Integer.toString(joystick.size()));
         eq("Show joystick", joystick.get(0).name);
 
+        catalogue.add("Skip cutscenes", "Interface", "Display & Performance", 4);
+        eq("Skip cutscenes", single(catalogue.find("stamp rally")));
+
         // Case and accents fold for every surface, including names.
         SettingsSearch accented = new SettingsSearch();
         accented.add("Pokémon stats IV display", "Display", "Catching", 2);

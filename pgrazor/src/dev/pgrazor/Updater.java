@@ -204,7 +204,7 @@ final class Updater {
         TextView text = new TextView(ui); text.setText(shown);
         int pad = Theme.dp(ui, 16); text.setPadding(pad, pad / 2, pad, pad / 2);
         ScrollView scroll = new ScrollView(ui); scroll.addView(text);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("What's new in " + tag).setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("What's new in " + tag).setView(scroll)
             .setPositiveButton("Update", (d, w) -> start(activity)).setNegativeButton("Later", null).create();
         DialogLifecycle.bind(activity, dialog, null);
         dialog.setOnShowListener(d -> {
