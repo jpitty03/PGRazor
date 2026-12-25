@@ -104,6 +104,18 @@ public final class GpxCodecTest {
             throw new AssertionError("Expected rejection: oversized input");
         } catch (IOException expected) { }
 
+        GpxRoute stops = read("<gpx><wpt lat='1' lon='2'><name>Café &amp; A</name></wpt>"
+            + "<wpt lat='2' lon='3'><extensions><name>Hidden</name></extensions></wpt></gpx>").get(0);
+        check(stops.name.equals("Fallback") && stops.pointName(0).equals("Café & A")
+            && stops.pointName(1).isEmpty(),"Only direct waypoint names apply");
+        List<GpxRoute> sections = read("<gpx><trk><name>Trail</name><trkseg><trkpt lat='1' lon='2'>"
+            + "<name>A</name></trkpt></trkseg><trkseg><trkpt lat='1' lon='2'><name>B</name></trkpt></trkseg></trk></gpx>");
+        check(sections.get(0).pointName(0).equals("A") && sections.get(1).pointName(0).equals("B"),"Track point names follow segments");
+        ByteArrayOutputStream labeled = new ByteArrayOutputStream();
+        GpxCodec.write(labeled,stops);
+        GpxRoute restored = GpxCodec.read(new ByteArrayInputStream(labeled.toByteArray()),"ignored").get(0);
+        check(restored.pointName(0).equals("Café & A") && restored.pointName(1).isEmpty(),"Named and unnamed route points round-trip");
+
         // --- Round trip: write then read reproduces name and ordered points exactly ---
         double[][] points = {{41.384210, 2.179990}, {-41.5, -2.25}, {0.0, 123.456789}};
         GpxRoute original = new GpxRoute("Trip & <friends>", points);

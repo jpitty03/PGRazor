@@ -162,7 +162,8 @@ public final class GpxStore {
                 GpxRoute other = saved.get(i);
                 if (other == null || !other.name.equalsIgnoreCase(route.name)) continue;
                 sameName.add(files[i]);
-                present |= other.name.equals(route.name) && Arrays.deepEquals(other.points(), route.points());
+                present |= other.name.equals(route.name) && Arrays.deepEquals(other.points(), route.points())
+                    && (!route.hasPointNames() || Arrays.equals(other.pointNames(), route.pointNames()));
             }
             if (present) continue;
             incoming.add(route);
@@ -182,7 +183,8 @@ public final class GpxStore {
                 }
                 try (InputStream in = new FileInputStream(temp)) {
                     List<GpxRoute> written = GpxCodec.read(in, "");
-                    if (written.size() != 1 || written.get(0).size() != route.size() || !written.get(0).name.equals(route.name))
+                    if (written.size() != 1 || written.get(0).size() != route.size() || !written.get(0).name.equals(route.name)
+                            || !Arrays.equals(written.get(0).pointNames(), route.pointNames()))
                         throw new IOException("The route “" + route.name + "” cannot be saved.");
                 }
             }

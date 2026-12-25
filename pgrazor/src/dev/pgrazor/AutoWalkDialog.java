@@ -11,6 +11,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.json.JSONArray;
@@ -72,6 +73,8 @@ public final class AutoWalkDialog {
         gpxRow.addView(savedBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
         gpxRow.addView(nearbyBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
         layout.addView(gpxRow);
+        Button recorder = button(ctx, WalkRecorderDialog.label());
+        layout.addView(recorder, -1, dp(activity, 48));
 
         LinearLayout countRow = new LinearLayout(ctx);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -118,16 +121,19 @@ public final class AutoWalkDialog {
         running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
         layout.addView(running);
 
+        ScrollView scroll = new ScrollView(ctx);
+        scroll.addView(layout);
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Auto-walk")
-            .setView(layout)
+            .setView(scroll)
             .setNegativeButton("Close", null)
-            .setNeutralButton("Stop auto-walk", null)
+            .setNeutralButton("Stop", null)
             .setPositiveButton("Start", null)
             .create();
 
         Controller controller = new Controller(activity, dialog, descr, countLabel, countRow, countField, loop, skipSpun, lureFirst,
             status, gpxInfo, running, importBtn, savedBtn, nearbyBtn, saveGpx);
+        recorder.setOnClickListener(v -> { dialog.dismiss(); WalkRecorderDialog.show(activity); });
         // Auto-walk owns its fields and listeners independently of the disposable overlay.
         // Keep the form, but release the nearby snapshot and stop polling in the background.
         DialogLifecycle.bind(activity, dialog, controller::close, controller::valid, controller::pause, controller::resume);
@@ -169,6 +175,7 @@ public final class AutoWalkDialog {
 
         void attach() {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> start());
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setContentDescription("Stop auto-walk");
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> stop());
             importBtn.setOnClickListener(v -> GpxRouteDialog.importGpx(activity, "Auto-walk", this::onGpxChosen));
             savedBtn.setOnClickListener(v -> saved.open(null));

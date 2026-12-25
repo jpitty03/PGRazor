@@ -40,6 +40,8 @@ public final class SettingsBackupRules {
     }
     /** Saved GPX routes sit beside the settings groups, where versions that do not know them ignore them. */
     static final String ROUTES="gpxRoutes";
+    // Keep the two-field route format readable by older builds. Labels follow visit order.
+    private static final String STOP_NAMES="gpxStopNames";
     /** Most point text one backup carries for all its routes together. */
     static final int ROUTE_CHARS=8*1024*1024;
     private static final java.util.regex.Pattern COORDINATE=java.util.regex.Pattern.compile("-?[0-9]{1,3}(\\.[0-9]+)?");
@@ -48,18 +50,28 @@ public final class SettingsBackupRules {
      * the names of those left out, because an import would refuse them or they no longer fit.
      */
     public static List<String> putRoutes(JSONObject root,List<GpxRoute> routes)throws JSONException{
-        List<String> skipped=new ArrayList<>();Set<String> names=new HashSet<>();JSONArray out=new JSONArray();int chars=0;
+        List<String> skipped=new ArrayList<>();Set<String> names=new HashSet<>();JSONArray out=new JSONArray();JSONObject labels=new JSONObject();int chars=0;
         for(GpxRoute route:routes){
             StringBuilder points=new StringBuilder();
             for(double[] p:route.points()){if(points.length()>0)points.append(' ');points.append(GpxCodec.coord(p[0])).append(',').append(GpxCodec.coord(p[1]));}
-            if(out.length()>=GpxStore.MAX_FILES||points.length()>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
-            chars+=points.length();out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
+            JSONArray marks=route.hasPointNames()?new JSONArray(Arrays.asList(route.pointNames())):null;
+            int cost=points.length()+(marks==null?0:labelBytes(marks));
+            if(out.length()>=GpxStore.MAX_FILES||cost>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
+            if(marks!=null)labels.put(route.name,marks);
+            chars+=cost;out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
         }
+        if(labels.length()>0)root.put(STOP_NAMES,labels);else root.remove(STOP_NAMES);
         root.put(ROUTES,out);return skipped;
+    }
+    private static int labelBytes(JSONArray labels)throws JSONException{
+        // Include indentation in SettingsBackup's pretty-printed JSON and the nested object.
+        return labels.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8).length+4*(labels.length()+1);
     }
     /** The checked saved routes of a backup, none for one made before backups had them. */
     public static List<GpxRoute> routes(JSONObject root)throws JSONException{
-        if(!root.has(ROUTES))return Collections.emptyList();
+        if(!root.has(ROUTES)){require(!root.has(STOP_NAMES),"Missing GPX routes");return Collections.emptyList();}
+        JSONObject labels=root.has(STOP_NAMES)?root.getJSONObject(STOP_NAMES):new JSONObject();
+        int labeled=0;
         require(root.get(ROUTES) instanceof JSONArray,"Invalid GPX routes");
         JSONArray list=root.getJSONArray(ROUTES);require(list.length()<=GpxStore.MAX_FILES,"Too many GPX routes");
         List<GpxRoute> out=new ArrayList<>();Set<String> names=new HashSet<>();int chars=0;
@@ -76,11 +88,25 @@ public final class SettingsBackupRules {
                 require(pair.length==2&&COORDINATE.matcher(pair[0]).matches()&&COORDINATE.matcher(pair[1]).matches(),"Invalid GPX route point");
                 points[j]=new double[]{Double.parseDouble(pair[0]),Double.parseDouble(pair[1])};
             }
+            String[] marks=null;
+            if(labels.has(name)){
+                JSONArray values=labels.getJSONArray(name);
+                require(values.length()==parts.length,"Wrong number of GPX stop names");
+                marks=new String[parts.length];
+                for(int j=0;j<marks.length;j++){
+                    require(values.get(j) instanceof String,"Invalid GPX stop name");
+                    marks[j]=values.getString(j);
+                    require(marks[j].equals(GpxRoute.cleanLabel(marks[j])),"Invalid GPX stop name");
+                }
+                chars+=labelBytes(values);require(chars<=ROUTE_CHARS,"GPX routes are too large");
+                labeled++;
+            }
             GpxRoute checked;
-            try{checked=new GpxRoute(name,points);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid GPX route: "+invalid.getMessage());}
+            try{checked=new GpxRoute(name,points,marks);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid GPX route: "+invalid.getMessage());}
             require(checked.name.equals(name)&&names.add(name.toLowerCase(Locale.ROOT)),"Invalid GPX route name");
             out.add(checked);
         }
+        require(labeled==labels.length(),"Unknown GPX route for stop names");
         return out;
     }
     /**

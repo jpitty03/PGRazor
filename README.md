@@ -22,6 +22,8 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.
 
+**Unreleased:** In **Auto-walk → Record a walk**, start recording your in-game path. Mark stops from the status overlay or reopen Auto-walk. Finish to review the path, reverse it, or use just the marked stops. Save or export GPX before switching profiles or closing the app. Teleporting or leaving the foreground ends recording.
+
 **Unreleased:** Settings backups include your saved GPX routes. Importing one adds them and replaces routes with the same name. Your other saved routes stay.
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.

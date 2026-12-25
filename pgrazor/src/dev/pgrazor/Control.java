@@ -39,7 +39,9 @@ public final class Control {
     public static void accountSignInResetComplete(){AccountProfiles.signInResetComplete();}
     public static void accountSessionSaved(){AccountProfiles.sessionSaved();}
     static Activity accountActivity(){return pad==null?null:pad.activity;}
+    static final WalkRecorder recorder=new WalkRecorder();
     static void quiesceAccounts() throws IOException {
+        recorder.clear();
         TrainerTeam.reset();
         EzDailies.accountChanged();
         OneShotAutomation.reset();
@@ -1364,6 +1366,7 @@ public final class Control {
         gameRoutes.stop("Destination changed");
         synchronized (engine) {
             engine.position(latitude, longitude); engine.stop();
+            recorder.finish("Teleport detected. Kept the path before the jump.");
             engine.enabled = foreground && canEnable();
         }
         saveState();
@@ -1407,6 +1410,7 @@ public final class Control {
         saveState();return next;
     }
     public static void suspendForBackground() {
+        recorder.finish("Recording ended when the app left the foreground.");
         TrainerTeam.reset();
         gameRoutes.stop("App left foreground; check the active in-game Route before restarting");
         gameRoutesPlanning=false;gameRoutes.setPlanning(false);
@@ -1563,7 +1567,7 @@ public final class Control {
         MultiAccount.tick();
         PtcImport.tick();
         LiveShare.tick();
-        engine.setIdleWalkingAllowed(hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
+        engine.setIdleWalkingAllowed(!recorder.active()&&hostLive()&&desiredEnabled&&!joystickHeld&&!OneShotAutomation.idleBlocked()&&!MultiAccount.running(MultiAccount.Kind.RAID)&&!AutoRaid.running()&&!AutoRocket.running()&&!AutoMax.running()&&!AutoGym.running()&&!StampRally.running()
             &&!autoWalkPlanning&&!gameRoutesPlanning&&!gameRoutes.running()&&!EzDailies.passActive()
             &&!cameraSamplePending()&&!interactionDiagnosticRunning());
     }
@@ -1812,6 +1816,7 @@ public final class Control {
             FileOutputStream out=null;
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
             finally{if(out!=null)settingsFile.failWrite(out);}
+            recorder.finish("Recording ended during settings import.");
             loadSettings(app); // Restores preferences and explicitly leaves VGP off.
             engine.stop();engine.speed(speed);mapTapEpoch++;restoreRuntime("settings-import");saveState(); // Keep current coordinates; never resume a route.
         }

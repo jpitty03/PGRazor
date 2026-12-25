@@ -197,6 +197,7 @@ public final class AutomationPanel {
         else if (StampRally.running()) StampRallyDialog.show(activity);
         else if (OneShotAutomation.remoteFeedRunning()) showRemoteFeed(activity);
         else if (OneShotAutomation.overlayVisible()) showIncense(activity);  // a session, or the hold after one
+        else if (Control.recorder.active()) WalkRecorderDialog.show(activity);
         else show(activity);
     }
 

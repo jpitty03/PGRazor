@@ -55,6 +55,32 @@ public class SettingsBackupRulesTest {
         List<GpxRoute> routes=SettingsBackupRules.routes(read);
         if(routes.size()!=2||!routes.get(0).name.equals("Park \"loop\" é")||routes.get(1).points()[0][1]!=2)throw new AssertionError("Routes changed");
         for(int i=0;i<path.length;i++)for(int j=0;j<2;j++)if(routes.get(0).points()[i][j]!=path[i][j])throw new AssertionError("Point changed");
+        JSONArray labels=new JSONArray().put("Stop 3").put("").put("Stop 1");
+        JSONObject marked=new JSONObject(backup.toString());
+        marked.put("gpxStopNames",new JSONObject().put(routes.get(0).name,labels));
+        List<GpxRoute> named=SettingsBackupRules.routes(marked);
+        JSONObject roundtrip=valid();
+        SettingsBackupRules.putRoutes(roundtrip,named);
+        GpxRoute restored=SettingsBackupRules.routes(new JSONObject(roundtrip.toString(2))).get(0);
+        if(!restored.pointName(0).equals("Stop 3")||!restored.pointName(1).isEmpty()||!restored.pointName(2).equals("Stop 1"))
+            throw new AssertionError("Lost marked stops in backup");
+        File root=Files.createTempDirectory("pgrazor-marked-routes").toFile(),folder=new File(root,"pgrazor-gpx-routes-v1");
+        try{
+            GpxStore store=new GpxStore(new android.content.Context(root));
+            GpxStore.Entry original=store.save(routes.get(0));
+            store.restore(Collections.singletonList(restored)).rollback();
+            if(store.list().size()!=1||!store.load(original.id).pointName(0).isEmpty())
+                throw new AssertionError("Rollback must retain the original route");
+            store.restore(Collections.singletonList(restored)).commit();
+            store.restore(Collections.singletonList(routes.get(0))).commit();
+            if(store.list().size()!=1||!store.load(store.list().get(0).id).pointName(0).equals("Stop 3"))
+                throw new AssertionError("Restore must add labels and older backups must not drop them");
+        }finally{
+            File[] files=folder.listFiles();if(files!=null)for(File f:files)f.delete();folder.delete();root.delete();
+        }
+        labels.put(0,false);rejects(marked);
+        labels.put(0,"Stop 3");labels.put("extra");rejects(marked);
+        rejects(valid().put("gpxStopNames",new JSONObject().put("Missing",labels)));
         // Limits: 100 routes, 5,000 points each, and a total size that leaves routes out instead of failing the export.
         double[][] full=new double[5000][];Arrays.fill(full,new double[]{-12.345678901234567,-123.45678901234567});
         List<GpxRoute> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(new GpxRoute("R"+i,new double[][]{{0,0}}));
