@@ -8,3 +8,6 @@ void pgr_auto_throw_enter(void* interaction);
 void pgr_auto_throw_exit(void* interaction);
 void pgr_auto_throw_stop();
 bool pgr_auto_throw_pending();
+// Supply the exact interaction,
+// Pokeball or EncounterState available to the caller.
+bool pgr_manual_raid_premium(void* interaction, void* ball, void* state, int item);

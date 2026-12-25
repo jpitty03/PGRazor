@@ -32,7 +32,11 @@ int main(int argc,char **argv){
   resetPolicyFixture();
   {auto display=make_display();auto pk=make_pokemon(&display);
    const auto out=readFacts(pk,63);auto input=policyInput(out,63);
-   assert(out.flags==0&&policy->decide(&input)==0);}
+   assert(out.flags==PGR_TF_FLAG_FORM_UNKNOWN&&policy->decide(&input)==0);
+   input.protect=131;assert(policy->decide(&input)==26);
+   display.original_costume=7;
+   input=policyInput(readFacts(pk,131),131);
+   assert(input.flags==PGR_TF_FLAG_COSTUME&&policy->decide(&input)==20);}
 
   // Reader/policy flag schemas must agree directly; never translate through a copied decision rule.
   for(uint32_t bit=0;bit<6;++bit){

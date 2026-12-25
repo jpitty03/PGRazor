@@ -59,19 +59,19 @@ public final class AutomationPanel {
 
     private static final Task[] TASKS={
         new Task("Daily","auto-dailies.png",false,false,"EZ Button Dailies","Runs your daily tasks in one go",
-            EzDailies::running,EzDailies::status,EzDailiesDialog::show),
+            ()->EzDailies.running()||MultiAccount.running(MultiAccount.Kind.DAILIES),()->MultiAccount.running(MultiAccount.Kind.DAILIES)?MultiAccount.overlayStatus():EzDailies.status(),EzDailiesDialog::show),
         new Task("Catching","auto-shundo.png",true,true,"Shiny Sniper","Experimental · teleports to spawns and catches the shiny ones",
             ShundoSniper::active,ShundoSniper::overlayStep,ShundoSniper::show,Display.DEDICATED),
         new Task("Catching","auto-shiny-scan.png",true,false,"Shiny Scanner","Experimental · checks wild Pokémon within 80 m for shinies",
             ShinyScanner::enabled,ShinyScanner::status,ShinyScanner::show,Display.DEDICATED),
         new Task("Battles","auto-raid.png",false,true,"Auto-Raid","Joins nearby raids of the tiers and bosses you pick",
-            AutoRaid::running,AutoRaid::status,AutoRaidDialog::show),
+            ()->AutoRaid.running()||MultiAccount.running(MultiAccount.Kind.RAID),()->MultiAccount.running(MultiAccount.Kind.RAID)?MultiAccount.overlayStatus():AutoRaid.status(),AutoRaidDialog::show),
         new Task("Battles","auto-rocket.png",false,true,"Auto Rocket","Battles Team GO Rocket at nearby PokéStops",
-            AutoRocket::running,AutoRocket::status,AutoRocketDialog::show),
+            ()->AutoRocket.running()||MultiAccount.running(MultiAccount.Kind.ROCKET),()->MultiAccount.running(MultiAccount.Kind.ROCKET)?MultiAccount.overlayStatus():AutoRocket.status(),AutoRocketDialog::show),
         new Task("Battles","auto-max.png",false,true,"Auto Max","Joins Max Battles at nearby Power Spots",
-            AutoMax::running,AutoMax::status,AutoMaxDialog::show),
+            ()->AutoMax.running()||MultiAccount.running(MultiAccount.Kind.MAX),()->MultiAccount.running(MultiAccount.Kind.MAX)?MultiAccount.overlayStatus():AutoMax.status(),AutoMaxDialog::show),
         new Task("Battles","gym.png",false,true,"Auto Gym","Battles gyms in an area and places defenders",
-            AutoGym::running,AutoGym::status,AutoGymDialog::show),
+            ()->AutoGym.running()||MultiAccount.running(MultiAccount.Kind.GYM),()->MultiAccount.running(MultiAccount.Kind.GYM)?MultiAccount.overlayStatus():AutoGym.status(),AutoGymDialog::show),
         new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
             StampRally::running,StampRally::status,StampRallyDialog::show),
         new Task("Gyms, Friends & Pokémon","auto-gym-feed.png",false,false,"Remote Gym Feeding","Feeds the gyms you defend with surplus berries",
@@ -116,7 +116,7 @@ public final class AutomationPanel {
         body.setPadding(pad, 0, pad, pad);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         panel.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Automation").setView(panel)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Automation").setView(panel)
             .setPositiveButton("Close", null).create();
         final List<Runnable> recolor = new ArrayList<>();
         final List<TextView> headings = new ArrayList<>();
@@ -162,14 +162,15 @@ public final class AutomationPanel {
             }
         };
         filter.setOnCheckedChangeListener((v, on) -> { scroll.scrollTo(0, 0); refresh.run(); });
-        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
-            Theme.style(panel); Theme.chrome(dialog);
+            Theme.style(panel);
             for (TextView heading : headings) heading.setTextColor(Theme.accent());
             for (Runnable r : recolor) r.run();
-            Theme.card(dialog);
             refresh.run();
             fitWidth(dialog, body);
+            Theme.chrome(dialog);
+            Theme.card(dialog);
         });
         dialog.show();
     }
@@ -264,7 +265,7 @@ public final class AutomationPanel {
                 title.setActivated(active); title.setText(titleText(name, active));
             }
             String description = (active ? name + " · Running" : name) + ", " + detail;
-            if (!description.contentEquals(row.getContentDescription())) row.setContentDescription(description);
+            if (!android.text.TextUtils.equals(description,row.getContentDescription())) row.setContentDescription(description);
             int color = active ? Theme.accent() : Theme.muted();
             if (line.getCurrentTextColor() != color) line.setTextColor(color);
             row.setAlpha(blocked ? .65f : 1f);
@@ -333,8 +334,11 @@ public final class AutomationPanel {
         int pad = Theme.dp(ui, 16); body.setPadding(pad, pad, pad, pad);
         TextView description = new TextView(ui);
         description.setText("Uses today's Daily Adventure Incense, or the one already running, and walks a straight line "
-            + "at 10.5 km/h until it ends. Galarian birds open for you to handle. Walking and Autopilot stop.");
+            + "at 10.5 km/h until it ends. The walk pauses for Galarian birds and resumes when the map returns.");
         body.addView(description);
+        CheckBox birdAuto = new CheckBox(ui); birdAuto.setText("Auto-catch Galarian birds"); birdAuto.setChecked(Control.incenseBirdAuto());
+        birdAuto.setOnCheckedChangeListener((button, on) -> Control.setIncenseBirdAuto(on)); body.addView(birdAuto);
+        TextView birdHelp = new TextView(ui); birdHelp.setText("Auto Throw uses the best standard ball, an Excellent curveball and a Golden Razz or Razz if available. The walk resumes when the map returns."); body.addView(birdHelp);
         TextView headingLabel = new TextView(ui); headingLabel.setText("Heading (0–359°)"); body.addView(headingLabel);
         EditText headingInput = new EditText(ui); headingInput.setSingleLine(true);
         headingInput.setInputType(InputType.TYPE_CLASS_NUMBER); headingInput.setText(defaultHeading());
@@ -343,12 +347,13 @@ public final class AutomationPanel {
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start session"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop session"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Daily Incense Session").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Daily Incense Session").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
             boolean running = OneShotAutomation.incenseRunning() || EzDailies.running();
             SettingsUi.enabled(headingInput, !running);
+            SettingsUi.enabled(birdAuto, !running);
             start.setEnabled(!running); stop.setEnabled(running||OneShotAutomation.idleBlocked());
             status.setText(incenseStatus());
         };
@@ -363,7 +368,7 @@ public final class AutomationPanel {
             update.run();
         });
         stop.setOnClickListener(v -> { EzDailies.stop(); OneShotAutomation.stopIncense(); update.run(); });
-        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);
@@ -395,7 +400,7 @@ public final class AutomationPanel {
         Button start = new Button(ui); start.setAllCaps(false); start.setText("Start feed"); body.addView(start);
         Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop feed"); body.addView(stop);
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Remote Gym Feeding").setView(scroll)
             .setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable update = () -> {
@@ -426,7 +431,7 @@ public final class AutomationPanel {
             update.run();
         });
         stop.setOnClickListener(v -> { OneShotAutomation.stopRemoteFeed(); update.run(); });
-        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);

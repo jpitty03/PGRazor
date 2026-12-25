@@ -4,7 +4,7 @@ import java.util.Locale;
 import java.util.Properties;
 
 /**
- * VGP+ auto off/on triggers. Pure Java. VGP+ is held off once any enabled rolling count (encounters,
+ * VGP+ auto on/off triggers. Pure Java. VGP+ is held off once any enabled rolling count (encounters,
  * catches or PokéStops spun over the last hour, 24 hours or 7 days, from Session stats) reaches its
  * off value, and runs again once all held triggers fall below their on values. An on value of 0 keeps
  * it off until the trigger is changed.

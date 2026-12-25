@@ -115,6 +115,10 @@ final class AccountSwitcher {
         }
         main.post(() -> {
             Activity activity = Control.accountActivity();
+            synchronized (LOCK) {
+                if (!id.equals(target)) return; // Cancelled or replaced after posting.
+            }
+            if (MultiAccount.running(MultiAccount.Kind.RAID) && (MultiAccount.raidPaused() || Control.catchScreenVisible())) return;
             if (activity != null && AccountProfiles.canSwitch()) AccountProfiles.switchTo(activity, id);
         });
     }

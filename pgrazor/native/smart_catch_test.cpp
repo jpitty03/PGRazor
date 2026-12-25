@@ -296,6 +296,14 @@ int main(){
  incense.f_result=tag(INCENSE_STATUS);incense.f_pokemon=tag(INCENSE_POKEMON);incense.success=2;
  g_pgr_vgp_kinds[0].store(&incense);shiny=true;
  assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==0&&d.ball==3&&d.berry==706);
+ // The incense walk's bird option never changes ordinary Autopilot filters.
+ const auto previous=config;
+ config="12;1;1;;0;0;0;1;0;0;75;;;0;0;0;1;0;0;0;1";shiny=false;
+ for(int id:{144,145,146}){
+  species=id;
+  assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==PGR_SMART_SKIP_SPECIES&&!d.enabled);
+ }
+ species=25;shiny=true;config=previous;
  incense_status=0;assert(pgr_smart_plan(&incense_map,&bag,tid,&d)==PGR_SMART_ERR_SHAPE&&!d.enabled);
  incense_status=2;shiny=false;g_pgr_vgp_kinds[0].store(nullptr);assert(roots.empty());
  // Catch-only list: an unlisted species is skipped before stock is read; a listed one is planned.

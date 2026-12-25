@@ -95,10 +95,11 @@ inline double cycle_dps(const Move &fast, const Move *charged, int charged_count
 }
 
 // Damage per second this foe is expected to deal to the fighter. With unknown moves, assumes the foe
-// has a same-type move of whichever of its types hurts this fighter most.
-inline double foe_dps(const Fighter &f, const Foe &foe) {
+// has a same-type move of whichever of its types hurts this fighter most, and never counts them as doing
+// less than least times neutral damage.
+inline double foe_dps(const Fighter &f, const Foe &foe, double least = 1.0) {
     if (foe.fast.known) return cycle_dps(foe.fast, &foe.charged, 1, foe.type, foe.attack, f.defense, f.type);
-    double worst = 1.0;
+    double worst = foe.type[0] || foe.type[1] ? least : 1.0;
     for (int t : foe.type)
         if (t) worst = std::max(worst, effectiveness(t, f.type));
     return 10.0 * 1.2 * worst * foe.attack / f.defense;
@@ -110,6 +111,15 @@ inline double matchup(const Fighter &f, const Foe &foe) {
     if (dps <= 0 || f.hp <= 0) return 0;
     const double incoming = std::max(foe_dps(f, foe), 0.01);
     return std::pow(dps * dps * dps * (dps * f.hp / incoming), 0.25);
+}
+
+// The same for a trainer battle (Rocket), where three Pokemon have to last against three and nothing can be
+// dodged: (DPS * TDO)^(1/2), so a weakness costs about as much as a super effective move gains. Resisting
+// the foe's types counts as well, though only once, because it may know a move of another type.
+inline double duel(const Fighter &f, const Foe &foe) {
+    const double dps = cycle_dps(f.fast, f.charged, 2, f.type, f.attack, foe.defense, foe.type);
+    if (dps <= 0 || f.hp <= 0) return 0;
+    return dps * std::sqrt(f.hp / std::max(foe_dps(f, foe, 0.625), 0.01));
 }
 
 // scores[attacker][foe]. Takes foes in turn and gives each its best unused attacker, so a six-defender

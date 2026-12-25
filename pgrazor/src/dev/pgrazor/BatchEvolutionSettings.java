@@ -157,7 +157,7 @@ public final class BatchEvolutionSettings {
         Button start=new Button(ui);start.setAllCaps(false);start.setText("Start batch");body.addView(start);
         Button stop=new Button(ui);stop.setAllCaps(false);stop.setText("Stop (current evolution may finish)");body.addView(stop);
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Batch evolution").setView(scroll)
+        AlertDialog dialog=Theme.builder(ui).setTitle("Batch evolution").setView(scroll)
             .setPositiveButton("Close",null).create();
         Handler handler=new Handler(Looper.getMainLooper());
         Runnable refresh=new Runnable(){public void run(){
@@ -210,7 +210,7 @@ public final class BatchEvolutionSettings {
             String cost=(candy>=0&&items>=0)
                 ?"Up to "+candy+" candy and "+items+" evolution items may be consumed. Each cost is checked before evolving."
                 :"Candy and evolution item totals are unavailable; each cost is checked before evolving.";
-            AlertDialog confirm=new AlertDialog.Builder(Theme.wrap(activity)).setTitle("Start batch evolution?")
+            AlertDialog confirm=Theme.builder(Theme.wrap(activity)).setTitle("Start batch evolution?")
                 .setMessage(count+" eligible Pokemon will be evolved once. "+cost
                     +(removeAfter?" The selected tag will be removed after each confirmed evolution.":"")
                     +" No Lucky Egg will be used automatically.")

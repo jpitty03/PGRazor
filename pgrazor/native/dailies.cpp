@@ -159,6 +159,8 @@ struct Session {
  Root player,promise,reflection;Wait wait=NONE;uint64_t since=0,started=0,next=0,invalid_ms=0;
  // BOX
  std::vector<std::string> bought;int box_tries=0,coins=-1;std::string box_title;
+ // Keep the destination paired with the actual pass request until its reply.
+ double raid_lat=0,raid_lon=0;
  // BUDDY
  uint64_t buddy=0;bool stats_fresh=false,final_stats=false,petted=false,snapped=false,feed_noted=false;int fed=0,feed_hearts_before=-1;
  int64_t snapshot_started=0;uint64_t photobomb=0;std::vector<std::string> notes;
@@ -192,7 +194,10 @@ void status(const char *phase,const std::string &message){emit(head(phase)+",\"m
 // Diagnostics only go to the log.
 void diag(const std::string &detail){emit(head("info")+",\"detail\":"+quote(detail)+"}");}
 std::atomic<bool> training_battle{false};  // read from other threads by pgr_dailies_training_battle
-void finish(const char *phase,const std::string &message){status(phase,message);finished_token=session.command.token;session=Session{};training_battle.store(false,std::memory_order_release);}
+void finish(const char *phase,const std::string &message,const std::string &fields={}){
+ emit(head(phase)+",\"message\":"+quote(message)+fields+"}");
+ finished_token=session.command.token;session=Session{};training_battle.store(false,std::memory_order_release);
+}
 void check_permission(){
  auto p=permission();if(!p.valid)p=permission();
  require(p.valid&&p.allowed&&p.command.token==session.command.token&&p.command.step==session.command.step&&!session.canceled,"Stopped before the request");
@@ -628,8 +633,13 @@ void raid_step(){
    Root fort(call(g,"get_FortData"));if(!fort)continue;
    Root raid(field<void*>(fort.get(),"RaidInfo"));if(!raid)continue;
    if(field<int64_t>(raid.get(),"RaidEndMs")<=now+60000)continue;
-   const double m=distance_m(session.command.latitude,session.command.longitude,field<double>(fort.get(),"Latitude"),field<double>(fort.get(),"Longitude"));
-   if(m<best_m){best_m=m;best=text(field<void*>(fort.get(),"FortId"));}
+   const double lat=field<double>(fort.get(),"Latitude"),lon=field<double>(fort.get(),"Longitude");
+   if(!std::isfinite(lat)||!std::isfinite(lon)||std::abs(lat)>90||std::abs(lon)>180)continue;
+   const double m=distance_m(session.command.latitude,session.command.longitude,lat,lon);
+   if(m<best_m){
+    std::string id=text(field<void*>(fort.get(),"FortId"));if(id.empty())continue;
+    best_m=m;best=id;session.raid_lat=lat;session.raid_lon=lon;
+   }
   }catch(const Failure&){continue;}
  }
  if(best.empty()){finish("skipped","No raid nearby; try again near a raid");return;}
@@ -644,7 +654,8 @@ void raid_result(int state,Root &value){
  std::string label;enum_field(value.get(),"Result",&label);
  if(label=="Success")finish("done","Collected today's free Raid Pass");
  else if(label=="ErrorDailyTicketAlreadyAwarded")finish("done","Already collected today");
- else if(label=="ErrorPlayerOutOfRange")finish("skipped","The nearest raid is too far ("+(session.notes.empty()?std::string("?"):session.notes.back())+" m); go closer and try again");
+ else if(label=="ErrorPlayerOutOfRange")finish("skipped","The nearest raid is too far ("+(session.notes.empty()?std::string("?"):session.notes.back())+" m); go closer and try again",
+     ",\"outOfRange\":true,\"gymLat\":"+std::to_string(session.raid_lat)+",\"gymLon\":"+std::to_string(session.raid_lon));
  else finish("error","Raid Pass refused: "+label);
 }
 

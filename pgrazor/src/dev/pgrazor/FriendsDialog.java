@@ -63,7 +63,7 @@ public final class FriendsDialog {
         Button stop = button(ui, body, "Stop");
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Friends").setView(scroll).setPositiveButton("Close", null).create();
+        AlertDialog dialog = Theme.builder(ui).setTitle("Friends").setView(scroll).setPositiveButton("Close", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         boolean[] updating = {false};
         Runnable update = () -> {
@@ -133,7 +133,7 @@ public final class FriendsDialog {
     private static void pick(Activity activity, String title, int[] choices, java.util.function.IntFunction<String> label,
                              java.util.function.IntConsumer chosen) {
         Context ui = Theme.wrap(activity);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         String[] labels = new String[choices.length];
         for (int i = 0; i < choices.length; i++) labels[i] = label.apply(choices[i]);
         ChoiceList.attach(d, labels, i -> chosen.accept(choices[i]));
@@ -155,7 +155,7 @@ public final class FriendsDialog {
             list.addView(box); boxes.add(box);
         }
         ScrollView scroll = new ScrollView(ui); scroll.addView(list);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Remove friends").setView(scroll)
+        AlertDialog d = Theme.builder(ui).setTitle("Remove friends").setView(scroll)
             .setNegativeButton("Cancel", null).setPositiveButton("Remove", (x, w) -> {
                 List<Friends.Row> chosen = new ArrayList<>();
                 for (int i = 0; i < rows.size(); i++) if (boxes.get(i).isChecked()) chosen.add(rows.get(i));

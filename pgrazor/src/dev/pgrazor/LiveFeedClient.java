@@ -10,6 +10,7 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongSupplier;
 import org.json.JSONException;
 import org.json.JSONObject;
 
@@ -52,15 +53,53 @@ public final class LiveFeedClient {
     }
 
     private final LiveFeedSession session;
+    private final LongSupplier elapsedMs;
     private volatile HttpURLConnection connection;
     private final Object requestLock = new Object();
     private long epoch;
+    private final LocalRadius local = new LocalRadius();
 
-    public LiveFeedClient(LiveFeedSession session) { this.session = session; }
+    // Per client/login. A smaller result set alone tells us nothing about the provider's
+    // detail tier. Change the box on the next scheduled poll, never in a tight retry loop.
+    private static final class LocalRadius {
+        static final long RECHECK_MS = 30 * 60_000L;
+        private double radius = 5;
+        private long recheckAt, refreshAt;
+
+        double choose(long now) { return radius < 5 && now >= recheckAt ? 5 : radius; }
+        long waitMs(long now) { return refreshAt == 0 ? 0 : Math.max(0, refreshAt - now); }
+        void reset() { radius = 5; recheckAt = refreshAt = 0; }
+
+        void record(LiveFeedData.Snapshot result, long now) {
+            refreshAt = now + result.refreshSeconds * 1000L;
+            if (result.restricted()) {
+                // A failed 5 km recheck goes straight back to the previous smaller box.
+                if (result.effectiveKm == 5) {
+                    if (radius == 5) radius = 4.9;
+                    recheckAt = now + RECHECK_MS;
+                } else if (result.effectiveKm == 4.9) {
+                    radius = 3;
+                }
+            } else if (result.effectiveKm == 5) {
+                radius = 5;
+            }
+        }
+    }
+
+    long localWaitMs() {
+        synchronized (requestLock) { return local.waitMs(elapsedMs.getAsLong()); }
+    }
+
+    public LiveFeedClient(LiveFeedSession session) { this(session, () -> System.nanoTime() / 1_000_000L); }
+
+    LiveFeedClient(LiveFeedSession session, LongSupplier elapsedMs) {
+        this.session = session;
+        this.elapsedMs = elapsedMs;
+    }
 
     public boolean signedIn() { return session.signedIn(); }
 
-    public void logout() { cancel(); synchronized(requestLock) { session.clear(); } }
+    public void logout() { cancel(); synchronized(requestLock) { local.reset(); session.clear(); } }
 
     /** Aborts the connection currently in flight, if any; the blocked call fails with a safe message. */
     public void cancel() {
@@ -84,7 +123,7 @@ public final class LiveFeedClient {
         if (data != null) token = nonEmpty(data.optString("token", ""));
         if (token == null) token = nonEmpty(response.optString("token", ""));
         if (token == null) throw new FeedException("Sign-in did not return a session. Please try again.");
-        synchronized(requestLock) { checkActive(requestEpoch); session.save(token); }
+        synchronized(requestLock) { checkActive(requestEpoch); session.save(token); local.reset(); }
     }
 
     /**
@@ -116,9 +155,46 @@ public final class LiveFeedClient {
         long requestEpoch; synchronized(requestLock) { requestEpoch = epoch; }
         String token = requireToken();
         requireLocation(lat, lon);
-        JSONObject body = viewportBody(lat, lon, radiusKm, (filters == null ? new LiveFeedFilters() : filters).toRequestJson());
+        if (filters == null) filters = new LiveFeedFilters();
+        JSONObject display = filters.toRequestJson();
+        // The 1 km, 3 km, Global and perfect-IV requests already have their own semantics.
+        boolean adaptive = radiusKm == 5 && !filters.requestsPerfectOnly();
+        double effectiveKm = radiusKm;
+        if (adaptive) {
+            synchronized (requestLock) {
+                long now = elapsedMs.getAsLong();
+                long wait = local.waitMs(now);
+                if (wait > 0) throw new FeedException("Waiting for the next local refresh.", 0, wait);
+                effectiveKm = local.choose(now);
+            }
+        }
+        JSONObject body = viewportBody(lat, lon, effectiveKm, display);
         JSONObject response = send("/api/map/viewport", body, token, requestEpoch);
-        return LiveFeedData.parse(response, System.currentTimeMillis());
+        LiveFeedData.Snapshot snap = LiveFeedData.parse(response, System.currentTimeMillis(), radiusKm, effectiveKm);
+        if (adaptive) {
+            synchronized (requestLock) { checkActive(requestEpoch); local.record(snap, elapsedMs.getAsLong()); }
+        }
+        return snap;
+    }
+
+    /**
+     * Fetches the Pokémon at or above {@code minIv} inside {@code box} ({min lat, max lat, min lon, max lon}),
+     * with the IV floor applied by the service and again here. Call off the UI thread.
+     */
+    public LiveFeedData.Snapshot fetchBox(double[] box, int minIv) throws Exception {
+        long requestEpoch; synchronized(requestLock) { requestEpoch = epoch; }
+        String token = requireToken();
+        if (box == null || box.length != 4 || !(box[0] < box[1]) || !(box[2] < box[3]))
+            throw new FeedException("That location is outside the valid range.");
+        requireLocation(box[0], box[2]); requireLocation(box[1], box[3]);
+        int iv = (int) clamp(minIv, 0, 100);
+        JSONObject body = new JSONObject();
+        body.put("min_lat", box[0]); body.put("max_lat", box[1]);
+        body.put("min_lon", box[2]); body.put("max_lon", box[3]);
+        body.put("zoom", MAP_ZOOM);
+        body.put("display_filters", displayFilters(iv));
+        JSONObject response = send("/api/map/viewport", body, token, requestEpoch);
+        return filterByIv(LiveFeedData.parse(response, System.currentTimeMillis()), iv);
     }
 
     private String requireToken() throws FeedException {
@@ -139,6 +215,9 @@ public final class LiveFeedClient {
             return request(path, body, token, requestEpoch);
         } catch (FeedException fe) {
             if (fe.status == 401) synchronized(requestLock) { if (epoch == requestEpoch) session.clear(); }
+            if (fe.status == 429) synchronized(requestLock) {
+                if (epoch == requestEpoch) local.refreshAt = Math.max(local.refreshAt, elapsedMs.getAsLong() + fe.retryAfterMs);
+            }
             throw fe;
         }
     }
@@ -191,7 +270,7 @@ public final class LiveFeedClient {
         for (LiveFeedData.Entry e : snapshot.entries) {
             if (e.kind != LiveFeedData.Kind.POKEMON || (e.hasStats && e.iv >= minIv)) kept.add(e);
         }
-        return new LiveFeedData.Snapshot(kept, snapshot.fetchedAt, snapshot.refreshSeconds, snapshot.note);
+        return snapshot.withEntries(kept);
     }
 
     private JSONObject request(String path, JSONObject body, String bearer, long requestEpoch) throws Exception {
