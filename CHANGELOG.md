@@ -6,7 +6,7 @@
 
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
-- **Pinap feeding for guaranteed catches** is always on with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. Thanks to @lostarmadilo.
+- **Pinap feeding for guaranteed catches** is on by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned off independently of Scatterbug Pinap feeding and Raid premium catch. Thanks to @lostarmadilo.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.

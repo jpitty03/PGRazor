@@ -316,6 +316,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("pinapGuaranteedCatches","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","true");SettingsBackupRules.validate(v);

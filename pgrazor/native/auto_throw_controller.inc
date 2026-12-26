@@ -46,16 +46,17 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false,pinap=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
     PgrRuntimeTransportSample a{},z{};int foreground=0;char raw[96]{};uint32_t n=0;
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
-    int premium=0,berries=0;
+    int premium=0,berries=0,pinap=0;
     p.berries_allowed=tr->get_bool(7,&berries)==0 && berries==1;
     p.premium=tr->get_bool(41,&premium)==0 && premium==1;
+    p.pinap=tr->get_bool(42,&pinap)==0 && pinap==1;
     raw[n]=0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=foreground==1;
@@ -88,6 +89,8 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     Root pokemon(call_obj(active.get(),"get_MapPokemon"));
     if(!pokemon||!unity_obj_alive(pokemon.get()))return false;
     if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
+    // The Pinap toggle is read from the transport snapshot; fail closed when it is unknown.
+    if(!throw_permission().pinap)return false;
     const std::string kind=obj_class_name(pokemon.get());
     if(!pgr_smart_rare_species(unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"))))return false;
     // Research rewards never flee, so any legendary/mythical/Ultra Beast qualifies.

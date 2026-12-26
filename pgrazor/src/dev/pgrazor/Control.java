@@ -457,6 +457,12 @@ public final class Control {
     private static volatile boolean raidPremiumCatch;
     public static boolean raidPremiumCatch(){return raidPremiumCatch;}
     public static void setRaidPremiumCatch(boolean enabled){raidPremiumCatch=enabled;saveSettings();event("raid-premium-catch",enabled?"ON":"OFF");}
+    // Pinap feeding for guaranteed catches: legendary, mythical and Ultra Beast research rewards
+    // and shiny rare raid bosses get Silver Pinap first, then Pinap. Defaults on, and is
+    // independent of the Scatterbug toggle and the Raid premium catch toggle.
+    private static volatile boolean pinapGuaranteedCatches=true;
+    public static boolean pinapGuaranteedCatches(){return pinapGuaranteedCatches;}
+    public static void setPinapGuaranteedCatches(boolean enabled){pinapGuaranteedCatches=enabled;saveSettings();event("pinap-guaranteed-catches",enabled?"ON":"OFF");}
     private static volatile int rocketOptions;
     private static volatile boolean rocketReady;
     private static volatile String rocketStatus="Waiting for battle support";
@@ -1685,6 +1691,7 @@ public final class Control {
                 if(battleOptions<0||battleOptions>1023)battleOptions=0;
                 gymRepeatEnabled=Boolean.parseBoolean(p.getProperty("gymRepeatEnabled","false"));
                 raidPremiumCatch=Boolean.parseBoolean(p.getProperty("raidPremiumCatch","false"));
+                pinapGuaranteedCatches=Boolean.parseBoolean(p.getProperty("pinapGuaranteedCatches","true"));
                 try{rocketOptions=Integer.parseInt(p.getProperty("rocketOptions","0"));}catch(NumberFormatException ignored){rocketOptions=0;}
                 if(rocketOptions<0||rocketOptions>7)rocketOptions=0;
                 itemTransferEnabled=Boolean.parseBoolean(p.getProperty("itemTransfer","false"));
@@ -1861,6 +1868,7 @@ public final class Control {
         p.setProperty("battleOptions",String.valueOf(battleOptions));
         p.setProperty("gymRepeatEnabled",String.valueOf(gymRepeatEnabled));
         p.setProperty("raidPremiumCatch",String.valueOf(raidPremiumCatch));
+        p.setProperty("pinapGuaranteedCatches",String.valueOf(pinapGuaranteedCatches));
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
