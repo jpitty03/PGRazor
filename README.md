@@ -26,6 +26,10 @@ The feature list and how-to guides live on the website, so there is one place to
 
 **Raid premium catch** is off by default under **Settings → Battles → Raids**. In manually opened raids, throws against legendary, mythical and Ultra Beast bosses get an Excellent rating. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.
 
+**Pinap feeding for guaranteed catches** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Legendary, mythical and Ultra Beast rewards from research tasks are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee. Shiny legendary, mythical and Ultra Beast raid bosses get the same treatment, since they are caught 100% of the time. If both run out, it throws without a berry. It can be turned on independently of Scatterbug Pinap feeding and Raid premium catch.
+
+**Scatterbug Pinap feeding** is off by default under **Settings → Berries**, and works with **Catch berries & overlay**. Every Scatterbug is fed Silver Pinap first, then Pinap, regardless of your berry priority. Scatterbug has 12 regional forms and completing all of them takes 2250 candies, so getting as many candies as possible from each catch matters. If both run out, it throws without a berry. It can be turned on independently of Pinap feeding for guaranteed catches and Raid premium catch.
+
 **Unreleased:** **Rocket catches** — On the map or in Nearby, open a Team GO Rocket stop to see which shadow Pokémon you can catch from that grunt or leader, with possible shinies marked. The list comes from [LeekDuck](https://leekduck.com) through [ScrapedDuck](https://github.com/bigfoott/ScrapedDuck).
 
 **Unreleased:** **Overlay positions** — Use Overlay positions in Settings to move a panel back on screen or reset its placement.
