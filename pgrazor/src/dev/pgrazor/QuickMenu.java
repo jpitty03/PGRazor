@@ -159,7 +159,7 @@ public final class QuickMenu {
         // The game in Android's picture-in-picture window; its expand button brings it back.
         row(PIP_BIT, () -> { hide(); PipMode.enter(activity); });
         row(0, listener::onSettings);
-        arrange();
+        arrange(1);
         viewport=new ScrollView(activity);viewport.setFillViewport(false);
         viewport.addView(card,new ScrollView.LayoutParams(-1,-2));
         root.addView(viewport,new FrameLayout.LayoutParams(-1,-1));
@@ -278,22 +278,36 @@ public final class QuickMenu {
         if(changed && isShowing())card.post(this::position);
     }
 
-    /** Places the entries in the saved order; Settings stays last. Returns whether anything moved. */
-    private boolean arrange() {
+    private int appliedColumns;
+    private boolean grid(){return Control.quickMenuIconsOnly() && Control.quickMenuGrid();}
+    private int menuWidth(){return dp(grid()?CARD_WIDTH:Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH);}
+    private void arrange(int columns){
         int[] order=Control.quickMenuOrder();
-        if(java.util.Arrays.equals(order,appliedOrder))return false;
-        appliedOrder=order;
+        int hidden=Control.quickMenuHidden();
+        if(columns==appliedColumns && hidden==appliedHidden && java.util.Arrays.equals(order,appliedOrder))return;
+        appliedColumns=columns;appliedOrder=order;appliedHidden=hidden;
+        for(View row:rows)if(row.getParent()!=null)((ViewGroup)row.getParent()).removeView(row);
         card.removeAllViews();
-        for(int id:order)if(id>=0&&id<CUSTOMIZABLE.length)card.addView(rows.get(id));
-        card.addView(rows.get(CUSTOMIZABLE.length));
-        return true;
+        LinearLayout line=null;
+        int visible=0;
+        for(int i=0;i<=order.length;i++){
+            int id=i==order.length?CUSTOMIZABLE.length:order[i];
+            if(id<0 || id>=rows.size() || (hidden&visibilityBits.get(id))!=0)continue;
+            View row=rows.get(id);
+            if(columns==1){
+                card.addView(row,new LinearLayout.LayoutParams(-1,-2));
+                continue;
+            }
+            if(visible++%columns==0){
+                line=new LinearLayout(activity);
+                line.setWeightSum(columns);
+                card.addView(line,new LinearLayout.LayoutParams(-1,-2));
+            }
+            line.addView(row,new LinearLayout.LayoutParams(0,-1,1f));
+        }
     }
 
     private void updateVisibility() {
-        if(arrange()&&isShowing())card.post(this::position);
-        int hidden=Control.quickMenuHidden();if(hidden==appliedHidden)return;
-        appliedHidden=hidden;
-        for(int i=0;i<rows.size();i++)rows.get(i).setVisibility((hidden&visibilityBits.get(i))==0?View.VISIBLE:View.GONE);
         if(isShowing())card.post(this::position);
     }
     public void onRefresh() { updateIconMode(); if (isShowing()) {updateVisibility();updateWalk();updateControls();} }
@@ -316,19 +330,19 @@ public final class QuickMenu {
     }
     private void updateIconMode() {
         boolean compact=Control.quickMenuIconsOnly();
-        int mode=compact?1:0;
+        int mode=grid()?2:compact?1:0;
         int limit=Control.quickMenuRows();
         if(appliedIconMode==mode&&appliedRowLimit==limit)return;
         appliedIconMode=mode;
         appliedRowLimit=limit;
-        int width=dp(compact?ICON_CARD_WIDTH:CARD_WIDTH);
+        int width=menuWidth();
         ViewGroup.LayoutParams params=viewport.getLayoutParams();
         if(params.width!=width){params.width=width;viewport.setLayoutParams(params);}
         for(int i=0;i<rows.size();i++){
             LinearLayout row=(LinearLayout)rows.get(i); boolean speed=i==1;
             row.setOrientation(compact&&speed?LinearLayout.VERTICAL:LinearLayout.HORIZONTAL);
             row.setGravity(compact?Gravity.CENTER:Gravity.CENTER_VERTICAL);
-            row.setMinimumWidth(dp(compact?ICON_CARD_WIDTH:0));
+            row.setMinimumWidth(dp(compact&&!grid()?ICON_CARD_WIDTH:0));
             row.setMinimumHeight(dp(limit>Control.QUICK_MENU_DEFAULT_ROWS?48:56));
             row.setPadding(compact?0:dp(12),dp(4),compact?0:dp(14),dp(4));
             View icon=rowIcons.get(i);ViewGroup.LayoutParams ip=icon.getLayoutParams();ip.width=ip.height=dp(compact?24:20);icon.setLayoutParams(ip);
@@ -350,7 +364,7 @@ public final class QuickMenu {
         int[] anchorPos=new int[2],parentPos=new int[2];anchor.getLocationOnScreen(anchorPos);parent.getLocationOnScreen(parentPos);
         int ax=anchorPos[0]-parentPos[0],ay=anchorPos[1]-parentPos[1];
         android.graphics.Rect anchorRect=new android.graphics.Rect(ax,ay,ax+OverlayDrag.visualWidth(anchor),ay+OverlayDrag.visualHeight(anchor));
-        int gap=dp(8),desiredWidth=dp(Control.quickMenuIconsOnly()?ICON_CARD_WIDTH:CARD_WIDTH);
+        int gap=dp(8),desiredWidth=menuWidth();
         // Measure the enabled shortcuts in their saved order. Wrapped labels can take
         // more than one line, so a fixed pixel cap cannot reliably fit the requested rows.
         measureCard(desiredWidth);
@@ -405,6 +419,7 @@ public final class QuickMenu {
         shownX=screenX;shownY=screenY;shownWidth=cardWidth;shownHeight=cardHeight;
     }
     private void measureCard(int width){
+        arrange(grid()?UiViewportPolicy.gridColumns(width,dp(48)):1);
         card.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
     }

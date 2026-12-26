@@ -53,7 +53,7 @@ final class SettingsPanel {
     private SettingsUi.Dot homeDot;
     private LinearLayout updateRow;
     private TextView updateTitle, updateDetail;
-    private Switch darkSwitch, acrylicSwitch, iconsOnlySwitch;
+    private Switch darkSwitch, acrylicSwitch, iconsOnlySwitch, gridSwitch;
     private SeekBar menuRowLimit;
     private boolean menuRowLimitDragging;
     // Settings search: the index is built once on first use, after every page has painted its labels.
@@ -1089,7 +1089,11 @@ final class SettingsPanel {
         LinearLayout menu = group(page,"Quick menu entries");
         caption(menu,"Check a shortcut to show it. Drag the handle to reorder it. A red slash means the feature is off. Settings always stays at the bottom.");
         iconsOnlySwitch = switchRow(menu, "Icons only"); iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
-        iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; Control.setQuickMenuIconsOnly(checked); host.refresh(); });
+        gridSwitch = switchRow(menu, "Arrange icons in a grid");
+        gridSwitch.setChecked(Control.quickMenuGrid());
+        gridSwitch.setEnabled(Control.quickMenuIconsOnly());
+        gridSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuGrid())return; Control.setQuickMenuGrid(checked); host.refresh(); });
+        iconsOnlySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.quickMenuIconsOnly())return; gridSwitch.setEnabled(checked); Control.setQuickMenuIconsOnly(checked); host.refresh(); });
         addMenuRowLimit(menu);
         quickMenuList=new RowList();menu.addView(quickMenuList);
         quickMenuDrag=new DragReorder(quickMenuList,this::saveQuickMenuOrder);
@@ -1537,6 +1541,8 @@ final class SettingsPanel {
         darkSwitch.setChecked(Control.darkTheme());
         acrylicSwitch.setChecked(Control.acrylicUi());
         iconsOnlySwitch.setChecked(Control.quickMenuIconsOnly());
+        gridSwitch.setChecked(Control.quickMenuGrid());
+        gridSwitch.setEnabled(Control.quickMenuIconsOnly());
         if(!menuRowLimitDragging)menuRowLimit.setProgress(Control.quickMenuRows());
         refreshLocationStatus();
         refreshDiagnostics();

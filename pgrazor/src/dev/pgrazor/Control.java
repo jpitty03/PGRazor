@@ -1487,11 +1487,13 @@ public final class Control {
         }
         saveState();
     }
-    private static boolean darkTheme=true, acrylicUi=false, quickMenuIconsOnly=false, joystickVisible=true;
+    private static boolean darkTheme=true, acrylicUi=false, quickMenuIconsOnly=false, quickMenuGrid=false, joystickVisible=true;
     // Visibility only. Bits are stable menu-entry IDs, independent of feature settings.
     private static volatile int quickMenuHidden;
     public static boolean acrylicUi(){return acrylicUi;}
     public static void setAcrylicUi(boolean value){if(acrylicUi==value)return;acrylicUi=value;saveSettings();}
+    public static boolean quickMenuGrid(){return quickMenuGrid;}
+    public static void setQuickMenuGrid(boolean value){if(quickMenuGrid==value)return;quickMenuGrid=value;saveSettings();}
     public static boolean quickMenuIconsOnly(){return quickMenuIconsOnly;}
     public static void setQuickMenuIconsOnly(boolean value){if(quickMenuIconsOnly==value)return;quickMenuIconsOnly=value;saveSettings();}
     public static int quickMenuHidden(){return quickMenuHidden;}
@@ -1608,7 +1610,7 @@ public final class Control {
             try { settingsWriter.flush(SETTINGS_FLUSH_MS); }
             catch(IOException pending) { event("settings-load-error","Pending save not flushed: "+pending); return; }
             StrictMode.ThreadPolicy policy=StrictMode.allowThreadDiskReads();
-            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");acrylicUi=false;quickMenuIconsOnly=false;
+            quickMenuHidden=0;quickMenuOrder=parseQuickMenuOrder("");acrylicUi=false;quickMenuIconsOnly=false;quickMenuGrid=false;
             quickMenuRows=QUICK_MENU_DEFAULT_ROWS;
             joystickRadius=JOYSTICK_RADIUS_AUTO;
             idleWalking=false;engine.setIdleWalking(false);
@@ -1643,6 +1645,7 @@ public final class Control {
                 desiredEnabled=Boolean.parseBoolean(p.getProperty("locationSpoofing","true"));
                 darkTheme=Boolean.parseBoolean(p.getProperty("darkTheme","true"));
                 acrylicUi=Boolean.parseBoolean(p.getProperty("acrylicUi","false"));
+                quickMenuGrid=Boolean.parseBoolean(p.getProperty("quickMenuGrid","false"));
                 quickMenuIconsOnly=Boolean.parseBoolean(p.getProperty("quickMenuIconsOnly","false"));
                 quickMenuHidden=boundedSetting(p,"quickMenuHidden",524287);
                 quickMenuRows=boundedSetting(p,"quickMenuRows",QUICK_MENU_MAX_ROWS);
@@ -1843,6 +1846,7 @@ public final class Control {
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
+        p.setProperty("quickMenuGrid",String.valueOf(quickMenuGrid));
         p.setProperty("quickMenuRows",String.valueOf(quickMenuRows));
         p.setProperty("quickMenuOrder",quickMenuOrderText());
         p.setProperty("idleWalking",String.valueOf(idleWalking));

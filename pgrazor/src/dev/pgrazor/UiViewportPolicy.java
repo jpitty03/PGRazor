@@ -3,6 +3,9 @@ package dev.pgrazor;
 /** Pure layout policy, also exercised on the host JVM without Android stubs. */
 final class UiViewportPolicy {
     private UiViewportPolicy() {}
+    static int gridColumns(int width,int minimumCell){
+        return Math.max(1,Math.min(3,width/Math.max(1,minimumCell)));
+    }
     static float fraction(float value){
         return Float.isFinite(value)?Math.max(0f,Math.min(1f,value)):0f;
     }

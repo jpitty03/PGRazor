@@ -2,6 +2,11 @@ package dev.pgrazor;
 
 public final class UiViewportPolicyTest {
     public static void main(String[] args){
+        for(int width=0;width<=640;width++){
+            int cols=UiViewportPolicy.gridColumns(width,48);
+            if(cols<1 || cols>3 || (cols>1 && width/cols<48) || (cols<3 && width>=(cols+1)*48))
+                throw new AssertionError("grid width "+width);
+        }
         testLauncherAndJoystick();
         testSavedPositions();
         int cases=0;
