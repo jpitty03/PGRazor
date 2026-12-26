@@ -742,6 +742,7 @@ export const featureGuides = [
       'Light/dark themes, optional Acrylic surfaces with background blur, overlay scaling, a parent-off gating behavior for dependent controls, and JSON export/import.',
     where: 'Settings > Display & Performance > Interface (Dark theme, UI scale) and Quick menu entries, and Settings > Accounts & Backup > Account & data > Export / import settings.',
     steps: [
+      "Unreleased: Review a settings backup and select which sections to restore before applying it.",
       "Unreleased: Use Overlay positions in Settings to move a panel back on screen or reset its placement.",
       'Turn Dark theme on or off in Settings > Display & Performance > Interface, or tap the theme icon in the Settings home header, to switch the whole interface between light and dark.',
       'In Interface, turn Acrylic UI on for background blur across the PGRazor interface. Light Acrylic uses neutral translucent surfaces with subtle grey outlines; dark Acrylic uses translucent dark surfaces. Turn it off to use solid surfaces.',

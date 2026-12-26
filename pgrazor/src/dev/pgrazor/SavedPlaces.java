@@ -52,62 +52,71 @@ public final class SavedPlaces {
         Snapshot(List<Entry> entries, boolean damaged) { this.entries = Collections.unmodifiableList(entries); this.damaged = damaged; }
     }
 
+    static final Object LOCK = new Object();
     public SavedPlaces(Context context) { preferences = AccountProfiles.preferences(context.getApplicationContext(),"pgrazor-saved-places-v1"); }
 
-    public synchronized Snapshot read() {
-        List<Entry> entries = new ArrayList<>();
-        boolean damaged = false;
-        try {
-            String raw = preferences.getString("places", "[]");
-            if (raw == null || raw.length() > JSON_LIMIT) return new Snapshot(entries, true);
-            JSONArray array = new JSONArray(raw);
-            Set<String> names = new HashSet<>(), ids = new HashSet<>();
-            if (array.length() > LIMIT) damaged = true;
-            // Inspect at most50 records even when a corrupt document advertises a larger collection.
-            for (int i = 0; i < Math.min(array.length(), LIMIT); i++) {
-                try {
-                    JSONObject object = array.getJSONObject(i);
-                    Entry entry = new Entry(object.getString("id"), object.getString("name"), object.getDouble("latitude"), object.getDouble("longitude"), object.optString("folder", ""));
-                    String normalized = entry.name.toLowerCase(Locale.ROOT);
-                    if (ids.contains(entry.id) || names.contains(normalized)) { damaged = true; continue; }
-                    ids.add(entry.id); names.add(normalized); entries.add(entry);
-                } catch (JSONException | IllegalArgumentException e) { damaged = true; }
-            }
-        } catch (JSONException | ClassCastException e) { damaged = true; }
-        return new Snapshot(entries, damaged);
+    public Snapshot read() {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>();
+            boolean damaged = false;
+            try {
+                String raw = preferences.getString("places", "[]");
+                if (raw == null || raw.length() > JSON_LIMIT) return new Snapshot(entries, true);
+                JSONArray array = new JSONArray(raw);
+                Set<String> names = new HashSet<>(), ids = new HashSet<>();
+                if (array.length() > LIMIT) damaged = true;
+                // Inspect at most50 records even when a corrupt document advertises a larger collection.
+                for (int i = 0; i < Math.min(array.length(), LIMIT); i++) {
+                    try {
+                        JSONObject object = array.getJSONObject(i);
+                        Entry entry = new Entry(object.getString("id"), object.getString("name"), object.getDouble("latitude"), object.getDouble("longitude"), object.optString("folder", ""));
+                        String normalized = entry.name.toLowerCase(Locale.ROOT);
+                        if (ids.contains(entry.id) || names.contains(normalized)) { damaged = true; continue; }
+                        ids.add(entry.id); names.add(normalized); entries.add(entry);
+                    } catch (JSONException | IllegalArgumentException e) { damaged = true; }
+                }
+            } catch (JSONException | ClassCastException e) { damaged = true; }
+            return new Snapshot(entries, damaged);
+        }
     }
 
-    public synchronized void add(Entry entry) throws IOException {
-        List<Entry> entries = new ArrayList<>(read().entries);
-        if (entries.size() >= LIMIT) throw new IllegalArgumentException("You have 50 favorites. Delete one before adding another.");
-        for (Entry existing : entries) if (existing.name.equalsIgnoreCase(entry.name)) throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
-        entries.add(entry);
-        write(entries);
+    public void add(Entry entry) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(read().entries);
+            if (entries.size() >= LIMIT) throw new IllegalArgumentException("You have 50 favorites. Delete one before adding another.");
+            for (Entry existing : entries) if (existing.name.equalsIgnoreCase(entry.name)) throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
+            entries.add(entry);
+            write(entries);
+        }
     }
 
-    public synchronized boolean remove(String id) throws IOException {
-        List<Entry> entries = new ArrayList<>(read().entries);
-        boolean removed = false;
-        for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i).id.equals(id)) { entries.remove(i); removed = true; }
-        if (removed) write(entries);
-        return removed;
+    public boolean remove(String id) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(read().entries);
+            boolean removed = false;
+            for (int i = entries.size() - 1; i >= 0; i--) if (entries.get(i).id.equals(id)) { entries.remove(i); removed = true; }
+            if (removed) write(entries);
+            return removed;
+        }
     }
 
     /** Renames a place, keeping its position in the list; false when it no longer exists. */
-    public synchronized boolean rename(String id, String name) throws IOException {
-        List<Entry> entries = new ArrayList<>(read().entries);
-        for (int i = 0; i < entries.size(); i++) {
-            Entry old = entries.get(i);
-            if (!old.id.equals(id)) continue;
-            Entry renamed = new Entry(old.id, name, old.latitude, old.longitude, old.folder);
-            for (Entry other : entries)
-                if (!other.id.equals(id) && other.name.equalsIgnoreCase(renamed.name))
-                    throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
-            entries.set(i, renamed);
-            write(entries);
-            return true;
+    public boolean rename(String id, String name) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(read().entries);
+            for (int i = 0; i < entries.size(); i++) {
+                Entry old = entries.get(i);
+                if (!old.id.equals(id)) continue;
+                Entry renamed = new Entry(old.id, name, old.latitude, old.longitude, old.folder);
+                for (Entry other : entries)
+                    if (!other.id.equals(id) && other.name.equalsIgnoreCase(renamed.name))
+                        throw new IllegalArgumentException("A place with this name already exists. Choose another name.");
+                entries.set(i, renamed);
+                write(entries);
+                return true;
+            }
+            return false;
         }
-        return false;
     }
 
     /** What {@link #addAll} did: added, skipped because the name was taken, skipped because Favorites was full. */
@@ -120,18 +129,20 @@ public final class SavedPlaces {
      * Adds places in order with one save. A name already in Favorites (or earlier in the list) is
      * skipped, so importing the same file twice adds nothing; places past the limit are skipped.
      */
-    public synchronized Added addAll(List<Entry> incoming) throws IOException {
-        List<Entry> entries = new ArrayList<>(read().entries);
-        Set<String> names = new HashSet<>();
-        for (Entry e : entries) names.add(e.name.toLowerCase(Locale.ROOT));
-        int added = 0, duplicates = 0, full = 0;
-        for (Entry e : incoming) {
-            if (!names.add(e.name.toLowerCase(Locale.ROOT))) { duplicates++; continue; }
-            if (entries.size() >= LIMIT) { full++; continue; }
-            entries.add(e); added++;
+    public Added addAll(List<Entry> incoming) throws IOException {
+        synchronized (LOCK) {
+            List<Entry> entries = new ArrayList<>(read().entries);
+            Set<String> names = new HashSet<>();
+            for (Entry e : entries) names.add(e.name.toLowerCase(Locale.ROOT));
+            int added = 0, duplicates = 0, full = 0;
+            for (Entry e : incoming) {
+                if (!names.add(e.name.toLowerCase(Locale.ROOT))) { duplicates++; continue; }
+                if (entries.size() >= LIMIT) { full++; continue; }
+                entries.add(e); added++;
+            }
+            if (added > 0) write(entries);
+            return new Added(added, duplicates, full);
         }
-        if (added > 0) write(entries);
-        return new Added(added, duplicates, full);
     }
 
     private void write(List<Entry> entries) throws IOException {
