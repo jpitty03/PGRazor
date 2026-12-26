@@ -46,16 +46,17 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,shiny_premium=false,berries_allowed=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
     PgrRuntimeTransportSample a{},z{};int foreground=0;char raw[96]{};uint32_t n=0;
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
-    int premium=0,berries=0;
+    int premium=0,berries=0,shiny=0;
     p.berries_allowed=tr->get_bool(7,&berries)==0 && berries==1;
     p.premium=tr->get_bool(41,&premium)==0 && premium==1;
+    p.shiny_premium=tr->get_bool(42,&shiny)==0 && shiny==1;
     raw[n]=0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=foreground==1;
@@ -72,13 +73,23 @@ bool premium_raid_boss(void* state,void* pokemon) {
     } catch(...) { return false; }
 }
 
+// Any shiny raid boss, legendary or not: the state reports the encountered
+// Pokemon's shininess directly, so no species list is needed.
+bool shiny_raid_boss(void* state,void* pokemon) {
+    try {
+        return state && pokemon && obj_class_name(pokemon)=="RaidMapPokemon" &&
+               unbox_val<bool>(call_obj(state,"get_IsRaidOrIncidentEncounter")) &&
+               unbox_val<bool>(call_obj(state,"get_IsEncounteredPokemonShiny"));
+    } catch(...) { return false; }
+}
+
 // A hand throw may arrive before the first controller tick. Check its live owner
 // without changing the pending Auto Throw session or retaining any scene roots.
 bool premium_for_hand_throw(void* interaction,void* ball,void* state,int item) {
     if(item<=4 || !manual_throw.interaction || (!ball&&!state) ||
        (interaction&&interaction!=manual_throw.interaction.get()))return false;
     const auto permission=throw_permission();
-    if(!permission.coherent||!permission.foreground||!permission.premium)return false;
+    if(!permission.coherent||!permission.foreground||(!permission.premium&&!permission.shiny_premium))return false;
     if(item!=item_literal_opt("PremierBall")&&item!=item_literal_opt("BeastBall"))return false;
     const auto generation=manual_throw_generation;
     Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
@@ -91,7 +102,9 @@ bool premium_for_hand_throw(void* interaction,void* ball,void* state,int item) {
     Root pokemon(call_obj(active.get(),"get_MapPokemon"));
     return pokemon && unity_obj_alive(pokemon.get()) &&
            (!manual_throw.pokemon||manual_throw.pokemon.get()==pokemon.get()) &&
-           premium_raid_boss(active.get(),pokemon.get()) && generation==manual_throw_generation;
+           ((permission.premium && premium_raid_boss(active.get(),pokemon.get())) ||
+            (permission.shiny_premium && shiny_raid_boss(active.get(),pokemon.get()))) &&
+           generation==manual_throw_generation;
 }
 
 bool manual_throw_owner() {
@@ -252,8 +265,9 @@ void step_manual_throw(uint64_t tid,bool raid_owns_game) {
     const int stock=supplied?unbox_val<int32_t>(call_obj(manual_throw.state.get(),"get_RaidBallCount")):count(item);
     if(stock<=0){throw_wait("No selected balls remain");return;}
     const auto owner_generation=manual_throw_generation;
-    const bool premium=permission.premium && supplied && !bird &&
-        premium_raid_boss(manual_throw.state.get(),manual_throw.pokemon.get());
+    const bool premium=supplied && !bird &&
+        ((permission.premium && premium_raid_boss(manual_throw.state.get(),manual_throw.pokemon.get())) ||
+         (permission.shiny_premium && shiny_raid_boss(manual_throw.state.get(),manual_throw.pokemon.get())));
     if(owner_generation!=manual_throw_generation)return;
     // Premium raids and incense birds use Golden Razz, then Razz, independently
     // of the regular priority. Only the bird automation has its own berry permission.

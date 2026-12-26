@@ -538,6 +538,7 @@ export const featureGuides = [
     ],
     notes: [
       'Raid premium catch is off by default. In manually opened raids, it gives Excellent throws against legendary, mythical and Ultra Beast bosses. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. If both run out, it throws without a berry. Auto-Raid keeps its own settings.',
+      'Shiny raid premium catch is also off by default. In manually opened raids, any shiny raid boss, legendary or not, gets Excellent throws and the same Golden Razz first, then regular Razz berry order. It works on its own, without Raid premium catch.',
       'In Rocket battles, while any Team Rocket option is on, the next Pokémon is picked automatically when one faints.',
       'Smart battling and Smart healing, under All battles at the top of the same page, have their own guides, as does Auto-Raid.',
       'Battle until defeated uses your gym attack settings and waits for Smart healing between rounds when that is set to run after battles.',

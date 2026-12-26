@@ -26,7 +26,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-bool premium_setting=false, expect_excellent=false, berries_allowed=true;
+bool premium_setting=false, expect_excellent=false, berries_allowed=true, shiny_setting=false, is_shiny=false;
 int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
@@ -43,7 +43,7 @@ int64_t clock_ms(){return now;}
 unsigned sample_count=0;
 int sample(PgrRuntimeTransportSample* out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=coherent?1:++sample_count;return 0;}
 int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
-int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41);*out=slot==41?premium_setting:slot==7?berries_allowed:foreground;return 0;}
+int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41||slot==42);*out=slot==41?premium_setting:slot==42?shiny_setting:slot==7?berries_allowed:foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
@@ -75,6 +75,7 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_IsInPhotoMode"){boxed.b=photo;return &boxed.b;}
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
  if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5||selected==6;return &boxed.b;}
+ if(n=="get_IsEncounteredPokemonShiny"){boxed.b=is_shiny;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
  if(n=="GetItemCount"){int id=args&&args[0]?*static_cast<int*>(args[0]):-1;assert(id>0);boxed.i=id==706?golden:id==701?razz:id<=3&&id>best?0:stock;return &boxed.i;}
  if(n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
@@ -115,7 +116,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;species=150;
+ premium_setting=expect_excellent=false;berries_allowed=true;species=150;shiny_setting=is_shiny=false;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -221,6 +222,14 @@ int main(){
  raid();species=151;tick();assert(berry_sent==706);
  raid();species=25;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
  raid();premium_setting=expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ // Shiny raid premium: any species, independent of the rare-boss setting.
+ auto shiny_raid=[&](){reset();shiny_setting=expect_excellent=true;is_shiny=true;settings="C3|1|1|75|705|0|1|0";selected=5;pokemon_class="RaidMapPokemon";};
+ shiny_raid();species=25;tick();assert(berry_sent==706);tick();tick();assert(attempts==1);
+ shiny_raid();species=25;golden=0;tick();assert(berry_sent==701);tick();tick();assert(attempts==1);
+ shiny_raid();is_shiny=false;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ shiny_raid();shiny_setting=false;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ shiny_raid();assert(premium_for_hand_throw(&interaction,&ball,nullptr,5));
+ shiny_raid();is_shiny=false;assert(!premium_for_hand_throw(&interaction,&ball,nullptr,5));
  raid();fresh=false;tick();assert(!berry_sent&&!attempts);
  raid();tick(true);assert(!berry_sent&&!attempts); // Auto-Raid owns the encounter.
  raid();assert(premium_for_hand_throw(&interaction,&ball,nullptr,5));

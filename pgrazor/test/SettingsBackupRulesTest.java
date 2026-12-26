@@ -318,6 +318,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("raidPremiumCatch","maybe");rejects(v);
+        v=valid();v.getJSONObject("settings").put("shinyRaidPremiumCatch","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("shinyRaidPremiumCatch","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("shinyRaidPremiumCatch","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","1");rejects(v);

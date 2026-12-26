@@ -9,6 +9,7 @@
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.
+- **Shiny raid premium catch** (Raids, off by default) gives Excellent throws against any shiny raid boss, legendary or not. With Catch berries & overlay on, it uses Golden Razz first, then regular Razz, regardless of your berry priority. Works on its own, without Raid premium catch.
 
 ### Improvements & fixes
 
