@@ -1864,6 +1864,17 @@ bool pgr_manual_raid_premium(void* interaction, void* ball, void* state, int ite
     catch(...) { return false; }
 }
 
+bool pgr_manual_pinap_target(void* interaction, void* ball, void* state, int item) {
+    if(!boot_ready || owner!=static_cast<uint64_t>(gettid()) || busy || session.active ||
+       !manual_throw.interaction) return false;
+    // Unlike the raid premium gate, this never consults manual_throw.blocked:
+    // Auto Throw blocks QuestMapPokemon on its first tick, but the berry layer
+    // still needs to feed Pinap berries to hand throws of those rewards.
+    struct Guard { Guard(){busy=true;} ~Guard(){busy=false;} } guard;
+    try { return pinap_target_for_hand_throw(interaction,ball,state,item); }
+    catch(...) { return false; }
+}
+
 void pgr_auto_throw_tick(uint64_t tid,const PgrSharedMetadataOutput* metadata,bool raid_owns_game) {
     if(busy||!tid||tid!=static_cast<uint64_t>(gettid())||(owner&&owner!=tid))return;
     struct Guard {Guard(){busy=true;}~Guard(){busy=false;}} guard;

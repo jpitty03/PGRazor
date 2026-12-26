@@ -234,7 +234,8 @@ int main(int argc,char **argv){
  snapshot_wire(true,true,false,"","",true);assert(host->tick(tid)==0);
  assert(g_opts.berry_priority_count==1&&g_opts.berry_priority_ids[0]==PGR_BERRY_RAID_ONLY);
  snapshot_wire(true,false,false,"","",true);assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
- snapshot_wire(true,true,false,"");assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
+ snapshot_wire(true,true,false,"");assert(host->tick(tid)==0);
+ assert(g_opts.berry_priority_count==1&&g_opts.berry_priority_ids[0]==PGR_BERRY_RAID_ONLY); // empty priority still arms special-encounter overrides
  snapshot_wire(true,true,false,"invalid","",true);assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
  snapshot_wire(true,true,false,"705,701","025");assert(host->tick(tid)==0);assert(!g_opts.auto_transfer_allowed);
  snapshot_wire(false,false,false);assert(host->tick(tid)==0);assert(!g_opts.berries_allowed);exchange();
