@@ -46,16 +46,18 @@ void throw_block(const std::string& reason) {
     throw_event("stopped",reason);
 }
 
-struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false;};
+struct ManualThrowPermission {PgrCatchChanceOptions config;bool foreground=false,coherent=false,premium=false,berries_allowed=false,pinap=false,scatterbug=false;};
 ManualThrowPermission throw_permission() {
     ManualThrowPermission p;auto tr=transport();
     if(!tr||!tr->sample||!tr->get_string||!tr->get_bool)return p;
     PgrRuntimeTransportSample a{},z{};int foreground=0;char raw[96]{};uint32_t n=0;
     if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return p;
     if(tr->get_string(15,raw,sizeof(raw),&n)||n>=sizeof(raw)||tr->get_bool(3,&foreground))return p;
-    int premium=0,berries=0;
+    int premium=0,berries=0,pinap=0,scatterbug=0;
     p.berries_allowed=tr->get_bool(7,&berries)==0 && berries==1;
     p.premium=tr->get_bool(41,&premium)==0 && premium==1;
+    p.pinap=tr->get_bool(42,&pinap)==0 && pinap==1;
+    p.scatterbug=tr->get_bool(43,&scatterbug)==0 && scatterbug==1;
     raw[n]=0;
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=foreground==1;
@@ -90,9 +92,12 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
     const std::string kind=obj_class_name(pokemon.get());
     const int32_t species_id=unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"));
+    // Each Pinap feature has its own toggle, read from the transport snapshot; fail closed when unknown.
+    const auto permission=throw_permission();
     // Scatterbug has 12 regional forms; completing all of them takes 2250 candies, so every
     // catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
-    if(species_id==PGR_SMART_SCATTERBUG_SPECIES)return generation==manual_throw_generation;
+    if(species_id==PGR_SMART_SCATTERBUG_SPECIES)return permission.scatterbug && generation==manual_throw_generation;
+    if(!permission.pinap)return false;
     if(!pgr_smart_rare_species(species_id))return false;
     // Research rewards never flee, so any legendary/mythical/Ultra Beast qualifies.
     if(kind=="QuestMapPokemon")return generation==manual_throw_generation;

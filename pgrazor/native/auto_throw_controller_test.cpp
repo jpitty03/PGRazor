@@ -26,7 +26,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false;
+bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false, pinap_setting=true, scatterbug_setting=true;
 int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
@@ -43,7 +43,7 @@ int64_t clock_ms(){return now;}
 unsigned sample_count=0;
 int sample(PgrRuntimeTransportSample* out){*out={};out->snapshot_fresh=fresh;out->snapshot_seq=coherent?1:++sample_count;return 0;}
 int get_string(uint32_t slot,char* out,uint32_t cap,uint32_t* len){assert(slot==15&&cap>settings.size());*len=settings.size();std::memcpy(out,settings.data(),*len);return 0;}
-int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41);*out=slot==41?premium_setting:slot==7?berries_allowed:foreground;return 0;}
+int get_bool(uint32_t slot,int* out){assert(slot==3||slot==7||slot==41||slot==42||slot==43);*out=slot==41?premium_setting:slot==42?pinap_setting:slot==43?scatterbug_setting:slot==7?berries_allowed:foreground;return 0;}
 int emit(uint32_t,const int64_t*,uint32_t,const PgrRuntimeTransportString*,uint32_t){return 0;}
 PgrRuntimeTransportApi tr{};
 const PgrRuntimeTransportApi* transport(){return &tr;}
@@ -116,7 +116,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;species=150;is_shiny=false;
+ premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=true;scatterbug_setting=true;species=150;is_shiny=false;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -242,6 +242,7 @@ int main(){
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
  reset();pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+
  // Scatterbug (#665): 12 regional forms, 2250 candies to complete — always a Pinap target,
  // with or without a captured pokemon yet.
  reset();species=665;manual_throw.pokemon=Root(&pokemon);
@@ -250,6 +251,23 @@ int main(){
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();species=25;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+
+ // Pinap toggle off: the same qualifying encounters no longer qualify.
+ reset();pinap_setting=false;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();pinap_setting=false;pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ // Scatterbug toggle off: Scatterbug no longer qualifies, but Pinap still does.
+ reset();scatterbug_setting=false;species=665;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();scatterbug_setting=false;pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ // Pinap toggle off: Scatterbug still qualifies on its own toggle.
+ reset();pinap_setting=false;scatterbug_setting=true;species=665;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+
  // Exit and open a wild encounter without an intervening controller tick.
  ++manual_throw_generation;manual_throw=ManualThrowSession{};
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));

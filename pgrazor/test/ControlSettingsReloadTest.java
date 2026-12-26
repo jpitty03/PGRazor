@@ -13,6 +13,8 @@ public final class ControlSettingsReloadTest {
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch should default off");
+        if(!Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding for guaranteed catches should default on");
+        if(!Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap feeding should default on");
         if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
         if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
@@ -22,6 +24,8 @@ public final class ControlSettingsReloadTest {
         if(!Control.incenseBirdAuto())throw new AssertionError("Saved bird auto-catch opt-in lost on reload");
         Control.setGymRepeatEnabled(true);
         Control.setRaidPremiumCatch(true);
+        Control.setPinapGuaranteedCatches(true);
+        Control.setScatterbugPinap(true);
         Control.setLocalTimeOverlay(true);
         if(!"true".equals(Control.exportSettings().getProperty("localTimeOverlay")))
             throw new AssertionError("Export missed local clock toggle");
@@ -29,6 +33,10 @@ public final class ControlSettingsReloadTest {
             throw new AssertionError("Export missed gym repeat toggle");
         if(!"true".equals(Control.exportSettings().getProperty("raidPremiumCatch")))
             throw new AssertionError("Export missed raid premium catch toggle");
+        if(!"true".equals(Control.exportSettings().getProperty("pinapGuaranteedCatches")))
+            throw new AssertionError("Export missed pinap feeding toggle");
+        if(!"true".equals(Control.exportSettings().getProperty("scatterbugPinap")))
+            throw new AssertionError("Export missed scatterbug pinap toggle");
         Control.setBattleOptions(111); Control.setBattleOptions(981);
         if(!"981".equals(Control.exportSettings().getProperty("battleOptions")))
             throw new AssertionError("Export missed latest queued choice");
@@ -36,7 +44,7 @@ public final class ControlSettingsReloadTest {
         java.util.Properties incoming=new java.util.Properties();
         incoming.setProperty("localTimeOverlay","false");
         incoming.setProperty("vgpStatusOverlay","false");
-        incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701"); incoming.setProperty("gymRepeatEnabled","false"); incoming.setProperty("raidPremiumCatch","false");
+        incoming.setProperty("idleWalking","false"); incoming.setProperty("battleOptions","5"); incoming.setProperty("autoBerry","701");        incoming.setProperty("gymRepeatEnabled","false"); incoming.setProperty("raidPremiumCatch","false");        incoming.setProperty("pinapGuaranteedCatches","false"); incoming.setProperty("scatterbugPinap","false");
         Control.importSettings(app,incoming,9.3); Control.flushSettings(5000);
         if(!Control.incenseBirdAuto())throw new AssertionError("Partial import overwrote an existing opt-in");
         // Reload a complete profile saved before the bird option was introduced.
@@ -49,6 +57,8 @@ public final class ControlSettingsReloadTest {
         if(Control.idleWalking())throw new AssertionError("Idle walking import did not apply false");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat import did not apply false");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch import did not apply false");
+        if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding import did not apply false");
+        if(Control.scatterbugPinap())throw new AssertionError("Scatterbug pinap import did not apply false");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock import did not apply false");
         if(Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay import did not apply false");
         if(Control.battleOptions()!=5 || Control.autoBerry()!=701 || Control.vgpEnabled())
