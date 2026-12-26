@@ -1,8 +1,122 @@
 package dev.pgrazor;
 
+import java.util.Properties;
+
 /** Shiny Sniper's timing, coverage and stop decisions, kept free of Android for offline tests. */
 final class ShundoPacing {
     private ShundoPacing() {}
+
+    static final long SETTLE_MS = 2_000;
+    static final int[] RANKS = {1, 2, 3, 4, 5, 10};
+
+    static int rankCap(String raw) {
+        for (int cap : RANKS) if (String.valueOf(cap).equals(raw)) return cap;
+        return 1;
+    }
+
+    enum Hunt {
+        STANDARD("standard", "Standard (Min IV)"),
+        SHUNDO("shundo", "Shundo only (shiny 15/15/15)"),
+        GREAT("great", "Shiny Great League"),
+        ULTRA("ultra", "Shiny Ultra League");
+
+        final String key, label;
+        Hunt(String key, String label) { this.key = key; this.label = label; }
+
+        static Hunt read(String key) {
+            for (Hunt mode : values()) if (mode.key.equals(key)) return mode;
+            return STANDARD;
+        }
+
+        boolean pvp() { return this == GREAT || this == ULTRA; }
+        int floor(int saved) { return this == STANDARD ? saved : this == SHUNDO ? 100 : 0; }
+
+        // One four-bit field per IV. A missing component must never compare equal to a real zero.
+        private static int spread(double a, double d, double s) {
+            if (a != (int) a || d != (int) d || s != (int) s
+                    || a < 0 || d < 0 || s < 0 || a > 15 || d > 15 || s > 15) return -1;
+            return ((int) a << 8) | ((int) d << 4) | (int) s;
+        }
+
+        int rankedSpread(int cap, int great, int ultra, int a, int d, int s) {
+            int rank = this == GREAT ? great : this == ULTRA ? ultra : -1;
+            return rank >= 1 && rank <= cap ? spread(a, d, s) : -1;
+        }
+
+        boolean matches(int expected, double species, boolean shiny, double a, double d, double s, int rankedSpread) {
+            if (this == SHUNDO) return isShundo(expected, species, shiny, a, d, s);
+            return pvp() && expected > 0 && species == expected && shiny && rankedSpread >= 0
+                    && rankedSpread == spread(a, d, s);
+        }
+    }
+
+    static boolean isShundo(int expected, double species, boolean shiny, double attack, double defense, double stamina) {
+        return expected > 0 && species == expected && shiny && attack == 15 && defense == 15 && stamina == 15;
+    }
+
+    enum Retry {
+        NONE, REJECTED_SHINIES, ALL;
+
+        static Retry afterChange(Hunt before, Hunt after, boolean catchAll) {
+            if (before == after || before == Hunt.STANDARD) return NONE;
+            return after == Hunt.STANDARD && catchAll ? ALL : REJECTED_SHINIES;
+        }
+
+        boolean includes(boolean rejectedShiny) {
+            return this == ALL || (this == REJECTED_SHINIES && rejectedShiny);
+        }
+    }
+
+    static final class Gap {
+        static final int[] SECONDS = {0, 10, 30, 60, 90};
+        static final int DEFAULT_SECONDS = 10;
+        final int ms;
+        final boolean custom;
+
+        private Gap(int ms, boolean custom) {
+            this.ms = ms;
+            this.custom = custom;
+        }
+
+        static Gap preset(int seconds) {
+            for (int value : SECONDS) if (value == seconds) return new Gap(value * 1000, false);
+            throw new IllegalArgumentException("Unknown teleport preset");
+        }
+
+        static Gap parse(String raw) {
+            if (raw == null || !raw.matches("[0-9]{1,5}")) return null;
+            int value = Integer.parseInt(raw);
+            return value <= 90_000 ? new Gap(value, true) : null;
+        }
+
+        static Gap read(Properties input) {
+            Gap override = parse(input.getProperty("shundoGapMs"));
+            if (override != null) return override;
+            String legacy = input.getProperty("shundoGap", String.valueOf(DEFAULT_SECONDS));
+            for (int seconds : SECONDS) if (String.valueOf(seconds).equals(legacy)) return preset(seconds);
+            return preset(0);
+        }
+
+        void write(Properties output) {
+            // A client unaware of the override should never pick a shorter interval.
+            for (int seconds : SECONDS) if (seconds * 1000 >= ms) {
+                output.setProperty("shundoGap", String.valueOf(seconds));
+                break;
+            }
+            if (custom) output.setProperty("shundoGapMs", String.valueOf(ms));
+            else output.remove("shundoGapMs");
+        }
+
+        long afterMiss(boolean verifiedHunt, boolean direct, boolean walking) {
+            return verifiedHunt && direct && !walking && (custom || ms == 0) ? 0 : SETTLE_MS;
+        }
+
+        // All inputs are monotonic elapsed milliseconds, including the start and settle deadlines.
+        long readyAt(long lastTeleport, long start, long settled, boolean walking) {
+            long earliest = Math.max(start, settled);
+            return walking || lastTeleport < 0 ? earliest : Math.max(earliest, lastTeleport + ms);
+        }
+    }
 
     // The feed lists about 3500-4000 spawns. A spawn that carries an encounter id is checked directly,
     // one every 4 s (measured 2026-12-18: 273 checks in 20 minutes, about 820 an hour); one without an id

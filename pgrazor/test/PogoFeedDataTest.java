@@ -49,6 +49,21 @@ public final class PogoFeedDataTest {
         check(stops==2,"CHECKPOINT and POKESTOP both render as stops");
         check(gyms==1&&raids==2,"Expired raid falls back to gym, live raid remains raid");
         check(spawns==2,"Keep valid known and unknown-stat spawns");
+        JSONObject row = new JSONObject().put("encounter_id", "9").put("pokemon_id", 126)
+            .put("reveal_code", "test").put("iv_percent", 60).put("iv_attack", 0)
+            .put("def_iv", "15").put("sta_iv", "14").put("pvp_ultra_rank", "3");
+        JSONObject results = new JSONObject().put("pokemon", new JSONArray().put(row));
+        PogoFeedData.Attrs attrs = PogoFeedData.parse(results, now).entries.get(0).attrs;
+        check(attrs.atkIv == 0 && attrs.defIv == 15 && attrs.staIv == 14 && attrs.pvpUltraRank == 3,
+              "Locked rows support zero IVs and numeric strings");
+        for (Object bad : new Object[]{null, JSONObject.NULL, "bad", -1, 0.9, "1.9", 4294967297L, "2147483648"}) {
+            row.put("def_iv", bad).put("pvp_ultra_rank", bad);
+            attrs = PogoFeedData.parse(results, now).entries.get(0).attrs;
+            check(attrs.defIv == -1 && attrs.pvpUltraRank == -1, "Invalid IV or rank: " + bad);
+        }
+        row.put("def_iv", 16).put("pvp_ultra_rank", 0);
+        attrs = PogoFeedData.parse(results, now).entries.get(0).attrs;
+        check(!attrs.hasIvComponents() && attrs.pvpUltraRank == -1, "IV upper bound and rank lower bound");
         System.out.println("PASS: live feed fort types, expiry, unknown stats, coordinates and 64-bit IDs");
 
         // --- My Shinies: epoch-seconds expiry, personal flag, 64-bit ids, individual IVs, bounded refresh ---

@@ -94,6 +94,14 @@ In-game Routes uses the same lifecycle for Walk Routes and Route run. The setup 
 
 The map view owns projection, gestures, routes and selection. `MapTileSource` owns the bounded worker, viewport generation, retries and UI delivery; `MapTileCache` owns memory/disk bounds and tile validation. `MapPoiLayer` receives projection and snapshot interfaces and owns markers, hit testing and detail-dialog refresh. Closing the map closes both sources and suppresses stale callbacks. Tile cache code has no `Control` dependency.
 
+## Shiny Sniper
+
+`ShundoSniper` applies the saved Min IV and non-shiny choices in Standard mode. Other hunts require a shiny encounter of the reported species. Shundo only requires 15/15/15 IVs. League hunts require a qualifying rank for the selected league from LivePokeMap (local only) or PoGoCoordinates and a complete IV spread that matches the encounter.
+
+`ShundoPacing` counts checking time toward the teleport gap. Right away and Custom skip the two-second settling delay only for direct misses in Shundo or league hunts. Catch cooldown is independent.
+
+Settings backups store one `shundoHunt` value (`standard`, `shundo`, `great` or `ultra`) and the league rank limit in `shundoRank` (default 1). `shundoGapMs` overrides the seconds preset in `shundoGap` for custom intervals. Importing an older preset clears that override. Restoring an older Min IV without `shundoHunt` selects Standard.
+
 ## Verification map
 
 `python -B tools/check.py` is the device-free gate used by CI.
@@ -101,6 +109,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Tests | Runner |
 | --- | --- |
 | Motion, routes, ABI, projection, location state, camera steering/heading | `build.py --test-only` |
+| Shiny Sniper encounter checks and teleport timing (`ShundoPacingTest`) | `build.py --test-only` |
 | Dialog lifecycle, species picker drafts and search selection | `test/test_dialog_inputs_java.py` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |
