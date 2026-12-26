@@ -56,6 +56,8 @@ final class SettingsPanel {
     private Switch darkSwitch, acrylicSwitch, iconsOnlySwitch;
     private SeekBar menuRowLimit;
     private boolean menuRowLimitDragging;
+    private TextView activeTasks;
+    private long nextActivityRefresh;
     // Settings search: the index is built once on first use, after every page has painted its labels.
     private SettingsSearch searchIndex;
     private final java.util.List<View> searchTargets=new java.util.ArrayList<>();
@@ -513,6 +515,13 @@ final class SettingsPanel {
         card.addView(top);
         coords=text(String.format(Locale.US,"%.6f, %.6f",Control.engine.latitude,Control.engine.longitude),(int)Theme.TYPE_META,ink());coords.setTypeface(Theme.mono());coords.setLineSpacing(0,1.15f);coords.setMaxLines(2);coords.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams coordsParams=new LinearLayout.LayoutParams(-1,-2);coordsParams.topMargin=dp(8);card.addView(coords,coordsParams);
+        activeTasks=text("",13,accent());activeTasks.setTypeface(Theme.medium());
+        activeTasks.setVisibility(View.GONE);activeTasks.setMinHeight(dp(48));
+        activeTasks.setPadding(dp(12),dp(6),dp(12),dp(6));activeTasks.setGravity(Gravity.CENTER_VERTICAL);
+        activeTasks.setBackground(SettingsUi.ripple(SettingsUi.accentPill(activity)));
+        activeTasks.setFocusable(true);activeTasks.setOnClickListener(v->AutomationPanel.showActive(activity));
+        LinearLayout.LayoutParams taskParams=new LinearLayout.LayoutParams(-1,-2);taskParams.topMargin=dp(10);
+        card.addView(activeTasks,taskParams);
         home.addView(card);
         statsCard=new SessionStatsCard(activity);
         LinearLayout.LayoutParams statsParams=new LinearLayout.LayoutParams(-1,-2);statsParams.topMargin=dp(10);
@@ -1229,7 +1238,14 @@ final class SettingsPanel {
         summary(3,active("Autopilot button",Control.vgpOverlay(),"Status",Control.vgpStatusOverlay(),"Stop on cooldown",Control.vgpStopOnCooldown()));
         summary(4,active("Smart battling",Control.smartBattle(),"Smart healing",Control.healEnabled(),"Auto attacks",Control.battleOptionsSetting()!=0||Control.rocketOptions()!=0,"Gym repeat",Control.gymRepeatSetting(),"Raid premium",Control.raidPremiumCatch()));
         summary(5,active("Buddy engine",BuddyEmotionSettings.enabled(),"Auto incubate",Control.autoIncubate(),"Egg Preview",Control.eggPreview(),"Open gifts",(Control.giftOptions()&1)!=0,"Send gifts",(Control.giftOptions()&2)!=0,"Vivillon postcards",GiftBatchSettings.pinPostcardsDefault()));
-        summary(6,EzDailies.running()?"EZ Button Dailies running":Trade.running()?"Trade running":AutoRaid.running()?"Auto-Raid running":AutoRocket.running()?"Auto Rocket running":AutoMax.running()?"Auto Max running":AutoGym.running()?"Auto Gym running":StampRally.running()?"PokéStop Tour running":ShundoSniper.active()?"Shiny Sniper running":ShinyScanner.enabled()?"Shiny Scanner on":"Dailies, shundo, shiny scan, raids, Rocket, Max Battles, gyms, PokéStop tours, incense, gifts, trade, evolve, research");
+        long now=android.os.SystemClock.uptimeMillis();
+        if(activeTasks!=null&&now>=nextActivityRefresh){
+            nextActivityRefresh=now+1000;
+            String names=AutomationPanel.runningNames();
+            activeTasks.setVisibility(names.isEmpty()?View.GONE:View.VISIBLE);
+            if(!names.isEmpty())set(activeTasks,"Running now · "+names+"  ›");
+            summary(6,names.isEmpty()?"Daily tasks, catching, battles, tours, friends and more":"Running · "+names);
+        }
         summary(7,"Halloween · Go Wild");
         summary(8,"UI "+Control.uiScalePercent()+"% · "+(Control.darkTheme()?"Dark":"Light")+" theme"+(Control.skipCutscenes()?" · Skip cutscenes":"")+(Control.concealUsername()?" · Conceal username":""));
         summary(9,"Accounts, export / import, run log, diagnostics");
@@ -1461,6 +1477,7 @@ final class SettingsPanel {
         for(TextView c:captions)c.setTextColor(muted());
         if(coords!=null)coords.setTextColor(ink());
         if(speedReadout!=null)speedReadout.setTextColor(accent());
+        if(activeTasks!=null){activeTasks.setTextColor(accent());activeTasks.setBackground(SettingsUi.ripple(SettingsUi.accentPill(activity)));}
         if(statsCard!=null)statsCard.applyTheme();
         if(homeStatus!=null)homeStatus.setTextColor(muted());
         if(title!=null)title.setTextColor(ink());
