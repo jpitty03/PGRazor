@@ -94,6 +94,12 @@ In-game Routes uses the same lifecycle for Walk Routes and Route run. The setup 
 
 The map view owns projection, gestures, routes and selection. `MapTileSource` owns the bounded worker, viewport generation, retries and UI delivery; `MapTileCache` owns memory/disk bounds and tile validation. `MapPoiLayer` receives projection and snapshot interfaces and owns markers, hit testing and detail-dialog refresh. Closing the map closes both sources and suppresses stale callbacks. Tile cache code has no `Control` dependency.
 
+## Shiny Sniper
+
+`ShundoSniper` preserves the saved Min IV and non-shiny settings while Shundo only is active. It uses a 100% IV filter and requires the encounter to confirm the target species, shiny flag and all three perfect IVs. `ShundoPacing` counts checking time toward the teleport gap. Only direct Shundo misses with Right away or Custom skip the two-second settling delay. Catch cooldown is independent.
+
+Settings backups retain the seconds preset in `shundoGap`. `shundoGapMs` overrides it for custom intervals and `shundoOnly` opts into the stricter checks. Importing an older preset clears the custom override. Restoring an older Min IV without `shundoOnly` turns Shundo only off.
+
 ## Verification map
 
 `python -B tools/check.py` is the device-free gate used by CI.
@@ -101,6 +107,7 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 | Tests | Runner |
 | --- | --- |
 | Motion, routes, ABI, projection, location state, camera steering/heading | `build.py --test-only` |
+| Shiny Sniper encounter checks and teleport timing (`ShundoPacingTest`) | `build.py --test-only` |
 | Dialog lifecycle, species picker drafts and search selection | `test/test_dialog_inputs_java.py` |
 | Control policy, catch outcomes, settings export/import/reload, cooldown | `test/test_control_java.py` |
 | Ordered settings writer, coalescing and failure recovery | `test/test_settings_writer_java.py` |

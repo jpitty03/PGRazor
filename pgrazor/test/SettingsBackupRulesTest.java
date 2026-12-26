@@ -334,6 +334,15 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoSpecies","");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("shundoSpecies","129,129");rejects(v);           // duplicate dex id
         v=valid();v.getJSONObject("settings").put("shundoGap","60");SettingsBackupRules.validate(v);
+        for(String ok:new String[]{"0","750","90000"}){
+            v=valid();v.getJSONObject("settings").put("shundoGapMs",ok).put("shundoOnly","true");
+            SettingsBackupRules.validate(v);
+        }
+        for(String bad:new String[]{"","-1","+1","0.5","90001","000001","1s"," 1"}){
+            v=valid();v.getJSONObject("settings").put("shundoGapMs",bad);rejects(v);
+        }
+        v=valid();v.getJSONObject("settings").put("shundoOnly","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("shundoOnly","1");rejects(v);
         for(String ok:new String[]{"30","60","180","300","600"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shinyScan","true").put("shinyScanSpeed","2").put("shinyScanSpecies","25,129")
             .put("shinyScanDailyLimit","5000").put("encounterCounter","false").put("encounterOverlay","true");SettingsBackupRules.validate(v);

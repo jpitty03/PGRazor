@@ -68,7 +68,43 @@ public final class ShundoPacingTest {
         check(!new SniperSharing().allowed(), "restart needs fresh verification");
     }
 
+    private static void shundoTiming() {
+        check(ShundoPacing.isShundo(25, 25, true, 15, 15, 15), "verified shiny hundo");
+        check(!ShundoPacing.isShundo(25, 25, false, 15, 15, 15), "non-shiny");
+        check(!ShundoPacing.isShundo(25, 26, true, 15, 15, 15), "wrong species");
+        check(!ShundoPacing.isShundo(0, 0, true, 15, 15, 15), "unknown species");
+        check(!ShundoPacing.isShundo(25, 25, true, 15, 14, 15), "wrong IVs");
+        check(!ShundoPacing.isShundo(25, 25, true, 15, 15, Double.NaN), "missing IV");
+        check(!ShundoPacing.isShundo(25, 25, true, 15.5, 15, 15), "no rounding");
+
+        for (String bad : new String[]{null, "", "-1", "750.5", " 1", "90001", "10000000000"})
+            check(ShundoPacing.Gap.parse(bad) == null, "invalid millisecond value " + bad);
+        java.util.Properties saved = new java.util.Properties();
+        check(ShundoPacing.Gap.read(saved).ms == 10000, "default gap");
+        for (String value : new String[]{"0", "1", "750", "12345", "90000"}) {
+            ShundoPacing.Gap custom = ShundoPacing.Gap.parse(value);
+            custom.write(saved);
+            ShundoPacing.Gap restored = ShundoPacing.Gap.read(saved);
+            check(restored.custom && restored.ms == Integer.parseInt(value), "round trip " + value);
+            check(Integer.parseInt(saved.getProperty("shundoGap")) * 1000 >= restored.ms, "safe legacy gap");
+            check(custom.afterMiss(true, true, false) == 0, "direct Shundo miss");
+            check(custom.afterMiss(false, true, false) == 2000, "standard mode");
+            check(custom.afterMiss(true, false, false) == 2000, "map encounter");
+            check(custom.afterMiss(true, true, true) == 2000, "walked encounter");
+        }
+        ShundoPacing.Gap.preset(30).write(saved);
+        check(!saved.containsKey("shundoGapMs") && ShundoPacing.Gap.read(saved).ms == 30000, "preset clears custom");
+        check(ShundoPacing.Gap.preset(0).afterMiss(true, true, false) == 0, "right away");
+        check(ShundoPacing.Gap.preset(10).afterMiss(true, true, false) == 2000, "legacy settle");
+        ShundoPacing.Gap gap = ShundoPacing.Gap.parse("750");
+        check(gap.readyAt(1000, 0, 1500, false) == 1750, "checking counts toward gap");
+        check(gap.readyAt(1000, 0, 2800, false) == 2800, "longer check consumes gap");
+        check(gap.readyAt(-1, 3000, 0, false) == 3000, "startup gate");
+        check(gap.readyAt(1000, 0, 1500, true) == 1500, "walking ignores gap");
+    }
+
     public static void main(String[] args) {
+        shundoTiming();
         coverage();
         sharing();
         walking();

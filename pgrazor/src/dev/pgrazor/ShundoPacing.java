@@ -1,8 +1,67 @@
 package dev.pgrazor;
 
+import java.util.Properties;
+
 /** Shiny Sniper's timing, coverage and stop decisions, kept free of Android for offline tests. */
 final class ShundoPacing {
     private ShundoPacing() {}
+
+    static final long SETTLE_MS = 2_000;
+
+    static boolean isShundo(int expected, double species, boolean shiny, double attack, double defense, double stamina) {
+        return expected > 0 && species == expected && shiny && attack == 15 && defense == 15 && stamina == 15;
+    }
+
+    static final class Gap {
+        static final int[] SECONDS = {0, 10, 30, 60, 90};
+        static final int DEFAULT_SECONDS = 10;
+        final int ms;
+        final boolean custom;
+
+        private Gap(int ms, boolean custom) {
+            this.ms = ms;
+            this.custom = custom;
+        }
+
+        static Gap preset(int seconds) {
+            for (int value : SECONDS) if (value == seconds) return new Gap(value * 1000, false);
+            throw new IllegalArgumentException("Unknown teleport preset");
+        }
+
+        static Gap parse(String raw) {
+            if (raw == null || !raw.matches("[0-9]{1,5}")) return null;
+            int value = Integer.parseInt(raw);
+            return value <= 90_000 ? new Gap(value, true) : null;
+        }
+
+        static Gap read(Properties input) {
+            Gap override = parse(input.getProperty("shundoGapMs"));
+            if (override != null) return override;
+            String legacy = input.getProperty("shundoGap", String.valueOf(DEFAULT_SECONDS));
+            for (int seconds : SECONDS) if (String.valueOf(seconds).equals(legacy)) return preset(seconds);
+            return preset(0);
+        }
+
+        void write(Properties output) {
+            // A client unaware of the override should never pick a shorter interval.
+            for (int seconds : SECONDS) if (seconds * 1000 >= ms) {
+                output.setProperty("shundoGap", String.valueOf(seconds));
+                break;
+            }
+            if (custom) output.setProperty("shundoGapMs", String.valueOf(ms));
+            else output.remove("shundoGapMs");
+        }
+
+        long afterMiss(boolean shundoOnly, boolean direct, boolean walking) {
+            return shundoOnly && direct && !walking && (custom || ms == 0) ? 0 : SETTLE_MS;
+        }
+
+        // All inputs are monotonic elapsed milliseconds, including the start and settle deadlines.
+        long readyAt(long lastTeleport, long start, long settled, boolean walking) {
+            long earliest = Math.max(start, settled);
+            return walking || lastTeleport < 0 ? earliest : Math.max(earliest, lastTeleport + ms);
+        }
+    }
 
     // The feed lists about 3500-4000 spawns. A spawn that carries an encounter id is checked directly,
     // one every 4 s (measured 2026-12-18: 273 checks in 20 minutes, about 820 an hour); one without an id
