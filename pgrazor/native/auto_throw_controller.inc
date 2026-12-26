@@ -89,7 +89,11 @@ bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int it
     if(!pokemon||!unity_obj_alive(pokemon.get()))return false;
     if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
     const std::string kind=obj_class_name(pokemon.get());
-    if(!pgr_smart_rare_species(unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"))))return false;
+    const int32_t species_id=unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"));
+    // Scatterbug has 12 regional forms; completing all of them takes 2250 candies, so every
+    // catch should be fed a Pinap berry (Silver Pinap first) to maximize candy.
+    if(species_id==PGR_SMART_SCATTERBUG_SPECIES)return generation==manual_throw_generation;
+    if(!pgr_smart_rare_species(species_id))return false;
     // Research rewards never flee, so any legendary/mythical/Ultra Beast qualifies.
     if(kind=="QuestMapPokemon")return generation==manual_throw_generation;
     // Shiny raid bosses are caught 100% of the time, so the same applies.

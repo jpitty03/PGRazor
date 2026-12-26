@@ -231,7 +231,7 @@ int main(){
  assert(!premium_for_hand_throw(nullptr,nullptr,&gui,5));
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,4));
  fresh=false;assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));fresh=true;
- // Pinap targets: any rare research reward, and shiny rare raid bosses only.
+ // Pinap targets: any rare research reward, shiny rare raid bosses, and Scatterbug.
  reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  reset();pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
@@ -242,6 +242,14 @@ int main(){
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
  reset();pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ // Scatterbug (#665): 12 regional forms, 2250 candies to complete — always a Pinap target,
+ // with or without a captured pokemon yet.
+ reset();species=665;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();species=665;
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();species=25;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  // Exit and open a wild encounter without an intervening controller tick.
  ++manual_throw_generation;manual_throw=ManualThrowSession{};
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
