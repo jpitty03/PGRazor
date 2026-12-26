@@ -98,7 +98,18 @@ class DialogInputTests(unittest.TestCase):
                     }
                 }
                 class UnexpectedScreen {static void show(Activity owner){throw new AssertionError();}}
-                class AutomationPanel extends UnexpectedScreen {}
+                class AutomationPanel {
+                    static boolean only;
+                    static ScrollView scroll;
+                    static void show(Activity owner){open(owner,false);}
+                    static void showActive(Activity owner){open(owner,true);}
+                    static void open(Activity owner,boolean active){
+                        only=active;
+                        scroll=new ScrollView();
+                        DialogNavigation.bind(owner,new AlertDialog(),DialogNavigation.Page.AUTOMATION,
+                            scroll,null,null,null,()->only);
+                    }
+                }
                 class FeedChooser extends UnexpectedScreen {}
                 class ShinyScanner extends UnexpectedScreen {}
                 class BuddyEmotionSettings extends UnexpectedScreen {}
@@ -158,6 +169,18 @@ class DialogInputTests(unittest.TestCase):
                         list.track(new android.app.AlertDialog(),null);
                         list.restore(heldY);
                         check(list.position()==0);
+                        for(boolean selected:new boolean[]{true,false}){
+                            AutomationPanel.open(owner,!selected);
+                            AutomationPanel.only=selected;
+                            AutomationPanel.scroll.scrollTo(0,92);
+                            state=fresh.navigation.save();
+                            owner.app.callback.onActivityPaused(owner);
+                            AutomationPanel.only=!selected;
+                            fresh=Control.pad=new Pad(owner);
+                            fresh.navigation.restore(fresh,state);
+                            check(AutomationPanel.only==selected && AutomationPanel.scroll.getScrollY()==92);
+                            owner.app.callback.onActivityPaused(owner);
+                        }
                         ResearchSettings.show(new Activity());
                         check(fresh.navigation.save()==null);
                     }

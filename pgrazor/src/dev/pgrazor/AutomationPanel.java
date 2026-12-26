@@ -151,7 +151,8 @@ public final class AutomationPanel {
                     boolean visible = false;
                     for (int i = 0; i < row.getChildCount(); i++) {
                         View cell = row.getChildAt(i);
-                        if (cell.getTag() instanceof TextView && cell.getVisibility() == View.VISIBLE) { visible = true; break; }
+                        if (cell.getTag() instanceof TextView) visible |= cell.getVisibility() == View.VISIBLE;
+                        else cell.setVisibility(only ? View.GONE : View.VISIBLE);
                     }
                     row.setVisibility(visible ? View.VISIBLE : View.GONE);
                 }
@@ -162,7 +163,8 @@ public final class AutomationPanel {
             }
         };
         filter.setOnCheckedChangeListener((v, on) -> { scroll.scrollTo(0, 0); refresh.run(); });
-        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
+        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, null, null,
+                () -> handler.removeCallbacks(refresh), filter::isChecked);
         dialog.setOnShowListener(d -> {
             Theme.style(panel);
             for (TextView heading : headings) heading.setTextColor(Theme.accent());
@@ -368,7 +370,7 @@ public final class AutomationPanel {
             update.run();
         });
         stop.setOnClickListener(v -> { EzDailies.stop(); OneShotAutomation.stopIncense(); update.run(); });
-        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
+        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);
@@ -431,7 +433,7 @@ public final class AutomationPanel {
             update.run();
         });
         stop.setOnClickListener(v -> { OneShotAutomation.stopRemoteFeed(); update.run(); });
-        DialogNavigation.bind(activity, dialog, DialogNavigation.Page.AUTOMATION, scroll, () -> handler.removeCallbacks(refresh));
+        DialogLifecycle.bind(activity, dialog, () -> handler.removeCallbacks(refresh));
         dialog.setOnShowListener(d -> {
             Theme.style(body); Theme.chrome(dialog);
             Theme.card(dialog);
