@@ -13,8 +13,8 @@ public final class ControlSettingsReloadTest {
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch should default off");
-        if(!Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding for guaranteed catches should default on");
-        if(!Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap feeding should default on");
+        if(Control.pinapGuaranteedCatches())throw new AssertionError("Pinap feeding for guaranteed catches should default off");
+        if(Control.scatterbugPinap())throw new AssertionError("Scatterbug Pinap feeding should default off");
         if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
         if(Control.localTimeOverlay())throw new AssertionError("Local clock should default off");
         if(!Control.vgpStatusOverlay())throw new AssertionError("VGP status overlay should default on");
