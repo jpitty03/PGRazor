@@ -26,7 +26,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-bool premium_setting=false, expect_excellent=false, berries_allowed=true;
+bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false;
 int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
@@ -75,6 +75,7 @@ void* call_obj(void* o,const char* method,int=0,void** args=nullptr){
  if(n=="get_IsInPhotoMode"){boxed.b=photo;return &boxed.b;}
  if(n=="get_PokeballInPlay"){boxed.b=in_play;return &boxed.b;}
  if(n=="get_IsRaidOrIncidentEncounter"){boxed.b=selected==5||selected==6;return &boxed.b;}
+ if(n=="get_IsEncounteredPokemonShiny"){boxed.b=is_shiny;return &boxed.b;}
  if(n=="get_IsFullBreadEncounter"){if(!full_bread)throw Failure{"no Max getter"};boxed.b=true;return &boxed.b;}
  if(n=="GetItemCount"){int id=args&&args[0]?*static_cast<int*>(args[0]):-1;assert(id>0);boxed.i=id==706?golden:id==701?razz:id<=3&&id>best?0:stock;return &boxed.i;}
  if(n=="get_RaidBallCount"){boxed.i=stock;return &boxed.i;}
@@ -115,7 +116,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;species=150;
+ premium_setting=expect_excellent=false;berries_allowed=true;species=150;is_shiny=false;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -230,12 +231,23 @@ int main(){
  assert(!premium_for_hand_throw(nullptr,nullptr,&gui,5));
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,4));
  fresh=false;assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));fresh=true;
+ // Pinap targets: any rare research reward, and shiny rare raid bosses only.
+ reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
+ reset();pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pokemon_class="RaidMapPokemon";species=150;is_shiny=false;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ reset();pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
  // Exit and open a wild encounter without an intervening controller tick.
  ++manual_throw_generation;manual_throw=ManualThrowSession{};
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
  manual_throw.interaction=Root(&interaction);pokemon_class="WildMapPokemon";
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));
- selected=1;expect_excellent=false;tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
+ selected=1;expect_excellent=false;settings="C3|1|1|75|705|0|1|0";tick();assert(berry_sent==705);tick();tick();assert(attempts==1);
  manual_throw=ManualThrowSession{};assert(roots.empty());
  puts("PASS Auto Throw production controller: reward encounters left manual, toggle, raid exclusion, pending, breakout, success/flee, exhausted supply, timeout/rejection/unknown, lifecycle/account, cooldown, Master Ball, stock, Auto Rocket and Max Battle transfer hand-off and roots, raid premium five Golden Razz then five Razz and unassisted throw, stock/permission/setting fallbacks, berry-effect and normal-encounter pass-through");
 }

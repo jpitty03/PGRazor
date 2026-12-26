@@ -74,6 +74,31 @@ bool premium_raid_boss(void* state,void* pokemon) {
 
 // A hand throw may arrive before the first controller tick. Check its live owner
 // without changing the pending Auto Throw session or retaining any scene roots.
+bool pinap_target_for_hand_throw(void* interaction,void* ball,void* state,int item) {
+    if(!manual_throw.interaction || (!ball&&!state) ||
+       (interaction&&interaction!=manual_throw.interaction.get()))return false;
+    const auto generation=manual_throw_generation;
+    Root gui=find_live_unity_object(resolve_class("Niantic.Holoholo.Encounter","EncounterGuiController"));
+    if(!gui)return false;
+    Root current(call_obj(gui.get(),"bvpy"));
+    if(!current||current.get()!=manual_throw.interaction.get())return false;
+    Root active(call_obj(gui.get(),"bvpx"));
+    if(!active||(state&&state!=active.get())||(manual_throw.state&&manual_throw.state.get()!=active.get()))return false;
+    if(ball&&call_obj(current.get(),"get_Pokeball")!=ball)return false;
+    Root pokemon(call_obj(active.get(),"get_MapPokemon"));
+    if(!pokemon||!unity_obj_alive(pokemon.get()))return false;
+    if(manual_throw.pokemon && manual_throw.pokemon.get()!=pokemon.get())return false;
+    const std::string kind=obj_class_name(pokemon.get());
+    if(!pgr_smart_rare_species(unbox_val<int32_t>(call_obj(pokemon.get(),"get_PokemonId"))))return false;
+    // Research rewards never flee, so any legendary/mythical/Ultra Beast qualifies.
+    if(kind=="QuestMapPokemon")return generation==manual_throw_generation;
+    // Shiny raid bosses are caught 100% of the time, so the same applies.
+    return kind=="RaidMapPokemon" &&
+           unbox_val<bool>(call_obj(active.get(),"get_IsRaidOrIncidentEncounter")) &&
+           unbox_val<bool>(call_obj(active.get(),"get_IsEncounteredPokemonShiny")) &&
+           generation==manual_throw_generation;
+}
+
 bool premium_for_hand_throw(void* interaction,void* ball,void* state,int item) {
     if(item<=4 || !manual_throw.interaction || (!ball&&!state) ||
        (interaction&&interaction!=manual_throw.interaction.get()))return false;

@@ -3,15 +3,21 @@
 // checks the live interaction, owner, species and ball identity separately.
 #include "auto_throw.h"
 #include <cassert>
+#include <initializer_list>
 #define PGR_BERRY_DIRECT_TEST 1
 #define main unused_berry_suite
 #include "encounter_berries_test.cpp"
 #undef main
 
 static bool qualifying;
+static bool pinap_qualifying;
 bool pgr_manual_raid_premium(void* interaction, void* ball, void* state, int item) {
-    assert(interaction && ball && !state && item==5);
+    assert(interaction && ball && !state && (item==1 || item==5));
     return qualifying;
+}
+bool pgr_manual_pinap_target(void* interaction, void* ball, void* state, int item) {
+    assert(interaction && ball && !state && (item==1 || item==5));
+    return pinap_qualifying;
 }
 
 int main() {
@@ -59,6 +65,42 @@ int main() {
     }
     check(false,false,false,1,1,705);
     check(true,true,false,1,1,0);
+    // Pinap targets: research rewards (standard ball) and shiny rare raids.
+    // Pinap wins over the saved priority and over premium Golden Razz.
+    auto check_pinap=[&](bool empty,int ball_type,bool premium_at_submit,bool pinap_at_submit,
+                        bool pinap_at_feed,int silver,int pinap,int golden,int razz,int expected) {
+        qualifying=premium_at_submit; pinap_qualifying=pinap_at_submit;
+        g_ball_type=ball_type;
+        g_stock[708]=silver; g_stock[705]=pinap; g_stock[706]=golden; g_stock[701]=razz;
+        g_api->observe_enter(&scope,tid);
+        if(empty) arm(&raid_only,1,tid); else arm(ids,3,tid);
+        const int before=g_direct_calls;
+        int rc=g_api->submit(&ball,ball_type,0,nullptr,tid);
+        assert(rc==(empty && !pinap_at_submit && ball_type<=4 ? PGR_BERRY_PASS : PGR_BERRY_HOLD));
+        if(empty && !pinap_at_submit && ball_type<=4) { g_api->observe_exit(&scope,tid); return; }
+        qualifying=premium_at_submit; pinap_qualifying=pinap_at_feed;
+        g_api->tick(tid,0);
+        if(expected) assert(g_direct_calls==before+1&&g_cb_pool.berry==expected);
+        else {
+            assert(g_direct_calls==before);
+            pgr_berry_resume_v1 resume{};
+            const uint64_t ticket=g_api->begin_resume(tid,&resume);
+            assert(ticket&&resume.ball==&ball&&resume.first==(uint64_t)ball_type);
+            assert(g_api->finish_resume(ticket,tid)==PGR_BERRY_OK);
+            assert(!g_api->begin_resume(tid,&resume));
+        }
+        g_api->observe_exit(&scope,tid);
+        pgr_berry_event_v1 event{};
+        while(g_api->next_event(&event)>0){}
+    };
+    check_pinap(true,1,false,true,true,1,1,1,1,708);   // research reward, empty priority
+    check_pinap(true,1,false,true,true,0,1,1,1,705);   // Silver Pinap exhausted
+    check_pinap(true,1,false,true,true,0,0,1,1,0);     // both exhausted: resume, no feed
+    check_pinap(true,1,false,true,false,1,1,1,1,0);    // encounter changed before feed
+    check_pinap(false,1,false,true,true,1,1,1,1,708);  // saved priority overridden
+    check_pinap(false,5,true,true,true,1,1,1,1,708);   // shiny rare raid beats Golden Razz
+    check_pinap(false,5,true,false,false,1,1,1,1,706);  // premium fallback when not Pinap
+    check_pinap(true,1,false,false,false,1,1,1,1,0);   // non-target standard ball passes through
     g_api->observe_enter(&scope,tid);
     arm(&raid_only,1,tid);
     assert(g_api->submit(&ball,5,0,nullptr,tid)==PGR_BERRY_PASS);
