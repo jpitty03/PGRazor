@@ -27,6 +27,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import dev.pgrazor.ShundoPacing.Gap;
+import dev.pgrazor.ShundoPacing.Retry;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -72,6 +73,9 @@ public final class ShundoSniper {
      */
     static final class Target {
         final String key, encounter, name, source, revealCode; final int dex; long expiresAt; boolean timedWild; final boolean spot; double lat, lon;
+        String matchedId;
+        double[] triedPlace;
+        boolean rejectedShiny;
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
             this(key, encounter, dex, name, source, lat, lon, expiresAt, revealCode, false);
         }
@@ -106,7 +110,7 @@ public final class ShundoSniper {
     private static boolean catchAll;
     // Only a Pokémon with a location or special background is caught: a shiny, or with catchAll any match.
     private static boolean backgroundsOnly;
-    // Spawns this session opened and left because they were not shiny: turning catchAll on offers them again.
+    // Keep skipped encounters across stops so relaxing a filter can re-open just the eligible sightings.
     private static final ArrayDeque<Target> passed = new ArrayDeque<>();
     private static int liveIntervalSeconds = ShundoPacing.LIVE_DEFAULT_S;
     // The part of the map a 100% IV LivePokeMap read asks for; a max distance narrows it further.
@@ -365,14 +369,24 @@ public final class ShundoSniper {
         Control.saveSettings();
         Control.event("shundo-sniper", "max distance " + (value == 0 ? "off" : value + " km"));
     }
+    private static void setShundoOnlyLocked(boolean only) {
+        if (shundoOnly == only) return;
+        shundoOnly = only;
+        offerPassed(Retry.afterToggle(only, catchAll));
+    }
+
     // Under LOCK: spawns that were left may be checked again (what is caught has changed).
-    private static void offerPassed() {
-        if (passed.isEmpty()) return;
-        for (Target t : passed) {
+    private static void offerPassed() { offerPassed(Retry.ALL); }
+    private static void offerPassed(Retry retry) {
+        if (retry == Retry.NONE || passed.isEmpty()) return;
+        boolean changed = passed.removeIf(t -> {
+            if (!retry.includes(t.rejectedShiny)) return false;
             attempted.remove(t.encounter);
-            triedPlaces.removeIf(p -> (int) p[0] == t.dex && p[1] == t.lat && p[2] == t.lon);
-        }
-        passed.clear(); saveTried();
+            if (t.matchedId != null) attempted.remove(t.matchedId);
+            triedPlaces.remove(t.triedPlace);
+            return true;
+        });
+        if (changed) saveTried();
     }
     /** "Catch non-shiny too". On: the spawns left as not shiny, and Zorua, are wanted again. Off: one held for it is let go. */
     static void setCatchAll(boolean on) {
@@ -604,15 +618,21 @@ public final class ShundoSniper {
                 switch (phase) {
                     case "throttle": case "refresh-failed": case "blocked": case "block-unavailable": case "probe": case "probe-error": case "spawn": return;  // diagnostics, not a result
                     case "matched": {
-                        // A spot's real encounter id: never check it again from a feed that has ids.
+                        // Both the spot key and its real encounter ID must follow the same retry decision.
                         String id = encounterId("x:" + o.optString("id"));
-                        if (id != null) { attempted.put(id, target.expiresAt > 0 ? target.expiresAt : System.currentTimeMillis() + TRIED_UNKNOWN_MS); candidates.remove(id); saveTried(); }
+                        if (id != null) {
+                            target.matchedId = id;
+                            attempted.put(id, target.expiresAt > 0 ? target.expiresAt : System.currentTimeMillis() + TRIED_UNKNOWN_MS);
+                            candidates.remove(id);
+                            saveTried();
+                        }
                         return;
                     }
                     case "not-hundo": missed++; done(name + " " + ivs(o) + " · not the 100% IV one"); return;
                     case "looking": targetSince = System.currentTimeMillis(); status = "Checking " + name + " (" + target.source + ")"; return;
                     case "shiny":
                         if (shundoOnly && !verifiedShundo(o)) {
+                            target.rejectedShiny = true;
                             checkedMiss(o, name + " " + ivs(o) + " · shundo not verified");
                             return;
                         }
@@ -1184,7 +1204,10 @@ public final class ShundoSniper {
         try (java.io.FileOutputStream stream = new java.io.FileOutputStream(temp)) {
             stream.write(out.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
         } catch (java.io.IOException e) { return; }
-        if (!temp.renameTo(file)) temp.delete();
+        try {
+            java.nio.file.Files.move(temp.toPath(), file.toPath(), java.nio.file.StandardCopyOption.ATOMIC_MOVE,
+                    java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        } catch (java.io.IOException ignored) { temp.delete(); }
     }
     // Under LOCK: reads the saved list, keeping only well-formed, unexpired entries.
     private static void loadTried(long now) {
@@ -1378,7 +1401,8 @@ public final class ShundoSniper {
         candidates.remove(target.encounter);
         long expiry = target.expiresAt > 0 ? target.expiresAt : now + TRIED_UNKNOWN_MS;
         attempted.put(target.encounter, expiry);
-        triedPlaces.addLast(new double[]{target.dex, target.lat, target.lon, expiry});
+        target.triedPlace = new double[]{target.dex, target.lat, target.lon, expiry};
+        triedPlaces.addLast(target.triedPlace);
         while (triedPlaces.size() > MAX_TRIED_PLACES) triedPlaces.removeFirst();
         pruneTried(now);
         // Walks arrive on the worker. Teleports arrive on the UI thread, so queue their disk write.
@@ -1642,8 +1666,7 @@ public final class ShundoSniper {
         onlyBox.setOnClickListener(v -> {
             synchronized (LOCK) {
                 if (runningOrPending()) { onlyBox.setChecked(shundoOnly); return; }
-                shundoOnly = onlyBox.isChecked();
-                if (nonShiny()) offerPassed();
+                setShundoOnlyLocked(onlyBox.isChecked());
             }
             showFilters.run();
             updateCoverage.run();

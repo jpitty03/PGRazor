@@ -12,6 +12,19 @@ final class ShundoPacing {
         return expected > 0 && species == expected && shiny && attack == 15 && defense == 15 && stamina == 15;
     }
 
+    enum Retry {
+        NONE, REJECTED_SHINIES, ALL;
+
+        static Retry afterToggle(boolean shundoOnly, boolean catchAll) {
+            if (shundoOnly) return NONE;
+            return catchAll ? ALL : REJECTED_SHINIES;
+        }
+
+        boolean includes(boolean rejectedShiny) {
+            return this == ALL || (this == REJECTED_SHINIES && rejectedShiny);
+        }
+    }
+
     static final class Gap {
         static final int[] SECONDS = {0, 10, 30, 60, 90};
         static final int DEFAULT_SECONDS = 10;

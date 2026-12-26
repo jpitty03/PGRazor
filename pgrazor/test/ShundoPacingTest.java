@@ -68,6 +68,18 @@ public final class ShundoPacingTest {
         check(!new SniperSharing().allowed(), "restart needs fresh verification");
     }
 
+    private static void shundoRetries() {
+        ShundoPacing.Retry shinyOnly = ShundoPacing.Retry.afterToggle(false, false);
+        check(shinyOnly.includes(true), "turning Shundo off reopens a rejected shiny");
+        check(!shinyOnly.includes(false), "a shiny hunt skips previous non-shiny misses");
+        ShundoPacing.Retry all = ShundoPacing.Retry.afterToggle(false, true);
+        check(all.includes(true) && all.includes(false), "restoring non-shiny catches reopens both kinds of miss");
+        for (boolean catchAll : new boolean[]{false, true}) {
+            ShundoPacing.Retry stricter = ShundoPacing.Retry.afterToggle(true, catchAll);
+            check(!stricter.includes(true) && !stricter.includes(false), "enabling Shundo keeps previous attempts");
+        }
+    }
+
     private static void shundoTiming() {
         check(ShundoPacing.isShundo(25, 25, true, 15, 15, 15), "verified shiny hundo");
         check(!ShundoPacing.isShundo(25, 25, false, 15, 15, 15), "non-shiny");
@@ -104,6 +116,7 @@ public final class ShundoPacingTest {
     }
 
     public static void main(String[] args) {
+        shundoRetries();
         shundoTiming();
         coverage();
         sharing();
