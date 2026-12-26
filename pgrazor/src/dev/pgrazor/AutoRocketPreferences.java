@@ -15,6 +15,8 @@ public final class AutoRocketPreferences {
     public static final int[] DISTANCE_CHOICES_KM = {0, 1, 2, 5, 10};
     /** Grunt types: bit 0 mixed (untyped) grunts, bit t the HoloPokemonType t (1 Normal .. 18 Fairy). */
     public static final int GRUNTS_ALL = (1 << 19) - 1;
+    /** At most this many species to catch (the native command caps the list). */
+    public static final int MAX_SPECIES = 30;
 
     /** Which Rocket battles to take on: {@link #TARGETS_GRUNTS} or {@link #TARGETS_GRUNTS_AND_LEADERS}. */
     public int targets = TARGETS_GRUNTS;
@@ -28,6 +30,19 @@ public final class AutoRocketPreferences {
     public boolean useTransferRules = false;
     /** Which grunts to battle ({@link #GRUNTS_ALL} for every grunt); leaders are not affected. */
     public int gruntTypes = GRUNTS_ALL;
+    /**
+     * Pokédex IDs to catch, comma-separated and sorted; empty means any. A grunt whose first Pokémon (the
+     * shadow reward) is not listed is left as soon as the battle opens and the next stop is tried.
+     */
+    public String species = "";
+
+    /** The canonical species list; throws {@link IllegalArgumentException} for bad IDs or too many. */
+    public static String normalizeSpecies(String value) {
+        String out = AutoRaidPreferences.normalizeBosses(value);
+        if (!out.isEmpty() && out.split(",").length > MAX_SPECIES)
+            throw new IllegalArgumentException("Choose at most " + MAX_SPECIES + " Pokémon to catch.");
+        return out;
+    }
 
     /** "All", one or two type names, or "N types". */
     /** Picker ticks (index = type 1..18) to a mask: none or every type ticked means all grunts. */
@@ -58,6 +73,7 @@ public final class AutoRocketPreferences {
         c.maxDistanceKm = maxDistanceKm;
         c.useTransferRules = useTransferRules;
         c.gruntTypes = gruntTypes;
+        c.species = species;
         return c;
     }
 
@@ -71,6 +87,7 @@ public final class AutoRocketPreferences {
             throw new IllegalArgumentException("Choose a distance limit of 1, 2, 5 or 10 km, or no limit.");
         if (gruntTypes <= 0 || gruntTypes > GRUNTS_ALL)
             throw new IllegalArgumentException("Choose at least one grunt type.");
+        if (!normalizeSpecies(species).equals(species)) throw new IllegalArgumentException("Choose the Pokémon to catch again.");
     }
 
     private static int number(Properties p, String key, int fallback, int min, int max) {
@@ -91,6 +108,8 @@ public final class AutoRocketPreferences {
         useTransferRules = flag(p, "TransferRules", false);
         gruntTypes = number(p, "GruntTypes", GRUNTS_ALL, 1, GRUNTS_ALL);
         if ((gruntTypes & ~1) == 0) gruntTypes = GRUNTS_ALL;  // no type chosen means every grunt
+        try { species = normalizeSpecies(p.getProperty("autoRocketSpecies", "")); }
+        catch (IllegalArgumentException e) { species = ""; }
     }
 
     public synchronized void write(Properties p) {
@@ -100,5 +119,6 @@ public final class AutoRocketPreferences {
         p.setProperty("autoRocketMaxDistanceKm", String.valueOf(maxDistanceKm));
         p.setProperty("autoRocketTransferRules", String.valueOf(useTransferRules));
         p.setProperty("autoRocketGruntTypes", String.valueOf(gruntTypes));
+        p.setProperty("autoRocketSpecies", species);
     }
 }

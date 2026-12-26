@@ -30,7 +30,7 @@ final class SettingsBackup {
         LinearLayout root=new LinearLayout(ui);root.setOrientation(LinearLayout.VERTICAL);
         int p=Theme.dp(ui,20);root.setPadding(p,p*3,p,p*2);
         root.addView(SettingsUi.title(ui,"Settings backup"));
-        TextView detail=SettingsUi.caption(ui,"Save a copy outside the app before reinstalling. Backups include Favorites and their coordinates. Keep the file private.");
+        TextView detail=SettingsUi.caption(ui,"Save a copy outside the app before reinstalling. Backups include Favorites, saved GPX routes and gym list coordinates. Keep the file private.");
         detail.setPadding(0,p,0,p);root.addView(detail);
         export=SettingsUi.button(ui,"Export settings");root.addView(export);
         TextView explain=SettingsUi.caption(ui,"Review changes before restoring. Keep your Favorites, add new places or replace the list.");
@@ -42,10 +42,12 @@ final class SettingsBackup {
         back.setOnClickListener(v->{if(dialog!=null)dialog.dismiss();else activity.finish();});root.addView(back);
         export.setOnClickListener(v->pick(EXPORT));restore.setOnClickListener(v->pick(IMPORT));
         ScrollView scroll=new ScrollView(activity);scroll.addView(root);Theme.style(scroll);
+        // The standalone activity can have a light window behind the dark PGRazor theme.
+        scroll.setBackgroundColor(Theme.surface());
         if(PgAssets.rooted()){
             detail.append("\n\nRoot uses a fixed file in the game's external files folder. Copy it elsewhere before uninstalling the game; to import, place your backup at this path:\n"+rootedFile());
-            dialog=new android.app.AlertDialog.Builder(Theme.wrap(activity)).setView(scroll).create();
-            dialog.setCancelable(false);dialog.show();
+            dialog=Theme.builder(Theme.wrap(activity)).setView(scroll).create();
+            dialog.setCancelable(false);dialog.setOnShowListener(d->Theme.chrome(dialog));dialog.show();
         }else{
             // The page draws from the top of the window: drop the bare app-name bar and keep the content below the status bar.
             if(activity.getActionBar()!=null)activity.getActionBar().hide();
@@ -63,9 +65,13 @@ final class SettingsBackup {
                 .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->result(code,Activity.RESULT_OK,new Intent().setData(Uri.fromFile(file)))).show();
             return;
         }
-        Intent i=new Intent(code==EXPORT?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
-        if(code==EXPORT)i.putExtra(Intent.EXTRA_TITLE,"PGRazor-settings.json");
-        try{activity.startActivityForResult(i,code);}catch(android.content.ActivityNotFoundException e){status.setText("No file picker is available.");}
+        if(code==EXPORT){
+            DocumentExport.choose(activity, EXPORT, "PGRazor-settings.json", "application/json", ()->run(EXPORT,null));
+            return;
+        }
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/json");
+        DocumentExport.startInDownloads(i);
+        try{activity.startActivityForResult(i,code);}catch(android.content.ActivityNotFoundException | SecurityException e){status.setText("Cannot open the file picker.");}
     }
     private void working(boolean active,String text){
         busy=active;status.setText(text);
@@ -83,7 +89,10 @@ final class SettingsBackup {
     }
     void result(int request,int result,Intent data){
         if(busy||(request!=EXPORT&&request!=IMPORT)||result!=Activity.RESULT_OK||data==null||data.getData()==null)return;
-        Uri uri=data.getData();
+        run(request,data.getData());
+    }
+    private void run(int request,Uri uri){
+        if(busy)return;
         working(true,request==EXPORT?"Saving backup…":"Checking backup…");
         new Thread(()->{
             try{
@@ -92,45 +101,48 @@ final class SettingsBackup {
                 try(InputStream in=activity.getContentResolver().openInputStream(uri)){document=BackupReview.read(in);}
                 BackupReview preview=new BackupReview(snapshot(activity,false),document);
                 activity.runOnUiThread(()->{if(alive())review(preview);});
-            }catch(Exception error){failed(error);}
+            }catch(Exception error){if(request==EXPORT&&error instanceof IOException)finish(DocumentExport.failure((IOException)error,uri!=null&&!PgAssets.rooted()));else failed(error);}
         },"pgrazor-settings-backup").start();
     }
     private String exportFile(Uri uri)throws Exception{
-        JSONObject backup=snapshot(activity,true);
-        List<String> skipped=SettingsBackupRules.removeInvalid(backup);
-        SettingsBackupRules.validate(backup);
-        byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
-        if(bytes.length>BackupReview.LIMIT)throw new IOException("Backup is too large");
+        String message;
+
+        String name="PGRazor-settings-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+".json";
+        VerifiedExport.Destination dest;
         if(PgAssets.rooted()){
             File target=rootedFile();
             if(target==null||!Uri.fromFile(target).equals(uri))throw new IOException("External storage is unavailable.");
-            writeFile(target,bytes);
-        }else{
-            try(OutputStream out=activity.getContentResolver().openOutputStream(uri,"wt")){
-                if(out==null)throw new IOException("Cannot open destination");
-                out.write(bytes);
-            }catch(IOException error){
-                discard(uri);
-                throw new IOException("Export failed. Discard the incomplete file and try again.",error);
+            dest=VerifiedExport.local(target);
+        }else if(uri==null) dest=DocumentExport.downloads(activity,name,"application/json");
+        else dest=DocumentExport.picked(activity,uri);
+        List<String> skipped=new ArrayList<>(),routes=new ArrayList<>(),unreadable=new ArrayList<>();
+        long bytes=VerifiedExport.save(dest, out->{
+            try {
+                JSONObject backup=snapshot(activity,true);
+                routes.addAll(SettingsBackupRules.putRoutes(backup,new GpxStore(activity).all(unreadable)));
+                writeBackup(backup,out,skipped);
             }
-        }
-        if(!skipped.isEmpty())Control.event("settings-backup","skipped "+String.join(",",skipped));
-        return skipped.isEmpty()?"Settings exported.":"Settings exported, except for "+String.join(", ",skipped);
+            catch(IOException e){throw e;}
+            catch(Exception e){throw new IOException("Could not prepare settings.",e);}
+        });
+        message=uri==null?"Saved to Downloads/PGRazor/"+name:"Settings exported and verified.";
+        if(!skipped.isEmpty())message+="\nSkipped settings: "+String.join(", ",skipped);
+        if(!routes.isEmpty())message+="\nSkipped GPX routes: "+String.join(", ",routes);
+        if(!unreadable.isEmpty())message+="\nSkipped damaged GPX route files: "+unreadable.size();
+        Control.event("settings-backup","verifiedBytes="+bytes+" skipped="+String.join(",",skipped)
+            +" skippedRoutes="+routes.size()+" damagedRoutes="+unreadable.size()); // Counts only: a route name can describe a place.
+        return message;
     }
-    /** The picker has already created the file: a failed export must not leave an empty one that looks like a backup. */
-    private void discard(Uri uri){
-        if(!"content".equals(uri.getScheme()))return;
-        try{android.provider.DocumentsContract.deleteDocument(activity.getContentResolver(),uri);}catch(Exception kept){}
-    }
-    static void writeFile(File target,byte[] bytes)throws IOException{
-        File temp=File.createTempFile("backup",".tmp",target.getParentFile());
-        try{
-            try(FileOutputStream out=new FileOutputStream(temp)){out.write(bytes);out.getFD().sync();}
-            if(!temp.renameTo(target))throw new IOException("Could not replace the backup.");
-        }finally{temp.delete();}
+    static void writeBackup(JSONObject backup,OutputStream out,List<String> skipped)throws IOException,JSONException {
+        skipped.addAll(SettingsBackupRules.removeInvalid(backup));
+        SettingsBackupRules.validate(backup);
+        byte[] bytes=backup.toString(2).getBytes(StandardCharsets.UTF_8);
+        if(bytes.length>BackupReview.LIMIT)throw new IOException("Backup is too large.");
+        out.write(bytes);
     }
     private static String section(String key){
         switch(key){
+            case SettingsBackupRules.ROUTES:return "Saved GPX routes (replace matching names)";
             case BackupReview.SETTINGS:return "Feature settings";
             case BackupReview.SPEED:return "Walking speed";
             case "pgrazor-map":return "Map layers";
@@ -270,6 +282,8 @@ final class SettingsBackup {
             for(String key:SettingsBackupRules.SETTINGS)if(settings.has(key))props.setProperty(key,settings.getString(key));
             boolean core=!props.isEmpty()||sections.contains(BackupReview.SPEED);
             List<Integer> touched=new ArrayList<>();
+            List<GpxRoute> routes=SettingsBackupRules.routes(document);
+            GpxStore.Restore restored=routes.isEmpty()?null:new GpxStore(context).restore(routes);
             try{
                 for(int i=0;i<SCOPES.length;i++)if(prefs.has(SCOPES[i])){
                     JSONObject group=prefs.getJSONObject(SCOPES[i]);
@@ -278,14 +292,16 @@ final class SettingsBackup {
                 }
                 if(core)Control.importSettings((android.app.Application)context.getApplicationContext(),props,document.getDouble("speedKmh"));
                 if(prefs.has("gym-itinerary-v1"))AccountProfiles.preferences(context,"gym-itinerary-v1").edit().remove("next").remove("due").remove("shown").apply();
-                return core;
             }catch(Exception error){
+                if(restored!=null)try{restored.rollback();}catch(Exception rollback){error.addSuppressed(rollback);}
                 JSONObject old=previous.getJSONObject("preferences");
                 for(int i:touched)try{
                     writeGroup(context,SCOPES[i],old.getJSONObject(SCOPES[i]),prefs.getJSONObject(SCOPES[i]),KEYS[i]);
                 }catch(Exception rollback){error.addSuppressed(rollback);}
                 throw error;
             }
+            if(restored!=null)restored.commit();
+            return core;
         }
     }
 }

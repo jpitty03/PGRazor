@@ -28,6 +28,12 @@ public class BackupReviewTest {
     }
     public static void main(String[] args)throws Exception{
         JSONObject local=doc(),incoming=doc();
+        JSONObject withRoute=doc();
+        SettingsBackupRules.putRoutes(withRoute,Collections.singletonList(new GpxRoute("Walk",new double[][]{{1,2}})));
+        BackupReview routes=new BackupReview(local,withRoute);
+        check(routes.changes.containsKey(SettingsBackupRules.ROUTES),"offer GPX section");
+        check(SettingsBackupRules.routes(routes.selected(local,Collections.singleton(SettingsBackupRules.ROUTES),BackupReview.Places.KEEP)).size()==1,"apply GPX");
+        check(SettingsBackupRules.routes(routes.selected(local,Collections.emptySet(),BackupReview.Places.KEEP)).isEmpty(),"omit GPX");
         String map="pgrazor-map";
         group(local,map).put("Stops",true).put("Gyms",true);
         group(incoming,map).put("Stops",false).put("Raids",true);

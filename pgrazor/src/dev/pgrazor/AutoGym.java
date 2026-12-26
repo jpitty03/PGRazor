@@ -43,14 +43,17 @@ public final class AutoGym {
         return message+" · "+defeated+(session.maxGyms>0?"/"+session.maxGyms:"")+" won"+(session.deploy?" · "+deployed+" placed":"");
     }}
     public static void start(AutoGymPreferences value){start(value,true);}
-    /** save=false: a multi-account run uses its own settings without writing them into this account's. */
-    static void start(AutoGymPreferences value,boolean save){
+    static void validateStart(AutoGymPreferences value){
         if(!Control.desiredEnabled())throw new IllegalStateException(Control.NEEDS_SPOOFING);
         if(!Control.automationReady())throw new IllegalStateException("Wait for the game and location to be ready.");
         if(MultiAccount.blocks(MultiAccount.Kind.GYM)||EzDailies.running()||AutoRaid.running()||AutoRocket.running()||AutoMax.running()||StampRally.running()||OneShotAutomation.enabled()||GiftBatchSettings.running()||Friends.running()||Trade.running()||BatchEvolutionSettings.enabled()||ShundoSniper.active())
             throw new IllegalStateException("Stop the current automation before starting Auto Gym.");
         if(Control.engine.walking||Control.gameRoutesRunning()||Control.automationPlanning())throw new IllegalStateException("Stop the current walk or Route first.");
-        AutoGymPreferences copy=value.copy();copy.validate();
+        value.validate();
+    }
+    /** save=false: a multi-account run uses its own settings without writing them into this account's. */
+    static void start(AutoGymPreferences value,boolean save){
+        AutoGymPreferences copy=value.copy();validateStart(copy);
         if(save)configure(copy);
         synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;defeated=deployed=0;travelSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;message="Looking for gyms";}
         Control.event("auto-gym-session","Started; within "+AutoGymPreferences.radiusSummary(value.radiusM)+(value.walk?"; walking":"; teleporting")

@@ -70,7 +70,7 @@ final class GymItineraryDialog {
                 if(!parsed.rejected.isEmpty())summary+="\n"+String.join("\n",parsed.rejected);
                 report.setText(summary);
                 if(parsed.entries.isEmpty())return;
-                AlertDialog confirm=new AlertDialog.Builder(ui).setTitle("Use this gym list?")
+                AlertDialog confirm=Theme.builder(ui).setTitle("Use this gym list?")
                     .setMessage(summary+"\nThis replaces the saved list and its reminder.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Save list",(d,w)->{
                         p.edit().clear().putString("entries",parsed.encode()).apply();
@@ -79,12 +79,12 @@ final class GymItineraryDialog {
                 display(a,confirm);
             }catch(IllegalArgumentException e){report.setText(e.getMessage());}
         });
-        button(body,"Clear list").setOnClickListener(v->display(a,new AlertDialog.Builder(ui)
+        button(body,"Clear list").setOnClickListener(v->display(a,Theme.builder(ui)
             .setTitle("Clear gym list and reminder?").setNegativeButton("Cancel",null)
             .setPositiveButton("Clear",(dialog,w)->{p.edit().clear().apply();render.run();}).create()));
         render.run();
         ScrollView scroll=new ScrollView(ui);scroll.addView(body);Theme.style(body);
-        AlertDialog dialog=new AlertDialog.Builder(ui).setTitle("Gym list").setView(scroll).setPositiveButton("Done",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Gym list").setView(scroll).setPositiveButton("Done",null).create();
         SharedPreferences.OnSharedPreferenceChangeListener changes=(prefs,key)->{
             if("due".equals(key)||"entries".equals(key))render.run();
         };
@@ -101,7 +101,7 @@ final class GymItineraryDialog {
         String description=String.format(Locale.US,"%s\n%.0f m from here · estimated cooldown %d:%02d:%02d",
             e.coordinates(),distance,seconds/3600,seconds/60%60,seconds%60);
         if(list.next(index)!=null)description+="\nNext gym reminder in 8 hours.";
-        AlertDialog dialog=new AlertDialog.Builder(Theme.wrap(a)).setTitle(e.label()).setMessage(description)
+        AlertDialog dialog=Theme.builder(Theme.wrap(a)).setTitle(e.label()).setMessage(description)
             .setNeutralButton("Cancel",null).setNegativeButton("Walk",(d,w)->travel(a,list,index,true))
             .setPositiveButton("Teleport",(d,w)->travel(a,list,index,false)).create();
         display(a,dialog);

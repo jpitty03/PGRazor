@@ -122,7 +122,7 @@ static_assert(sizeof(PgrMapTapConfig) == 104,
 // carries no managed reference, so drain() copies it out without any GC interaction.
 struct PgrMapTapEvent {
   int32_t mode;       // 1..3, the policy mode active when the tap was captured
-  uint32_t reserved;  // zero
+  uint32_t screen_xy; // Mode 3 only. High/low halves are pixel X/Y plus one. Zero means unavailable.
   uint64_t epoch;     // full policy epoch; never truncate JS safe integers
   double latitude;    // finite, |latitude|  <= 90
   double longitude;   // finite, |longitude| <= 180

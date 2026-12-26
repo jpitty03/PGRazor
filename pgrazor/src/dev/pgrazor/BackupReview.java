@@ -8,7 +8,7 @@ import org.json.*;
 
 /** A preview uses the exact bytes selected, even if the source file changes before confirmation. */
 final class BackupReview {
-    static final int LIMIT=512*1024;
+    static final int LIMIT=512*1024+SettingsBackupRules.ROUTE_CHARS;
     static final String SETTINGS="settings", SPEED="speedKmh", FAVORITES="pgrazor-saved-places-v1";
     static final String[] SCOPES={"pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1"};
     static final String[][] KEYS={{"Stops","Gyms","Raids"},{"cooldown.fx","cooldown.fy","vgp.fx","vgp.fy","transfer.fx","transfer.fy","gym-feed.fx","gym-feed.fy","local-time.fx","local-time.fy","nearby.fx","nearby.fy","automation.fx","automation.fy","buddy-emotion.fx","buddy-emotion.fy","catch-chance.fx","catch-chance.fy","encounters.fx","encounters.fy","game-routes.fx","game-routes.fy","shiny.fx","shiny.fy","shundo.fx","shundo.fy"},{"places"},{"category","radius","minIv","myShinies","filters_v1","filter_presets_v1","nearbyShow","nearbyMinIv","nearbyOverlay","nearbyOverlayAlpha","nearbyOverlayTap","nearbyOverlayW2","nearbyOverlayH2"},{"entries"}};
@@ -40,6 +40,8 @@ final class BackupReview {
 
     BackupReview(JSONObject current,JSONObject document)throws JSONException{
         before=current;backup=document;
+        List<GpxRoute> routes=SettingsBackupRules.routes(document);
+        if(!routes.isEmpty())changes.put(SettingsBackupRules.ROUTES,routes.size());
         oldSpeed=current.getDouble(SPEED);newSpeed=document.getDouble(SPEED);
         compare(SETTINGS,current.getJSONObject(SETTINGS),document.getJSONObject(SETTINGS),SettingsBackupRules.SETTINGS);
         if(oldSpeed!=newSpeed)changes.put(SPEED,1);
@@ -129,6 +131,8 @@ final class BackupReview {
         }
         JSONObject result=new JSONObject().put("format","PGRazor settings").put("version",1)
             .put(SPEED,speed).put(SETTINGS,settings).put("preferences",groups);
+        if(sections.contains(SettingsBackupRules.ROUTES)&&backup.has(SettingsBackupRules.ROUTES))
+            result.put(SettingsBackupRules.ROUTES,backup.getJSONArray(SettingsBackupRules.ROUTES));
         SettingsBackupRules.validate(result);
         return result;
     }

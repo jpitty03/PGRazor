@@ -132,8 +132,8 @@ static const PgrRuntimeTransportApi *wire;
 static std::vector<uint8_t> wire_out(1100000);
 static void put32(std::vector<uint8_t>& b,size_t at,uint32_t v){memcpy(b.data()+at,&v,4);}
 static void exchange(const std::vector<uint8_t>& b={}){uint32_t n=0;assert(wire->exchange(b.empty()?nullptr:b.data(),b.size(),wire_out.data(),wire_out.size(),&n)==0);assert(n>=32);}
-static void snapshot_wire(bool active,bool berries,bool map,const char *priority="701,705",const char *keep=""){
- static uint64_t seq;std::vector<uint8_t>b(PGR_TRANSPORT_SNAPSHOT_FIXED+PGR_TRANSPORT_STRINGS*4+strlen(priority)+strlen(keep));put32(b,0,PGR_TRANSPORT_SNAPSHOT_MAGIC);put32(b,PGR_TRANSPORT_OFF_VERSION,PGR_TRANSPORT_FRAME_VERSION);put32(b,8,b.size());++seq;memcpy(b.data()+16,&seq,8);b[35]=active;b[39]=berries;b[53]=map;b[37]=1;put32(b,PGR_TRANSPORT_OFF_INTS+8*4,63);size_t at=PGR_TRANSPORT_OFF_STRINGS;
+static void snapshot_wire(bool active,bool berries,bool map,const char *priority="701,705",const char *keep="",bool premium=false){
+ static uint64_t seq;std::vector<uint8_t>b(PGR_TRANSPORT_SNAPSHOT_FIXED+PGR_TRANSPORT_STRINGS*4+strlen(priority)+strlen(keep));put32(b,0,PGR_TRANSPORT_SNAPSHOT_MAGIC);put32(b,PGR_TRANSPORT_OFF_VERSION,PGR_TRANSPORT_FRAME_VERSION);put32(b,8,b.size());++seq;memcpy(b.data()+16,&seq,8);b[35]=active;b[39]=berries;b[32+41]=premium;b[53]=map;b[37]=1;put32(b,PGR_TRANSPORT_OFF_INTS+8*4,63);size_t at=PGR_TRANSPORT_OFF_STRINGS;
  for(unsigned i=0;i<PGR_TRANSPORT_STRINGS;++i){const char *v=i==2?priority:i==4?keep:"";uint32_t n=strlen(v);put32(b,at,n);at+=4;memcpy(b.data()+at,v,n);at+=n;}exchange(b);
 }
 static void install_wire(){wire=static_cast<const PgrRuntimeTransportApi*>(core->query_feature(52,1));assert(wire);PgrRuntimeTransportConfig c{1,sizeof(c),1000,256,1048576,1048576,0,0};assert(wire->install(&c)==0);}
@@ -231,6 +231,11 @@ int main(int argc,char **argv){
  original_throws=true;try{call_result(&g_cb_pool,&result_obj,info);assert(false);}catch(const std::runtime_error&){}original_throws=false;
  assert(result_calls==1);
  install_wire();snapshot_wire(true,true,false,"705,701");assert(host->tick(tid)==0);assert(g_opts.berry_priority_count==2&&g_opts.berry_priority_ids[0]==705);
+ snapshot_wire(true,true,false,"","",true);assert(host->tick(tid)==0);
+ assert(g_opts.berry_priority_count==1&&g_opts.berry_priority_ids[0]==PGR_BERRY_RAID_ONLY);
+ snapshot_wire(true,false,false,"","",true);assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
+ snapshot_wire(true,true,false,"");assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
+ snapshot_wire(true,true,false,"invalid","",true);assert(host->tick(tid)==0);assert(!g_opts.berry_priority_count);
  snapshot_wire(true,true,false,"705,701","025");assert(host->tick(tid)==0);assert(!g_opts.auto_transfer_allowed);
  snapshot_wire(false,false,false);assert(host->tick(tid)==0);assert(!g_opts.berries_allowed);exchange();
  call_exit(&scope,info);assert(exit_calls==1);

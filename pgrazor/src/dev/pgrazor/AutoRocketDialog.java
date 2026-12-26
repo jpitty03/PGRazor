@@ -35,7 +35,9 @@ public final class AutoRocketDialog {
         description.setText("Goes to the nearest Team GO Rocket stop the game has loaded, battles, catches the shadow Pokémon "
             + "with its Premier Balls, then moves on to the next. Battles use the Rocket auto attack and shield, Smart battling "
             + "and Smart healing if they are on. Stops at the battle limit or after two losses in a row; Stop ends the session "
-            + "after the current battle.");
+            + "after the current battle. With Pokémon to catch chosen, a grunt whose first Pokémon (the one you catch) is "
+            + "not one of them is left as soon as the battle opens, without counting, and its stop is skipped. "
+            + "The reward is checked again before a ball is thrown; one that is not on the list, or cannot be read, is not caught.");
         body.addView(description);
 
         TextView status = new TextView(ui); body.addView(status);
@@ -46,6 +48,8 @@ public final class AutoRocketDialog {
         final TextView travel = button(body, "");
         final TextView distance = button(body, "");
         final TextView catches = button(body, "");
+        final TextView species = button(body, "");
+        final org.json.JSONObject[] names = {null};
         TextView note = new TextView(ui);
         note.setText("Leaders need an equipped Rocket Radar. Giovanni is never battled automatically.");
         body.addView(note);
@@ -54,7 +58,7 @@ public final class AutoRocketDialog {
         final Button start = new Button(ui); start.setAllCaps(false); start.setText("Start"); body.addView(start);
         final Button stop = new Button(ui); stop.setAllCaps(false); stop.setText("Stop"); body.addView(stop);
 
-        final View[] config = {targets, grunts, maxBattles, travel, distance, catches};
+        final View[] config = {targets, grunts, maxBattles, travel, distance, catches, species};
         final Runnable update = () -> {
             boolean running = AutoRocket.running() || multi.running();
             status.setText(multi.status(AutoRocket.status()));
@@ -65,6 +69,7 @@ public final class AutoRocketDialog {
             travel.setText("Travel to stops: " + (draft.walk ? "Walk" : "Teleport"));
             distance.setText("Stay within: " + AutoRocketPreferences.distanceSummary(draft.maxDistanceKm));
             catches.setText("Caught Pokémon: " + (draft.useTransferRules ? "Use my transfer rules" : "Keep all"));
+            species.setText("Catch only: " + AutoMaxDialog.bossSummary(draft.species, names[0]));
             for (View v : config) SettingsUi.enabled(v, !running);
             start.setEnabled(!running);
             stop.setEnabled(running);
@@ -96,6 +101,12 @@ public final class AutoRocketDialog {
                 + "With Keep shadow Pokémon on in those rules, shadows are always kept"
         }, i -> { draft.useTransferRules = i == 1; apply(activity, draft, update); }));
 
+        species.setOnClickListener(v -> PokemonSpeciesDialog.show(activity, "Pokémon to catch", "Pokémon",
+            AutoRocketPreferences.MAX_SPECIES, () -> draft.species, value -> {
+                draft.species = AutoRocketPreferences.normalizeSpecies(value);
+                apply(activity, draft, update);
+            }, null, "Any (no selection)", null));
+
         start.setOnClickListener(v -> {
             try { java.util.Properties settings = new java.util.Properties(); draft.write(settings); multi.start(settings, () -> AutoRocket.start(draft)); }
             catch (IllegalArgumentException | IllegalStateException refused) { toast(activity, refused.getMessage()); }
@@ -105,7 +116,7 @@ public final class AutoRocketDialog {
 
         update.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
-        AlertDialog dialog = new AlertDialog.Builder(ui).setTitle("Auto Rocket").setView(scroll)
+        AlertDialog dialog = Theme.builder(ui).setTitle("Auto Rocket").setView(scroll)
             .setPositiveButton("Done", null).create();
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable refresh = new Runnable() {
@@ -118,6 +129,14 @@ public final class AutoRocketDialog {
             handler.post(refresh);
         });
         dialog.show();
+        new Thread(() -> {
+            org.json.JSONObject loaded = PokemonSpeciesDialog.readNames(activity);
+            activity.runOnUiThread(() -> {
+                if (!dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
+                names[0] = loaded;
+                update.run();
+            });
+        }, "pgrazor-rocket-names").start();
     }
 
     /** Saves the draft through the controller, reverting it and reporting any rejection. */
@@ -135,7 +154,7 @@ public final class AutoRocketDialog {
 
     private static void choose(Activity a, String title, String[] labels, Chosen chosen) {
         Context ui = Theme.wrap(a);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
+        AlertDialog d = Theme.builder(ui).setTitle(title).setNegativeButton("Cancel", null).create();
         ChoiceList.attach(d, labels, chosen::pick);
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);
@@ -178,7 +197,7 @@ public final class AutoRocketDialog {
         }
         refresh.run();
         ScrollView scroll = new ScrollView(ui); scroll.addView(list);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle("Grunts (none = all)").setView(scroll)
+        AlertDialog d = Theme.builder(ui).setTitle("Grunts (none = all)").setView(scroll)
             .setPositiveButton("Save", null).setNeutralButton("Clear", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.chrome(d);
@@ -234,7 +253,7 @@ public final class AutoRocketDialog {
         Context ui = Theme.wrap(a);
         EditText edit = new EditText(ui); edit.setSingleLine(true); edit.setText(String.valueOf(current));
         edit.setInputType(InputType.TYPE_CLASS_NUMBER);
-        AlertDialog d = new AlertDialog.Builder(ui).setTitle(title).setView(edit)
+        AlertDialog d = Theme.builder(ui).setTitle(title).setView(edit)
             .setPositiveButton("Save", null).setNegativeButton("Cancel", null).create();
         DialogLifecycle.bind(a, d, null);
         d.setOnShowListener(x -> { Theme.style(edit); Theme.chrome(d);

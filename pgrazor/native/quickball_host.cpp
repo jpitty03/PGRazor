@@ -417,7 +417,13 @@ void drain_map(const PgrQuickballHostOptions &p,uint64_t deadline){
  for(unsigned i=0;i<16;++i){PgrMapTapEvent e{};int rc=map()->drain(&e);if(rc==PGR_MAP_TAP_EMPTY)break;if(rc){optional_failure(PGR_QBH_MAP,"map-tap-unavailable",rc);return;}
   uint64_t t=0;if(stopping.load()||!p.map_allowed||!now(&t)||t>=deadline||e.mode!=int32_t(p.map_mode)||e.epoch!=p.map_epoch)continue;
   event("map-tap","\"mode\":"+std::to_string(e.mode)+",\"epoch\":"+std::to_string(e.epoch)+",\"latitude\":"+std::to_string(e.latitude)+",\"longitude\":"+std::to_string(e.longitude),e.boottime_ms);
-  int64_t args[]={double_bits(e.latitude),double_bits(e.longitude),e.mode,int64_t(e.epoch),double_bits(double(e.boottime_ms))};emit_action(10,args,5,nullptr,0);
+  if(e.mode==3){
+   int64_t args[]={double_bits(e.latitude),double_bits(e.longitude),int64_t(e.epoch),int64_t(e.boottime_ms),int32_t(e.screen_xy)};
+   emit_action(60,args,5,nullptr,0);
+  }else{
+   int64_t args[]={double_bits(e.latitude),double_bits(e.longitude),e.mode,int64_t(e.epoch),double_bits(double(e.boottime_ms))};
+   emit_action(10,args,5,nullptr,0);
+  }
  }
 }
 void drain_counters(){

@@ -24,6 +24,27 @@ public class Context {
 }'''
 
 
+PROFILES_STUB = '''package dev.pgrazor;
+final class AccountProfiles {
+ static java.io.File file(android.content.Context context,String name) {
+  return new java.io.File(context.getFilesDir(),name);
+ }
+ static java.io.File ownFile(android.content.Context context,String name) {
+  String own=System.getProperty("gpx.own");return own==null?file(context,name):new java.io.File(own,name);
+ }
+}'''
+
+
+def gpx_store_sources(work):
+    """The real route, codec and store plus the two shells the store compiles against."""
+    stub = work / 'android/content/Context.java'
+    stub.parent.mkdir(parents=True, exist_ok=True)
+    stub.write_text(CONTEXT_STUB, encoding='utf-8')
+    profiles = work / 'AccountProfiles.java'
+    profiles.write_text(PROFILES_STUB, encoding='utf-8')
+    return [stub, profiles, *(ROOT / 'src/dev/pgrazor' / name for name in ('GpxRoute.java', 'GpxCodec.java', 'GpxStore.java'))]
+
+
 class GpxJavaTests(unittest.TestCase):
     def test_codec_and_route(self):
         compiler, runtime = java_tools()
@@ -48,21 +69,10 @@ class GpxJavaTests(unittest.TestCase):
         compiler, runtime = java_tools()
         with tempfile.TemporaryDirectory(prefix='pgrazor-gpx-store-') as directory:
             work = Path(directory)
-            stub = work / 'android/content/Context.java'
-            stub.parent.mkdir(parents=True, exist_ok=True)
-            stub.write_text(CONTEXT_STUB, encoding='utf-8')
-            profiles = work / 'AccountProfiles.java'
-            profiles.write_text('''package dev.pgrazor;
-final class AccountProfiles {
- static java.io.File file(android.content.Context context,String name) {
-  return new java.io.File(context.getFilesDir(),name);
- }
-}''', encoding='utf-8')
             data = work / 'data'
             data.mkdir()
             classes = work / 'classes'
-            sources = [stub, profiles, ROOT / 'src/dev/pgrazor/GpxRoute.java', ROOT / 'src/dev/pgrazor/GpxCodec.java',
-                       ROOT / 'src/dev/pgrazor/GpxStore.java', ROOT / 'test/GpxStoreTest.java']
+            sources = [*gpx_store_sources(work), ROOT / 'test/GpxStoreTest.java']
             compiled = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(classes), *map(str, sources)],
                                       capture_output=True, text=True, timeout=30)
             self.assertEqual(compiled.returncode, 0, compiled.stdout + compiled.stderr)
