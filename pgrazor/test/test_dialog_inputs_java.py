@@ -1,4 +1,4 @@
-"""Focused coordinate parsing and password-manager dialog lifecycle regressions."""
+"""Focused input, dialog navigation and password-manager lifecycle regressions."""
 from pathlib import Path
 import subprocess
 import tempfile
@@ -38,21 +38,169 @@ class DialogInputTests(unittest.TestCase):
                 public ClipDescription getPrimaryClipDescription(){return description;}
                 public ClipData getPrimaryClip(){reads++;if(denied)throw new SecurityException();return clip;}
                 public void setPrimaryClip(ClipData value){clip=value;}}''',
+            'android/widget/EditText.java': '''package android.widget; public class EditText {
+                private String text="";private int start,end;private boolean focused;
+                public void setText(String v){text=v;}public String getText(){return text;}public int length(){return text.length();}
+                public void setSelection(int s,int e){start=s;end=e;} public int getSelectionStart(){return start;}
+                public int getSelectionEnd(){return end;} public void requestFocus(){focused=true;}public boolean hasFocus(){return focused;}
+            }''',
             'android/widget/Toast.java': '''package android.widget; public class Toast {
                 public static final int LENGTH_SHORT=0;
                 public static Toast makeText(android.content.Context c,String s,int duration){return new Toast();}public void show(){}}''',
             'android/app/Activity.java': '''package android.app; public class Activity extends android.content.Context {
+                public boolean isFinishing(){return false;}public boolean isDestroyed(){return false;}
                 public final Application app=new Application();public Application getApplication(){return app;}}''',
             'android/app/Dialog.java': '''package android.app; public class Dialog {
                 public boolean showing=true;public interface Listener{void dismiss(Dialog d);}private Listener listener;
                 public boolean isShowing(){return showing;}public void setOnDismissListener(Listener l){listener=l;}
                 public void dismiss(){if(showing){showing=false;listener.dismiss(this);}}}''',
             'dev/pgrazor/Theme.java': 'package dev.pgrazor; public final class Theme { static void prepare(android.app.Dialog d){} }',
+            'android/app/AlertDialog.java': 'package android.app; public class AlertDialog extends Dialog {}',
+            'android/widget/ScrollView.java': '''package android.widget; public class ScrollView {
+                int y; public int getScrollY(){return y;}public void scrollTo(int x,int y){this.y=y;}
+                public void post(Runnable task){task.run();}
+            }''',
+            'dev/pgrazor/NavigationStubs.java': '''package dev.pgrazor;
+                import android.app.*;
+                import android.widget.*;
+                class Pad {
+                    final Activity activity;
+                    final DialogNavigation navigation=new DialogNavigation();
+                    Pad(Activity owner){activity=owner;}
+                    void openCoordinates(boolean restoring){throw new AssertionError();}
+                    void openHotspots(){throw new AssertionError();}
+                }
+                class AccountProfiles {
+                    static String profile="first";
+                    static String currentId(){return profile;}
+                }
+                class Control {
+                    static boolean hidden;
+                    static boolean overlaysHidden(){return hidden;}
+                    static Pad pad;
+                    static Pad panelFor(Activity owner){return pad.activity==owner?pad:null;}
+                    static void event(String key,String value){}
+                }
+                class PokemonSpeciesDialog {
+                    static class Session {
+                        SpeciesPickerDraft snapshot(){return null;}
+                        void restore(SpeciesPickerDraft draft){}
+                        void close(){}
+                    }
+                }
+                class ResearchSettings {
+                    static ScrollView scroll;
+                    static EditText field;
+                    static AlertDialog dialog;
+                    static void show(Activity owner){
+                        scroll=new ScrollView();field=new EditText();dialog=new AlertDialog();
+                        DialogNavigation.bind(owner,dialog,DialogNavigation.Page.RESEARCH,scroll,field,null,null);
+                    }
+                }
+                class UnexpectedScreen {static void show(Activity owner){throw new AssertionError();}}
+                class AutomationPanel extends UnexpectedScreen {}
+                class FeedChooser extends UnexpectedScreen {}
+                class ShinyScanner extends UnexpectedScreen {}
+                class BuddyEmotionSettings extends UnexpectedScreen {}
+                class GymAutomationSettings extends UnexpectedScreen {}
+            ''',
             'dev/pgrazor/DialogInputsTest.java': '''package dev.pgrazor;
                 import android.app.*;
                 public class DialogInputsTest {
                     static void check(boolean ok){if(!ok)throw new AssertionError();}
+                    static void speciesDraft(){
+                        java.util.Set<Integer> saved=new java.util.TreeSet<>();
+                        for(int id=61;id<=82;id++)saved.add(id);
+                        java.util.Set<Integer> edits=new java.util.TreeSet<>(saved);
+                        for(int id=2;id<=6;id++)edits.add(id);
+                        android.widget.EditText old=new android.widget.EditText();
+                        old.setText("legend");old.requestFocus();old.setSelection(1,4);
+                        SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,
+                            edits,new SearchDraft(old),3,17,-9,52);
+                        edits.clear();old.setText("");
+                        java.util.Set<Integer> restored=new java.util.TreeSet<>(saved);
+                        draft.restoreSelection(restored);
+                        check(saved.size()==22 && restored.size()==27 && restored.contains(6));
+                        check(draft.setting==SpeciesPickerDraft.Setting.CATCH_ONLY && draft.category==3);
+                        check(draft.first==17 && draft.offset==-9 && draft.categoryScroll==52);
+                        android.widget.EditText field=new android.widget.EditText();draft.search.restore(field);
+                        check(field.getText().equals("legend") && field.getSelectionStart()==1 && field.getSelectionEnd()==4 && field.hasFocus());
+                        new SpeciesPickerDraft(SpeciesPickerDraft.Setting.KEEP,edits,new SearchDraft(field),0,0,0,-1)
+                            .restoreSelection(restored);
+                        check(restored.isEmpty() && saved.size()==22);
+                    }
+                    static void navigation(){
+                        Activity owner=new Activity();
+                        Pad old=Control.pad=new Pad(owner);
+                        ResearchSettings.show(owner);
+                        ResearchSettings.scroll.scrollTo(0,231);
+                        ResearchSettings.field.setText("berries");
+                        DialogNavigation.State state=old.navigation.save();
+                        ResearchSettings.field.setText("");
+                        owner.app.callback.onActivityPaused(owner);
+                        check(!ResearchSettings.dialog.isShowing() && old.navigation.save()==null);
+                        Pad fresh=Control.pad=new Pad(owner);
+                        fresh.navigation.restore(fresh,state);
+                        check(ResearchSettings.field.getText().equals("berries"));
+                        check(ResearchSettings.scroll.getScrollY()==231);
+                        DialogNavigation.ListWindow list=new DialogNavigation.ListWindow();
+                        list.track(ResearchSettings.dialog, ResearchSettings.scroll);
+                        int heldY=list.position();
+                        check(heldY==231);
+                        list.close();
+                        check(list.position()==-1 && fresh.navigation.save()==null);
+                        // Saved routes can reopen with new rows or just an empty message.
+                        android.widget.ScrollView rows=new android.widget.ScrollView();
+                        list.track(new android.app.AlertDialog(),rows);
+                        check(list.position()==0);
+                        list.restore(heldY);
+                        check(rows.getScrollY()==231);
+                        list.track(new android.app.AlertDialog(),null);
+                        list.restore(heldY);
+                        check(list.position()==0);
+                        ResearchSettings.show(new Activity());
+                        check(fresh.navigation.save()==null);
+                    }
+                    static void retainedWindows(){
+                        Activity owner=new Activity();
+                        Dialog list=new Dialog();
+                        boolean[] polling={true};
+                        int[] resumes={0};
+                        DialogLifecycle.bindRetained(owner,list,()->polling[0]=false,
+                            ()->{polling[0]=true;resumes[0]++;});
+                        Application.ActivityLifecycleCallbacks cb=owner.app.callback;
+                        cb.onActivityPaused(new Activity());
+                        check(list.isShowing() && polling[0]);
+                        for(int i=1;i<=3;i++){
+                            cb.onActivityPaused(owner);
+                            check(list.isShowing() && !polling[0]);
+                            cb.onActivityResumed(owner);
+                            check(list.isShowing() && polling[0] && resumes[0]==i);
+                        }
+                        cb.onActivityPaused(owner);
+                        AccountProfiles.profile="second";
+                        cb.onActivityResumed(owner);
+                        check(!list.isShowing() && !polling[0] && resumes[0]==3 && owner.app.callback==null);
+                        Dialog routes=new Dialog();
+                        DialogLifecycle.bindRetained(owner,routes,()->{},()->resumes[0]++);
+                        cb=owner.app.callback;
+                        cb.onActivityPaused(owner);
+                        Control.hidden=true;
+                        cb.onActivityResumed(owner);
+                        check(!routes.isShowing() && resumes[0]==3 && owner.app.callback==null);
+                        Control.hidden=false;
+                        Dialog editor=new Dialog();
+                        DialogLifecycle.bindRetained(owner,editor,()->{},()->resumes[0]++);
+                        cb=owner.app.callback;
+                        cb.onActivityPaused(owner);
+                        cb.onActivityDestroyed(owner);
+                        cb.onActivityResumed(owner);
+                        check(!editor.isShowing() && resumes[0]==3 && owner.app.callback==null);
+                    }
                     public static void main(String[] args){
+                        retainedWindows();
+                        navigation();
+                        speciesDraft();
                         for(String text:new String[]{"42.647372, 23.337947","42.647372,23.337947"," 42.647372 , 23.337947 ","42.647372 23.337947","  42.647372   23.337947 "}){
                             double[] p=CoordinateInput.parse(text);check(p[0]==42.647372&&p[1]==23.337947);
                         }
@@ -103,6 +251,8 @@ class DialogInputTests(unittest.TestCase):
                 p.parent.mkdir(parents=True, exist_ok=True)
                 p.write_text(source, encoding='utf-8')
                 paths.append(p)
+            paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
+            paths += [ROOT / 'src/dev/pgrazor/DialogNavigation.java']
             paths += [ROOT / 'src/dev/pgrazor/CoordinateInput.java', ROOT / 'src/dev/pgrazor/CoordinateClipboard.java', ROOT / 'src/dev/pgrazor/DialogLifecycle.java']
             result = subprocess.run([str(javac), '-d', str(work), *map(str, paths)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)

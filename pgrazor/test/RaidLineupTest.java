@@ -14,11 +14,23 @@ public final class RaidLineupTest {
     }
 
     public static void main(String[] args) throws Exception {
+        java.io.File cache = java.io.File.createTempFile("raid-lineup", ".json");
+        try {
+            RaidLineup.writeCache(cache, new byte[]{1});
+            RaidLineup.writeCache(cache, new byte[]{2});
+            try {
+                RaidLineup.writeCache(cache, new byte[4 * 1024 * 1024 + 1]);
+                throw new AssertionError("oversized cache accepted");
+            } catch (java.io.IOException expected) {}
+            eq((byte) 2, java.nio.file.Files.readAllBytes(cache.toPath())[0]);
+        } finally { cache.delete(); }
         TimeZone utc = TimeZone.getTimeZone("UTC");
         long now = 1796263200000L; // 2026-12-03T00:00:00Z
         Map<String, Integer> names = new HashMap<>();
         names.put("skarmory", 227); names.put("mewtwo", 150);
-        String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"image\":\"https://x/pm895.icon.png\"},"
+        String raids = "[{\"name\":\"Regidrago\",\"tier\":\"5-Star Raids\",\"canBeShiny\":true,"
+            + "\"combatPower\":{\"normal\":{\"min\":1614,\"max\":1699},\"boosted\":{\"min\":2017,\"max\":2124}},"
+            + "\"image\":\"https://x/pm895.icon.png\"},"
             + "{\"name\":\"Alolan Diglett\",\"tier\":\"1-Star Raids\",\"image\":\"https://x/pm50.fALOLA.icon.png\"},"
             + "{\"name\":\"Mega Slowbro\",\"tier\":\"Mega Raids\",\"image\":\"https://x/pm80.fMEGA.icon.png\"},"
             + "{\"name\":\"Shadow Dialga\",\"tier\":\"5-Star Raids\",\"image\":\"https://x/pm483.icon.png\"},"
@@ -41,6 +53,7 @@ public final class RaidLineupTest {
 
         List<RaidLineup.Boss> five = result.forTiers(AutoRaidPreferences.TIER_FIVE_STAR);
         eq(3, five.size());
+        eq("shiny, CP 1614–1699 (2017–2124 boosted)", RaidLineup.detail(five.get(0)));
         eq(895, five.get(0).dex); eq(0L, five.get(0).from);                     // now first
         eq(380, five.get(1).dex); eq(381, five.get(2).dex);                     // Dec 4, within 3 days
         eq(1796364000000L, five.get(1).from);                                     // 2026-12-04T06:00Z

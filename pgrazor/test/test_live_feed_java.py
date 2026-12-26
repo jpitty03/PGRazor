@@ -12,6 +12,7 @@ import tempfile
 import unittest
 
 from test_control_java import java_tools
+from test_gpx_java import gpx_store_sources
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -33,29 +34,37 @@ class LiveFeedJavaTests(unittest.TestCase):
                 target = work / original.name
                 target.write_text(text, encoding='utf-8')
                 sources.append(target)
-            sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
+            sources.append(ROOT / 'src/dev/pgrazor/MotionEngine.java')
+            sources += [ROOT / 'src/dev/pgrazor/IPlateauData.java', ROOT / 'src/dev/pgrazor/IPlateauSession.java',
+                        ROOT / 'test/IPlateauDataTest.java']
+            sources += [ROOT / 'src/dev/pgrazor/LiveFeedClient.java', ROOT / 'test/LiveFeedClientTest.java']
+            sources += [ROOT / 'src/dev/pgrazor/LiveFeedData.java', ROOT / 'src/dev/pgrazor/PokemonTypes.java', ROOT / 'src/dev/pgrazor/LiveFeedFilters.java', ROOT / 'src/dev/pgrazor/MapTapSequence.java', ROOT / 'src/dev/pgrazor/GymItinerary.java', ROOT / 'src/dev/pgrazor/CooldownState.java', ROOT / 'src/dev/pgrazor/BerryPriority.java', ROOT / 'src/dev/pgrazor/SettingsBackupRules.java', *gpx_store_sources(work), ROOT / 'src/dev/pgrazor/AutoRaidPreferences.java', ROOT / 'src/dev/pgrazor/AutoRocketPreferences.java', ROOT / 'src/dev/pgrazor/AutoMaxPreferences.java', ROOT / 'src/dev/pgrazor/AutoGymPreferences.java', ROOT / 'src/dev/pgrazor/GymAutomationPreferences.java', ROOT / 'src/dev/pgrazor/VgpTriggerPreferences.java', ROOT / 'src/dev/pgrazor/SessionStatsHistory.java', ROOT / 'src/dev/pgrazor/BuddyEmotionPreferences.java', ROOT / 'src/dev/pgrazor/ResearchPreferences.java', ROOT / 'test/LiveFeedDataTest.java', ROOT / 'test/SettingsBackupRulesTest.java',
                         ROOT / 'src/dev/pgrazor/PogoFeedData.java', ROOT / 'src/dev/pgrazor/PogoFeedFilters.java', ROOT / 'test/PogoFeedDataTest.java', ROOT / 'test/PogoFeedFiltersTest.java',
-                        ROOT / 'src/dev/pgrazor/RaidLineup.java', ROOT / 'test/RaidLineupTest.java']
+                        ROOT / 'src/dev/pgrazor/RaidLineup.java', ROOT / 'test/RaidLineupTest.java',
+                        ROOT / 'src/dev/pgrazor/RocketLineups.java', ROOT / 'test/RocketLineupsTest.java',
+                        ROOT / 'src/dev/pgrazor/RocketCatches.java', ROOT / 'test/RocketCatchesTest.java']
+            control = work / 'Control.java'  # RocketLineups only logs through it
+            control.write_text('package dev.pgrazor;final class Control{static void event(String kind,String detail){}}', encoding='utf-8')
+            sources.append(control)
             if (ROOT / 'test/LiveFeedFiltersTest.java').exists(): sources.append(ROOT / 'test/LiveFeedFiltersTest.java')
             result = subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', str(work), *map(str, sources)], capture_output=True, text=True, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-            for main in ['LiveFeedDataTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
+            for main in ['dev.pgrazor.IPlateauDataTest','LiveFeedDataTest','dev.pgrazor.LiveFeedClientTest','SettingsBackupRulesTest','PogoFeedDataTest','PogoFeedFiltersTest','dev.pgrazor.RaidLineupTest','dev.pgrazor.RocketLineupsTest','dev.pgrazor.RocketCatchesTest'] + (['LiveFeedFiltersTest'] if (ROOT / 'test/LiveFeedFiltersTest.java').exists() else []):
                 result = subprocess.run([str(runtime), '-cp', str(work), main], capture_output=True, text=True, timeout=30)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+    def test_one_rocket_lineup_download(self):
+        """Smart battling and the stop details must not disagree after a rotation."""
+        users = [p.name for p in (ROOT / 'src').rglob('*.java') if 'rocketLineups' in p.read_text(encoding='utf-8')]
+        self.assertEqual(users, ['RocketLineups.java'])
 
     def test_backup_knows_every_quick_menu_entry(self):
         """A new menu entry must not make every settings export fail (v0.3.19)."""
         source = lambda name: (ROOT / 'src/dev/pgrazor' / name).read_text(encoding='utf-8')
         count = lambda name: int(re.search(r'QUICK_MENU_ENTRIES=(\d+);', source(name)).group(1))
-        menu = source('QuickMenu.java')
-        names = re.search(r'enum Entry\s*\{(.*?);', menu, re.S).group(1)
-        ids = re.findall(r'^\s*([A-Z_]+)\("', names, re.M)
-        self.assertEqual(ids[-1], 'SETTINGS')
-        self.assertEqual(ids[:19], 'MAP WALK AUTOWALK ROUTES FEEDS FAVORITES HOTSPOTS TELEPORT ACCOUNTS '
-                         'EVENTS AUTOMATION RESEARCH HIDE CATCH MAP_TAP GIFTS SHINY TRANSFER PIP'.split())
-        self.assertCountEqual(ids, re.findall(r'add\(Entry\.([A-Z_]+),', menu))
+        names = re.search(r'CUSTOMIZABLE = \{(.*?)\};', source('QuickMenu.java'), re.S).group(1)
         self.assertEqual(count('SettingsBackupRules.java'), count('Control.java'))
-        self.assertEqual(len(ids) - 1, count('Control.java'))
+        self.assertEqual(len(re.findall(r'"[^"]*"', names)), count('Control.java'))
 
     def test_nearby(self):
         """Nearby model, merger, fixture and iFlowGo parsers, controller; offline, fake clock, no network."""

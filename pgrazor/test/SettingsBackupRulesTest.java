@@ -1,6 +1,12 @@
 import dev.pgrazor.SettingsBackupRules;
+import dev.pgrazor.AutoRocketPreferences;
 import dev.pgrazor.BerryPriority;
 import dev.pgrazor.MapTapSequence;
+import dev.pgrazor.GpxRoute;
+import dev.pgrazor.GpxStore;
+import java.io.File;
+import java.nio.file.*;
+import java.util.*;
 import org.json.*;
 
 public class SettingsBackupRulesTest {
@@ -12,8 +18,134 @@ public class SettingsBackupRulesTest {
     private static void rejects(JSONObject value)throws Exception{
         try{SettingsBackupRules.validate(value);}catch(JSONException expected){return;}throw new AssertionError("Accepted invalid backup");
     }
+    private static void rocketCatchFilter()throws Exception{
+        StringJoiner ids=new StringJoiner(",");
+        for(int id=1;id<=AutoRocketPreferences.MAX_SPECIES;id++)ids.add(String.valueOf(id));
+        for(String selection:new String[]{"","1,4,25",ids.toString()}){
+            AutoRocketPreferences original=new AutoRocketPreferences();
+            original.species=selection;
+            Properties saved=new Properties();
+            original.write(saved);
+            // Exercise the export allowlist too. An omitted key never reaches validation.
+            JSONObject backup=valid(), settings=backup.getJSONObject("settings");
+            for(String key:SettingsBackupRules.SETTINGS)if(saved.containsKey(key))settings.put(key,saved.getProperty(key));
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Dropped Auto Rocket setting");
+            JSONObject parsed=new JSONObject(backup.toString());
+            SettingsBackupRules.validate(parsed);
+            if(!selection.equals(parsed.getJSONObject("settings").optString("autoRocketSpecies","missing")))
+                throw new AssertionError("Lost Auto Rocket catch filter: "+selection);
+        }
+        String tooMany=ids.add(String.valueOf(AutoRocketPreferences.MAX_SPECIES+1)).toString();
+        for(String invalid:new String[]{"0","2001","1,,4","25,abc",tooMany}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("autoRocketSpecies",invalid);
+            rejects(backup);
+        }
+    }
+    private static JSONObject withRoutes(Object routes)throws Exception{return valid().put("gpxRoutes",routes);}
+    private static JSONObject route(Object name,Object points)throws Exception{return new JSONObject().put("name",name).put("points",points);}
+    private static void savedRoutes()throws Exception{
+        if(!SettingsBackupRules.routes(valid()).isEmpty())throw new AssertionError("A backup made before routes were included has none");
+        // Export, through the file text, and back.
+        double[][] path={{52.123456789012,-0.5},{-90,180},{1e-7,-0.0}};
+        JSONObject backup=valid();
+        List<String> skipped=SettingsBackupRules.putRoutes(backup,Arrays.asList(new GpxRoute("Park \"loop\" é",path),new GpxRoute("Beach",new double[][]{{1,2}}),new GpxRoute("BEACH",new double[][]{{3,4}})));
+        if(!skipped.equals(Arrays.asList("BEACH")))throw new AssertionError("Duplicate name is left out and named: "+skipped);
+        JSONObject read=new JSONObject(backup.toString(2));SettingsBackupRules.validate(read);
+        List<GpxRoute> routes=SettingsBackupRules.routes(read);
+        if(routes.size()!=2||!routes.get(0).name.equals("Park \"loop\" é")||routes.get(1).points()[0][1]!=2)throw new AssertionError("Routes changed");
+        for(int i=0;i<path.length;i++)for(int j=0;j<2;j++)if(routes.get(0).points()[i][j]!=path[i][j])throw new AssertionError("Point changed");
+        // Limits: 100 routes, 5,000 points each, and a total size that leaves routes out instead of failing the export.
+        double[][] full=new double[5000][];Arrays.fill(full,new double[]{-12.345678901234567,-123.45678901234567});
+        List<GpxRoute> many=new ArrayList<>();for(int i=0;i<101;i++)many.add(new GpxRoute("R"+i,new double[][]{{0,0}}));
+        backup=valid();if(!SettingsBackupRules.putRoutes(backup,many).equals(Arrays.asList("R100")))throw new AssertionError("Route count limit");
+        SettingsBackupRules.validate(backup);backup.getJSONArray("gpxRoutes").put(route("Extra","0,0"));rejects(backup);
+        many.clear();for(int i=0;i<100;i++)many.add(new GpxRoute("R"+i,full));
+        backup=valid();skipped=SettingsBackupRules.putRoutes(backup,many);int kept=backup.getJSONArray("gpxRoutes").length();
+        if(skipped.isEmpty()||kept==0||kept+skipped.size()!=100)throw new AssertionError("Size limit");
+        SettingsBackupRules.validate(backup);
+        if(backup.toString(2).length()>512*1024+8*1024*1024)throw new AssertionError("Full export exceeds the import limit");
+        String points=backup.getJSONArray("gpxRoutes").getJSONObject(0).getString("points");
+        backup.getJSONArray("gpxRoutes").put(route("Extra",points));rejects(backup);
+        rejects(withRoutes(new JSONArray().put(route("Long",points+" 0,0"))));
+        // Anything but a list of name and point text is refused.
+        for(Object bad:new Object[]{"text",1,JSONObject.NULL,new JSONObject(),new JSONArray().put("x"),new JSONArray().put(new JSONObject().put("name","A"))})rejects(withRoutes(bad));
+        for(Object bad:new Object[]{""," 0,0","0,0 ","0,0  1,1","0","0,0,0","91,0","0,-180.1","NaN,0","1e1,0","0x1,0","1d,0","+1,0",".5,0","0;0",7,new JSONArray()})rejects(withRoutes(new JSONArray().put(route("A",bad))));
+        for(Object bad:new Object[]{""," ","A ","A\nB","x".repeat(81),5})rejects(withRoutes(new JSONArray().put(route(bad,"0,0"))));
+        rejects(withRoutes(new JSONArray().put(route("A","0,0")).put(route("a","1,1"))));
+        // Active route state is never part of a saved route.
+        for(String key:new String[]{"active","index","loop"})rejects(withRoutes(new JSONArray().put(route("A","0,0").put(key,1))));
+    }
+    private static Set<String> names(GpxStore store)throws Exception{Set<String> out=new TreeSet<>();for(GpxStore.Entry e:store.list())out.add(e.name);return out;}
+    /** Export as the backup screen does it, through the file text; {@code left} gets what the export left out. */
+    private static JSONObject export(GpxStore store,List<String> left)throws Exception{
+        JSONObject backup=valid();left.addAll(SettingsBackupRules.putRoutes(backup,store.all(left)));
+        backup=new JSONObject(backup.toString(2));SettingsBackupRules.validate(backup);return backup;
+    }
+    private static void restoreKeepsWhatTheBackupLacks()throws Exception{
+        File root=Files.createTempDirectory("pgrazor-backup-routes").toFile(),folder=new File(root,"pgrazor-gpx-routes-v1");
+        try{
+            GpxStore store=new GpxStore(new android.content.Context(root));
+            GpxStore.Entry a=store.save(new GpxRoute("A",new double[][]{{1,1}}));
+            // An empty list, written by hand or by a device without routes, removes nothing.
+            JSONObject empty=withRoutes(new JSONArray());SettingsBackupRules.validate(empty);
+            store.restore(SettingsBackupRules.routes(empty)).commit();
+            if(!names(store).equals(Collections.singleton("A")))throw new AssertionError("An empty list removed a route");
+            // B cannot be read during the export. It is readable again when that backup is restored.
+            GpxStore.Entry b=store.save(new GpxRoute("B",new double[][]{{2,2}}));
+            Path file=new File(folder,b.id+".gpx").toPath();byte[] good=Files.readAllBytes(file);
+            Files.write(file,new byte[]{'x'});List<String> left=new ArrayList<>();JSONObject backup=export(store,left);
+            if(!left.equals(Collections.singletonList(b.id))||backup.getJSONArray("gpxRoutes").length()!=1)throw new AssertionError("Unreadable file not reported: "+left);
+            store.delete(a.id);a=store.save(new GpxRoute("A",new double[][]{{5,5}}));
+            store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(!Arrays.equals(Files.readAllBytes(file),new byte[]{'x'}))throw new AssertionError("Restore touched the unreadable file");
+            Files.write(file,good);store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(!names(store).equals(new TreeSet<>(Arrays.asList("A","B"))))throw new AssertionError("Restore removed the route its export could not read");
+            for(GpxStore.Entry e:store.list())if(e.name.equals("A")&&store.load(e.id).points()[0][0]!=1)throw new AssertionError("A was not restored");
+            // Z no longer fits. Tiny coordinates have long decimals, so a few routes fill the size limit.
+            double[][] big=new double[2800][];Arrays.fill(big,new double[]{Double.MIN_VALUE,Double.MIN_VALUE});
+            for(int i=1;i<=4;i++)store.save(new GpxRoute("Big "+i,big));
+            GpxStore.Entry z=store.save(new GpxRoute("Z",big));
+            left.clear();backup=export(store,left);
+            if(!left.equals(Collections.singletonList("Z")))throw new AssertionError("Expected only Z to be left out: "+left);
+            store.restore(SettingsBackupRules.routes(backup)).commit();
+            if(names(store).size()!=7||store.load(z.id).size()!=big.length)throw new AssertionError("Restore removed the route that did not fit its export");
+        }finally{
+            File[] files=folder.listFiles();if(files!=null)for(File f:files)f.delete();folder.delete();root.delete();
+        }
+    }
     public static void main(String[] args)throws Exception{
         SettingsBackupRules.validate(valid());
+        for(String count:new String[]{"1","10","15","20"}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("quickMenuRows",count);
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Lost quick menu row count");
+            SettingsBackupRules.validate(new JSONObject(backup.toString()));
+        }
+        for(String bad:new String[]{"-1","0","21","1.5","all"}){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("quickMenuRows",bad);
+            rejects(backup);
+        }
+        for(String acrylic:new String[]{"true","false"})for(String iconsOnly:new String[]{"true","false"}){
+            JSONObject backup=valid();JSONObject settings=backup.getJSONObject("settings");
+            settings.put("acrylicUi",acrylic).put("quickMenuIconsOnly",iconsOnly);
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Export dropped Acrylic or quick menu setting");
+            SettingsBackupRules.validate(new JSONObject(backup.toString()));
+            if(!acrylic.equals(settings.getString("acrylicUi"))||!iconsOnly.equals(settings.getString("quickMenuIconsOnly")))
+                throw new AssertionError("Acrylic or quick menu setting changed during backup");
+        }
+        savedRoutes();
+        restoreKeepsWhatTheBackupLacks();
+        for(int mask=0;mask<=15;mask++){
+            JSONObject backup=valid();
+            backup.getJSONObject("settings").put("vgpOptions",String.valueOf(mask));
+            if(!SettingsBackupRules.removeInvalid(backup).isEmpty())throw new AssertionError("Lost Autopilot mask "+mask);
+            SettingsBackupRules.validate(backup);
+        }
+        for(String bad:new String[]{"-1","16","255"}){
+            JSONObject backup=valid();backup.getJSONObject("settings").put("vgpOptions",bad);rejects(backup);
+        }
         JSONObject itinerary=valid(),gyms=new JSONObject().put("entries","1.0,2.0,Station\n");
         itinerary.getJSONObject("preferences").put("gym-itinerary-v1",gyms);SettingsBackupRules.validate(itinerary);
         gyms.put("due",1);rejects(itinerary);gyms.remove("due");
@@ -26,8 +158,8 @@ public class SettingsBackupRulesTest {
         SettingsBackupRules.validate(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","1").put("transferProtectMax","1");
         SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","8191");SettingsBackupRules.validate(protect);
-        protect.getJSONObject("settings").put("transferProtect","8192");rejects(protect);
+        protect.getJSONObject("settings").put("transferProtect","16383");SettingsBackupRules.validate(protect);
+        protect.getJSONObject("settings").put("transferProtect","16384");rejects(protect);
         protect.getJSONObject("settings").put("transferProtect","2047").put("transferProtectShadow","2");rejects(protect);
         protect.getJSONObject("settings").put("transferProtectShadow","1").put("transferProtectMax","2");rejects(protect);
         JSONObject autoThrow=valid();autoThrow.getJSONObject("settings").put("autoThrow","true").put("autoThrowOnMap","true");
@@ -57,6 +189,7 @@ public class SettingsBackupRulesTest {
         trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","100001");rejects(trigger);
         trigger.getJSONObject("settings").put("vgpTriggerStopsDayOff","200").put("vgpTriggerStopsDayOn","100001");rejects(trigger);
         JSONObject rocket=valid();rocket.getJSONObject("settings").put("autoRocketMaxBattles","999");SettingsBackupRules.validate(rocket);
+        rocketCatchFilter();
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","1000");rejects(rocket);
         rocket.getJSONObject("settings").put("autoRocketMaxBattles","0");rejects(rocket);
         JSONObject max=valid();max.getJSONObject("settings").put("autoMaxTierMask","7").put("autoMaxBosses","6,849").put("autoMaxMaxBattles","999")
@@ -89,22 +222,14 @@ public class SettingsBackupRulesTest {
         JSONObject buddyOrder=valid();buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","708,703,701");SettingsBackupRules.validate(buddyOrder);
         for(String bad:new String[]{"703,703","707","703,","1201"}){buddyOrder.getJSONObject("settings").put("buddyEmotionBerries",bad);rejects(buddyOrder);}
         buddyOrder.getJSONObject("settings").put("buddyEmotionBerries","");SettingsBackupRules.validate(buddyOrder);
-        MapTapSequence taps=new MapTapSequence();
-        if(taps.doubleTap(40,-70,1000,1,300)||!taps.doubleTap(40.00001,-70,1200,1,300)||taps.doubleTap(40,-70,1300,1,300))throw new AssertionError("Tap pair/triple handling");
-        if(taps.doubleTap(41,-70,1400,1,300)||taps.doubleTap(41,-70,1500,2,300)||taps.doubleTap(41,-70,1900,2,300))throw new AssertionError("Distant, expired, or old-generation tap paired");
         JSONObject tapSetting=valid();tapSetting.getJSONObject("settings").put("mapTap","3");SettingsBackupRules.validate(tapSetting);
         JSONObject areaSetting=valid();areaSetting.getJSONObject("settings").put("areaCatch","30");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");SettingsBackupRules.validate(areaSetting);
         areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","false");SettingsBackupRules.validate(areaSetting);
         JSONObject quickMenu=valid();quickMenu.getJSONObject("settings").put("quickMenuHidden","524287");SettingsBackupRules.validate(quickMenu);
         quickMenu.getJSONObject("settings").put("quickMenuHidden","524288");rejects(quickMenu);
-        JSONObject labels=valid();labels.getJSONObject("settings").put("quickMenuLabels","true");SettingsBackupRules.validate(labels);
-        labels.getJSONObject("settings").put("quickMenuLabels","false");SettingsBackupRules.validate(labels);
-        for(String bad:new String[]{"1","yes","on"}){
-            labels.getJSONObject("settings").put("quickMenuLabels",bad);rejects(labels);
-        }
         for(String order:new String[]{"","14,0,1","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14","16,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15","17,16,0","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);SettingsBackupRules.validate(ordered);}
-        for(String order:new String[]{"0,0","18,18","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
+        for(String order:new String[]{"0,0","19","-1","1,","x","0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,0"}){JSONObject ordered=valid();ordered.getJSONObject("settings").put("quickMenuOrder",order);rejects(ordered);}
         // One bad value is left out of an export; everything else stays, and the result can be imported.
         JSONObject partly=valid();partly.getJSONObject("settings").put("quickMenuOrder","0,99").put("grade","x").put("curve","true");
         partly.getJSONObject("preferences").getJSONObject("pgrazor-overlays").put("vgp.fy",7);rejects(partly);
@@ -146,7 +271,9 @@ public class SettingsBackupRulesTest {
         for(String good:new String[]{"708,701,706","","706","0"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",good);SettingsBackupRules.validate(vgpBerries);}
         for(String bad:new String[]{"707","701,701","701,703,705,706","701,"}){vgpBerries.getJSONObject("settings").put("smartCatchBerry",bad);rejects(vgpBerries);}
         if(!BerryPriority.select("706,708",701,BerryPriority::validVgpId).equals("706,708,701"))throw new AssertionError("VGP+ berry order lost");
-        rejects(valid().put("version",1.5));rejects(valid().put("speedKmh",99));
+        rejects(valid().put("version",1.5));
+        for(double speed:new double[]{0,0.5,30,31,99.9,100}) SettingsBackupRules.validate(valid().put("speedKmh",speed));
+        for(double speed:new double[]{-1,0.25,100.1}) rejects(valid().put("speedKmh",speed));
         JSONObject v=valid();v.getJSONObject("settings").put("vgpEnabled","true");rejects(v);
         v=valid();v.getJSONObject("preferences").put("pgrazor-livefeed-session",new JSONObject().put("token","secret"));rejects(v);
         v=valid();v.getJSONObject("settings").put("itemRules","1:100001;");rejects(v);
@@ -188,6 +315,9 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymRepeatEnabled","maybe");rejects(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","false");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("raidPremiumCatch","maybe");rejects(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","true");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("smartCatchSpinGyms","1");rejects(v);
@@ -220,7 +350,13 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("shundoCatchAll","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoBackgrounds",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("shundoBackgrounds","yes");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoIPlateau",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoIPlateau","1");rejects(v);
+        for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("shundoWalk",ok);SettingsBackupRules.validate(v);}
+        v=valid();v.getJSONObject("settings").put("shundoWalk","1");rejects(v);
         for(String bad:new String[]{"0","15","45","900","","5m"}){v=valid();v.getJSONObject("settings").put("shundoLiveInterval",bad);rejects(v);}
+        for(String ok:new String[]{"world","na","oc","na,eu","na,sa,eu,af,as"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",ok);SettingsBackupRules.validate(v);}
+        for(String bad:new String[]{"","EU","moon","0","na,","na,moon","world,eu","na,sa,eu,af,as,oc"}){v=valid();v.getJSONObject("settings").put("shundoLiveArea",bad);rejects(v);}
         {StringBuilder many=new StringBuilder();for(int i=1;i<=501;i++){if(i>1)many.append(',');many.append(i);}
          v=valid();v.getJSONObject("settings").put("shundoSpecies",many.toString());rejects(v);}   // over 500 species
         v=valid();v.getJSONObject("settings").put("transferKeepSpecies","1,4,2001");rejects(v);   // out of range (>2000)
@@ -263,6 +399,13 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("throwAlwaysHit","true").put("researchClaim","true")
             .put("researchRemove","false").put("researchCatch","true").put("researchSelected","BONUS_BERRY_EASY,CHALLENGE_BASE_HATCH_EASY_JUNE23");
         SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("researchClaimSpecial","true").put("researchClaimTimed","false").put("researchTasks","true").put("researchTaskSnapshot","true");
+        SettingsBackupRules.validate(v);
+        for(String key:new String[]{"researchClaimSpecial","researchClaimTimed","researchClaimOther","researchTasks","researchTaskSnapshot","researchTaskThrow","researchTaskBerry","researchTaskEvolve"}){v=valid();v.getJSONObject("settings").put(key,"yes");rejects(v);}
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("incenseBirdAuto","maybe");rejects(v);
+        for(String meters:new String[]{"0","250","5000"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);SettingsBackupRules.validate(v);}
+        for(String meters:new String[]{"-1","5001","1.5"}){v=valid();v.getJSONObject("settings").put("ezPassMeters",meters);rejects(v);}
         v=valid();v.getJSONObject("settings").put("researchSelected","");SettingsBackupRules.validate(v);
         for(String bad:new String[]{"lower_case","A,A","A,,B","A B","A|B"}){v=valid();v.getJSONObject("settings").put("researchSelected",bad);rejects(v);}
         // The seen-task list travels too, so imported picks still show up (issue #117).

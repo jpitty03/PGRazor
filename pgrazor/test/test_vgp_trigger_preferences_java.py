@@ -1,4 +1,4 @@
-"""Pure Java VGP+ auto off/on trigger settings and decision checks."""
+"""Pure Java VGP+ auto on/off trigger settings and decision checks."""
 from pathlib import Path
 import subprocess
 import tempfile

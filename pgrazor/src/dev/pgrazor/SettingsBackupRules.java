@@ -5,8 +5,8 @@ import org.json.*;
 
 /** Validation is completed before any settings are written. No credential stores are accepted. */
 public final class SettingsBackupRules {
-    public static final String[] SETTINGS=("skipTeleportConfirm quickMenuLabels concealUsername bulkTransferSpecials concealUsernameText autoRocketTargets autoRocketGruntTypes autoRocketMaxBattles autoRocketWalk autoRocketMaxDistanceKm autoRocketTransferRules autoMaxTierMask autoMaxBosses autoMaxMaxBattles autoMaxMinPlayers autoMaxWalk autoMaxMaxDistanceKm autoMaxStation autoMaxCollect autoGymRadiusM autoGymMaxGyms autoGymWalk autoGymDeploy autoGymFeed ezDailiesSteps ezBuddyCycle ezBuddyTag giftBatchFullBag giftBatchPinPostcards autoRaidTierMask autoRaidBosses autoRaidBossLimits autoRaidMaxRaids autoRaidStopOnShiny autoRaidMinPlayers autoRaidWaitSeconds autoRaidMaxDistanceKm autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry quickMenuHidden quickMenuOrder uiScalePercent locationSpoofing idleWalking darkTheme joystickVisible spawnBooster giftOptions vgpOverlay vgpStatusOverlay vgpStopOnCooldown vgpTimerMinutes vgpOptions buddyBerry autoIncubate incubateLongest eggPreview cooldownOverlay cooldownExtraMin localTimeOverlay encounterCounter encounterOverlay autoBerry berryPriority encounterBerry battleOptions gymRepeatEnabled rocketOptions itemTransfer itemRules itemLimits quickSpin autoLuckyEgg autoStarPiece autoTransfer transferProtect transferProtectSplit transferProtectShadow transferProtectMax transferKeepIv transferKeepLevel transferKeepAll transferOverlay transferKeepSpecies evolveTransferEnabled evolveTransferMode evolveTransferStages evolveTransferMaxCandy evolveTransferSpecies autoDismiss throwAr curve grade throwVariety mapTap ivCatch ivOwned ivCatchFormat ivOwnedFormat storageIv storageIvFormat catchChance catchPreview autoBall autoBallTarget autoThrow autoThrowOnMap blockNonShiny areaCatch radiusSpin showRewards pvpKeepLeagues pvpGreatRank pvpUltraRank pvpMasterRank skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality proximityPocketMode shundoFeed shundoLive shundoPogo shundoSpecies shundoGap shundoMaxKm shundoMinIv shundoCatchAll shundoBackgrounds shundoExtraMin shundoLiveInterval shinyScan shinyScanSpeed shinyScanSpecies shinyScanDailyLimit shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealWhen smartHealThreshold smartHealRevive smartHealFull smartCatchEnabled smartCatchBall smartCatchMaxBall smartCatchBerry smartCatchPremium smartCatchPremiumIv smartCatchPremiumRare smartCatchHighCp smartCatchHighLevel smartCatchGrade smartCatchVariety smartCatchSpeed smartCatchShinyOnly smartCatchBackgroundOnly smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchAutoBallTarget smartCatchCandySpecies smartCatchCatchSpecies vgpTriggerEnabled vgpTriggerMetric vgpTriggerWindow vgpTriggerOff vgpTriggerOn gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationFeedRemote gymAutomationTag gymAutomationNanabReserve gymAutomationRazzReserve buddyEmotionOverlay buddyEmotionEnabled buddyEmotionBerry buddyEmotionBerries buddyEmotionReserve buddyEmotionGifts throwAlwaysHit researchClaim researchRemove researchCatch researchSelected researchCatalog researchCatalogFormat joystickRadius vgpTriggerEncountersHourEnabled vgpTriggerEncountersHourOff vgpTriggerEncountersHourOn vgpTriggerEncountersDayEnabled vgpTriggerEncountersDayOff vgpTriggerEncountersDayOn vgpTriggerEncountersWeekEnabled vgpTriggerEncountersWeekOff vgpTriggerEncountersWeekOn vgpTriggerCatchesHourEnabled vgpTriggerCatchesHourOff vgpTriggerCatchesHourOn vgpTriggerCatchesDayEnabled vgpTriggerCatchesDayOff vgpTriggerCatchesDayOn vgpTriggerCatchesWeekEnabled vgpTriggerCatchesWeekOff vgpTriggerCatchesWeekOn vgpTriggerStopsHourEnabled vgpTriggerStopsHourOff vgpTriggerStopsHourOn vgpTriggerStopsDayEnabled vgpTriggerStopsDayOff vgpTriggerStopsDayOn vgpTriggerStopsWeekEnabled vgpTriggerStopsWeekOff vgpTriggerStopsWeekOn").split(" ");
-    private static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList(("ezBuddyCycle skipTeleportConfirm quickMenuLabels concealUsername bulkTransferSpecials giftBatchFullBag giftBatchPinPostcards autoRocketWalk autoRocketTransferRules autoMaxWalk autoMaxStation autoMaxCollect autoGymWalk autoGymDeploy autoGymFeed autoRaidStopOnShiny autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry locationSpoofing idleWalking darkTheme joystickVisible spawnBooster vgpOverlay vgpStatusOverlay vgpStopOnCooldown autoIncubate incubateLongest eggPreview cooldownOverlay localTimeOverlay encounterCounter encounterOverlay encounterBerry gymRepeatEnabled itemTransfer quickSpin autoLuckyEgg autoStarPiece autoTransfer transferKeepAll transferOverlay evolveTransferEnabled autoDismiss throwAr curve ivCatch ivOwned catchChance catchPreview autoBall autoThrow autoThrowOnMap blockNonShiny radiusSpin showRewards skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality proximityPocketMode shundoFeed shundoLive shundoPogo shundoCatchAll shundoBackgrounds shinyScan shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealRevive smartHealFull smartCatchEnabled smartCatchPremium smartCatchPremiumIv smartCatchPremiumRare smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchShinyOnly smartCatchBackgroundOnly vgpTriggerEnabled gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationFeedRemote buddyEmotionOverlay buddyEmotionEnabled buddyEmotionGifts throwAlwaysHit researchClaim researchRemove researchCatch vgpTriggerEncountersHourEnabled vgpTriggerEncountersDayEnabled vgpTriggerEncountersWeekEnabled vgpTriggerCatchesHourEnabled vgpTriggerCatchesDayEnabled vgpTriggerCatchesWeekEnabled vgpTriggerStopsHourEnabled vgpTriggerStopsDayEnabled vgpTriggerStopsWeekEnabled").split(" ")));
+    public static final String[] SETTINGS=("incenseBirdAuto skipTeleportConfirm concealUsername bulkTransferSpecials concealUsernameText autoRocketTargets autoRocketGruntTypes autoRocketSpecies autoRocketMaxBattles autoRocketWalk autoRocketMaxDistanceKm autoRocketTransferRules autoMaxTierMask autoMaxBosses autoMaxMaxBattles autoMaxMinPlayers autoMaxWalk autoMaxMaxDistanceKm autoMaxStation autoMaxCollect autoGymRadiusM autoGymMaxGyms autoGymWalk autoGymDeploy autoGymFeed ezDailiesSteps ezPassMeters ezBuddyCycle ezBuddyTag giftBatchFullBag giftBatchPinPostcards autoRaidTierMask autoRaidBosses autoRaidBossLimits autoRaidMaxRaids autoRaidStopOnShiny autoRaidMinPlayers autoRaidWaitSeconds autoRaidMaxDistanceKm autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry quickMenuHidden quickMenuRows quickMenuOrder uiScalePercent locationSpoofing idleWalking darkTheme joystickVisible spawnBooster giftOptions vgpOverlay vgpStatusOverlay vgpStopOnCooldown vgpTimerMinutes vgpOptions buddyBerry autoIncubate incubateLongest eggPreview cooldownOverlay cooldownExtraMin localTimeOverlay encounterCounter encounterOverlay autoBerry berryPriority encounterBerry battleOptions gymRepeatEnabled raidPremiumCatch acrylicUi quickMenuIconsOnly quickMenuGrid rocketOptions itemTransfer itemRules itemLimits quickSpin autoLuckyEgg autoStarPiece autoTransfer transferProtect transferProtectSplit transferProtectShadow transferProtectMax transferKeepIv transferKeepLevel transferKeepAll transferOverlay transferKeepSpecies evolveTransferEnabled evolveTransferMode evolveTransferStages evolveTransferMaxCandy evolveTransferSpecies autoDismiss throwAr curve grade throwVariety mapTap ivCatch ivOwned ivCatchFormat ivOwnedFormat storageIv storageIvFormat catchChance catchPreview autoBall autoBallTarget autoThrow autoThrowOnMap blockNonShiny areaCatch radiusSpin showRewards pvpKeepLeagues pvpGreatRank pvpUltraRank pvpMasterRank skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality batteryNoWorld proximityPocketMode shundoWalk shundoFeed shundoLive shundoPogo shundoIPlateau shundoSpecies shundoGap shundoMaxKm shundoMinIv shundoCatchAll shundoBackgrounds shundoExtraMin shundoLiveInterval shundoLiveArea shinyScan shinyScanSpeed shinyScanSpecies shinyScanDailyLimit shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealWhen smartHealThreshold smartHealRevive smartHealFull smartCatchEnabled smartCatchBall smartCatchMaxBall smartCatchBerry smartCatchPremium smartCatchPremiumIv smartCatchPremiumRare smartCatchHighCp smartCatchHighLevel smartCatchGrade smartCatchVariety smartCatchSpeed smartCatchShinyOnly smartCatchBackgroundOnly smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchAutoBallTarget smartCatchCandySpecies smartCatchCatchSpecies vgpTriggerEnabled vgpTriggerMetric vgpTriggerWindow vgpTriggerOff vgpTriggerOn gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationFeedRemote gymAutomationTag gymAutomationNanabReserve gymAutomationRazzReserve buddyEmotionOverlay buddyEmotionEnabled buddyEmotionBerry buddyEmotionBerries buddyEmotionReserve buddyEmotionGifts throwAlwaysHit researchClaim researchRemove researchCatch researchClaimSpecial researchClaimTimed researchClaimOther researchTasks researchTaskSnapshot researchTaskThrow researchTaskBerry researchTaskEvolve researchSelected researchCatalog researchCatalogFormat joystickRadius vgpTriggerEncountersHourEnabled vgpTriggerEncountersHourOff vgpTriggerEncountersHourOn vgpTriggerEncountersDayEnabled vgpTriggerEncountersDayOff vgpTriggerEncountersDayOn vgpTriggerEncountersWeekEnabled vgpTriggerEncountersWeekOff vgpTriggerEncountersWeekOn vgpTriggerCatchesHourEnabled vgpTriggerCatchesHourOff vgpTriggerCatchesHourOn vgpTriggerCatchesDayEnabled vgpTriggerCatchesDayOff vgpTriggerCatchesDayOn vgpTriggerCatchesWeekEnabled vgpTriggerCatchesWeekOff vgpTriggerCatchesWeekOn vgpTriggerStopsHourEnabled vgpTriggerStopsHourOff vgpTriggerStopsHourOn vgpTriggerStopsDayEnabled vgpTriggerStopsDayOff vgpTriggerStopsDayOn vgpTriggerStopsWeekEnabled vgpTriggerStopsWeekOff vgpTriggerStopsWeekOn").split(" ");
+    private static final Set<String> BOOLEANS=new HashSet<>(Arrays.asList(("ezBuddyCycle incenseBirdAuto skipTeleportConfirm concealUsername bulkTransferSpecials giftBatchFullBag giftBatchPinPostcards autoRocketWalk autoRocketTransferRules autoMaxWalk autoMaxStation autoMaxCollect autoGymWalk autoGymDeploy autoGymFeed autoRaidStopOnShiny autoRaidWalk autoRaidFreePass autoRaidPremiumPass autoRaidRazzBerry autoRaidGoldenRazzBerry locationSpoofing idleWalking darkTheme joystickVisible spawnBooster vgpOverlay vgpStatusOverlay vgpStopOnCooldown autoIncubate incubateLongest eggPreview cooldownOverlay localTimeOverlay encounterCounter encounterOverlay encounterBerry gymRepeatEnabled raidPremiumCatch acrylicUi quickMenuIconsOnly quickMenuGrid itemTransfer quickSpin autoLuckyEgg autoStarPiece autoTransfer transferKeepAll transferOverlay evolveTransferEnabled autoDismiss throwAr curve ivCatch ivOwned catchChance catchPreview autoBall autoThrow autoThrowOnMap blockNonShiny radiusSpin showRewards skipCutscenes friendLevelUpLuckyEgg routeGiftExchange batteryLowRes batteryFps20 batteryLowQuality batteryNoWorld proximityPocketMode shundoWalk shundoFeed shundoLive shundoPogo shundoIPlateau shundoCatchAll shundoBackgrounds shinyScan shinyScanNotify shinyScanStopWalk shinyScanHold smartBattle smartHealEnabled smartHealRevive smartHealFull smartCatchEnabled smartCatchPremium smartCatchPremiumIv smartCatchPremiumRare smartCatchCurve smartCatchSpinGyms smartCatchAutoBall smartCatchShinyOnly smartCatchBackgroundOnly vgpTriggerEnabled gymAutomationDeploy gymAutomationFeed gymAutomationSpin gymAutomationOverlay gymAutomationFallback gymAutomationFeedRemote buddyEmotionOverlay buddyEmotionEnabled buddyEmotionGifts throwAlwaysHit researchClaim researchRemove researchCatch researchClaimSpecial researchClaimTimed researchClaimOther researchTasks researchTaskSnapshot researchTaskThrow researchTaskBerry researchTaskEvolve vgpTriggerEncountersHourEnabled vgpTriggerEncountersDayEnabled vgpTriggerEncountersWeekEnabled vgpTriggerCatchesHourEnabled vgpTriggerCatchesDayEnabled vgpTriggerCatchesWeekEnabled vgpTriggerStopsHourEnabled vgpTriggerStopsDayEnabled vgpTriggerStopsWeekEnabled").split(" ")));
     private static void require(boolean yes,String message)throws JSONException{if(!yes)throw new JSONException(message);}
     private static double number(Object o,double min,double max,String label)throws JSONException{
         require(o instanceof Number,"Invalid "+label);double n=((Number)o).doubleValue();require(Double.isFinite(n)&&n>=min&&n<=max,"Invalid "+label);return n;
@@ -28,7 +28,7 @@ public final class SettingsBackupRules {
     public static void validate(JSONObject root)throws JSONException{
         require("PGRazor settings".equals(root.optString("format")),"Unsupported settings backup");
         require(number(root.get("version"),1,1,"backup version")==1,"Unsupported settings backup");
-        double speed=number(root.get("speedKmh"),0,30,"speed");require(speed==0||speed>=0.5,"Invalid speed");
+        double speed=number(root.get("speedKmh"),0,MotionEngine.MAX_SPEED_KMH,"speed");require(MotionEngine.validSpeed(speed),"Invalid speed");
         JSONObject settings=root.getJSONObject("settings");
         for(String key:keys(settings))setting(key,settings.get(key));
         JSONObject preferences=root.getJSONObject("preferences");
@@ -36,6 +36,52 @@ public final class SettingsBackupRules {
             require(Arrays.asList("pgrazor-map","pgrazor-overlays","pgrazor-saved-places-v1","pgrazor-livefeed","gym-itinerary-v1").contains(scope),"Unknown settings group");
             for(String key:keys(group))preference(scope,key,group.get(key));
         }
+        routes(root);
+    }
+    /** Saved GPX routes sit beside the settings groups, where versions that do not know them ignore them. */
+    static final String ROUTES="gpxRoutes";
+    /** Most point text one backup carries for all its routes together. */
+    static final int ROUTE_CHARS=8*1024*1024;
+    private static final java.util.regex.Pattern COORDINATE=java.util.regex.Pattern.compile("-?[0-9]{1,3}(\\.[0-9]+)?");
+    /**
+     * Adds the saved routes to a new backup as {"name":..., "points":"lat,lon lat,lon ..."} and returns
+     * the names of those left out, because an import would refuse them or they no longer fit.
+     */
+    public static List<String> putRoutes(JSONObject root,List<GpxRoute> routes)throws JSONException{
+        List<String> skipped=new ArrayList<>();Set<String> names=new HashSet<>();JSONArray out=new JSONArray();int chars=0;
+        for(GpxRoute route:routes){
+            StringBuilder points=new StringBuilder();
+            for(double[] p:route.points()){if(points.length()>0)points.append(' ');points.append(GpxCodec.coord(p[0])).append(',').append(GpxCodec.coord(p[1]));}
+            if(out.length()>=GpxStore.MAX_FILES||points.length()>ROUTE_CHARS-chars||!names.add(route.name.toLowerCase(Locale.ROOT))){skipped.add(route.name);continue;}
+            chars+=points.length();out.put(new JSONObject().put("name",route.name).put("points",points.toString()));
+        }
+        root.put(ROUTES,out);return skipped;
+    }
+    /** The checked saved routes of a backup, none for one made before backups had them. */
+    public static List<GpxRoute> routes(JSONObject root)throws JSONException{
+        if(!root.has(ROUTES))return Collections.emptyList();
+        require(root.get(ROUTES) instanceof JSONArray,"Invalid GPX routes");
+        JSONArray list=root.getJSONArray(ROUTES);require(list.length()<=GpxStore.MAX_FILES,"Too many GPX routes");
+        List<GpxRoute> out=new ArrayList<>();Set<String> names=new HashSet<>();int chars=0;
+        for(int i=0;i<list.length();i++){
+            require(list.get(i) instanceof JSONObject,"Invalid GPX route");JSONObject route=list.getJSONObject(i);
+            // Only a name and its points: nothing about a walk in progress is accepted.
+            require(route.length()==2&&route.opt("name") instanceof String&&route.opt("points") instanceof String,"Invalid GPX route");
+            String name=route.getString("name"),text=route.getString("points");
+            require(text.length()<=ROUTE_CHARS-chars,"GPX routes are too large");chars+=text.length();
+            String[] parts=text.split(" ",GpxCodec.MAX_POINTS+1);require(parts.length<=GpxCodec.MAX_POINTS,"Too many points in a GPX route");
+            double[][] points=new double[parts.length][];
+            for(int j=0;j<parts.length;j++){
+                String[] pair=parts[j].split(",",3);
+                require(pair.length==2&&COORDINATE.matcher(pair[0]).matches()&&COORDINATE.matcher(pair[1]).matches(),"Invalid GPX route point");
+                points[j]=new double[]{Double.parseDouble(pair[0]),Double.parseDouble(pair[1])};
+            }
+            GpxRoute checked;
+            try{checked=new GpxRoute(name,points);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid GPX route: "+invalid.getMessage());}
+            require(checked.name.equals(name)&&names.add(name.toLowerCase(Locale.ROOT)),"Invalid GPX route name");
+            out.add(checked);
+        }
+        return out;
     }
     /**
      * Takes every value an import would refuse out of a new backup and returns their names, so that one bad
@@ -59,6 +105,7 @@ public final class SettingsBackupRules {
         if(key.equals("itemRules")||key.equals("itemLimits")){itemRules(value);return;}
         if(key.equals("transferKeepSpecies")||key.equals("evolveTransferSpecies")){keepSpecies(value);return;}
         if(key.equals("shinyScanSpecies")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid Shiny Scanner species");}return;}
+        if(key.equals("autoRocketSpecies")){try{AutoRocketPreferences.normalizeSpecies(value);}catch(IllegalArgumentException invalid){throw new JSONException("Invalid Auto Rocket species");}return;}
         if(key.equals("autoMaxBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}return;}
         if(key.equals("autoRaidBosses")){try{AutoRaidPreferences.normalizeBosses(value);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}return;}
         if(key.equals("autoRaidBossLimits")){try{AutoRaidPreferences.normalizeBossLimits(value,null);}catch(IllegalArgumentException invalid){throw new JSONException(invalid.getMessage());}return;}
@@ -66,6 +113,7 @@ public final class SettingsBackupRules {
         if(key.equals("shundoMinIv")){require(value.equals("100")||value.equals("90")||value.equals("80")||value.equals("0"),"Invalid Shiny Sniper min IV");return;}
         if(key.equals("shundoGap")){require(value.equals("0")||value.equals("10")||value.equals("30")||value.equals("60")||value.equals("90"),"Invalid Shiny Sniper teleport gap");return;}
         if(key.equals("shundoLiveInterval")){require(value.equals("30")||value.equals("60")||value.equals("180")||value.equals("300")||value.equals("600"),"Invalid Shiny Sniper LivePokeMap refresh");return;}
+        if(key.equals("shundoLiveArea")){require(value.equals("world")||value.matches("(na|sa|eu|af|as|oc)(,(na|sa|eu|af|as|oc)){0,4}"),"Invalid Shiny Sniper LivePokeMap area");return;}
         if(key.equals("shundoSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=500,"Too many Shiny Sniper species");return;}
         if(key.equals("smartCatchCandySpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many candy species");return;}
         if(key.equals("smartCatchCatchSpecies")){keepSpecies(value);require(value.isEmpty()||value.split(",").length<=200,"Too many catch-only species");return;}
@@ -87,6 +135,7 @@ public final class SettingsBackupRules {
         if(key.equals("autoRocketMaxBattles")){require(n>=AutoRocketPreferences.MAX_BATTLES_MIN&&n<=AutoRocketPreferences.MAX_BATTLES_MAX,"Invalid Auto Rocket battle count");return;}
         if(key.equals("autoRocketMaxDistanceKm")){require(n==0||n==1||n==2||n==5||n==10,"Invalid Auto Rocket distance limit");return;}
         if(key.equals("ezDailiesSteps")){require(n>=0&&n<=511,"Invalid EZ Button Dailies choice");return;}
+        if(key.equals("ezPassMeters")){require(n>=0&&n<=5000,"Invalid free pass distance");return;}
         if(key.equals("autoMaxTierMask")){require(n>=1&&n<=AutoMaxPreferences.TIER_MASK_ALL,"Invalid Auto Max battles");return;}
         if(key.equals("autoMaxMaxBattles")){require(n>=AutoMaxPreferences.MAX_BATTLES_MIN&&n<=AutoMaxPreferences.MAX_BATTLES_MAX,"Invalid Auto Max battle count");return;}
         if(key.equals("autoMaxMinPlayers")){require(n>=AutoMaxPreferences.MIN_PLAYERS_MIN&&n<=AutoMaxPreferences.MIN_PLAYERS_MAX,"Invalid Auto Max trainers");return;}
@@ -99,6 +148,7 @@ public final class SettingsBackupRules {
         if(key.equals("autoRaidWaitSeconds")){require(n>=15&&n<=120,"Invalid raid wait");return;}
         if(key.equals("autoRaidMaxDistanceKm")){require(AutoRaidPreferences.validDistance(n),"Invalid raid distance limit");return;}
         if(key.equals("quickMenuHidden")){require(n>=0&&n<(1<<QUICK_MENU_ENTRIES),"Invalid quick menu visibility");return;}
+        if(key.equals("quickMenuRows")){require(n>=1&&n<=QUICK_MENU_ENTRIES+1,"Invalid quick menu row limit");return;}
         if(key.equals("uiScalePercent")){require(n==25||n==50||n==75||n==100,"Invalid UI scale");return;}
         // cooldownExtraMin: v0.3.21 only, kept so its backups still import (nothing reads it now).
         if(key.equals("cooldownExtraMin")||key.equals("shundoExtraMin")){require(n==0||n==1||n==2||n==3||n==5,"Invalid extra wait");return;}
@@ -108,6 +158,7 @@ public final class SettingsBackupRules {
         if(key.equals("buddyEmotionBerry")){require(n==0||n==701||n==703||n==705,"Invalid buddy emotion berry");return;}
         if(key.equals("buddyEmotionReserve")){require(n>=0&&n<=1000,"Invalid buddy emotion reserve");return;}
         if(key.equals("gymAutomationNanabReserve")||key.equals("gymAutomationRazzReserve")){require(n>=0&&n<=1000,"Invalid gym berry reserve");return;}
+        if(key.equals("vgpOptions")){require(n>=0&&n<=15,"Invalid Autopilot options");return;}
         if(key.equals("vgpTimerMinutes")){require(n==0||n==15||n==30||n==60||n==90||n==120||n==180||n==240,"Invalid Autopilot timer");return;}
         if(key.equals("smartCatchBall")||key.equals("smartCatchMaxBall")){require(n>=1&&n<=3,"Invalid smart catch ball");return;}
         if(key.equals("smartCatchHighCp")){require(n>=0&&n<=10000,"Invalid high CP threshold");return;}
@@ -129,7 +180,7 @@ public final class SettingsBackupRules {
         if(key.equals("evolveTransferMaxCandy")){require(n==0||n==12||n==25||n==50||n==100||n==200,"Invalid evolve transfer candy limit");return;}
         if(key.equals("pvpKeepLeagues")){require(n>=0&&n<=7,"Invalid PvP leagues");return;}
         if(key.equals("pvpGreatRank")||key.equals("pvpUltraRank")||key.equals("pvpMasterRank")){require(n>=1&&n<=4096,"Invalid PvP rank");return;}
-        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?8191:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
+        int max=key.equals("battleOptions")?1023:key.equals("transferProtect")?16383:key.equals("transferProtectSplit")||key.equals("transferProtectShadow")||key.equals("transferProtectMax")?1:key.equals("grade")?3:key.equals("mapTap")?3:key.equals("storageIv")||key.equals("storageIvFormat")||key.equals("ivCatchFormat")||key.equals("ivOwnedFormat")?4:7;
         require(n>=0&&n<=max,"Invalid "+key);
     }
     private static void preference(String scope,String key,Object value)throws JSONException{

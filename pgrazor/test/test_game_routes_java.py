@@ -12,6 +12,17 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class GameRoutesJavaTests(unittest.TestCase):
+    def test_free_pass_walk(self):
+        compiler, runtime = java_tools()
+        with tempfile.TemporaryDirectory(prefix='pgrazor-free-pass-') as directory:
+            sources = [ROOT / 'src/dev/pgrazor' / name for name in
+                       ('MotionEngine.java', 'AutoWalkPlanner.java', 'FreePassWalk.java')]
+            sources.append(ROOT / 'test/FreePassWalkTest.java')
+            subprocess.run([str(compiler), '-encoding', 'UTF-8', '-d', directory, *map(str, sources)],
+                           check=True, timeout=45)
+            subprocess.run([str(runtime), '-cp', directory, 'dev.pgrazor.FreePassWalkTest'],
+                           check=True, timeout=15)
+
     def test_controller(self):
         sdk = Path(os.environ.get('ANDROID_HOME', str(Path(os.environ['LOCALAPPDATA']) / 'Android/Sdk')))
         candidates = sorted((sdk / 'sources').glob('android-*/org/json'), reverse=True)

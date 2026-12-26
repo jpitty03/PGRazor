@@ -65,6 +65,7 @@ static_assert(sizeof(void *) == 8, "EncounterBerries native ABI requires LP64");
 enum PgrBerryFeatureInfo {
   PGR_BERRY_FEATURE_ID   = 18,
   PGR_BERRY_API_VERSION  = 1,
+  PGR_BERRY_RAID_ONLY    = 0,     // sole entry means premium raids only, never an inventory id
   PGR_BERRY_MAX_PRIORITY = 3,     // priority list cap (berryIds, <= 3 distinct ids)
   PGR_BERRY_MAX_LEASE_MS = 2500,  // residual authorization-lease cap
   PGR_BERRY_DEADLINE_MS  = 8000,  // feed-response deadline (then latch failed, resume once)
@@ -218,7 +219,7 @@ typedef struct pgr_berry_event_v1 {
 typedef int (*pgr_berry_install_fn)(const pgr_berry_config_v1 *config);
 
 /* update(ids, count, remaining_lease_ms, proven_tid): arm the priority list (<= 3 ids; count 0
- * == Off) and the residual lease (clamped to PGR_BERRY_MAX_LEASE_MS, turned into an absolute
+ * == Off, a single PGR_BERRY_RAID_ONLY enables only the raid override) and the residual lease (clamped to PGR_BERRY_MAX_LEASE_MS, turned into an absolute
  * CLOCK_BOOTTIME deadline). A wrong-thread call can only disarm. Any thread. */
 typedef int (*pgr_berry_update_fn)(const int32_t *ids, uint32_t count,
                                    uint64_t remaining_lease_ms, uint64_t proven_tid);

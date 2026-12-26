@@ -15,10 +15,8 @@ import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
-import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -27,7 +25,7 @@ import org.json.JSONObject;
  * PGRazorX: the Filters dialog of the non-Pokémon search modes (Raids, Quests, Weather, Rocket, Power
  * Spots). It shows the same choices as the site's search page for that mode and edits a copy of the
  * mode's spec; Apply hands the copy back. Option lists that come from the site (raid bosses, quest
- * rewards and tasks, Rocket types, Power Spot bosses) are fetched by the owner and cached here.
+ * rewards and tasks, Rocket types, Power Spot bosses) are cached for the lifetime of the feed dialog.
  */
 final class PogoFeedModeFilterDialog {
     private PogoFeedModeFilterDialog() {}
@@ -35,7 +33,6 @@ final class PogoFeedModeFilterDialog {
     interface Sink { void track(AlertDialog dialog); }
     interface Apply { void apply(JSONObject spec); }
 
-    private static final Map<String, JSONObject> CATALOGS = new HashMap<>();
 
     /** The site endpoint with this mode's option catalog, or null when the options are fixed. */
     static String catalogPath(PogoFeedModes.Mode m) {
@@ -47,17 +44,13 @@ final class PogoFeedModeFilterDialog {
             default: return null;
         }
     }
-    static JSONObject cached(String path) { synchronized (CATALOGS) { return CATALOGS.get(path); } }
-    static void cache(String path, JSONObject data) { synchronized (CATALOGS) { CATALOGS.put(path, data); } }
 
-    static void show(Activity activity, Context ui, PogoFeedModes.Mode mode, JSONObject working, Sink sink, Apply onApply) {
+    static void show(Activity activity, Context ui, PogoFeedModes.Mode mode, JSONObject working, JSONObject catalog, Sink sink, Apply onApply) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || working == null) return;
         Builder b = new Builder(activity, ui, working, sink);
         ScrollView scroll = new ScrollView(ui);
         scroll.setFillViewport(false);
         scroll.addView(b.body);
-        String path = catalogPath(mode);
-        JSONObject catalog = path == null ? null : cached(path);
         switch (mode) {
             case RAIDS: b.raids(catalog); break;
             case QUESTS: b.quests(catalog); break;
@@ -66,7 +59,7 @@ final class PogoFeedModeFilterDialog {
             case POWER_SPOTS: b.spots(catalog); break;
             default: return;
         }
-        AlertDialog dialog = new AlertDialog.Builder(ui)
+        AlertDialog dialog = Theme.builder(ui)
             .setTitle(mode.filtersTitle)
             .setView(scroll)
             .setPositiveButton("Apply", (d, w) -> onApply.apply(working))
@@ -513,7 +506,7 @@ final class PogoFeedModeFilterDialog {
             cats.add(PokemonCategories.SELECTED);
             String[] labels = new String[cats.size()];
             for (int i = 0; i < labels.length; i++) labels[i] = PokemonCategories.LABELS[cats.get(i)];
-            AlertDialog d = new AlertDialog.Builder(ui).setTitle("Browse by category").setNegativeButton("Cancel", null).create();
+            AlertDialog d = Theme.builder(ui).setTitle("Browse by category").setNegativeButton("Cancel", null).create();
             ChoiceList.attach(d, labels, index -> { category[0] = cats.get(index); onPicked.run(); });
             if (activity != null) DialogLifecycle.bind(activity, d, null);
             if (sink != null) sink.track(d);
