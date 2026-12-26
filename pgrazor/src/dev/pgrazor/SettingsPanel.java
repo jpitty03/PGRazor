@@ -656,7 +656,7 @@ final class SettingsPanel {
         berrySwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.encounterBerryEnabled())return; Control.setEncounterBerryEnabled(berrySwitch.isChecked()); host.refresh(); });
         pinapSwitch = switchRow(berryC, "Pinap feeding for guaranteed catches"); pinapSwitch.setChecked(Control.pinapGuaranteedCatches());
         pinapSwitch.setOnCheckedChangeListener((v,checked) -> { if(checked==Control.pinapGuaranteedCatches())return; Control.setPinapGuaranteedCatches(checked); host.refresh(); });
-        caption(berryC, "On by default. Legendary, mythical and Ultra Beast rewards from research tasks and shiny legendary, mythical and Ultra Beast raid bosses are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee, and shiny rare raid bosses are caught 100% of the time. If both run out, it throws without a berry. Independent of Scatterbug Pinap feeding and Raid premium catch.");
+        caption(berryC, "Off by default. Legendary, mythical and Ultra Beast rewards from research tasks and shiny legendary, mythical and Ultra Beast raid bosses are fed Silver Pinap first, then Pinap, regardless of your berry priority — they never flee, and shiny rare raid bosses are caught 100% of the time. If both run out, it throws without a berry. Independent of Scatterbug Pinap feeding and Raid premium catch.");
         berryPicker = new BerryPriorityPicker(activity, host::refresh);
         berryPriority = button("Berry priority: "+BerryPriorityPicker.summary()); berryC.addView(berryPriority);
         berryPriority.setOnClickListener(v -> berryPicker.show());

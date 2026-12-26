@@ -26,7 +26,7 @@ struct Root {
 int gui,interaction,state,pokemon,ball,bag,promise,response,probability;
 union Box {bool b;int i;} boxed;
 bool fresh=true,foreground=true,coherent=true,ownership=true,ready=true,in_play=false,photo=false,full_bread=false;
-bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false, pinap_setting=true;
+bool premium_setting=false, expect_excellent=false, berries_allowed=true, is_shiny=false, pinap_setting=false;
 int species=150;
 int selected=1,stock=10,active_berry=0,attempts=0,polls=0,completions=0,last_completion=0,rearm=0,result=2,poll_rc=PGR_VR_PENDING;
 int64_t now=10000;
@@ -116,7 +116,7 @@ void reset(){
  fresh=foreground=coherent=ownership=ready=true;in_play=photo=false;selected=1;stock=10;active_berry=0;
  attempts=polls=completions=rearm=0;poll_rc=PGR_VR_PENDING;result=2;now=10000;account="account";
  settings="C3|1|1|75|0|0|1|0";
- premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=true;species=150;is_shiny=false;
+ premium_setting=expect_excellent=false;berries_allowed=true;pinap_setting=false;species=150;is_shiny=false;
 }
 void tick(bool raid=false){now+=1300;try{step_manual_throw(1,raid);}catch(const Failure& f){throw_block(f.where);}}
 }
@@ -232,16 +232,20 @@ int main(){
  assert(!premium_for_hand_throw(nullptr,&ball,nullptr,4));
  fresh=false;assert(!premium_for_hand_throw(nullptr,&ball,nullptr,5));fresh=true;
  // Pinap targets: any rare research reward, and shiny rare raid bosses only.
- reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ // (Pinap toggle is off by default, so the positive cases enable it explicitly.)
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
- reset();pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
+ reset();pinap_setting=true;pokemon_class="QuestMapPokemon";species=25;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
- reset();pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=150;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
- reset();pokemon_class="RaidMapPokemon";species=150;is_shiny=false;selected=5;manual_throw.pokemon=Root(&pokemon);
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=150;is_shiny=false;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
- reset();pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
+ reset();pinap_setting=true;pokemon_class="RaidMapPokemon";species=25;is_shiny=true;selected=5;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,5));
+ // Default off: a qualifying encounter does not qualify until the toggle is enabled.
+ reset();pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
+ assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));
  // Pinap toggle off: the same qualifying encounters no longer qualify.
  reset();pinap_setting=false;pokemon_class="QuestMapPokemon";species=150;manual_throw.pokemon=Root(&pokemon);
  assert(!pinap_target_for_hand_throw(&interaction,&ball,nullptr,1));

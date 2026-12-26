@@ -458,9 +458,9 @@ public final class Control {
     public static boolean raidPremiumCatch(){return raidPremiumCatch;}
     public static void setRaidPremiumCatch(boolean enabled){raidPremiumCatch=enabled;saveSettings();event("raid-premium-catch",enabled?"ON":"OFF");}
     // Pinap feeding for guaranteed catches: legendary, mythical and Ultra Beast research rewards
-    // and shiny rare raid bosses get Silver Pinap first, then Pinap. Defaults on, and is
+    // and shiny rare raid bosses get Silver Pinap first, then Pinap. Defaults off, and is
     // independent of the Scatterbug toggle and the Raid premium catch toggle.
-    private static volatile boolean pinapGuaranteedCatches=true;
+    private static volatile boolean pinapGuaranteedCatches=false;
     public static boolean pinapGuaranteedCatches(){return pinapGuaranteedCatches;}
     public static void setPinapGuaranteedCatches(boolean enabled){pinapGuaranteedCatches=enabled;saveSettings();event("pinap-guaranteed-catches",enabled?"ON":"OFF");}
     private static volatile int rocketOptions;
@@ -1691,7 +1691,7 @@ public final class Control {
                 if(battleOptions<0||battleOptions>1023)battleOptions=0;
                 gymRepeatEnabled=Boolean.parseBoolean(p.getProperty("gymRepeatEnabled","false"));
                 raidPremiumCatch=Boolean.parseBoolean(p.getProperty("raidPremiumCatch","false"));
-                pinapGuaranteedCatches=Boolean.parseBoolean(p.getProperty("pinapGuaranteedCatches","true"));
+                pinapGuaranteedCatches=Boolean.parseBoolean(p.getProperty("pinapGuaranteedCatches","false"));
                 try{rocketOptions=Integer.parseInt(p.getProperty("rocketOptions","0"));}catch(NumberFormatException ignored){rocketOptions=0;}
                 if(rocketOptions<0||rocketOptions>7)rocketOptions=0;
                 itemTransferEnabled=Boolean.parseBoolean(p.getProperty("itemTransfer","false"));
