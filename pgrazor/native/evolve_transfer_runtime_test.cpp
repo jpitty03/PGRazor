@@ -133,7 +133,7 @@ void fixture(){
  transport_api.sample=transport_sample;transport_api.get_string=transport_string;transport_api.get_bool=transport_bool;transport_api.get_int=transport_int;transport_api.emit=transport_emit;
  facts_api.inspect=inspect;broker_api.ready=ready;broker_api.submit=submit;result_api.poll=poll_response;
 }
-int offer(bool manual=true,bool automated=false){PgrTransferExecRequest q{1,sizeof(q),10,1,uint64_t(gettid()),bag,pk,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,manual,automated);}
+int offer(bool manual=true,bool automated=false,bool hatched=false){PgrTransferExecRequest q{1,sizeof(q),10,1,uint64_t(gettid()),bag,pk,{}};q.input.species=1;if(hatched)q.input.flags|=PGR_TF_FLAG_HATCHED;return pgr_evolve_transfer_offer(&q,manual,automated);}
 void tick(){job.next=0;pgr_evolve_transfer_tick(gettid(),&fixture_md);}
 int offer_id(uint64_t id){O *p=object("Holoholo.Rpc.PokemonProto");p->data["id_"]=id;p->data["pokemonId_"]=1;inventory[id]=p;
  PgrTransferExecRequest q{1,sizeof(q),id,1,uint64_t(gettid()),bag,p,{}};q.input.species=1;return pgr_evolve_transfer_offer(&q,true);}
@@ -158,6 +158,20 @@ int pgr_scene_cache_map(void*,void *find,void **out){void *ex=nullptr;*out=invok
 int main(){
  auto research=[](){fixture();config="2|0|1|2|12|99";research_enabled=research_pending=research_live=true;};
  auto caught=[](){return offer(false,true);};
+ auto hatch=[](){return offer(true,false,true);};
+ fixture();protect|=PGR_TRANSFER_KEEP_HATCHED;assert(hatch()==2);tick();
+ assert(evolution_calls==0&&release_calls==0&&queue.empty());
+ // Toggling protection while paused drops only the hatch. It cannot return on resume.
+ fixture();assert(hatch()==1&&offer_id(11)==1);batch_busy=true;protect|=PGR_TRANSFER_KEEP_HATCHED;tick();
+ assert(queue.size()==1&&queue.front().id==11&&evolution_calls==0&&release_calls==0);
+ protect=127;batch_busy=false;tick();assert(job.id==11&&evolution_calls==1);
+ // A change after evolution started must stop the follow-up transfer, even with a new ID.
+ fixture();assert(hatch()==1);tick();returned_id=20;accept();reconcile(20);
+ assert(job.hatched&&job.id==20);protect|=PGR_TRANSFER_KEEP_HATCHED;tick();
+ assert(!job.id&&release_calls==0&&evolution_calls==1);
+ fixture();protect|=PGR_TRANSFER_KEEP_HATCHED;stock=0;assert(caught()==1);tick();
+ assert(release_calls==1&&evolution_calls==0);
+ fixture();stock=0;assert(hatch()==1);tick();assert(release_calls==1);
  // No storage scan, no manual catch or hatch, no dependence on the separate Evolve First switch.
  research();tick();assert(offer()==0&&evolution_calls==0&&release_calls==0);
  research();research_enabled=false;assert(caught()==0);

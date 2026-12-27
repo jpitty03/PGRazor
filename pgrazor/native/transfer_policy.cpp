@@ -5,6 +5,7 @@ namespace {
 int decide(const PgrTransferInput *v) {
     if(!v || v->version!=1 || v->size!=sizeof(*v))return 16;
     if(v->keep_all)return 1;
+    if((v->protect&PGR_TRANSFER_KEEP_HATCHED)&&(v->flags&PGR_TF_FLAG_HATCHED))return 28;
     if(v->keep_count>2000 || (v->keep_count&&!v->keep_ids))return 2;
     if(v->keep_count) {
         if(v->species<1 || v->species>2000)return 3;

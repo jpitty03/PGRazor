@@ -93,6 +93,11 @@ int main(int argc,char **argv) {
   v.protect=2048|4096;if(api->decide(&v)!=0)return 45;
   v.protect=8192;v.flags=known|(1u<<20)|16384|65536|2048|4096;if(api->decide(&v)!=0)return 46;}
  v.attack=v.defense=v.stamina=0;
+ // A hatch stays protected if the rule changes between classification and submission.
+ v.protect=PGR_TRANSFER_KEEP_HATCHED;v.flags=0;if(api->decide(&v)!=0)return 47;
+ v.flags=PGR_TF_FLAG_HATCHED;if(api->decide(&v)!=28)return 48;
+ v.protect=0;if(api->decide(&v)!=0)return 49;
+ v.flags=PGR_TF_FLAG_EGG;if(api->decide(&v)!=8)return 50;
  // Only an exact 0/0/0 is kept by bit 6; any other low IV still transfers.
  v.flags=0;v.protect=127;for(int a=0;a<3;++a)for(int d=0;d<3;++d)for(int s=0;s<3;++s){v.attack=a;v.defense=d;v.stamina=s;if(api->decide(&v)!=(a+d+s==0?19:0))return 13;}
  v.attack=v.defense=v.stamina=0;
@@ -104,6 +109,6 @@ int main(int argc,char **argv) {
  v.keep_count=0xffffffff;if(api->decide(&v)!=2)return 10;
  v.keep_all=1;if(api->decide(&v)!=1)return 11;
  v.keep_all=0;v.keep_count=0;v.attack=-1;if(api->decide(&v)!=5)return 12;
- std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research and Max Battle keep, category masks, unknown data and custom keep priority");
+ std::puts("PASS native transfer policy: exhaustive IV thresholds (default 90% and every keep-IV cutoff), 0/0/0 keep, costume, shadow, Dynamax, Gigantamax, raid, research, hatch and Max Battle keep, category masks, unknown data and custom keep priority");
  return 0;
 }

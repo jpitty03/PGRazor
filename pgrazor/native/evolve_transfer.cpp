@@ -18,6 +18,7 @@
 #include <dlfcn.h>
 #include <unistd.h>
 #include <time.h>
+#include <algorithm>
 #include <cstring>
 #include <deque>
 #include <set>
@@ -102,7 +103,7 @@ Permission permission(){
  Permission p;auto tr=static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));if(!tr)return p;
  PgrRuntimeTransportSample a{},z{};char text[10001]{};uint32_t n=0;int allowed=0,keep_all=0;int32_t protect=2047;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(22,text,sizeof(text),&n)||!pgr_evolve_transfer::parse(text,n,p.config))return p;
- if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&protect)||protect<0||protect>16383)return p;
+ if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&protect)||protect<0||protect>PGR_TRANSFER_PROTECT_MASK)return p;
  if(tr->get_string(4,text,sizeof(text),&n)||!pgr_evolve_transfer::species_list(text,n,p.keep))return p;
  if(tr->get_string(16,text,sizeof(text),&n))return p;p.pvp.assign(text,n);
  // Keep-IV cutoff, string slot 25; missing or malformed keeps the original 90%.
@@ -111,7 +112,7 @@ Permission permission(){
  p.valid=true;p.allowed=allowed;p.keep_all=keep_all;p.protect=protect;return p;
 }
 struct Pending {
- uint64_t id=0;int species=0;bool manual=false,research=false;uint64_t caught_at=0;Config config;std::string account;
+ uint64_t id=0;int species=0;bool manual=false,research=false,hatched=false;uint64_t caught_at=0;Config config;std::string account;
  Root bag,gm,player,buddy;
 };
 struct Job : Pending {
@@ -146,6 +147,7 @@ Root pokemon(uint64_t id){void *a[]={&id};return Root(call(job.bag.get(),"GetPok
 int candy_stock(int family){void *a[]={&family};return boxed<int>(call(job.player.get(),"GetCandyCountForPokemonFamily",1,a),"System.Int32");}
 bool authorized(const Permission &p){
  if(!p.valid||!p.allowed||!(p.config==job.config)||(job.manual&&p.keep_all))return false;
+ if(job.hatched&&(p.protect&PGR_TRANSFER_KEEP_HATCHED))return false;
  if(p.config.enabled&&!p.config.selects(job.original_species))return false;
  return job.research?!p.keep_all&&pgr_research_evolve_enabled():p.config.enabled;
 }
@@ -167,6 +169,8 @@ bool classify(Root &p,const Permission &settings,PgrTransferInput &input,std::ve
  auto policy=static_cast<const PgrTransferApi*>(pgrazor_transfer_policy_api(1));require(facts&&policy,"Transfer protections unavailable");
  PgrTransferFactsRequest req{1,sizeof(req),owner,2500,job.id,p.get(),job.gm.get(),settings.protect,0};PgrTransferFactsOut out{};
  if(facts->inspect(&req,&out)!=1)return false;
+ // Evolution can replace the inventory object and its ID. Retain the original source.
+ if(job.hatched)out.flags|=PGR_TF_FLAG_HATCHED;
  kept.assign(settings.keep.begin(),settings.keep.end());
  input={1,sizeof(input),out.attack,out.defense,out.stamina,out.species,settings.protect,out.known,out.flags,uint32_t(job.manual&&settings.keep_all),uint32_t(kept.size()),settings.keep_iv,kept.data()};
  if(job.research&&out.species!=(job.completed?job.sending.target:job.original_species))return false;
@@ -278,6 +282,8 @@ void poll(){
 int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual,bool automated_catch){
  auto settings=permission();
  if(!request||request->version!=1||request->size!=sizeof(*request)||request->tid!=uint64_t(gettid())||busy)return 2;
+ const bool hatched=(request->input.flags&PGR_TF_FLAG_HATCHED)!=0;
+ if(hatched&&(settings.protect&PGR_TRANSFER_KEEP_HATCHED))return 2;
  if(request->captured_id&&((job.research&&job.id==request->captured_id)||
     (!queue.empty()&&queue.front().research&&queue.front().id==request->captured_id)))return 2;
  // Research borrows the normal protected transfer path for a single new catch.
@@ -295,6 +301,7 @@ int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual,
   // instead of keeping it.
   if(queue.size()>=pgr_evolve_transfer::kQueueLimit){status("Evolution queue full; transferring without evolving");return 0;}
   Pending pending;pending.id=request->captured_id;pending.species=request->input.species;pending.manual=manual;pending.research=research;pending.config=settings.config;
+  pending.hatched=hatched;
   if(research)pending.caught_at=clock_ms();
   pending.bag=Root(request->bag);require(bool(pending.bag),"Catch inventory unavailable");
   pending.gm=reference(pending.bag.get(),PGR_GAME_BATCH_EVOLUTION_CPP_ERIK_NAME,"IGameMasterData");
@@ -304,6 +311,7 @@ int pgr_evolve_transfer_offer(const PgrTransferExecRequest *request,bool manual,
   pending.player=resolve("Niantic.Holoholo","IPlayerService");pending.buddy=resolve("Niantic.Holoholo.Buddy","IBuddyPokemonService");require(pending.player&&pending.buddy,"Evolution services unavailable; Pokemon kept");
   pending.account=string(call(pending.player.get(),"get_PlayerId"));require(!pending.account.empty(),"Account identity unavailable");
   auto final=permission();if(!final.valid||!final.allowed||!(final.config==settings.config)||((manual||research)&&final.keep_all))return 2;
+  if(hatched&&(final.protect&PGR_TRANSFER_KEEP_HATCHED))return 2;
   if(!remember(pending.account,pending.id))return 2;
   queue.push_back(std::move(pending));status("Queued to evolve before transfer");return 1;
  }catch(const Failure&e){status(e.where);}catch(...){status("Evolution queue failed; Pokemon kept");}return 2;
@@ -314,6 +322,11 @@ void pgr_evolve_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metada
  try{
   if(queue.empty()&&!job.id)return;
   initialize(metadata);const auto settings=permission();
+  // Discard protected hatches even while evolution is paused behind a menu or
+  // another job. Turning protection off later must not revive queued hatches.
+  if(settings.valid&&(settings.protect&PGR_TRANSFER_KEEP_HATCHED)){
+   queue.erase(std::remove_if(queue.begin(),queue.end(),[](const Pending &p){return p.hatched;}),queue.end());
+  }
   // Switched off: drop the queue. Only paused (a menu or game screen covers the map): keep the queue for
   // when it reopens; it used to be dropped, keeping every queued catch. The Pokemon in hand is let go.
   if(!queue.empty()&&queue.front().research&&

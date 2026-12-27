@@ -7,6 +7,7 @@
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
+- **Keep hatched Pokémon** protects new hatches from Auto Transfer and Evolve Before Transfer. Turn it on under Pokémon & Transfer → Always keep.
 - **Auto Rocket** lets you choose which Shadow Pokémon to catch. It skips unwanted leads and checks the reward before using a berry or throwing a ball.
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.
 

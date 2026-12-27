@@ -83,6 +83,12 @@ public final class ControlSettingsReloadTest {
         Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
         load.invoke(null,app);
         if(Control.transferProtect()!=4)throw new AssertionError("Event-only protection was not preserved");
+        Control.setTransferProtect(4|16384);
+        Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.transferProtect()!=(4|16384))throw new AssertionError("Hatch protection lost on reload");
+        Control.importSettings(app,oldProtect,9.3); Control.flushSettings(5000);
+        if(Control.transferProtect()!=4)throw new AssertionError("Old backup enabled hatch protection");
         // Importing an old single-trigger backup on top of current settings must convert the old limit and activate it.
         java.util.Properties oldTrigger=new java.util.Properties();
         oldTrigger.setProperty("vgpTriggerEnabled","true");

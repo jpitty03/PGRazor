@@ -8,6 +8,12 @@ Open **R → Settings** and tap **Session stats** below the coordinates. Tap or 
 
 Use the game’s multi-select in storage to choose existing Pokémon. **Bulk transfer any Pokémon** expands which Pokémon you can select, including shinies and Legendaries. It does not apply your automatic keep rules to old catches. Review the selection before confirming.
 
+## Can I keep every Pokémon that hatches from an egg?
+
+Open **Settings → Pokémon & Transfer → Always keep** and check **Keep hatched Pokémon**. This stops Auto Transfer and Evolve Before Transfer from processing new hatches at any IV. Regular catches still follow your other rules. Turn it on before an egg hatches because a transfer already sent to the game cannot be canceled.
+
+The checkbox is off by default. Turning it off later applies your normal rules to future hatches. Hatches already in storage stay there.
+
 ## Why are items staying in my bag after I set a limit?
 
 In **Auto-transfer items**, enable automatic item transfer and check the box for each item to trim. The number is the maximum to keep. An unchecked item stays in the bag even if you typed a limit. **A checked item with a limit of 0 is removed completely.** Saving applies to your current inventory and future items.

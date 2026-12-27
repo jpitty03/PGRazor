@@ -248,6 +248,17 @@
     "answer": "Which sign-in method are you using, and what exact message appears? Include the app and game versions and whether it happens at launch or during an account switch. Keep passwords, account files and sign-in codes private."
   },
   {
+    "id": "keep-hatched",
+    "question": "How do I stop Auto Transfer from transferring hatched Pokémon?",
+    "keywords": [
+      "keep hatched",
+      "egg hatches",
+      "hatched pokemon",
+      "transfers my hatches"
+    ],
+    "answer": "Turn on **Keep hatched Pokémon** under **Settings → Pokémon & Transfer → Always keep** before the egg hatches. It protects new hatches at any IV from Auto Transfer and Evolve Before Transfer. Other catches still follow your normal rules."
+  },
+  {
     "id": "transfer",
     "question": "Why is Auto Transfer keeping or removing Pokémon?",
     "keywords": [

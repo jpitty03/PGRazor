@@ -102,7 +102,7 @@ Settings settings(bool lists){
  Settings s;auto tr=transport();if(!tr)return s;
  PgrRuntimeTransportSample a{},z{};static char text[10001];uint32_t n=0;int allowed=0,keep_all=0,active=0,ready=0,map=0;
  if(tr->sample(&a)||!a.snapshot_fresh||a.fault)return s;
- if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&s.protect)||s.protect<0||s.protect>16383)return s;
+ if(tr->get_bool(5,&allowed)||tr->get_bool(35,&keep_all)||tr->get_int(8,&s.protect)||s.protect<0||s.protect>PGR_TRANSFER_PROTECT_MASK)return s;
  tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(lists){
  std::set<int> keep;if(tr->get_string(4,text,sizeof(text)-1,&n)||n>=sizeof(text)||!pgr_evolve_transfer::species_list(text,n,keep))return s;
@@ -199,13 +199,16 @@ void process(uint64_t id){
  const int species=at<int32_t>(p.get(),st.f.species);
  if(const char *why=held(p.get(),id)){note("kept",std::string("Kept hatch: ")+why,species);return;}
  if(s.keep_all){note("kept","Kept hatch: Keep all",species);return;}
+ if(s.protect&PGR_TRANSFER_KEEP_HATCHED){note("kept","Kept hatch: Keep hatched Pokémon",species);return;}
  auto facts=static_cast<const PgrTransferFactsApi*>(pgrazor_transfer_facts_api(1));
  auto policy=static_cast<const PgrTransferApi*>(pgrazor_transfer_policy_api(1));
  auto broker=static_cast<const PgrSharedHostTransferApi*>(pgrazor_shared_host_api(2));
  require(facts&&policy&&broker&&broker->ready,"Transfer service unavailable");
  PgrTransferFactsRequest req{1,sizeof(req),owner,2500,id,p.get(),st.gm.get(),uint32_t(s.protect),0};PgrTransferFactsOut out{};
  if(facts->inspect(&req,&out)!=1||out.species!=species){note("kept","Kept hatch: facts unavailable",species);return;}
- PgrTransferInput input{1,sizeof(input),out.attack,out.defense,out.stamina,out.species,uint32_t(s.protect),out.known,out.flags,0,uint32_t(s.keep.size()),s.keep_iv,s.keep.data()};
+ // Keep the origin on the request so a settings change during this check is
+ // honored by the final transfer gate and any queued evolution.
+ PgrTransferInput input{1,sizeof(input),out.attack,out.defense,out.stamina,out.species,uint32_t(s.protect),out.known,out.flags|PGR_TF_FLAG_HATCHED,0,uint32_t(s.keep.size()),s.keep_iv,s.keep.data()};
  if(const int reason=policy->decide(&input)){note("kept","Kept hatch: "+kept_label(reason,s.keep_iv),species);return;}
  char why[128]{};
  if(pgr_level_keep&&pgr_level_keep(p.get(),s.keep_iv,out.species,owner,why,sizeof(why))>0){note("kept",std::string("Kept hatch: ")+why,species);return;}
@@ -241,9 +244,12 @@ void pgr_hatch_transfer_tick(uint64_t tid,const PgrSharedMetadataOutput *metadat
  struct Guard{Guard(){busy=true;}~Guard(){busy=false;}}guard;
  const Settings s=settings(false);const uint64_t now=clock_ms();
  try{
-  if(st.token){if(initialized)follow();return;}  // a release in flight is always followed to its answer
-  if(!s.valid)return;                             // a stale snapshot changes nothing
-  if(!s.on){if(st.tracker.has_baseline()||!st.queue.empty())forget();return;}
+  // When protection ends, record all existing hatches as the new baseline.
+  // Clear waiting hatches even if a previous transfer is still in flight.
+  const bool watch=s.on&&!(s.protect&PGR_TRANSFER_KEEP_HATCHED);
+  if(s.valid&&!watch&&(st.tracker.has_baseline()||!st.queue.empty()))forget();
+  if(st.token){if(initialized)follow();return;}
+  if(!s.valid||!watch)return;
   if(!initialized){
    auto api=static_cast<const PgrBootApi*>(pgrazor_runtime_bootstrap_api(1));boot.version=1;boot.size=sizeof(boot);
    require(api&&api->snapshot(&boot)==0,"runtime unavailable");md=metadata;require(md,"shared metadata");owner=tid;initialized=true;
