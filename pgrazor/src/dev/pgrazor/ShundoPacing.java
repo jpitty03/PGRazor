@@ -135,6 +135,24 @@ final class ShundoPacing {
         return (int) km + (maxKm > 0 ? " km from start" : " km around you");
     }
 
+    // PogoMap.fr sends every match in the box it is asked for, so below 100% IV the box is around the
+    // player, and with no floor at all a small one (a city centre holds thousands of Pokémon in 2 km).
+    static final long POGOMAP_MS = 60_000;
+
+    static int pogoMapKm(int minIv) { return minIv > 0 ? LIVE_LOCAL_KM : 1; }
+
+    static String pogoMapCoverage(int minIv, int maxKm) {
+        if (minIv < 100) return "up to " + pogoMapKm(minIv) + " km around you";
+        return maxKm > 0 ? maxKm + " km from start" : "France";
+    }
+
+    /** The box a PogoMap.fr read asks for: all the site has (or the max distance box) at 100% IV, else around the player. */
+    static double[] pogoMapBox(int minIv, int maxKm, double startLat, double startLon, double lat, double lon) {
+        if (minIv >= 100) return liveBox(LIVE_WORLD, maxKm, startLat, startLon);
+        double dLat = pogoMapKm(minIv) / KM_PER_DEGREE, dLon = dLat / Math.max(Math.cos(Math.toRadians(lat)), 1e-6);
+        return new double[]{lat - dLat, lat + dLat, lon - dLon, lon + dLon};
+    }
+
     /** A saved region list in LIVE_AREAS order ("na,eu"); none, all or anything unknown is the whole world. */
     static String liveArea(String raw) {
         if (raw == null) return LIVE_WORLD;

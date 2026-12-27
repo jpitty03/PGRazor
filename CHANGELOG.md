@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### New features
+
+- **PogoMap.fr** is a new Nearby source for France. Sign in with your own pogomap.fr account under **Feeds > PogoMap.fr**, and its Pokémon, with CP and IVs, join the Nearby list and overlay.
+- **Shiny Sniper** can use PogoMap.fr as a source, with the same sign-in. Tick **PogoMap.fr** under **Sources**: at 100% IV it covers all of France, and at a lower Min IV the area around you.
+
 ## v0.3.31
 
 [Full release notes](docs/releases/v0.3.31.md)

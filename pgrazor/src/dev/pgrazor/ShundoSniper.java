@@ -53,7 +53,7 @@ public final class ShundoSniper {
     // How far from where the sniper started a spawn may be, in km; 0 is no limit.
     static final int[] MAX_KMS = {0, 1, 5, 10, 25, 50, 100, 500};
     static final String[] MAX_KM_LABELS = {"No limit", "1 km", "5 km", "10 km", "25 km", "50 km", "100 km", "500 km"};
-    // Below 100% IV, LivePokeMap uses a local search around the player's current position.
+    // Below 100% IV, LivePokeMap and PogoMap.fr use a local search around the player's current position.
     static final int[] MIN_IVS = {100, 90, 80, 0};
     static final String[] MIN_IV_LABELS = {"100% only", "90% or more", "80% or more", "Any IV"};
     // The PGRazor feed also takes the wild encounters Live map sharers reported in the last 12 minutes (any IV at or above the
@@ -88,7 +88,7 @@ public final class ShundoSniper {
 
     private static final Object LOCK = new Object();
     private static volatile boolean enabled;
-    private static boolean useFeed = true, useLive = true, usePogo = true, usePlateau;
+    private static boolean useFeed = true, useLive = true, usePogo = true, usePogoMap = true, usePlateau;
     private static String plateauNote = "";
     private static IPlateauData plateauSnapshot;
     private static long plateauGeneration;
@@ -125,7 +125,7 @@ public final class ShundoSniper {
     private static volatile boolean moonaniDown, sharedDown;
     private static volatile String readinessWait = "";
     // The spawn being checked: the request number and encounter id native reads, and when it was sent.
-    private static long request, targetSince, nextPick, nextLive, nextPogo, nextMoonani, nextShared, lastFeed, lastLive, liveGen;
+    private static long request, targetSince, nextPick, nextLive, nextPogo, nextPogoMap, nextMoonani, nextShared, lastFeed, lastLive, liveGen;
     private static boolean feedFailed;
     private static final ShundoPacing.EmptyStops emptyStops = new ShundoPacing.EmptyStops();
     private static Target target;
@@ -159,11 +159,12 @@ public final class ShundoSniper {
     // sniper and hides it.
     private static volatile boolean overlayShown;
     private static String status = "";
-    private static volatile String liveNote = "", pogoNote = "";
+    private static volatile String liveNote = "", pogoNote = "", pogoMapNote = "";
     private static ScheduledExecutorService worker;
     private static SniperSharing session; // identity protects a restarted run from late network replies
     private static LiveFeedClient live;
     private static PogoFeedClient pogo;
+    private static PogoMapClient pogoMap;
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Context app;
     private static volatile JSONObject speciesNames;  // dex number -> name, loaded once on the worker
@@ -173,6 +174,7 @@ public final class ShundoSniper {
             useFeed = !"false".equals(p.getProperty("shundoFeed"));
             useLive = !"false".equals(p.getProperty("shundoLive"));
             usePogo = !"false".equals(p.getProperty("shundoPogo"));
+            usePogoMap = !"false".equals(p.getProperty("shundoPogoMap"));
             usePlateau = "true".equals(p.getProperty("shundoIPlateau"));
             species.clear(); species.addAll(parseSpecies(p.getProperty("shundoSpecies", "")));
             gapSeconds = gap(p.getProperty("shundoGap", String.valueOf(DEFAULT_GAP)));
@@ -192,6 +194,7 @@ public final class ShundoSniper {
             p.setProperty("shundoFeed", String.valueOf(useFeed));
             p.setProperty("shundoLive", String.valueOf(useLive));
             p.setProperty("shundoPogo", String.valueOf(usePogo));
+            p.setProperty("shundoPogoMap", String.valueOf(usePogoMap));
             p.setProperty("shundoIPlateau", String.valueOf(usePlateau));
             p.setProperty("shundoSpecies", speciesList());
             p.setProperty("shundoGap", String.valueOf(gapSeconds));
@@ -287,7 +290,7 @@ public final class ShundoSniper {
             species.clear(); species.addAll(parseSpecies(value)); count = species.size();
             liveNote = feedNote = pogoNote = plateauNote = "";
             if (count > 0) candidates.values().removeIf(t -> !species.contains(t.dex));
-            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+            lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
         Control.saveSettings();
@@ -301,7 +304,7 @@ public final class ShundoSniper {
             if (catchAll && value < minIv) offerPassed();
             minIv = value; candidates.clear();
             liveNote = feedNote = pogoNote = plateauNote = "";
-            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+            lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
         Control.saveSettings();
@@ -316,7 +319,7 @@ public final class ShundoSniper {
             maxKm = value;
             liveNote = feedNote = pogoNote = plateauNote = "";
             candidates.values().removeIf(t -> t.located() && outOfRange(t.lat, t.lon));
-            lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+            lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             if (enabled && target == null && destination == null) status = looking();
         }
         Control.saveSettings();
@@ -338,7 +341,7 @@ public final class ShundoSniper {
             catchAll = on;
             if (on) {
                 offerPassed();
-                lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+                lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             } else if (target != null && holding && !heldShiny && !go) done(target.name + " · let go");
             if (enabled && target == null && destination == null) status = looking();
         }
@@ -352,7 +355,7 @@ public final class ShundoSniper {
             backgroundsOnly = on;
             if (!on) {
                 offerPassed();
-                lastFeed = lastLive = nextLive = nextPogo = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
+                lastFeed = lastLive = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = 0; liveGen++; pogoTurn = 0;
             } else if (target != null && holding && !heldBackground && !go) done(target.name + " · let go");
             if (enabled && target == null && destination == null) status = looking();
         }
@@ -493,11 +496,11 @@ public final class ShundoSniper {
     private static void resetRunLocked() {
         dark = false; readinessWait = "";
         plateauSnapshot = null;
-        liveNote = feedNote = pogoNote = plateauNote = "";
+        liveNote = feedNote = pogoNote = pogoMapNote = plateauNote = "";
         holding = go = heldShiny = heldBackground = false; targetSince = 0;
         if (walk != null) walk.cancel(Control.engine);
         walk = null; destination = target = null;
-        candidates.clear(); nextPick = nextLive = nextPogo = nextMoonani = nextShared = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
+        candidates.clear(); nextPick = nextLive = nextPogo = nextPogoMap = nextMoonani = nextShared = lastFeed = lastLive = 0; liveGen++; feedFailed = false;
         startLat = startLon = Double.NaN; startAt = 0;
     }
 
@@ -512,7 +515,8 @@ public final class ShundoSniper {
         if (!triedLoaded) { triedLoaded = true; loadTried(System.currentTimeMillis()); }
         live = new LiveFeedClient(new LiveFeedSession(app));
         pogo = new PogoFeedClient(LiveFeedSession.pogoCoordinates(app));
-        worker = Executors.newSingleThreadScheduledExecutor();
+        pogoMap = new PogoMapClient(LiveFeedSession.pogoMap(app));
+        worker =Executors.newSingleThreadScheduledExecutor();
         worker.scheduleWithFixedDelay(() -> tick(run), 0, 1, TimeUnit.SECONDS);
     }
 
@@ -545,7 +549,8 @@ public final class ShundoSniper {
         if (worker != null) worker.shutdownNow();
         if (live != null) live.cancel();
         if (pogo != null) pogo.cancel();
-        session = null; worker = null; live = null; pogo = null;
+        if (pogoMap != null) pogoMap.cancel();
+        session = null; worker = null; live = null; pogo = null; pogoMap = null;
         lastMissingSeen = new HashSet<>(); lastMissingLat = lastMissingLon = Double.NaN;
         emptyStops.reset();
     }
@@ -769,7 +774,7 @@ public final class ShundoSniper {
     }
 
     private static boolean hasSource() {
-        synchronized (LOCK) { return useFeed || useLive || usePogo || (usePlateau && IPlateauFeed.connected()); }
+        synchronized (LOCK) { return useFeed || useLive || usePogo || usePogoMap || (usePlateau && IPlateauFeed.connected()); }
     }
 
     static void plateauDisconnected() {
@@ -837,11 +842,11 @@ public final class ShundoSniper {
 
     // Both PGRazor checks precede third-party requests, even when candidates are already queued.
     private static void fetch(SniperSharing run, long now, double lat, double lon) {
-        LiveFeedClient liveClient; PogoFeedClient pogoClient; boolean wantLive, wantPogo, wantFeed, checkFeed;
+        LiveFeedClient liveClient; PogoFeedClient pogoClient; PogoMapClient mapClient; boolean wantLive, wantPogo, wantMap, wantFeed, checkFeed;
         long liveDue, gen; boolean localSearch;
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return;
-            liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed;
+            liveClient = live; pogoClient = pogo; mapClient = pogoMap; wantLive = useLive; wantPogo = usePogo; wantMap = usePogoMap; wantFeed = useFeed;
             liveDue = nextLive; gen = liveGen; localSearch = minIv < 100;
             // Membership and sharing apply even with the PGRazor source unchecked.
             checkFeed = !run.allowed() || now - lastFeed >= ShundoPacing.feedDelay(
@@ -976,6 +981,34 @@ public final class ShundoSniper {
                 Control.event("shundo-sniper", "moonani unavailable: " + e);
             }
             feedNote = feedLine();
+        }
+        synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
+        if (wantMap && mapClient != null && now >= nextPogoMap) {
+            nextPogoMap = now + ShundoPacing.POGOMAP_MS;
+            try {
+                if (!mapClient.ready()) pogoMapNote = "PogoMap.fr: sign in under Feeds";
+                else {
+                    // The site filters by IV; species and distance are checked here. Its ids are the game's encounter ids.
+                    int floor; double[] box;
+                    synchronized (LOCK) { floor = minIv; box = ShundoPacing.pogoMapBox(floor, maxKm, startLat, startLon, lat, lon); }
+                    JSONArray rows = mapClient.search(box, floor);
+                    int added = 0;
+                    for (int i = 0; i < rows.length(); i++) {
+                        JSONObject p = rows.optJSONObject(i);
+                        if (p == null) continue;
+                        int dex = p.optInt("pokemon_id"), a = p.optInt("atk_iv", -1), d = p.optInt("def_iv", -1), s = p.optInt("sta_iv", -1);
+                        double la = p.optDouble("lat"), lo = p.optDouble("lon");
+                        if (dex <= 0 || !CooldownState.valid(la, lo)) continue;
+                        boolean ok; synchronized (LOCK) { ok = ivOk(a >= 0 && d >= 0 && s >= 0, (a + d + s) * 100.0 / 45); }
+                        // An unverified despawn time is the site's estimate: still the best there is to plan a visit with.
+                        if (ok) added += add(run, "pokemon:" + p.optString("id"), dex, speciesName(dex, "#" + dex), PogoMapClient.NAME, la, lo, Math.max(0, p.optLong("expire_timestamp")) * 1000, null);
+                    }
+                    pogoMapNote = "PogoMap.fr: " + seen(added) + (floor < 100 ? " · local search " + ShundoPacing.pogoMapKm(floor) + " km" : "");
+                }
+            } catch (NearbyProvider.Failure e) {
+                pogoMapNote = e.status == 401 ? "PogoMap.fr: sign in under Feeds" : e.getMessage();  // the other messages name the site
+                nextPogoMap = now + Math.max(ShundoPacing.POGOMAP_MS, e.retryAfterMs);
+            } catch (Exception e) { pogoMapNote = "PogoMap.fr: unavailable"; }
         }
         synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
         if (wantPogo && pogoClient != null && now >= nextPogo) {
@@ -1386,6 +1419,7 @@ public final class ShundoSniper {
             if (enabled && useFeed && !feedNote.isEmpty()) b.append('\n').append(feedNote);
             if (enabled && usePlateau && !plateauNote.isEmpty()) b.append('\n').append(plateauNote);
             if (enabled && usePogo && !pogoNote.isEmpty()) b.append('\n').append(pogoNote);
+            if (enabled && usePogoMap && !pogoMapNote.isEmpty()) b.append('\n').append(pogoMapNote);
             b.append(b.length() > 0 ? "\n" : "").append("This session: checked ").append(checked).append(" · shiny ").append(shinies).append(" · caught ").append(caught);
             for (String line : recent) b.append("\n• ").append(line);
             return b.toString();
@@ -1463,10 +1497,10 @@ public final class ShundoSniper {
         TextView help = new TextView(ui);
         help.setText("Catches wait until your cooldown ends. Autopilot pauses while this runs.");
         body.addView(help);
-        CheckBox feedBox = new CheckBox(ui), liveBox = new CheckBox(ui), pogoBox = new CheckBox(ui);
-        synchronized (LOCK) { feedBox.setChecked(useFeed); liveBox.setChecked(useLive); pogoBox.setChecked(usePogo); }
+        CheckBox feedBox = new CheckBox(ui), liveBox = new CheckBox(ui), pogoBox = new CheckBox(ui), mapBox = new CheckBox(ui);
+        synchronized (LOCK) { feedBox.setChecked(useFeed); liveBox.setChecked(useLive); pogoBox.setChecked(usePogo); mapBox.setChecked(usePogoMap); }
         TextView sources = new TextView(ui); sources.setText("Sources"); sources.setPadding(0, pad / 2, 0, 0);
-        body.addView(sources); body.addView(feedBox); body.addView(liveBox); body.addView(pogoBox);
+        body.addView(sources); body.addView(feedBox); body.addView(liveBox); body.addView(pogoBox); body.addView(mapBox);
         IPlateauFeed.recheck(activity);
         CheckBox plateauBox = new CheckBox(ui);
         body.addView(plateauBox);
@@ -1499,6 +1533,7 @@ public final class ShundoSniper {
             feedBox.setText("PGRazor feed · " + ShundoPacing.feedCoverage(limit));
             liveBox.setText("LivePokeMap (sign-in) · " + coverage);
             pogoBox.setText("PoGoCoordinates (slow) · " + ShundoPacing.pogoCoverage(limit, selected, searchable));
+            mapBox.setText("PogoMap.fr (sign-in) · " + ShundoPacing.pogoMapCoverage(floor, limit));
             distanceHelp.setText(limit == 0
                     ? "No limit lets Sniper travel to any match. Each source still has its own search area."
                     : "Sniper only visits matches within " + limit + " km of your starting point.");
@@ -1658,6 +1693,7 @@ public final class ShundoSniper {
         liveBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useLive = checked; liveNote = ""; lastLive = nextLive = 0; liveGen++; } Control.saveSettings(); updateCoverage.run(); });
         feedBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { useFeed = checked; lastFeed = nextMoonani = nextShared = 0; } Control.saveSettings(); });
         pogoBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { usePogo = checked; nextPogo = 0; } Control.saveSettings(); });
+        mapBox.setOnCheckedChangeListener((v, checked) -> { synchronized (LOCK) { usePogoMap = checked; pogoMapNote = ""; nextPogoMap = 0; } Control.saveSettings(); });
 
         ScrollView scroll = new ScrollView(ui); scroll.addView(body);
         AlertDialog dialog = Theme.builder(ui).setTitle("Shiny Sniper").setView(scroll).setPositiveButton("Done", null).create();
