@@ -7,6 +7,16 @@ public final class ShundoPacingTest {
         if (!condition) throw new AssertionError(what);
     }
 
+    private static void encounterIds() {
+        String max = "18446744073709551615";
+        check(max.equals(ShundoPacing.encounterId(max)), "unsigned ID without prefix");
+        check(max.equals(ShundoPacing.encounterId("pokemon:-1")), "signed feed ID");
+        check("123".equals(ShundoPacing.encounterId("shiny:123")), "shiny feed ID");
+        for (String invalid : new String[]{null, "", "0", "pokemon:0", "-0", "+1", "shiny:", "s123",
+                "spot:123", "pokemon:25:40:5", "18446744073709551616", "-9223372036854775809"})
+            check(ShundoPacing.encounterId(invalid) == null, "invalid encounter ID: " + invalid);
+    }
+
     private static void coverage() {
         for (int iv : new int[]{0, 80, 90, 100}) {
             for (int limit : new int[]{0, 1, 25, 500}) {
@@ -88,6 +98,7 @@ public final class ShundoPacingTest {
     }
 
     public static void main(String[] args) {
+        encounterIds();
         timers();
         coverage();
         sharing();

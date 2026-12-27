@@ -1,4 +1,5 @@
 #include "hatch_transfer.h"
+#include "automation_map.h"
 #include "evolve_transfer.h"
 #include "evolve_transfer_policy.h"
 #include "game_bindings.h"
@@ -111,7 +112,7 @@ Settings settings(bool lists){
  if(tr->get_string(25,text,sizeof(text)-1,&n)==0&&n<sizeof(text))s.keep_iv=pgr_transfer_keep_iv_parse(text,n);
  }
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return s;
- s.valid=true;s.on=allowed&&active&&ready;s.keep_all=keep_all;s.map=map;return s;
+ s.valid=true;s.on=allowed&&active&&ready;s.keep_all=keep_all;s.map=pgr_automation_map_ready(s.on,map!=0);return s;
 }
 
 // The catch path's kept labels (encounter_host.cpp kept_label), for the policy's reason codes.

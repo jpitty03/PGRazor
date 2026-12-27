@@ -14,7 +14,11 @@ Set your balls, berries and filters in the Autopilot settings, then tap the Auto
 
 ## How does it choose a ball and berry?
 
-Pick a standard ball and the highest ball it may use. Ball by catch chance throws the cheapest ball that reaches your chosen target. Shinies, high IV Pokémon and legendary or mythical species can get an Ultra Ball with a Golden Razz. You can order up to three berries, and it feeds the first one you have in stock.
+**Autoball** picks the cheapest ball that meets your **Autoball threshold**. Autopilot and Catch & Collect have separate thresholds. The **Ultra Ball + Golden Razz** rules for shinies, high IVs and legendary or mythical Pokémon still take priority. For regular throws, you can order up to three berries. Autopilot uses the first one in stock.
+
+## Why are the CP and level buttons gray?
+
+Autoball skips both rules. Turn it off to use your saved thresholds again. With **Use Ultra Ball at CP ≥ 1500** and **Use Ultra Ball at level ≥ 30**, either 1500 CP or level 30 is enough to select an Ultra Ball. These rules leave your berry choice alone. Set either value to 0 to disable that rule.
 
 ## Can I cap how much it catches in a day?
 

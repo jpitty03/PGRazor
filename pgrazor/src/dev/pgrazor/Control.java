@@ -303,6 +303,11 @@ public final class Control {
     private static void guardVgpCooldown(){vgp.guardCooldown();}
     public static void setVgpTarget(boolean visible,double x,double y,boolean spin){vgp.setTarget(visible,x,y,spin);}
     public static boolean vgpMapVisible(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return buddyMapSample>0&&age>=0&&age<1500;}
+    // Keep vgpMapVisible camera-based for projection and Autopilot's hidden-map scan mode.
+    static boolean automationMapReady(){
+        if(!batteryNoWorld)return vgpMapVisible();
+        return hostLive()&&!catchScreenVisible()&&joystickMapState.controlsSettled(SystemClock.elapsedRealtime());
+    }
     // The same icon marks a Pokemon being caught by a map tap, which works with VGP+ off as well.
     public static boolean vgpTargetVisible(){return vgp.targetVisible(vgpAllowed()||mapCatching(),vgpMapVisible());}
     private static boolean mapCatching(){return autoThrow&&autoThrowOnMap&&hostLive()&&mapCatchStatus.catching(SystemClock.elapsedRealtime());}
@@ -325,7 +330,7 @@ public final class Control {
     public static void setIncubatorStatus(String status){incubatorStatus=status;}
     public static String incubatorStatus(){return incubatorStatus;}
     public static boolean incubatorAvailable(){return incubatorReady&&itemAccessAllowed();}
-    public static boolean incubatorAllowed(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return autoIncubate&&incubatorAvailable()&&buddyMapSample>0&&age>=0&&age<1500;}
+    public static boolean incubatorAllowed(){return autoIncubate&&incubatorAvailable()&&automationMapReady();}
     private static volatile int buddyBerry;
     private static volatile boolean buddyReady;
     private static volatile long buddyMapSample;
@@ -1579,7 +1584,7 @@ public final class Control {
     // The camera can still see the world behind a full-screen recap. Require fresh menu evidence
     // as well, independently of whether the player chose to display the joystick.
     static boolean incenseMapReady(){
-        return mapShownUnknown?vgpMapVisible():joystickMapState.visible(SystemClock.elapsedRealtime());
+        return batteryNoWorld||mapShownUnknown?automationMapReady():joystickMapState.visible(SystemClock.elapsedRealtime());
     }
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));

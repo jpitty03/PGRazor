@@ -129,9 +129,11 @@
       "checks per hour",
       "before map loads",
       "shundo slow",
+      "encounter id only",
+      "only spawns with an encounter id",
       "sniper not finding"
     ],
-    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Some checks finish before the map loads. For repeated misses, include the feed, filters, radius and an example time in a bug report."
+    "answer": "**Checked** means the encounter was evaluated. **Missed** means the target couldn’t be confirmed. It may have expired or never appeared. Turn on **Only spawns with an encounter ID** to skip targets that require a map search. You may see fewer targets. For repeated misses, include the feed, filters, radius and an example time in a bug report."
   },
   {
     "id": "limits",
@@ -214,7 +216,7 @@
       "how does autopilot work",
       "using autopilot"
     ],
-    "answer": "For wild Pokémon, auto catch is part of **Autopilot**.\n1. Open **R → Settings → Autopilot** and turn on **Autopilot button**.\n2. Check **Nearby Pokémon** to catch, **Nearby PokéStops** to spin stops, or **Auto-spin Gym discs** to spin Gyms. You can enable more than one.\n3. Go back to the map and tap the **Autopilot** button to start. Tap it again to stop."
+    "answer": "For wild Pokémon, auto catch is part of **Autopilot**.\n1. Open **R → Settings → Autopilot** and turn on **Autopilot button**.\n2. Check **Nearby Pokémon** to catch, **Nearby PokéStops** to spin stops, or **Auto-spin Gyms** to spin Gyms. You can enable more than one.\n3. Go back to the map and tap the **Autopilot** button to start. Tap it again to stop."
   },
   {
     "id": "catch-trouble",
@@ -494,11 +496,12 @@
     "keywords": [
       "highest ball",
       "ball by catch chance",
+      "autoball threshold",
       "standard ball",
       "autopilot using ultra balls",
       "save ultra balls"
     ],
-    "answer": "**Highest ball** caps normal ball selection. **Ball by catch chance** replaces **Standard ball** and chooses the cheapest ball that meets your target. The separate Ultra Ball rules can override that cap. Check those rules and the CP and level thresholds in **Autopilot**."
+    "answer": "**Highest ball** caps normal ball selection. Check the **Ultra Ball + Golden Razz** rules for shinies, high IVs and legendary or mythical Pokémon. They can override the cap even with **Autoball** on. The CP and level rules apply only when Autoball is off. Set either value to 0 to disable that rule."
   },
   {
     "id": "triggers",
@@ -642,6 +645,18 @@
       "roads and buildings missing"
     ],
     "answer": "Search Settings for **Minimal graphics** and **Hide the 3D world**. Minimal graphics hides scenery, including roads, buildings and sky. Hide the 3D world leaves only menus. Turn both off to restore normal rendering. If the map still looks wrong, capture a screenshot and export diagnostics before restarting."
+  },
+  {
+    "id": "free-mega",
+    "question": "Why did Free Mega Evolution stop after 20 Pokémon?",
+    "keywords": [
+      "free mega",
+      "mega evolutions",
+      "mega evolve",
+      "max level megas",
+      "mega medal"
+    ],
+    "answer": "Older builds stop after 20 attempts. On those builds, select only **Free Mega Evolution** in EZ Dailies and run it again. A Pokémon must have Mega Evolved before, be off cooldown and cost zero energy. On builds with **Include Max Level Megas**, turn it on to include free Max Level evolutions. This restarts their rest timers. Only the last successful Mega stays active."
   },
   {
     "id": "bird-catch",

@@ -1,5 +1,5 @@
 #include "shundo.h"
-#include "shundo_map_policy.h"
+#include "automation_map.h"
 #include "shundo_search.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
@@ -546,7 +546,7 @@ void step(const Config &c,uint64_t now){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
   if(now-st.started>shundo_search::find_ms){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
   if(shundo_search::waited_for_target(st.spot,st.fresh_at,now)){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
-  if(now<st.next||!shundo_map_ready(c.active,c.map))return;
+  if(now<st.next||!pgr_automation_map_ready(c.active,c.map))return;
   {const uint64_t elapsed=now-st.started;st.next=now+(elapsed>=kFindSlowFromMs&&elapsed<kFindSlowToMs?kFindSlowMs:kFindFastMs);}
   // After a jump the server leaves wild Pokemon out of map objects for about 30 s however often the game
   // asks (measured: found at 31-33 s with refreshes every 3 s or every 10 s). So one refresh 2 s after the

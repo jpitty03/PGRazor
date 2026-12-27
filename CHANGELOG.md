@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Shiny Sniper** adds **Only spawns with an encounter ID**. Turn it on to skip targets that need a map search.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.
@@ -13,14 +14,16 @@
 
 ### Improvements & fixes
 
-- **Shiny Sniper** uses reported despawn times when available and moves on sooner when the game repeatedly says an encounter is closed.
+- **Free Mega Evolution** in EZ Dailies continues past 20 attempts and shows progress. **Include Max Level Megas** is optional and off by default.
+- **Autopilot** disables the Ultra Ball CP and level rules while Autoball is on. Catch & Collect and Autopilot both label the catch chance setting **Autoball threshold**.
+- **Shiny Sniper** moves on sooner when the game repeatedly says an encounter is closed.
 - Dialogs give stacked buttons more room on narrow screens. **In-Game Routes** now scrolls long lists above the action buttons.
 - **Friends** can now prune accounts with longer player IDs without stalling the queue.
-- **EZ Dailies** can walk to a nearby raid gym for the free pass and continue from there. Set a maximum distance in metres under Free Raid Pass. Walking is off by default.
+- **EZ Dailies** can walk to a nearby raid gym for the free pass and continue from there.
 - **In-Game Routes** can keep walking while the nearby list refreshes. If active Route updates stop, walking pauses briefly and resumes once the game confirms the same Route and direction.
 - More **PGRazor windows** now pick up where you left off after switching apps, including your scroll position, selections and unsaved edits.
 - **Quick menu** customization now shows each shortcut’s icon and lets you choose how many rows to display before scrolling. Light Acrylic menus have better contrast.
-- **Smart battling** chooses counters for all three slots in Team GO Rocket battles against grunts, leaders and Giovanni. It puts a counter to the likely opener first.
+- **Smart battling** chooses counters for all three slots in Team GO Rocket battles against grunts, leaders and Giovanni.
 - **Auto Rocket** runs more smoothly when opening stops and leaving battles.
 - Settings backups now restore your **Auto Rocket → Catch only** species selection.
 - **Auto-walk** keeps moving along a planned route if the overlay freezes. Nearby routes can skip spun stops and visit lured stops first.
@@ -28,9 +31,9 @@
 - **PokéStop Tour** now saves the Visit only count when you finish or stop a tour. Stamp and spin progress stays separate.
 - **Skip cutscenes** now skips Stamp Rally introductions. Auto Gym and Auto Raid wait for the weekly reward button to become available before claiming rewards.
 - Turning off **Hide the 3D world** restores the full map, even after you open other screens while the map is hidden.
-- **Shiny Sniper** now uses the map controls to tell when it can search for Pokémon with **Hide the 3D world** turned on.
+- **Auto Gym**, **Shiny Sniper**, **Shiny Scanner**, and other automations now check the map controls when **Hide the 3D world** is on.
 - **Pokémon storage** refreshes visible IVs when you change the IV format or hide or show the overlay.
-- Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only. Power Spot collection stays unchanged.
+- Hold the **Autopilot** button to cycle between catching and spinning, catching only, and spinning only.
 - **Settings backups** now include saved GPX routes. Importing replaces routes with matching names and keeps your other routes.
 - The new [security policy](SECURITY.md) explains how to report vulnerabilities privately.
 

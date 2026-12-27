@@ -24,6 +24,10 @@ Shiny Sniper has no gender filter. Selecting a species includes both sexes if th
 
 **Walk to each Pokémon** checks whether you can reach the target before it disappears. Check your speed in **Coordinates & speed**. A speed of zero pauses walking. **Max distance from start** sets the search boundary around your starting point.
 
+## Can I skip spawns without an encounter ID?
+
+Turn on **Only spawns with an encounter ID** in Shiny Sniper. This skips listings that need the map to load to find the Pokémon by species and location. You may see fewer targets. An ID doesn’t guarantee the Pokémon is still there.
+
 ## Why does Shiny Sniper miss a Pokémon when the feed shows time left?
 
 The PGRazor feed uses the game's despawn time when someone reports it for that encounter. Otherwise, the time may come from a nearby matching spawn or an estimate. The Pokémon can disappear before that estimate runs out. Shiny Sniper also moves on if the game repeatedly says the encounter is closed. That counts as a miss even if the map is still loading.

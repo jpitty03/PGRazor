@@ -4,6 +4,17 @@ package dev.pgrazor;
 final class ShundoPacing {
     private ShundoPacing() {}
 
+    /** Normalize signed and unsigned 64-bit feed IDs. Coordinate keys aren't encounter IDs. */
+    static String encounterId(String id) {
+        if (id == null) return null;
+        String digits = id.startsWith("pokemon:") ? id.substring(8) : id.startsWith("shiny:") ? id.substring(6) : id;
+        if (digits.isEmpty() || digits.length() > 20 || digits.startsWith("+")) return null;
+        try {
+            long value = digits.startsWith("-") ? Long.parseLong(digits) : Long.parseUnsignedLong(digits);
+            return value == 0 ? null : Long.toUnsignedString(value);
+        } catch (NumberFormatException e) { return null; }
+    }
+
     enum Timer {
         UNKNOWN, PROVIDER, SPOT, ESTIMATED, REPORTED;
 

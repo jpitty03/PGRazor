@@ -22,6 +22,8 @@ In **Auto-transfer items**, enable automatic item transfer and check the box for
 
 Search Settings for **Minimal graphics** and **Hide the 3D world**. Minimal graphics hides scenery. Hide the 3D world leaves only menus. Turn both off and check the map. If it still looks wrong, capture a screenshot and export diagnostics before restarting.
 
+With **Hide the 3D world** on, Auto Gym waits for the map controls to return before placing a defender. Close any open game menus or encounters. On older builds, turn off **Hide the 3D world** and retry. You can leave **Minimal graphics** on.
+
 ## How do I back up or restore my settings?
 
 Open **Accounts & Backup** in Settings and choose **Export settings**. Verify that the saved file has content before replacing an older backup. Choose **Import settings** to restore a settings backup. The Run log export is a separate diagnostic ZIP. If export creates a zero-byte file, keep your previous backup and report the build and destination folder.
