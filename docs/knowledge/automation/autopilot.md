@@ -1,0 +1,25 @@
+# Autopilot catching in PGRazor
+
+## What’s the difference between Quick catch, Auto throw and Autopilot?
+
+**Quick catch** shortens the summary after you throw. **Auto throw** makes the throw in an encounter you open. To catch nearby wild Pokémon from the map, open **R → Settings → Autopilot**, enable **Autopilot button** and **Nearby Pokémon**, then tap the Autopilot button on the map.
+
+## Why does Autopilot still spin stops after catching pauses?
+
+Catch and encounter limits pause catching independently of spinning. Check **Auto on/off triggers** and read the status under the map button. To resume automatically, set a positive **Turn back on below** value. With a value of **0**, that action stays paused. Allow about a minute for counts to refresh.
+
+## How do I start and stop Autopilot?
+
+Set your balls, berries and filters in the Autopilot settings, then tap the Autopilot button on the map to start or stop. It opens wild Pokémon and throws for you using those rules. Holding the button cycles through catching and spinning, catching only, and spinning only.
+
+## How does it choose a ball and berry?
+
+Pick a standard ball and the highest ball it may use. Ball by catch chance throws the cheapest ball that reaches your chosen target. Shinies, high IV Pokémon and legendary or mythical species can get an Ultra Ball with a Golden Razz. You can order up to three berries, and it feeds the first one you have in stock.
+
+## Can I cap how much it catches in a day?
+
+Turn on the auto on and off triggers and set catch, encounter or PokéStop limits. Catching pauses at a limit and resumes once the count falls below your on value. The counts come from the game, so they include raids, research and other devices, and they refresh about once a minute, which means catching can run slightly past a limit. You set the numbers since PGRazor cannot read the game caps.
+
+## What does Catch speed change?
+
+Catch speed sets the wait before each throw and before the next Pokémon, from Slowest around five seconds to Ludicrous.

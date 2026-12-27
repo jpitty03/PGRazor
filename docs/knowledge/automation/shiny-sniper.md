@@ -1,0 +1,33 @@
+# Shiny Sniper in PGRazor
+
+## Is Discord sign-in mandatory for Shiny Sniper?
+
+Yes. Join the PGRazor Discord server, then open **Automation → Shiny Sniper → Sign in**. Check which Discord account the browser shows before authorizing. It must be the account that joined the server. This check applies even if you only select a third-party feed. A provider may also require a separate login or subscription.
+
+## Why am I being asked to share my map?
+
+Shiny Sniper needs **Live map sharing** while it runs. **Share & Start** turns on sharing and starts the search. Choose **Cancel** to leave sharing off. Signing in to Discord alone does not enable sharing.
+
+## What does Shiny Sniper do and what do I need to use it?
+
+Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one to check whether it is shiny, and catches only shinies unless you turn on Catch non-shiny too. It is for members of the PGRazor Discord server, so you sign in with Discord first. Pick at least one source before starting. It never stays on after a restart.
+
+## Which sources and filters can I set?
+
+Sources include the PGRazor feed, LivePokeMap with sign-in, the slower PoGoCoordinates, and iPlateau for 100 percent IV sightings. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
+
+## Can I search for a female or male Pokémon?
+
+Shiny Sniper has no gender filter. Selecting a species includes both sexes if the species has both. Choosing Snorunt, for example, does not limit results to female Snorunt.
+
+## Why does walking find fewer targets?
+
+**Walk to each Pokémon** checks whether you can reach the target before it disappears. Check your speed in **Coordinates & speed**. A speed of zero pauses walking. **Max distance from start** sets the search boundary around your starting point.
+
+## Why is it waiting or not catching?
+
+Sniper holds the encounter in the background while it waits for the estimated cooldown and any extra wait you selected. The regular catch screen stays closed. Stopping Sniper releases that encounter. Autopilot pauses during the search. If sign-in fails, check your Discord membership and sign in again.
+
+## What are the risks and what if the map gets stuck?
+
+Constant teleporting and remote catching raise the risk of an account warning or ban, so use a spare account for it. If the game stops following teleports or the map stops loading, Shiny Sniper stops and either starts again after a few minutes or asks you to restart Pokémon GO and turn it on again.
