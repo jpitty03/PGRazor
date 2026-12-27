@@ -492,7 +492,7 @@ public final class Theme {
             if (lp instanceof ViewGroup.MarginLayoutParams) { ViewGroup.MarginLayoutParams m = (ViewGroup.MarginLayoutParams)lp; m.leftMargin = m.rightMargin = 0; panel.setLayoutParams(m); }
         }
         styleDialogTree(decor);
-        // Action pills sit side by side (Cancel left, primary right); stacking squeezes them in short windows.
+        // Android can stack actions during measurement, even after the dialog is shown.
         java.util.List<Button> shown = new java.util.ArrayList<>();
         for (int id : new int[]{android.R.id.button3, android.R.id.button2, android.R.id.button1}) {
             View found = decor.findViewById(id);
@@ -512,8 +512,9 @@ public final class Theme {
             ViewGroup.LayoutParams lp = b.getLayoutParams();
             if (lp instanceof LinearLayout.LayoutParams) {
                 LinearLayout.LayoutParams m = (LinearLayout.LayoutParams) lp;
-                m.gravity = Gravity.CENTER_VERTICAL; m.topMargin = m.bottomMargin = dp(c, 4); m.leftMargin = m.rightMargin = dp(c, 4);
-                if (shown.size() > 1) { m.width = 0; m.weight = 1; }
+                m.gravity = Gravity.CENTER; m.topMargin = m.bottomMargin = dp(c, 4); m.leftMargin = m.rightMargin = dp(c, 4);
+                // Weight shares spare width in a row but applies to height in a column.
+                if (shown.size() > 1) { m.width = ViewGroup.LayoutParams.WRAP_CONTENT; m.weight = 1; }
                 b.setLayoutParams(m);
             }
         }
@@ -527,14 +528,38 @@ public final class Theme {
             if (bar.getParent() instanceof View) {
                 View host = (View) bar.getParent();
                 host.setPadding(host.getPaddingLeft(), dp(c, 6), host.getPaddingRight(), dp(c, 12));
-                // The platform dialog layout gives the button area only its minimum height when the
-                // content is tall; make that minimum the full pill row so it is never clipped.
-                int need = dp(c, Size.PILL_HEIGHT_DP + 8) + dp(c, 6) + dp(c, 12) + bar.getPaddingTop() + bar.getPaddingBottom();
-                host.setMinimumHeight(need); bar.setMinimumHeight(dp(c, Size.PILL_HEIGHT_DP + 8));
+                int row = dp(c, Size.PILL_HEIGHT_DP + 8);
+                bar.setMinimumHeight(row);
+                host.setMinimumHeight(row + host.getPaddingTop() + host.getPaddingBottom()
+                        + bar.getPaddingTop() + bar.getPaddingBottom());
+                if (shown.size() > 1) bar.addOnLayoutChangeListener(ACTION_LAYOUT);
             }
         }
         if (!full && w != null) capHeight(decor, w, c);
     }
+
+    private static final View.OnLayoutChangeListener ACTION_LAYOUT = (view, l, t, r, b, ol, ot, or, ob) -> {
+        LinearLayout bar = (LinearLayout) view;
+        boolean stacked = bar.getOrientation() == LinearLayout.VERTICAL;
+        int width = stacked ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT;
+        int weight = stacked ? 0 : 1;
+        for (int i = 0; i < bar.getChildCount(); i++) {
+            View child = bar.getChildAt(i);
+            if (!(child instanceof Button) || child.getVisibility() != View.VISIBLE) continue;
+            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) child.getLayoutParams();
+            if (lp.width == width && lp.weight == weight) continue;
+            lp.width = width;
+            lp.weight = weight;
+            child.setLayoutParams(lp);
+        }
+        // The platform can shrink the button panel to its minimum height for tall content.
+        if (bar.getParent() instanceof ScrollView && b > t) {
+            ScrollView host = (ScrollView) bar.getParent();
+            int height = b - t + host.getPaddingTop() + host.getPaddingBottom();
+            if (host.getMinimumHeight() != height) host.setMinimumHeight(height);
+        }
+    };
+
     private static boolean isDismissLabel(CharSequence text) {
         String t = text == null ? "" : text.toString().trim();
         return t.equalsIgnoreCase("Close") || t.equalsIgnoreCase("Cancel");
