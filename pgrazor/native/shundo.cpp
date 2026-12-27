@@ -91,9 +91,10 @@ double distance_m(double lat1,double lon1,double lat2,double lon2){
 std::string quote(const std::string &s){std::string out="\"";for(unsigned char c:s){if(c=='"'||c=='\\')out+='\\';if(c>=32)out+=char(c);}return out+'"';}
 const PgrRuntimeTransportApi *transport(){return static_cast<const PgrRuntimeTransportApi*>(pgrazor_runtime_transport_api(1));}
 
-struct Config {uint64_t request=0,id=0;int dex=0,keep=-1;double lat=0,lon=0;bool go=false,running=false,active=false,map=false,bg=false;};
+struct Config {uint64_t request=0,id=0;int dex=0,keep=-1,floor=100;double lat=0,lon=0;bool go=false,running=false,active=false,map=false,bg=false;};
 // "S1|<request>|<encounter id>|<go>|<running>|<keep>|<bg>", or for a spawn a feed lists without an encounter id (a
-// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>": that species' wild Pokemon nearest the point.
+// "spot") "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>": that species' wild Pokemon nearest the
+// point, when it has at least floor percent IV (0..100: the lowest the feed lists, which tells it from another one there).
 // keep is -1 to catch shinies only, else the lowest IV percent (0..100) at which a non-shiny is caught too.
 // bg 1: only a Pokemon with a background is caught (shiny, or a non-shiny when keep allows one).
 // request 0 means no spawn to check (running still says whether the sniper is on, for the tap block);
@@ -102,16 +103,16 @@ struct Config {uint64_t request=0,id=0;int dex=0,keep=-1;double lat=0,lon=0;bool
 Config configured(){
  Config c;auto tr=transport();PgrRuntimeTransportSample a{};char s[128]{};uint32_t n=0;
  if(!tr||tr->sample(&a)||!a.snapshot_fresh||a.fault||tr->get_string(19,s,sizeof(s)-1,&n)||n>=sizeof(s))return c;
- s[n]=0;unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1,bg=0;double lat=0,lon=0;char tail=0;
+ s[n]=0;unsigned long long request=0,id=0;int go=0,running=0,dex=0,keep=-1,bg=0,floor=100;double lat=0,lon=0;char tail=0;
  if(std::sscanf(s,"S1|%llu|%llu|%d|%d|%d|%d%c",&request,&id,&go,&running,&keep,&bg,&tail)==6){
   if(!id)request=0;
- }else if(std::sscanf(s,"S2|%llu|%d|%lf|%lf|%d|%d|%d|%d%c",&request,&dex,&lat,&lon,&go,&running,&keep,&bg,&tail)==8){
+ }else if(std::sscanf(s,"S2|%llu|%d|%lf|%lf|%d|%d|%d|%d|%d%c",&request,&dex,&lat,&lon,&go,&running,&keep,&bg,&floor,&tail)==9){
   if(dex<=0||dex>2000||!(lat>=-90&&lat<=90)||!(lon>=-180&&lon<=180))request=0;
  }else return c;
- if((go!=0&&go!=1)||(running!=0&&running!=1)||(bg!=0&&bg!=1)||keep<-1||keep>100)return c;
+ if((go!=0&&go!=1)||(running!=0&&running!=1)||(bg!=0&&bg!=1)||keep<-1||keep>100||floor<0||floor>100)return c;
  c.running=running==1;if(!request)return c;
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- c.request=request;c.id=id;c.dex=dex;c.keep=keep;c.bg=bg==1;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
+ c.request=request;c.id=id;c.dex=dex;c.keep=keep;c.floor=floor;c.bg=bg==1;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
 }
 
 constexpr uint64_t kResponseMs=15000,kBerryMs=10000;
@@ -132,7 +133,7 @@ enum Step {IDLE,FIND,ENCOUNTER,HOLD,BERRY,BERRY_WAIT,THROW_WAIT,DONE};
 struct State {
  uint64_t request=0,id=0,started=0,since=0,next=0;Step step=IDLE;
  // A spot: no encounter id until find_target matches species and place (id stays 0 until then).
- bool spot=false;int dex=0;double lat=0,lon=0,matched_m=0;
+ bool spot=false;int dex=0,floor=100;double lat=0,lon=0,matched_m=0;
  // From the config: whether a non-shiny is caught too, and from which IV percent (-1: shinies only).
  int keep=-1;
  // From the config: only a Pokemon with a background is caught.
@@ -303,8 +304,8 @@ void read_encounter(){
  st.species=unbox<int32_t>(call(pokemon.get(),"get_PokemonId"));
  const int a=unbox<int32_t>(call(pokemon.get(),"get_IndividualAttack")),d=unbox<int32_t>(call(pokemon.get(),"get_IndividualDefense")),s=unbox<int32_t>(call(pokemon.get(),"get_IndividualStamina"));
  const std::string facts=",\"ms\":"+std::to_string(clock_ms()-st.started)+",\"refreshes\":"+std::to_string(st.refreshes)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"shiny\":"+std::string(shiny?"true":"false")+",\"species\":"+std::to_string(st.species)+",\"iv\":["+std::to_string(a)+","+std::to_string(d)+","+std::to_string(s)+"]";
- // A spot was matched by species and place only: make sure it really is the 100% IV one.
- if(st.spot&&(a!=15||d!=15||s!=15)){finish("not-hundo","Not 100% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
+ // A spot was matched by species and place only: make sure it has the IVs the feed lists (100%, or the Sniper's Min IV).
+ if(st.spot&&!keeps(st.floor,a,d,s)){finish("not-hundo","Not "+std::to_string(st.floor)+"% IV: a different "+std::to_string(st.species)+" here",facts+",\"meters\":"+std::to_string(int(st.matched_m+0.5)));return;}
  const bool zorua=disguised(st.species,st.spot,st.dex),scene=!zorua&&background(display.get()),fits=!st.bg||scene;
  const bool found=shiny&&!zorua&&fits;
  if(!found&&!(fits&&keeps(st.keep,a,d,s))){finish("checked",passed_over(zorua,shiny&&!zorua&&!fits),facts+background_fact(scene));return;}
@@ -649,7 +650,7 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(c.running&&!hooks_tried)install_block();
   if(!c.request){if(st.step!=IDLE){reset();st.request=0;}return;}
   if(c.request!=st.request){
-   reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
+   reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.floor=c.floor;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
    st.replies={};st.step=FIND;st.started=now;st.next=0;event("looking");
   }
   st.keep=c.keep;st.bg=c.bg;

@@ -434,7 +434,7 @@ public final class ShundoSniper {
 
     /**
      * "S1|<request>|<encounter id>|<go>|<running>|<keep>|<bg>" while a spawn is being checked, or for a spot
-     * "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>" (native finds that species nearest the point), else
+     * "S2|<request>|<dex>|<lat>|<lon>|<go>|<running>|<keep>|<bg>|<floor>" (native finds that species nearest the point with at least floor percent IV), else
      * "S1|0|0|0|<running>|-1|0" (transport slot 19). keep is -1 for shinies only, else Min IV; bg 1 is backgrounds only. running blocks the player's own taps on map Pokémon,
      * PokéStops and gyms.
      */
@@ -442,10 +442,13 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (!enabled || target == null) return "S1|0|0|0|" + (enabled ? 1 : 0) + "|-1|0";
             int keep = catchAll ? minIv : -1, bg = backgroundsOnly ? 1 : 0;
-            if (target.spot) return String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d", request, target.dex, target.lat, target.lon, go ? 1 : 0, keep, bg);
+            if (target.spot) return String.format(Locale.US, "S2|%d|%d|%.7f|%.7f|%d|1|%d|%d|%d", request, target.dex, target.lat, target.lon, go ? 1 : 0, keep, bg, spotFloor(target));
             return "S1|" + request + "|" + target.encounter + "|" + (go ? 1 : 0) + "|1|" + keep + "|" + bg;
         }
     }
+
+    /** The lowest IV percent the Pokémon at a spot can have: PogoMap.fr lists from Min IV, the PGRazor feed 100% IV only. */
+    private static int spotFloor(Target t) { return PogoMapClient.NAME.equals(t.source) ? minIv : 100; }
 
     static boolean runningOrPending() {
         synchronized (LOCK) { return enabled || resumeAt != 0; }
@@ -572,7 +575,7 @@ public final class ShundoSniper {
                         if (id != null) { attempted.put(id, target.expiresAt > 0 ? target.expiresAt : System.currentTimeMillis() + TRIED_UNKNOWN_MS); candidates.remove(id); saveTried(); }
                         return;
                     }
-                    case "not-hundo": missed++; done(name + " " + ivs(o) + " · not the 100% IV one"); return;
+                    case "not-hundo": missed++; done(name + " " + ivs(o) + " · not the " + spotFloor(target) + "% IV one"); return;
                     case "looking": targetSince = System.currentTimeMillis(); status = "Checking " + name + " (" + target.source + ")"; return;
                     case "shiny": shinies++; mapWorks(); heldShiny = holding = true; heldBackground = o.optBoolean("background"); go = false; targetSince = System.currentTimeMillis(); status = held() + " Waiting for cooldown"; return;
                     case "keep":
