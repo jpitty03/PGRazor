@@ -96,11 +96,15 @@ The map view owns projection, gestures, routes and selection. `MapTileSource` ow
 
 ## Shiny Sniper
 
-`ShundoSniper` applies the saved Min IV and non-shiny choices in Standard mode. Other hunts require a shiny encounter of the reported species. Shundo only requires 15/15/15 IVs. League hunts require a qualifying rank for the selected league from LivePokeMap (local only) or PoGoCoordinates and a complete IV spread that matches the encounter.
+`ShundoSniper` applies the saved Min IV and non-shiny choices in Standard mode. Otherwise a shiny encounter of the reported species must meet at least one selected goal. Shundo requires 15/15/15. Great and Ultra share one rank limit. A league match requires a qualifying rank and all three IVs from the same sighting to match the encounter. A conflicting rank report cannot disqualify an independently verified Shundo or give it a league rank.
+
+LivePokeMap ranked coverage is local. PoGoCoordinates cycles through the selected searches. League-only hunts skip unranked sightings. With Shundo enabled, the PGRazor feed and iPlateau can still supply 100% IV sightings without a rank.
 
 `ShundoPacing` counts checking time toward the teleport gap. Right away and Custom skip the two-second settling delay only for direct misses in Shundo or league hunts. Catch cooldown is independent.
 
-Settings backups store one `shundoHunt` value (`standard`, `shundo`, `great` or `ultra`) and the league rank limit in `shundoRank` (default 1). `shundoGapMs` overrides the seconds preset in `shundoGap` for custom intervals. Importing an older preset clears that override. Restoring an older Min IV without `shundoHunt` selects Standard.
+Settings backups store the selection in `shundoHunt`. Existing values (`standard`, `shundo`, `great` or `ultra`) still select the original modes. `both` selects both leagues. The values `great-plus`, `ultra-plus` and `both-plus` add Shundo to the specified leagues. `shundoRank` stores the shared league rank limit (default 1).
+
+`shundoGapMs` overrides the seconds preset in `shundoGap` for custom intervals. Importing an older preset clears that override. Restoring an older Min IV without `shundoHunt` selects Standard.
 
 ## Verification map
 

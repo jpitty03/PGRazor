@@ -15,36 +15,67 @@ final class ShundoPacing {
     }
 
     enum Hunt {
-        STANDARD("standard", "Standard (Min IV)"),
-        SHUNDO("shundo", "Shundo only (shiny 15/15/15)"),
-        GREAT("great", "Shiny Great League"),
-        ULTRA("ultra", "Shiny Ultra League");
+        STANDARD("standard", "Standard (Min IV)", false, false, false),
+        SHUNDO("shundo", "Shundo only (shiny 15/15/15)", true, false, false),
+        GREAT("great", "Shiny Great League", false, true, false),
+        ULTRA("ultra", "Shiny Ultra League", false, false, true),
+        BOTH("both", "Shiny Great or Ultra", false, true, true),
+        GREAT_PLUS("great-plus", "Shundo or shiny Great", true, true, false),
+        ULTRA_PLUS("ultra-plus", "Shundo or shiny Ultra", true, false, true),
+        BOTH_PLUS("both-plus", "Shundo or shiny Great or Ultra", true, true, true);
 
         final String key, label;
-        Hunt(String key, String label) { this.key = key; this.label = label; }
+        final boolean perfect, great, ultra;
+
+        Hunt(String key, String label, boolean perfect, boolean great, boolean ultra) {
+            this.key = key; this.label = label;
+            this.perfect = perfect; this.great = great; this.ultra = ultra;
+        }
+
+        static Hunt select(boolean perfect, boolean great, boolean ultra) {
+            for (Hunt h : values())
+                if (h.perfect == perfect && h.great == great && h.ultra == ultra) return h;
+            throw new AssertionError("Missing hunt combination");
+        }
 
         static Hunt read(String key) {
             for (Hunt mode : values()) if (mode.key.equals(key)) return mode;
             return STANDARD;
         }
 
-        boolean pvp() { return this == GREAT || this == ULTRA; }
+        boolean pvp() { return great || ultra; }
+        boolean leagueOnly() { return pvp() && !perfect; }
         int floor(int saved) { return this == STANDARD ? saved : this == SHUNDO ? 100 : 0; }
 
+        boolean acceptsLead(int rankedSpread, boolean known, double iv, int saved) {
+            if (this == STANDARD) return saved <= 0 || (known && iv >= saved);
+            return (pvp() && rankedSpread >= 0) || (perfect && known && iv == 100);
+        }
+
+        // PoGoCoordinates accepts one search per request. Finish each batch's goals before advancing.
+        int searches() { return pvp() ? (perfect ? 1 : 0) + (great ? 1 : 0) + (ultra ? 1 : 0) : 1; }
+
+        Hunt searchAt(int turn) {
+            if (!pvp()) return this;
+            int index = Math.floorMod(turn, searches());
+            if (perfect && index == 0) return SHUNDO;
+            return great && index == (perfect ? 1 : 0) ? GREAT : ULTRA;
+        }
+
         // One four-bit field per IV. A missing component must never compare equal to a real zero.
-        private static int spread(double a, double d, double s) {
+        static int spread(double a, double d, double s) {
             if (a != (int) a || d != (int) d || s != (int) s
                     || a < 0 || d < 0 || s < 0 || a > 15 || d > 15 || s > 15) return -1;
             return ((int) a << 8) | ((int) d << 4) | (int) s;
         }
 
-        int rankedSpread(int cap, int great, int ultra, int a, int d, int s) {
-            int rank = this == GREAT ? great : this == ULTRA ? ultra : -1;
-            return rank >= 1 && rank <= cap ? spread(a, d, s) : -1;
+        int rankedSpread(int cap, int gl, int ul, int a, int d, int s) {
+            boolean ranked = (great && gl >= 1 && gl <= cap) || (ultra && ul >= 1 && ul <= cap);
+            return ranked ? spread(a, d, s) : -1;
         }
 
         boolean matches(int expected, double species, boolean shiny, double a, double d, double s, int rankedSpread) {
-            if (this == SHUNDO) return isShundo(expected, species, shiny, a, d, s);
+            if (perfect && isShundo(expected, species, shiny, a, d, s)) return true;
             return pvp() && expected > 0 && species == expected && shiny && rankedSpread >= 0
                     && rankedSpread == spread(a, d, s);
         }

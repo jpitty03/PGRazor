@@ -341,7 +341,7 @@ public class SettingsBackupRulesTest {
         for(String bad:new String[]{"","-1","+1","0.5","90001","000001","1s"," 1"}){
             v=valid();v.getJSONObject("settings").put("shundoGapMs",bad);rejects(v);
         }
-        for(String ok:new String[]{"standard","shundo","great","ultra"}){
+        for(String ok:new String[]{"standard","shundo","great","ultra","both","great-plus","ultra-plus","both-plus"}){
             v=valid();v.getJSONObject("settings").put("shundoHunt",ok);SettingsBackupRules.validate(v);
         }
         for(String bad:new String[]{"","Standard","true","little","great,ultra"}){

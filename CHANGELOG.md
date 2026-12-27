@@ -4,7 +4,7 @@
 
 ### New features
 
-- **Shiny Sniper** can hunt for a shiny with 15/15/15 IVs or one with a top Great or Ultra League IV rank. You can also set the minimum time between teleports in milliseconds.
+- **Shiny Sniper** can look for a shiny with 15/15/15 IVs and top-ranked Great and Ultra League shinies in the same hunt. You can also set the minimum time between teleports in milliseconds.
 - **iPlateau** joins Feeds with its World map and Hundo Monitor. Sign in with Discord to use the monitor’s 100% IV sightings in Shiny Sniper.
 - **Acrylic UI** adds optional translucent menus and dialogs in both themes. Quick Access can also show icons only.
 - **Keep Max Battle Pokémon** protects Max Battle catches. Turn it on under Pokémon & Transfer → Always keep.

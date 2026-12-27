@@ -239,11 +239,10 @@ public final class ShundoSniper {
     }
     // Under LOCK: the IV words of the idle line ("100% IV ", "90%+ IV ", or nothing for any IV).
     private static String ivWords() {
-        if (hunt.pvp()) return (hunt == Hunt.GREAT ? "Great" : "Ultra") + " League top " + rankCap + " ";
+        if (hunt.pvp()) return (hunt.perfect ? "Shundo or " : "")
+                + (hunt.great && hunt.ultra ? "Great/Ultra" : hunt.great ? "Great" : "Ultra") + " League top " + rankCap + " ";
         return minimumIv() >= 100 ? "100% IV " : minIv > 0 ? minIv + "%+ IV " : "";
     }
-    // Under LOCK: whether a feed row's IV passes the floor (unknown IV passes only "Any IV").
-    private static boolean ivOk(boolean known, double iv) { return minimumIv() <= 0 || (known && iv >= minimumIv()); }
     private static String maxKmLabel() {
         synchronized (LOCK) {
             for (int i = 0; i < MAX_KMS.length; i++) if (MAX_KMS[i] == maxKm) return "Max distance from start: " + MAX_KM_LABELS[i];
@@ -433,14 +432,14 @@ public final class ShundoSniper {
      * each search asks for one of them in turn and gets its own full share; with many, up to 100 per
      * search, in turn.
      */
-    static List<Integer> pogoSpecies() {
+    private static List<Integer> pogoSpecies(int batch) {
         synchronized (LOCK) {
             if (species.isEmpty()) return new ArrayList<>();
             List<Integer> ids = new ArrayList<>();
             for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
             if (ids.isEmpty()) return null;
             int chunk = ids.size() <= 6 ? 1 : 100, chunks = (ids.size() + chunk - 1) / chunk;
-            int i = Math.floorMod(pogoTurn++, chunks);
+            int i = Math.floorMod(batch, chunks);
             return new ArrayList<>(ids.subList(i * chunk, Math.min(ids.size(), (i + 1) * chunk)));
         }
     }
@@ -642,7 +641,7 @@ public final class ShundoSniper {
                     case "shiny":
                         if (hunt != Hunt.STANDARD && !verifiedShiny(o)) {
                             target.rejectedShiny = true;
-                            checkedMiss(o, name + " " + ivs(o) + (hunt.pvp() ? " · ranked IVs not verified" : " · shundo not verified"));
+                            checkedMiss(o, name + " " + ivs(o) + (hunt.pvp() ? " · hunt IVs not verified" : " · shundo not verified"));
                             return;
                         }
                         shinies++; mapWorks(); heldShiny = holding = true; heldBackground = o.optBoolean("background");
@@ -717,9 +716,13 @@ public final class ShundoSniper {
     }
     private static boolean verifiedShiny(JSONObject event) {
         JSONArray iv = event.optJSONArray("iv");
-        return iv != null && iv.length() == 3 && !event.optBoolean("zorua")
-                && hunt.matches(target.dex, event.optDouble("species"), Boolean.TRUE.equals(event.opt("shiny")),
-                        iv.optDouble(0), iv.optDouble(1), iv.optDouble(2), target.rankedSpread);
+        if (iv == null || iv.length() != 3 || event.optBoolean("zorua")) return false;
+        double a = iv.optDouble(0), d = iv.optDouble(1), s = iv.optDouble(2);
+        if (!hunt.matches(target.dex, event.optDouble("species"), Boolean.TRUE.equals(event.opt("shiny")),
+                a, d, s, target.rankedSpread)) return false;
+        // A verified Shundo can qualify independently of a contradictory league report.
+        if (target.rankedSpread != Hunt.spread(a, d, s)) target.rankedSpread = -1;
+        return true;
     }
 
     // Both a direct miss and a shiny rejected by the IV check release the same native request.
@@ -885,11 +888,11 @@ public final class ShundoSniper {
     }
 
     private static boolean hasSource() {
-        synchronized (LOCK) { return useLive || usePogo || (!hunt.pvp() && (useFeed || (usePlateau && IPlateauFeed.connected()))); }
+        synchronized (LOCK) { return useLive || usePogo || (!hunt.leagueOnly() && (useFeed || (usePlateau && IPlateauFeed.connected()))); }
     }
     private static String sourceHint() {
         synchronized (LOCK) {
-            return hunt.pvp() ? "Select LivePokeMap or PoGoCoordinates for PvP ranks." : "Pick a connected source first.";
+            return hunt.leagueOnly() ? "Select LivePokeMap or PoGoCoordinates for PvP ranks." : "Pick a connected source first.";
         }
     }
 
@@ -964,7 +967,7 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return;
             mode = hunt; cap = rankCap;
-            liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed && !mode.pvp();
+            liveClient = live; pogoClient = pogo; wantLive = useLive; wantPogo = usePogo; wantFeed = useFeed && !mode.leagueOnly();
             liveDue = nextLive; gen = liveGen; localSearch = minimumIv() < 100;
             // Membership and sharing apply even with the PGRazor source unchecked.
             checkFeed = !run.allowed() || now - lastFeed >= ShundoPacing.feedDelay(
@@ -1008,7 +1011,7 @@ public final class ShundoSniper {
             if (!run.allowed()) status = looking();
             run.accepted();
         }
-        if (!mode.pvp()) readPlateau(run, now);
+        if (!mode.leagueOnly()) readPlateau(run, now);
         if (wantLive && liveClient != null && now >= liveDue && (!localSearch || liveClient.localWaitMs() == 0)) {
             try {
                 if (!liveClient.signedIn()) {
@@ -1029,8 +1032,8 @@ public final class ShundoSniper {
                         JSONObject f = new LiveFeedFilters().toViewportJson();
                         f.put("show_all", true); f.put("min_iv", floor);
                         if (mode.pvp()) {
-                            f.put("show_pvp_great", mode == Hunt.GREAT).put("show_pvp_ultra", mode == Hunt.ULTRA);
-                            f.put("pvp_max_rank", cap).put("pvp_only", true);
+                            f.put("show_pvp_great", mode.great).put("show_pvp_ultra", mode.ultra);
+                            f.put("pvp_max_rank", cap).put("pvp_only", mode.leagueOnly());
                         }
                         if (!wantedIds.isEmpty()) {
                             List<Integer> listed = new ArrayList<>();
@@ -1049,16 +1052,20 @@ public final class ShundoSniper {
                         parsed++;
                         synchronized (LOCK) {
                             if (liveGen != gen || session != run) break;
-                            if (!ivOk(e.hasStats, e.iv)) { ivSkipped++; continue; }
                             if (floor < 100 && !wanted(e.dexId)) { speciesSkipped++; continue; }
                             if (floor < 100 && outOfRange(e.lat, e.lon)) { rangeSkipped++; continue; }
                         }
                         if (floor >= 100 && !ShundoPacing.inLiveArea(area, e.lat, e.lon)) continue;
                         int spread = mode.rankedSpread(cap, e.attrs.pvpGreatRank, e.attrs.pvpUltraRank,
                                 e.attrs.atkIv, e.attrs.defIv, e.attrs.staIv);
-                        if (mode.pvp() && spread < 0) { ivSkipped++; continue; }
-                        int accepted = add(run, e.id, e.dexId, speciesName(e.dexId, e.name), "LivePokeMap",
-                                e.lat, e.lon, e.expiresAt, null, false, spread);
+                        if (!mode.acceptsLead(spread, e.hasStats, e.iv, floor)) { ivSkipped++; continue; }
+                        String name = speciesName(e.dexId, e.name);
+                        int accepted;
+                        synchronized (LOCK) {
+                            if (session != run || liveGen != gen) break;
+                            accepted = add(run, e.id, e.dexId, name, "LivePokeMap",
+                                    e.lat, e.lon, e.expiresAt, null, false, spread);
+                        }
                         added += accepted;
                         // Report availability at read time. Keep the normal queue and re-evaluate
                         // walking distance in nearest() as the player moves or changes speed.
@@ -1115,16 +1122,22 @@ public final class ShundoSniper {
             // With a distance limit, both search only that far from the start, so every result (each costs a
             // reveal before its coordinates are known) can be used. Coordinates stay hidden until revealed.
             try {
-                List<Integer> ids = pogoSpecies();
+                int turn;
+                synchronized (LOCK) {
+                    if (session != run || liveGen != gen) return;
+                    turn = pogoTurn++;
+                }
+                Hunt search = mode.searchAt(turn);
+                List<Integer> ids = pogoSpecies(Math.floorDiv(turn, mode.searches()));
                 if (ids == null) { pogoNote = "PoGoCoordinates: chosen species not searchable"; return; }
                 double centerLat = lat, centerLon = lon; int limitKm, floor;
                 synchronized (LOCK) {
-                    limitKm = maxKm; floor = minimumIv();
+                    limitKm = maxKm; floor = search.floor(minIv);
                     if (limitKm > 0 && CooldownState.valid(startLat, startLon)) { centerLat = startLat; centerLon = startLon; }
                 }
                 PogoFeedData.Snapshot s;
                 double radiusKm = ShundoPacing.pogoRadius(limitKm, !ids.isEmpty());
-                if (ids.isEmpty() && !mode.pvp()) s = pogoClient.fetch(centerLat, centerLon, radiusKm, floor);
+                if (ids.isEmpty() && !search.pvp()) s = pogoClient.fetch(centerLat, centerLon, radiusKm, floor);
                 else {
                     org.json.JSONObject f = new PogoFeedFilters().toViewportJson();
                     f.put("min_iv", floor);
@@ -1132,23 +1145,23 @@ public final class ShundoSniper {
                         f.put("species_filter_mode", PogoFeedFilters.MODE_ALLOWLIST);
                         f.put("species_filter_list", new org.json.JSONArray(ids));
                     }
-                    if (mode.pvp()) f.put("pvp_max_rank", cap);
-                    String league = mode == Hunt.GREAT ? PogoFeedClient.LEAGUE_GREAT
-                            : mode == Hunt.ULTRA ? PogoFeedClient.LEAGUE_ULTRA : null;
+                    if (search.pvp()) f.put("pvp_max_rank", cap);
+                    String league = search == Hunt.GREAT ? PogoFeedClient.LEAGUE_GREAT
+                            : search == Hunt.ULTRA ? PogoFeedClient.LEAGUE_ULTRA : null;
                     s = pogoClient.fetchLeague(centerLat, centerLon, radiusKm, PogoFeedFilters.fromJson(f), league);
                 }
                 int added = 0;
                 for (PogoFeedData.Entry e : s.entries) {
                     if (e.kind != PogoFeedData.Kind.POKEMON) continue;
-                    synchronized (LOCK) {
-                        if (session != run || liveGen != gen) return;
-                        if (!ivOk(e.hasStats, e.iv)) continue;
-                    }
                     int spread = mode.rankedSpread(cap, e.attrs.pvpGreatRank, e.attrs.pvpUltraRank,
                             e.attrs.atkIv, e.attrs.defIv, e.attrs.staIv);
-                    if (mode.pvp() && spread < 0) continue;
-                    added += add(run, e.id, e.dexId, speciesName(e.dexId, e.name), "PoGoCoordinates",
-                            e.lat, e.lon, e.expiresAt, e.revealCode, false, spread);
+                    if (!mode.acceptsLead(spread, e.hasStats, e.iv, floor)) continue;
+                    String name = speciesName(e.dexId, e.name);
+                    synchronized (LOCK) {
+                        if (session != run || liveGen != gen) return;
+                        added += add(run, e.id, e.dexId, name, "PoGoCoordinates",
+                                e.lat, e.lon, e.expiresAt, e.revealCode, false, spread);
+                    }
                 }
                 pogoNote = "PoGoCoordinates: " + seen(added) + (ids.size() == 1 ? " (" + speciesName(ids.get(0), "#" + ids.get(0)) + ")" : "");
             } catch (PogoFeedClient.FeedException e) {
@@ -1174,8 +1187,12 @@ public final class ShundoSniper {
     }
     /** Reads the wild encounters Live map sharers reported and adds those that pass the floor; returns how many were taken. Worker only. */
     private static int readShared(SniperSharing run, long now) throws Exception {
-        JSONObject ask = new JSONObject(); int floor; List<Integer> ids = new ArrayList<>();
-        synchronized (LOCK) { floor = minimumIv(); for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex); }
+        JSONObject ask = new JSONObject(); int floor; long gen; List<Integer> ids = new ArrayList<>();
+        synchronized (LOCK) {
+            gen = liveGen;
+            floor = hunt.perfect ? 100 : minimumIv();
+            for (int dex : species) if (dex >= 1 && dex <= 1025) ids.add(dex);
+        }
         ask.put("min_iv", floor); ask.put("species", new JSONArray(ids)); ask.put("max_age_s", SHARED_MAX_AGE_S);
         JSONObject root = new JSONObject(SniperAccess.readEncounters(app, ask.toString()));
         if (root.optInt("v") != 1) throw new java.io.IOException("unknown list version");
@@ -1188,9 +1205,16 @@ public final class ShundoSniper {
             long reported = r.optLong(9, 0);
             long expires = reported > 0 ? reported : r.optLong(5, 0) * 1000 + SHARED_LIFE_MS;
             if (sum < 0 || expires <= now) continue;
-            boolean ok; synchronized (LOCK) { ok = ivOk(true, sum * 100.0 / 45); }
-            if (ok) added += add(run, "pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
-                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null, reported > 0, -1);
+            boolean ok = floor == 100 ? r.optDouble(6) == 15 && r.optDouble(7) == 15 && r.optDouble(8) == 15
+                    : sum * 100.0 / 45 >= floor;
+            if (!ok) continue;
+            String name = speciesName(dex, dex > 0 ? "#" + dex : "Pokémon");
+            synchronized (LOCK) {
+                // A Min IV change clears the queue while a request may still be in flight.
+                if (session != run || liveGen != gen) break;
+                added += add(run, "pokemon:" + r.optString(0, ""), dex, name, "PGRazor feed",
+                        r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null, reported > 0, -1);
+            }
         }
         return added;
     }
@@ -1279,10 +1303,16 @@ public final class ShundoSniper {
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return 0;
             if (attempted.containsKey(encounter)) return 0;  // already checked; a feed refresh lists it again
-            if (!wanted(dex) || (hunt.pvp() && rankedSpread < 0)) return 0;
+            if (!wanted(dex) || (hunt.leagueOnly() && rankedSpread < 0)) return 0;
             Target known = candidates.get(encounter);
             if (known != null) {
-                if (hunt.pvp() && (known.dex != dex || known.rankedSpread != rankedSpread)) return 0;
+                if (hunt.pvp()) {
+                    if (known.dex != dex) return 0;
+                    if (rankedSpread >= 0) {
+                        if (known.rankedSpread >= 0 && known.rankedSpread != rankedSpread) return 0;
+                        known.rankedSpread = rankedSpread;
+                    }
+                }
                 if (timedWild) {
                     known.expiresAt = known.timedWild ? Math.min(known.expiresAt, expiresAt) : expiresAt;
                     known.timedWild = true;
@@ -1310,7 +1340,7 @@ public final class ShundoSniper {
         String name = speciesName(dex, "#" + dex);
         synchronized (LOCK) {
             if (session != run || !LiveShare.ready()) return 0;
-            if (hunt.pvp()) return 0;
+            if (hunt.leagueOnly()) return 0;
             if (attempted.containsKey(key) || !wanted(dex) || outOfRange(lat, lon)) { candidates.remove(key); return 0; }
             if (candidates.containsKey(key)) return 1;
             if (candidates.size() >= MAX_CANDIDATES) return 0;
@@ -1629,11 +1659,11 @@ public final class ShundoSniper {
         body.addView(plateauBox);
         Runnable updatePlateau = () -> {
             boolean linked = IPlateauFeed.connected();
-            boolean selected, ranked;
-            synchronized (LOCK) { ranked = hunt.pvp(); selected = linked && usePlateau && !ranked; }
-            plateauBox.setEnabled(linked && !ranked);
+            boolean selected, leagueOnly;
+            synchronized (LOCK) { leagueOnly = hunt.leagueOnly(); selected = linked && usePlateau && !leagueOnly; }
+            plateauBox.setEnabled(linked && !leagueOnly);
             plateauBox.setChecked(selected);
-            String label = ranked ? "iPlateau · no PvP ranks"
+            String label = leagueOnly ? "iPlateau · no PvP ranks"
                     : "iPlateau (100% IV only)" + (linked ? "" : " · " + IPlateauFeed.message());
             if (!label.contentEquals(plateauBox.getText())) plateauBox.setText(label);
         };
@@ -1644,9 +1674,9 @@ public final class ShundoSniper {
         TextView distanceHelp = new TextView(ui);
         TextView areaHelp = new TextView(ui);
         Runnable updateCoverage = () -> {
-            int floor, limit; String area; boolean selected, searchable, ranked;
+            int floor, limit; String area; boolean selected, searchable, leagueOnly, ranked;
             synchronized (LOCK) {
-                floor = minimumIv(); limit = maxKm; area = liveArea; ranked = hunt.pvp();
+                floor = minimumIv(); limit = maxKm; area = liveArea; leagueOnly = hunt.leagueOnly(); ranked = hunt.pvp();
                 // Reading the labels must not advance PoGoCoordinates' species rotation.
                 selected = !species.isEmpty();
                 searchable = selected && species.first() <= 1025;
@@ -1654,9 +1684,9 @@ public final class ShundoSniper {
             boolean use = liveBox.isChecked();
             boolean regions = ShundoPacing.regionsEnabled(use, floor, limit);
             String coverage = ShundoPacing.liveCoverage(floor, limit, area);
-            feedBox.setEnabled(!ranked);
-            synchronized (LOCK) { feedBox.setChecked(!ranked && useFeed); }
-            feedBox.setText(ranked ? "PGRazor feed · no PvP ranks" : "PGRazor feed · " + ShundoPacing.feedCoverage(limit));
+            feedBox.setEnabled(!leagueOnly);
+            synchronized (LOCK) { feedBox.setChecked(!leagueOnly && useFeed); }
+            feedBox.setText(leagueOnly ? "PGRazor feed · no PvP ranks" : "PGRazor feed · " + ShundoPacing.feedCoverage(limit));
             liveBox.setText("LivePokeMap (sign-in) · " + coverage);
             pogoBox.setText("PoGoCoordinates (slow) · " + ShundoPacing.pogoCoverage(limit, selected, searchable));
             distanceHelp.setText(limit == 0
@@ -1684,7 +1714,6 @@ public final class ShundoSniper {
         huntButton.setAllCaps(false);
         rankButton.setAllCaps(false);
         TextView rankHelp = new TextView(ui);
-        rankHelp.setText("Uses LivePokeMap nearby and PoGoCoordinates. Skips unranked sightings. The shiny must match the reported species and all three IVs.");
         body.addView(huntButton);
         body.addView(rankButton);
         body.addView(rankHelp);
@@ -1712,6 +1741,8 @@ public final class ShundoSniper {
             rankButton.setText("PvP IV rank: Top " + cap);
             rankButton.setVisibility(mode.pvp() ? android.view.View.VISIBLE : android.view.View.GONE);
             rankHelp.setVisibility(rankButton.getVisibility());
+            rankHelp.setText("For a league match, the shiny must match the species and all three IVs reported by LivePokeMap (local) or PoGoCoordinates. "
+                    + (mode.perfect ? "An unranked shiny 15/15/15 can still match Shundo." : "Unranked sightings are skipped."));
             minIvButton.setVisibility(mode.pvp() ? android.view.View.GONE : android.view.View.VISIBLE);
             minIvButton.setEnabled(mode == Hunt.STANDARD);
             minIvButton.setText(minIvLabel());
@@ -1731,21 +1762,37 @@ public final class ShundoSniper {
         showFilters.run();
         editable.run();
         huntButton.setOnClickListener(v -> {
-            Hunt[] modes = Hunt.values();
-            String[] labels = new String[modes.length];
-            synchronized (LOCK) {
-                for (int i = 0; i < modes.length; i++)
-                    labels[i] = modes[i].label + (modes[i] == hunt ? " (selected)" : "");
+            Hunt saved;
+            synchronized (LOCK) { saved = hunt; }
+            ScrollView choices = new ScrollView(ui);
+            LinearLayout list = new LinearLayout(ui);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(pad, pad / 2, pad, 0);
+            choices.addView(list);
+            TextView hint = new TextView(ui);
+            hint.setText("Any selected goal can match. Clear all three to use Standard (Min IV).");
+            hint.setPadding(0, 0, 0, pad / 2);
+            list.addView(hint);
+            CheckBox shundo = new CheckBox(ui), great = new CheckBox(ui), ultra = new CheckBox(ui);
+            shundo.setText("Shundo (shiny 15/15/15)");
+            great.setText("Shiny Great League");
+            ultra.setText("Shiny Ultra League");
+            shundo.setChecked(saved.perfect);
+            great.setChecked(saved.great);
+            ultra.setChecked(saved.ultra);
+            for (CheckBox box : new CheckBox[]{shundo, great, ultra}) {
+                box.setMinHeight(Theme.dp(ui, 48));
+                list.addView(box);
             }
-            AlertDialog choose = ChoiceList.attach(Theme.builder(ui).setTitle("Hunt")
-                    .setNegativeButton("Cancel", null).create(), labels, i -> {
+            AlertDialog choose = Theme.builder(ui).setTitle("Hunt").setView(choices)
+                    .setNegativeButton("Cancel", null).setPositiveButton("Apply", (d, w) -> {
                         synchronized (LOCK) {
                             if (runningOrPending()) return;
-                            setHuntLocked(modes[i]);
+                            setHuntLocked(Hunt.select(shundo.isChecked(), great.isChecked(), ultra.isChecked()));
                         }
                         showFilters.run();
                         Control.saveSettings();
-                    });
+                    }).create();
             DialogLifecycle.bind(activity, choose, null);
             choose.setOnShowListener(d -> Theme.chrome(choose));
             choose.show();

@@ -18,7 +18,7 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
-**Unreleased** — In **Automation → [Shiny Sniper](https://jpitty03.github.io/PGRazor/?guide=shiny-sniper) → Hunt**, choose **Shundo only** for a shiny with 15/15/15 IVs or pick **Shiny Great League** or **Shiny Ultra League** and set a **PvP IV rank** limit. League hunts use ranked sightings from LivePokeMap (local only) or PoGoCoordinates and verify the shiny, species and IVs in the encounter. **Standard** uses your saved Min IV and non-shiny settings.
+**Unreleased** — In **Automation → [Shiny Sniper](https://jpitty03.github.io/PGRazor/?guide=shiny-sniper) → Hunt**, check any combination of **Shundo**, **Great League** and **Ultra League** and tap **Apply**. A shiny of the reported species qualifies if it meets any selected goal. Shundo requires 15/15/15. Both leagues use the same **PvP IV rank** limit and require an exact IV match with a ranked sighting from LivePokeMap (local only) or PoGoCoordinates. Clear all three and tap **Apply** to return to **Standard (Min IV)**.
 
 **Unreleased** — In **Shiny Sniper → Time between teleports**, choose a preset or **Custom (milliseconds)** to set a minimum gap of 0–90,000 ms. Catch cooldown still applies.
 

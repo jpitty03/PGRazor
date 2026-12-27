@@ -96,6 +96,39 @@ public final class ShundoPacingTest {
         check(ShundoPacing.Hunt.SHUNDO.floor(80) == 100 && ShundoPacing.Hunt.STANDARD.floor(80) == 80, "other floors");
     }
 
+    private static void combinedHunts() {
+        ShundoPacing.Hunt all = ShundoPacing.Hunt.read("both-plus");
+        ShundoPacing.Hunt leagues = ShundoPacing.Hunt.read("both");
+        for (ShundoPacing.Hunt hunt : ShundoPacing.Hunt.values()) {
+            check(ShundoPacing.Hunt.select(hunt.perfect, hunt.great, hunt.ultra) == hunt, "restore choices for " + hunt);
+        }
+        check(ShundoPacing.Hunt.select(false, false, false) == ShundoPacing.Hunt.STANDARD, "clearing goals restores Min IV");
+        check(all.searches() == 3 && all.searchAt(0) == ShundoPacing.Hunt.SHUNDO
+                && all.searchAt(1) == ShundoPacing.Hunt.GREAT && all.searchAt(2) == ShundoPacing.Hunt.ULTRA
+                && all.searchAt(3) == ShundoPacing.Hunt.SHUNDO, "one complete rotation per species batch");
+        check(leagues.searches() == 2 && leagues.searchAt(0) == ShundoPacing.Hunt.GREAT
+                && leagues.searchAt(1) == ShundoPacing.Hunt.ULTRA, "no unranked request in league-only mode");
+        check(all.acceptsLead(-1, true, 100, 0) && !all.acceptsLead(-1, true, 98, 0)
+                && !all.acceptsLead(-1, false, 100, 0), "unranked reports must be known perfect leads");
+        check(!leagues.acceptsLead(-1, true, 100, 0) && all.acceptsLead(235, true, 55.6, 100),
+                "ranking evidence is independent of the Standard minimum");
+        check(all.matches(25, 25, true, 15, 15, 15, -1), "unranked perfect shiny qualifies for Shundo");
+        check(!leagues.matches(25, 25, true, 15, 15, 15, -1), "league-only still needs rank evidence");
+        check(!all.matches(25, 25, false, 15, 15, 15, -1), "no non-shiny fallback");
+        check(!all.matches(25, 26, true, 15, 15, 15, -1), "no cross-species fallback");
+        int gl = all.rankedSpread(3, 2, 8, 0, 14, 11);
+        int ul = all.rankedSpread(3, 8, 3, 0, 14, 11);
+        check(gl == 235 && ul == 235, "either selected league can supply the exact spread");
+        check(all.rankedSpread(3, 4, 4, 0, 14, 11) < 0, "cap applies to both leagues");
+        check(all.rankedSpread(3, 1, 1, 0, 14, -1) < 0, "incomplete spread");
+        check(all.matches(25, 25, true, 0, 14, 11, gl), "matching Great");
+        check(leagues.matches(25, 25, true, 0, 14, 11, ul), "matching Ultra");
+        check(!all.matches(25, 25, true, 0, 14, 12, gl), "one different stat rejects a non-perfect shiny");
+        check(all.matches(25, 25, true, 15, 15, 15, gl), "conflicting rank cannot veto an independent Shundo");
+        check(ShundoPacing.Hunt.read("great-plus").rankedSpread(3, 4, 1, 0, 14, 11) < 0, "Ultra disabled");
+        check(ShundoPacing.Hunt.read("ultra-plus").rankedSpread(3, 1, 4, 0, 14, 11) < 0, "Great disabled");
+    }
+
     private static void shundoRetries() {
         ShundoPacing.Hunt standard = ShundoPacing.Hunt.STANDARD, shundo = ShundoPacing.Hunt.SHUNDO;
         ShundoPacing.Retry shinyOnly = ShundoPacing.Retry.afterChange(shundo, standard, false);
@@ -148,6 +181,7 @@ public final class ShundoPacingTest {
 
     public static void main(String[] args) {
         rankedHunts();
+        combinedHunts();
         shundoRetries();
         shundoTiming();
         coverage();
