@@ -1,5 +1,6 @@
 #include "shundo.h"
 #include "shundo_map_policy.h"
+#include "shundo_search.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "hook_engine.h"
@@ -113,13 +114,10 @@ Config configured(){
  c.request=request;c.id=id;c.dex=dex;c.keep=keep;c.bg=bg==1;c.lat=lat;c.lon=lon;c.go=go==1;c.active=active&&ready;c.map=map!=0;return c;
 }
 
-constexpr uint64_t kFindMs=75000,kResponseMs=15000,kBerryMs=10000;
+constexpr uint64_t kResponseMs=15000,kBerryMs=10000;
 // A search walks every wild Pokemon in the scene on the Unity thread. Short hops show up within 6 s, and after
 // a jump the server holds wild Pokemon back for about 30 s, so search slowly in between.
 constexpr uint64_t kFindFastMs=750,kFindSlowMs=3000,kFindSlowFromMs=6000,kFindSlowToMs=28000;
-// Once wild Pokemon that were not on the map at the teleport have arrived, the requested one gets this
-// long to arrive too before the search gives up on it (it is usually in the same batch).
-constexpr uint64_t kAfterOthersMs=10000;
 // The server sends the new area's wild Pokemon about 30 s after a jump (measured overnight: 136 of 152
 // finds at 30-35 s, the rest at 60-65 s). Some Pokemon often show up within a second or two of the
 // jump and some vanish again; those come before this point and count as already there, so they never
@@ -157,6 +155,7 @@ struct State {
  Root map_content;uint64_t next_refresh=0;unsigned refreshes=0;bool throttle_logged=false;
  // The direct encounter request for a spawn with a known id, sent without waiting for its map Pokemon.
  Root probe;uint64_t probe_since=0;unsigned probes=0;bool probe_off=false;std::string token;double player_lat=0,player_lon=0;
+ shundo_search::Replies replies;
 } st;
 Root probe_rpc,probe_reflection;void *probe_method=nullptr;
 
@@ -390,8 +389,8 @@ void read_catch(Root &response,uint64_t now){
 // 1.6-1.9 s after jumps of 2-9000 km). So a spawn listed with its id is asked for directly, with the spawn
 // point id computed from the player position (the sniper teleports onto the spawn; the id is the level 20
 // S2 cell there, which matched the game's own on all 25). Each answer is reported as a "probe" event; a
-// successful one is the check, "fled" ends the search, and anything else leaves it to the map search, which
-// runs alongside as before. adb shell setprop debug.pgrazor.shundo.direct 0 turns it off for comparison.
+// successful one is the check. "Fled" ends the search immediately. Repeated "closed" replies can end
+// it early too. Otherwise the map search continues. The debug property can disable direct checks.
 int probe_level(){
  static int level=20;static uint64_t read_at=0;const uint64_t now=clock_ms();
  if(!read_at||now-read_at>5000){char b[PROP_VALUE_MAX]{};level=__system_property_get("debug.pgrazor.shundo.direct",b)>0&&b[0]=='0'&&!b[1]?0:20;read_at=now;}
@@ -470,6 +469,12 @@ bool probe_read(void *response,uint64_t now){
  void *k=nullptr;const int status=enum_field(response,"Status",&k);const std::string name=literal_name(k,status);
  char place[96];std::snprintf(place,sizeof(place),",\"lat\":%.6f,\"lon\":%.6f",st.player_lat,st.player_lon);
  std::string extra=",\"n\":"+std::to_string(st.probes)+",\"sent_ms\":"+std::to_string(st.probe_since-st.started)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(name)+",\"token\":"+quote(st.token)+place;
+ if(st.replies.record(st.spot,name=="EncounterClosed")){
+  event("probe",extra);
+  finish("missing","Encounter closed repeatedly",",\"direct\":true,\"closed_replies\":"+std::to_string(st.replies.closed)
+         +",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen));
+  return true;
+ }
  if(name=="EncounterPokemonFled"){
   event("probe",extra);
   finish("missing","Already gone",",\"ms\":"+std::to_string(now-st.started)+",\"direct\":true,\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"ids\":[]");
@@ -511,7 +516,10 @@ bool probe_step(uint64_t now){
    PgrVgpResultsResult out{};const int rc=vr->poll(st.probe.get(),PGR_VR_PHASE_ENCOUNTER,owner,&out);Root value;value.h=out.value_handle;
    if(rc==PGR_VR_PENDING&&now-st.probe_since<=kResponseMs)return false;
    st.probe.reset();
-   if(rc!=PGR_VR_DONE||!value){event("probe",",\"n\":"+std::to_string(st.probes)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(rc==PGR_VR_PENDING?"no answer":"failed")+",\"token\":"+quote(st.token));return false;}
+   if(rc!=PGR_VR_DONE||!value){
+    st.replies.record(st.spot,false);
+    event("probe",",\"n\":"+std::to_string(st.probes)+",\"ms\":"+std::to_string(now-st.started)+",\"status\":"+quote(rc==PGR_VR_PENDING?"no answer":"failed")+",\"token\":"+quote(st.token));return false;
+   }
    return probe_read(value.get(),now);
   }
   if(st.probes<sizeof(at_ms)/sizeof(at_ms[0])&&now-st.started>=at_ms[st.probes])probe_send(now,level);
@@ -536,8 +544,8 @@ void step(const Config &c,uint64_t now){
  if(st.step==FIND&&probe_step(now))return;
  if(st.step==FIND){
   const std::string facts=",\"ms\":"+std::to_string(now-st.started)+",\"scans\":"+std::to_string(st.scans)+",\"seen\":"+std::to_string(st.seen)+",\"fresh\":"+std::to_string(st.fresh)+",\"fresh_ms\":"+std::to_string(st.first_fresh)+",\"early\":"+std::to_string(st.early)+",\"early_ms\":"+std::to_string(st.early_ms)+",\"ids\":["+st.sample+"]";
-  if(now-st.started>kFindMs){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
-  if(st.fresh_at&&now-st.fresh_at>=kAfterOthersMs){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
+  if(now-st.started>shundo_search::find_ms){finish("missing",st.scans?"Not on the map here; it may have despawned":"Map unavailable for scanning",facts);return;}
+  if(shundo_search::waited_for_target(st.spot,st.fresh_at,now)){finish("missing","Other Pokémon here appeared, this one did not",facts);return;}
   if(now<st.next||!shundo_map_ready(c.active,c.map))return;
   {const uint64_t elapsed=now-st.started;st.next=now+(elapsed>=kFindSlowFromMs&&elapsed<kFindSlowToMs?kFindSlowMs:kFindFastMs);}
   // After a jump the server leaves wild Pokemon out of map objects for about 30 s however often the game
@@ -642,7 +650,7 @@ void pgr_shundo_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(!c.request){if(st.step!=IDLE){reset();st.request=0;}return;}
   if(c.request!=st.request){
    reset();st.request=c.request;st.id=c.id;st.spot=c.id==0;st.dex=c.dex;st.lat=c.lat;st.lon=c.lon;st.matched_m=0;
-   st.step=FIND;st.started=now;st.next=0;event("looking");
+   st.replies={};st.step=FIND;st.started=now;st.next=0;event("looking");
   }
   st.keep=c.keep;st.bg=c.bg;
   if(st.step==DONE||st.step==IDLE)return;

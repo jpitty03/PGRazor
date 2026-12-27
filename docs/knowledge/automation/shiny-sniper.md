@@ -24,6 +24,10 @@ Shiny Sniper has no gender filter. Selecting a species includes both sexes if th
 
 **Walk to each Pokémon** checks whether you can reach the target before it disappears. Check your speed in **Coordinates & speed**. A speed of zero pauses walking. **Max distance from start** sets the search boundary around your starting point.
 
+## Why does Shiny Sniper miss a Pokémon when the feed shows time left?
+
+The PGRazor feed uses the game's despawn time when someone reports it for that encounter. Otherwise, the time may come from a nearby matching spawn or an estimate. The Pokémon can disappear before that estimate runs out. Shiny Sniper also moves on if the game repeatedly says the encounter is closed. That counts as a miss even if the map is still loading.
+
 ## Why is it waiting or not catching?
 
 Sniper holds the encounter in the background while it waits for the estimated cooldown and any extra wait you selected. The regular catch screen stays closed. Stopping Sniper releases that encounter. Autopilot pauses during the search. If sign-in fails, check your Discord membership and sign in again.

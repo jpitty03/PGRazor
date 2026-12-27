@@ -1,5 +1,7 @@
 package dev.pgrazor;
 
+import dev.pgrazor.ShundoPacing.Timer;
+
 public final class ShundoPacingTest {
     private static void check(boolean condition, String what) {
         if (!condition) throw new AssertionError(what);
@@ -68,7 +70,25 @@ public final class ShundoPacingTest {
         check(!new SniperSharing().allowed(), "restart needs fresh verification");
     }
 
+    private static void timers() {
+        check(Timer.fromFeed(null, 100) == Timer.PROVIDER, "old feed without metadata");
+        check(Timer.fromFeed("unexpected", 100) == Timer.PROVIDER, "ignore unknown timer tags");
+        check(Timer.fromFeed("reported", 0) == Timer.UNKNOWN, "missing deadline");
+        check(Timer.fromFeed("spot", 100) == Timer.SPOT, "matched spot timer");
+        check(Timer.fromFeed("estimated", 100) == Timer.ESTIMATED, "estimated deadline");
+        check(Timer.fromFeed("reported", 100) == Timer.REPORTED, "reported deadline");
+        for (Timer other : Timer.values()) {
+            if (other == Timer.REPORTED) continue;
+            check(Timer.REPORTED.replaces(other, 100, 200), "extend short estimate");
+            check(Timer.REPORTED.replaces(other, 200, 100), "shorten long estimate");
+            check(!other.replaces(Timer.REPORTED, 200, 100), "preserve report");
+        }
+        check(Timer.REPORTED.replaces(Timer.REPORTED, 200, 100), "earliest report wins");
+        check(!Timer.REPORTED.replaces(Timer.REPORTED, 100, 200), "cannot extend a report");
+    }
+
     public static void main(String[] args) {
+        timers();
         coverage();
         sharing();
         walking();

@@ -73,13 +73,15 @@ public final class ShundoSniper {
      * native finds it by species and place, then checks its IVs.
      */
     static final class Target {
-        final String key, encounter, name, source, revealCode; final int dex; long expiresAt; boolean timedWild; final boolean spot; double lat, lon;
+        final String key, encounter, name, source, revealCode; final int dex; long expiresAt; final boolean spot; double lat, lon;
+        ShundoPacing.Timer timer;
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
             this(key, encounter, dex, name, source, lat, lon, expiresAt, revealCode, false);
         }
         Target(String key, String encounter, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode, boolean spot) {
             this.key = key; this.encounter = encounter; this.dex = dex; this.name = name; this.source = source;
             this.lat = lat; this.lon = lon; this.expiresAt = expiresAt; this.revealCode = revealCode; this.spot = spot;
+            timer = ShundoPacing.Timer.fromFeed(spot ? "spot" : null, expiresAt);
         }
         boolean located() { return CooldownState.valid(lat, lon); }
     }
@@ -557,6 +559,12 @@ public final class ShundoSniper {
                     case "caught": caught++; done(name + (heldShiny ? " · shiny, caught (" : " · caught (") + message + ")"); return;
                     case "fled": done(name + (heldShiny ? " · shiny, " : " · ") + message.toLowerCase(Locale.US)); return;
                     case "missing": {
+                        // A direct refusal tells us nothing about whether the map loaded.
+                        if (o.optInt("closed_replies", 0) > 0) {
+                            missed++;
+                            done(name + " · encounter closed repeatedly");
+                            return;
+                        }
                         Set<String> seen = new HashSet<>();
                         JSONArray ids = o.optJSONArray("ids");
                         for (int i = 0; ids != null && i < ids.length(); i++) seen.add(ids.optString(i));
@@ -1019,7 +1027,8 @@ public final class ShundoSniper {
             if (sum < 0 || expires <= now) continue;
             boolean ok; synchronized (LOCK) { ok = ivOk(true, sum * 100.0 / 45); }
             if (ok) added += add(run, "pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
-                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null, reported > 0);
+                r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), expires, null,
+                reported > 0 ? ShundoPacing.Timer.REPORTED : ShundoPacing.Timer.ESTIMATED);
         }
         return added;
     }
@@ -1037,6 +1046,7 @@ public final class ShundoSniper {
             if (!use) return 0;
             if (root.optInt("v") != 1) throw new java.io.IOException("unknown feed version");
             JSONArray rows = root.optJSONArray("hundos");
+            JSONObject timers = root.optJSONObject("timer_sources");
             int added = 0;
             for (int i = 0; rows != null && i < rows.length(); i++) {
                 JSONArray r = rows.optJSONArray(i);
@@ -1044,8 +1054,10 @@ public final class ShundoSniper {
                 long despawn = r.optLong(5, 0);
                 if (despawn > 0 && despawn <= now) continue;
                 int dex = r.optInt(1, 0);
-                added += add(run, "pokemon:" + r.optString(0, ""), dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
-                    r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), despawn, null);
+                String id = r.optString(0, "");
+                added += add(run, "pokemon:" + id, dex, speciesName(dex, dex > 0 ? "#" + dex : "Pokémon"), "PGRazor feed",
+                    r.optDouble(3, Double.NaN), r.optDouble(4, Double.NaN), despawn, null,
+                    ShundoPacing.Timer.fromFeed(timers == null ? null : timers.optString(id), despawn));
             }
             // Spawns without an encounter id (the city maps), found by species and place.
             JSONArray spots = root.optJSONArray("spots");
@@ -1096,10 +1108,10 @@ public final class ShundoSniper {
         catch (NumberFormatException e) { return null; }
     }
     private static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon, long expiresAt, String revealCode) {
-        return add(run, id, dex, name, source, lat, lon, expiresAt, revealCode, false);
+        return add(run, id, dex, name, source, lat, lon, expiresAt, revealCode, ShundoPacing.Timer.fromFeed(null, expiresAt));
     }
     private static int add(SniperSharing run, String id, int dex, String name, String source, double lat, double lon,
-                           long expiresAt, String revealCode, boolean timedWild) {
+                           long expiresAt, String revealCode, ShundoPacing.Timer timer) {
         String encounter = encounterId(id);
         if (encounter == null) return 0;
         synchronized (LOCK) {
@@ -1108,9 +1120,9 @@ public final class ShundoSniper {
             if (!wanted(dex)) return 0;
             Target known = candidates.get(encounter);
             if (known != null) {
-                if (timedWild) {
-                    known.expiresAt = known.timedWild ? Math.min(known.expiresAt, expiresAt) : expiresAt;
-                    known.timedWild = true;
+                if (timer.replaces(known.timer, known.expiresAt, expiresAt)) {
+                    known.expiresAt = expiresAt;
+                    known.timer = timer;
                 }
                 if (!known.located() && CooldownState.valid(lat, lon)) { known.lat = lat; known.lon = lon; }
                 if (known.located() && outOfRange(known.lat, known.lon)) { candidates.remove(encounter); return 0; }
@@ -1119,7 +1131,7 @@ public final class ShundoSniper {
             if (outOfRange(lat, lon)) return 0;  // neither queued nor counted: the sniper won't go there
             if (candidates.size() >= MAX_CANDIDATES) return 0;
             Target added = new Target(id, encounter, dex, name == null || name.isEmpty() ? "Pokémon" : name, source, lat, lon, expiresAt, revealCode);
-            added.timedWild = timedWild;
+            added.timer = timer;
             if (added.located()) {
                 if (triedHere(added)) return 0;  // checked already as a spot
                 candidates.values().removeIf(t -> t.spot && sameSpawn(t, added));  // the id is the better lead
@@ -1225,7 +1237,9 @@ public final class ShundoSniper {
                 beginCheck(now);
             }
         }
-        Control.event("shundo-sniper", String.format(Locale.US, "%s %s %s %.6f,%.6f from %s, %.1f km, %s left", walking ? "walk" : "target", chosen.encounter, chosen.name, chosen.lat, chosen.lon, chosen.source, km, chosen.expiresAt > 0 ? (chosen.expiresAt - now) / 1000 + " s" : "unknown"));
+        Control.event("shundo-sniper", String.format(Locale.US, "%s %s %s %.6f,%.6f from %s, %.1f km, %s left timer=%s",
+            walking ? "walk" : "target", chosen.encounter, chosen.name, chosen.lat, chosen.lon, chosen.source, km,
+            chosen.expiresAt > 0 ? (chosen.expiresAt - now) / 1000 + " s" : "unknown", chosen.timer.name().toLowerCase(Locale.US)));
     }
 
     // Under LOCK. Manual movement or a replacement route takes precedence over the sniper.
@@ -1272,8 +1286,8 @@ public final class ShundoSniper {
     private static boolean prefer(Target t, double km, Target best, double bestKm, long now) {
         if (best == null) return true;
         long urgent = now + 5 * 60_000L;
-        long a = t.timedWild && t.expiresAt <= urgent ? t.expiresAt : Long.MAX_VALUE;
-        long b = best.timedWild && best.expiresAt <= urgent ? best.expiresAt : Long.MAX_VALUE;
+        long a = t.timer == ShundoPacing.Timer.REPORTED && t.expiresAt <= urgent ? t.expiresAt : Long.MAX_VALUE;
+        long b = best.timer == ShundoPacing.Timer.REPORTED && best.expiresAt <= urgent ? best.expiresAt : Long.MAX_VALUE;
         return a == b ? km < bestKm : a < b;
     }
     // Under LOCK: drops spawns that can no longer be used and returns the preferred target, its distance
