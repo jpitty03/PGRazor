@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.31
+
+[Full release notes](docs/releases/v0.3.31.md)
+
 ### New features
 
 - **Shiny Sniper** adds **Only spawns with an encounter ID**. Turn it on to skip targets that need a map search.
@@ -13,6 +17,9 @@
 - **Map and Nearby** show possible Shadow Pokémon catches at Rocket stops with icons and names.
 
 ### Improvements & fixes
+
+- **PokéStop Tour** checks Gyms for stamps and returns to the map before continuing.
+- **Catch on map** accepts ordinary taps while Daily Incense watches for Galarian birds.
 
 - **Free Mega Evolution** in EZ Dailies continues past 20 attempts and shows progress. **Include Max Level Megas** is optional and off by default.
 - **Autopilot** disables the Ultra Ball CP and level rules while Autoball is on. Catch & Collect and Autopilot both label the catch chance setting **Autoball threshold**.
