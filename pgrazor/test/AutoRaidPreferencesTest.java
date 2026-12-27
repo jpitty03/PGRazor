@@ -20,7 +20,7 @@ public final class AutoRaidPreferencesTest {
         // Defaults, and defaults are launchable.
         AutoRaidPreferences p = new AutoRaidPreferences();
         eq(AutoRaidPreferences.TIER_ANY, p.tierMask); eq("", p.bosses); eq(5, p.maxRaids);
-        eq(false, p.stopOnShiny); eq(1, p.minPlayers); eq(60, p.waitSeconds);
+        eq(false, p.stopOnShiny); eq(false, p.stopOnHundo); eq(1, p.minPlayers); eq(60, p.waitSeconds);
         eq(false, p.walk); eq(true, p.freePass); eq(false, p.premiumPass);
         eq(false, p.razzBerry); eq(false, p.goldenRazzBerry); eq(0, p.maxDistanceKm);
         p.validate();
@@ -132,17 +132,17 @@ public final class AutoRaidPreferencesTest {
         AutoRaidPreferences configured = new AutoRaidPreferences();
         configured.tierMask = AutoRaidPreferences.TIER_FIVE_STAR | AutoRaidPreferences.TIER_SHADOW;
         configured.bosses = AutoRaidPreferences.normalizeBosses("384,150");
-        configured.maxRaids = 20; configured.stopOnShiny = true; configured.minPlayers = 4;
+        configured.maxRaids = 20; configured.stopOnShiny = true; configured.stopOnHundo = true; configured.minPlayers = 4;
         configured.waitSeconds = 90; configured.walk = true; configured.freePass = false; configured.premiumPass = true;
         configured.razzBerry = true; configured.goldenRazzBerry = true; configured.maxDistanceKm = 5;
         configured.validate();
         Properties saved = new Properties();
         configured.write(saved);
-        eq(13, saved.size());
+        eq(14, saved.size());
         AutoRaidPreferences restored = new AutoRaidPreferences();
         restored.read(saved);
         eq(configured.tierMask, restored.tierMask); eq(configured.bosses, restored.bosses);
-        eq(configured.maxRaids, restored.maxRaids); eq(configured.stopOnShiny, restored.stopOnShiny);
+        eq(configured.maxRaids, restored.maxRaids); eq(configured.stopOnShiny, restored.stopOnShiny); eq(true, restored.stopOnHundo);
         eq(configured.minPlayers, restored.minPlayers); eq(configured.waitSeconds, restored.waitSeconds);
         eq(configured.walk, restored.walk); eq(configured.freePass, restored.freePass);
         eq(configured.premiumPass, restored.premiumPass); eq(5, restored.maxDistanceKm);
@@ -153,10 +153,10 @@ public final class AutoRaidPreferencesTest {
         AutoRaidPreferences source = configured.copy();
         AutoRaidPreferences clone = source.copy();
         clone.tierMask = AutoRaidPreferences.TIER_ANY; clone.bosses = ""; clone.maxRaids = 1;
-        clone.stopOnShiny = false; clone.minPlayers = 1; clone.waitSeconds = 15; clone.walk = false;
+        clone.stopOnShiny = false; clone.stopOnHundo = false; clone.minPlayers = 1; clone.waitSeconds = 15; clone.walk = false;
         clone.freePass = true; clone.premiumPass = false; clone.razzBerry = false; clone.goldenRazzBerry = false;
         truth(source.tierMask == configured.tierMask && source.bosses.equals(configured.bosses)
-            && source.maxRaids == 20 && source.stopOnShiny && source.walk && source.premiumPass
+            && source.maxRaids == 20 && source.stopOnShiny && source.stopOnHundo && source.walk && source.premiumPass
             && source.razzBerry && source.goldenRazzBerry,
             "copy does not share mutable state with the source");
         truth(clone.maxRaids == 1 && !clone.premiumPass && clone.bosses.isEmpty()

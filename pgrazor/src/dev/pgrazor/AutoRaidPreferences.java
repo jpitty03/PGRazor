@@ -47,6 +47,8 @@ public final class AutoRaidPreferences {
     public int maxRaids = MAX_RAIDS_DEFAULT;
     /** Stop after catching a shiny. The shiny raid still counts toward {@link #maxRaids}. */
     public boolean stopOnShiny = false;
+    /** Stop after catching a 100% IV (15/15/15) boss. That raid still counts toward {@link #maxRaids}. */
+    public boolean stopOnHundo = false;
     /** Minimum number of trainers required in the lobby before engaging. */
     public int minPlayers = MIN_PLAYERS_DEFAULT;
     /** Seconds to wait in a lobby for others before starting or skipping. */
@@ -172,6 +174,7 @@ public final class AutoRaidPreferences {
         c.bossLimits = bossLimits;
         c.maxRaids = maxRaids;
         c.stopOnShiny = stopOnShiny;
+        c.stopOnHundo = stopOnHundo;
         c.minPlayers = minPlayers;
         c.waitSeconds = waitSeconds;
         c.walk = walk;
@@ -221,6 +224,7 @@ public final class AutoRaidPreferences {
         catch (IllegalArgumentException e) { bossLimits = ""; }
         maxRaids = number(p, "MaxRaids", MAX_RAIDS_DEFAULT, MAX_RAIDS_MIN, MAX_RAIDS_MAX);
         stopOnShiny = flag(p, "StopOnShiny", false);
+        stopOnHundo = flag(p, "StopOnHundo", false);
         minPlayers = number(p, "MinPlayers", MIN_PLAYERS_DEFAULT, MIN_PLAYERS_MIN, MIN_PLAYERS_MAX);
         waitSeconds = number(p, "WaitSeconds", WAIT_DEFAULT, WAIT_MIN, WAIT_MAX);
         walk = flag(p, "Walk", false);
@@ -239,6 +243,7 @@ public final class AutoRaidPreferences {
         p.setProperty("autoRaidBossLimits", bossLimits == null ? "" : bossLimits);
         p.setProperty("autoRaidMaxRaids", String.valueOf(maxRaids));
         p.setProperty("autoRaidStopOnShiny", String.valueOf(stopOnShiny));
+        p.setProperty("autoRaidStopOnHundo", String.valueOf(stopOnHundo));
         p.setProperty("autoRaidMinPlayers", String.valueOf(minPlayers));
         p.setProperty("autoRaidWaitSeconds", String.valueOf(waitSeconds));
         p.setProperty("autoRaidWalk", String.valueOf(walk));

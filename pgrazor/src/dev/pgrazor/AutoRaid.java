@@ -44,7 +44,7 @@ public final class AutoRaid {
     static void start(AutoRaidPreferences value,boolean save){
         AutoRaidPreferences copy=value.copy();validateStart(copy);
         if(save)configure(copy);
-        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
+        synchronized(LOCK){if(running||stopping)throw new IllegalStateException("Already running.");if(save)RaidCatches.clear();session=copy.copy();token++;completed=0;travelSerial=abandonedSerial=route=0;motionGeneration=Control.engine.routeGeneration();lastEvent=SystemClock.elapsedRealtime();running=true;stopping=false;rotationSafe=false;message="Checking raid support";}
         Control.event("auto-raid-session","Started; Premium passes "+(value.premiumPass?"allowed":"disabled"));
     }
     public static void stop(){synchronized(LOCK){if(!running&&!stopping)return;running=false;stopping=true;message="Stopping; waiting for the current raid action";stopMovement();}}
@@ -63,7 +63,7 @@ public final class AutoRaid {
         synchronized(LOCK){
         if((!running&&!stopping)||session==null)return null;
         AutoRaidPreferences p=session;
-        return "R4|"+token+"|"+(running?1:0)+"|"+p.tierMask+"|"+p.maxRaids+"|"+p.minPlayers+"|"+p.waitSeconds+"|"+(p.walk?1:0)+"|"+(p.freePass?1:0)+"|"+(p.premiumPass?1:0)+"|"+(p.stopOnShiny?1:0)+"|"+p.bosses+"|"+cooldown+"|"+p.berryMode()+"|"+p.maxDistanceKm*1000+"|"+p.bossLimits;
+        return "R5|"+token+"|"+(running?1:0)+"|"+p.tierMask+"|"+p.maxRaids+"|"+p.minPlayers+"|"+p.waitSeconds+"|"+(p.walk?1:0)+"|"+(p.freePass?1:0)+"|"+(p.premiumPass?1:0)+"|"+(p.stopOnShiny?1:0)+"|"+p.bosses+"|"+cooldown+"|"+p.berryMode()+"|"+p.maxDistanceKm*1000+"|"+p.bossLimits+"|"+(p.stopOnHundo?1:0);
     }}
     public static void publish(String detail){
         try{
@@ -81,6 +81,11 @@ public final class AutoRaid {
                         throw new IllegalArgumentException("Invalid raid travel");
                 }
                 lastEvent=SystemClock.elapsedRealtime();
+                if("caught".equals(phase)||"got-away".equals(phase)){
+                    RaidCatches.add(new RaidCatches.Entry(System.currentTimeMillis(),event.optInt("dex",0),event.optInt("attack",-1),
+                        event.optInt("defense",-1),event.optInt("stamina",-1),event.optInt("shiny",0)==1,MultiAccount.raidAccount(),"got-away".equals(phase)));
+                    return;
+                }
                 message=event.optString("message",message);completed=Math.min(session.maxRaids,Math.max(completed,event.optInt("completed",completed)));
                 if("done".equals(phase)||"stopped".equals(phase)||"error".equals(phase)){
                     String outcome=event.optString("outcome","");

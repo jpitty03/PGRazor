@@ -902,6 +902,14 @@ static void test_session_completion() {
         CHECK(s2.record_completion(shiny, "S1", /*shiny*/ true, 0) == SessionContinuation::DoneShinyCaught);
         CHECK(s2.shiny_caught == true);
     }
+    // stop_on_hundo ends the session on a 100% IV catch; without it the session continues.
+    for (const bool stop : {true, false}) {
+        Command hundo; hundo.token = 4; hundo.max_raids = 10; hundo.stop_on_hundo = stop;
+        SessionTracker s2; s2.reset_for_token(4);
+        CHECK(s2.record_completion(hundo, "S1", true, 0, false) == SessionContinuation::Continue);
+        CHECK(s2.record_completion(hundo, "S2", false, 0, true) ==
+              (stop ? SessionContinuation::DoneHundoCaught : SessionContinuation::Continue));
+    }
     // Without stop_on_shiny, a shiny is recorded but the session continues.
     {
         Command noshiny; noshiny.token = 3; noshiny.max_raids = 10; noshiny.stop_on_shiny = false;
@@ -1012,9 +1020,14 @@ static void test_parse_boss_limits() {
 
     // Wrong field counts around R4.
     CHECK(!parse(r4("380", "380:1") + "|0", c));                   // 17 segments
+    CHECK(parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:2|1", c) && c.stop_on_hundo && c.boss_limit(380) == 2);
+    CHECK(parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0||0", c) && !c.stop_on_hundo);
+    CHECK(!parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0||2", c));     // not a flag
+    CHECK(!parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0|", c));       // R5 without its flag
+    CHECK(!parse("R4|7|1|4|10|1|60|0|1|0|0|380|0|706|0||1", c));     // R4 has no flag
     CHECK(!parse("R4|7|1|4|10|1|60|0|1|0|0|380|0|706|0", c));     // R4 without limits segment
     CHECK(!parse("R3|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:1", c)); // R3 with an extra segment
-    CHECK(!parse("R5|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:1", c)); // unknown version
+    CHECK(!parse("R6|7|1|4|10|1|60|0|1|0|0|380|0|706|0|380:1|0", c)); // unknown version
 
     // R3 still parses with no limits; a stale R4 result never leaks into a later R3 parse.
     CHECK(parse(r4("380", "380:2"), c) && c.boss_limits.size() == 1);
