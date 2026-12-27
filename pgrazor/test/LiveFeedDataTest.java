@@ -60,6 +60,20 @@ public final class LiveFeedDataTest {
             .put("iv_percent",60).put("cp",900).put("level",20).put("pvp_great_rank",8).put("pvp_ultra_rank",400));
         String rankedRow=LiveFeedData.parse(new JSONObject().put("pokemon",ranked),now).entries.get(0).details;
         check(rankedRow.contains("GL #8")&&!rankedRow.contains("UL #"),"Row shows top-100 league ranks only: "+rankedRow);
+        JSONObject row = ranked.getJSONObject(0);
+        JSONObject viewport = new JSONObject().put("pokemon", ranked);
+        row.put("iv_attack", "0").put("iv_defense", 15).put("iv_stamina", "14").put("pvp_great_rank", "1");
+        LiveFeedData.Attrs attrs = LiveFeedData.parse(viewport, now).entries.get(0).attrs;
+        check(attrs.atkIv == 0 && attrs.defIv == 15 && attrs.staIv == 14 && attrs.pvpGreatRank == 1,
+              "Numeric strings and zero IVs are valid");
+        for (Object bad : new Object[]{null, JSONObject.NULL, "bad", -1, 0.9, "1.9", 4294967297L, "2147483648"}) {
+            row.put("iv_attack", bad).put("pvp_great_rank", bad);
+            attrs = LiveFeedData.parse(viewport, now).entries.get(0).attrs;
+            check(attrs.atkIv == -1 && attrs.pvpGreatRank == -1, "Invalid IV or rank: " + bad);
+        }
+        row.put("iv_attack", 16).put("pvp_great_rank", 0);
+        attrs = LiveFeedData.parse(viewport, now).entries.get(0).attrs;
+        check(!attrs.hasIvComponents() && attrs.pvpGreatRank == -1, "IV upper bound and rank lower bound");
         check(LiveFeedData.parse(new JSONObject().put("data",new JSONObject().put("span_tier","perfect")),now).note
             .contains("100% IV"),"Wide-span tier explains the 100%-only results");
         check(LiveFeedData.parse(new JSONObject().put("data",new JSONObject().put("span_tier","size")),now).note

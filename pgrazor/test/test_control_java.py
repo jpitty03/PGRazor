@@ -252,8 +252,12 @@ public final class ShundoSniper {
  static boolean dark(){return false;}
  public static String config(){return "S1|0|0";}
  public static void publish(String detail){}
- public static void read(java.util.Properties p){}
- public static void write(java.util.Properties p){}
+ private static final java.util.Properties settings = new java.util.Properties();
+ public static void read(java.util.Properties p){
+   settings.clear();
+   for(String key:p.stringPropertyNames())if(key.startsWith("shundo"))settings.setProperty(key,p.getProperty(key));
+ }
+ public static void write(java.util.Properties p){p.putAll(settings);}
 }''',
     'dev/pgrazor/SmartCatchSettings.java': '''package dev.pgrazor;
 public final class SmartCatchSettings {
@@ -325,7 +329,7 @@ class ControlJavaTests(unittest.TestCase):
                 source.write_text(text, encoding='utf-8')
                 sources.append(source)
             sources.extend(ROOT / 'src/dev/pgrazor' / name for name in (
-                'Control.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
+                'Control.java', 'ShundoPreferences.java', 'RocketLineups.java', 'RaidLineup.java', 'AutoRaidPreferences.java',
                 'MapCatchStatus.java', 'MotionEngine.java', 'MotionLoop.java', 'LocationState.java', 'GameRoutesController.java',
                 'CameraHeadingState.java', 'CameraSteering.java', 'JoystickVisibilityState.java',
                 'BerryPriority.java', 'MapTapSequence.java', 'CooldownState.java',

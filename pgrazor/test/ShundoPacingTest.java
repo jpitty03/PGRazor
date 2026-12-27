@@ -68,7 +68,122 @@ public final class ShundoPacingTest {
         check(!new SniperSharing().allowed(), "restart needs fresh verification");
     }
 
+    private static void rankedHunts() {
+        ShundoPacing.Hunt great = ShundoPacing.Hunt.GREAT, ultra = ShundoPacing.Hunt.ULTRA;
+        check(ShundoPacing.Hunt.read(null) == ShundoPacing.Hunt.STANDARD, "older profiles use Min IV");
+        for (ShundoPacing.Hunt mode : ShundoPacing.Hunt.values())
+            check(ShundoPacing.Hunt.read(mode.key) == mode, "saved mode " + mode.key);
+        check(ShundoPacing.rankCap(null) == 1 && ShundoPacing.rankCap("6") == 1, "unsupported rank falls back to 1");
+        for (int cap : ShundoPacing.RANKS) {
+            check(ShundoPacing.rankCap(String.valueOf(cap)) == cap, "rank round trip");
+            check(great.rankedSpread(cap, cap, -1, 0, 15, 15) >= 0, "inclusive Great rank");
+            check(great.rankedSpread(cap, cap + 1, 1, 0, 15, 15) < 0, "Ultra cannot qualify Great");
+            check(ultra.rankedSpread(cap, 1, cap + 1, 0, 15, 15) < 0, "Great cannot qualify Ultra");
+            check(ultra.rankedSpread(cap, -1, cap, 0, 15, 15) >= 0, "inclusive Ultra rank");
+        }
+        check(great.rankedSpread(10, 0, -1, 15, 15, 15) < 0, "unranked hundo");
+        check(great.rankedSpread(10, 1, -1, -1, 15, 15) < 0, "incomplete IVs");
+        check(ultra.rankedSpread(10, -1, 1, 0, 16, 15) < 0, "invalid IVs");
+        int spread = great.rankedSpread(3, 2, -1, 0, 15, 14);
+        check(great.matches(25, 25, true, 0, 15, 14, spread), "matching shiny and full spread");
+        check(!great.matches(25, 25, true, 0, 14, 15, spread), "equal IV percentage is insufficient");
+        check(!great.matches(25, 25, true, 0.5, 15, 14, spread), "fractional attack");
+        check(!great.matches(25, 26, true, 0, 15, 14, spread), "different species");
+        check(!great.matches(25, 25, false, 0, 15, 14, spread), "not shiny");
+        check(!great.matches(25, 25, true, 0, 15, 14, -1), "missing feed evidence");
+        check(!great.matches(25, 25, true, Double.NaN, 15, 14, -1), "missing on both sides");
+        check(ultra.floor(100) == 0 && great.floor(90) == 0, "no percentage floor in league hunts");
+        check(ShundoPacing.Hunt.SHUNDO.floor(80) == 100 && ShundoPacing.Hunt.STANDARD.floor(80) == 80, "other floors");
+    }
+
+    private static void combinedHunts() {
+        ShundoPacing.Hunt all = ShundoPacing.Hunt.read("both-plus");
+        ShundoPacing.Hunt leagues = ShundoPacing.Hunt.read("both");
+        for (ShundoPacing.Hunt hunt : ShundoPacing.Hunt.values()) {
+            check(ShundoPacing.Hunt.select(hunt.perfect, hunt.great, hunt.ultra) == hunt, "restore choices for " + hunt);
+        }
+        check(ShundoPacing.Hunt.select(false, false, false) == ShundoPacing.Hunt.STANDARD, "clearing goals restores Min IV");
+        check(all.searches() == 3 && all.searchAt(0) == ShundoPacing.Hunt.SHUNDO
+                && all.searchAt(1) == ShundoPacing.Hunt.GREAT && all.searchAt(2) == ShundoPacing.Hunt.ULTRA
+                && all.searchAt(3) == ShundoPacing.Hunt.SHUNDO, "one complete rotation per species batch");
+        check(leagues.searches() == 2 && leagues.searchAt(0) == ShundoPacing.Hunt.GREAT
+                && leagues.searchAt(1) == ShundoPacing.Hunt.ULTRA, "no unranked request in league-only mode");
+        check(all.acceptsLead(-1, true, 100, 0) && !all.acceptsLead(-1, true, 98, 0)
+                && !all.acceptsLead(-1, false, 100, 0), "unranked reports must be known perfect leads");
+        check(!leagues.acceptsLead(-1, true, 100, 0) && all.acceptsLead(235, true, 55.6, 100),
+                "ranking evidence is independent of the Standard minimum");
+        check(all.matches(25, 25, true, 15, 15, 15, -1), "unranked perfect shiny qualifies for Shundo");
+        check(!leagues.matches(25, 25, true, 15, 15, 15, -1), "league-only still needs rank evidence");
+        check(!all.matches(25, 25, false, 15, 15, 15, -1), "no non-shiny fallback");
+        check(!all.matches(25, 26, true, 15, 15, 15, -1), "no cross-species fallback");
+        int gl = all.rankedSpread(3, 2, 8, 0, 14, 11);
+        int ul = all.rankedSpread(3, 8, 3, 0, 14, 11);
+        check(gl == 235 && ul == 235, "either selected league can supply the exact spread");
+        check(all.rankedSpread(3, 4, 4, 0, 14, 11) < 0, "cap applies to both leagues");
+        check(all.rankedSpread(3, 1, 1, 0, 14, -1) < 0, "incomplete spread");
+        check(all.matches(25, 25, true, 0, 14, 11, gl), "matching Great");
+        check(leagues.matches(25, 25, true, 0, 14, 11, ul), "matching Ultra");
+        check(!all.matches(25, 25, true, 0, 14, 12, gl), "one different stat rejects a non-perfect shiny");
+        check(all.matches(25, 25, true, 15, 15, 15, gl), "conflicting rank cannot veto an independent Shundo");
+        check(ShundoPacing.Hunt.read("great-plus").rankedSpread(3, 4, 1, 0, 14, 11) < 0, "Ultra disabled");
+        check(ShundoPacing.Hunt.read("ultra-plus").rankedSpread(3, 1, 4, 0, 14, 11) < 0, "Great disabled");
+    }
+
+    private static void shundoRetries() {
+        ShundoPacing.Hunt standard = ShundoPacing.Hunt.STANDARD, shundo = ShundoPacing.Hunt.SHUNDO;
+        ShundoPacing.Retry shinyOnly = ShundoPacing.Retry.afterChange(shundo, standard, false);
+        check(shinyOnly.includes(true), "turning Shundo off reopens a rejected shiny");
+        check(!shinyOnly.includes(false), "a shiny hunt skips previous non-shiny misses");
+        ShundoPacing.Retry all = ShundoPacing.Retry.afterChange(shundo, standard, true);
+        check(all.includes(true) && all.includes(false), "restoring non-shiny catches reopens both kinds of miss");
+        for (boolean catchAll : new boolean[]{false, true}) {
+            ShundoPacing.Retry stricter = ShundoPacing.Retry.afterChange(standard, shundo, catchAll);
+            check(!stricter.includes(true) && !stricter.includes(false), "enabling Shundo keeps previous attempts");
+            ShundoPacing.Retry league = ShundoPacing.Retry.afterChange(ShundoPacing.Hunt.GREAT, ShundoPacing.Hunt.ULTRA, catchAll);
+            check(league.includes(true) && !league.includes(false), "changing league retries only rejected shinies");
+        }
+    }
+
+    private static void shundoTiming() {
+        check(ShundoPacing.isShundo(25, 25, true, 15, 15, 15), "verified shiny hundo");
+        check(!ShundoPacing.isShundo(25, 25, false, 15, 15, 15), "non-shiny");
+        check(!ShundoPacing.isShundo(25, 26, true, 15, 15, 15), "wrong species");
+        check(!ShundoPacing.isShundo(0, 0, true, 15, 15, 15), "unknown species");
+        check(!ShundoPacing.isShundo(25, 25, true, 15, 14, 15), "wrong IVs");
+        check(!ShundoPacing.isShundo(25, 25, true, 15, 15, Double.NaN), "missing IV");
+        check(!ShundoPacing.isShundo(25, 25, true, 15.5, 15, 15), "no rounding");
+
+        for (String bad : new String[]{null, "", "-1", "750.5", " 1", "90001", "10000000000"})
+            check(ShundoPacing.Gap.parse(bad) == null, "invalid millisecond value " + bad);
+        java.util.Properties saved = new java.util.Properties();
+        check(ShundoPacing.Gap.read(saved).ms == 10000, "default gap");
+        for (String value : new String[]{"0", "1", "750", "12345", "90000"}) {
+            ShundoPacing.Gap custom = ShundoPacing.Gap.parse(value);
+            custom.write(saved);
+            ShundoPacing.Gap restored = ShundoPacing.Gap.read(saved);
+            check(restored.custom && restored.ms == Integer.parseInt(value), "round trip " + value);
+            check(Integer.parseInt(saved.getProperty("shundoGap")) * 1000 >= restored.ms, "safe legacy gap");
+            check(custom.afterMiss(true, true, false) == 0, "direct Shundo miss");
+            check(custom.afterMiss(false, true, false) == 2000, "standard mode");
+            check(custom.afterMiss(true, false, false) == 2000, "map encounter");
+            check(custom.afterMiss(true, true, true) == 2000, "walked encounter");
+        }
+        ShundoPacing.Gap.preset(30).write(saved);
+        check(!saved.containsKey("shundoGapMs") && ShundoPacing.Gap.read(saved).ms == 30000, "preset clears custom");
+        check(ShundoPacing.Gap.preset(0).afterMiss(true, true, false) == 0, "right away");
+        check(ShundoPacing.Gap.preset(10).afterMiss(true, true, false) == 2000, "legacy settle");
+        ShundoPacing.Gap gap = ShundoPacing.Gap.parse("750");
+        check(gap.readyAt(1000, 0, 1500, false) == 1750, "checking counts toward gap");
+        check(gap.readyAt(1000, 0, 2800, false) == 2800, "longer check consumes gap");
+        check(gap.readyAt(-1, 3000, 0, false) == 3000, "startup gate");
+        check(gap.readyAt(1000, 0, 1500, true) == 1500, "walking ignores gap");
+    }
+
     public static void main(String[] args) {
+        rankedHunts();
+        combinedHunts();
+        shundoRetries();
+        shundoTiming();
         coverage();
         sharing();
         walking();

@@ -661,16 +661,14 @@ public final class PogoFeedData {
 
     /** Individual IV component (0..15); -1 when absent or out of range. */
     private static int optIvComponent(JSONObject o, String key) {
-        if (!o.has(key) || o.isNull(key)) return -1;
-        int v = o.optInt(key, -1);
-        return v >= 0 && v <= 15 ? v : -1;
+        double v = o.optDouble(key, -1);
+        return v >= 0 && v <= 15 && v == (int) v ? (int) v : -1;
     }
 
-    /** Optional league rank (>=1); -1 when absent or non-positive. */
-    private static int optRank(JSONObject o, String key) {
-        if (!o.has(key) || o.isNull(key)) return -1;
-        int v = o.optInt(key, -1);
-        return v >= 1 ? v : -1;
+    /** A positive integer rank, or -1 if missing or invalid. */
+    static int optRank(JSONObject o, String key) {
+        double v = o.optDouble(key, -1);
+        return v >= 1 && v == (int) v ? (int) v : -1;
     }
 
     private static String fmtLevel(double level) {

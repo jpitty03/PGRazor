@@ -18,6 +18,10 @@ The feature list and how-to guides live on the website, so there is one place to
 - **[Feature guides](https://jpitty03.github.io/PGRazor/?guide=all)**: where each feature is in the app and how to use it.
 - **[Changelog](CHANGELOG.md)** and [release notes](https://github.com/jpitty03/PGRazor/releases): what each version added.
 
+**Unreleased** — In **Automation → [Shiny Sniper](https://jpitty03.github.io/PGRazor/?guide=shiny-sniper) → Hunt**, check any combination of **Shundo**, **Great League** and **Ultra League** and tap **Apply**. A shiny of the reported species qualifies if it meets any selected goal. Shundo requires 15/15/15. Both leagues use the same **PvP IV rank** limit and require an exact IV match with a ranked sighting from LivePokeMap (local only) or PoGoCoordinates. Clear all three and tap **Apply** to return to **Standard (Min IV)**.
+
+**Unreleased** — In **Shiny Sniper → Time between teleports**, choose a preset or **Custom (milliseconds)** to set a minimum gap of 0–90,000 ms. Catch cooldown still applies.
+
 **Unreleased** — Open **Quick Menu → Feeds → iPlateau** and sign in with Discord to browse the World map and Hundo Monitor. Once the monitor confirms access, you can enable **iPlateau (100% IV only)** under **Shiny Sniper → Sources**.
 
 **Unreleased:** In **Automation → Auto Gym → Gym list**, paste one `lat,lon[,name]` per line. Choose a gym to see the distance and estimated cooldown before walking or teleporting. Settings backups include gym coordinates.

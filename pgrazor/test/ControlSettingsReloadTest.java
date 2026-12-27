@@ -100,6 +100,30 @@ public final class ControlSettingsReloadTest {
             || !"false".equals(afterTrigger.getProperty("vgpTriggerEncountersDayEnabled"))
             || afterTrigger.containsKey("vgpTriggerMetric"))
             throw new AssertionError("Old VGP+ trigger backup did not migrate on import: "+afterTrigger);
+        // Restoring each legacy Sniper setting should clear just its own override.
+        java.util.Properties sniper=new java.util.Properties();
+        sniper.setProperty("shundoGap","10");
+        sniper.setProperty("shundoGapMs","750");
+        sniper.setProperty("shundoMinIv","100");
+        sniper.setProperty("shundoHunt","great");
+        sniper.setProperty("shundoRank","3");
+        Control.importSettings(app,sniper,9.3);
+        if(!Control.exportSettings().entrySet().containsAll(sniper.entrySet()))
+            throw new AssertionError("Current Sniper backup lost its overrides");
+        sniper.clear();
+        sniper.setProperty("shundoGap","60");
+        Control.importSettings(app,sniper,9.3);
+        java.util.Properties restored=Control.exportSettings();
+        if(restored.containsKey("shundoGapMs")||!"60".equals(restored.getProperty("shundoGap"))
+                ||!"great".equals(restored.getProperty("shundoHunt"))||!"3".equals(restored.getProperty("shundoRank")))
+            throw new AssertionError("A legacy gap must replace the custom interval alone");
+        sniper.clear();
+        sniper.setProperty("shundoMinIv","80");
+        Control.importSettings(app,sniper,9.3);
+        restored=Control.exportSettings();
+        if(!"standard".equals(restored.getProperty("shundoHunt","standard"))||!"80".equals(restored.getProperty("shundoMinIv"))
+                ||!"3".equals(restored.getProperty("shundoRank")))
+            throw new AssertionError("A legacy IV filter must restore Standard without changing the saved league rank");
         // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / UI scale).
         for(int validRadius:new int[]{32,96,0}){
             java.util.Properties radiusProps=new java.util.Properties();

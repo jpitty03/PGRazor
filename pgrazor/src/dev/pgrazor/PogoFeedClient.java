@@ -423,7 +423,7 @@ public final class PogoFeedClient {
         if (hasIv) o.put("iv_percent", r.optDouble("iv_percent"));
         if (r.has("cp") && !r.isNull("cp")) o.put("cp", r.optInt("cp"));
         if (r.has("level") && !r.isNull("level")) o.put("level", r.optDouble("level"));
-        String[] raw = r.optString("raw_iv", "").split("/");
+        String[] raw = r.optString("raw_iv", "").split("/", -1);
         if (raw.length == 3) {
             try {
                 o.put("iv_attack", Integer.parseInt(raw[0].trim()));
@@ -452,7 +452,7 @@ public final class PogoFeedClient {
         JSONObject pvp = r.optJSONObject("pvp");
         if (pvp != null) {
             String lg = pvp.optString("league", "");
-            int rank = pvp.optInt("rank", -1);
+            int rank = PogoFeedData.optRank(pvp, "rank");
             if (rank > 0) {
                 if (LEAGUE_GREAT.equals(lg)) o.put("pvp_great_rank", rank);
                 if (LEAGUE_ULTRA.equals(lg)) o.put("pvp_ultra_rank", rank);
