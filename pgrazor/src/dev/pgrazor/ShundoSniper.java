@@ -53,7 +53,8 @@ public final class ShundoSniper {
     // How far from where the sniper started a spawn may be, in km; 0 is no limit.
     static final int[] MAX_KMS = {0, 1, 5, 10, 25, 50, 100, 500};
     static final String[] MAX_KM_LABELS = {"No limit", "1 km", "5 km", "10 km", "25 km", "50 km", "100 km", "500 km"};
-    // Below 100% IV, LivePokeMap and PogoMap.fr use a local search around the player's current position.
+    // Below 100% IV, LivePokeMap uses a local search around the player's current position. So does PogoMap.fr,
+    // unless a max distance is set: it then searches all of it.
     static final int[] MIN_IVS = {100, 90, 80, 0};
     static final String[] MIN_IV_LABELS = {"100% only", "90% or more", "80% or more", "Any IV"};
     // The PGRazor feed also takes the wild encounters Live map sharers reported in the last 12 minutes (any IV at or above the
@@ -989,10 +990,10 @@ public final class ShundoSniper {
                 if (!mapClient.ready()) pogoMapNote = "PogoMap.fr: sign in under Feeds";
                 else {
                     // The site filters by IV; species and distance are checked here. Its ids are the game's encounter ids.
-                    int floor; double[] box;
-                    synchronized (LOCK) { floor = minIv; box = ShundoPacing.pogoMapBox(floor, maxKm, startLat, startLon, lat, lon); }
+                    int floor, limit; double[] box;
+                    synchronized (LOCK) { floor = minIv; limit = maxKm; box = ShundoPacing.pogoMapBox(floor, limit, startLat, startLon, lat, lon); }
                     JSONArray rows = mapClient.search(box, floor);
-                    int added = 0;
+                    int added = 0, places = 0;
                     for (int i = 0; i < rows.length(); i++) {
                         JSONObject p = rows.optJSONObject(i);
                         if (p == null) continue;
@@ -1000,15 +1001,29 @@ public final class ShundoSniper {
                         double la = p.optDouble("lat"), lo = p.optDouble("lon");
                         if (dex <= 0 || !CooldownState.valid(la, lo)) continue;
                         boolean ok; synchronized (LOCK) { ok = ivOk(a >= 0 && d >= 0 && s >= 0, (a + d + s) * 100.0 / 45); }
+                        if (!ok) continue;
                         // An unverified despawn time is the site's estimate: still the best there is to plan a visit with.
-                        if (ok) added += add(run, "pokemon:" + p.optString("id"), dex, speciesName(dex, "#" + dex), PogoMapClient.NAME, la, lo, Math.max(0, p.optLong("expire_timestamp")) * 1000, null);
+                        String id = p.optString("id"); long expires = Math.max(0, p.optLong("expire_timestamp")) * 1000;
+                        if (ShundoPacing.encounterId(id) != null) added += add(run, "pokemon:" + id, dex, speciesName(dex, "#" + dex), PogoMapClient.NAME, la, lo, expires, null);
+                        // The site now sends a token in place of the game's encounter id (ReactMap 1.55): the row is
+                        // then a place to look, keyed as the PGRazor feed's spots are so that the two make one lead.
+                        else { places++; added += addSpot(run, FeedSpots.key(dex, la, lo, expires), dex, PogoMapClient.NAME, la, lo, expires); }
                     }
-                    pogoMapNote = "PogoMap.fr: " + seen(added) + (floor < 100 ? " · local search " + ShundoPacing.pogoMapKm(floor) + " km" : "");
+                    // The floor is in the line: at 100% IV the site lists next to nothing of what its own map shows.
+                    String read = added + " queued of " + rows.length() + " listed" + (floor > 0 ? " at " + floor + "% IV" + (floor < 100 ? " or more" : "") : "")
+                        + " · " + ShundoPacing.pogoMapCoverage(floor, limit)
+                        + (encounterIdOnly && places > 0 ? " · locations only: turn off \"Only spawns with an encounter ID\"" : "");
+                    pogoMapNote = "PogoMap.fr: " + read;
+                    Control.event("shundo-sniper", "pogomap read: " + read);
                 }
             } catch (NearbyProvider.Failure e) {
                 pogoMapNote = e.status == 401 ? "PogoMap.fr: sign in under Feeds" : e.getMessage();  // the other messages name the site
                 nextPogoMap = now + Math.max(ShundoPacing.POGOMAP_MS, e.retryAfterMs);
-            } catch (Exception e) { pogoMapNote = "PogoMap.fr: unavailable"; }
+                Control.event("shundo-sniper", "pogomap read failed: " + e.getMessage());
+            } catch (Exception e) {
+                pogoMapNote = "PogoMap.fr: unavailable";
+                Control.event("shundo-sniper", "pogomap unavailable: " + e);
+            }
         }
         synchronized (LOCK) { if (session != run || !LiveShare.ready()) return; }
         if (wantPogo && pogoClient != null && now >= nextPogo) {

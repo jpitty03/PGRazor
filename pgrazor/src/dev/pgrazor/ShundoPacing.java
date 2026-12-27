@@ -135,21 +135,19 @@ final class ShundoPacing {
         return (int) km + (maxKm > 0 ? " km from start" : " km around you");
     }
 
-    // PogoMap.fr sends every match in the box it is asked for, so below 100% IV the box is around the
-    // player, and with no floor at all a small one (a city centre holds thousands of Pokémon in 2 km).
+    // PogoMap.fr sends every match in the box it is asked for. A max distance is searched in full, whatever
+    // the IV floor; without one, 100% IV asks for all the site has and a lower floor for the area around the player.
     static final long POGOMAP_MS = 60_000;
 
-    static int pogoMapKm(int minIv) { return minIv > 0 ? LIVE_LOCAL_KM : 1; }
-
     static String pogoMapCoverage(int minIv, int maxKm) {
-        if (minIv < 100) return "up to " + pogoMapKm(minIv) + " km around you";
-        return maxKm > 0 ? maxKm + " km from start" : "France";
+        if (maxKm > 0) return maxKm + " km from start";
+        return minIv < 100 ? "up to " + LIVE_LOCAL_KM + " km around you" : "France";
     }
 
-    /** The box a PogoMap.fr read asks for: all the site has (or the max distance box) at 100% IV, else around the player. */
+    /** The box a PogoMap.fr read asks for; it always holds the whole of {@link #pogoMapCoverage}. */
     static double[] pogoMapBox(int minIv, int maxKm, double startLat, double startLon, double lat, double lon) {
-        if (minIv >= 100) return liveBox(LIVE_WORLD, maxKm, startLat, startLon);
-        double dLat = pogoMapKm(minIv) / KM_PER_DEGREE, dLon = dLat / Math.max(Math.cos(Math.toRadians(lat)), 1e-6);
+        if (minIv >= 100 || maxKm > 0 && Double.isFinite(startLat) && Double.isFinite(startLon)) return liveBox(LIVE_WORLD, maxKm, startLat, startLon);
+        double dLat = LIVE_LOCAL_KM / KM_PER_DEGREE, dLon = dLat / Math.max(Math.cos(Math.toRadians(lat)), 1e-6);
         return new double[]{lat - dLat, lat + dLat, lon - dLon, lon + dLon};
     }
 

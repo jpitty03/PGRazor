@@ -20,7 +20,7 @@ import org.json.JSONObject;
 
 /**
  * Nearby enrichment from pogomap.fr (a ReactMap site), with the user's own pogomap.fr account. Skipped (no
- * request) while signed out.
+ * request) while signed out. Also read by Shiny Sniper and by the Feeds > PogoMap.fr list ({@link PogoMapFeed}).
  *
  * <p>Contract, from the site on 2026-12-23: {@code POST /auth/local/callback} with a JSON username and
  * password answers with a redirect that sets the {@code reactmap1} session cookie (to {@code /blocked/…}
@@ -28,8 +28,8 @@ import org.json.JSONObject;
  * HTTP 511 once the session has ended. With no per-species filter and {@code onlyLinkGlobal} off, the
  * global filter applies to every Pokémon, and {@code iv: [-1, 100]} lets them all through (a higher floor,
  * as Shiny Sniper asks for, keeps only those at or above it); its other values are the server's defaults and
- * must be sent as they are. Each Pokémon has a string {@code id} (the game's
- * encounter ID), {@code lat}/{@code lon}, {@code pokemon_id}, {@code gender} (the game's values),
+ * must be sent as they are. Each Pokémon has a string {@code id} (the game's encounter ID on 2026-12-23; since
+ * ReactMap 1.55 a 22-character token that only the site can turn back into it), {@code lat}/{@code lon}, {@code pokemon_id}, {@code gender} (the game's values),
  * {@code expire_timestamp} in seconds with {@code expire_timestamp_verified}, and {@code cp}, {@code level},
  * {@code atk_iv}/{@code def_iv}/{@code sta_iv}.
  *
@@ -42,8 +42,10 @@ final class PogoMapClient implements NearbyProvider {
     private static final String USER_AGENT = "PGRazor-Nearby/1";
     private static final int CONNECT_TIMEOUT_MS = 10_000, READ_TIMEOUT_MS = 15_000;
     private static final int MAX_RESPONSE_BYTES = 4 * 1024 * 1024;
+    /** The status of the failure for an answer over that size (HTTP's "content too large"). */
+    static final int TOO_MANY = 413;
     private static final String BODY = "{\"variables\":{\"minLat\":%.6f,\"maxLat\":%.6f,\"minLon\":%.6f,\"maxLon\":%.6f,\"filters\":{\"onlyLinkGlobal\":false,"
-        + "\"onlyIvOr\":{\"all\":false,\"adv\":\"\",\"iv\":[%d,100],\"atk_iv\":[0,15],\"def_iv\":[0,15],\"sta_iv\":[0,15],\"level\":[1,55],\"cp\":[10,5000],"
+        + "\"onlyIvOr\":{\"all\":false,\"adv\":\"\",\"iv\":[%d,%d],\"atk_iv\":[0,15],\"def_iv\":[0,15],\"sta_iv\":[0,15],\"level\":[%d,%d],\"cp\":[10,5000],"
         + "\"gender\":0,\"xxs\":false,\"xxl\":false,\"little\":[1,100],\"great\":[1,100],\"ultra\":[1,100]}}},"
         + "\"query\":\"query Pokemon($minLat: Float!, $minLon: Float!, $maxLat: Float!, $maxLon: Float!, $filters: JSON!) { pokemon(minLat: $minLat, minLon: $minLon, "
         + "maxLat: $maxLat, maxLon: $maxLon, filters: $filters) { id lat lon pokemon_id gender expire_timestamp expire_timestamp_verified cp level atk_iv def_iv sta_iv } }\"}";
@@ -116,21 +118,39 @@ final class PogoMapClient implements NearbyProvider {
      * Shiny Sniper's read: the site's own records for every Pokémon of at least {@code minIv} percent (0: all
      * of them, unknown IVs included) in a box {min lat, max lat, min lon, max lon}. The site does the filtering.
      */
-    JSONArray search(double[] box, int minIv) throws Failure {
+    JSONArray search(double[] box, int minIv) throws Failure { return search(box, ivFrom(minIv), ANY_LEVEL); }
+
+    /**
+     * The same read with the site's IV and level ranges as they are sent. A range that differs from the site's
+     * defaults ({@code [0, 100]} and {@link #ANY_LEVEL}) is applied to every Pokémon and leaves out those whose
+     * stats the site does not know; with both at their defaults the site sends nothing at all.
+     */
+    JSONArray search(double[] box, int[] iv, int[] level) throws Failure {
         long mine;
         synchronized (lock) { mine = epoch; }
         String cookie = session.token();
         if (cookie == null) throw new Failure("Signed out", 401, 0);
-        return list(post(body(box, minIv), cookie, mine));
+        return list(post(body(box, iv, level), cookie, mine));
     }
 
-    static String body(double lat, double lon, double radiusKm) {
+    /** The site's default level range: sent as it is, it filters nothing. */
+    static final int[] ANY_LEVEL = {1, 55};
+
+    /** The IV range for "at least {@code minIv} percent"; 0 is every Pokémon, unknown IVs included (the site's -1). */
+    static int[] ivFrom(int minIv) { return new int[]{minIv > 0 ? Math.min(minIv, 100) : -1, 100}; }
+
+    static String body(double lat, double lon, double radiusKm) { return body(box(lat, lon, radiusKm), 0); }
+
+    /** The box {min lat, max lat, min lon, max lon} that holds everything within {@code radiusKm} of a location. */
+    static double[] box(double lat, double lon, double radiusKm) {
         double dLat = radiusKm / 111.0, dLon = Math.min(radiusKm / (111.0 * Math.max(Math.cos(Math.toRadians(lat)), 1e-6)), 45);
-        return body(new double[]{Math.max(-90, lat - dLat), Math.min(90, lat + dLat), Math.max(-180, lon - dLon), Math.min(180, lon + dLon)}, 0);
+        return new double[]{Math.max(-90, lat - dLat), Math.min(90, lat + dLat), Math.max(-180, lon - dLon), Math.min(180, lon + dLon)};
     }
 
-    static String body(double[] box, int minIv) {
-        return String.format(Locale.ROOT, BODY, box[0], box[1], box[2], box[3], minIv > 0 ? Math.min(minIv, 100) : -1);
+    static String body(double[] box, int minIv) { return body(box, ivFrom(minIv), ANY_LEVEL); }
+
+    static String body(double[] box, int[] iv, int[] level) {
+        return String.format(Locale.ROOT, BODY, box[0], box[1], box[2], box[3], iv[0], iv[1], level[0], level[1]);
     }
 
     private static HttpURLConnection open(String path, String cookie) throws IOException {
@@ -169,7 +189,9 @@ final class PogoMapClient implements NearbyProvider {
             try (InputStream in = http.getInputStream()) {
                 byte[] buffer = new byte[8192];
                 for (int n; (n = in.read(buffer)) != -1; ) {
-                    if (bytes.size() + n > MAX_RESPONSE_BYTES) throw new IOException("Response too large");
+                    // Asking again soon would only download it all again: the same request waits ten minutes.
+                    if (bytes.size() + n > MAX_RESPONSE_BYTES)
+                        throw new Failure("PogoMap.fr has too many Pokémon there: search a smaller area or a higher Min IV", TOO_MANY, 10 * 60_000);
                     bytes.write(buffer, 0, n);
                 }
             }
@@ -210,6 +232,29 @@ final class PogoMapClient implements NearbyProvider {
         } catch (JSONException | RuntimeException ignored) {}
         if (list == null) throw new Failure("PogoMap.fr sent an unexpected response", 0, 0);
         return list;
+    }
+
+    /**
+     * The site's records in the shape {@link LiveFeedData} parses, so that the LivePokeMap screen lists them
+     * (see {@link PogoMapFeed}). {@code perfectOnly} says the read asked for 100% IV only, as that screen's
+     * Global range does. An unverified despawn time is kept: it is the site's estimate.
+     */
+    static JSONObject viewport(JSONArray rows, boolean perfectOnly) throws JSONException {
+        JSONArray pokemon = new JSONArray();
+        for (int i = 0; i < rows.length() && pokemon.length() < LiveFeedData.MAX_ENTRIES; i++) {
+            JSONObject p = rows.optJSONObject(i);
+            if (p == null || !(p.opt("id") instanceof String) || integer(p.opt("pokemon_id")) == null) continue;
+            Integer a = integer(p.opt("atk_iv")), d = integer(p.opt("def_iv")), s = integer(p.opt("sta_iv"));
+            boolean stats = a != null && d != null && s != null;
+            JSONObject o = new JSONObject().put("encounter_id", p.opt("id")).put("lat", p.opt("lat")).put("lon", p.opt("lon"))
+                .put("dex_id", p.opt("pokemon_id")).put("gender", p.opt("gender"))
+                .put("despawn_ms", Math.max(0, p.optLong("expire_timestamp")) * 1000).put("has_full_stats", stats);
+            if (stats) o.put("cp", p.opt("cp")).put("level", p.opt("level")).put("iv_percent", (a + d + s) * 100.0 / 45)
+                .put("iv_attack", a).put("iv_defense", d).put("iv_stamina", s);
+            pokemon.put(o);
+        }
+        return new JSONObject().put("pokemon", pokemon).put("refresh_seconds", 60).put("span_tier", perfectOnly ? "perfect" : "all")
+            .put("limit_reached", rows.length() > LiveFeedData.MAX_ENTRIES);
     }
 
     static NearbyData.ProviderRecord record(JSONObject p, long fetchedMs) {

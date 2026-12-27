@@ -390,6 +390,26 @@ public final class NearbyTest {
             && new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, 0)).getJSONObject("variables").getJSONObject("filters")
                 .getJSONObject("onlyIvOr").getJSONArray("iv").getInt(0) == -1, "PogoMap.fr Sniper request: the box as given, the IV floor sent to the site");
         check(PogoMapClient.list(pm).length() == 4, "PogoMap.fr Sniper read: the site's records as they came");
+        // Feeds > PogoMap.fr: the same records, read by the LivePokeMap screen's parser.
+        LiveFeedData.Snapshot listed = LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), false), now, 3, 3);
+        check(listed.entries.size() == 2 && listed.effectiveKm == 3 && listed.refreshSeconds == 60 && listed.note.isEmpty(),
+            "PogoMap.fr list: records without an ID or position skipped, refreshed once a minute");
+        LiveFeedData.Entry l0 = listed.entries.get(0), l1 = listed.entries.get(1);
+        check(l0.id.equals("pokemon:4934378019443892886") && l0.dexId == 415 && l0.cp == 179 && l0.level == 14 && l0.hasStats
+            && Math.abs(l0.iv - 26 * 100.0 / 45) < 1e-9 && l0.attrs.atkIv == 14 && l0.attrs.defIv == 8 && l0.attrs.staIv == 4 && l0.attrs.gender == 1
+            && l0.expiresAt == (now / 1000 + 600) * 1000, "PogoMap.fr list: a Pokemon with stats, as LivePokeMap's are");
+        check(!l1.hasStats && l1.iv < 0 && l1.cp < 0 && l1.dexId == 459 && l1.expiresAt == (now / 1000 + 600) * 1000,
+            "PogoMap.fr list: null stats stay unknown, the site's despawn estimate is kept");
+        check(LiveFeedData.parse(PogoMapClient.viewport(PogoMapClient.list(pm), true), now, 0, 0).note.contains("only sends 100% IV"),
+            "PogoMap.fr list: Global says it is 100% IV only");
+        JSONObject known = new JSONObject(PogoMapClient.body(new double[]{41, 51.5, -5.5, 9.75}, new int[]{0, 96}, new int[]{20, 54}))
+            .getJSONObject("variables").getJSONObject("filters").getJSONObject("onlyIvOr");
+        check(known.getJSONArray("iv").toString().equals("[0,96]") && known.getJSONArray("level").toString().equals("[20,54]")
+            && sent.getJSONObject("filters").getJSONObject("onlyIvOr").getJSONArray("level").toString().equals("[1,55]"),
+            "PogoMap.fr list: the IV and level ranges are sent to the site; other reads keep its default level range");
+        double[] around = PogoMapClient.box(LAT, LON, 5);
+        check(Math.abs(around[1] - around[0] - 10 / 111.0) < 1e-9 && Math.abs((around[0] + around[1]) / 2 - LAT) < 1e-9
+            && around[3] - around[2] >= around[1] - around[0], "PogoMap.fr list: the box holds the whole radius");
     }
 
     static String json(long session, long seq, String status, JSONArray rows) throws Exception {

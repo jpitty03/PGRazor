@@ -4,8 +4,8 @@
 
 ### New features
 
-- **PogoMap.fr** is a new Nearby source for France. Sign in with your own pogomap.fr account under **Feeds > PogoMap.fr**, and its Pokémon, with CP and IVs, join the Nearby list and overlay.
-- **Shiny Sniper** can use PogoMap.fr as a source, with the same sign-in. Tick **PogoMap.fr** under **Sources**: at 100% IV it covers all of France, and at a lower Min IV the area around you.
+- **PogoMap.fr** is a new feed for France. Sign in with your own pogomap.fr account under **Feeds > PogoMap.fr** to list the Pokémon around you, with CP and IVs, and filter them by species, IV and level as in LivePokeMap. **Global** lists every 100% IV Pokémon the site has. Its Pokémon also join the Nearby list and overlay.
+- **Shiny Sniper** can use PogoMap.fr as a source, with the same sign-in. Tick **PogoMap.fr** under **Sources**: it searches your whole **Max distance** at any Min IV. With no limit, it covers all of France at 100% IV and 5 km around you below that. PogoMap.fr gives locations, not encounter IDs, so leave **Only spawns with an encounter ID** off to use it.
 
 ## v0.3.31
 

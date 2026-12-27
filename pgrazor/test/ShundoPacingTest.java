@@ -42,15 +42,24 @@ public final class ShundoPacingTest {
             check(ShundoPacing.pogoRadius(25, selected) == 25 && ShundoPacing.pogoCoverage(25, selected, true).equals("25 km from start"),
                     "limited searches are centered on the start");
         check(ShundoPacing.pogoMapCoverage(100, 0).equals("France") && ShundoPacing.pogoMapCoverage(100, 25).equals("25 km from start")
-                && ShundoPacing.pogoMapCoverage(90, 25).equals("up to 5 km around you") && ShundoPacing.pogoMapCoverage(0, 0).equals("up to 1 km around you"),
-                "PogoMap.fr coverage follows the floor and the travel limit");
+                && ShundoPacing.pogoMapCoverage(90, 5).equals("5 km from start") && ShundoPacing.pogoMapCoverage(0, 5).equals("5 km from start")
+                && ShundoPacing.pogoMapCoverage(90, 0).equals("up to 5 km around you") && ShundoPacing.pogoMapCoverage(0, 0).equals("up to 5 km around you"),
+                "PogoMap.fr coverage is the travel limit when there is one");
         double[] all = ShundoPacing.pogoMapBox(100, 0, 48.85, 2.35, 45, 5), near = ShundoPacing.pogoMapBox(100, 25, 48.85, 2.35, 45, 5),
-                local = ShundoPacing.pogoMapBox(90, 25, 48.85, 2.35, 45, 5), any = ShundoPacing.pogoMapBox(0, 0, 48.85, 2.35, 45, 5);
+                local = ShundoPacing.pogoMapBox(90, 0, 48.85, 2.35, 45, 5), any = ShundoPacing.pogoMapBox(0, 0, 48.85, 2.35, 45, 5);
         check(all[0] == -85 && all[1] == 85 && all[2] == -180 && all[3] == 180, "PogoMap.fr 100% IV asks for all the site has");
         check(near[0] < 48.85 && near[1] > 48.85 && Math.abs(near[1] - near[0] - 50 / 111.0) < 1e-9, "PogoMap.fr 100% IV respects the travel limit");
+        for (int floor : new int[]{90, 80, 0}) {
+            double[] limited = ShundoPacing.pogoMapBox(floor, 5, 48.85, 2.35, 45, 5);
+            check(Math.abs((limited[0] + limited[1]) / 2 - 48.85) < 1e-9 && Math.abs(limited[1] - limited[0] - 10 / 111.0) < 1e-9
+                    && limited[2] < 2.35 && limited[3] > 2.35, "PogoMap.fr searches the whole travel limit from the start at any floor");
+        }
         check(Math.abs((local[0] + local[1]) / 2 - 45) < 1e-9 && Math.abs((local[2] + local[3]) / 2 - 5) < 1e-9
-                && Math.abs(local[1] - local[0] - 10 / 111.0) < 1e-9 && Math.abs(any[1] - any[0] - 2 / 111.0) < 1e-9
-                && local[3] - local[2] > local[1] - local[0], "PogoMap.fr lower floors search around the player, smaller with no floor");
+                && Math.abs(local[1] - local[0] - 10 / 111.0) < 1e-9 && Math.abs(any[1] - any[0] - 10 / 111.0) < 1e-9
+                && local[3] - local[2] > local[1] - local[0], "PogoMap.fr with no travel limit searches 5 km around the player below 100% IV");
+        double[] unplaced = ShundoPacing.pogoMapBox(90, 5, Double.NaN, Double.NaN, 45, 5);
+        check(Math.abs((unplaced[0] + unplaced[1]) / 2 - 45) < 1e-9 && Math.abs(unplaced[1] - unplaced[0] - 10 / 111.0) < 1e-9,
+                "PogoMap.fr never asks for the whole map below 100% IV, even before the start is known");
     }
 
     private static void sharing() {

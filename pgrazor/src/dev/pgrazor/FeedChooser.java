@@ -13,7 +13,7 @@ final class FeedChooser {
                            "PoGoCoordinates\nPokémon search by IV, PvP rank and more; sign in with Discord",
                            "iPlateau\nWorld map and Hundo Monitor · sign in with Discord",
                            "Hot raids\nBusy raids worldwide, with PGRazor users' reports; Discord sign-in",
-                           "PogoMap.fr\nSign in to add pogomap.fr Pokémon (France) to Nearby"};
+                           "PogoMap.fr\nPokémon in France, with IVs; sign in to list them and add them to Nearby"};
         AlertDialog choose = Theme.builder(Theme.wrap(activity)).setTitle("Feeds")
             .setNegativeButton("Cancel", null).create();
         android.widget.ScrollView scroll = ChoiceList.attachScrollable(choose, labels, which -> {
@@ -21,7 +21,8 @@ final class FeedChooser {
                 else if (which == 1) LiveFeedDialog.show(activity);
                 else if (which == 2) PogoFeedDialog.show(activity);
                 else if (which == 3) IPlateauDialog.show(activity);
-                else if (which == 4) HotRaidsDialog.show(activity); else PogoMapDialog.show(activity);
+                else if (which == 4) HotRaidsDialog.show(activity);
+                else LiveFeedDialog.show(activity, PogoMapClient.NAME, new PogoMapFeed(NearbyFeeds.get(activity).pogoMap));
             });
         DialogNavigation.bind(activity, choose, DialogNavigation.Page.FEEDS, scroll, null);
         // The full dialog styling, not just the button colours: it is what gives the window its
