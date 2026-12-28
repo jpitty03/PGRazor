@@ -24,8 +24,9 @@ import org.json.JSONObject;
  * A 401 clears the stored token, a 403 is reported as a
  * lack of access and leaves the session intact. All methods are synchronous and must be called off the
  * main thread; a single instance is owned by the UI and {@link #cancel()} aborts the in-flight call.
+ * Not final: {@link PogoMapFeed} puts another Pokémon source behind the same screen.
  */
-public final class LiveFeedClient {
+public class LiveFeedClient {
     private static final String BASE = "https://play.livepokemap.com";
     private static final int CONNECT_TIMEOUT_MS = 10000;
     private static final int READ_TIMEOUT_MS = 15000;

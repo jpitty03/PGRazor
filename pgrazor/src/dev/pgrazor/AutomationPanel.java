@@ -72,7 +72,7 @@ public final class AutomationPanel {
             ()->AutoMax.running()||MultiAccount.running(MultiAccount.Kind.MAX),()->MultiAccount.running(MultiAccount.Kind.MAX)?MultiAccount.overlayStatus():AutoMax.status(),AutoMaxDialog::show),
         new Task("Battles","gym.png",false,true,"Auto Gym","Battles gyms in an area and places defenders",
             ()->AutoGym.running()||MultiAccount.running(MultiAccount.Kind.GYM),()->MultiAccount.running(MultiAccount.Kind.GYM)?MultiAccount.overlayStatus():AutoGym.status(),AutoGymDialog::show),
-        new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Visits a GPX list of PokéStops to stamp or spin them",
+        new Task("Exploring","auto-tour.png",false,true,"PokéStop Tour","Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally::running,StampRally::status,StampRallyDialog::show),
         new Task("Gyms, Friends & Pokémon","auto-gym-feed.png",false,false,"Remote Gym Feeding","Feeds the gyms you defend with surplus berries",
             OneShotAutomation::remoteFeedRunning,OneShotAutomation::remoteFeedStatus,AutomationPanel::showRemoteFeed),

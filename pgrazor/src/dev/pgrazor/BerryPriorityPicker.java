@@ -56,9 +56,11 @@ final class BerryPriorityPicker {
     private int pickerDp(float n){return Theme.dp(pickerContext,n);}
     void close(){if(picker!=null)picker.dismiss();}
     static String summary(){return CATCH.summary();}
-    void show(){
+    void show(){show(Control.settingsScalePercent());}
+    void showFromOverlay(){show(Control.uiScalePercent());}
+    private void show(int percent){
         if(picker!=null||activity.isFinishing()||activity.isDestroyed())return;
-        float scale=Control.uiScalePercent()/100f;
+        float scale=percent/100f;
         android.view.ContextThemeWrapper ui=new android.view.ContextThemeWrapper(activity,Control.darkTheme()?android.R.style.Theme_Material_Dialog_Alert:android.R.style.Theme_Material_Light_Dialog_Alert);
         android.content.res.Configuration density=new android.content.res.Configuration();
         density.densityDpi=Math.max(1,Math.round(activity.getResources().getDisplayMetrics().densityDpi*scale));

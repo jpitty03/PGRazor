@@ -1,9 +1,11 @@
 #pragma once
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <string>
+#include <unordered_set>
 #include <vector>
 // EZ Button Dailies: the pure parts (the Java command, the free-box safety rule, Buddy heart reading
 // and the Mega choice). No game calls.
@@ -12,6 +14,7 @@ namespace pgr_dailies {
 enum Step {BOX=1,BUDDY=2,MEGA=3,RAID=4,STAMP=5,LEADER=6,INCENSE=7};
 // Buddy options (bits). CYCLE: after the current buddy, swap through the Pokemon with the command's tag.
 enum BuddyOption {FEED=1,PLAY=2,SNAPSHOT=4,PHOTOBOMB=8,CYCLE=16};
+constexpr unsigned MEGA_INCLUDE_MAX=1;
 constexpr size_t kMaxTagBytes=64;
 struct Command {uint64_t token=0;int step=0;unsigned options=0;double latitude=0,longitude=0;std::string tag;};
 inline bool number(const char *s,size_t n,uint64_t max,uint64_t &out){
@@ -50,6 +53,7 @@ inline bool parse(const char *s,size_t n,Command &out){
  if(!number(part[2],len[2],255,options))return false;
  if(!coordinate(part[3],len[3],90,c.latitude)||!coordinate(part[4],len[4],180,c.longitude))return false;
  c.step=int(step);c.options=unsigned(options);
+ if(c.step==MEGA&&(c.options&~MEGA_INCLUDE_MAX))return false;
  const bool cycle=c.step==BUDDY&&(c.options&CYCLE);
  if(cycle!=(parts==6))return false;
  if(cycle){if(!tag_text(part[5],len[5]))return false;c.tag.assign(part[5],len[5]);}
@@ -115,17 +119,39 @@ inline Hearts hearts(const std::vector<int> &types,int unset){
 }
 
 // A Pokemon that may Mega Evolve for free now. rested_ms: time since its last Mega Evolution ended.
-// level: its Mega Level for that form (1 Base, 2 High, 3 Max); 0 when the game did not say. A Mega at Max
-// Level gains nothing from another free evolution and only restarts its rest timer, so it is left alone.
+// level: its Mega Level for that form (1 Base, 2 High, 3 Max); 0 when the game did not say.
+// Max Level restarts the rest timer without raising its level, so it is opt-in.
 struct Mega {uint64_t id=0;int species=0,form=0;int64_t rested_ms=0;int cost=-1,level=0;bool cooldown=true,deployed=true,active=false,before=false;};
 constexpr int kMegaMaxLevel=3;
-inline bool free_mega(const Mega &m){return m.id&&m.before&&!m.deployed&&!m.active&&!m.cooldown&&m.cost==0&&m.level<kMegaMaxLevel;}
-// Cycle through rested Megas: the one rested longest goes first.
-inline int pick_mega(const std::vector<Mega> &all){
+inline bool free_mega(const Mega &m,bool include_max=false){
+ return m.id&&m.before&&!m.deployed&&!m.active&&!m.cooldown&&m.cost==0&&(include_max||m.level<kMegaMaxLevel);
+}
+inline int pick_mega(const std::vector<Mega> &all,bool include_max=false){
  int best=-1;
- for(size_t i=0;i<all.size();++i)if(free_mega(all[i])&&(best<0||all[i].rested_ms>all[size_t(best)].rested_ms))best=int(i);
+ for(size_t i=0;i<all.size();++i)if(free_mega(all[i],include_max)&&(best<0||all[i].rested_ms>all[size_t(best)].rested_ms))best=int(i);
  return best;
 }
+
+// Snapshot once, longest rested first. Keep IDs only: forms and costs must be checked again
+// against the current bag before sending. Multiple free forms still get just one attempt.
+struct MegaBatch {
+ std::vector<uint64_t> ids;
+ size_t cursor=0,done=0,failed=0,skipped=0;
+ uint64_t progress_ms=0;
+ void prepare(std::vector<Mega> &all,bool include_max,uint64_t now){
+  std::stable_sort(all.begin(),all.end(),[](const Mega &a,const Mega &b){return a.rested_ms>b.rested_ms;});
+  std::unordered_set<uint64_t> seen;
+  for(const auto &m:all)if(free_mega(m,include_max)&&seen.insert(m.id).second)ids.push_back(m.id);
+  progress_ms=now;
+ }
+ uint64_t take(){return cursor<ids.size()?ids[cursor++]:0;}
+ void result(bool success,uint64_t now){
+  if(success)++done;else ++failed;
+  progress_ms=now;
+ }
+ void skip(uint64_t now){++skipped;progress_ms=now;}
+ bool stalled(uint64_t now)const{return now-progress_ms>=180000;}
+};
 
 // Great-circle distance in metres.
 inline double distance_m(double lat1,double lon1,double lat2,double lon2){

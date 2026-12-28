@@ -8,6 +8,7 @@ public final class SettingsSearchTest {
         normalization();
         cleanNames();
         ranking();
+        catchingLabels();
         matching();
         synonyms();
         emptyQueries();
@@ -27,31 +28,49 @@ public final class SettingsSearchTest {
         eq("Evolve stages", SettingsSearch.cleanName("Evolve: all available stages"));
         eq("Evolve applies to", SettingsSearch.cleanName("Applies to: current transfer rules"));
         eq("Evolve species", SettingsSearch.cleanName("Selected species (3)"));
-        eq("Auto ball target", SettingsSearch.cleanName("  Auto ball target: 90%  "));
+        eq("Autoball threshold", SettingsSearch.cleanName("  Autoball threshold: 90%  "));
         eq("", SettingsSearch.cleanName(null));
     }
 
     private static void ranking() {
         SettingsSearch search = new SettingsSearch();
-        int first = search.add("Auto ball target", "Catching", "Catching", 1);
-        int exact = search.add("Auto ball", "Catching", "Catching", 1);
-        search.add("Auto throw", "Catching", "Catching", 1);
+        int first = search.add("Autoball threshold", "Catching", "Catching", 1);
+        int exact = search.add("Autoball", "Catching", "Catching", 1);
+        search.add("Standard ball", "Catching", "Catching", 1);
         eq("0", Integer.toString(first));
         eq("1", Integer.toString(exact));
         eq("3", Integer.toString(search.size()));
 
-        List<SettingsSearch.Entry> hits = search.find("auto ball");
+        List<SettingsSearch.Entry> hits = search.find("autoball");
         eq("3", Integer.toString(hits.size()));
-        eq("Auto ball", hits.get(0).name);
-        eq("Auto ball target", hits.get(1).name);
+        eq("Autoball", hits.get(0).name);
+        eq("Autoball threshold", hits.get(1).name);
         // Description matches rank after every name match, so a broader row stays last.
-        eq("Auto throw", hits.get(2).name);
+        eq("Standard ball", hits.get(2).name);
         eq("1", Integer.toString(hits.get(0).page));
 
         // A token that is not in a name still matches its description or synonyms.
         List<SettingsSearch.Entry> descriptionHits = search.find("cheapest ball");
         eq("1", Integer.toString(descriptionHits.size()));
-        eq("Auto ball", descriptionHits.get(0).name);
+        eq("Autoball", descriptionHits.get(0).name);
+    }
+
+    private static void catchingLabels() {
+        SettingsSearch search = new SettingsSearch();
+        search.add("Autoball threshold", "Catch chance & ball choice", "Catch & Collect", 1);
+        search.add("Autoball threshold", "Catching", "Autopilot", 2);
+        search.add("Autoball", "Catching", "Autopilot", 2);
+        search.add("Auto-spin Gyms", "Catching", "Autopilot", 2);
+        search.add("Ultra Ball by CP", "Catching", "Autopilot", 2);
+        search.add("Ultra Ball by level", "Catching", "Autopilot", 2);
+        eq("2", Integer.toString(search.find("auto ball target").size()));
+        eq("2", Integer.toString(search.find("catch chance target").size()));
+        eq("Autoball threshold", single(search.find("autopilot autoball threshold")));
+        eq("Autoball threshold", single(search.find("collect autoball threshold")));
+        eq("Autoball", single(search.find("ball by catch chance")));
+        eq("Auto-spin Gyms", single(search.find("auto-spin gym discs")));
+        eq("Ultra Ball by CP", single(search.find("high CP threshold")));
+        eq("Ultra Ball by level", single(search.find("high level threshold")));
     }
 
     private static void matching() {
@@ -78,6 +97,11 @@ public final class SettingsSearchTest {
 
         catalogue.add("Skip cutscenes", "Interface", "Display & Performance", 4);
         eq("Skip cutscenes", single(catalogue.find("stamp rally")));
+        catalogue.add(SettingsSearch.cleanName("Overlay scale: 50%"), "Interface", "Display & Performance", 4);
+        catalogue.add(SettingsSearch.cleanName("Settings scale: 100%"), "Interface", "Display & Performance", 4);
+        eq("Overlay scale", single(catalogue.find("overlay scale")));
+        eq("Settings scale", single(catalogue.find("font size")));
+        eq("2", Integer.toString(catalogue.find("ui scale").size()));
 
         // Case and accents fold for every surface, including names.
         SettingsSearch accented = new SettingsSearch();
@@ -99,7 +123,7 @@ public final class SettingsSearchTest {
 
     private static void emptyQueries() {
         SettingsSearch search = new SettingsSearch();
-        search.add("Auto ball", "Catching", "Catching", 1);
+        search.add("Autoball", "Catching", "Catching", 1);
         eq("0", Integer.toString(search.find("").size()));
         eq("0", Integer.toString(search.find("   ").size()));
         eq("0", Integer.toString(search.find(null).size()));
