@@ -1,20 +1,12 @@
 package dev.pgrazor;
 
-import android.content.ContentResolver;
-import android.content.ContentValues;
+import android.app.Activity;
 import android.content.Context;
 import android.net.Uri;
-import android.os.Build;
-import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
-import android.util.AtomicFile;
 import android.widget.Toast;
-import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +25,7 @@ public final class PokemonDumpSettings {
     private static boolean allNamed = true;
     private static final List<PokemonDump.Entry> accumulated = new ArrayList<>();
     private static Context context;
+    private static Uri folder; // null: Downloads/PGRazor
 
     /** Polled by the transport daemon: "D|token" while an export is armed, else empty. */
     public static String config() {
@@ -47,7 +40,12 @@ public final class PokemonDumpSettings {
         synchronized (LOCK) { clearLocked(); }
     }
 
-    public static void request(Context app) {
+    /** Asks where to save first: the picker pauses the game, and the native read needs it running. */
+    public static void request(Activity activity) {
+        DocumentExport.chooseFolder(activity, "owned Pokemon", () -> start(activity, null), picked -> start(activity, picked));
+    }
+
+    private static void start(Context app, Uri destination) {
         long now = System.currentTimeMillis();
         synchronized (LOCK) {
             if (token != 0 && now - startedAt < TIMEOUT_MS) {
@@ -56,6 +54,7 @@ public final class PokemonDumpSettings {
             }
             clearLocked();
             context = app.getApplicationContext();
+            folder = destination;
             token = ++nextToken;
             startedAt = now;
         }
@@ -65,6 +64,7 @@ public final class PokemonDumpSettings {
     /** Reassembles and writes the files for the armed export. Any other token is ignored. */
     public static void publish(String detail) {
         Context app = null;
+        Uri destination = null;
         long eventToken = 0;
         try {
             JSONObject event = new JSONObject(detail);
@@ -73,6 +73,7 @@ public final class PokemonDumpSettings {
             synchronized (LOCK) {
                 if (token == 0 || eventToken != token) return;
                 app = context;
+                destination = folder;
                 if ("error".equals(phase)) {
                     clearLocked();
                     if (app != null) toast(app, "Export failed: " + event.optString("message", "unknown error"));
@@ -109,16 +110,18 @@ public final class PokemonDumpSettings {
                 }
             }
             if (finished == null) return;
-            String location = save(app, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
-            save(app, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
-            if (tags != null) save(app, "pokemon-tags.json", "application/json", PokemonDump.tagsJson(tags));
+            save(app, destination, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
+            save(app, destination, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
+            if (tags != null) save(app, destination, "pokemon-tags.json", "application/json", PokemonDump.tagsJson(tags));
+            String location = destination == null ? "Downloads/PGRazor" : "the selected folder";
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;
             toast(app, PokemonDump.summary(finished.size(), location, withoutLevel, finalNamed,
                 PokemonDump.missingCounts(finished), tagsProblem));
         } catch (Exception e) {
             synchronized (LOCK) { if (token != 0 && eventToken == token) clearLocked(); }
-            if (app != null) toast(app, "Export failed: " + e.getMessage());
+            if (app != null) toast(app, e instanceof IOException ? DocumentExport.failure((IOException) e, destination != null)
+                : "Export failed: " + e.getMessage());
         }
     }
 
@@ -126,46 +129,13 @@ public final class PokemonDumpSettings {
         token = 0; startedAt = 0; expectedIndex = 0; allNamed = true;
         accumulated.clear();
         context = null;
+        folder = null;
     }
 
-    /** Android 10+ writes to Downloads/PGRazor through MediaStore, which needs no storage permission for our own rows. */
-    private static String save(Context app, String name, String mime, String text) throws IOException {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (Build.VERSION.SDK_INT < 29) {
-            File dir = app.getExternalFilesDir("pgrazor-dumps");
-            if (dir == null) dir = new File(app.getFilesDir(), "pgrazor-dumps");
-            if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create export folder");
-            write(new File(dir, name), text);
-            return dir.getAbsolutePath();
-        }
-        String path = Environment.DIRECTORY_DOWNLOADS + "/PGRazor/";
-        ContentResolver resolver = app.getContentResolver();
-        resolver.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-            MediaStore.MediaColumns.DISPLAY_NAME + "=? AND " + MediaStore.MediaColumns.RELATIVE_PATH + "=?",
-            new String[] {name, path});
-        ContentValues values = new ContentValues();
-        values.put(MediaStore.MediaColumns.DISPLAY_NAME, name);
-        values.put(MediaStore.MediaColumns.MIME_TYPE, mime);
-        values.put(MediaStore.MediaColumns.RELATIVE_PATH, path);
-        Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
-        if (uri == null) throw new IOException("Cannot create " + name);
-        try (OutputStream out = resolver.openOutputStream(uri)) {
-            if (out == null) throw new IOException("Cannot write " + name);
-            out.write(bytes);
-        }
-        return path;
-    }
-
-    private static void write(File file, String text) throws IOException {
-        AtomicFile atomic = new AtomicFile(file);
-        FileOutputStream out = atomic.startWrite();
-        try {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
-            atomic.finishWrite(out);
-        } catch (IOException e) {
-            atomic.failWrite(out);
-            throw e;
-        }
+    /** A null folder means Downloads/PGRazor. */
+    private static void save(Context app, Uri folder, String name, String mime, String text) throws IOException {
+        VerifiedExport.save(folder == null ? DocumentExport.replaceDownload(app, name, mime)
+            : DocumentExport.inFolder(app, folder, name, mime), out -> out.write(text.getBytes(StandardCharsets.UTF_8)));
     }
 
     private static void toast(Context app, String message) {
