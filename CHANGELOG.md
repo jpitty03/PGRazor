@@ -13,6 +13,7 @@
 
 ### Improvements & fixes
 
+- **Accounts** now supports 500 saved profiles, up from 64. PTC imports tell you when the list is full.
 - The **species picker** now uses the full screen so you can scroll through matches even when the keyboard is open.
 - Fixed clipped controls on smaller screens and at larger text sizes in Auto-transfer items, Accounts, Auto-walk, Route run, Go to coordinates and Nearby details.
 
