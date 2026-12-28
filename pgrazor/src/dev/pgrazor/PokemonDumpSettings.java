@@ -8,8 +8,11 @@ import android.os.Looper;
 import android.widget.Toast;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
+import java.util.Locale;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -110,9 +113,11 @@ public final class PokemonDumpSettings {
                 }
             }
             if (finished == null) return;
-            save(app, destination, "pokemon-dump.json", "application/json", PokemonDump.json(finished));
-            save(app, destination, "pokemon-pvpoke.csv", "text/csv", PokemonDump.csv(finished));
-            if (tags != null) save(app, destination, "pokemon-tags.json", "application/json", PokemonDump.tagsJson(tags));
+            // A picked folder gets new names, so the files that are already there stay.
+            String stamp = destination == null ? "" : new SimpleDateFormat("-yyyyMMdd-HHmmss", Locale.US).format(new Date());
+            save(app, destination, "pokemon-dump" + stamp + ".json", "application/json", PokemonDump.json(finished));
+            save(app, destination, "pokemon-pvpoke" + stamp + ".csv", "text/csv", PokemonDump.csv(finished));
+            if (tags != null) save(app, destination, "pokemon-tags" + stamp + ".json", "application/json", PokemonDump.tagsJson(tags));
             String location = destination == null ? "Downloads/PGRazor" : "the selected folder";
             int withoutLevel = 0;
             for (PokemonDump.Entry e : finished) if (e.levelHalf < 0) withoutLevel++;

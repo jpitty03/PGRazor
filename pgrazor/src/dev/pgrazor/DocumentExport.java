@@ -3,7 +3,6 @@ package dev.pgrazor;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.*;
-import android.database.Cursor;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -81,21 +80,12 @@ final class DocumentExport {
         return document(context.getContentResolver(), uri, false);
     }
 
-    /** A file in a picked folder. Reuses the file of that name, since a provider would otherwise number the new one. */
+    /** Always a new file in a picked folder: a failed save discards its file, which must never be one that was already there. */
     static VerifiedExport.Destination inFolder(Context context, Uri folder, String name, String mime) throws IOException {
         ContentResolver resolver = context.getContentResolver();
         try {
-            String root = DocumentsContract.getTreeDocumentId(folder);
-            Uri uri = null;
-            try (Cursor files = resolver.query(DocumentsContract.buildChildDocumentsUriUsingTree(folder, root),
-                    new String[] {DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME},
-                    null, null, null)) {
-                if (files == null) throw new IOException("Could not read the selected folder.");
-                while (uri == null && files.moveToNext())
-                    if (name.equals(files.getString(1))) uri = DocumentsContract.buildDocumentUriUsingTree(folder, files.getString(0));
-            }
-            if (uri == null) uri = DocumentsContract.createDocument(resolver,
-                DocumentsContract.buildDocumentUriUsingTree(folder, root), mime, name);
+            Uri uri = DocumentsContract.createDocument(resolver, DocumentsContract.buildDocumentUriUsingTree(folder,
+                DocumentsContract.getTreeDocumentId(folder)), mime, name);
             if (uri == null) throw new IOException("Could not create " + name + " in the selected folder.");
             return document(resolver, uri, false);
         } catch (RuntimeException error) { throw new IOException("The selected folder is unavailable.", error); }
