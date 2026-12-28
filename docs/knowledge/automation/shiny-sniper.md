@@ -16,6 +16,10 @@ Shiny Sniper walks or teleports to wild Pokémon from the feeds, opens each one 
 
 Sources include the PGRazor feed, LivePokeMap with sign-in, the slower PoGoCoordinates, and iPlateau for 100 percent IV sightings. Set Min IV from 100 percent down to Any IV, choose species, and set a maximum distance from your start. You can also walk to each Pokémon, add an extra wait after cooldown, and catch only Pokémon that have a background.
 
+## Can I skip species I don’t want or already caught?
+
+Open **Exclude species** in Shiny Sniper and pick the Pokémon to skip. It works with all species or your own selection, and an excluded species is always skipped. Turn on **Exclude a species after catching it** to add each catch and its whole evolution family to that list. After a catch, the result line says “family excluded”. Open **Exclude species** to check the list or remove a species again. Pokémon that were already in your storage are not added automatically.
+
 ## Can I search for a female or male Pokémon?
 
 Shiny Sniper has no gender filter. Selecting a species includes both sexes if the species has both. Choosing Snorunt, for example, does not limit results to female Snorunt.

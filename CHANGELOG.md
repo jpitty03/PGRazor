@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Shiny Sniper** lets you exclude species from any search. Turn on **Exclude a species after catching it** to skip the whole evolution family after a successful catch.
 - **Settings scale** under Display & Performance lets you resize menus and dialogs from 70% to 120% without changing the quick menu or map overlays.
 - **Export owned Pokémon** includes the current Candy and Candy XL balances for each Pokémon’s family in `pokemon-dump.json`.
 
@@ -11,6 +12,10 @@
 
 - The **species picker** now uses the full screen so you can scroll through matches even when the keyboard is open.
 - Fixed clipped controls on smaller screens and at larger text sizes in Auto-transfer items, Accounts, Auto-walk, Route run, Go to coordinates and Nearby details.
+
+### Contributors
+
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for Shiny Sniper species exclusions ([#136](https://github.com/jpitty03/PGRazor/pull/136)).
 
 ## v0.3.31
 
