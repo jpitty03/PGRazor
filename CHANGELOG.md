@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.3.33
+
+[Full release notes](docs/releases/v0.3.33.md)
+
+### Improvements & fixes
+
+- **Bulk transfer any Pokémon** now checks the favorite star before allowing selection, including for shiny and Lucky Pokémon.
+- **Automation**, **Research** and other tall menus now use the game window to calculate their height. This addresses flashing on some screen sizes.
+
 ## v0.3.32
 
 [Full release notes](docs/releases/v0.3.32.md)

@@ -627,6 +627,15 @@ public final class Theme {
         String t = text == null ? "" : text.toString().trim();
         return t.equalsIgnoreCase("Close") || t.equalsIgnoreCase("Cancel");
     }
+
+    private static View activityDecor(Context context) {
+        while (context instanceof android.content.ContextWrapper) {
+            if (context instanceof Activity) return ((Activity) context).getWindow().getDecorView();
+            context = ((android.content.ContextWrapper) context).getBaseContext();
+        }
+        return null;
+    }
+
     /**
      * A floating dialog never grows past the screen: it keeps a margin above and below, and its content
      * scrolls inside while the title and action pills stay fully visible.
@@ -635,13 +644,16 @@ public final class Theme {
         if (decor.getTag(TAG_CAPPED) != null) return;
         UiViewportPolicy.DialogHeight limit = new UiViewportPolicy.DialogHeight();
         decor.setTag(TAG_CAPPED, limit);
+        // Insets on a floating dialog describe only the bars it overlaps. Capping its height
+        // can remove that overlap, release the cap and repeat every frame. Measure the host.
+        View host = activityDecor(c);
         // A fixed-height window can keep the same bounds when the available space grows.
         // Global layout also observes that case. Let Android resize for the IME temporarily
         // instead of baking its height into the dialog's permanent layout parameters.
         decor.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
             if (!decor.isAttachedToWindow() || decor.getHeight() <= 0) return;
             int top = 0, bottom = 0;
-            WindowInsets insets = decor.getRootWindowInsets();
+            WindowInsets insets = host == null ? null : host.getRootWindowInsets();
             if (insets != null && Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets safe = insets.getInsetsIgnoringVisibility(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
