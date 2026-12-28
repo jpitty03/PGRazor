@@ -4,6 +4,7 @@
 
 ### New features
 
+- **PogoMap.fr** is available in Feeds, Nearby and Shiny Sniper. Sign in under Feeds to browse Pokémon in France. Location-only results are skipped when you require an encounter ID.
 - **Auto-transfer** lets you set a minimum IV for shiny Pokémon. Leave it at 0 to keep every shiny. Other keep rules still apply below the minimum.
 - **Evolve before transferring** can now target **new Pokédex entries only**. Alternate forms share an entry, and Field Research evolutions still follow their own setting.
 - **Shiny Sniper** lets you exclude species from any search. Turn on **Exclude a species after catching it** to skip the whole evolution family after a successful catch.
@@ -17,6 +18,7 @@
 
 ### Contributors
 
+- Thanks to [@EmeKayKup](https://github.com/EmeKayKup) for PogoMap.fr support ([#158](https://github.com/jpitty03/PGRazor/pull/158)).
 - Thanks to [@luisleineweber](https://github.com/luisleineweber) for the shiny IV minimum ([#135](https://github.com/jpitty03/PGRazor/pull/135)), Shiny Sniper species exclusions ([#136](https://github.com/jpitty03/PGRazor/pull/136)) and Pokédex-based evolution ([#145](https://github.com/jpitty03/PGRazor/pull/145)).
 
 ## v0.3.31
