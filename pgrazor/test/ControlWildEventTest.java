@@ -52,7 +52,10 @@ public final class ControlWildEventTest {
         check(Control.transferKeepIvConfig().equals("K1|90"));
         Control.setTransferKeepLevel(30);check(Control.transferKeepIvConfig().equals("K2|90|30"));
         Control.setTransferKeepLevel(51);check(Control.transferKeepLevel()==30);
-        Control.setTransferKeepLevel(0);check(Control.transferKeepIvConfig().equals("K1|90"));
+        Control.setTransferShinyMinIv(80);check(Control.transferKeepIvConfig().equals("K3|90|30|80"));
+        Control.setTransferShinyMinIv(101);Control.setTransferShinyMinIv(-1);check(Control.transferShinyMinIv()==80);
+        Control.setTransferKeepLevel(0);check(Control.transferKeepIvConfig().equals("K3|90|0|80"));
+        Control.setTransferShinyMinIv(0);check(Control.transferKeepIvConfig().equals("K1|90"));
         check(Control.evolveTransferConfig().startsWith("2|0|0|1|0|"));
         Control.setEvolveTransferMaxCandy(25);check(Control.evolveTransferConfig().startsWith("2|0|0|1|25|"));
         Control.setEvolveTransferMaxCandy(30);check(Control.evolveTransferMaxCandy()==25);

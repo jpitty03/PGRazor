@@ -4,6 +4,7 @@
 
 ### New features
 
+- **Auto-transfer** lets you set a minimum IV for shiny Pokémon. Leave it at 0 to keep every shiny. Other keep rules still apply below the minimum.
 - **Evolve before transferring** can now target **new Pokédex entries only**. Alternate forms share an entry, and Field Research evolutions still follow their own setting.
 - **Shiny Sniper** lets you exclude species from any search. Turn on **Exclude a species after catching it** to skip the whole evolution family after a successful catch.
 - **Settings scale** under Display & Performance lets you resize menus and dialogs from 70% to 120% without changing the quick menu or map overlays.
@@ -16,7 +17,7 @@
 
 ### Contributors
 
-- Thanks to [@luisleineweber](https://github.com/luisleineweber) for Shiny Sniper species exclusions ([#136](https://github.com/jpitty03/PGRazor/pull/136)) and Pokédex-based evolution ([#145](https://github.com/jpitty03/PGRazor/pull/145)).
+- Thanks to [@luisleineweber](https://github.com/luisleineweber) for the shiny IV minimum ([#135](https://github.com/jpitty03/PGRazor/pull/135)), Shiny Sniper species exclusions ([#136](https://github.com/jpitty03/PGRazor/pull/136)) and Pokédex-based evolution ([#145](https://github.com/jpitty03/PGRazor/pull/145)).
 
 ## v0.3.31
 
