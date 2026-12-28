@@ -117,6 +117,7 @@ struct PgrPokemonDumpDetails {
   std::optional<std::vector<uint64_t>> tags;
   std::optional<std::vector<std::string>> origin_events;
   std::optional<bool> in_contest, strong;
+  std::optional<int> candy_count, candy_xl_count;
 };
 
 inline std::string pgr_pokemon_dump_details_json(const PgrPokemonDumpDetails &d) {
@@ -152,6 +153,8 @@ inline std::string pgr_pokemon_dump_details_json(const PgrPokemonDumpDetails &d)
   }
   flag("inContest", d.in_contest);
   flag("strong", d.strong);
+  if (d.candy_count) { key("candyCount"); out += std::to_string(*d.candy_count); }
+  if (d.candy_xl_count) { key("candyXlCount"); out += std::to_string(*d.candy_xl_count); }
   return out;
 }
 

@@ -5,6 +5,7 @@
 ### New features
 
 - **Settings scale** under Display & Performance lets you resize menus and dialogs from 70% to 120% without changing the quick menu or map overlays.
+- **Export owned Pokémon** includes the current Candy and Candy XL balances for each Pokémon’s family in `pokemon-dump.json`.
 
 ### Improvements & fixes
 
