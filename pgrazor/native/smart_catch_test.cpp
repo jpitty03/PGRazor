@@ -219,7 +219,18 @@ void pure_tests(){
  s=parse("2;1;2;0;1;1500;30;3;1;1;75;");assert(s.catch_count==0);
  pgr_smart_decide(&s,false,20,true,100,10,99,&d);assert(d.ball==1);       // auto ball starts from a Poke Ball
  pgr_smart_decide(&s,true,20,true,100,10,99,&d);assert(d.ball==3&&d.berry==706); // premium still Ultra
- pgr_smart_decide(&s,false,20,true,1500,10,99,&d);assert(d.ball==3);      // High CP rule still Ultra
+ // Autoball ignores CP and level independently and together, preserving the saved values.
+ pgr_smart_decide(&s,false,20,true,1500,10,99,&d);assert(d.ball==1);
+ pgr_smart_decide(&s,false,20,true,100,60,99,&d);assert(d.ball==1);
+ pgr_smart_decide(&s,false,20,true,2000,80,99,&d);assert(d.ball==1);
+ s.premium_iv=1;s.premium_rare=1;
+ pgr_smart_decide(&s,false,41,true,2000,80,99,&d);assert(d.ball==3&&d.berry==706);
+ pgr_smart_decide(&s,false,20,true,2000,80,150,&d);assert(d.ball==3&&d.berry==706);
+ pgr_smart_decide(&s,false,20,true,2000,80,151,&d);assert(d.ball==3&&d.berry==706);
+ s.auto_ball=0;
+ pgr_smart_decide(&s,false,20,true,1500,10,99,&d);assert(d.ball==3&&d.berry==0);
+ pgr_smart_decide(&s,false,20,true,100,60,99,&d);assert(d.ball==3&&d.berry==0);
+ pgr_smart_decide(&s,false,20,true,1499,59,99,&d);assert(d.ball==2&&d.berry==0);
  // Chance: 1-(1-p)^(berry*throw*curve); Excellent is 2-0.1, a curveball 1.7, Golden Razz 2.5.
  auto near=[](double a,double b){return a>b-1e-9&&a<b+1e-9;};
  assert(near(pgr_smart_chance(0.5,0,0,false),0.5));
@@ -269,7 +280,10 @@ int main(){
  stock[2]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3);stock[2]=10;
  stock[3]=0;config="2;1;3;0;1;1500;30;3;1;1;99;";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==2);stock[3]=10;
  source_ok=false;config="2;1;2;0;1;1500;30;3;1;1;75;";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==2); // no rates: standard ball
- source_ok=true;cp=2000;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3);cp=100;          // High CP rule
+ cp=2000;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==2); // no rates: still the standard ball
+ source_ok=true;assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==1); // 75% met by Poké Ball
+ config="2;1;2;0;1;1500;30;3;1;1;90;";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==2);
+ config="2;1;2;0;1;1500;30;3;1;0;75;";assert(pgr_smart_plan(&wild,&bag,tid,&d)==0&&d.ball==3);cp=100;
  stock[1]=0;stock[2]=0;stock[3]=0;assert(pgr_smart_plan(&wild,&bag,tid,&d)==PGR_SMART_NO_BALLS);stock[1]=10;stock[2]=10;stock[3]=10;
  assert(roots.empty());pgr_smart_set_capture_source(nullptr);
  // Regression: confirmed response has 13/14/15, while preview data has 0/0/0.
