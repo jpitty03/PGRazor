@@ -127,15 +127,16 @@ MapTapPermission map_permission(){
     if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
     raw[n]=0;p.config=pgr_parse_catch_chance(raw);p.coherent=p.config.valid;p.foreground=fg==1;return p;
 }
-// Slot 12 always publishes OneShotAutomation's inactive v1 message.
-// An empty string is also idle; other command families remain exclusive.
-bool map_command_idle(const char* raw,uint32_t n){
+// During an incense walk the v1 command stays active for the whole walk.
+// Yield only for the matching live observer, never remote feeding or a bird retry.
+bool map_command_idle(const char* raw,uint32_t n,const char* observer=nullptr){
     if(!n)return true;
     std::vector<std::string> fields;uint32_t start=0;
     for(uint32_t i=0;i<=n;i++)if(i==n||raw[i]=='|'){fields.emplace_back(raw+start,i-start);start=i+1;}
-    if(fields.size()!=8||fields[0]!="1"||fields[2]!="0"||fields[7]!="0")return false;
+    if(fields.size()!=8||fields[0]!="1"||fields[2]!="0")return false;
+    if(fields[7]!="0"&&(!observer||fields[1]!=observer||(fields[7]!="1"&&fields[7]!="2")))return false;
     for(size_t i=1;i<fields.size();i++){
-        if(fields[i].empty()||fields[i].size()>64)return false;
+        if(fields[i].empty()||fields[i].size()>(i==1?64u:6u))return false;
         for(char c:fields[i])if(c<'0'||c>'9')return false;
     }
     return fields[5]=="0"||fields[5]=="1";

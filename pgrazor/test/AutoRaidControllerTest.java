@@ -542,12 +542,16 @@ public final class AutoRaidControllerTest {
         AccountSwitcher.switches=0;
         Control.birdAuto=true;
         EzDailies.selectedMeters=250;
-        MultiAccount.start(daily,MultiAccount.dailies(256 | 16));
+        require("false".equals(MultiAccount.dailies(8).getProperty("ezIncludeMaxMegas")),"default excludes Max Level Megas");
+        EzDailies.selectedMax=true;
+        MultiAccount.start(daily,MultiAccount.dailies(256 | 16 | 8));
+        EzDailies.selectedMax=false;
         EzDailies.selectedMeters=0;
         Control.birdAuto=false;
         pollRun();
         require(EzDailies.active&&EzDailies.birds,"bird setting belongs to the run");
         require(EzDailies.runMeters==250,"pass walking limit belongs to the run");
+        require(EzDailies.runMax,"Max Level Megas option belongs to the run");
         pollRun();
         require(AccountSwitcher.switches==0,"no account switch while Auto Throw owns the walk");
         EzDailies.active=false;OneShotAutomation.bird=true;
@@ -555,10 +559,11 @@ public final class AutoRaidControllerTest {
         require(AccountSwitcher.switches==0,"manual bird blocks rotation");
         OneShotAutomation.bird=false;pollRun();pollRun();
         require(AccountSwitcher.switches==1&&AccountSwitcher.target.equals("second"),"rotate after map returns");
-        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;
+        AccountSwitcher.account="second";AccountSwitcher.target="";EzDailies.birds=false;EzDailies.runMeters=0;EzDailies.runMax=false;
         pollRun();pollRun();
         require(EzDailies.active&&EzDailies.birds&&!Control.birdAuto,"second account inherits run choice only");
         require(EzDailies.runMeters==250&&EzDailies.selectedMeters==0,"same walking limit without changing account settings");
+        require(EzDailies.runMax&&!EzDailies.selectedMax,"second account keeps its own Mega preference");
         MultiAccount.stop(daily);
     }
 

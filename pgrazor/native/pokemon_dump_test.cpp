@@ -61,6 +61,7 @@ void details() {
   full.tags = std::vector<uint64_t>{2762375616219112132ULL, 18446744073709551615ULL};
   full.origin_events = std::vector<std::string>{"gofest2026_tag", "community_day_magmar_event_name"};
   full.in_contest = false; full.strong = true;
+  full.candy_count = 12345; full.candy_xl_count = 0;
   assert(pgr_pokemon_dump_details_json(full)
          == ",\"id\":\"4939236159174654793\",\"shiny\":true,\"lucky\":false,\"purified\":false,"
             "\"form\":\"RAICHU_ALOLA\",\"costume\":null,\"gender\":\"FEMALE\",\"size\":\"XXL\","
@@ -68,7 +69,11 @@ void details() {
             "\"max\":\"GIGANTAMAX\",\"background\":\"LC_2023_OSAKA_GOFEST_001\","
             "\"tags\":[\"2762375616219112132\",\"18446744073709551615\"],"
             "\"originEvents\":[\"gofest2026_tag\",\"community_day_magmar_event_name\"],"
-            "\"inContest\":false,\"strong\":true");
+            "\"inContest\":false,\"strong\":true,\"candyCount\":12345,\"candyXlCount\":0");
+
+  PgrPokemonDumpDetails xl_only;
+  xl_only.candy_xl_count = 296;
+  assert(pgr_pokemon_dump_details_json(xl_only) == ",\"candyXlCount\":296");
 
   // Present but empty: null text and empty lists.
   PgrPokemonDumpDetails empty_values;
@@ -120,6 +125,7 @@ std::string long_row(int i) {
   d.favorite = true; d.deployed = true;
   d.max = "GIGANTAMAX"; d.background = "LC_2026_SPECIAL_BACKGROUND_GOFEST_GLOBAL_001";
   d.tags = tags; d.origin_events = events; d.in_contest = true; d.strong = true;
+  d.candy_count = 9999999; d.candy_xl_count = 9999999;
   return "{\"dex\":1025,\"shadow\":false,\"cp\":10000,\"levelHalf\":101,\"atk\":15,\"def\":15,\"hp\":15,"
          "\"fast\":\"DRAGON_BREATH_FAST\",\"charged\":[\"BREAKING_SWIPE\",\"DRACO_METEOR\"],\"nickname\":"
          + pgr_pokemon_dump_json_string(nickname) + pgr_pokemon_dump_details_json(d) + "}";

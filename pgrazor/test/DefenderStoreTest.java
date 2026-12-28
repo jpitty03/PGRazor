@@ -50,6 +50,15 @@ public final class DefenderStoreTest {
             scan.accept(count(0));assert scan.commit();
             assert new DefenderStore(file).rows().length()==0;
             System.out.println("PASS defender return removed after complete read");
+            store.recordPlacement(defender("A",4000),"Station");
+            store.recordPlacement(defender("A",5000),null);
+            store.recordPlacement(defender("A",4000),"Late report");
+            row=new DefenderStore(file).rows().getJSONObject(id);
+            assert row.getLong("at")==5000&&row.getString("name").equals("Station");
+            assert DefenderStore.timer(row,1000,5000).equals("0h 00m 00s · ~0 coins");
+            assert DefenderStore.timer(row,1000,5000+500*60000L-1).endsWith("~49 coins");
+            assert DefenderStore.timer(row,1000,5000+500*60000L).endsWith("~50 coins");
+            System.out.println("PASS same defender redeployed, stale report ignored, 8h 20m cap");
         }finally{file.delete();dir.delete();}
     }
 }

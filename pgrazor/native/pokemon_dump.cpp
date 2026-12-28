@@ -359,12 +359,52 @@ std::string move_name(int id,bool named){
  return std::to_string(id);
 }
 
+// Shared family balances belong to this snapshot only. Never carry them across exports or accounts.
+struct CandySnapshot {
+ Root player;
+ void *family_method=nullptr;
+ struct Counts {std::optional<int> regular,xl;};
+ std::map<int,Counts> balances;
+
+ explicit CandySnapshot(void *proto){
+  try{
+   family_method=method(proto,"GetFamilyId",1);
+   player=resolve("Niantic.Holoholo","IPlayerService");
+  }catch(const Failure&){ /* Candy data is optional. Keep the rest of the export available. */ }
+ }
+ std::optional<int> count(int family,const char *getter)const{
+  try{
+   void *args[]={&family};
+   int n=unbox<int>(call(player.get(),getter,1,args));
+   if(n>=0)return n;
+  }catch(const Failure&){}
+  return std::nullopt;
+ }
+ void fill(void *pokemon,void *gm,PgrPokemonDumpDetails &row){
+  if(!player||!family_method)return;
+  // Use the same family as the in-game candy counter, including evolutions and regional forms.
+  void *args[]={gm};
+  int family;
+  try{family=unbox<int>(invoke(family_method,pokemon,args));}catch(const Failure&){return;}
+  if(family<=0)return;
+  auto [it,added]=balances.try_emplace(family);
+  if(added){
+   it->second.regular=count(family,"GetCandyCountForPokemonFamily");
+   it->second.xl=count(family,"GetXlCandyCountForPokemonFamily");
+  }
+  row.candy_count=it->second.regular;
+  row.candy_xl_count=it->second.xl;
+ }
+};
+
 std::vector<std::string> dump(uint64_t token){
  Root gm=resolve("","IGameMasterData");require(bool(gm),"game master unavailable");
  load_levels(gm.get());
  const bool named=read_move_names();
  Root hold;std::vector<std::string> rows;
- resolve_proto_details(cls("Holoholo.Rpc","PokemonProto"));
+ void *proto=cls("Holoholo.Rpc","PokemonProto");
+ resolve_proto_details(proto);
+ CandySnapshot candy(proto);
  for(void *p:owned(hold)){
   if(get<bool>(p,"isEgg_"))continue;
   void *display=get<void*>(p,"pokemonDisplay_");
@@ -372,6 +412,8 @@ std::vector<std::string> dump(uint64_t token){
   const int shadow_val=display?shadow_alignment_value(klass(display)):-1;
   const bool shadow=display&&shadow_val>0&&get<int>(display,"Alignment")==shadow_val;
   const float multiplier=get<float>(p,"cpMultiplier_")+get<float>(p,"additionalCpMultiplier_");
+  auto row=read_details(p,display);
+  candy.fill(p,gm.get(),row);
   rows.push_back("{\"dex\":"+std::to_string(get<int>(p,"pokemonId_"))
    +",\"shadow\":"+(shadow?"true":"false")
    +",\"cp\":"+std::to_string(get<int>(p,"cp_"))
@@ -382,7 +424,7 @@ std::vector<std::string> dump(uint64_t token){
    +",\"fast\":"+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move1_"),named))
    +",\"charged\":["+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move2_"),named))+","+pgr_pokemon_dump_json_string(move_name(get<int>(p,"move3_"),named))+"]"
    +",\"nickname\":"+pgr_pokemon_dump_json_string(string(get<void*>(p,"nickname_")))
-   +pgr_pokemon_dump_details_json(read_details(p,display))+"}");
+   +pgr_pokemon_dump_details_json(row)+"}");
  }
  return pgr_build_pokemon_dump_chunks(token,named,rows,kChunkBytes,tags_part());
 }

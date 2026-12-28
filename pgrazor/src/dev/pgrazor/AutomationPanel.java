@@ -62,7 +62,7 @@ public final class AutomationPanel {
         task(ui, group, holder, recolor, "gym.png", false, "Auto Gym*", "Battles gyms in an area and places defenders",
             AutoGym.running(), () -> AutoGymDialog.show(activity));
         category(ui, body, group, "Exploring", recolor);
-        task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Visits a GPX list of PokéStops to stamp or spin them",
+        task(ui, group, holder, recolor, "auto-tour.png", false, "PokéStop Tour*", "Follows a GPX route to collect stamps at PokéStops and Gyms or spin PokéStops",
             StampRally.running(), () -> StampRallyDialog.show(activity));
         category(ui, body, group, "Gyms, Friends & Pokémon", recolor);
         task(ui, group, holder, recolor, "auto-gym-feed.png", false, "My gym defenders", "Time in gym and coins",

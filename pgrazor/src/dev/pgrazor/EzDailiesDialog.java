@@ -27,7 +27,7 @@ public final class EzDailiesDialog {
         "Claims the Shop's free box. Never buys anything that costs coins or money.",
         "Sends gifts to friends, then opens the ones you've received.",
         "Treats, play and a snapshot, while today's hearts are open. Takes the Smeargle photobomb if offered. Cycling swaps in each tagged buddy, then your buddy comes back.",
-        "Mega Evolves every rested Mega that's free right now, except those already at Max Level. The last one stays active.",
+        "Mega Evolves each rested Pokémon for zero energy. The last one stays active.",
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while.",
@@ -51,6 +51,7 @@ public final class EzDailiesDialog {
         int saved = EzDailies.steps();
         CheckBox cycle = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
         Button pass = new Button(ui);
+        CheckBox maxMegas = new CheckBox(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
             CheckBox box = new CheckBox(ui); box.setText(step.label); box.setChecked((saved & (1 << step.ordinal())) != 0);
             body.addView(box); boxes[step.ordinal()] = box;
@@ -66,6 +67,15 @@ public final class EzDailiesDialog {
                 tag.setAllCaps(false); tag.setText("Buddy tag: #" + EzDailies.buddyTag());
                 tag.setOnClickListener(v -> editTag(activity, tag));
                 body.addView(tag, new LinearLayout.LayoutParams(indent));
+            }
+            if (step == EzDailies.Step.MEGA) {
+                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                indent.leftMargin = Theme.dp(ui, 32);
+                maxMegas.setText("Include Max Level Megas");
+                maxMegas.setChecked(EzDailies.includeMaxMegas());
+                maxMegas.setOnCheckedChangeListener((b, on) -> EzDailies.setIncludeMaxMegas(on));
+                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(maxMegas, on && !EzDailies.running()));
+                body.addView(maxMegas, indent);
             }
             if (step == EzDailies.Step.RAID) {
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -107,6 +117,7 @@ public final class EzDailiesDialog {
             }
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
             SettingsUi.enabled(bird, !busy);
+            SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());
             start.setEnabled(!busy); stop.setEnabled(busy);
             reset.setEnabled(!busy && EzDailies.canResetProgress());

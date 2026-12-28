@@ -1,6 +1,7 @@
 #include "game_bindings.h"
 #include "scene_cache.h"
 #include "gym_automation.h"
+#include "automation_map.h"
 #include "gym_feed_binding.h"
 #include "batch_evolution_policy.h"
 #include "shared_metadata.h"
@@ -134,8 +135,9 @@ Permission permission(){Permission p;auto tr=static_cast<const PgrRuntimeTranspo
  if(tr->get_string(8,text,sizeof(text),&len)||len>kMaxConfig||!parse(text,len,p.settings))return p;p.config.assign(text,len);
  tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  bool coords=tr->get_double(0,&p.lat,&has)==0&&has;has=0;coords=(tr->get_double(1,&p.lon,&has)==0&&has)&&coords;
- if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.seq=a.snapshot_seq;p.valid_config=true;p.game_ready=active&&ready&&map;
- p.allowed=active&&ready&&map&&coords&&(p.settings.deploy||p.settings.feed||p.settings.spin)&&std::isfinite(distance(p.lat,p.lon,p.lat,p.lon));return p;
+ if(tr->sample(&z)||!z.snapshot_fresh||z.snapshot_seq!=a.snapshot_seq)return p;p.seq=a.snapshot_seq;p.valid_config=true;
+ p.game_ready=pgr_automation_map_ready(active&&ready,map!=0);
+ p.allowed=p.game_ready&&coords&&(p.settings.deploy||p.settings.feed||p.settings.spin)&&std::isfinite(distance(p.lat,p.lon,p.lat,p.lon));return p;
 }
 void *virtual_call(Root &o,void *m,void **args=nullptr){void *v=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(o.get(),m);require(v,"virtual method");return invoke(v,o.get(),args);}
 Root fort(Root &gym){void *m=fn<void*(*)(void*,void*)>(exp("object_get_virtual_method"))(gym.get(),h(H_VGP_M_FORT));return Root(invoke(m,gym.get()));}

@@ -8,10 +8,17 @@ struct Object {
  int state=0;
  bool alive=true;
  const char16_t *id=u"A";
+ double lat=0;
 };
 Object stop{"MapPokestop"},spinner{"PokestopSpinnerInteractionGuiController"},
        game{"StampMiniGameGuiController"},disc{"PoiItemSpinner"},map_object{"Map"};
-struct Array { uintptr_t header[4]{}; Object *items[3]{}; } objects;
+Object gym{"MapGym",0,true,u"G"},approach{"GymApproachGuiController"},
+       gym_disc{"GymSpinnerInteractionGuiController"},button{"SpinnerInteractionStampButton"},
+       icon{"CanvasGroup"},extra{"MapPokestop",0,true,u"B"},third{"MapPokestop",0,true,u"C"};
+struct Array { uintptr_t header[4]{}; Object *items[6]{}; } objects;
+bool has_gym,has_stamp,auto_open,complete,crowded,wrong_gym;
+int gym_taps,gym_exits,button_clicks,gym_searches;
+int approach_delay;
 int roots,searches,map_searches,taps,spins,exits,stamp_exits,items;
 uint32_t replies;
 bool cooling,in_range,disc_ready;
@@ -33,7 +40,12 @@ void read_field(void *p,void *field,void *out){
  auto *o=static_cast<Object*>(p);
  if(is(field,"currentState"))*static_cast<int*>(out)=o->state;
  else if(is(field,"FortId"))*static_cast<const char16_t**>(out)=o->id;
- else if(is(field,"Latitude")||is(field,"Longitude"))*static_cast<double*>(out)=0;
+ else if(is(field,"Latitude"))*static_cast<double*>(out)=o->lat;
+ else if(is(field,"Longitude"))*static_cast<double*>(out)=0;
+ else if(is(field,"stampButton"))*static_cast<void**>(out)=has_stamp?&button:nullptr;
+ else if(is(field,"completeIcon"))*static_cast<void**>(out)=complete?&icon:nullptr;
+ else if(is(field,"secsToFullPressure"))*static_cast<float*>(out)=0.5f;
+ else if(is(field,"rewardButton"))*static_cast<void**>(out)=nullptr;
  else if(is(field,"outOfRangeBox"))*static_cast<void**>(out)=in_range?nullptr:&map_object;
  else assert(false);
 }
@@ -42,8 +54,13 @@ void *dispatch(void *m,void *self,void **args,void**){
  if(is(m,"FindObjectsOfTypeAll")||is(m,"FindObjectsOfType")){
   assert(++searches==1); // two Unity walks on one frame cause visible stalls
   objects={};
-  if(is(args[0],"GuiController")){objects.items[0]=&spinner;objects.items[1]=&game;}
-  else if(is(args[0],"MapPokestop")){objects.items[0]=&stop;++map_searches;}
+  if(is(args[0],"GuiController")){objects.items[0]=&spinner;objects.items[1]=&game;objects.items[2]=&approach;objects.items[3]=&gym_disc;}
+  else if(is(args[0],"MapPokestop")){
+   objects.items[0]=&stop;++map_searches;
+   if(crowded){objects.items[1]=&extra;objects.items[2]=&third;}
+  }
+  else if(is(args[0],"MapGym")){++gym_searches;if(has_gym)objects.items[0]=&gym;}
+  else if(is(args[0],"SpinnerInteractionStampButton")){} // ordinary stops in this fixture
   else if(is(args[0],"PoiItemSpinner"))objects.items[0]=&disc;
   else assert(is(args[0],"EncounterGuiController"));
   return &objects;
@@ -51,13 +68,23 @@ void *dispatch(void *m,void *self,void **args,void**){
  if(is(m,"op_Implicit"))return boxed(static_cast<Object*>(args[0])->alive);
  if(is(m,"get_FortData")||is(m,"get_gameObject")||is(m,"container")||is(m,"resolve"))return self;
  if(is(m,"get_activeInHierarchy"))return boxed(true);
+ if(is(m,"get_IsActive")||is(m,"get_InGymState"))return boxed(approach.state||gym_disc.state);
+ if(is(m,"get_FortId"))return const_cast<char16_t*>(wrong_gym?u"X":gym.id);
+ if(is(m,"get_IsTopGui"))return boxed(!game.state&&(self==&gym_disc||!gym_disc.state));
+ if(is(m,"get_alpha")){static float shown=1;return &shown;}
  if(is(m,"get_CanSpin"))return boxed(disc_ready);
  if(is(m,"get_IsCoolingDown"))return boxed(cooling);
  if(is(m,"total"))return &items;
  if(is(m,"max")){static int limit=100;return &limit;}
- if(is(m,"OnTap")){++taps;spinner.state=2;}
+ if(is(m,"OnTap")){assert(self!=&gym);++taps;spinner.state=2;}
+ else if(is(m,"OnTapped")){assert(self==&gym);++gym_taps;approach.state=2;if(auto_open)game.state=2;}
+ else if(is(m,"ClickPokestopButton")){assert(self==&approach&&!wrong_gym);gym_disc.state=2;approach.state=0;}
+ else if(is(m,"OnButtonClicked")){assert(self==&button);++button_clicks;game.state=2;}
+ else if(is(m,"OnButtonDown"))assert(self==&game);
+ else if(is(m,"OnButtonUp")){assert(self==&game);complete=true;}
+ else if(is(m,"OnBackButtonPressed")){assert(self==&approach&&!gym_disc.state&&!wrong_gym);++gym_exits;approach.state=0;}
  else if(is(m,"OnExit")){++stamp_exits;game.state=0;}
- else if(is(m,"ClickExit")){++exits;spinner.state=0;}
+ else if(is(m,"ClickExit")){if(self==&gym_disc){gym_disc.state=0;approach_delay=30;}else{++exits;spinner.state=0;}}
  else if(is(m,"Spin"))assert(disc_ready&&in_range&&!game.state);
  else if(is(m,PGR_GAME_SHARED_METADATA_CPP_H_SPIN_REQUEST_CODE_NAME))++spins;
  else assert(false);
@@ -98,11 +125,16 @@ void start(bool stamp=false){
  map_searches=taps=spins=exits=stamp_exits=items=0;
  replies=0;cooling=false;in_range=disc_ready=true;
  spinner.state=game.state=0;stop.id=u"A";stop.alive=true;
+ gym_taps=gym_exits=button_clicks=gym_searches=0;approach.state=gym_disc.state=0;
+ approach_delay=0;
+ has_gym=has_stamp=auto_open=complete=crowded=wrong_gym=false;
+ gym.lat=stop.lat=0;
 }
 void frames(int count){
  Permission p;p.coords=true;
  for(int i=0;i<count;++i){
-  p.map_ready=!spinner.state&&!game.state;
+  if(approach_delay&&!--approach_delay)approach.state=2;
+  p.map_ready=!spinner.state&&!game.state&&!approach.state&&!gym_disc.state;
   searches=0;step(p,now);now+=34;
  }
 }
@@ -117,6 +149,8 @@ extern "C" const void *pgrazor_runtime_transport_api(uint32_t){return &bus;}
 extern "C" const void *pgrazor_quick_spin_api(uint32_t){return &quick;}
 int pgr_scene_cache_map(void*,void*,void **out){*out=&map_object;return 1;}
 unsigned long long pgr_scene_cache_generation(){return generation;}
+// Real disc close leaves a gap in which no approach GUI is visible yet.
+int64_t pgr_menu_map_clear_ms(){return approach_delay||approach.state||gym_disc.state?0:500;}
 
 int main(){
  setup();
@@ -141,6 +175,30 @@ int main(){
  assert(!spins&&session.spin_result=="failed"&&roots==0);
  start(true);frames(90);assert(taps==1&&!spins&&session.stage==Stage::Screen);
  game.state=2;frames(10);assert(session.stage==Stage::Game&&!stamp_exits);
+ finish("stopped","Stopped");assert(roots==0);
+ // Minato: two nearly equidistant targets. Ordinary stops must not use up the Gym budget.
+ start(true);session.command.spin=false;has_gym=has_stamp=auto_open=crowded=true;
+ stop.lat=.000046;gym.lat=.000047;extra.lat=.000073;third.lat=.000236;
+ frames(850);
+ assert(taps==1&&gym_taps==1&&gym_exits==1&&complete&&!spins&&!button_clicks);
+ assert(session.last_done==1&&session.result=="stamped"&&roots==0);
+ start(true);session.command.spin=false;has_gym=has_stamp=true;stop.alive=false;
+ frames(850);
+ assert(!taps&&button_clicks==1&&gym_exits==1&&session.result=="stamped"&&!spins&&roots==0);
+ start(true);session.command.spin=false;has_gym=has_stamp=complete=true;stop.lat=.0002;
+ frames(460);assert(gym_exits==1&&!button_clicks&&session.result=="already"&&!taps&&!spins&&roots==0);
+ start(true);session.command.spin=false;has_gym=crowded=true;
+ stop.lat=.00003;extra.lat=.00006;third.lat=.00009;gym.lat=.00014;
+ frames(980);assert(taps==3&&gym_taps==1&&gym_exits==1&&!spins&&session.last_done==1&&roots==0);
+ start(true);session.command.spin=false;has_gym=wrong_gym=true;stop.alive=false;
+ frames(600);assert(!session.active&&!gym_exits&&!button_clicks&&!spins&&roots==0);
+ // A Gym stamp and a requested PokéStop spin use two different screens.
+ start(true);has_gym=has_stamp=complete=true;stop.lat=.0002;
+ for(int i=0;i<650&&!spins;++i)frames(1);
+ assert(gym_exits==1&&spins==1&&taps==1&&session.saved_stamp=="already");
+ ++replies;cooling=true;frames(60);assert(session.last_done==1&&session.spin_result=="spun"&&roots==0);
+ start();has_gym=true;stop.lat=.00005;frames(30);
+ assert(!gym_searches&&!gym_taps&&spins==1);
  finish("stopped","Stopped");assert(roots==0);
  std::puts("stamp_rally_runtime_test: ok");
 }

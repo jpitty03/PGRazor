@@ -45,12 +45,14 @@ public final class LiveFeedFilterDialog {
     /**
      * @param working a fresh {@code toViewportJson()} copy of the current filters (all 21 keys). It is
      *                mutated in place; the owner must only read it back through {@code onApply}.
+     * @param full    false for a source that only knows species, IV and level (PogoMap.fr): the size, PvP,
+     *                shiny and "always show" controls are left out.
      */
     public static void show(Activity activity, Context ui, JSONObject working,
                             JSONObject speciesNames, SharedPreferences prefs,
-                            DialogSink sink, ApplyHandler onApply) {
+                            DialogSink sink, ApplyHandler onApply, boolean full) {
         if (activity == null || activity.isFinishing() || activity.isDestroyed() || working == null) return;
-        new Editor(activity, ui, working, speciesNames, prefs, sink, onApply).open();
+        new Editor(activity, ui, working, speciesNames, prefs, sink, onApply, full).open();
     }
 
     /** Holds the working JSON, the live control references and the preset/species sub-dialogs. */
@@ -62,6 +64,7 @@ public final class LiveFeedFilterDialog {
         private final SharedPreferences prefs;
         private final DialogSink sink;
         private final ApplyHandler onApply;
+        private final boolean full;
 
         private AlertDialog dialog;
         private LinearLayout content;   // repopulated on Reset / preset apply
@@ -71,9 +74,9 @@ public final class LiveFeedFilterDialog {
         private Button[] speciesModeButtons;
 
         Editor(Activity activity, Context ui, JSONObject working,
-               JSONObject speciesNames, SharedPreferences prefs, DialogSink sink, ApplyHandler onApply) {
+               JSONObject speciesNames, SharedPreferences prefs, DialogSink sink, ApplyHandler onApply, boolean full) {
             this.activity = activity; this.ui = ui; this.working = working;
-            this.speciesNames = speciesNames; this.prefs = prefs; this.sink = sink; this.onApply = onApply;
+            this.speciesNames = speciesNames; this.prefs = prefs; this.sink = sink; this.onApply = onApply; this.full = full;
         }
 
         void open() {
@@ -117,11 +120,9 @@ public final class LiveFeedFilterDialog {
             presetsSection();
             generalSection();
             ivLevelSection();
-            alwaysShowSection();
-            sizeSection();
+            if (full) { alwaysShowSection(); sizeSection(); }
             speciesSection();
-            pvpSection();
-            shiniesSection();
+            if (full) { pvpSection(); shiniesSection(); }
             Theme.style(content);
             refreshSpeciesMode();
         }
