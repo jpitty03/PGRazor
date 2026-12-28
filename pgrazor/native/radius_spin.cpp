@@ -8,6 +8,7 @@
 // purple and is recorded for the cooldown estimate. Each answer is logged with the stop's distance from the player.
 #include <deque>
 #include "radius_spin.h"
+#include "automation_map.h"
 #include "rewards.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
@@ -126,7 +127,7 @@ Permission read_permission(){
  if(tr->sample(&z)||!z.snapshot_fresh||z.fault||a.snapshot_seq!=z.snapshot_seq)return p;
  const auto c=pgr_parse_catch_chance(raw);
  if(c.valid&&c.spin_m<=0&&quick!=1){p.off=true;return p;}
- if(!c.valid||fg!=1||map!=1||shown!=1||hl!=1||ho!=1||!std::isfinite(lat)||!std::isfinite(lon)||std::fabs(lat)>90||std::fabs(lon)>180||(lat==0&&lon==0))return p;
+ if(!c.valid||!pgr_automation_map_ready(fg==1&&map==1,shown==1)||hl!=1||ho!=1||!std::isfinite(lat)||!std::isfinite(lon)||std::fabs(lat)>90||std::fabs(lon)>180||(lat==0&&lon==0))return p;
  p.ok=true;p.rewards=c.rewards;p.radius=c.spin_m;p.lat=lat;p.lon=lon;return p;
 }
 

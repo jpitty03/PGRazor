@@ -73,7 +73,8 @@ enum PgrTransferFactsFlag {
   PGR_TF_FLAG_RESEARCH_KNOWN = 1u << 17, // set whenever the research fact was read
   PGR_TF_FLAG_FORM_UNKNOWN = 1u << 18, // unreadable or unresolved form, distinct from an Unset form
   PGR_TF_FLAG_MAX_BATTLE = 1u << 19,  // caught in a Max Battle (origin detail BreadBattleDetail)
-  PGR_TF_FLAG_MAX_BATTLE_KNOWN = 1u << 20  // this Pokemon names an origin case
+  PGR_TF_FLAG_MAX_BATTLE_KNOWN = 1u << 20, // this Pokemon names an origin case
+  PGR_TF_FLAG_HATCHED    = 1u << 21  // set by the hatch tracker, retained through evolution
 };
 
 // inspect() returns 1 VALID (facts written), 0 REFUSED (window/owner/reentry -- NOT an authorization), or

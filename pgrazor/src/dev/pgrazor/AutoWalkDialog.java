@@ -55,28 +55,24 @@ public final class AutoWalkDialog {
 
         LinearLayout layout = new LinearLayout(ctx);
         layout.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(activity, 18);
-        layout.setPadding(pad, dp(activity, 8), pad, 0);
+        int pad = Theme.dp(ctx, 18);
+        layout.setPadding(pad, Theme.dp(ctx, 8), pad, 0);
 
         TextView descr = label(ctx, "Visit nearby PokéStops and Gyms, nearest first.", 13);
         layout.addView(descr);
 
-        LinearLayout gpxRow = new LinearLayout(ctx);
-        gpxRow.setOrientation(LinearLayout.HORIZONTAL);
-        gpxRow.setPadding(0, dp(activity, 8), 0, 0);
         Button importBtn = button(ctx, "Import GPX");
         Button savedBtn = button(ctx, "Saved routes");
         Button nearbyBtn = button(ctx, "Nearby"); nearbyBtn.setVisibility(View.GONE);
         nearbyBtn.setContentDescription("Return to nearby PoI planning");
-        gpxRow.addView(importBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
-        gpxRow.addView(savedBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
-        gpxRow.addView(nearbyBtn, new LinearLayout.LayoutParams(0, dp(activity, 46), 1));
+        LinearLayout gpxRow = Theme.actionRow(ctx, importBtn, savedBtn, nearbyBtn);
+        gpxRow.setPadding(0, Theme.dp(ctx, 8), 0, 0);
         layout.addView(gpxRow);
 
         LinearLayout countRow = new LinearLayout(ctx);
         countRow.setOrientation(LinearLayout.HORIZONTAL);
         countRow.setGravity(Gravity.CENTER_VERTICAL);
-        countRow.setPadding(0, dp(activity, 10), 0, 0);
+        countRow.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         TextView countLabel = label(ctx, "Stops (loading):", 15);
         countRow.addView(countLabel,
             new LinearLayout.LayoutParams(0, -2, 1));
@@ -87,7 +83,7 @@ public final class AutoWalkDialog {
         countField.setText("50");
         countField.setSingleLine(true);
         countField.setContentDescription("Number of stops to visit; leave blank for all nearby locations");
-        countRow.addView(countField, new LinearLayout.LayoutParams(dp(activity, 72), -2));
+        countRow.addView(countField, new LinearLayout.LayoutParams(Theme.dp(ctx, 72), -2));
         layout.addView(countRow);
 
         CheckBox loop = new CheckBox(ctx);
@@ -107,20 +103,20 @@ public final class AutoWalkDialog {
         layout.addView(lureFirst);
 
         TextView status = label(ctx, "Waiting for nearby game locations…", 13);
-        status.setPadding(0, dp(activity, 10), 0, 0);
+        status.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         layout.addView(status);
         TextView gpxInfo = label(ctx, "", 13);
-        gpxInfo.setPadding(0, dp(activity, 10), 0, 0);
+        gpxInfo.setPadding(0, Theme.dp(ctx, 10), 0, 0);
         gpxInfo.setVisibility(View.GONE);
         layout.addView(gpxInfo);
         Button saveGpx = new Button(ctx);saveGpx.setText("Save GPX");saveGpx.setAllCaps(false);saveGpx.setVisibility(View.GONE);layout.addView(saveGpx);
         TextView running = label(ctx, "", 13);
-        running.setPadding(0, dp(activity, 4), 0, dp(activity, 4));
+        running.setPadding(0, Theme.dp(ctx, 4), 0, Theme.dp(ctx, 4));
         layout.addView(running);
 
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Auto-walk")
-            .setView(layout)
+            .setView(Theme.scrollable(layout))
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop auto-walk", null)
             .setPositiveButton("Start", null)
@@ -465,7 +461,6 @@ public final class AutoWalkDialog {
         }
     }
 
-    private static int dp(Activity a, float value) { return Math.round(value * a.getResources().getDisplayMetrics().density); }
     private static TextView label(Context c, String text, int size) { TextView v = new TextView(c); v.setText(text); v.setTextSize(size); return v; }
     private static Button button(Context c, String text) { Button b = new Button(c); b.setText(text); b.setAllCaps(false); b.setTextSize(13); return b; }
 }

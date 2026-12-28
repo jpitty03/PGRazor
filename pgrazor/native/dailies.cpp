@@ -29,8 +29,7 @@
 //          confirmed so the Smeargle appears on the map. With CYCLE, the current buddy goes first, then
 //          each Pokemon with the command's tag in turn (BuddyPokemonService.SetBuddyPokemon: the swap
 //          itself, without the swap screen and its cutscene), and the first buddy comes back at the end.
-//   MEGA   IPokemonBag.MegaEvolvePokemon for the Pokemon rested longest whose Mega costs no energy now
-//          (IMegaEvoCostService.CalculateMegaEnergyCost == 0). Nothing happens while a Mega is active.
+//   MEGA   Cycle free, rested Megas once each, longest rested first. Each success replaces the previous Mega.
 //   RAID   IRaidRpcService.AwardFreeRaidTicket for the nearest gym with a raid, as the raid screen does
 //          when opened; skipped while the bag already holds a free Raid Pass.
 //   STAMP  IQuestService.CompleteQuest for one completed field research task, only while today's stamp
@@ -170,7 +169,7 @@ struct Session {
  std::vector<std::string> open_after,cycle_notes;
  uint64_t tidy_until=0,closed_ms=0;void *closed_gui=nullptr;  // tidy: level-up screens closed after the last swap
  // MEGA
- std::string mega_name,replaced;uint64_t mega_id=0;std::vector<uint64_t> mega_tried;std::vector<std::string> mega_done,mega_failed;bool mega_scanned=false;
+ MegaBatch mega;std::string mega_name,replaced,last_mega,last_refusal;bool mega_scanned=false;
  // STAMP
  std::string quest_template;
  // INCENSE
@@ -550,23 +549,32 @@ std::string species_name(int species){
  return "#"+std::to_string(species);
 }
 void mega_step(){
+ auto &batch=session.mega;
+ const bool include_max=(session.command.options&MEGA_INCLUDE_MAX)!=0;
+ if(session.mega_scanned&&batch.cursor==batch.ids.size()){
+  std::string result="Mega Evolved "+std::to_string(batch.done)+" of "+std::to_string(batch.ids.size());
+  if(batch.done)result+=" · last: "+session.last_mega;
+  if(batch.done&&!session.replaced.empty())result+=" ("+session.replaced+"'s Mega ended)";
+  if(batch.skipped)result+=" · no longer eligible: "+std::to_string(batch.skipped);
+  if(batch.failed)result+=" · failed: "+std::to_string(batch.failed)+" ("+session.last_refusal+")";
+  finish(batch.done?"done":batch.failed?"error":"skipped",result);return;
+ }
  Root bag=resolve("Niantic.Holoholo","IPokemonBag");Root gm=resolve("","IGameMasterData");Root costs=resolve("Niantic.Holoholo.Services","IMegaEvoCostService");
  require(bag&&gm&&costs,"Mega services unavailable");
  void *pokemon_class=cls("Holoholo.Rpc","PokemonProto");
- Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
- const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
- Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
- int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
- std::vector<Mega> megas;std::vector<int> forms;std::string active;int maxed=0;
+ std::vector<Mega> megas;
  void *cost_m=method(klass(costs.get()),"CalculateMegaEnergyCost",2);
  void *cooldown_m=nullptr;{void *iter=nullptr;while(void *m=fn<void*(*)(void*,void**)>(exp("class_get_methods"))(klass(costs.get()),&iter)){
   if(std::strcmp(fn<const char*(*)(void*)>(exp("method_get_name"))(m),"IsTempEvoOnCooldown")==0&&fn<unsigned(*)(void*)>(boot.meta.method_get_param_count)(m)==2){cooldown_m=m;break;}}}
  require(cooldown_m,"Mega cooldown check");
- for(int i=0;i<n;++i){
-  void *p=element(array.get(),size_t(i));if(!p||klass(p)!=pokemon_class)continue;
-  if(get<bool>(p,"get_IsMegaEvolved")){active=species_name(get<int32_t>(p,"get_PokemonId"));continue;}
-  if(!get<bool>(p,"get_HasMegaEvolvedBefore"))continue;
-  void *ga[]={gm.get()};Root branches(call(p,"GetAllMegaEvoBranches",1,ga));if(!branches)continue;
+ auto read_forms=[&](void *p){
+  if(!p||klass(p)!=pokemon_class)return;
+  if(get<bool>(p,"get_IsMegaEvolved")){
+   if(!session.mega_scanned)session.replaced=species_name(get<int32_t>(p,"get_PokemonId"));
+   return;
+  }
+  if(!get<bool>(p,"get_HasMegaEvolvedBefore"))return;
+  void *ga[]={gm.get()};Root branches(call(p,"GetAllMegaEvoBranches",1,ga));if(!branches)return;
   const size_t nb=array_length(branches.get());
   for(size_t b=0;b<nb&&b<8;++b){
    void *branch=element(branches.get(),b);if(!branch)continue;
@@ -577,44 +585,48 @@ void mega_step(){
    void *ca[]={p,branch};void *boxed=invoke(cost_m,costs.get(),ca);m.cost=boxed?unbox<int32_t>(boxed):-1;
    void *oa[]={p,&form};m.cooldown=unbox<bool>(invoke(cooldown_m,costs.get(),oa));
    try{void *la[]={&form};m.level=unbox<int32_t>(call(p,"GetMegaLevelForForm",1,la));}catch(const Failure&){m.level=0;}
-   if(free_mega(Mega{m.id,m.species,m.form,m.rested_ms,m.cost,0,m.cooldown,m.deployed,m.active,m.before})&&!free_mega(m))++maxed;
-   bool tried=false;for(uint64_t t:session.mega_tried)tried=tried||t==m.id;
-   if(!tried)megas.push_back(m);
+   megas.push_back(m);
   }
- }
+ };
  if(!session.mega_scanned){
-  std::string list;for(auto &c:megas)if(list.size()<1200)list+=species_name(c.species)+" form "+std::to_string(c.form)+" level "+std::to_string(c.level)+" cost "+std::to_string(c.cost)+(c.cooldown?" cooldown":"")+(c.deployed?" deployed":"")+" rested "+std::to_string(c.rested_ms/3600000)+"h; ";
-  diag("mega candidates: "+list+(active.empty()?"":"active: "+active));
-  session.mega_scanned=true;session.replaced=active;
+  Root all(call(bag.get(),"get_AllPokemon"));require(bool(all),"Pokemon storage unavailable");
+  const int n=list_count(all.get());require(n>=0&&n<=30000,"Pokemon storage size");
+  Root array(fn<void*(*)(void*,uintptr_t)>(exp("array_new"))(pokemon_class,uintptr_t(n)));require(bool(array),"storage copy");
+  int zero=0;void *copy[]={array.get(),&zero};call(all.get(),"CopyTo",2,copy);
+  for(int i=0;i<n;++i)read_forms(element(array.get(),size_t(i)));
+  batch.prepare(megas,include_max,clock_ms());
+  session.mega_scanned=true;
+  diag("mega candidates: "+std::to_string(batch.ids.size())+" eligible, include max="+(include_max?"yes":"no"));
+  if(batch.ids.empty()){
+   if(!include_max&&pick_mega(megas,true)>=0)finish("skipped","Every free rested Mega is already at Max Level");
+   else finish("skipped",session.replaced.empty()?"No rested Mega is free yet":session.replaced+" is Mega Evolved and no other rested Mega is free");
+   return;
+  }
+  megas.clear();
  }
- // Every free rested Mega, one at a time (rested longest first). Only one Mega can be active, so each
- // ends the one before it and the last one stays Mega Evolved.
- const int pick=session.mega_tried.size()<20?pick_mega(megas):-1;
- if(pick<0){
-  if(session.mega_done.empty()&&session.mega_failed.empty()){finish("skipped",megas.empty()&&session.mega_tried.empty()?"No Pokémon has Mega Evolved before":maxed?"Every free rested Mega is already at Max Level":active.empty()?"No rested Mega is free yet":active+" is Mega Evolved and no other rested Mega is free");return;}
-  std::string text;
-  for(auto &d:session.mega_done)text+=(text.empty()?"Mega Evolved ":", ")+d;
-  if(!session.mega_done.empty()&&!session.replaced.empty())text+=" ("+session.replaced+"'s Mega ended)";
-  for(auto &f:session.mega_failed)text+=(text.empty()?"":"; ")+f;
-  finish(session.mega_done.empty()?"error":"done",text);return;
+ uint64_t id=batch.take();void *lookup[]={&id};Root target(call(bag.get(),"GetPokemon",1,lookup));
+ read_forms(target.get());
+ const int pick=pick_mega(megas,include_max);
+ const std::string progress=std::to_string(batch.cursor)+"/"+std::to_string(batch.ids.size());
+ if(pick<0||megas[size_t(pick)].id!=id){
+  batch.skip(clock_ms());
+  status("running","Skipped "+progress+" · no longer eligible");return;
  }
  const Mega &m=megas[size_t(pick)];
- Root target;
- for(int i=0;i<n&&!target;++i){void *p=element(array.get(),size_t(i));if(p&&klass(p)==pokemon_class&&get<uint64_t>(p,"get_Id")==m.id)target=Root(p);}
- require(bool(target),"Mega Pokémon not found");
  Root req(fn<void*(*)(void*)>(boot.runtime.object_new)(cls("Holoholo.Rpc","MegaEvolvePokemonProto")));call(req.get(),".ctor");
  put<uint64_t>(req.get(),"PokemonId",m.id);put<int32_t>(req.get(),"TempEvoId",m.form);put<bool>(req.get(),"Preview",false);
  {void *f=find_field(klass(req.get()),"ClientContext");int ctx=literal(field_class(f),"PokemonDetails");fn<void(*)(void*,void*,void*)>(boot.runtime.field_set_value)(req.get(),f,&ctx);}
- session.mega_name=species_name(m.species);session.mega_id=m.id;session.mega_tried.push_back(m.id);
+ session.mega_name=species_name(m.species);
  diag("mega evolving "+session.mega_name+" form "+std::to_string(m.form)+" rested "+std::to_string(m.rested_ms/3600000)+" h");
  check_permission();void *args[]={target.get(),req.get()};
- submit(MEGA_EVOLVE,Root(call(bag.get(),"MegaEvolvePokemon",2,args)));status("running","Mega Evolving "+session.mega_name);
+ submit(MEGA_EVOLVE,Root(call(bag.get(),"MegaEvolvePokemon",2,args)));status("running","Mega Evolving "+session.mega_name+" · "+progress);
 }
 void mega_result(int state,Root &value){
  std::string label="no answer";if(state==2&&value)enum_field(value.get(),"Result",&label);
- if(label=="Success")session.mega_done.push_back(session.mega_name);
- else session.mega_failed.push_back(session.mega_name+" refused: "+label);
- session.next=clock_ms()+1500;  // let the bag update before the next one
+ session.mega.result(label=="Success",clock_ms());
+ if(label=="Success")session.last_mega=session.mega_name;
+ else{session.last_refusal=session.mega_name+": "+label;diag("mega failed: "+session.last_refusal);}
+ session.next=session.mega.progress_ms+1500;  // let the bag update before the next one
 }
 
 // ---- RAID ------------------------------------------------------------------------------------------
@@ -1138,7 +1150,9 @@ void pgr_dailies_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
   if(session.promise){poll();return;}
   if(session.canceled){finish("stopped","Stopped");return;}
   const uint64_t limit=session.command.step==LEADER?600000u:session.command.step==BUDDY&&(session.command.options&CYCLE)?1200000u:180000u;
-  if(clock_ms()-session.started>=limit){finish("error","Step took too long; stopped");return;}
+  if(session.command.step==MEGA&&session.mega_scanned){
+   if(session.mega.stalled(clock_ms())){finish("error","No Mega Evolution progress for 3 minutes");return;}
+  }else if(clock_ms()-session.started>=limit){finish("error","Step took too long; stopped");return;}
   if(clock_ms()<session.next)return;
   advance();
  }catch(const Failure &e){finish("error",e.where);}catch(...){finish("error","Stopped: native failure");}

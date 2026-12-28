@@ -3,7 +3,7 @@ package dev.pgrazor;
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
-import android.app.Activity;
+import android.content.Context;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.text.format.DateUtils;
@@ -35,7 +35,7 @@ final class SessionStatsCard {
     private static boolean expanded;
     private static int page;
 
-    private final Activity activity;
+    private final Context context;
     private final LinearLayout root, body;
     private final TextView title, summary;
     private final View chevron;
@@ -50,8 +50,8 @@ final class SessionStatsCard {
         final TextView heading, note;
         final TextView[] values = new TextView[TILES.length], labels = new TextView[TILES.length];
         Page(String name) {
-            view = new LinearLayout(activity); view.setOrientation(LinearLayout.VERTICAL);
-            LinearLayout top = new LinearLayout(activity); top.setGravity(Gravity.CENTER_VERTICAL);
+            view = new LinearLayout(context); view.setOrientation(LinearLayout.VERTICAL);
+            LinearLayout top = new LinearLayout(context); top.setGravity(Gravity.CENTER_VERTICAL);
             heading = text(name.toUpperCase(Locale.US), (int)Theme.TYPE_MICRO, Theme.accent()); heading.setTypeface(Theme.medium());
             if (NewFeatures.matches(name)) heading.setText(NewFeatures.withChip(heading.getText()));
             heading.setLetterSpacing(0.08f);
@@ -59,12 +59,12 @@ final class SessionStatsCard {
             note = text("", (int)Theme.TYPE_MICRO, Theme.faint()); top.addView(note);
             view.addView(top);
             for (int row = 0; row < (TILES.length + 1) / 2; row++) {
-                LinearLayout line = new LinearLayout(activity);
+                LinearLayout line = new LinearLayout(context);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2); lp.topMargin = dp(row == 0 ? 10 : 12);
                 for (int col = 0; col < 2; col++) {
                     int i = row * 2 + col;
-                    if (i >= TILES.length) { line.addView(new View(activity), new LinearLayout.LayoutParams(0, 0, 1f)); continue; }
-                    LinearLayout tile = new LinearLayout(activity); tile.setOrientation(LinearLayout.VERTICAL);
+                    if (i >= TILES.length) { line.addView(new View(context), new LinearLayout.LayoutParams(0, 0, 1f)); continue; }
+                    LinearLayout tile = new LinearLayout(context); tile.setOrientation(LinearLayout.VERTICAL);
                     values[i] = text("–", (int)Theme.TYPE_READOUT, Theme.ink()); values[i].setTypeface(Theme.medium()); values[i].setSingleLine(true);
                     labels[i] = text(LABELS[i], (int)Theme.TYPE_MICRO, Theme.muted()); labels[i].setMaxLines(2); labels[i].setLineSpacing(0, 1.15f);
                     tile.addView(values[i]); tile.addView(labels[i]);
@@ -75,15 +75,15 @@ final class SessionStatsCard {
         }
     }
 
-    SessionStatsCard(Activity activity) {
-        this.activity = activity;
-        root = new LinearLayout(activity); root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackground(SettingsUi.cardBackground(activity)); root.setTag(SettingsUi.TAG_CARD, Boolean.TRUE);
+    SessionStatsCard(Context context) {
+        this.context = context;
+        root = new LinearLayout(context); root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackground(SettingsUi.cardBackground(context)); root.setTag(SettingsUi.TAG_CARD, Boolean.TRUE);
         root.setClipChildren(true);
 
-        LinearLayout header = new LinearLayout(activity); header.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout header = new LinearLayout(context); header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(14), dp(12), dp(12), dp(12));
-        header.setBackground(SettingsUi.pressable(activity)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(activity)));
+        header.setBackground(SettingsUi.pressable(context)); header.setClickable(true); header.setMinimumHeight(dp(SettingsUi.rowMinHeight(context)));
         title = text("Session stats", (int)Theme.TYPE_BODY, Theme.ink()); title.setTypeface(Theme.medium());
         header.addView(title);
         // Two lines let the XP/dust summary stay readable at large font scales instead of truncating.
@@ -91,35 +91,35 @@ final class SessionStatsCard {
         summary.setLineSpacing(0, 1.15f);
         // On a phone at a large font scale the summary column is too narrow for a single word;
         // the expanded card still shows every number.
-        android.content.res.Configuration config = activity.getResources().getConfiguration();
+        android.content.res.Configuration config = context.getResources().getConfiguration();
         if (config.screenWidthDp < 600 && config.fontScale > 1.3f) summary.setVisibility(View.GONE);
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(0, -2, 1f); sp.leftMargin = dp(10); sp.rightMargin = dp(8);
         header.addView(summary, sp);
-        SettingsUi.Chevron down = new SettingsUi.Chevron(activity); down.open = true; chevron = down;
+        SettingsUi.Chevron down = new SettingsUi.Chevron(context); down.open = true; chevron = down;
         header.addView(chevron, new LinearLayout.LayoutParams(dp(20), dp(20)));
         header.setOnClickListener(v -> toggle());
         root.addView(header);
 
-        body = new LinearLayout(activity); body.setOrientation(LinearLayout.VERTICAL);
+        body = new LinearLayout(context); body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(14), 0, dp(14), dp(12));
-        pager = new FrameLayout(activity); pager.setClipChildren(true);
+        pager = new FrameLayout(context); pager.setClipChildren(true);
         for (int i = 0; i < PAGES; i++) {
             pages[i] = new Page(TITLES[i]);
             pager.addView(pages[i].view, new FrameLayout.LayoutParams(-1, -2));
             pages[i].view.setVisibility(i == page ? View.VISIBLE : View.INVISIBLE);
         }
         body.addView(pager);
-        LinearLayout dotRow = new LinearLayout(activity); dotRow.setGravity(Gravity.CENTER);
+        LinearLayout dotRow = new LinearLayout(context); dotRow.setGravity(Gravity.CENTER);
         for (int i = 0; i < PAGES; i++) {
             final int target = i;
-            dots[i] = new View(activity);
+            dots[i] = new View(context);
             LinearLayout.LayoutParams dp = new LinearLayout.LayoutParams(dp(6), dp(6)); dp.leftMargin = dp(4); dp.rightMargin = dp(4);
             dotRow.addView(dots[i], dp);
             dots[i].setOnClickListener(v -> show(target));
         }
         LinearLayout.LayoutParams dr = new LinearLayout.LayoutParams(-1, dp(22)); dr.topMargin = dp(8);
         body.addView(dotRow, dr);
-        GestureDetector swipe = new GestureDetector(activity, new GestureDetector.SimpleOnGestureListener() {
+        GestureDetector swipe = new GestureDetector(context, new GestureDetector.SimpleOnGestureListener() {
             @Override public boolean onDown(MotionEvent e) { return true; }
             @Override public boolean onSingleTapUp(MotionEvent e) { show((page + 1) % PAGES); return true; }
             @Override public boolean onFling(MotionEvent a, MotionEvent b, float vx, float vy) {
@@ -141,14 +141,14 @@ final class SessionStatsCard {
     }
 
     View view() { return root; }
-    private int dp(float x) { return SettingsUi.dp(activity, x); }
-    private TextView text(String s, int size, int color) { return SettingsUi.text(activity, s, size, color); }
+    private int dp(float x) { return SettingsUi.dp(context, x); }
+    private TextView text(String s, int size, int color) { return SettingsUi.text(context, s, size, color); }
 
     private void toggle() {
         if (animating) return;
         expanded = !expanded;
         chevron.animate().rotation(expanded ? 180 : 0).setDuration(220).setInterpolator(new DecelerateInterpolator()).start();
-        int width = root.getWidth() > 0 ? root.getWidth() : activity.getResources().getDisplayMetrics().widthPixels;
+        int width = root.getWidth() > 0 ? root.getWidth() : context.getResources().getDisplayMetrics().widthPixels;
         body.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         int full = body.getMeasuredHeight();
         if (expanded) { refresh(true); body.setAlpha(0f); setHeight(0); body.setVisibility(View.VISIBLE); }
@@ -183,7 +183,7 @@ final class SessionStatsCard {
     }
     private void updateDots() {
         for (int i = 0; i < PAGES; i++) {
-            dots[i].setBackground(SettingsUi.rounded(activity, i == page ? Theme.accent() : Theme.border(), 3));
+            dots[i].setBackground(SettingsUi.rounded(context, i == page ? Theme.accent() : Theme.border(), 3));
         }
     }
 
@@ -221,8 +221,8 @@ final class SessionStatsCard {
         if (c.coveredMs + 120_000 < window) {
             long since = c.updatedAt - c.coveredMs;
             p.note.setText("since " + (c.coveredMs < 20 * SessionStatsHistory.HOUR_MS
-                ? DateFormat.getTimeFormat(activity).format(new Date(since))
-                : DateUtils.formatDateTime(activity, since, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_WEEKDAY)));
+                ? DateFormat.getTimeFormat(context).format(new Date(since))
+                : DateUtils.formatDateTime(context, since, DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_WEEKDAY)));
         } else if (window == SessionStatsHistory.DAY_MS && xp > 0) {
             p.note.setText(String.format(Locale.US, "%,d XP / h", Math.round(xp / 24)));
         } else if (window == SessionStatsHistory.WEEK_MS && xp > 0) {
@@ -234,7 +234,7 @@ final class SessionStatsCard {
 
     /** Re-applies the palette after the Settings tree was restyled for a theme switch. */
     void applyTheme() {
-        root.setBackground(SettingsUi.cardBackground(activity));
+        root.setBackground(SettingsUi.cardBackground(context));
         title.setTextColor(Theme.ink()); summary.setTextColor(Theme.muted()); chevron.invalidate();
         for (Page p : pages) {
             p.heading.setTextColor(Theme.accent()); p.note.setTextColor(Theme.faint());
