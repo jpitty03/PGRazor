@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## v0.3.32
+
+[Full release notes](docs/releases/v0.3.32.md)
+
 ### New features
 
 - **PogoMap.fr** is available in Feeds, Nearby and Shiny Sniper. Sign in under Feeds to browse Pokémon in France. Location-only results are skipped when you require an encounter ID.
