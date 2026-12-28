@@ -564,20 +564,38 @@ def same_spawn(row, other):
             and meters(row[3], row[4], other[3], other[4]) <= SAME_SPAWN_M)
 
 
-def merge(sources, now_ms):
+def merge(sources, now_ms, timer_sources=None):
     """One row per encounter id, and id-less spots that no listed hundo (or earlier spot) already covers.
     Earlier sources win a duplicate, so list the most trusted first."""
     rows, spots, counts = {}, [], {}
+    # A reported clock belongs to the encounter ID, regardless of which
+    # provider supplied the coordinates. Never modify a provider's cached row.
+    deadlines = {}
+    for source in sources:
+        for eid, deadline in getattr(source.collector, "reported", {}).items():
+            deadlines[eid] = min(deadline, deadlines.get(eid, deadline))
     for source in sources:
         if getattr(source.collector, "spots", False):
             continue
-        unique = 0
+        active = unique = 0
         for row in source.rows:
-            if valid_row(row, now_ms) and row[0] not in rows:
+            if not valid_row(row, now_ms):
+                continue
+            deadline = deadlines.get(row[0])
+            if deadline is not None:
+                if deadline < now_ms + 60_000:
+                    continue
+                row = row.copy()
+                row[5] = deadline
+            active += 1
+            if row[0] not in rows:
                 rows[row[0]] = row
+                if timer_sources is not None:
+                    kind = "reported" if deadline is not None else getattr(source.collector, "timer_sources", {}).get(row[0])
+                    if kind:
+                        timer_sources[row[0]] = kind
                 unique += 1
-        counts[source.name] = {"active": sum(1 for row in source.rows if valid_row(row, now_ms)),
-                               "unique": unique, "status": source.status}
+        counts[source.name] = {"active": active, "unique": unique, "status": source.status}
     # Bucket hundos by rounded position so each spot compares against nearby ones only.
     near = {}
     for row in rows.values():
@@ -655,12 +673,24 @@ class CityMapSource:
         return city_rows(body, int(time.time() * 1000)), None
 
 
-def live_share_rows(response, now_ms, spots, assume_ms):
-    """PGRazor Live's GET /v1/hundos answer as hundo rows. Live knows when a spawn was seen, not when it
-    ends: a row takes the despawn time of a spot of the same species at the same place when one is listed,
-    else assume_ms after it was last seen (never more than an hour after it was first seen)."""
+def live_share_rows(response, now_ms, spots, assume_ms, reported=None, timer_sources=None):
+    """Prefer a validated per-encounter deadline, then a matching spot, then an estimate."""
     if not isinstance(response, dict) or not isinstance(response.get("hundos"), list):
         raise FeedError("unexpected PGRazor Live response")
+    if reported is None:
+        reported = {}
+    # Keep recently expired IDs across polls. Live stops sending them at expiry,
+    # but an older copy from another provider might still have an estimated TTL.
+    for eid in list(reported):
+        if reported[eid] < now_ms - 3_600_000:
+            del reported[eid]
+    for item in response["hundos"]:
+        if not isinstance(item, dict):
+            continue
+        eid = unsigned_id(item.get("encounter_id"))
+        deadline = item.get("despawn_ms")
+        if eid and type(deadline) is int and 0 < deadline <= now_ms + 3_600_000:
+            reported[eid] = min(deadline, reported.get(eid, deadline))
     rows = {}
     for o in response["hundos"]:
         try:
@@ -674,15 +704,22 @@ def live_share_rows(response, now_ms, spots, assume_ms):
             first_ms = int(o.get("first_seen") or o["seen"]) * 1000
             if dex <= 0 or not math.isfinite(level) or seen_ms > now_ms + 600_000:
                 continue
-            despawn = min(seen_ms + assume_ms, first_ms + 3_600_000)
-            for spot in spots:
-                if (int(spot[1]) == dex and spot[5] >= now_ms and abs(spot[3] - lat) < 0.001
-                        and meters(lat, lon, spot[3], spot[4]) <= SAME_SPAWN_M):
-                    despawn = spot[5]
-                    break
+            despawn = reported.get(encounter)
+            kind = "reported"
+            if despawn is None:
+                despawn = min(seen_ms + assume_ms, first_ms + 3_600_000)
+                kind = "estimated"
+                for spot in spots:
+                    if (int(spot[1]) == dex and spot[5] >= now_ms and abs(spot[3] - lat) < 0.001
+                            and meters(lat, lon, spot[3], spot[4]) <= SAME_SPAWN_M):
+                        despawn = spot[5]
+                        kind = "spot"
+                        break
             row = [encounter, dex, form, lat, lon, despawn, cp, level]
             if valid_row(row, now_ms):
                 rows[encounter] = row
+                if timer_sources is not None:
+                    timer_sources[encounter] = kind
         except (KeyError, TypeError, ValueError, OverflowError):
             continue
     return list(rows.values())
@@ -693,6 +730,7 @@ class PgrazorLiveSource:
     They carry encounter ids and exact coordinates. peers is the list of all sources, for spot despawn times."""
     def __init__(self, url, token, assume_ms):
         self.url, self.token, self.assume_ms, self.peers = url, token, assume_ms, []
+        self.reported, self.timer_sources = {}, {}
 
     def poll(self, known=None):
         request = urllib.request.Request(self.url)
@@ -713,7 +751,10 @@ class PgrazorLiveSource:
         now_ms = int(time.time() * 1000)
         spots = [row for peer in self.peers if getattr(peer.collector, "spots", False)
                  for row in peer.rows if valid_spot(row, now_ms)]
-        return live_share_rows(body, now_ms, spots, self.assume_ms), None
+        timers = {}
+        rows = live_share_rows(body, now_ms, spots, self.assume_ms, self.reported, timers)
+        self.timer_sources = timers
+        return rows, None
 
 
 class Scheduled:
@@ -766,14 +807,15 @@ def run_sources(out, sources, once, bounds=WORLD):
                 last_ok_ms = int(time.time() * 1000)
         if due:
             now_ms = int(time.time() * 1000)
-            rows, spots, counts = merge(sources, now_ms)
+            timers = {}
+            rows, spots, counts = merge(sources, now_ms, timers)
             if last_ok_ms or rows or spots:
                 # "spots" (spawns without an encounter id) is a separate list: builds that predate it would
                 # otherwise try to open an encounter id that does not exist.
                 write_atomic(out, {"v": 1, "fetched_ms": last_ok_ms or now_ms,
                                    "interval_s": min(s.interval for s in sources), "source": "merged",
                                    "bounds": list(bounds), "coordinate_precision": "exact",
-                                   "sources": counts, "hundos": rows, "spots": spots})
+                                   "sources": counts, "hundos": rows, "spots": spots, "timer_sources": timers})
                 log("published %d hundos, %d spots (%s)" % (len(rows), len(spots), ", ".join(
                     "%s %d/%d %s" % (name, c["unique"], c["active"], c["status"]) for name, c in counts.items())))
         if once:

@@ -12,6 +12,9 @@ int main() {
     assert(c.token == 42 && c.step == BUDDY && c.options == 15 && c.latitude > 35.68 && c.longitude < -139.76);
     assert(parse("D1|7|6|0|0|0", c) && c.step == LEADER && c.options == 0);
     assert(parse("D1|7|7|0|0|0", c) && c.step == INCENSE && c.options == 0);
+    assert(parse("D1|7|3|0|0|0", c) && c.step == MEGA && !c.options);
+    assert(parse("D1|7|3|1|0|0", c) && c.options == MEGA_INCLUDE_MAX);
+    assert(!parse("D1|7|3|2|0|0", c));
     const char *bad[] = {"D2|42|2|15|0|0", "D1|0|2|15|0|0", "D1|42|0|15|0|0", "D1|42|8|15|0|0", "D1|42|2|256|0|0",
                          "D1|42|2|15|91|0", "D1|42|2|15|0|181", "D1|42|2|15|0", "D1|42|2|15|0|0|", "D1|42|2|15|1e2|0",
                          "D1|42|2|15|0|-", "D1|42|2|15|--1|0", "D1||2|15|0|0", "D1|42|2|1x|0|0", "D1|42|2|15| 1|0"};
@@ -56,10 +59,40 @@ int main() {
     assert(pick_mega(megas) == 1);
     megas[1].deployed = true; assert(pick_mega(megas) == 0);
     megas[1].deployed = false; megas[1].level = 3; assert(pick_mega(megas) == 0);   // Max Level is left alone
+    assert(pick_mega(megas, true) == 1);
     megas[1].level = 2; assert(pick_mega(megas) == 1);
     megas[1].level = 4; assert(pick_mega(megas) == 0);
     megas[1].deployed = true;
     megas[0].cooldown = true; assert(pick_mega(megas) == -1);
+    assert(pick_mega(megas,true) == -1); // opt-in cannot override deployment, cost, or cooldown
+
+    // More than 20 and longer than three minutes. Each Mewtwo has two free forms.
+    std::vector<Mega> storage;
+    for (int i=1;i<=125;++i) {
+        Mega m{uint64_t(i),150,2,i*1000,0,i>120?3:2,false,false,false,true};
+        storage.push_back(m);m.form=3;storage.push_back(m);
+    }
+    Mega invalid=storage.front();invalid.id=126;invalid.active=true;storage.push_back(invalid);
+    invalid.active=false;invalid.before=false;storage.push_back(invalid);
+    invalid.before=true;invalid.cost=-1;storage.push_back(invalid);
+    MegaBatch normal,all;
+    normal.prepare(storage,false,1000);all.prepare(storage,true,1000);
+    assert(normal.ids.size()==120&&normal.take()==120);
+    assert(all.ids.size()==125);
+    uint64_t now=1000;
+    for (int i=125;i>=1;--i) {
+        assert(!all.stalled(now)&&all.take()==uint64_t(i));
+        now+=2200;
+        if(i==101)all.skip(now);
+        else all.result(i!=110,now);
+    }
+    assert(now>180000&&all.take()==0&&all.done==123&&all.failed==1&&all.skipped==1);
+    assert(!all.stalled(now+179999)&&all.stalled(now+180000));
+    // The first form now costs energy. Recheck the other before spending anything.
+    auto form=storage.front();form.level=2;
+    auto other=form;other.form=3;form.cost=100;
+    assert(pick_mega({form,other},true)==1);
+    other.cooldown=true;assert(pick_mega({form,other},true)==-1);
 
     assert(distance_m(0, 0, 0, 0) == 0);
     const double d = distance_m(35.0, 139.0, 35.001, 139.0);

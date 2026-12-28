@@ -1,5 +1,6 @@
 #include "stamp_rally.h"
 #include "scene_cache.h"
+#include "menu_visibility.h"
 #include "stamp_rally_policy.h"
 #include "game_bindings.h"
 #include "quick_spin.h"
@@ -20,7 +21,7 @@
 
 // PokéStop Tour (named Stamp Rally at first, hence the file name), one point at a time, through the
 // game's own handlers:
-//   MapPokestop.OnTap (the PokéStop nearest the point) -> PokestopSpinnerInteractionGuiController; for an
+//   MapPokestop.OnTap -> PokestopSpinnerInteractionGuiController; for an
 //   unstamped stamp PokéStop the game opens StampMiniGameGuiController on top straight away ->
 //   OnButtonDown, held for the screen's own secsToFullPressure, OnButtonUp (the long press) -> the stamp
 //   is revealed; a collection reward is claimed with OnClaimRewardPressed (the screen has no other way
@@ -28,6 +29,8 @@
 //   EncounterGuiController.ClickRunAway, as Java asks -> OnExit -> back on the PokéStop
 //   screen, whose SpinnerInteractionStampButton now shows its completeIcon -> ClickExit. An
 //   already-stamped stop shows the completeIcon without opening the stamp screen.
+//   MapGym.OnTapped -> GymApproachGuiController can open the same minigame directly. Its
+//   ClickPokestopButton opens GymSpinnerInteractionGuiController for verification only.
 // When Java asks for spins, the first PokéStop opened for the point (the nearest) is spun before its
 // screen closes, the way Quick spin does it: PoiItemSpinner.Spin(360) and its spin request. Quick spin's
 // count of spin results says when the game has answered; MapPokestop.get_IsCoolingDown (the purple
@@ -100,11 +103,15 @@ int32_t gui_state(void *gui){
 }
 // All the dialogs tested by screen() derive from GuiController. Include inactive
 // controllers as before, but walk Unity's resources just once per poll.
+struct Stop {std::string id;double distance=0;};
 struct TourScene {
  unsigned long long generation=0;
  Poll poll;
  std::vector<Root> screens;
  Root encounter,stop,disc;
+ // Compare the nearest PokéStop with the nearest Gym on the next poll.
+ Stop candidate;
+ bool comparing=false;
 };
 TourScene scene;
 void reset_scene(){
@@ -158,6 +165,8 @@ bool press_modal_ok(void *modal){
 
 // --- Game screens ---------------------------------------------------------------------------
 void *spinner_class(){return cls("Niantic.Holoholo.Pokestop","PokestopSpinnerInteractionGuiController");}
+void *gym_spinner_class(){return cls("Niantic.Holoholo.Gym.Approach","GymSpinnerInteractionGuiController");}
+void *approach_class(){return cls("Niantic.Holoholo.Gym.Approach","GymApproachGuiController");}
 void *game_class(){return cls("Niantic.Holoholo.Collections","StampMiniGameGuiController");}
 struct StampFields {void *button_complete,*game_pressure,*game_reward;};
 StampFields &stamp_fields(){
@@ -168,7 +177,12 @@ StampFields &stamp_fields(){
  ok=true;return f;
 }
 // The PokéStop screen's stamp button, when it shows one.
-Root stamp_button(){
+Root stamp_button(void *spinner,bool gym){
+ if(gym){
+  static void *field=nullptr;if(!field)field=field_info(gym_spinner_class(),"stampButton");
+  void *button=read<void*>(spinner,field);
+  return active_object(button)?Root(button):Root();
+ }
  Root arr=find_active(cls("Niantic.Holoholo.Pokestop","SpinnerInteractionStampButton"));if(!arr)return Root();
  const size_t n=array_length(arr.get());
  for(size_t i=0;i<n&&i<8;++i){void *o=element(arr.get(),i);if(active_object(o))return Root(o);}
@@ -221,12 +235,11 @@ FortFields &fort_fields(){
  f.id=field_info(fort,"FortId");f.lat=field_info(fort,"Latitude");f.lon=field_info(fort,"Longitude");
  ok=true;return f;
 }
-struct Stop {std::string id;double distance=0;};
 // Select and retain the nearest untried stop during the same scene walk.
 // For a replacement object after a reload, only accept the original fort ID.
 Root scan(double lat,double lon,double radius_m,const std::vector<std::string> &tried,
-          const std::string &want,Stop &best,size_t &count){
- Root arr=find_active(cls("Niantic.Holoholo.Pokestop","MapPokestop"));if(!arr)return Root();
+          const std::string &want,Stop &best,bool gym){
+ Root arr=find_active(gym?cls("Niantic.Holoholo.Gym","MapGym"):cls("Niantic.Holoholo.Pokestop","MapPokestop"));if(!arr)return Root();
  Root selected;
  FortFields &f=fort_fields();const size_t n=array_length(arr.get());
  for(size_t i=0;i<n&&i<800;++i){
@@ -236,8 +249,7 @@ Root scan(double lat,double lon,double radius_m,const std::vector<std::string> &
    Stop s;s.id=text(read<void*>(fort.get(),f.id));if(s.id.empty())continue;
    if(!want.empty()){if(want==s.id)return stop;continue;}
    s.distance=distance_m(lat,lon,read<double>(fort.get(),f.lat),read<double>(fort.get(),f.lon));
-   if(s.distance>radius_m)continue;
-   ++count;
+   if(!std::isfinite(s.distance)||s.distance>radius_m)continue;
    if(std::find(tried.begin(),tried.end(),s.id)!=tried.end())continue;
    if(!selected||s.distance<best.distance||(s.distance==best.distance&&s.id<best.id)){
     selected=std::move(stop);best=std::move(s);
@@ -290,6 +302,8 @@ struct Session {
  bool down=false,claimed=false,verify=false,grunt_noted=false;int64_t last_run=0,clear_ms=0,encounter_ms=0,claimed_at=0;bool encounter_seen=false;
  std::string spin_result;int64_t spin_sent=0,spin_answered=0,range_since=0;uint32_t spin_before=0;int spin_tries=0;bool range_noted=false;
  std::vector<std::string> tried;std::string stop_id;
+ bool gym=false;int gyms_tried=0;int64_t disc_requested=0;
+ std::string saved_stamp;
  std::string result,result_message,message,phase;int64_t last_emit=0;
 };
 Session session;
@@ -310,10 +324,21 @@ void diag(const char *phase,const std::string &detail){emit("{\"token\":"+quote(
 void enter(Stage s,int64_t now){session.stage=s;session.stage_ms=now;session.mark=now;}
 // Reports the point's result once the screens are closed.
 void report(const std::string &result,const std::string &message){
- status("result",message,",\"result\":"+quote(result)+(session.spin_result.empty()?"":",\"spin\":"+quote(session.spin_result)));
+ // A separate PokéStop spin must not overwrite the stamp already collected at a Gym.
+ const bool saved=!session.saved_stamp.empty();
+ status("result",saved?(session.saved_stamp=="already"?"Already stamped":"Stamped"):message,
+        ",\"result\":"+quote(saved?session.saved_stamp:result)+(session.spin_result.empty()?"":",\"spin\":"+quote(session.spin_result)));
  session.last_done=session.job;session.stage=Stage::Idle;reset_scene();
 }
-bool spin_wanted(){return session.command.spin&&session.spin_result.empty();}
+bool spin_wanted(){return !session.gym&&session.command.spin&&session.spin_result.empty();}
+bool stamp_wanted(){return session.command.stamp&&session.saved_stamp.empty();}
+void *target_spinner(){return session.gym?gym_spinner_class():spinner_class();}
+// A Gym can be replaced while teleporting. Never operate another Gym's controls.
+bool our_gym(){
+ Root rc=service(cls("Niantic.Holoholo.Gym","IGymRootController"));
+ return rc&&unbox<bool>(call(rc.get(),"get_IsActive"))&&text(call(rc.get(),"get_FortId"))==session.stop_id;
+}
+bool top(void *gui){return unbox<bool>(call(gui,"get_IsTopGui"));}
 // Closes the PokéStop screen with this result; a spin still wanted happens first, on the stop now open.
 void close_then(const std::string &result,const std::string &message,int64_t now){
  session.result=result;session.result_message=message;
@@ -332,7 +357,12 @@ void close_screens(){
  try{refresh_screens();}catch(const Failure&){scene.screens.clear();}
  if(!session.command.catch_reward){try{if(Root e=open_encounter())call(e.get(),"ClickRunAway");}catch(const Failure&){}}
  try{int32_t s=0;if(Root g=screen(game_class(),&s))if(s==2)call(g.get(),"OnExit");}catch(const Failure&){}
- try{int32_t s=0;if(Root sp=screen(spinner_class(),&s))if(s==2)call(sp.get(),"ClickExit");}catch(const Failure&){}
+ try{
+  if(session.gym&&!our_gym())return;
+  int32_t s=0;
+  if(Root sp=screen(target_spinner(),&s)){if(s==2&&(!session.gym||top(sp.get())))call(sp.get(),"ClickExit");}
+  else if(session.gym){if(Root g=screen(approach_class(),&s))if(s==2&&top(g.get()))call(g.get(),"OnBackButtonPressed");}
+ }catch(const Failure&){}
 }
 
 void step_arrive(const Permission &p,int64_t now){
@@ -349,21 +379,40 @@ void step_arrive(const Permission &p,int64_t now){
 }
 void step_open(const Permission &p,int64_t now){
  if(!p.map_ready){session.mark=now;return;}
- // Stamp-only runs look a little further for the stamp stop; with spins, only the nearest PokéStop counts.
- if(int(session.tried.size())>=(session.command.spin?1:kMaxStops)){report("none","No stamp at this location");return;}
- Stop s;size_t count=0;
- scene.stop=scan(session.command.lat,session.command.lon,kStopRadiusM,session.tried,"",s,count);
+ // Separate budgets keep a cluster of ordinary stops from hiding the Gym and vice versa.
+ const bool gyms=stamp_wanted()&&session.gyms_tried<kMaxStops;
+ const bool stops=int(session.tried.size())-session.gyms_tried<(session.command.spin?1:kMaxStops);
+ if(!scene.comparing){
+  scene.stop=Root();scene.candidate=Stop{};
+  if(stops){
+   scene.stop=scan(session.command.lat,session.command.lon,kStopRadiusM,session.tried,"",scene.candidate,false);
+   if(gyms){scene.comparing=true;return;}
+  }
+ }
+ scene.comparing=false;
+ session.gym=false;
+ Stop &s=scene.candidate;
+ if(gyms){
+  Stop g;
+  Root gym=scan(session.command.lat,session.command.lon,kStopRadiusM,session.tried,"",g,true);
+  if(gym&&(!scene.stop||g.distance<s.distance)){
+   scene.stop=std::move(gym);s=std::move(g);session.gym=true;
+  }
+ }
  if(scene.stop){
   // On a map still loading, give the actual GPX stop a chance to appear
   // before accepting a more distant neighbour.
-  if(!session.command.stamp&&s.distance>kTargetToleranceM&&now-session.stage_ms<kMapLoadMs)return;
+  if(!stamp_wanted()&&s.distance>kTargetToleranceM&&now-session.stage_ms<kMapLoadMs)return;
+  if(session.gym)++session.gyms_tried;
   session.stop_id=s.id;session.tried.push_back(s.id);session.taps=0;session.last_tap=0;
+  session.disc_requested=0;session.clear_ms=session.released=session.last_exit=0;
+  session.verify=false;session.presses=session.clicks=0;scene.disc=Root();
   enter(Stage::Screen,now);
-  diag("stop",std::to_string(int(s.distance))+" m from the point, "+std::to_string(count)+" PokéStops within "+std::to_string(int(kStopRadiusM))+" m");
+  diag("stop",std::string(session.gym?"Gym ":"PokéStop ")+std::to_string(int(s.distance))+" m from the point");
   return;
  }
  if(!session.tried.empty()){report("none","No stamp at this location");return;}
- if(now-session.stage_ms>kFindStopMs)report("none","No PokéStop at this location");
+ if(now-session.stage_ms>kFindStopMs)report("none",gyms?"No PokéStop or Gym at this location":"No PokéStop at this location");
 }
 // Unity can pool and rebind a live MapPokestop while the player is moving.
 bool selected_stop(){
@@ -373,36 +422,58 @@ bool selected_stop(){
  return fort&&text(read<void*>(fort.get(),fort_fields().id))==session.stop_id;
 }
 void recover_stop(){
- Stop unused;size_t count=0;
- scene.stop=scan(0,0,0,session.tried,session.stop_id,unused,count);
+ Stop unused;
+ scene.stop=scan(0,0,0,session.tried,session.stop_id,unused,session.gym);
 }
 void step_screen(const Permission &p,int64_t now){
+ int32_t ss=0,as=0;
+ Root spinner=screen(target_spinner(),&ss);
+ Root approach=session.gym?screen(approach_class(),&as):Root();
+ if(session.gym&&(spinner||approach||screen(game_class()))&&!our_gym()){
+  if(now-session.stage_ms>kOpenTimeoutMs)finish("error","Could not verify the open Gym");
+  return;
+ }
  int32_t gs=0;
  if(Root game=screen(game_class(),&gs)){
   // Not stamping: the stamp screen the game opens by itself is closed unstamped.
-  if(!session.command.stamp){
+  if(!stamp_wanted()){
    session.mark=now;
    if(gs==2&&(!session.last_exit||now-session.last_exit>=kExitRetryMs)){call(game.get(),"OnExit");session.last_exit=now;}
    return;
   }
   session.down=false;session.claimed=false;session.encounter_seen=false;session.claimed_at=0;enter(Stage::Game,now);status("stamping","Stamping");return;
  }
- int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
  if(spinner){
-  if(ss!=2){session.mark=now;return;}
-  if(!session.command.stamp){close_then("none","Visited",now);return;}
+  if(ss!=2||(session.gym&&!top(spinner.get()))){
+   if(session.gym&&now-session.stage_ms>kOpenTimeoutMs)close_then("next","",now);
+   session.mark=now;return;
+  }
+  if(!stamp_wanted()){close_then("none","Visited",now);return;}
   if(now-session.mark<kGameWaitMs)return;  // an unstamped stop opens the stamp screen by itself
-  Root button=stamp_button();
+  Root button=stamp_button(spinner.get(),session.gym);
   if(!button){diag("stop","no stamp button");close_then("next","",now);return;}
   if(stamp_complete(button.get())){if(session.verify)close_then("stamped","Stamped",now);else close_then("already","Already stamped",now);return;}
   if(session.presses>=kMaxPresses||session.clicks>=kMaxPresses){close_then("failed","The stamp did not take",now);return;}
   call(button.get(),"OnButtonClicked");++session.clicks;session.mark=now;return;
  }
+ if(approach){
+  // Let the game open an uncollected stamp first. Otherwise look for
+  // the completion icon on the Gym's disc without ever spinning it.
+  if(now-session.stage_ms>kOpenTimeoutMs){close_then("next","",now);return;}
+  if(as!=2||!top(approach.get())||now-session.mark<kGameWaitMs||session.disc_requested)return;
+  call(approach.get(),"ClickPokestopButton");session.disc_requested=now;session.mark=now;
+  diag("stop","Checking the Gym stamp button");return;
+ }
  if(now-session.stage_ms>kOpenTimeoutMs){enter(Stage::Open,now);return;}
  if(session.taps>=3||(session.last_tap&&now-session.last_tap<kTapRetryMs)||!p.map_ready)return;
  if(!selected_stop()){recover_stop();if(!scene.stop)enter(Stage::Open,now);return;}
- void *args[]={nullptr,nullptr};call(scene.stop.get(),"OnTap",2,args);
- ++session.taps;session.last_tap=now;session.mark=now;status("opening","Opening the PokéStop");
+ if(session.gym){
+  if(unbox<bool>(call(scene.stop.get(),"get_InGymState")))return;
+  call(scene.stop.get(),"OnTapped");
+ }else{
+  void *args[]={nullptr,nullptr};call(scene.stop.get(),"OnTap",2,args);
+ }
+ ++session.taps;session.last_tap=now;session.mark=now;status("opening",session.gym?"Opening the Gym":"Opening the PokéStop");
 }
 void step_game(int64_t now){
  int32_t gs=0;Root game=screen(game_class(),&gs);
@@ -432,10 +503,18 @@ void step_game(int64_t now){
  if(now-session.stage_ms>kExitTimeoutMs){close_then("failed","The stamp screen did not close",now);return;}
 }
 void step_exit(int64_t now){
- // Back on the PokéStop screen: its stamp button says whether the stamp took.
+ // The Gym approach may still be underneath a claimed reward, or the game
+ // may have dismissed it. In both cases wait for the map before advancing.
+ if(session.gym){
+  if(session.claimed){close_then("stamped","Stamped",now);return;}
+  if(now-session.stage_ms<kGameWaitMs)return;
+  if(session.verify){close_then("failed","The Gym stamp result was not shown",now);return;}
+  session.verify=true;session.released=session.disc_requested=session.last_tap=0;session.taps=0;
+  enter(Stage::Screen,now);return;
+ }
  int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
  if(spinner&&ss==2){
-  if(Root button=stamp_button()){
+  if(Root button=stamp_button(spinner.get(),false)){
    if(stamp_complete(button.get())){close_then("stamped","Stamped",now);return;}
    if(now-session.stage_ms<kGameWaitMs)return;
    session.released=0;enter(Stage::Screen,now);session.mark=now-kGameWaitMs;return;  // press it again
@@ -459,7 +538,7 @@ void step_spin(int64_t now){
  // A stamp overlay can appear after the spinner opened. Close it without
  // issuing a second spin or abandoning a request already in flight.
  int32_t gs=0;
- if(!session.command.stamp){
+ if(!stamp_wanted()){
   if(Root game=screen(game_class(),&gs)){
    if(gs==2&&now-session.last_exit>=kExitRetryMs){call(game.get(),"OnExit");session.last_exit=now;}
    if(now-session.stage_ms>kExitTimeoutMs)spin_done("failed","stamp screen stayed open",now);
@@ -514,16 +593,31 @@ void step_spin(int64_t now){
 void step_close(const Permission &p,int64_t now){
  int32_t gs=0;if(Root g=screen(game_class(),&gs)){session.clear_ms=0;if(gs==2&&now-session.mark>=kExitRetryMs){call(g.get(),"OnExit");session.mark=now;}}
  else{
-  int32_t ss=0;Root spinner=screen(spinner_class(),&ss);
-  if(spinner){session.clear_ms=0;if(ss==2&&(!session.last_exit||now-session.last_exit>=kExitRetryMs)){call(spinner.get(),"ClickExit");session.last_exit=now;}}
-  else if(p.map_ready){
+  Root spinner=screen(target_spinner());
+  Root approach=session.gym?screen(approach_class()):Root();
+  if(spinner||approach){
+   session.clear_ms=0;
+   void *gui=spinner?spinner.get():approach.get();
+   if(gui_state(gui)==2&&(!session.last_exit||now-session.last_exit>=kExitRetryMs)&&
+      (!session.gym||(our_gym()&&top(gui)))){
+    call(gui,spinner?"ClickExit":"OnBackButtonPressed");session.last_exit=now;
+   }
+  }
+  // The disc disappears before the Gym approach has reopened. Item access
+  // can be true in that gap, even though the Gym still owns the screen.
+  else if(p.map_ready&&(!session.gym||(!our_gym()&&pgr_menu_map_clear_ms()>=350))){
    if(!session.clear_ms)session.clear_ms=now;
    if(now-session.clear_ms<kClearMs)return;
+   if(session.gym&&session.command.spin&&session.spin_result.empty()&&
+      (session.result=="stamped"||session.result=="already")){
+    session.saved_stamp=session.result;session.result="next";
+   }
    if(session.result=="next"){session.released=0;enter(Stage::Open,now);return;}
    report(session.result,session.result_message);return;
   }else session.clear_ms=0;
  }
  if(now-session.stage_ms>kCloseTimeoutMs){
+  if(session.gym){finish("error","Could not leave the Gym. Check the game before restarting.");return;}
   if(session.result=="next"){enter(Stage::Open,now);return;}
   report(session.result,session.result_message);
  }
@@ -633,6 +727,7 @@ bool pgr_stamp_rally_tick(uint64_t tid,const PgrSharedMetadataOutput *metadata){
    reset_scene();session.last_exit=0;
    session.command=p.command;session.job=p.command.job;
    session.tried.clear();session.stop_id.clear();session.result.clear();
+   session.gym=false;session.gyms_tried=0;session.saved_stamp.clear();session.disc_requested=0;
    session.presses=session.clicks=0;session.released=0;session.down=false;session.claimed=session.verify=session.grunt_noted=session.encounter_seen=false;session.claimed_at=0;session.last_run=session.clear_ms=session.encounter_ms=0;
    session.spin_result.clear();session.spin_sent=session.spin_answered=0;session.spin_before=0;
    enter(Stage::Arrive,now);status("arriving","Arriving at the location");

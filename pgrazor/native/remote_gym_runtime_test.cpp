@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <map>
 #include "remote_gym.cpp"
+#include "automation_map_fixture.h"
 namespace {
 std::map<uintptr_t,void*> test_roots;uintptr_t next_root=1;
 unsigned allocations=0,frees=0,polls=0,bootstraps=0,events=0;
@@ -74,7 +75,9 @@ int main(){
  gym_config="3;1;1;0;50;60;0;1;Gym";p=permission();
  assert(p.valid&&p.allowed&&p.automatic&&p.command.token==kAutomatic&&p.command.mode==1);
  assert(p.command.nanab_reserve==50&&p.command.razz_reserve==60&&!p.command.pinap_enabled); // Gym automation's reserves
- map_flag=false;p=permission();assert(p.valid&&p.automatic&&!p.allowed);map_flag=true;
+ map_flag=false;p=permission();assert(p.valid&&p.automatic&&!p.allowed);
+ map_fixture::masked=true;map_fixture::clear_ms=400;assert(permission().allowed);
+ map_fixture::clear_ms=0;assert(!permission().allowed);map_fixture::masked=false;map_flag=true;
  config="1|125|1|10|20|1|30|0";p=permission();assert(!p.automatic&&p.command.token==125); // a manual batch goes first
  map_flag=false;assert(permission().allowed);map_flag=true; // and does not need the map
  config="X1|something else";assert(permission().automatic);

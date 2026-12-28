@@ -45,6 +45,12 @@ public final class SmartCatchPreferencesTest {
         Properties saved=new Properties();p.write(saved);eq(20,saved.size());eq("3",saved.getProperty("smartCatchMaxBall"));p.set("MaxBall","2");eq(2,p.maxBall());eq("false",saved.getProperty("smartCatchBackgroundOnly"));p.set("BackgroundOnly","true");eq(true,p.backgroundOnly());p.set("BackgroundOnly","false");eq("false",saved.getProperty("smartCatchShinyOnly"));p.set("ShinyOnly","true");eq(true,p.shinyOnly());try{p.set("ShinyOnly","yes");throw new AssertionError("shiny-only yes accepted");}catch(IllegalArgumentException expected){}eq(true,p.shinyOnly());p.set("ShinyOnly","false");eq("0",saved.getProperty("smartCatchSpeed"));
         p.set("Speed","2");eq(2,p.speed());p.set("Speed","4");eq(4,p.speed());p.set("Speed","5");eq(5,p.speed());try{p.set("Speed","6");throw new AssertionError("speed 6 accepted");}catch(IllegalArgumentException expected){}eq(5,p.speed());p.set("Speed","0");eq("25,415",saved.getProperty("smartCatchCatchSpecies"));
         SmartCatchPreferences restored=new SmartCatchPreferences();restored.read(saved);eq(p.config(),restored.config());eq(true,restored.spinGyms());
+        // Autoball suspends the two overrides without overwriting either value.
+        eq(true,restored.autoBall());
+        restored.set("AutoBall","false");eq(10000,restored.highCp());eq(50,restored.highLevel());
+        restored.set("HighCp","0");restored.set("HighLevel","28");
+        restored.set("AutoBall","true");restored.set("AutoBall","false");
+        eq(0,restored.highCp());eq(28,restored.highLevel());
         Properties legacy=new Properties();legacy.setProperty("gymAutomationSpin","true");
         restored.read(legacy);eq(true,restored.spinGyms());
         restored.write(legacy);eq(false,legacy.containsKey("gymAutomationSpin"));eq("true",legacy.getProperty("smartCatchSpinGyms"));

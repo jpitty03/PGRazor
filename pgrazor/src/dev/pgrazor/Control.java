@@ -159,12 +159,16 @@ public final class Control {
     private static volatile boolean quickSummaryConfigured, quickSummaryReady, quickSummaryEnabled;
     private static volatile boolean quickSummaryAutoDismiss;
     private static volatile boolean autoTransferEnabled, autoTransferReady;
+    static final int TRANSFER_PROTECTION_COUNT=15;
+    private static final int TRANSFER_PROTECTION_MASK=(1<<TRANSFER_PROTECTION_COUNT)-1;
     private static volatile int transferProtect=2047;
     /** Auto transfer keeps every catch at or above this IV percent (0..100). */
     public static final int TRANSFER_KEEP_IV_DEFAULT=90;
     private static volatile int transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;
     /** Auto transfer keeps every catch at or above this level (1..50); 0 is off. */
     private static volatile int transferKeepLevel;
+    /** "Keep shiny Pokemon" protects only shinies whose IV percent, as storage shows it, is at or above this (1..100); 0 protects every shiny. */
+    private static volatile int transferShinyMinIv;
     private static volatile String transferStatus="Waiting for transfer support";
     // Custom keep list (canonical, sorted/de-duplicated positive dex IDs) plus the persistent Keep All
     // overlay. Keep All holds every catch regardless of the other rules; the keep list protects the
@@ -173,7 +177,7 @@ public final class Control {
     private static volatile boolean transferKeepAll, transferOverlayEnabled;
     // Evolve before transferring (new catches only). Off by default; requires the auto-transfer
     // master. Mode 0 uses the current transfer rules, 1 restricts the behavior to a separate
-    // selected-species list. Stages 1 evolves once, 2 evolves through all available candy-only
+    // selected-species list, 2 evolves only into a species the Pokedex does not have yet. Stages 1 evolves once, 2 evolves through all available candy-only
     // stages. evolveTransferSpecies is a canonical keep-species string (same validation/format as
     // the custom keep list, but an independent list). Existing favorites/keep/IV/PvP protections
     // always apply; this never auto-enables the master and never changes the keep list.
@@ -303,6 +307,11 @@ public final class Control {
     private static void guardVgpCooldown(){vgp.guardCooldown();}
     public static void setVgpTarget(boolean visible,double x,double y,boolean spin){vgp.setTarget(visible,x,y,spin);}
     public static boolean vgpMapVisible(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return buddyMapSample>0&&age>=0&&age<1500;}
+    // Keep vgpMapVisible camera-based for projection and Autopilot's hidden-map scan mode.
+    static boolean automationMapReady(){
+        if(!batteryNoWorld)return vgpMapVisible();
+        return hostLive()&&!catchScreenVisible()&&joystickMapState.controlsSettled(SystemClock.elapsedRealtime());
+    }
     // The same icon marks a Pokemon being caught by a map tap, which works with VGP+ off as well.
     public static boolean vgpTargetVisible(){return vgp.targetVisible(vgpAllowed()||mapCatching(),vgpMapVisible());}
     private static boolean mapCatching(){return autoThrow&&autoThrowOnMap&&hostLive()&&mapCatchStatus.catching(SystemClock.elapsedRealtime());}
@@ -325,7 +334,7 @@ public final class Control {
     public static void setIncubatorStatus(String status){incubatorStatus=status;}
     public static String incubatorStatus(){return incubatorStatus;}
     public static boolean incubatorAvailable(){return incubatorReady&&itemAccessAllowed();}
-    public static boolean incubatorAllowed(){long age=SystemClock.elapsedRealtime()-buddyMapSample;return autoIncubate&&incubatorAvailable()&&buddyMapSample>0&&age>=0&&age<1500;}
+    public static boolean incubatorAllowed(){return autoIncubate&&incubatorAvailable()&&automationMapReady();}
     private static volatile int buddyBerry;
     private static volatile boolean buddyReady;
     private static volatile long buddyMapSample;
@@ -615,9 +624,15 @@ public final class Control {
     public static int transferKeepLevel(){return transferKeepLevel;}
     public static boolean validTransferKeepLevel(int level){return level>=0&&level<=50;}
     public static void setTransferKeepLevel(int level){if(!validTransferKeepLevel(level)||level==transferKeepLevel)return;invalidateQuickBallOutcome();transferKeepLevel=level;saveSettings();event("auto-transfer-keep-level",level==0?"off":String.valueOf(level));}
-    /** Transport string slot 25: "K1|<percent>", or "K2|<percent>|<level>" with a keep-level; read by every native transfer path. */
-    public static String transferKeepIvConfig(){int level=transferKeepLevel;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
-    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=16383?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
+    public static int transferShinyMinIv(){return transferShinyMinIv;}
+    public static boolean validTransferShinyMinIv(int percent){return percent>=0&&percent<=100;}
+    public static void setTransferShinyMinIv(int percent){if(!validTransferShinyMinIv(percent)||percent==transferShinyMinIv)return;invalidateQuickBallOutcome();transferShinyMinIv=percent;saveSettings();event("auto-transfer-shiny-min-iv",percent==0?"off":String.valueOf(percent));}
+    /**
+     * Transport string slot 25, read by every native transfer path: "K1|<percent>", "K2|<percent>|<level>" with a
+     * keep-level, or "K3|<percent>|<level>|<shiny percent>" with a shiny minimum IV.
+     */
+    public static String transferKeepIvConfig(){int level=transferKeepLevel,shiny=transferShinyMinIv;if(shiny>0)return "K3|"+transferKeepIv+"|"+level+"|"+shiny;return level>0?"K2|"+transferKeepIv+"|"+level:"K1|"+transferKeepIv;}
+    public static void setTransferProtect(int mask){transferProtect=mask>=0&&mask<=TRANSFER_PROTECTION_MASK?mask:2047;saveSettings();event("auto-transfer-protection",String.valueOf(transferProtect));}
     public static void setAutoTransferReady(boolean ready,String status){autoTransferReady=ready&&quickSummaryReady();transferStatus=status==null?"":status;}
     public static void transferResult(String status){transferStatus=status==null?"":status;}
     /** Main transfer permission; manual Keep All is applied only by the encounter consumer. */
@@ -653,9 +668,9 @@ public final class Control {
         event("evolve-transfer",enabled?"ON; new catches only; requires auto transfer master":"OFF");
     }
     public static void setEvolveTransferMode(int mode){
-        if(mode!=0&&mode!=1||mode==evolveTransferMode)return;
+        if(mode<0||mode>2||mode==evolveTransferMode)return;
         evolveTransferMode=mode;saveSettings();
-        event("evolve-transfer-mode",mode==1?"Selected species only":"Current transfer rules");
+        event("evolve-transfer-mode",mode==1?"Selected species only":mode==2?"New Pokédex entries only":"Current transfer rules");
     }
     public static void setEvolveTransferStages(int stages){
         if(stages!=1&&stages!=2||stages==evolveTransferStages)return;
@@ -1539,6 +1554,14 @@ public final class Control {
         return s.toString();
     }
     private static volatile int uiScalePercent=100;
+    private static volatile int settingsScalePercent=100;
+    public static int settingsScalePercent(){return settingsScalePercent;}
+    private static boolean validSettingsScale(int value){return value>=70&&value<=120&&value%10==0;}
+    public static void setSettingsScalePercent(int value){
+        if(!validSettingsScale(value)||value==settingsScalePercent)return;
+        settingsScalePercent=value;
+        saveSettings();
+    }
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
     static final int JOYSTICK_RADIUS_AUTO=0, JOYSTICK_RADIUS_MIN=32, JOYSTICK_RADIUS_MAX=96, JOYSTICK_RADIUS_DEFAULT=56;
@@ -1581,7 +1604,7 @@ public final class Control {
     // The camera can still see the world behind a full-screen recap. Require fresh menu evidence
     // as well, independently of whether the player chose to display the joystick.
     static boolean incenseMapReady(){
-        return mapShownUnknown?vgpMapVisible():joystickMapState.visible(SystemClock.elapsedRealtime());
+        return batteryNoWorld||mapShownUnknown?automationMapReady():joystickMapState.visible(SystemClock.elapsedRealtime());
     }
     static boolean joystickOnMap(){
         return joystickVisible&&desiredEnabled&&(preview||(hostLive()&&joystickMapState.visible(SystemClock.elapsedRealtime())));
@@ -1654,6 +1677,9 @@ public final class Control {
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
+                int scale;
+                try{scale=Integer.parseInt(p.getProperty("settingsScalePercent","100"));}catch(NumberFormatException invalid){scale=100;}
+                settingsScalePercent=validSettingsScale(scale)?scale:100;
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
                 if(!validJoystickRadius(joystickRadius))joystickRadius=JOYSTICK_RADIUS_AUTO;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
@@ -1696,7 +1722,7 @@ public final class Control {
                 if(!validItemRules(itemRules)||!validItemRules(itemLimits)){itemTransferEnabled=false;itemRules="";itemLimits="";}
                 quickSpinEnabled=Boolean.parseBoolean(p.getProperty("quickSpin","false"));
                 autoTransferEnabled=Boolean.parseBoolean(p.getProperty("autoTransfer","false"));
-                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>16383)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
+                try { transferProtect=Integer.parseInt(p.getProperty("transferProtect","2047")); if(transferProtect<0||transferProtect>TRANSFER_PROTECTION_MASK)transferProtect=2047; } catch(NumberFormatException e){transferProtect=2047;}
                 // Keep shadow Pokemon (bit 256) arrived later: settings saved before it keep shadows too.
                 if(p.getProperty("transferProtectShadow")==null)transferProtect|=256;
                 // Keep Dynamax (512) and Keep Gigantamax (1024) arrived later still: older settings keep both.
@@ -1706,6 +1732,7 @@ public final class Control {
                 if(p.getProperty("transferProtectSplit")==null&&(transferProtect&4)!=0)transferProtect|=128;
                 try { transferKeepIv=Integer.parseInt(p.getProperty("transferKeepIv",String.valueOf(TRANSFER_KEEP_IV_DEFAULT))); if(!validTransferKeepIv(transferKeepIv))transferKeepIv=TRANSFER_KEEP_IV_DEFAULT; } catch(NumberFormatException e){transferKeepIv=TRANSFER_KEEP_IV_DEFAULT;}
                 try { transferKeepLevel=Integer.parseInt(p.getProperty("transferKeepLevel","0")); if(!validTransferKeepLevel(transferKeepLevel))transferKeepLevel=0; } catch(NumberFormatException e){transferKeepLevel=0;}
+                try { transferShinyMinIv=Integer.parseInt(p.getProperty("transferShinyMinIv","0")); if(!validTransferShinyMinIv(transferShinyMinIv))transferShinyMinIv=0; } catch(NumberFormatException e){transferShinyMinIv=0;}
                 transferKeepAll=Boolean.parseBoolean(p.getProperty("transferKeepAll","false"));
                 transferOverlayEnabled=Boolean.parseBoolean(p.getProperty("transferOverlay","false"));
                 if(!transferOverlayEnabled)transferKeepAll=false; // no button, no hidden Keep all
@@ -1720,7 +1747,7 @@ public final class Control {
                 String evolveEnabledText=p.getProperty("evolveTransferEnabled","false");
                 boolean evolveCorrupt=!(evolveEnabledText.equals("true")||evolveEnabledText.equals("false"));
                 try{evolveTransferMode=Integer.parseInt(p.getProperty("evolveTransferMode","0"));}catch(NumberFormatException invalid){evolveTransferMode=0;evolveCorrupt=true;}
-                if(evolveTransferMode!=0&&evolveTransferMode!=1){evolveTransferMode=0;evolveCorrupt=true;}
+                if(evolveTransferMode<0||evolveTransferMode>2){evolveTransferMode=0;evolveCorrupt=true;}
                 try{evolveTransferStages=Integer.parseInt(p.getProperty("evolveTransferStages","1"));}catch(NumberFormatException invalid){evolveTransferStages=1;evolveCorrupt=true;}
                 if(evolveTransferStages!=1&&evolveTransferStages!=2){evolveTransferStages=1;evolveCorrupt=true;}
                 try{evolveTransferMaxCandy=Integer.parseInt(p.getProperty("evolveTransferMaxCandy","0"));}catch(NumberFormatException invalid){evolveTransferMaxCandy=0;evolveCorrupt=true;}
@@ -1812,6 +1839,8 @@ public final class Control {
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectSplit"))merged.remove("transferProtectSplit");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectShadow"))merged.remove("transferProtectShadow");
             if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferProtectMax"))merged.remove("transferProtectMax");
+            // A backup from before the shiny minimum IV kept every shiny; a current minimum must not weaken it.
+            if(incoming.containsKey("transferProtect")&&!incoming.containsKey("transferShinyMinIv"))merged.remove("transferShinyMinIv");
             VgpTriggerPreferences.prepareImport(incoming,merged);
             FileOutputStream out=null;
             try{out=settingsFile.startWrite();merged.store(out,"PGRazor settings");settingsFile.finishWrite(out);out=null;}
@@ -1845,6 +1874,7 @@ public final class Control {
         ShinyScanner.write(p);
         p.setProperty("locationSpoofing",String.valueOf(desiredEnabled));
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("acrylicUi",String.valueOf(acrylicUi));p.setProperty("quickMenuIconsOnly",String.valueOf(quickMenuIconsOnly));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
+        p.setProperty("settingsScalePercent",String.valueOf(settingsScalePercent));
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));
@@ -1869,7 +1899,7 @@ public final class Control {
         p.setProperty("rocketOptions",String.valueOf(rocketOptions));
         p.setProperty("itemTransfer",String.valueOf(itemTransferEnabled));p.setProperty("itemRules",itemRules);p.setProperty("itemLimits",itemLimits);p.setProperty("itemCatalog",itemCatalog);
         p.setProperty("quickSpin",String.valueOf(quickSpinEnabled));
-        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));
+        p.setProperty("autoTransfer",String.valueOf(autoTransferEnabled)); p.setProperty("transferProtect",String.valueOf(transferProtect));p.setProperty("transferProtectSplit","1");p.setProperty("transferProtectShadow","1");p.setProperty("transferProtectMax","1");p.setProperty("transferKeepIv",String.valueOf(transferKeepIv));p.setProperty("transferKeepLevel",String.valueOf(transferKeepLevel));p.setProperty("transferShinyMinIv",String.valueOf(transferShinyMinIv));
         p.setProperty("transferKeepAll",String.valueOf(transferKeepAll)); p.setProperty("transferOverlay",String.valueOf(transferOverlayEnabled)); p.setProperty("transferKeepSpecies",transferKeepSpecies);
         p.setProperty("evolveTransferEnabled",String.valueOf(evolveTransferEnabled)); p.setProperty("evolveTransferMode",String.valueOf(evolveTransferMode)); p.setProperty("evolveTransferStages",String.valueOf(evolveTransferStages));p.setProperty("evolveTransferMaxCandy",String.valueOf(evolveTransferMaxCandy)); p.setProperty("evolveTransferSpecies",evolveTransferSpecies);
         p.setProperty("ivCatch",String.valueOf(ivCatchEnabled)); p.setProperty("ivOwned",String.valueOf(ivOwnedEnabled)); p.setProperty("ivCatchFormat",String.valueOf(ivCatchFormat)); p.setProperty("ivOwnedFormat",String.valueOf(ivOwnedFormat)); p.setProperty("storageIv",String.valueOf(storageIvMode)); p.setProperty("storageIvFormat",String.valueOf(storageIvFormat));
