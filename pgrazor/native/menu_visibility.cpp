@@ -18,6 +18,13 @@ bool attempted=false,ready=false;
 uint64_t last_emit=0;
 // CLOCK_BOOTTIME of the first sample in the current run of clear samples (0: not clear), and of the last sample.
 uint64_t clear_since=0,last_sample=0;
+constexpr uint64_t kMenuFreshMs=1000;
+void record_map_controls(bool clear,uint64_t t){
+ // Never join clear samples across a suspension or a stalled Unity thread.
+ if(!clear)clear_since=0;
+ else if(!clear_since||t<last_sample||t-last_sample>kMenuFreshMs)clear_since=t;
+ last_sample=t;
+}
 uint64_t boot_ms(){timespec t{};clock_gettime(CLOCK_BOOTTIME,&t);return uint64_t(t.tv_sec)*1000+t.tv_nsec/1000000;}
 const void *getter=nullptr;
 const void *top_getter=nullptr,*visible_getter=nullptr,*open_getter=nullptr;
@@ -105,6 +112,7 @@ Reason toast_over_map_controls(void *self){
 }
 void retain_controller(void *self){
  if(controller_handle&&gc_target(controller_handle)==self)return;
+ clear_since=0;
  if(controller_handle)gc_free(controller_handle);
  controller_handle=self?gc_new(self,0):nullptr;
 }
@@ -251,9 +259,10 @@ bool pgr_menu_research_toast_on_top(void *gui){
 }
 int64_t pgr_menu_map_clear_ms(){
  if(attempted&&!ready)return -1;
+ if(menu_open.load(std::memory_order_acquire))return 0;
  const uint64_t t=boot_ms();
- if(!clear_since||!last_sample||t-last_sample>1000)return 0;
- return int64_t(t-clear_since);
+ if(!clear_since||!last_sample||t-last_sample>kMenuFreshMs)return 0;
+ return int64_t(last_sample-clear_since);
 }
 void pgr_menu_visibility_tick(uint64_t now_ms){
  if(!attempted)install();
@@ -263,7 +272,7 @@ void pgr_menu_visibility_tick(uint64_t now_ms){
  // The map controls are sampled even while the menu is open, so a toast cannot hide a change.
  Reason reason=ready?map_controls_state():R_UNSUPPORTED;
  if(ready&&menu_open.load(std::memory_order_acquire))reason=R_MENU_OPEN;
- {const uint64_t t=boot_ms();last_sample=t;if(reason!=R_CLEAR)clear_since=0;else if(!clear_since)clear_since=t;}
+ record_map_controls(reason==R_CLEAR,boot_ms());
  char detail[64];snprintf(detail,sizeof(detail),"%llu|%d",static_cast<unsigned long long>(now_ms),reason==R_CLEAR?1:0);
  PgrRuntimeTransportString strings[]={{"joystick-menu",13},{detail,uint32_t(strlen(detail))}};
  if(tr->emit(19,nullptr,0,strings,2)==0)last_emit=now_ms;

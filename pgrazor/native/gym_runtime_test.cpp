@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <map>
 #include "gym_runtime.cpp"
+#include "automation_map_fixture.h"
 
 namespace {
 std::map<uintptr_t, void*> test_roots;
@@ -202,6 +203,13 @@ int main() {
  test_coordinates = true;
  test_map = false;
  assert(!permission().allowed);
+ // After a victory the camera stays black, but the map controls return.
+ map_fixture::masked=true;
+ map_fixture::clear_ms=0;assert(!permission().allowed);
+ map_fixture::clear_ms=500;assert(permission().allowed&&permission().game_ready);
+ test_active=false;assert(!permission().allowed);test_active=true;
+ test_coordinates=false;assert(!permission().allowed);test_coordinates=true;
+ map_fixture::masked=false;assert(!permission().allowed);
  test_map = true;
  assert(permission().allowed);
  // A selection miss is local to this roster. It never consumes a deployment attempt.

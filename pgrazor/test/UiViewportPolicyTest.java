@@ -4,6 +4,7 @@ public final class UiViewportPolicyTest {
     public static void main(String[] args){
         testLauncherAndJoystick();
         testSavedPositions();
+        testDialogHeight();
         int cases=0;
         for(int widthDp:new int[]{240,280,320,360,412,600,840})
         for(int heightDp:new int[]{240,320,480,640,960})
@@ -56,6 +57,20 @@ public final class UiViewportPolicyTest {
             }
         }
     }
+    private static void testDialogHeight(){
+        UiViewportPolicy.DialogHeight sizing=new UiViewportPolicy.DialogHeight();
+        if(sizing.resolve(-2,410,850)!=-2)throw new AssertionError("small dialogs should wrap");
+        if(sizing.resolve(-2,1300,1184)!=1184)throw new AssertionError("limit tall content");
+        if(sizing.resolve(1184,850,1184)!=1184)throw new AssertionError("temporary IME resize");
+        if(sizing.resolve(1184,850,850)!=850)throw new AssertionError("smaller viewport");
+        if(sizing.resolve(850,850,850)!=850)throw new AssertionError("stable height");
+        if(sizing.resolve(850,850,1184)!=-2)throw new AssertionError("release stale height after resize");
+        if(sizing.resolve(-2,910,1184)!=-2)throw new AssertionError("keep natural height");
+        if(sizing.resolve(-2,1410,1184)!=1184)throw new AssertionError("recap long content");
+        if(sizing.resolve(-1,1280,1184)!=-1)throw new AssertionError("full screen override");
+        if(sizing.resolve(650,650,600)!=650)throw new AssertionError("explicit height override");
+    }
+
     private static void testLauncherAndJoystick(){
         // Nonzero left/top insets, asymmetric bars, and both independent Pad controls.
         for(int[] size:new int[][]{{48,48},{136,164}}){

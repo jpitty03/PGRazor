@@ -42,7 +42,7 @@ public final class StampRallyDialog {
         TextView status = new TextView(ui); body.addView(status);
         Button travel = button(body, "");
         CheckBox visitOnly = new CheckBox(ui); visitOnly.setText("Visit only"); body.addView(visitOnly);
-        CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops"); body.addView(stampStops);
+        CheckBox stampStops = new CheckBox(ui); stampStops.setText("Stamp PokéStops and Gyms"); body.addView(stampStops);
         CheckBox catchRewards = new CheckBox(ui); catchRewards.setText("Catch reward Pokémon"); body.addView(catchRewards);
         CheckBox spinStops = new CheckBox(ui); spinStops.setText("Spin PokéStops (waits for cooldown)"); body.addView(spinStops);
         final boolean[] refreshing = {false};
