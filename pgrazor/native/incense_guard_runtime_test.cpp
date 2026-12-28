@@ -47,8 +47,11 @@ int main(){
  test_config="1|124|0|0|0|0|0|0";assert(!pgr_incense_guard_tick(123,nullptr));assert(!active&&!blocked);
  // A running, unblocked session survives unreadable settings for 3 s, then stops with the error.
  owner=123;active=true;blocked=false;token="126";last_status.clear();test_fresh=false;
+ assert(std::string(pgr_incense_map_token(123))=="126"&&!pgr_incense_map_token(124));
+ blocked=true;assert(!pgr_incense_map_token(123));blocked=false;
  const size_t events_before=test_events.size();
  test_now=5000;assert(!pgr_incense_guard_tick(123,nullptr));
+ assert(!pgr_incense_map_token(123));
  test_now=7999;assert(!pgr_incense_guard_tick(123,nullptr));
  assert(active&&!blocked&&test_events.size()==events_before);
  test_now=8000;assert(pgr_incense_guard_tick(123,nullptr));

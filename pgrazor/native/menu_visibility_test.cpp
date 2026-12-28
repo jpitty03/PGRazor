@@ -1,6 +1,8 @@
 #include <cassert>
 #include <cstdio>
 #include "menu_visibility.cpp"
+#include "automation_map.h"
+bool pgr_battery_world_hidden(){return true;}
 extern "C" const void *pgrazor_runtime_bootstrap_api(uint32_t){return nullptr;}
 extern "C" const void *pgrazor_runtime_metadata_api(uint32_t){return nullptr;}
 extern "C" const void *pgrazor_runtime_transport_api(uint32_t){return nullptr;}
@@ -47,8 +49,26 @@ int main(){
  fail=false;reject=false;original_initialize=closed;
  initialize_menu(&state,&closes);assert(!menu_open); // New map controller clears previous scene state.
  assert(map_controls_on_top()&&roots==1);
+ // With rendering suppressed, wait for a sequence of clear samples. A single
+ // cached sample cannot become usable just because the thread stopped ticking.
+ uint64_t t=boot_ms();
+ record_map_controls(map_controls_on_top(),t-600);
+ assert(!pgr_automation_map_ready(true,false));
+ record_map_controls(map_controls_on_top(),t);
+ assert(pgr_automation_map_ready(true,false));
+ assert(!pgr_automation_map_ready(false,false));
+ menu_open=true;assert(!pgr_automation_map_ready(true,true));menu_open=false;
+ visible=false;record_map_controls(map_controls_on_top(),t);
+ assert(!pgr_automation_map_ready(true,true)); // battle or encounter hides map controls
+ visible=true;
+ record_map_controls(true,t-2500);record_map_controls(true,t-2000);
+ assert(!pgr_automation_map_ready(true,false));
+ record_map_controls(true,t);
+ assert(!pgr_automation_map_ready(true,false));
  retain_controller(&state);assert(roots==1); // Repeated observations do not accumulate roots.
  top=false;assert(!map_controls_on_top()); // Safety/news popup over a still-rendered map.
+ record_map_controls(map_controls_on_top(),boot_ms());
+ assert(!pgr_automation_map_ready(true,true));
  top=true;assert(map_controls_on_top());
  visible=false;assert(!map_controls_on_top());visible=true;
  opened_state=false;assert(!map_controls_on_top());opened_state=true;

@@ -138,7 +138,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
-        put(DESCRIPTIONS, "Joystick radius", "Follows UI scale by default, or set a custom 32 to 96 dp radius independent of UI scale.");
+        put(DESCRIPTIONS, "Joystick radius", "Follows overlay scale by default, or set a custom 32 to 96 dp radius.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
         put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
@@ -157,8 +157,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "AR+ throw bonus", "Apply the AR+ throw bonus to automatic throws.");
         put(DESCRIPTIONS, "Show catch chance", "Show the catch chance during an encounter.");
         put(DESCRIPTIONS, "Catch preview", "Show caught, broke free or fled as soon as the result is known.");
-        put(DESCRIPTIONS, "Auto ball", "Pick the cheapest ball that reaches your target catch chance.");
-        put(DESCRIPTIONS, "Auto ball target", "Catch chance target used by Auto ball.");
+        put(DESCRIPTIONS, "Autoball", "Pick the cheapest ball with a high enough catch chance.");
+        put(DESCRIPTIONS, "Autoball threshold", "Minimum catch chance for Autoball.");
         put(DESCRIPTIONS, "Auto throw", "Throw automatically using your ball, berry and throw settings.");
         put(DESCRIPTIONS, "Catch on map (tap Pokémon)", "Catch a tapped wild, lure or incense Pokémon without opening it. Hold one to open it instead.");
         put(DESCRIPTIONS, "Area catch", "Tapping a Pokémon also catches every Pokémon around it.");
@@ -173,7 +173,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Keep Master League PvP IVs", "Keep catches that rank well in Master League.");
         put(DESCRIPTIONS, "Evolve before transferring", "Evolve new catches before applying transfer rules.");
         put(DESCRIPTIONS, "Evolve stages", "Try one or all available evolution stages.");
-        put(DESCRIPTIONS, "Evolve applies to", "Apply evolution to selected species only or to every transfer.");
+        put(DESCRIPTIONS, "Evolve applies to", "Apply evolution to every transfer, selected species only or new Pokédex entries only.");
         put(DESCRIPTIONS, "Evolve species", "Choose the species to evolve before transferring.");
         put(DESCRIPTIONS, "Encounter IV display", "Show level, IVs and PvP rank on the catch screen.");
         put(DESCRIPTIONS, "Pokémon stats IV display", "Show IV details on the Pokémon stats screen.");
@@ -182,15 +182,13 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Export owned Pokemon", "Export owned Pokémon to JSON and PvPoke CSV.");
         put(DESCRIPTIONS, "Autopilot button", "Show the Autopilot button and status on the map.");
         put(DESCRIPTIONS, "Autopilot status", "Show the status pill under the Autopilot button. When off, it still shows while Autopilot is paused.");
-        put(DESCRIPTIONS, "Ball by catch chance", "Pick the Autopilot ball by catch chance.");
-        put(DESCRIPTIONS, "Catch chance target", "Target for Ball by catch chance.");
-        put(DESCRIPTIONS, "Standard ball", "Ball Autopilot throws when Ball by catch chance is off.");
+        put(DESCRIPTIONS, "Standard ball", "Ball Autopilot throws when Autoball is off.");
         put(DESCRIPTIONS, "Standard berry", "Up to 3 berries in order; Autopilot uses the first one in stock.");
-        put(DESCRIPTIONS, "High CP threshold", "Use the premium ball and berry above this CP.");
-        put(DESCRIPTIONS, "High level threshold", "Use the premium ball and berry above this level.");
+        put(DESCRIPTIONS, "Ultra Ball by CP", "Use an Ultra Ball at or above this CP.");
+        put(DESCRIPTIONS, "Ultra Ball by level", "Use an Ultra Ball at or above this level.");
         put(DESCRIPTIONS, "Curveball", "Curve Autopilot throws.");
         put(DESCRIPTIONS, "Catch speed", "How long Autopilot waits before each throw and scan, or Ludicrous: as fast as the server answers.");
-        put(DESCRIPTIONS, "Auto-spin Gym discs", "Spin nearby Gym discs while Autopilot is running.");
+        put(DESCRIPTIONS, "Auto-spin Gyms", "Spin nearby Gym discs during Autopilot.");
         put(DESCRIPTIONS, "Candy species (Pinap)", "Species that receive Pinap berries.");
         put(DESCRIPTIONS, "Catch only shinies", "Open every Pokémon but throw only at shinies.");
         put(DESCRIPTIONS, "Catch only backgrounds", "Throw only at Pokémon with a location or special background.");
@@ -246,7 +244,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Halloween 2026", "Event preferences for Halloween 2026.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Event preferences for GO Wild Area 2026.");
         put(DESCRIPTIONS, "Dark theme", "Switch the whole interface between the dark and light palette.");
-        put(DESCRIPTIONS, "UI scale", "Resize the joystick and map overlays.");
+        put(DESCRIPTIONS, "Overlay scale", "Resize the joystick, quick menu and map overlays.");
+        put(DESCRIPTIONS, "Settings scale", "Resize text and controls in settings, dialogs and pickers.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Use a Lucky Egg to double the friendship XP when you reach Ultra or Best Friends.");
         put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes, hatch animations, Stamp Rally introductions, the daily Stay Aware screen, and speed and weather warnings.");
         put(DESCRIPTIONS, "Bulk transfer any Pokémon", "Multi-select and transfer shiny, lucky, legendary and mythical Pokémon.");
@@ -261,7 +260,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Diagnostics", "Camera and catch or spin capture diagnostics.");
 
         put(DESCRIPTIONS, "Keep legendary / mythical / Ultra Beasts", "Never auto-transfer legendary, mythical or Ultra Beast Pokémon.");
-        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon.");
+        put(DESCRIPTIONS, "Keep shiny Pokemon", "Never auto-transfer shiny Pokémon at or above the shiny minimum IV.");
+        put(DESCRIPTIONS, "Shiny minimum IV", "Keep shiny Pokemon protects only shinies at or above this IV as storage shows it, 0 to 100. 0 keeps every shiny.");
         put(DESCRIPTIONS, "Keep event Pokemon", "Never auto-transfer Pokémon caught during an event.");
         put(DESCRIPTIONS, "Keep background Pokemon", "Never auto-transfer Pokémon with a special background.");
         put(DESCRIPTIONS, "Keep XXS", "Never auto-transfer XXS Pokémon.");
@@ -284,10 +284,14 @@ final class SettingsSearch {
         put(SYNONYMS, "EZ Button Dailies", "daily tasks easy free box buddy hearts streak incense adventure");
         put(SYNONYMS, "Trade", "trading swap exchange accounts tag lucky automation");
         put(SYNONYMS, "PokéStop Tour", "stamp rally gpx spin stops");
-        put(SYNONYMS, "Auto ball", "ball pokeball great ultra catch rate");
+        put(SYNONYMS, "Autoball", "ball by catch chance pokeball great ultra catch rate");
+        put(SYNONYMS, "Autoball threshold", "target");
+        put(SYNONYMS, "Ultra Ball by CP", "high CP threshold");
+        put(SYNONYMS, "Ultra Ball by level", "high level threshold");
         put(SYNONYMS, "Auto throw", "throw catch automatic");
         put(SYNONYMS, "Transfer new catches", "transfer iv appraise candy auto");
         put(SYNONYMS, "Keep IV at or above", "iv cutoff threshold percent transfer keep minimum slider");
+        put(SYNONYMS, "Shiny minimum IV", "shiny iv cutoff threshold percent transfer keep");
         put(SYNONYMS, "Custom keep list", "keep species list transfer");
         put(SYNONYMS, "Keep Great League PvP IVs", "pvp rank great league");
         put(SYNONYMS, "Keep Ultra League PvP IVs", "pvp rank ultra league");
@@ -314,7 +318,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Bulk transfer any Pokémon", "mass transfer multi select multiselect batch release shiny lucky legendary mythical ultra beast mega special");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
-        put(SYNONYMS, "UI scale", "size resize scale overlays");
+        put(SYNONYMS, "Overlay scale", "ui scale size resize joystick quick menu overlays");
+        put(SYNONYMS, "Settings scale", "ui scale size resize text font zoom menus dialogs");
         put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");
@@ -325,6 +330,6 @@ final class SettingsSearch {
         put(SYNONYMS, "Run log / export", "log txt diagnostics export");
         put(SYNONYMS, "Export owned Pokemon", "dump storage pvpoke csv json backup");
         put(SYNONYMS, "Shiny Scanner (Experimental)", "shiny scan scanner notification");
-        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species background");
+        put(SYNONYMS, "Shiny Sniper", "shiny sniper shundo teleport walk to each pokémon walking non-shiny zorua species exclude background");
     }
 }

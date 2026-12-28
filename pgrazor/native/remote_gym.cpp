@@ -1,4 +1,5 @@
 #include "remote_gym.h"
+#include "automation_map.h"
 #include "scene_cache.h"
 #include "remote_gym_policy.h"
 #include "gym_automation.h"
@@ -100,7 +101,8 @@ Permission permission(){
  tr->get_bool(3,&active);tr->get_bool(16,&ready);
  bool coords=tr->get_double(0,&p.lat,&has)==0&&has;has=0;coords=tr->get_double(1,&p.lon,&has)==0&&has&&coords;
  if(tr->sample(&after)||!after.snapshot_fresh||after.fault||before.snapshot_seq!=after.snapshot_seq)return p;
- p.valid=true;p.allowed=active&&ready&&map&&coords&&std::isfinite(p.lat)&&std::isfinite(p.lon)&&std::abs(p.lat)<=90&&std::abs(p.lon)<=180;return p;
+ const bool screen=p.automatic?pgr_automation_map_ready(active&&ready,map!=0):active&&ready;
+ p.valid=true;p.allowed=screen&&coords&&std::isfinite(p.lat)&&std::isfinite(p.lon)&&std::abs(p.lat)<=90&&std::abs(p.lon)<=180;return p;
 }
 struct Target {std::string gym;uint64_t anchor=0,id=0;};
 struct Session {

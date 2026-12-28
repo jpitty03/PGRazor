@@ -2,6 +2,7 @@
 #include "scene_cache.h"
 #include "gym_repeat.h"
 #include "gym_repeat_policy.h"
+#include "automation_map.h"
 
 #include "hook_engine.h"
 #include "heal.h"
@@ -334,7 +335,9 @@ Gate read_gate() {
 bool map_visible() {
     const auto *tr = transport();
     if (!tr || !tr->get_bool) return false;
-    int vis = 0; return tr->get_bool(38, &vis) == 0 && vis == 1;
+    int active = 0, vis = 0;
+    return tr->get_bool(3, &active) == 0 && tr->get_bool(38, &vis) == 0 &&
+           pgr_automation_map_ready(active == 1, vis == 1);
 }
 
 // --- Live map-gym resolution for the on-map re-entry branch ------------------------

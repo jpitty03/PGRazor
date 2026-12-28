@@ -24,9 +24,10 @@ int main() {
   CHECK(run(t, {1, 2, 3, 9}).empty());
   // A transferred one disappearing and a zero id are ignored.
   CHECK(run(t, {1, 0, 3}).empty());
-  // Reset (auto-transfer off / account switch): the next read is a baseline again.
+  // Protection enabled, then disabled after 50 hatched: never catch up on 50.
   t.reset();
   CHECK(run(t, {1, 2, 3, 50}).empty());
+  CHECK(run(t, {1, 2, 3, 50, 51}) == std::vector<uint64_t>{51});
   // More than the batch limit: the rest come on the next read, none are lost.
   std::vector<uint64_t> many = {1, 2, 3, 50};
   for (uint64_t i = 0; i < Tracker::kBatchLimit + 5; ++i) many.push_back(1000 + i);

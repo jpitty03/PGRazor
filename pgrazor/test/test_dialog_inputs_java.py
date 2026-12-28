@@ -116,7 +116,7 @@ class DialogInputTests(unittest.TestCase):
                         android.widget.EditText old=new android.widget.EditText();
                         old.setText("legend");old.requestFocus();old.setSelection(1,4);
                         SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.CATCH_ONLY,
-                            edits,new SearchDraft(old),3,17,-9,52);
+                            "61,62",edits,new SearchDraft(old),3,17,-9,52);
                         edits.clear();old.setText("");
                         java.util.Set<Integer> restored=new java.util.TreeSet<>(saved);
                         draft.restoreSelection(restored);
@@ -125,9 +125,29 @@ class DialogInputTests(unittest.TestCase):
                         check(draft.first==17 && draft.offset==-9 && draft.categoryScroll==52);
                         android.widget.EditText field=new android.widget.EditText();draft.search.restore(field);
                         check(field.getText().equals("legend") && field.getSelectionStart()==1 && field.getSelectionEnd()==4 && field.hasFocus());
-                        new SpeciesPickerDraft(SpeciesPickerDraft.Setting.KEEP,edits,new SearchDraft(field),0,0,0,-1)
+                        new SpeciesPickerDraft(SpeciesPickerDraft.Setting.KEEP,"",edits,new SearchDraft(field),0,0,0,-1)
                             .restoreSelection(restored);
                         check(restored.isEmpty() && saved.size()==22);
+                    }
+                    static java.util.Set<Integer> ids(String list){
+                        java.util.Set<Integer> ids=new java.util.TreeSet<>();
+                        for(String id:list.split(","))ids.add(Integer.parseInt(id));
+                        return ids;
+                    }
+                    static void sniperCatchDuringAppSwitch(){
+                        ShundoSpeciesFilter filter=new ShundoSpeciesFilter(500);
+                        filter.excluded.addAll(ids("129,447,448"));
+                        String opened=SpeciesPickerDraft.opened(null,ShundoSpeciesFilter.list(filter.excluded));
+                        // The user unticks 129 and ticks 150, then switches apps.
+                        SpeciesPickerDraft draft=new SpeciesPickerDraft(SpeciesPickerDraft.Setting.SNIPER_EXCLUDE,
+                            opened,ids("150,447,448"),new SearchDraft(new android.widget.EditText()),0,0,0,-1);
+                        check(filter.excludeFamily(25));
+                        java.util.Set<Integer> selected=ids(ShundoSpeciesFilter.list(filter.excluded));
+                        opened=SpeciesPickerDraft.opened(draft,ShundoSpeciesFilter.list(filter.excluded));
+                        draft.restoreSelection(selected);
+                        check(filter.editExcluded(ids(opened),selected));
+                        if(!filter.excluded.equals(ids("25,26,150,172,447,448")))
+                            throw new AssertionError("a restored picker saves only the user's edits: "+filter.excluded);
                     }
                     static void navigation(){
                         Activity owner=new Activity();
@@ -201,6 +221,7 @@ class DialogInputTests(unittest.TestCase):
                         retainedWindows();
                         navigation();
                         speciesDraft();
+                        sniperCatchDuringAppSwitch();
                         for(String text:new String[]{"42.647372, 23.337947","42.647372,23.337947"," 42.647372 , 23.337947 ","42.647372 23.337947","  42.647372   23.337947 "}){
                             double[] p=CoordinateInput.parse(text);check(p[0]==42.647372&&p[1]==23.337947);
                         }
@@ -253,6 +274,7 @@ class DialogInputTests(unittest.TestCase):
                 paths.append(p)
             paths += [ROOT / 'src/dev/pgrazor/SpeciesPickerDraft.java', ROOT / 'src/dev/pgrazor/SearchDraft.java']
             paths += [ROOT / 'src/dev/pgrazor/DialogNavigation.java']
+            paths += [ROOT / 'src/dev/pgrazor/ShundoSpeciesFilter.java', ROOT / 'src/dev/pgrazor/PokemonCategories.java']
             paths += [ROOT / 'src/dev/pgrazor/CoordinateInput.java', ROOT / 'src/dev/pgrazor/CoordinateClipboard.java', ROOT / 'src/dev/pgrazor/DialogLifecycle.java']
             result = subprocess.run([str(javac), '-d', str(work), *map(str, paths)], capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
