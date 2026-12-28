@@ -3,6 +3,25 @@ package dev.pgrazor;
 /** Pure layout policy, also exercised on the host JVM without Android stubs. */
 final class UiViewportPolicy {
     private UiViewportPolicy() {}
+
+    /** Only undo a height that we imposed. Explicit window sizes belong to the caller. */
+    static final class DialogHeight {
+        private static final int WRAP_CONTENT = -2;
+        private int applied;
+
+        int resolve(int requested, int measured, int available) {
+            if (available <= 0) return requested;
+            if (applied > 0 && requested == applied) {
+                if (available <= applied) return applied = available;
+                // Remeasure the content at its natural height before applying a larger limit.
+                applied = 0;
+                return WRAP_CONTENT;
+            }
+            applied = 0;
+            if (requested == WRAP_CONTENT && measured > available) return applied = available;
+            return requested;
+        }
+    }
     static float fraction(float value){
         return Float.isFinite(value)?Math.max(0f,Math.min(1f,value)):0f;
     }

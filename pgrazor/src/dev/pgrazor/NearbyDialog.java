@@ -27,7 +27,7 @@ import java.util.List;
 
 /**
  * Nearby: one list combining what the game itself has loaded (wild Pokémon, gyms, stops, raids, Team GO
- * Rocket) with the available feeds (iFlowGo, LivePokeMap). The kinds shown, a minimum IV and the
+ * Rocket) with every enabled feed (iFlowGo, LivePokeMap, PogoMap.fr). Feeds, the kinds shown, a minimum IV and the
  * on-screen overlay are chosen here. Opening, refreshing or tapping a row never starts an encounter, a catch
  * or movement; Walk and Teleport are explicit buttons in a row's details, as in the other feeds.
  */
@@ -100,7 +100,7 @@ final class NearbyDialog {
             close.setOnClickListener(v -> dialog.dismiss());
             addButton(header, close, dp(66));
             root.addView(header);
-            TextView disclosure = label("Feeds use your map location. Reports are unverified.", 12);
+            TextView disclosure = label("Enabled feeds receive your map location. Reports are unverified.", 12);
             disclosure.setPadding(0, dp(4), 0, dp(8));
             root.addView(disclosure);
 
@@ -209,7 +209,7 @@ final class NearbyDialog {
             panel.addView(SettingsUi.sectionLabel(ui, "External feeds"));
             panel.addView(feedStatus);
             panel.addView(new View(ui), 1, dp(12));
-            panel.addView(label("iFlowGo and LivePokeMap receive your map location when used. Other players’ reports can differ from what you see.", 13));
+            panel.addView(label("iFlowGo, LivePokeMap and PogoMap.fr receive your map location when used. Other players’ reports can differ from what you see.", 13));
             showPanel("Nearby sources", panel, () -> { gameStatus = feedStatus = null; });
         }
 

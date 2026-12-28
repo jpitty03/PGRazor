@@ -9,7 +9,7 @@ import java.util.Locale;
 final class AccountsDialog {
     static void show(Activity activity) {
         android.content.Context ui=Theme.wrap(activity);
-        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=Theme.dp(activity,16);body.setPadding(pad,pad,pad,pad);
+        LinearLayout body=new LinearLayout(ui);body.setOrientation(1);int pad=Theme.dp(ui,16);body.setPadding(pad,pad,pad,pad);
         TextView status=new TextView(ui);status.setText(AccountProfiles.status());status.setTextSize(16);body.addView(status);
         TextView explanation=new TextView(ui);
         explanation.setText("Each account keeps its own settings, location and sign-in. Switching restarts the game.");
@@ -25,7 +25,9 @@ final class AccountsDialog {
         TextView syncLocationNote=new TextView(ui);syncLocationNote.setText("All accounts use the main account's location.");
         syncLocationNote.setPadding(0,0,0,pad/2);body.addView(syncLocationNote);
         TextView orderNote=new TextView(ui);orderNote.setText("Drag the handle to change the order.");body.addView(orderNote);
-        ScrollView scroll=new ScrollView(ui);LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);scroll.addView(rows);body.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+        // Only profiles belong to the reorderable group. The whole form shares one scroll
+        // range so the header and account actions cannot squeeze that group down to zero.
+        LinearLayout rows=new LinearLayout(ui);rows.setOrientation(1);body.addView(rows);
         AccountProfileStore store=AccountProfiles.store();
         java.util.ArrayList<Button> switches=new java.util.ArrayList<>();
         java.util.LinkedHashMap<String,TextView> labels=new java.util.LinkedHashMap<>();
@@ -103,7 +105,7 @@ final class AccountsDialog {
                     }catch(Exception error){Toast.makeText(activity,"Could not add account",Toast.LENGTH_SHORT).show();}
                 }).create());
         });
-        AlertDialog dialog=Theme.builder(ui).setTitle("Accounts").setView(body).setPositiveButton("Close",null).create();
+        AlertDialog dialog=Theme.builder(ui).setTitle("Accounts").setView(Theme.scrollable(body)).setPositiveButton("Close",null).create();
         android.os.Handler handler=new android.os.Handler(android.os.Looper.getMainLooper());
         // This dialog belongs to the activity, not the disposable Pad. Keep the same rows
         // and scroll position beneath an open editor, even across repeated app switches.

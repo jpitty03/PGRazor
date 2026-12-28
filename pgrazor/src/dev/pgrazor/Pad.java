@@ -24,7 +24,8 @@ public final class Pad {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Stick stick;
     // The full-screen settings body (switches, captions, sections) owns its own construction/refresh.
-    private final SettingsPanel settings;
+    private SettingsPanel settings;
+    private final SettingsPanel.Host settingsHost;
     private final Dialog settingsWindow;
     private final WorldMapDialog.Session worldMap=new WorldMapDialog.Session();
     final DialogNavigation navigation=new DialogNavigation();
@@ -147,7 +148,7 @@ public final class Pad {
         parent = (FrameLayout)host.getWindow().getDecorView();
         // Build the settings body first (not yet attached); it calls back through the narrow host
         // interface for the few overlay/joystick/engine actions Pad still owns.
-        settings = new SettingsPanel(host, new SettingsPanel.Host(){
+        settingsHost = new SettingsPanel.Host(){
             public void refresh(){ Pad.this.refresh(); }
             public void applyTheme(){ Pad.this.applyTheme(); }
             public void releaseJoystick(boolean preserveWalk){ stick.release(preserveWalk); }
@@ -165,11 +166,11 @@ public final class Pad {
                 else SettingsUi.systemBars(activity,darkIcons);
             }
             public void overlayPositions(){if(!closed)OverlayPositions.show(activity,handles);}
-        });
-
+        };
+        settings = new SettingsPanel(host, settingsHost);
         settingsWindow=new Dialog(host,android.R.style.Theme_Translucent_NoTitleBar_Fullscreen);
         settingsWindow.setCancelable(false);settingsWindow.setCanceledOnTouchOutside(false);
-        settingsWindow.setContentView(settings.view(),new ViewGroup.LayoutParams(-1,-1));
+        attachSettings();
         settingsWindow.setOnShowListener(d->{
             Window window=settingsWindow.getWindow();
             if(window!=null){
@@ -215,11 +216,6 @@ public final class Pad {
 
         // Small local-time overlay: the wall-clock time at the spoofed coordinates, formatted offline by the view.
         localTime=new LocalTimeOverlay(host);FrameLayout.LayoutParams localTimeLayout=new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT,dp(32),Gravity.TOP|Gravity.RIGHT);localTimeLayout.rightMargin=dp(12);localTimeLayout.topMargin=dp(94);overlays.addView(localTime,localTimeLayout);localTime.setVisibility(View.GONE);localTimeDrag=OverlayDrag.attach(overlays,localTime,"local-time");
-
-        // Window attachment: the panel pads itself inside the system bars/IME as insets arrive.
-        View panelView=settings.view();
-        panelView.setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
-        panelView.requestApplyInsets();
 
         vgpToggle=new VgpToggle(host);FrameLayout.LayoutParams vgpButtonLayout=new FrameLayout.LayoutParams(dp(54),dp(54),Gravity.TOP|Gravity.LEFT);vgpButtonLayout.leftMargin=dp(12);vgpButtonLayout.topMargin=dp(156);overlays.addView(vgpToggle,vgpButtonLayout);vgpToggle.setOnClickListener(v->{Control.setVgpEnabled(!Control.vgpEnabled());refresh();});vgpToggle.setOnLongClickListener(v->{cycleVgpMode();return true;});
         vgpActivity=text("Autopilot",12,ink());vgpActivity.setPadding(dp(10),dp(6),dp(10),dp(6));vgpActivity.setMaxLines(2);vgpActivity.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -493,7 +489,28 @@ public final class Pad {
             if(show)scheduleJoystickClamp();
         }
     }
+    private void attachSettings() {
+        settingsWindow.setContentView(settings.view(),new ViewGroup.LayoutParams(-1,-1));
+        settings.view().setOnApplyWindowInsetsListener((view,insets) -> {settings.applyInsets(insets);return insets;});
+        settings.view().requestApplyInsets();
+    }
+
+    // Recreate only the settings views, keeping the game, overlay positions and open page intact.
+    private void refreshSettingsScale() {
+        if (settings.scalePercent == Control.settingsScalePercent()) return;
+        SettingsPanel.Page page = settings.savePage();
+        settings.view().setOnApplyWindowInsetsListener(null);
+        settings.close();
+        settings = new SettingsPanel(activity, settingsHost);
+        // Importing preferences can also change scale while the panel is closed.
+        if (page == null) settings.view().setVisibility(View.GONE);
+        attachSettings();
+        settings.applyTheme();
+        if (page != null) settings.show(page);
+    }
+
     private void refresh() {
+        if (!closed) refreshSettingsScale();
         if(!closed)GymItineraryDialog.checkReminder(activity);
         refreshJoystickVisibility();
         applyMapScale();

@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.view.View;
 import android.widget.Button;
-import android.widget.ScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -46,20 +45,15 @@ final class NearbyDetails {
         content.addView(heading);
         TextView text = new TextView(ui); text.setTextSize(14); text.setLineSpacing(Theme.dp(ui, 3), 1);
         content.addView(text);
-        ScrollView scroll = new ScrollView(ui);
-        scroll.addView(content);
         RocketStopView rocket = item.kind == NearbyItem.Kind.ROCKET ? new RocketStopView(ui) : null;
         if (rocket != null) {
             body.setPadding(0, 0, 0, 0);
             body.addView(rocket, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT, 1));
-        } else body.addView(scroll, new LinearLayout.LayoutParams(-1, -2, 1));
-        LinearLayout actions = new LinearLayout(ui);
-        actions.setOrientation(LinearLayout.HORIZONTAL); actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
-        Button map = button(ui, "Map"), walk = button(ui, rocket == null ? "Walk here" : "Walk"), teleport = button(ui, "Teleport");
-        actions.addView(map, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(walk, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
-        actions.addView(teleport, new LinearLayout.LayoutParams(0, Theme.dp(ui, 48), 1));
+        } else body.addView(Theme.scrollable(content), new LinearLayout.LayoutParams(-1, -2, 1));
+        Button map = button(ui, "Map"), walk = button(ui, "Walk"), teleport = button(ui, "Teleport");
+        LinearLayout actions = Theme.actionRow(ui, map, walk, teleport);
+        actions.setPadding(0, Theme.dp(ui, 14), 0, 0);
         body.addView(actions);
         AlertDialog detail = Theme.builder(ui).setTitle(rocket==null?null:"Team GO Rocket").setView(body).setNegativeButton("Close", null).create();
         if (children != null) children.add(detail);

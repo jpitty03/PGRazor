@@ -1,8 +1,20 @@
 package dev.pgrazor;
 
+import dev.pgrazor.ShundoPacing.Timer;
+
 public final class ShundoPacingTest {
     private static void check(boolean condition, String what) {
         if (!condition) throw new AssertionError(what);
+    }
+
+    private static void encounterIds() {
+        String max = "18446744073709551615";
+        check(max.equals(ShundoPacing.encounterId(max)), "unsigned ID without prefix");
+        check(max.equals(ShundoPacing.encounterId("pokemon:-1")), "signed feed ID");
+        check("123".equals(ShundoPacing.encounterId("shiny:123")), "shiny feed ID");
+        for (String invalid : new String[]{null, "", "0", "pokemon:0", "-0", "+1", "shiny:", "s123",
+                "spot:123", "pokemon:25:40:5", "18446744073709551616", "-9223372036854775809"})
+            check(ShundoPacing.encounterId(invalid) == null, "invalid encounter ID: " + invalid);
     }
 
     private static void coverage() {
@@ -29,6 +41,25 @@ public final class ShundoPacingTest {
         for (boolean selected : new boolean[]{true, false})
             check(ShundoPacing.pogoRadius(25, selected) == 25 && ShundoPacing.pogoCoverage(25, selected, true).equals("25 km from start"),
                     "limited searches are centered on the start");
+        check(ShundoPacing.pogoMapCoverage(100, 0).equals("France") && ShundoPacing.pogoMapCoverage(100, 25).equals("25 km from start")
+                && ShundoPacing.pogoMapCoverage(90, 5).equals("5 km from start") && ShundoPacing.pogoMapCoverage(0, 5).equals("5 km from start")
+                && ShundoPacing.pogoMapCoverage(90, 0).equals("up to 5 km around you") && ShundoPacing.pogoMapCoverage(0, 0).equals("up to 5 km around you"),
+                "PogoMap.fr coverage is the travel limit when there is one");
+        double[] all = ShundoPacing.pogoMapBox(100, 0, 48.85, 2.35, 45, 5), near = ShundoPacing.pogoMapBox(100, 25, 48.85, 2.35, 45, 5),
+                local = ShundoPacing.pogoMapBox(90, 0, 48.85, 2.35, 45, 5), any = ShundoPacing.pogoMapBox(0, 0, 48.85, 2.35, 45, 5);
+        check(all[0] == -85 && all[1] == 85 && all[2] == -180 && all[3] == 180, "PogoMap.fr 100% IV asks for all the site has");
+        check(near[0] < 48.85 && near[1] > 48.85 && Math.abs(near[1] - near[0] - 50 / 111.0) < 1e-9, "PogoMap.fr 100% IV respects the travel limit");
+        for (int floor : new int[]{90, 80, 0}) {
+            double[] limited = ShundoPacing.pogoMapBox(floor, 5, 48.85, 2.35, 45, 5);
+            check(Math.abs((limited[0] + limited[1]) / 2 - 48.85) < 1e-9 && Math.abs(limited[1] - limited[0] - 10 / 111.0) < 1e-9
+                    && limited[2] < 2.35 && limited[3] > 2.35, "PogoMap.fr searches the whole travel limit from the start at any floor");
+        }
+        check(Math.abs((local[0] + local[1]) / 2 - 45) < 1e-9 && Math.abs((local[2] + local[3]) / 2 - 5) < 1e-9
+                && Math.abs(local[1] - local[0] - 10 / 111.0) < 1e-9 && Math.abs(any[1] - any[0] - 10 / 111.0) < 1e-9
+                && local[3] - local[2] > local[1] - local[0], "PogoMap.fr with no travel limit searches 5 km around the player below 100% IV");
+        double[] unplaced = ShundoPacing.pogoMapBox(90, 5, Double.NaN, Double.NaN, 45, 5);
+        check(Math.abs((unplaced[0] + unplaced[1]) / 2 - 45) < 1e-9 && Math.abs(unplaced[1] - unplaced[0] - 10 / 111.0) < 1e-9,
+                "PogoMap.fr never asks for the whole map below 100% IV, even before the start is known");
     }
 
     private static void sharing() {
@@ -68,7 +99,26 @@ public final class ShundoPacingTest {
         check(!new SniperSharing().allowed(), "restart needs fresh verification");
     }
 
+    private static void timers() {
+        check(Timer.fromFeed(null, 100) == Timer.PROVIDER, "old feed without metadata");
+        check(Timer.fromFeed("unexpected", 100) == Timer.PROVIDER, "ignore unknown timer tags");
+        check(Timer.fromFeed("reported", 0) == Timer.UNKNOWN, "missing deadline");
+        check(Timer.fromFeed("spot", 100) == Timer.SPOT, "matched spot timer");
+        check(Timer.fromFeed("estimated", 100) == Timer.ESTIMATED, "estimated deadline");
+        check(Timer.fromFeed("reported", 100) == Timer.REPORTED, "reported deadline");
+        for (Timer other : Timer.values()) {
+            if (other == Timer.REPORTED) continue;
+            check(Timer.REPORTED.replaces(other, 100, 200), "extend short estimate");
+            check(Timer.REPORTED.replaces(other, 200, 100), "shorten long estimate");
+            check(!other.replaces(Timer.REPORTED, 200, 100), "preserve report");
+        }
+        check(Timer.REPORTED.replaces(Timer.REPORTED, 200, 100), "earliest report wins");
+        check(!Timer.REPORTED.replaces(Timer.REPORTED, 100, 200), "cannot extend a report");
+    }
+
     public static void main(String[] args) {
+        encounterIds();
+        timers();
         coverage();
         sharing();
         walking();
