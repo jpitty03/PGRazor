@@ -138,7 +138,7 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Coordinates & speed", "Set the latitude, longitude and walking speed.");
         put(DESCRIPTIONS, "World map", "Pick a destination, walk route or nearby point on the map.");
         put(DESCRIPTIONS, "Show joystick", "Show the on-screen movement joystick.");
-        put(DESCRIPTIONS, "Joystick radius", "Follows UI scale by default, or set a custom 32 to 96 dp radius independent of UI scale.");
+        put(DESCRIPTIONS, "Joystick radius", "Follows overlay scale by default, or set a custom 32 to 96 dp radius.");
         put(DESCRIPTIONS, "Idle walking", "Walk in a circle when the joystick is idle. Speed 0 pauses it.");
         put(DESCRIPTIONS, "Game map tap", "Choose what a single or double tap on the game map does.");
         put(DESCRIPTIONS, "Spawn booster (80 m)", "Load nearby Pokémon sooner. Can cause lag in busy areas.");
@@ -244,7 +244,8 @@ final class SettingsSearch {
         put(DESCRIPTIONS, "Halloween 2026", "Event preferences for Halloween 2026.");
         put(DESCRIPTIONS, "Go Wild November 2026", "Event preferences for GO Wild Area 2026.");
         put(DESCRIPTIONS, "Dark theme", "Switch the whole interface between the dark and light palette.");
-        put(DESCRIPTIONS, "UI scale", "Resize the joystick and map overlays.");
+        put(DESCRIPTIONS, "Overlay scale", "Resize the joystick, quick menu and map overlays.");
+        put(DESCRIPTIONS, "Settings scale", "Resize text and controls in settings, dialogs and pickers.");
         put(DESCRIPTIONS, "Lucky Egg on Ultra and Best Friends", "Use a Lucky Egg to double the friendship XP when you reach Ultra or Best Friends.");
         put(DESCRIPTIONS, "Skip cutscenes", "Skip repeatable cutscenes, hatch animations, Stamp Rally introductions, the daily Stay Aware screen, and speed and weather warnings.");
         put(DESCRIPTIONS, "Bulk transfer any Pokémon", "Multi-select and transfer shiny, lucky, legendary and mythical Pokémon.");
@@ -315,7 +316,8 @@ final class SettingsSearch {
         put(SYNONYMS, "Bulk transfer any Pokémon", "mass transfer multi select multiselect batch release shiny lucky legendary mythical ultra beast mega special");
         put(SYNONYMS, "Conceal username", "hide trainer player name streamer incognito mask");
         put(SYNONYMS, "Replacement name", "conceal username custom alphanumeric trainer name");
-        put(SYNONYMS, "UI scale", "size resize scale overlays");
+        put(SYNONYMS, "Overlay scale", "ui scale size resize joystick quick menu overlays");
+        put(SYNONYMS, "Settings scale", "ui scale size resize text font zoom menus dialogs");
         put(SYNONYMS, "Joystick radius", "joystick size diameter scale larger smaller");
         put(SYNONYMS, "Limit to 20 FPS", "fps frames battery performance");
         put(SYNONYMS, "Lower resolution", "resolution battery performance graphics");

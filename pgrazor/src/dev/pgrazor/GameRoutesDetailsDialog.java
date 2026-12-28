@@ -50,7 +50,7 @@ public final class GameRoutesDetailsDialog {
 
         AlertDialog dialog = Theme.builder(ctx)
             .setTitle("Route run")
-            .setView(layout)
+            .setView(Theme.scrollable(layout))
             .setNegativeButton("Close", null)
             .setNeutralButton("Stop", null)
             .create();

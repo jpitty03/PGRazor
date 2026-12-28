@@ -249,6 +249,16 @@ public class SettingsBackupRulesTest {
         areaSetting.getJSONObject("settings").put("areaCatch","-15");rejects(areaSetting);
         areaSetting.getJSONObject("settings").put("areaCatch","0");areaSetting.getJSONObject("settings").put("radiusSpin","80");rejects(areaSetting);areaSetting.getJSONObject("settings").put("radiusSpin","true");areaSetting.getJSONObject("settings").put("showRewards","1");rejects(areaSetting);
         for(int scale:new int[]{100,75,50,25}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",String.valueOf(scale));SettingsBackupRules.validate(scaled);}
+        for(int scale:new int[]{70,80,90,100,110,120}){
+            JSONObject scaled=valid();
+            scaled.getJSONObject("settings").put("uiScalePercent","25").put("settingsScalePercent",String.valueOf(scale));
+            SettingsBackupRules.validate(scaled);
+        }
+        for(String scale:new String[]{"25","69","75","101","125","80.5","bad"}){
+            JSONObject scaled=valid();
+            scaled.getJSONObject("settings").put("settingsScalePercent",scale);
+            rejects(scaled);
+        }
         for(String scale:new String[]{"0","24","101","50.5","bad"}){JSONObject scaled=valid();scaled.getJSONObject("settings").put("uiScalePercent",scale);rejects(scaled);}
         for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("cooldownExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}
         for(int extra:new int[]{0,1,2,3,5}){JSONObject padded=valid();padded.getJSONObject("settings").put("shundoExtraMin",String.valueOf(extra));SettingsBackupRules.validate(padded);}

@@ -1542,6 +1542,14 @@ public final class Control {
         return s.toString();
     }
     private static volatile int uiScalePercent=100;
+    private static volatile int settingsScalePercent=100;
+    public static int settingsScalePercent(){return settingsScalePercent;}
+    private static boolean validSettingsScale(int value){return value>=70&&value<=120&&value%10==0;}
+    public static void setSettingsScalePercent(int value){
+        if(!validSettingsScale(value)||value==settingsScalePercent)return;
+        settingsScalePercent=value;
+        saveSettings();
+    }
     public static int uiScalePercent(){return uiScalePercent;}
     public static void setUiScalePercent(int value){if(value!=25&&value!=50&&value!=75&&value!=100)return;uiScalePercent=value;saveSettings();}
     static final int JOYSTICK_RADIUS_AUTO=0, JOYSTICK_RADIUS_MIN=32, JOYSTICK_RADIUS_MAX=96, JOYSTICK_RADIUS_DEFAULT=56;
@@ -1657,6 +1665,9 @@ public final class Control {
                 quickMenuOrder=parseQuickMenuOrder(p.getProperty("quickMenuOrder",""));
                 try{uiScalePercent=Integer.parseInt(p.getProperty("uiScalePercent","100"));}catch(NumberFormatException invalid){uiScalePercent=100;}
                 if(uiScalePercent!=25&&uiScalePercent!=50&&uiScalePercent!=75&&uiScalePercent!=100)uiScalePercent=100;
+                int scale;
+                try{scale=Integer.parseInt(p.getProperty("settingsScalePercent","100"));}catch(NumberFormatException invalid){scale=100;}
+                settingsScalePercent=validSettingsScale(scale)?scale:100;
                 try{joystickRadius=Integer.parseInt(p.getProperty("joystickRadius",String.valueOf(JOYSTICK_RADIUS_AUTO)));}catch(NumberFormatException invalid){joystickRadius=JOYSTICK_RADIUS_AUTO;}
                 if(!validJoystickRadius(joystickRadius))joystickRadius=JOYSTICK_RADIUS_AUTO;
                 joystickVisible=Boolean.parseBoolean(p.getProperty("joystickVisible","true"));
@@ -1847,6 +1858,7 @@ public final class Control {
         ShinyScanner.write(p);
         p.setProperty("locationSpoofing",String.valueOf(desiredEnabled));
         p.setProperty("darkTheme",String.valueOf(darkTheme));p.setProperty("acrylicUi",String.valueOf(acrylicUi));p.setProperty("quickMenuIconsOnly",String.valueOf(quickMenuIconsOnly));p.setProperty("uiScalePercent",String.valueOf(uiScalePercent));
+        p.setProperty("settingsScalePercent",String.valueOf(settingsScalePercent));
         p.setProperty("joystickRadius",String.valueOf(joystickRadius));
         p.setProperty("joystickVisible",String.valueOf(joystickVisible));
         p.setProperty("quickMenuHidden",String.valueOf(quickMenuHidden));

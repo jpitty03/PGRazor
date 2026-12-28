@@ -76,7 +76,7 @@ final class PokemonSpeciesDialog {
         if (category == PokemonCategories.STAGE_2 || category == PokemonCategories.STAGE_3)
             return "Stages count from the first species, including babies. Stage 2: evolved once; Stage 3: evolved twice.";
         return raid ? "Groups can include unreleased forms, not today's raid lineup. Use Raid tiers to require Mega/Primal raids."
-            : "Choose a group, then select Pokemon individually or use Select shown. Groups can include unreleased forms.";
+            : "Groups can include unreleased forms.";
     }
 
     /** Each parent window registers its own editors. Restoring opens a draft without saving it. */
@@ -186,14 +186,17 @@ final class PokemonSpeciesDialog {
             LinearLayout body = new LinearLayout(ui); body.setOrientation(LinearLayout.VERTICAL);
             int pad = dp(14); body.setPadding(pad, dp(8), pad, 0);
 
+            // Keep search and the selection count visible. The other controls scroll with the
+            // results so opening the keyboard cannot squeeze the last species off screen.
+            LinearLayout filters = new LinearLayout(ui); filters.setOrientation(LinearLayout.VERTICAL);
             categoryButton = new android.widget.Button(ui); categoryButton.setAllCaps(false);
             categoryButton.setText("Category: " + label(category));
             categoryButton.setOnClickListener(v -> openCategoryPicker());
-            body.addView(categoryButton);
+            filters.addView(categoryButton);
             TextView help = new TextView(ui); help.setTextSize(12);
             categoryHelp = help;
             help.setText(help(category));
-            body.addView(help);
+            filters.addView(help);
 
             search = new EditText(ui); search.setHint("Search name or #dex"); search.setSingleLine(true);
             search.setInputType(InputType.TYPE_CLASS_TEXT);
@@ -207,31 +210,31 @@ final class PokemonSpeciesDialog {
             clearBtn.setText("Clear shown"); clearBtn.setOnClickListener(v -> clearShown());
             bulk.addView(selectBtn, new LinearLayout.LayoutParams(0, -2, 1f));
             bulk.addView(clearBtn, new LinearLayout.LayoutParams(0, -2, 1f));
-            body.addView(bulk);
+            filters.addView(bulk);
 
             list = new ListView(ui);
+            list.addHeaderView(filters, null, false);
             adapter = new Adapter();
             list.setAdapter(adapter);
             list.setOnItemClickListener((parent, view, position, rowId) -> {
-                int id = shown.get(position);
+                Object item = parent.getItemAtPosition(position);
+                if (!(item instanceof Integer)) return;
+                int id = (Integer) item;
                 if (!selected.remove(id)) {
                     if(selected.size()>=max){android.widget.Toast.makeText(activity,"Choose at most "+max+" "+noun+".",android.widget.Toast.LENGTH_SHORT).show();return;}
                     selected.add(id);
                 }
                 onSelectionChanged();
             });
-            // Leave room for the category button, help and bulk row so the list and keyboard still fit.
-            int reserve = dp(400);
-            int cap = dp(340);
-            int listHeight = Math.max(dp(120), Math.min(cap,
-                activity.getResources().getDisplayMetrics().heightPixels - reserve));
-            body.addView(list, new LinearLayout.LayoutParams(-1, listHeight));
+            // A fixed height can be clipped by the parent while ListView still thinks every
+            // match fits. Measure the actual space between the search field and the actions.
+            body.addView(list, new LinearLayout.LayoutParams(-1, 0, 1f));
             updateCount();
 
             search.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
                 public void onTextChanged(CharSequence s, int a, int b, int c) {}
-                public void afterTextChanged(Editable e) { refreshShown(); }
+                public void afterTextChanged(Editable e) { refreshShown(); list.setSelection(0); }
             });
 
             dialog = Theme.builder(ui)
@@ -248,8 +251,8 @@ final class PokemonSpeciesDialog {
             });
             if (track != null) track.accept(dialog);
             dialog.setOnShowListener(d -> {
-                Theme.style(body); Theme.chrome(dialog);
-                Theme.card(dialog);
+                Theme.fullScreen(dialog);
+                Theme.style(body); Theme.style(filters); Theme.chrome(dialog);
                 // Clear only empties the selection; the user can still Save or Cancel afterwards.
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                     selected.clear(); onSelectionChanged();
@@ -402,7 +405,7 @@ final class PokemonSpeciesDialog {
                 CheckBox cb = convertView instanceof CheckBox ? (CheckBox) convertView : new CheckBox(ui);
                 if (convertView == null) {
                     cb.setTextColor(Theme.ink());
-                    cb.setButtonTintList(android.content.res.ColorStateList.valueOf(Theme.accent()));
+                    Theme.styleCompound(cb);
                     cb.setClickable(false); cb.setFocusable(false); // the row click owns the toggle
                     cb.setMinHeight(dp(48)); cb.setPadding(dp(8), dp(8), dp(8), dp(8));
                 }

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### New features
+
+- **Settings scale** under Display & Performance lets you resize menus and dialogs from 70% to 120% without changing the quick menu or map overlays.
+
+### Improvements & fixes
+
+- The **species picker** now uses the full screen so you can scroll through matches even when the keyboard is open.
+- Fixed clipped controls on smaller screens and at larger text sizes in Auto-transfer items, Accounts, Auto-walk, Route run, Go to coordinates and Nearby details.
+
 ## v0.3.31
 
 [Full release notes](docs/releases/v0.3.31.md)

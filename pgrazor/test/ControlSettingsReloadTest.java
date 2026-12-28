@@ -11,6 +11,7 @@ public final class ControlSettingsReloadTest {
             public java.io.File getFilesDir(){return new java.io.File(args[0]);}
         };
         Method load=Control.class.getDeclaredMethod("loadSettings",android.app.Application.class);
+        if(Control.settingsScalePercent()!=100)throw new AssertionError("Settings must default to 100%");
         if(Control.gymRepeatEnabled())throw new AssertionError("Gym repeat should default off");
         if(Control.raidPremiumCatch())throw new AssertionError("Raid premium catch should default off");
         if(Control.incenseBirdAuto())throw new AssertionError("Galarian bird auto-catch should default off");
@@ -106,7 +107,25 @@ public final class ControlSettingsReloadTest {
             || !"false".equals(afterTrigger.getProperty("vgpTriggerEncountersDayEnabled"))
             || afterTrigger.containsKey("vgpTriggerMetric"))
             throw new AssertionError("Old VGP+ trigger backup did not migrate on import: "+afterTrigger);
-        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / UI scale).
+        Control.setUiScalePercent(50);
+        Control.setSettingsScalePercent(80);
+        Control.setSettingsScalePercent(25);
+        Control.flushSettings(5000);
+        load.invoke(null,app);
+        if(Control.uiScalePercent()!=50||Control.settingsScalePercent()!=80||
+            !"80".equals(Control.exportSettings().getProperty("settingsScalePercent")))
+            throw new AssertionError("Overlay and settings scales must persist separately");
+        for(String value:new String[]{null,"25","75","121","bad"}){
+            java.util.Properties prefs=new java.util.Properties();
+            prefs.setProperty("uiScalePercent","75");
+            if(value!=null)prefs.setProperty("settingsScalePercent",value);
+            Control.setSettingsScalePercent(120);
+            Control.importSettings(app,prefs,9.3);
+            // Imports merge only keys in the backup. Old backups preserve the current choice.
+            if(Control.settingsScalePercent()!=(value==null?120:100)||Control.uiScalePercent()!=75)
+                throw new AssertionError("Old or invalid settings scale: "+value);
+        }
+        // Joystick radius: min/max/auto persist, and out-of-range or corrupt persisted values fall back to default (0 / overlay scale).
         for(int validRadius:new int[]{32,96,0}){
             java.util.Properties radiusProps=new java.util.Properties();
             radiusProps.setProperty("joystickRadius",String.valueOf(validRadius));

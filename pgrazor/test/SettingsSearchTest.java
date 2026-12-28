@@ -97,6 +97,11 @@ public final class SettingsSearchTest {
 
         catalogue.add("Skip cutscenes", "Interface", "Display & Performance", 4);
         eq("Skip cutscenes", single(catalogue.find("stamp rally")));
+        catalogue.add(SettingsSearch.cleanName("Overlay scale: 50%"), "Interface", "Display & Performance", 4);
+        catalogue.add(SettingsSearch.cleanName("Settings scale: 100%"), "Interface", "Display & Performance", 4);
+        eq("Overlay scale", single(catalogue.find("overlay scale")));
+        eq("Settings scale", single(catalogue.find("font size")));
+        eq("2", Integer.toString(catalogue.find("ui scale").size()));
 
         // Case and accents fold for every surface, including names.
         SettingsSearch accented = new SettingsSearch();
