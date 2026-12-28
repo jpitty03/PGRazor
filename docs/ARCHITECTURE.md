@@ -16,6 +16,7 @@ Normal production packaging includes no Frida runtime or PGRazor JavaScript asse
 - Native fields, methods, byte signatures, and enums are version-specific. Missing contracts disable features rather than authorizing unknown writes.
 - Preserve the 1,500 ms native startup grace and runtime exception propagation behavior. Earlier native failures require further device investigation; neither policy is proof of universal crash safety.
 - Auto-transfer uses the exact caught ID and existing inventory entry. Unknown classification, favorites, eggs, and protected categories are kept. Size protection uses `PokemonCharacterSize(IGameMasterData)` and validated `Xxs`/`Xxl` enum constants.
+- Pokédex reads (`pokedex.cpp`) call only `IPokedex.HasCaptured(Int32)` on the game's own `PokedexImpl`, matched by its full signature. They send no request. A missing contract, a closed map or a Pokédex that lacks the player's own catch is unknown, never "not registered".
 - VGP issues one request at a time under foreground/backend leases, including while other game screens are open. It excludes the active manual encounter. It does not forge catch/spin responses. Unknown outcomes pause work instead of blindly retrying.
 - Item cleanup uses configured inventory caps and pauses failed item requests. VGP waits for cleanup before selecting another target, with a bounded wait.
 - UI markers are normalized projections of the active world target, not game-owned render objects. Camera/layout differences need device checks.
