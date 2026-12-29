@@ -4,7 +4,7 @@ import android.content.SharedPreferences;
 import java.util.*;
 
 class AccountProfileStore {
-    static final int MAX_PROFILES = 64;
+    static final int MAX_PROFILES = 500;
     static class Profile { String id; Profile(String id){this.id=id;} }
     List<Profile> list(){return Arrays.asList(new Profile("first"),new Profile("second"));}
 }

@@ -19,12 +19,8 @@ final class NewFeatures {
 
     /** Settings and dialog labels, without their changing values. */
     static final String[] LABELS = {
-        "Accounts", "Import PTC accounts (CSV)", "Set up new accounts",
-        "Multi-account", "Auto-Raid", "Auto Gym", "Unassigned accounts",
-        "World map", "Pokémon storage list", "Auto-off timer", "Highest ball", "Hide the 3D world",
-        "Research", "Auto-claim Special research", "Auto-claim Timed research",
-        "Auto-claim weekly, pass and other tasks", "Complete tasks automatically",
-        "Evolve a new catch, then transfer", "Shiny Sniper", "LivePokeMap area", "Last 7 days"
+        "Accounts", "Import PTC accounts (CSV)", "Settings scale", "Maximum visible rows",
+        "Shiny Sniper", "Shiny minimum IV", "Applies to", "Export owned Pokemon"
     };
     /** What the chip adds to a label's text: a no-break space and the placeholder the chip draws over. */
     static final String MARK = " ￼";

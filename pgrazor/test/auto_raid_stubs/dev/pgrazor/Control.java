@@ -7,9 +7,7 @@ package dev.pgrazor;
  * and read back how many times the controller persisted, walked, teleported, or
  * reported an event (and the last event tag).
  *
- * <p>{@code battle} mirrors the in-battle option bitmask the controller preflight
- * reads; AutoRaid refuses to start unless bit 0 (Raid auto quick attack) is set,
- * so it defaults to 1 here and a test clears it to exercise that refusal.
+ * <p>{@code battle} represents the user's saved battle options.
  */
 public class Control {
     public static boolean birdAuto;

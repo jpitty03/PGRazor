@@ -446,8 +446,8 @@ public final class Control {
     private static volatile int battleOptions;
     private static volatile boolean battlesReady;
     private static volatile String battleStatus="Waiting for battle support";
-    /** What the game uses: the Dynamax auto attacks are on while Auto Max runs, else the user's choice. */
-    public static int battleOptions(){return battleOptions|(AutoMax.running()?AutoMax.BATTLE_OPTIONS:0)|(AutoGym.running()?AutoGym.BATTLE_OPTIONS:0);}
+    /** Combine the user's battle choices with those supplied by the active automation. */
+    public static int battleOptions(){return battleOptions|AutoRaid.battleOptions()|(AutoMax.running()?AutoMax.BATTLE_OPTIONS:0)|(AutoGym.running()?AutoGym.BATTLE_OPTIONS:0);}
     /** The user's own battle choices, for the settings screen. */
     public static int battleOptionsSetting(){return battleOptions;}
     public static String battleStatus(){return battleStatus;}

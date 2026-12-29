@@ -5,6 +5,22 @@
 ### New features
 
 - **Record a walk** in Auto-walk captures your path and numbered stops. Preview, reverse, save or export the walk as GPX.
+
+## v0.3.33
+
+[Full release notes](docs/releases/v0.3.33.md)
+
+### Improvements & fixes
+
+- **Bulk transfer any Pokémon** now checks the favorite star before allowing selection, including for shiny and Lucky Pokémon.
+- **Automation**, **Research** and other tall menus now use the game window to calculate their height. This addresses flashing on some screen sizes.
+
+## v0.3.32
+
+[Full release notes](docs/releases/v0.3.32.md)
+
+### New features
+
 - **PogoMap.fr** is available in Feeds, Nearby and Shiny Sniper. Sign in under Feeds to browse Pokémon in France. Location-only results are skipped when you require an encounter ID.
 - **Auto-transfer** lets you set a minimum IV for shiny Pokémon. Leave it at 0 to keep every shiny. Other keep rules still apply below the minimum.
 - **Evolve before transferring** can now target **new Pokédex entries only**. Alternate forms share an entry, and Field Research evolutions still follow their own setting.
@@ -14,6 +30,8 @@
 
 ### Improvements & fixes
 
+- **Quick menu** keeps Settings pinned at the bottom. Swipe or tap the arrows to see more shortcuts. **Auto (fit screen)** shows as many full rows as fit.
+- **Accounts** now supports 500 saved profiles, up from 64. PTC imports tell you when the list is full.
 - The **species picker** now uses the full screen so you can scroll through matches even when the keyboard is open.
 - Fixed clipped controls on smaller screens and at larger text sizes in Auto-transfer items, Accounts, Auto-walk, Route run, Go to coordinates and Nearby details.
 
