@@ -318,8 +318,12 @@ public class SettingsBackupRulesTest {
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","true").put("gymAutomationTag","g; \u00e9\ud83d\udee1");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("gymAutomationFeedRemote","1");rejects(v);
         for(String tag:new String[]{"","#Gym"," Gym","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("gymAutomationTag",tag);rejects(v);}
-        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyTag","buddy");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyCycle","true").put("ezBuddyBattle","true").put("ezLeaderFast","true").put("ezBuddyTag","buddy").put("buddyEmotionBattle","true");SettingsBackupRules.validate(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyBattle","false").put("ezLeaderFast","false").put("buddyEmotionBattle","false");SettingsBackupRules.validate(v);
         v=valid();v.getJSONObject("settings").put("ezBuddyCycle","1");rejects(v);
+        v=valid();v.getJSONObject("settings").put("ezBuddyBattle","1");rejects(v);
+        v=valid();v.getJSONObject("settings").put("ezLeaderFast","yes");rejects(v);
+        v=valid();v.getJSONObject("settings").put("buddyEmotionBattle","1");rejects(v);
         for(String ok:new String[]{"true","false"}){v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas",ok);SettingsBackupRules.validate(v);}
         v=valid();v.getJSONObject("settings").put("ezIncludeMaxMegas","1");rejects(v);
         for(String tag:new String[]{"","#buddy","a|b","a\nb"}){v=valid();v.getJSONObject("settings").put("ezBuddyTag",tag);rejects(v);}

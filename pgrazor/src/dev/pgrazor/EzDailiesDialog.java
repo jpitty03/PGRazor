@@ -26,12 +26,12 @@ public final class EzDailiesDialog {
     private static final String[] ABOUT = {
         "Claims the Shop's free box. Never buys anything that costs coins or money.",
         "Sends gifts to friends, then opens the ones you've received.",
-        "Treats, play and a snapshot, while today's hearts are open. Takes the Smeargle photobomb if offered. Cycling swaps in each tagged buddy, then your buddy comes back.",
+        "Treats, play and a snapshot, while today's hearts are open. Takes the Smeargle photobomb if offered. Optional background battle hearts require the buddy on the map. Cycling swaps in each tagged buddy, then your buddy comes back.",
         "Mega Evolves each rested Pokémon for zero energy. The last one stays active.",
         "Collects the daily Raid Pass from the nearest raid, without spinning the gym.",
         "Claims one completed field research task for today's stamp. Other tasks stay banked.",
         "Walks the nearest Route once. Takes a while.",
-        "Battles a Team Leader once for the daily training reward.",
+        "Battles a Team Leader once for the daily training reward. Fast mode claims it in the background without opening the battle screen.",
         "Uses today's Daily Adventure Incense and walks while it lasts. Skipped if it's used up.",
     };
 
@@ -49,7 +49,7 @@ public final class EzDailiesDialog {
         CheckBox[] boxes = new CheckBox[steps.length];
         TextView[] lines = new TextView[steps.length];
         int saved = EzDailies.steps();
-        CheckBox cycle = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
+        CheckBox cycle = new CheckBox(ui), buddyBattle = new CheckBox(ui), leaderFast = new CheckBox(ui), bird = new CheckBox(ui); Button tag = new Button(ui);
         Button pass = new Button(ui);
         CheckBox maxMegas = new CheckBox(ui);
         for (EzDailies.Step step : EzDailies.ORDER) {
@@ -61,12 +61,24 @@ public final class EzDailiesDialog {
                 // Buddy hearts for each tagged Pokémon in turn, swapped in without the swap screen.
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
                 indent.leftMargin = Theme.dp(ui, 32);
+                buddyBattle.setText("Battle hearts (background)"); buddyBattle.setChecked(EzDailies.buddyBattle());
+                buddyBattle.setOnCheckedChangeListener((b, on) -> EzDailies.setBuddyBattle(on));
+                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(buddyBattle, on && !EzDailies.running()));
+                body.addView(buddyBattle, indent);
                 cycle.setText("Cycle tagged buddies (max 20 swaps)"); cycle.setChecked(EzDailies.buddyCycle());
                 cycle.setOnCheckedChangeListener((b, on) -> EzDailies.setBuddyCycle(on));
-                body.addView(cycle, indent);
+                body.addView(cycle, new LinearLayout.LayoutParams(indent));
                 tag.setAllCaps(false); tag.setText("Buddy tag: #" + EzDailies.buddyTag());
                 tag.setOnClickListener(v -> editTag(activity, tag));
                 body.addView(tag, new LinearLayout.LayoutParams(indent));
+            }
+            if (step == EzDailies.Step.LEADER) {
+                LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                indent.leftMargin = Theme.dp(ui, 32);
+                leaderFast.setText("Fast background training"); leaderFast.setChecked(EzDailies.leaderFast());
+                leaderFast.setOnCheckedChangeListener((b, on) -> EzDailies.setLeaderFast(on));
+                box.setOnCheckedChangeListener((b, on) -> SettingsUi.enabled(leaderFast, on && !EzDailies.running()));
+                body.addView(leaderFast, indent);
             }
             if (step == EzDailies.Step.MEGA) {
                 LinearLayout.LayoutParams indent = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
@@ -115,7 +127,9 @@ public final class EzDailiesDialog {
                 String result = EzDailies.result(step);
                 lines[step.ordinal()].setText(result.isEmpty() ? ABOUT[step.ordinal()] : result);
             }
+            SettingsUi.enabled(buddyBattle, !busy && boxes[EzDailies.Step.BUDDY.ordinal()].isChecked());
             SettingsUi.enabled(cycle, !busy); SettingsUi.enabled(tag, !busy && EzDailies.buddyCycle());
+            SettingsUi.enabled(leaderFast, !busy && boxes[EzDailies.Step.LEADER.ordinal()].isChecked());
             SettingsUi.enabled(bird, !busy);
             SettingsUi.enabled(maxMegas, !busy && boxes[EzDailies.Step.MEGA.ordinal()].isChecked());
             SettingsUi.enabled(pass, !busy && boxes[EzDailies.Step.RAID.ordinal()].isChecked());

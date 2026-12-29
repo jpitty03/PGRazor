@@ -7,8 +7,13 @@ public final class EzDailies extends OtherAutomation {
     static int passMeters(){return selectedMeters;}
     static int readPassMeters(java.util.Properties p){return Integer.parseInt(p.getProperty("ezPassMeters","0"));}
     static boolean selectedMax,runMax;
+    static boolean selectedBattle,runBattle;
+    static boolean selectedLeaderFast,runLeaderFast;
     static boolean includeMaxMegas(){return selectedMax;}
-    static void start(int steps,boolean autoBird,int meters,boolean maxMegas){active=true;birds=autoBird;runMeters=meters;runMax=maxMegas;}
+    static boolean buddyBattle(){return selectedBattle;}
+    static boolean leaderFast(){return selectedLeaderFast;}
+    static void start(int steps,boolean autoBird,int meters,boolean maxMegas){start(steps,autoBird,meters,maxMegas,selectedBattle,selectedLeaderFast);}
+    static void start(int steps,boolean autoBird,int meters,boolean maxMegas,boolean battle,boolean leaderFast){active=true;birds=autoBird;runMeters=meters;runMax=maxMegas;runBattle=battle;runLeaderFast=leaderFast;}
     static void stop(){active=false;}
     static String status(){return active?"Walking":"Done";}
     public static boolean running() { return active; }

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### New features
+
+- **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
+- **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+
+### Improvements & fixes
+
+- **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
+- **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
+
 ## v0.3.33
 
 [Full release notes](docs/releases/v0.3.33.md)
