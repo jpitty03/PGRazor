@@ -20,6 +20,24 @@ final class WalkRecorder {
     private String reason="";
     private boolean recording;
     private long session;
+    static final class Preview {
+        final long session;
+        final GpxRoute route;
+        final boolean loop;
+        Preview(long session,GpxRoute route,boolean loop){
+            this.session=session;this.route=route;this.loop=loop;
+        }
+    }
+    private Preview savedPreview;
+    synchronized Preview savedPreview(){return savedPreview;}
+    synchronized Preview rememberPreview(Preview source,GpxRoute route,boolean loop){
+        if(source.session!=session||recording||!present())return null;
+        savedPreview=new Preview(session,route,loop);
+        return savedPreview;
+    }
+    synchronized void forgetPreview(Preview source){
+        if(savedPreview==source)savedPreview=null;
+    }
 
     synchronized boolean active(){return recording;}
     synchronized boolean present(){return !points.isEmpty();}
@@ -35,7 +53,7 @@ final class WalkRecorder {
         session++;recording=true;lat=x;lon=y;append(x,y);
     }
     synchronized void clear(){
-        points.clear();markers=0;recording=false;meters=0;anchorLength=0;reason="";session++;
+        savedPreview=null;points.clear();markers=0;recording=false;meters=0;anchorLength=0;reason="";session++;
     }
     synchronized void clearSaved(long expected){
         if(session==expected&&!recording)clear();

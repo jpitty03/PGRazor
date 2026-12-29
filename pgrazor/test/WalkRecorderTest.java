@@ -41,9 +41,19 @@ public final class WalkRecorderTest {
         check(back.size()==3&&back.pointName(0).equals("Stop 2")&&back.pointName(1).equals("Stop 1")
             &&back.pointName(2).equals("Last & first"),"map preview edits and repeated positions preserve marks");
         check(marked.size()==2&&marked.pointName(1).equals("Stop 1"),"map edits leave recording intact");
+        WalkRecorder.Preview original=new WalkRecorder.Preview(session,marked,false);
+        WalkRecorder.Preview preview=r.rememberPreview(original,edited,true);
+        check(r.savedPreview()==preview&&preview.loop&&preview.route.pointName(2).equals("Last & first"),"picker retains edit and loop");
+        check(r.route(true,true).size()==2&&original.route.size()==2,"preview leaves the recording alone");
+        r.forgetPreview(original);
+        check(r.savedPreview()==preview,"unrelated draft cannot discard edits");
+        r.forgetPreview(preview);
+        check(r.savedPreview()==null,"start or clear releases preview");
+        r.rememberPreview(original,edited,false);
         r.clearSaved(session);r.start(0,0);line(r,100);r.sample(0,deg(100),24,52);
         check(!r.active()&&r.size()<=6&&r.distance()<101,"jump excluded");
         check(r.route(false,false).points()[r.size()-1][1]==deg(100),"last real endpoint");
+        check(r.savedPreview()==null&&r.rememberPreview(preview,edited,true)==null,"discard and new session reject old edits");
         r.clearSaved(session);check(r.present(),"stale discard");
         r.clear();r.start(0,0);line(r,4);r.sample(0,deg(5),0,deg(6));
         check(!r.active()&&r.distance()<4.01,"outside position update");

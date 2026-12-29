@@ -97,12 +97,28 @@ final class WalkRecorderDialog {
 
     private void use(int action){
         GpxRoute route;
+        long session;
         synchronized(recorder){
             if(!recorder.present()||recorder.active()||recorder.size()<2||
                (marked.isChecked()&&recorder.marks()<2)){refresh();return;}
+            session=recorder.session();
             route=recorder.route(reverse.isChecked(),marked.isChecked());
         }
-        if(action==0)WorldMapDialog.showGpx(activity,route);
+        if(action==0){
+            WalkRecorder.Preview original=new WalkRecorder.Preview(session,route,false);
+            WalkRecorder.Preview kept=recorder.savedPreview();
+            if(kept==null){WorldMapDialog.showGpx(activity,original);return;}
+            AlertDialog choose=Theme.builder(ui).setTitle("Preview recorded walk")
+                .setMessage("Resume the last map draft from Save or Export, or open the original recording with your current options.")
+                .setPositiveButton("Resume edits",(d,i)->{
+                    if(kept==recorder.savedPreview())WorldMapDialog.showGpx(activity,kept);
+                })
+                .setNeutralButton("Original",(d,i)->{
+                    if(session==recorder.session())WorldMapDialog.showGpx(activity,original);
+                }).setNegativeButton("Cancel",null).create();
+            DialogLifecycle.bind(activity,choose,null);
+            choose.setOnShowListener(d->Theme.chrome(choose));choose.show();
+        }
         else if(action==1)GpxRouteDialog.saveRoute(activity,()->route);
         else GpxRouteDialog.exportRoute(activity,()->route);
     }

@@ -39,7 +39,7 @@ public final class WorldMapDialog {
      * route builder is reopened. Cleared when the route is started or the draft is cleared.
      */
     static volatile GpxRoute pendingRoute;
-    static AlertDialog showGpx(Activity activity,GpxRoute incoming) {
+    static AlertDialog showGpx(Activity activity,WalkRecorder.Preview incoming) {
         releaseJoystick(activity);
         double lat=Control.engine.latitude, lon=Control.engine.longitude;
         return show(null,null,activity,lat,lon, (x,y) -> {
@@ -152,7 +152,7 @@ public final class WorldMapDialog {
     }
 
     private static AlertDialog show(Session session, State previous, Activity activity, double latitude, double longitude,
-                                    DestinationListener listener, DestinationListener walk, RouteListener route, GpxRoute preview) {
+                                    DestinationListener listener, DestinationListener walk, RouteListener route, WalkRecorder.Preview preview) {
         if(previous!=null){latitude=previous.latitude;longitude=previous.longitude;}
         if (!Double.isFinite(latitude) || !Double.isFinite(longitude) || latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180)
             throw new IllegalArgumentException("Invalid map coordinates");
@@ -361,6 +361,7 @@ public final class WorldMapDialog {
         boolean editing;
         /** The current draft came from a GPX import/selection, so it may exceed the manual LIMIT. */
         boolean imported,recordingPreview;
+        WalkRecorder.Preview recordingDraft;
         String routeName="Route";
         Runnable reopen;
         /** The map's own teleport, used by "Teleport to the beginning". */
@@ -380,7 +381,7 @@ public final class WorldMapDialog {
             gpx.setOnClickListener(v -> {if(editing)showGpx();});
         }
         void showGpx(){GpxRouteDialog.menu(activity,this::sourceRoute,this::onGpxChosen,gpxMenu,savedRoutes);}
-        void attach(AlertDialog parent,State previous,GpxRoute preview) {
+        void attach(AlertDialog parent,State previous,WalkRecorder.Preview preview) {
             this.parent=parent;
             savedRoutes=new GpxRouteDialog.SavedRoutes(activity,parent,this::onGpxChosen);
             if(previous!=null){
@@ -388,7 +389,9 @@ public final class WorldMapDialog {
                 loop.setChecked(previous.loop);draft.addAll(previous.points);
             }else if(preview!=null){
                 editing=true;recordingPreview=true;
-                apply(preview);
+                recordingDraft=preview;
+                loop.setChecked(preview.loop);
+                apply(preview.route);
                 map.select(draft.get(0).lat,draft.get(0).lon);
             }else if(pendingRoute!=null){editing=true;maybeLoadPending();}
             refresh();
@@ -443,7 +446,11 @@ public final class WorldMapDialog {
             draft.add(new GpxRoute.Stop(lat,lon,""));refresh();
         }
         void undo() {if(!draft.isEmpty())draft.remove(draft.size()-1);refresh();}
-        void clearDraft() {draft.clear();imported=false;routeName="Route";if(!recordingPreview)WorldMapDialog.pendingRoute=null;refresh();}
+        private void forgetDraft(){
+            if(recordingPreview)Control.recorder.forgetPreview(recordingDraft);
+            else WorldMapDialog.pendingRoute=null;
+        }
+        void clearDraft() {draft.clear();imported=false;routeName="Route";forgetDraft();refresh();}
         void showStops() {
             AlertDialog.Builder builder=Theme.builder(ui).setTitle("Route stops ("+draft.size()+(draft.size()>LIMIT?"":"/"+LIMIT)+")")
                 .setNegativeButton("Close",null).setPositiveButton("Clear route",null);
@@ -491,7 +498,15 @@ public final class WorldMapDialog {
         /** The current draft offered to the GPX menu for Save/Export; a placeholder name is renamed on Save. */
         GpxRoute sourceRoute() {
             if(draft.isEmpty())return null;
-            try {GpxRoute current=GpxRoute.fromStops(routeName,draft);if(!recordingPreview)WorldMapDialog.pendingRoute=current;return current;}
+            try {
+                GpxRoute current=GpxRoute.fromStops(routeName,draft);
+                if(recordingPreview){
+                    WalkRecorder.Preview kept=Control.recorder.rememberPreview(recordingDraft,current,loop.isChecked());
+                    if(kept==null)return null;
+                    recordingDraft=kept;
+                }else WorldMapDialog.pendingRoute=current;
+                return current;
+            }
             catch(IllegalArgumentException invalid){return null;}
         }
         private double[][] toArray() {
@@ -534,7 +549,7 @@ public final class WorldMapDialog {
         /** Hands the route to the walker; {@code first} of {@code total} keeps the GPX stop numbers on the map. */
         private void walk(double[][] points,boolean looping,int first,int total) {
             if(closed)return;
-            if(listener.onRoute(points,looping)){noteRouteStart(first,total);if(!recordingPreview)WorldMapDialog.pendingRoute=null;parent.dismiss();}
+            if(listener.onRoute(points,looping)){noteRouteStart(first,total);forgetDraft();parent.dismiss();}
         }
         void close() {
             closed=true;
