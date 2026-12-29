@@ -443,6 +443,7 @@ public final class WorldMapDialog {
         private int zoom = 14;
         private double zoomScale=1;
         private final ScaleGestureDetector pinch;
+        private double pinchStartWorld, pinchRatio;
         private float downX, downY, previousX, previousY;
         private boolean dragged, multiTouch;
         private final Runnable locationRefresh = new Runnable() {
@@ -475,10 +476,10 @@ public final class WorldMapDialog {
             setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
-                public boolean onScaleBegin(ScaleGestureDetector detector){multiTouch=true;return true;}
+                public boolean onScaleBegin(ScaleGestureDetector detector){multiTouch=true;pinchStartWorld=world();pinchRatio=1;return true;}
                 public boolean onScale(ScaleGestureDetector detector){
                     double old=world(),minimum=Math.max(1,Math.min(getWidth(),getHeight()));
-                    double next=Math.max(minimum,Math.min(tileSize*Math.pow(2,19),old*detector.getScaleFactor()));
+                    double next=MapProjection.pinchedWorld(pinchStartWorld,pinchRatio*=detector.getScaleFactor(),minimum,tileSize*Math.pow(2,19));
                     double dx=detector.getFocusX()-getWidth()/2.0,dy=detector.getFocusY()-getHeight()/2.0;
                     double anchorX=MapProjection.offsetX(centerX,dx,old),anchorY=MapProjection.offsetY(centerY,dy,old);
                     zoom=Math.max(0,Math.min(19,(int)Math.floor(Math.log(next/tileSize)/Math.log(2))));

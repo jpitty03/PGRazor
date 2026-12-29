@@ -682,11 +682,19 @@ public final class Theme {
      * Makes an AlertDialog fill the screen on the page backdrop, while padding its title, content and
      * action buttons clear of the status/navigation bars, display cutout and IME so nothing is clipped.
      */
-    static void fullScreen(AlertDialog dialog) {
+    static void fullScreen(AlertDialog dialog) { fullScreen(dialog, false); }
+    /** A page opened from the world map. The map is much lighter than the game, so Acrylic needs the denser card tint. */
+    static void fullScreenOverMap(AlertDialog dialog) { fullScreen(dialog, true); }
+    private static void fullScreen(AlertDialog dialog, boolean overMap) {
         Window w = dialog.getWindow();
         if (w == null) return;
-        w.setBackgroundDrawable(pageBackground(dialog.getContext()));
-        configureAcrylicWindow(w,dialog.getContext(),true);
+        boolean blurred = configureAcrylicWindow(w,dialog.getContext(),true);
+        int fill = !overMap || !translucent() ? bg() : blurred ? surface() : surface() | 0xf2000000;
+        w.setBackgroundDrawable(new ColorDrawable(fill));
+        if (overMap && Build.VERSION.SDK_INT >= 30) { // otherwise the bright map shows behind the navigation bar
+            android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+            attributes.setFitInsetsTypes(0); w.setAttributes(attributes);
+        }
         systemBars(w);
         if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
         w.addFlags(android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
