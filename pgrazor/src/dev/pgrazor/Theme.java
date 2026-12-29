@@ -702,6 +702,33 @@ public final class Theme {
         decor.requestApplyInsets();
     }
     /**
+     * Makes an AlertDialog fill the whole display, running under the system bars and the cutout. Only
+     * {@code controls} is padded clear of them. For content with its own light picture, such as the map.
+     */
+    static void edgeToEdge(AlertDialog dialog, View controls) {
+        Window w = dialog.getWindow();
+        if (w == null) return;
+        w.setBackgroundDrawable(new ColorDrawable(bg() | 0xff000000));
+        w.setDimAmount(0f);
+        w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS
+            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+        w.setStatusBarColor(Color.TRANSPARENT); w.setNavigationBarColor(Color.TRANSPARENT);
+        if (Build.VERSION.SDK_INT >= 29) { w.setStatusBarContrastEnforced(false); w.setNavigationBarContrastEnforced(false); }
+        android.view.WindowManager.LayoutParams attributes = w.getAttributes();
+        attributes.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        if (Build.VERSION.SDK_INT >= 30) attributes.setFitInsetsTypes(0); // a panel window stops above the navigation bar otherwise
+        w.setAttributes(attributes);
+        View decor = w.getDecorView();
+        if (Build.VERSION.SDK_INT >= 30) w.setDecorFitsSystemWindows(false);
+        else decor.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        SettingsUi.systemBars(w, true);
+        stretchContent(dialog, w);
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+        decor.setPadding(0, 0, 0, 0);
+        decor.setOnApplyWindowInsetsListener((v, insets) -> { applyInsets(controls, insets); return insets; });
+        decor.requestApplyInsets();
+    }
+    /**
      * AlertDialog wraps its internal panel even when the window fills the display. The content panel
      * takes the space left over, so the title and action buttons keep their own and stay on screen.
      */

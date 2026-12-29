@@ -11,6 +11,7 @@
 
 - **EZ Button Dailies** and the **Buddy Emotion Engine** now display awarded Stardust and items when a background training battle grants the daily reward.
 - **EZ Button Dailies** buddy cycling now reports unconfirmed heart categories separately instead of counting them as done, and **Settings backups** save and restore the new background battle options.
+- **World map** now fills the whole screen. Search, Favorites, Hotspots, Route and Layers sit in a menu on the left, and a small card at the bottom holds the selected place or the route. Both follow Acrylic UI and the icons-only setting of Quick Access.
 
 ## v0.3.33
 
