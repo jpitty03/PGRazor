@@ -1,4 +1,5 @@
 #include "heal.h"
+#include "automation_map.h"
 #include "scene_cache.h"
 #include "game_bindings.h"
 #include "shared_metadata.h"
@@ -152,7 +153,7 @@ Config configured(bool &on_map){
  s[n]=0;int e=0,w=0,t=0,r=0,f=0;
  if(std::sscanf(s,"H2|%d|%d|%d|%d|%d",&e,&w,&t,&r,&f)!=5||(e!=0&&e!=1)||w<0||w>2||(t!=25&&t!=50&&t!=75&&t!=100)||(r!=0&&r!=1)||(f!=0&&f!=1))return c;
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
- c.on=e==1&&active&&ready;c.when=w;c.threshold=t;c.revive=r==1;c.full=f==1;on_map=map!=0;return c;
+ c.on=e==1&&active&&ready;c.when=w;c.threshold=t;c.revive=r==1;c.full=f==1;on_map=pgr_automation_map_ready(active&&ready,map!=0);return c;
 }
 
 constexpr uint64_t kScanMs=4000,kSweepMs=120000,kFirstSweepMs=10000,kGapMs=400,kResponseMs=15000,kConfirmMs=5000,kRetryMs=600000;

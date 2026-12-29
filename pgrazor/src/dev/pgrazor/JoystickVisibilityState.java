@@ -22,5 +22,9 @@ final class JoystickVisibilityState {
         // Waiting on one cached sample alone must not reveal the joystick.
         return Math.min(mapAt,menuAt)-Math.max(mapSince,menuSince)>=SETTLE_MS;
     }
+    /** When the world is hidden, only the game's map controls can confirm the screen. */
+    synchronized boolean controlsSettled(long now){
+        return fresh(menuAt,now)&&menuAt-menuSince>=SETTLE_MS;
+    }
     synchronized void reset(){mapAt=menuAt=mapSince=menuSince=0;}
 }

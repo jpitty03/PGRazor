@@ -1,4 +1,5 @@
 #include "auto_boost.h"
+#include "automation_map.h"
 #include "scene_cache.h"
 #include "shared_metadata.h"
 #include "runtime_bootstrap.h"
@@ -70,7 +71,7 @@ Config configured(bool &on_map){
  s[n]=0;c=parse(s);if(!c.valid)return {};
  int active=0,ready=0,map=0;tr->get_bool(3,&active);tr->get_bool(16,&ready);tr->get_bool(38,&map);
  if(!active||!ready){c.egg=c.star=false;}
- on_map=map!=0;return c;
+ on_map=pgr_automation_map_ready(active&&ready,map!=0);return c;
 }
 
 constexpr uint64_t kPollMs=10000,kSettleMs=30000,kBackoffMs=600000;constexpr int kMaxMisses=3;

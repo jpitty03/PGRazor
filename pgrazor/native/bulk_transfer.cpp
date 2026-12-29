@@ -26,7 +26,7 @@ std::atomic<bool> enabled{false};
 uint64_t owner = 0;
 
 // Field offsets, set once before the hook is installed and read-only afterwards.
-struct Offsets { size_t fort = 0, station = 0, display = 0, lucky = 0, shiny = 0, temp = 0, locked = 0, locked_temp = 0; } off;
+struct Offsets { size_t fort = 0, station = 0, display = 0, favorite = 0, lucky = 0, shiny = 0, temp = 0, locked = 0, locked_temp = 0; } off;
 using Check = bool (*)(void *self, void *game_master, const void *method);
 using MegaCheck = bool (*)(void *mega_data, void *settings, const void *method);
 std::atomic<Check> original{nullptr}, original_rare{nullptr};
@@ -43,14 +43,18 @@ uint64_t clock_ms() { timespec t{}; clock_gettime(CLOCK_BOOTTIME, &t); return ui
 
 template<class T> T at(const void *o, size_t at_off) { T v{}; std::memcpy(&v, static_cast<const char*>(o) + at_off, sizeof(v)); return v; }
 bool has_text(const void *o, size_t at_off) { const void *s = at<const void*>(o, at_off); return s && at<int32_t>(s, 0x10) > 0; }  // System.String length
+bool favorite(const void *pokemon) { return !pokemon || at<uint8_t>(pokemon, off.favorite) != 0; }
 
 // Runs on the Unity thread for every Pokemon the storage multi-select asks about.
 bool hook_is_selection_disabled(void *self, void *game_master, const void *method) {
   const Check orig = original.load(std::memory_order_acquire);
-  const bool disabled = orig ? orig(self, game_master, method) : true;
-  if (!disabled || !self || !enabled.load(std::memory_order_acquire)) return disabled;
+  if (!orig) return true;
+  const bool disabled = orig(self, game_master, method);
+  if (!enabled.load(std::memory_order_acquire)) return disabled;
   Facts f;
-  f.disabled = true;
+  f.disabled = disabled;
+  f.favorite = favorite(self);
+  if (f.favorite || !disabled) return selection_disabled(f);
   f.deployed = has_text(self, off.fort) || has_text(self, off.station);
   f.lucky = at<uint8_t>(self, off.lucky) != 0;
   const void *display = at<const void*>(self, off.display);
@@ -58,7 +62,7 @@ bool hook_is_selection_disabled(void *self, void *game_master, const void *metho
     f.shiny = at<uint8_t>(display, off.shiny) != 0;
     f.mega = at<int32_t>(display, off.temp) != 0 || (at<uint8_t>(display, off.locked) != 0 && at<int32_t>(display, off.locked_temp) != 0);
   }
-  if (!lift(f)) return true;
+  if (selection_disabled(f)) return true;
   lifted.fetch_add(1, std::memory_order_relaxed);
   return false;
 }
@@ -66,7 +70,10 @@ bool hook_is_selection_disabled(void *self, void *game_master, const void *metho
 // PokemonProto.IsLegendaryOrMythicOrUltraBeast: "no" for storage multi-select only.
 __attribute__((noinline)) bool hook_is_rare(void *self, void *game_master, const void *method) {
   const void *ret = __builtin_return_address(0);
-  if (enabled.load(std::memory_order_acquire) && from(rare_sites, ret)) { lifted.fetch_add(1, std::memory_order_relaxed); return false; }
+  if (enabled.load(std::memory_order_acquire) && from(rare_sites, ret) && !favorite(self)) {
+    lifted.fetch_add(1, std::memory_order_relaxed);
+    return false;
+  }
   const Check orig = original_rare.load(std::memory_order_acquire);
   return orig ? orig(self, game_master, method) : false;
 }
@@ -173,6 +180,7 @@ void install() {
   o.fort = offset_of(pokemon, "deployedFortId_", "System.String");
   o.station = offset_of(pokemon, "deployedStationId_", "System.String");
   o.display = offset_of(pokemon, "pokemonDisplay_", "Holoholo.Rpc.PokemonDisplayProto");
+  o.favorite = offset_of(pokemon, "favorite_", "System.Boolean");
   o.lucky = offset_of(pokemon, "isLucky_", "System.Boolean");
   o.shiny = offset_of(display, "Shiny", "System.Boolean");
   o.temp = offset_of(display, "CurrentTempEvolution", "Holoholo.Rpc.HoloTemporaryEvolutionId");

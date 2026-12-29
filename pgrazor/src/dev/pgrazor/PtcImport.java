@@ -221,7 +221,7 @@ final class PtcImport {
             AccountProfileStore store = AccountProfiles.store();
             if (store == null) { toast(activity, "Accounts unavailable"); return; }
             List<String> queue = new ArrayList<>();
-            int known = 0, full = 0, added = 0;
+            int known = 0, full = 0, added = 0, skipped = parsed.skipped;
             for (String[] account : parsed.accounts) {
                 String existing = PtcLogins.profileFor(account[0]);
                 if (existing != null && store.get(existing) != null) {
@@ -232,14 +232,16 @@ final class PtcImport {
                 }
                 AccountProfileStore.Profile created;
                 try { created = store.add(account[0].length() > 40 ? account[0].substring(0, 40) : account[0]); }
-                catch (java.io.IOException indexFull) { full++; continue; }
+                catch (AccountProfileStore.ProfileLimitException limit) { full++; continue; }
+                catch (java.io.IOException notSaved) { skipped++; continue; }
                 try { PtcLogins.put(created.id, account[0], account[1], account[2]); }
-                catch (java.io.IOException notSaved) { try { store.remove(created.id); } catch (Exception ignored) {} full++; continue; }
+                catch (java.io.IOException notSaved) { try { store.remove(created.id); } catch (Exception ignored) {} skipped++; continue; }
                 queue.add(created.id); added++;
             }
             note = "Imported " + added + (known > 0 ? ", " + known + " known" : "")
-                + (parsed.skipped + full > 0 ? ", " + (parsed.skipped + full) + " skipped" : "");
-            Control.event("ptc-import", "file read: new=" + added + " toSignIn=" + queue.size() + " known=" + known + " skipped=" + (parsed.skipped + full));
+                + (skipped > 0 ? ", " + skipped + " skipped" : "")
+                + (full > 0 ? ". Skipped " + full + " because the " + AccountProfileStore.MAX_PROFILES + "-account limit was reached." : "");
+            Control.event("ptc-import", "file read: new=" + added + " toSignIn=" + queue.size() + " known=" + known + " skipped=" + (skipped + full) + " limitReached=" + full);
             if (!queue.isEmpty()) synchronized (LOCK) {
                 load();
                 if (running) { toast(activity, "Import already running"); return; }

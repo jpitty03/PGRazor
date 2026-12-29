@@ -14,8 +14,8 @@ import javax.crypto.spec.GCMParameterSpec;
 
 /**
  * App-private persistence for one feed service's token (LivePokeMap by default; PoGoCoordinates through
- * {@link #pogoCoordinates}, in its own preferences file and keystore key, so neither token is ever sent
- * to the other service). The token is encrypted with an
+ * {@link #pogoCoordinates} and pogomap.fr through {@link #pogoMap}, each in its own preferences file and
+ * keystore key, so no token is ever sent to another service). The token is encrypted with an
  * AES/GCM key held in the AndroidKeyStore and stored in a {@code MODE_PRIVATE} SharedPreferences
  * file; the password is never persisted and the token never appears in logs or exceptions.
  *
@@ -42,6 +42,13 @@ public final class LiveFeedSession {
     /** The PoGoCoordinates site token (its JWT), stored apart from the LivePokeMap token. */
     public static LiveFeedSession pogoCoordinates(Context context) {
         return new LiveFeedSession(context, "pgrazor-pogofeed-v1", "pgrazor_pogofeed_token_v1");
+    }
+
+    // Nearby and Sniper have separate HTTP clients. Share the in-memory cookie too so logout clears both.
+    private static LiveFeedSession mapSession;
+    public static synchronized LiveFeedSession pogoMap(Context context) {
+        if (mapSession == null) mapSession = new LiveFeedSession(context, "pgrazor-pogomap-v1", "pgrazor_pogomap_token_v1");
+        return mapSession;
     }
 
     private LiveFeedSession(Context context, String prefs, String keyAlias) {
