@@ -6,6 +6,7 @@
 
 - **Buddy Emotion Engine** adds an optional **Background buddy battles** switch (off by default).
 - **EZ Button Dailies** adds **Battle hearts (background)** under **Buddy hearts** and **Fast background training** under **Team Leader training** (both off by default).
+- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
 
 ### Improvements & fixes
 
@@ -33,7 +34,6 @@
 - **Shiny Sniper** lets you exclude species from any search. Turn on **Exclude a species after catching it** to skip the whole evolution family after a successful catch.
 - **Settings scale** under Display & Performance lets you resize menus and dialogs from 70% to 120% without changing the quick menu or map overlays.
 - **Export owned Pokémon** includes the current Candy and Candy XL balances for each Pokémon’s family in `pokemon-dump.json`.
-- **Export owned Pokémon** now asks where to save, like the settings and log exports. Use Downloads/PGRazor or choose a folder for all export files. In a chosen folder, the file names include the date and time, so earlier exports stay.
 
 ### Improvements & fixes
 
