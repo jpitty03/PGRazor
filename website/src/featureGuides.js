@@ -40,6 +40,7 @@ export const featureGuides = [
       'Tap a marker for live details; overlapping markers open a chooser.',
       'Choose Walk here or Teleport from a marker or the selected pin. Teleporting first shows the destination cooldown confirmation.',
       'Use Copy my location or Copy pin location to center the map on that spot and copy its coordinates.',
+      'Unreleased — The map now fills the whole screen. The menu on the left has Search, Favorites, Hotspots, Route, Layers and Locate. Stops, Gyms, Raids, Whole world and Copy my location are under Layers. The copy icon next to the coordinates copies the pin location.',
     ],
     notes: [
       'Place search uses Photon / OpenStreetMap; results may be incomplete, and Walk and Teleport stay explicit actions.',
