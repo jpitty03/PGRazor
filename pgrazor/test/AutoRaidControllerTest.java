@@ -105,8 +105,12 @@ public final class AutoRaidControllerTest {
         Control.ready = true;
 
         Control.battle = 0;
-        requireThrows(() -> AutoRaid.start(prefs()), "quick attack", "start refused without battle bit 0");
-        Control.battle = 1;
+        AutoRaid.start(prefs(), false);
+        require(AutoRaid.battleOptions() == 3, "multi-account session supplies both raid attacks");
+        AutoRaid.stop();
+        require(AutoRaid.battleOptions() == 3, "current raid keeps its attacks while stopping");
+        AutoRaid.publish(phaseEvent(token(), "stopped"));
+        require(AutoRaid.battleOptions() == 0 && Control.battle == 0, "session releases both attacks");
 
         OneShotAutomation.active = true;
         requireThrows(() -> AutoRaid.start(prefs()), "current automation", "start refused with one-shot running");
