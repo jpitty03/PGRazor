@@ -16,6 +16,7 @@ import org.json.JSONObject;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.GestureDetector;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
@@ -24,7 +25,6 @@ import android.widget.Button;
 import android.widget.OverScroller;
 import android.widget.TextView;
 import android.widget.Toast;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -161,7 +161,7 @@ public final class WorldMapDialog {
         AcrylicPanel.Backdrop backdrop = AcrylicPanel.Backdrop.create();
         MapChrome chrome = new MapChrome(ui, backdrop);
         MapView map = new MapView(activity, latitude, longitude, chrome, backdrop);
-        FrameLayout layout = new FrameLayout(ui);
+        FrameLayout layout = new MapFrame(ui, map);
         layout.addView(map, new FrameLayout.LayoutParams(-1, -1));
         layout.addView(chrome, new FrameLayout.LayoutParams(-1, -1));
         if(previous!=null){
@@ -492,6 +492,75 @@ public final class WorldMapDialog {
         }
     }
 
+    /** Keep a wheel pinch together even when one of its contacts lands on a floating control. */
+    private static final class MapFrame extends FrameLayout {
+        private final MapView map;
+        private boolean wheel, clipped, checkEdge;
+        private double startSpan, startWorld;
+        private float focusX, focusY, downX, downY;
+
+        MapFrame(Context context, MapView map) {
+            super(context);
+            this.map = map;
+        }
+
+        private void beginWheel(MotionEvent event, float x, float y, double span) {
+            // Cancel the first down before a button, map tap or fling can act on it.
+            MotionEvent cancel = MotionEvent.obtain(event);
+            cancel.setAction(MotionEvent.ACTION_CANCEL);
+            super.dispatchTouchEvent(cancel);
+            cancel.recycle();
+            map.fling.forceFinished(true);
+            wheel = true;
+            startSpan = span;
+            startWorld = map.world();
+            focusX = x;
+            focusY = y;
+        }
+
+        private void checkClippedWheel(MotionEvent event) {
+            // A dropped second contact produces a duplicate MOVE at the exact time and position of DOWN.
+            // Require that report plus diagonal movement towards a plausible off-screen contact.
+            boolean history = event.getHistorySize() > 0;
+            if ((history ? event.getHistoricalEventTime(0) : event.getEventTime()) == event.getDownTime()
+                    && (history ? event.getHistoricalX(0) : event.getX()) == downX
+                    && (history ? event.getHistoricalY(0) : event.getY()) == downY) checkEdge = true;
+            if (!checkEdge || event.getEventTime() == event.getDownTime()) return;
+            checkEdge = false;
+            float offset = (float)MapProjection.clippedWheelOffset(downX, downY, event.getX() - downX,
+                    event.getY() - downY, getWidth(), getHeight());
+            if (offset <= 0) return;
+            clipped = true;
+            beginWheel(event, downX + offset, downY - offset, offset * Math.sqrt(8));
+        }
+
+        @Override public boolean dispatchTouchEvent(MotionEvent event) {
+            int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                wheel = clipped = checkEdge = false;
+                downX = event.getX(); downY = event.getY();
+            } else if (action == MotionEvent.ACTION_POINTER_DOWN && event.getPointerCount() == 2) {
+                float dx = event.getX(1) - event.getX(), dy = event.getY(1) - event.getY();
+                if (MapProjection.wheelPinch(event.getEventTime() - event.getDownTime(), dx, dy)) {
+                    double span = MapProjection.initialWheelSpan(Math.hypot(dx, dy), event.getX(), event.getY(), getWidth(), getHeight());
+                    beginWheel(event, event.getX() + dx / 2, event.getY() + dy / 2, span);
+                }
+            } else if (!wheel && action == MotionEvent.ACTION_MOVE && event.getPointerCount() == 1) {
+                checkClippedWheel(event);
+            }
+            if (!wheel) return super.dispatchTouchEvent(event);
+            boolean finished = action == (clipped ? MotionEvent.ACTION_UP : MotionEvent.ACTION_POINTER_UP);
+            if ((action == MotionEvent.ACTION_MOVE || finished) && event.getPointerCount() == (clipped ? 1 : 2)) {
+                double span = clipped ? 2 * Math.hypot(event.getX() - focusX, event.getY() - focusY)
+                        : Math.hypot(event.getX(1) - event.getX(), event.getY(1) - event.getY());
+                double steps = MapProjection.wheelSteps(span - startSpan, map.minimumWorld(), finished);
+                map.wheelZoom(startWorld, steps, focusX, focusY);
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) wheel = false;
+            return true;
+        }
+    }
+
     private static final class MapView extends View {
         private final MapChrome chrome;
         private final AcrylicPanel.Backdrop backdrop;
@@ -534,7 +603,7 @@ public final class WorldMapDialog {
             tiles = new MapTileSource(new MapTileSource.Host() {
                 public void onTilesChanged() { invalidate(); }
                 public void onProblem(String message) { chrome.showProblem(message); }
-            }, new File(activity.getCacheDir(), "pgrazor-map-tiles-v1"));
+            }, activity.getCacheDir());
             poiLayer = new MapPoiLayer(activity, Theme.wrap(activity), new MapPoiLayer.Projector() {
                 public float screenX(double lon) { return projectX(lon); }
                 public float screenY(double lat) { return projectY(lat); }
@@ -557,19 +626,15 @@ public final class WorldMapDialog {
                 }
             });
             gestures.setIsLongpressEnabled(false);
-            setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch to zoom, tap to select destination.");
+            setContentDescription("World map. Blue dot is your current location; red pin is the destination. Drag to pan, pinch or use Ctrl+wheel to zoom, tap to select destination.");
             // Use the activity hardware renderer; tile I/O stays on the worker.
             pinch=new ScaleGestureDetector(activity,new ScaleGestureDetector.SimpleOnScaleGestureListener(){
                 public boolean onScaleBegin(ScaleGestureDetector detector){multiTouch=true;pinchStartWorld=world();pinchRatio=1;return true;}
                 public boolean onScale(ScaleGestureDetector detector){
-                    double old=world(),minimum=Math.max(1,Math.min(getWidth(),getHeight()));
-                    double next=MapProjection.pinchedWorld(pinchStartWorld,pinchRatio*=detector.getScaleFactor(),minimum,tileSize*Math.pow(2,19));
-                    double dx=detector.getFocusX()-getWidth()/2.0,dy=detector.getFocusY()-getHeight()/2.0;
-                    double anchorX=MapProjection.offsetX(centerX,dx,old),anchorY=MapProjection.offsetY(centerY,dy,old);
-                    zoom=Math.max(0,Math.min(19,(int)Math.floor(Math.log(next/tileSize)/Math.log(2))));
-                    zoomScale=next/((zoom==0?minimum:tileSize)*(1<<zoom));
-                    centerX=MapProjection.offsetX(anchorX,-dx,next);centerY=MapProjection.offsetY(anchorY,-dy,next);
-                    viewportChanged();return true;
+                    pinchRatio *= detector.getScaleFactor();
+                    zoomAt(MapProjection.pinchedWorld(pinchStartWorld, pinchRatio, minimumWorld(), maximumWorld()),
+                            detector.getFocusX(), detector.getFocusY());
+                    return true;
                 }
             });
             updateSelection();
@@ -582,8 +647,37 @@ public final class WorldMapDialog {
         private void updateSelection() {
             chrome.coordinates.setText(CoordinateClipboard.text(latitude, longitude));
         }
-        private double displayedTileSize() { return (zoom == 0 ? Math.max(1, Math.min(getWidth(), getHeight())) : tileSize)*zoomScale; }
+        private double minimumWorld() { return Math.max(1, Math.min(getWidth(), getHeight())); }
+        private double maximumWorld() { return MapProjection.worldPixels(19, tileSize); }
+        private double displayedTileSize() { return (zoom == 0 ? minimumWorld() : tileSize)*zoomScale; }
         private double world() { return MapProjection.worldPixels(zoom, displayedTileSize()); }
+        private void zoomAt(double next, float x, float y) {
+            double old = world();
+            if (closed || next == old || !Double.isFinite(next)) return;
+            double dx = x - getWidth() / 2.0, dy = y - getHeight() / 2.0;
+            double anchorX = MapProjection.offsetX(centerX, dx, old);
+            double anchorY = MapProjection.offsetY(centerY, dy, old);
+            zoom = next <= minimumWorld() ? 0 : Math.max(0, Math.min(19, (int)Math.floor(Math.log(next / tileSize) / Math.log(2))));
+            zoomScale = next / MapProjection.worldPixels(zoom, zoom == 0 ? minimumWorld() : tileSize);
+            centerX = MapProjection.offsetX(anchorX, -dx, next);
+            centerY = MapProjection.offsetY(anchorY, -dy, next);
+            viewportChanged();
+        }
+        private void wheelZoom(double startWorld, double steps, float x, float y) {
+            zoomAt(MapProjection.wheelWorld(startWorld, steps, minimumWorld(), maximumWorld()), x, y);
+        }
+
+        @Override public boolean onGenericMotionEvent(MotionEvent event) {
+            if (event.getActionMasked() == MotionEvent.ACTION_SCROLL && event.isFromSource(InputDevice.SOURCE_CLASS_POINTER)) {
+                float steps = event.getAxisValue(MotionEvent.AXIS_VSCROLL);
+                if (Float.isFinite(steps) && steps != 0) {
+                    fling.forceFinished(true);
+                    wheelZoom(world(), steps, event.getX(), event.getY());
+                    return true;
+                }
+            }
+            return super.onGenericMotionEvent(event);
+        }
         void worldView() {
             fling.forceFinished(true);
             zoomScale=1; zoom = 0; centerX = .5; centerY = .5; viewportChanged();
@@ -627,19 +721,7 @@ public final class WorldMapDialog {
         private void viewportChanged() {
             if (closed || getWidth() <= 0 || getHeight() <= 0) return;
             if (zoom == 0 && zoomScale<=1) { centerX = .5; centerY = .5; }
-            int count = 1 << zoom;
-            double pixels = displayedTileSize();
-            double originX = centerX * world() - getWidth() / 2.0;
-            double originY = centerY * world() - getHeight() / 2.0;
-            int left = zoom == 0 ? 0 : (int)Math.floor(originX / pixels), top = (int)Math.floor(originY / pixels);
-            int right = zoom == 0 ? 0 : (int)Math.floor((originX + getWidth() - 1) / pixels), bottom = (int)Math.floor((originY + getHeight() - 1) / pixels);
-            List<MapTileSource.Tile> placed = new ArrayList<>();
-            for (int y = Math.max(0, top); y <= Math.min(count - 1, bottom); y++) {
-                for (int x = left; x <= right && placed.size() < 60; x++) {
-                    placed.add(new MapTileSource.Tile(zoom, Math.floorMod(x, count), y, (float)(x * pixels - originX), (float)(y * pixels - originY)));
-                }
-            }
-            tiles.setViewport(placed);
+            tiles.setViewport(centerX, centerY, zoom, displayedTileSize(), getWidth(), getHeight());
             invalidate();
         }
 
